@@ -45,6 +45,15 @@ public class PathFilterExtensionBenchmark {
         @FindByPath("$.items[?(@.name =~ /^match/)].name")
         List<String> regex(Root root);
 
+        @FindByPath("$.items[?match(@.name, '^match.*')].name")
+        List<String> match(Root root);
+
+        @FindByPath("$.items[?search(@.name, '^match')].name")
+        List<String> search(Root root);
+
+        @FindByPath("$.items[?search(@.name, @.tags[0])].name")
+        List<String> dynamicSearch(Root root);
+
         @FindByPath("$.items[?(@.score in [10,20,30])].name")
         List<String> membership(Root root);
 
@@ -63,6 +72,9 @@ public class PathFilterExtensionBenchmark {
         Root root;
         Paths compiled;
         JsonPath regex;
+        JsonPath match;
+        JsonPath search;
+        JsonPath dynamicSearch;
         JsonPath membership;
         JsonPath length;
         JsonPath firstTag;
@@ -77,10 +89,16 @@ public class PathFilterExtensionBenchmark {
             root = new Root(items);
             compiled = CompiledInstances.create(Paths.class);
             regex = JsonPath.parse("$.items[?(@.name =~ /^match/)].name");
+            match = JsonPath.parse("$.items[?match(@.name, '^match.*')].name");
+            search = JsonPath.parse("$.items[?search(@.name, '^match')].name");
+            dynamicSearch = JsonPath.parse("$.items[?search(@.name, @.tags[0])].name");
             membership = JsonPath.parse("$.items[?(@.score in [10,20,30])].name");
             length = JsonPath.parse("$.items[?(length(@.tags) >= 2)].name");
             firstTag = JsonPath.parse("$.items[?(@.tags[0] == 'a')].name");
             if (!compiled.regex(root).equals(regex.find(root)) ||
+                    !compiled.match(root).equals(match.find(root)) ||
+                    !compiled.search(root).equals(search.find(root)) ||
+                    !compiled.dynamicSearch(root).equals(dynamicSearch.find(root)) ||
                     !compiled.membership(root).equals(membership.find(root)) ||
                     !compiled.length(root).equals(length.find(root)) ||
                     !compiled.firstTag(root).equals(firstTag.find(root))) {
@@ -97,6 +115,36 @@ public class PathFilterExtensionBenchmark {
     @Benchmark
     public Object regexCompiled(Data data) {
         return data.compiled.regex(data.root);
+    }
+
+    @Benchmark
+    public Object matchRuntime(Data data) {
+        return data.match.find(data.root);
+    }
+
+    @Benchmark
+    public Object matchCompiled(Data data) {
+        return data.compiled.match(data.root);
+    }
+
+    @Benchmark
+    public Object searchRuntime(Data data) {
+        return data.search.find(data.root);
+    }
+
+    @Benchmark
+    public Object searchCompiled(Data data) {
+        return data.compiled.search(data.root);
+    }
+
+    @Benchmark
+    public Object dynamicSearchRuntime(Data data) {
+        return data.dynamicSearch.find(data.root);
+    }
+
+    @Benchmark
+    public Object dynamicSearchCompiled(Data data) {
+        return data.compiled.dynamicSearch(data.root);
     }
 
     @Benchmark
