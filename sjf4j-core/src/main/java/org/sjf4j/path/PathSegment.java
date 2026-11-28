@@ -353,13 +353,9 @@ public abstract class PathSegment {
         private final BiFunction<Object, Object, Object> regexCall;
 
         /**
-         * Creates a function-call segment.
+         * Creates a function-call segment with the specified regex engine.
          */
-        public Function(PathSegment parent, String name, List<String> args) {
-            this(parent, name, args, RegexEngine.JDK_ENGINE);
-        }
-
-        Function(PathSegment parent, String name, List<String> args, RegexEngine engine) {
+        public Function(PathSegment parent, String name, List<String> args, RegexEngine engine) {
             super(parent);
             this.name = name;
             this.args = args;
