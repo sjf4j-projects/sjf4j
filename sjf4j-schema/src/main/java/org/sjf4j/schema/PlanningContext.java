@@ -1,6 +1,7 @@
 package org.sjf4j.schema;
 
 import org.sjf4j.path.PathSegment;
+import org.sjf4j.regex.RegexEngine;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import java.util.List;
  */
 final class PlanningContext {
     final SchemaRegistry registry;
+    final RegexEngine regexEngine;
     final List<Evaluator.RefEvaluator> refEvaluators = new ArrayList<>();
     final List<Evaluator.DynamicRefEvaluator> dynamicRefEvaluators = new ArrayList<>();
 
@@ -27,6 +29,7 @@ final class PlanningContext {
     PlanningContext(SchemaRegistry registry) {
         this.registry = registry;
         PlanningOptions options = registry.getPlanningOptions();
+        this.regexEngine = options.getRegexEngine();
         this.maxSchemas = options.getMaxSchemas();
         this.maxSchemaDepth = options.getMaxSchemaDepth();
     }

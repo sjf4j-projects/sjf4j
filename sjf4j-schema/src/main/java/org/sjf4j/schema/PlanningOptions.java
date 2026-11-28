@@ -1,15 +1,26 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.regex.RegexEngine;
+
+import java.util.Objects;
+
 /** Immutable schema planning options. Zero disables a resource limit. */
 public final class PlanningOptions {
     public static final PlanningOptions DEFAULT = builder().build();
 
+    private final RegexEngine regexEngine;
     private final int maxSchemas;
     private final int maxSchemaDepth;
 
     private PlanningOptions(Builder builder) {
+        this.regexEngine = builder.regexEngine;
         this.maxSchemas = builder.maxSchemas;
         this.maxSchemaDepth = builder.maxSchemaDepth;
+    }
+
+    /** Engine used to compile schema pattern and patternProperties expressions. */
+    public RegexEngine getRegexEngine() {
+        return regexEngine;
     }
 
     /** Maximum newly constructed SchemaPlans per operation, including boolean and empty plans. Includes uncached referenced resources; cached plans do not count again. */
@@ -27,10 +38,17 @@ public final class PlanningOptions {
     }
 
     public static final class Builder {
+        private RegexEngine regexEngine = RegexEngine.JDK_ENGINE;
         private int maxSchemas;
         private int maxSchemaDepth;
 
         private Builder() {
+        }
+
+        /** Sets the engine for all regex keywords planned in this registry. */
+        public Builder regexEngine(RegexEngine regexEngine) {
+            this.regexEngine = Objects.requireNonNull(regexEngine, "regexEngine");
+            return this;
         }
 
         public Builder maxSchemas(int maxSchemas) {

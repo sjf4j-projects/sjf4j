@@ -1,0 +1,124 @@
+package org.sjf4j.schema;
+
+import org.junit.jupiter.api.Test;
+import org.sjf4j.exception.RegexRejectedException;
+import org.sjf4j.regex.Regex;
+import org.sjf4j.regex.RegexEngine;
+import org.sjf4j.regex.RegexGuard;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SchemaRegexEngineTest {
+
+    private static SchemaRegistry registry(RegexEngine engine) {
+        return new SchemaRegistry(PlanningOptions.builder().regexEngine(engine).build());
+    }
+
+    @Test
+    void defaultEngineAndNullRejection() {
+        assertSame(RegexEngine.JDK_ENGINE, PlanningOptions.DEFAULT.getRegexEngine());
+        assertThrows(NullPointerException.class, () -> PlanningOptions.builder().regexEngine(null));
+    }
+
+    @Test
+    void patternAndPatternPropertiesUseFindAndCompileOnlyDuringPlanning() {
+        List<String> compiled = new ArrayList<>();
+        RegexEngine engine = (expression, flags) -> {
+            assertEquals(0, flags);
+            compiled.add(expression);
+            return RegexEngine.JDK_ENGINE.create(expression.equals("custom") ? "a" : expression, flags);
+        };
+        SchemaPlan plan = JsonSchema.fromJson(
+                "{\"patternProperties\":{\"custom\":{\"pattern\":\"custom\"}},\"additionalProperties\":false}")
+                .formulate(registry(engine));
+        assertEquals(2, compiled.size());
+        assertTrue(plan.isValid(Collections.singletonMap("cat", "bar")));
+        assertFalse(plan.isValid(Collections.singletonMap("cat", "xyz")));
+        assertFalse(plan.isValid(Collections.singletonMap("xyz", "bar")));
+        assertTrue(plan.validate(Collections.singletonMap("cat", "bar")).isValid());
+        assertEquals(2, compiled.size());
+    }
+
+    @Test
+    void engineReceivesNormalizedExpressions() {
+        List<String> compiled = new ArrayList<>();
+        RegexEngine engine = (expression, flags) -> {
+            compiled.add(expression);
+            return RegexEngine.JDK_ENGINE.create(expression, flags);
+        };
+        SchemaPlan plan = JsonSchema.fromJson("{\"pattern\":\"\\\\p{Letter}\\\\s\"}")
+                .formulate(registry(engine));
+        assertEquals(1, compiled.size());
+        assertTrue(compiled.get(0).startsWith("\\p{L}["));
+        assertTrue(plan.isValid("a\u00a0"));
+        assertFalse(plan.isValid("a"));
+    }
+
+    @Test
+    void externalResourcesAreRecompiledWithTheResolvingRegistryEngine() {
+        URI external = URI.create("https://example.test/regex");
+        JsonSchema schema = JsonSchema.fromJson("{\"$defs\":{\"target\":{\"pattern\":\"original\"}}}");
+        SchemaRegistry source = new SchemaRegistry();
+        SchemaPlan original = source.register(external, schema);
+        List<String> compiled = new ArrayList<>();
+        SchemaRegistry local = registry((expression, flags) -> {
+            compiled.add(expression);
+            return RegexEngine.JDK_ENGINE.create("replacement", flags);
+        });
+        local.indexRegistry(source);
+        URI target = URI.create(external + "#/$defs/target");
+        SchemaPlan imported = local.resolve(target);
+        assertNotSame(original, local.resolve(external));
+        assertTrue(source.resolve(target).isValid("original"));
+        assertFalse(imported.isValid("original"));
+        assertTrue(imported.isValid("replacement"));
+        SchemaPlan root = JsonSchema.fromJson("{\"$ref\":\"" + target + "\"}").formulate(local);
+        assertTrue(root.isValid("replacement"));
+        assertFalse(root.isValid("original"));
+        assertEquals(Collections.singletonList("original"), compiled);
+        assertSame(imported, local.resolve(target));
+    }
+
+    @Test
+    void rejectionDoesNotBecomeAValidationMismatch() {
+        SchemaRegistry guarded = registry(RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.BASIC));
+        assertThrows(RegexRejectedException.class, () ->
+                JsonSchema.fromJson("{\"pattern\":\"(a+)+\"}").formulate(guarded));
+        assertThrows(RegexRejectedException.class, () ->
+                JsonSchema.fromJson("{\"patternProperties\":{\"(a+)+\":true}}").formulate(guarded));
+
+        RegexEngine limited = (expression, flags) -> new Regex() {
+            @Override
+            public boolean matches(String input) {
+                throw new AssertionError("Schema uses find");
+            }
+
+            @Override
+            public boolean find(String input) {
+                throw new RegexRejectedException("budget exceeded");
+            }
+        };
+        SchemaPlan plan = JsonSchema.fromJson("{\"not\":{\"pattern\":\"a\"}}").formulate(registry(limited));
+        assertThrows(RegexRejectedException.class, () -> plan.isValid("a"));
+        assertThrows(RegexRejectedException.class, () -> plan.validate("a"));
+    }
+
+    @Test
+    void invalidOrUnsupportedExpressionsRetainKeywordDiagnostics() {
+        SchemaException failure = assertThrows(SchemaException.class, () ->
+                JsonSchema.fromJson("{\"pattern\":\"[\"}").formulate());
+        assertTrue(failure.getMessage().contains("keyword=/pattern"));
+        SchemaRegistry unsupported = registry((expression, flags) -> {
+            throw new IllegalArgumentException("unsupported");
+        });
+        failure = assertThrows(SchemaException.class, () ->
+                JsonSchema.fromJson("{\"patternProperties\":{\"a\":true}}").formulate(unsupported));
+        assertTrue(failure.getMessage().contains("keyword=/patternProperties/a"));
+        assertTrue(failure.getCause() instanceof IllegalArgumentException);
+    }
+}
