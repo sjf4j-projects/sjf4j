@@ -31,8 +31,8 @@ class CompiledRegexEngineTest {
             compilations.incrementAndGet();
             if ("reject".equals(expression)) throw new RegexRejectedException("rejected");
             if ("invalid".equals(expression)) throw new IllegalArgumentException("invalid");
-            // "[" is intentionally valid in this custom engine, but not in JDK.
-            return RegexEngine.JDK_ENGINE.create("[".equals(expression) ? "Alice" : expression, flags);
+            // "*Alice" is intentionally valid in this custom engine, but not in JDK.
+            return RegexEngine.JDK_ENGINE.create("*Alice".equals(expression) ? "Alice" : expression, flags);
         }
     }
 
@@ -40,13 +40,13 @@ class CompiledRegexEngineTest {
     interface Custom {
         CountingEngine CUSTOM = new CountingEngine();
 
-        @FindByPath("$.items[?(@.name =~ /[/i)].name")
+        @FindByPath("$.items[?(@.name =~ /*Alice/i)].name")
         List<String> operator(Root root);
 
-        @FindByPath("$.items[?match(@.name, '[')].name")
+        @FindByPath("$.items[?match(@.name, '*Alice')].name")
         List<String> match(Root root);
 
-        @FindByPath("$.items[?search(@.name, '[')].name")
+        @FindByPath("$.items[?search(@.name, '*Alice')].name")
         List<String> search(Root root);
 
         @FindByPath("$.items[?search(@.name, @.pattern)].name")
@@ -55,7 +55,7 @@ class CompiledRegexEngineTest {
         @FindByPath("$.items[?match(@.name, 'invalid')].name")
         List<String> invalid(Root root);
 
-        @FindByPath("$.items[?@.name.match('[')].name")
+        @FindByPath("$.items[?@.name.match('*Alice')].name")
         List<String> fallback(Root root);
     }
 
@@ -80,7 +80,7 @@ class CompiledRegexEngineTest {
         int initialized = Custom.CUSTOM.compilations.get();
         assertEquals(5, initialized);
         Root root = new Root(Arrays.asList(
-                new Item("Alice", "["),
+                new Item("Alice", "*Alice"),
                 new Item("alice", "invalid"),
                 new Item("xAlice", null),
                 new Item("Bob", null),
