@@ -8,9 +8,9 @@ final class NavigatorEmitter {
     private final PathEmitter path;
     private final FindEmitter find;
 
-    NavigatorEmitter(CompilationContext context) {
+    NavigatorEmitter(CompilationContext context, String engine) {
         this.path = new PathEmitter(context);
-        this.find = new FindEmitter(context);
+        this.find = new FindEmitter(context, engine);
     }
 
     void emit(NavigatorCompiler.CompiledMethod method, GeneratedClass generated) {
