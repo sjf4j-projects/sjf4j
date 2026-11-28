@@ -54,6 +54,11 @@ final class FilterCompiler {
             for (int i = 0; i < args.size(); i++) {
                 compiled[i] = compile(args.get(i), rootType, currentType);
             }
+            if ("match".equals(function.name()) || "search".equals(function.name())) {
+                if (compiled.length != 2) throw unsupported("function " + function.name() + " requires two arguments");
+                return FilterPlan.regexFunction("match".equals(function.name())
+                        ? FilterPlan.Kind.REGEX_MATCH : FilterPlan.Kind.REGEX_SEARCH, compiled[0], compiled[1]);
+            }
             // Custom functions may be registered after code generation.
             return FilterPlan.function(function.name(), compiled);
         }
