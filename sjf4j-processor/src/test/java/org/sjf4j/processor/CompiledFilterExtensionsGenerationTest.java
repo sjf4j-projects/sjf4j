@@ -58,4 +58,22 @@ class CompiledFilterExtensionsGenerationTest {
         assertFalse(generated.contains(".evalTruth("), generated);
         assertFalse(generated.contains("FIND_FILTER"), generated);
     }
+
+    @Test
+    void multipleEngineFieldsAreRejected() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Paths.java", "package fixture;"
+                + "import org.sjf4j.annotation.path.*;"
+                + "import org.sjf4j.regex.RegexEngine;"
+                + "@CompiledNavigator public interface Paths {"
+                + "RegexEngine FIRST = RegexEngine.JDK_ENGINE;"
+                + "RegexEngine SECOND = RegexEngine.JDK_ENGINE;"
+                + "@GetByPath(\"$.name\") String name(java.util.Map<String,Object> root);"
+                + "}");
+        NavigatorTestCompiler.Result compiled =
+                NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(compiled.success, compiled.diagnostics());
+        assertTrue(compiled.diagnostics().contains("multiple RegexEngine fields"), compiled.diagnostics());
+    }
+
 }
