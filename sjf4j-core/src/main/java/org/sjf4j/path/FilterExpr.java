@@ -86,13 +86,6 @@ public interface FilterExpr {
 
         private final JsonPath path;
 
-        /**
-         * Creates a path expression from a JSONPath string.
-         */
-        public PathExpr(String path) {
-            this.path = JsonPath.parse(path);
-        }
-
         /** Creates an expression from an already parsed path. */
         public PathExpr(JsonPath path) {
             this.path = Asserts.notNull(path, "path");
@@ -267,13 +260,9 @@ public interface FilterExpr {
         private final BiFunction<Object, Object, Object> regexCall;
 
         /**
-         * Creates a function expression.
+         * Creates a function expression with the specified regex engine.
          */
-        public FunctionExpr(String name, List<FilterExpr> args) {
-            this(name, args, RegexEngine.JDK_ENGINE);
-        }
-
-        FunctionExpr(String name, List<FilterExpr> args, RegexEngine engine) {
+        public FunctionExpr(String name, List<FilterExpr> args, RegexEngine engine) {
             this.name = name;
             this.args = args;
             if (args.size() == 2) {
