@@ -2,6 +2,8 @@ package org.sjf4j.schema;
 
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.path.PathSyntax;
+import org.sjf4j.regex.Regex;
+import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Asserts;
 
 import java.net.URI;
@@ -224,18 +226,30 @@ public final class SchemaUtil {
     /**
      * Compiles a regex for schema keywords such as {@code pattern}.
      * <p>
-     * The helper first tries Java's regex engine directly, then retries after a
-     * small normalization pass for verbose Unicode property names often used in
-     * JSON Schema test suites.
+     * Applies ECMA-262 compatibility and Unicode property normalization before
+     * compiling with the JDK. Used by the compiled validator generator.
      */
     public static Pattern compileRegexPattern(String pattern, String keyword,
                                               PathSegment keywordPs, URI schemaUri) {
         Asserts.notNull(pattern, "pattern");
-        String normalized = normalizeEcma262Regex(pattern);
-        normalized = normalizeUnicodeProperties(normalized);
+        String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(pattern));
         try {
             return Pattern.compile(normalized);
         } catch (PatternSyntaxException e) {
+            throw new SchemaException(formatSchemaLine(Code.SCHEMA_INVALID,
+                    "invalid regex for keyword '" + keyword + "': " + pattern,
+                    keywordPs, schemaUri), e);
+        }
+    }
+
+    /** Compiles a schema regex with the selected planning engine after normalization. */
+    static Regex compileRegex(String pattern, String keyword,
+                              PathSegment keywordPs, URI schemaUri, RegexEngine engine) {
+        Asserts.notNull(pattern, "pattern");
+        String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(pattern));
+        try {
+            return engine.create(normalized);
+        } catch (IllegalArgumentException e) {
             throw new SchemaException(formatSchemaLine(Code.SCHEMA_INVALID,
                     "invalid regex for keyword '" + keyword + "': " + pattern,
                     keywordPs, schemaUri), e);
