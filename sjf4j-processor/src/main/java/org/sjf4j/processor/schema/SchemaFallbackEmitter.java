@@ -19,7 +19,10 @@ final class SchemaFallbackEmitter {
     private final Map<String, Plan> bySnapshot = new LinkedHashMap<String, Plan>();
     private final String fallbackType;
     private final NameAllocator planTypes = new NameAllocator();
-    SchemaFallbackEmitter(GeneratedNames names) {
+    private final String engine;
+
+    SchemaFallbackEmitter(GeneratedNames names, String engine) {
+        this.engine = engine;
         // Reserve the enclosing class once; nested plan names have their own scope.
         this.fallbackType = names.type("SchemaFallbacks");
     }
@@ -47,7 +50,8 @@ final class SchemaFallbackEmitter {
                 out.beginBlock("private static final class " + plan.name);
                 String registry = "REGISTRY";
                 out.line("private static final org.sjf4j.schema.SchemaRegistry " + registry
-                        + " = new org.sjf4j.schema.SchemaRegistry();");
+                        + " = new org.sjf4j.schema.SchemaRegistry(org.sjf4j.schema.PlanningOptions.builder()"
+                        + ".regexEngine(" + engine + ").build());");
                 out.line("static final org.sjf4j.schema.SchemaPlan ROOT = _load();");
                 for (Subplan sub : plan.subplans.values()) {
                     out.line("static final org.sjf4j.schema.SchemaPlan " + sub.name

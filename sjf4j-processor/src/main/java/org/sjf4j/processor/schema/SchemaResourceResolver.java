@@ -6,6 +6,8 @@ import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.schema.SchemaException;
 import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.schema.SchemaRegistry;
+import org.sjf4j.schema.PlanningOptions;
+import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.schema.SchemaUtil;
 import org.sjf4j.schema.SchemaLoader;
@@ -101,8 +103,11 @@ final class SchemaResourceResolver {
     }
 
     private final CompilationContext context;
-    SchemaResourceResolver(CompilationContext context) {
+    private final PlanningOptions planningOptions;
+
+    SchemaResourceResolver(CompilationContext context, RegexEngine engine) {
         this.context = context;
+        this.planningOptions = PlanningOptions.builder().regexEngine(engine).build();
     }
 
     Snapshot resolve(ValidJsonSchema annotation, String ownerName, String originName,
@@ -205,7 +210,7 @@ final class SchemaResourceResolver {
         Snapshot snapshot = new Snapshot(resources, selectedUri, external.keySet());
         // Every binding owns a fresh registry. Index its root, directly loaded
         // references, and explicit external resources without sharing plans.
-        SchemaRegistry registry = new SchemaRegistry();
+        SchemaRegistry registry = new SchemaRegistry(planningOptions);
         for (int i = 0; i < snapshot.uris.length; i++) {
             if (snapshot.externalUris.contains(snapshot.uris[i])) continue;
             registry.index(URI.create(snapshot.uris[i]), JsonSchema.fromJson(snapshot.documents[i]));

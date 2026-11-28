@@ -7,6 +7,7 @@ import org.sjf4j.schema.SchemaSupport;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
+import org.sjf4j.processor.discovery.RegexEngineResolver;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.method.ResolvedMethod;
@@ -35,14 +36,16 @@ final class SchemaMethodGenerator {
     private final CompiledMetadata metadata;
     private final SchemaResourceResolver resources;
     private final SchemaFallbackEmitter fallbacks;
+    private final String engine;
     private int methodSerial;
 
     SchemaMethodGenerator(CompilationContext context, GeneratedClass generated,
-                          CompiledMetadata metadata) {
+                          CompiledMetadata metadata, String engine) {
         this.context = context;
         this.metadata = metadata;
-        this.resources = new SchemaResourceResolver(context);
-        this.fallbacks = new SchemaFallbackEmitter(generated.names());
+        this.engine = engine;
+        this.resources = new SchemaResourceResolver(context, RegexEngineResolver.parsingEngine(engine));
+        this.fallbacks = new SchemaFallbackEmitter(generated.names(), engine);
     }
 
     void emitFallbacks(GeneratedClass generated) {
@@ -183,7 +186,7 @@ final class SchemaMethodGenerator {
             SchemaValue subject = SchemaValue.of(context, parameterType, metadata);
             for (int i = 0; i < directBindings.size(); i++) {
                 SchemaCheck check = directBindings.get(i);
-                emitted.addAll(new SchemaEmitter(generated, "M" + methodSerial++, locals).emitRoot(
+                emitted.addAll(new SchemaEmitter(generated, "M" + methodSerial++, locals, engine).emitRoot(
                         check, subject, value, plans.get(i), strictParam, failure));
                 if (check.rejectsNull()) subject = subject.nonNull();
             }
