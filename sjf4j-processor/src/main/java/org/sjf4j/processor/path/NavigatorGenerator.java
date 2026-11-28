@@ -3,6 +3,7 @@ package org.sjf4j.processor.path;
 import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.processor.discovery.RegexEngineResolver;
 import org.sjf4j.processor.method.ResolvedMethod;
 
 import javax.lang.model.element.Element;
@@ -21,14 +22,10 @@ public final class NavigatorGenerator {
 
     private final CompilationContext context;
     private final NavigatorMethodAnalyzer analyzer;
-    private final NavigatorCompiler compiler;
-    private final NavigatorEmitter emitter;
 
     public NavigatorGenerator(CompilationContext context) {
         this.context = context;
         this.analyzer = new NavigatorMethodAnalyzer(context);
-        this.compiler = new NavigatorCompiler(context);
-        this.emitter = new NavigatorEmitter(context);
     }
 
     /**
@@ -47,6 +44,10 @@ public final class NavigatorGenerator {
         if (hasGenericInheritedAbstractMethod(type, methods)) return;
 
         GeneratedClass generated = GeneratedClass.forInterface(context, type);
+        String engine = RegexEngineResolver.resolve(context, type);
+        if (engine == null) return;
+        NavigatorCompiler compiler = new NavigatorCompiler(context, engine);
+        NavigatorEmitter emitter = new NavigatorEmitter(context, engine);
 
 
         CompiledNavigator annotation = type.getAnnotation(CompiledNavigator.class);
