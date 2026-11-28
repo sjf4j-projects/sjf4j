@@ -41,8 +41,14 @@ class CompiledFilterExtensionsGenerationTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
         String generated = compiled.generatedSource("fixture/Paths_Impl.java");
-        assertTrue(generated.contains("FILTER_PATTERN"), generated);
-        assertTrue(generated.contains("Pattern.compile("), generated);
+        assertTrue(generated.contains("FILTER_REGEX"), generated);
+        assertTrue(generated.contains("RegexEngine.JDK_ENGINE.create("), generated);
+        assertTrue(generated.contains("PathSupport.compileRegex("), generated);
+        assertTrue(generated.contains(".matches(text)"), generated);
+        assertTrue(generated.contains(".find(text)"), generated);
+        assertFalse(generated.contains("Pattern.compile("), generated);
+        assertFalse(generated.contains("FunctionRegistry.invoke(\"match\""), generated);
+        assertFalse(generated.contains("FunctionRegistry.invoke(\"search\""), generated);
         assertTrue(generated.contains("FILTER_ARRAY"), generated);
         assertTrue(generated.contains("Collections.unmodifiableList("), generated);
         assertTrue(generated.contains("Arrays.asList(new Object[] {null})"), generated);
@@ -52,4 +58,22 @@ class CompiledFilterExtensionsGenerationTest {
         assertFalse(generated.contains(".evalTruth("), generated);
         assertFalse(generated.contains("FIND_FILTER"), generated);
     }
+
+    @Test
+    void multipleEngineFieldsAreRejected() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Paths.java", "package fixture;"
+                + "import org.sjf4j.annotation.path.*;"
+                + "import org.sjf4j.regex.RegexEngine;"
+                + "@CompiledNavigator public interface Paths {"
+                + "RegexEngine FIRST = RegexEngine.JDK_ENGINE;"
+                + "RegexEngine SECOND = RegexEngine.JDK_ENGINE;"
+                + "@GetByPath(\"$.name\") String name(java.util.Map<String,Object> root);"
+                + "}");
+        NavigatorTestCompiler.Result compiled =
+                NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(compiled.success, compiled.diagnostics());
+        assertTrue(compiled.diagnostics().contains("multiple RegexEngine fields"), compiled.diagnostics());
+    }
+
 }

@@ -26,9 +26,11 @@ final class FindEmitter {
     private final TypeSystem types;
     private final NodeReadEmitter reads;
     private final CompilationContext context;
+    private final String engine;
 
-    FindEmitter(CompilationContext context) {
+    FindEmitter(CompilationContext context, String engine) {
         this.context = context;
+        this.engine = engine;
         this.types = context.types;
         this.reads = new NodeReadEmitter(context.types);
     }
@@ -171,13 +173,13 @@ final class FindEmitter {
         if (step.kind == FindPlan.Kind.FILTER) {
             if (step.filter == null) throw new AssertionError("Missing filter plan");
             if (step.filter.kind != FilterPlan.Kind.FALLBACK) {
-                fields.put(step, new FilterEmitter(context).emit(step.filter, generated));
+                fields.put(step, new FilterEmitter(context, engine).emit(step.filter, generated));
             } else {
                 String field = generated.names().field("FIND_FILTER");
                 String helper = generated.names().helperMethod("findFilter");
                 fields.put(step, helper);
                 String parsed = "org.sjf4j.path.JsonPath.parse(" +
-                        JavaWriter.stringLiteral(expression) + ").segments()[" + step.segmentIndex + "]";
+                        JavaWriter.stringLiteral(expression) + ", " + engine + ").segments()[" + step.segmentIndex + "]";
                 if (unionIndex == step.segmentIndex) {
                     parsed = "((org.sjf4j.path.PathSegment.Union) " + parsed +
                             ").union[" + choiceIndex + "]";

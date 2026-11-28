@@ -7,6 +7,8 @@ import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.processor.discovery.RegexEngineResolver;
+import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.ExecutableElement;
@@ -25,12 +27,14 @@ import java.util.List;
 final class FindCompiler {
     private final CompilationContext context;
     private final TypeSystem types;
+    private final RegexEngine parsingEngine;
     private boolean allowFallback;
     private TypeMirror rootType;
 
-    FindCompiler(CompilationContext context) {
+    FindCompiler(CompilationContext context, String engine) {
         this.context = context;
         this.types = context.types;
+        this.parsingEngine = RegexEngineResolver.parsingEngine(engine);
     }
 
     FindPlan compile(ExecutableElement method, GeneratedClass generated,
@@ -57,7 +61,7 @@ final class FindCompiler {
 
         JsonPath parsed;
         try {
-            parsed = JsonPath.parse(expression);
+            parsed = JsonPath.parse(expression, parsingEngine);
         } catch (NodeException e) {
             fail(method, generated, "Invalid JSON Path value: " + e.getMessage());
             return null;

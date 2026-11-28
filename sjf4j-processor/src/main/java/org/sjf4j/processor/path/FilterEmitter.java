@@ -11,7 +11,9 @@ import org.sjf4j.processor.type.TypeSystem;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 
@@ -20,11 +22,15 @@ final class FilterEmitter {
     private final Map<FilterPlan, String> paths = new IdentityHashMap<>();
     private final Map<FilterPlan, String> directPaths = new IdentityHashMap<>();
     private final Map<FilterPlan, String> constants = new IdentityHashMap<>();
+    private final Set<FilterPlan> stringPaths = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<FilterPlan, String> regexHelpers = new IdentityHashMap<>();
+    private final String engine;
     private String noArgsField;
     private final TypeSystem types;
     private final NodeReadEmitter reads;
 
-    FilterEmitter(CompilationContext context) {
+    FilterEmitter(CompilationContext context, String engine) {
+        this.engine = engine;
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
     }
@@ -42,6 +48,18 @@ final class FilterEmitter {
     }
 
     private void prepare(FilterPlan plan, GeneratedClass generated) {
+        if (isRegexFunction(plan)) {
+            if (plan.right.kind == FilterPlan.Kind.LITERAL && plan.right.literal instanceof String) {
+                String field = generated.names().field("FILTER_REGEX");
+                constants.put(plan, field);
+                generated.addField(out -> out.line("private static final org.sjf4j.regex.Regex " + field +
+                        " = org.sjf4j.path.PathSupport.compileRegex(" + engine + ", " +
+                        JavaWriter.stringLiteral((String) plan.right.literal) + ");"));
+            }
+            prepareRegexHelper(plan, generated);
+        } else if (isRegexOperator(plan)) {
+            prepareRegexHelper(plan, generated);
+        }
         if (plan.kind == FilterPlan.Kind.PATH && plan.members.length > 0) {
             int prefixLength = plan.propertyPrefix.length;
             if (plan.selectors != null) {
@@ -62,10 +80,10 @@ final class FilterEmitter {
                     " = Double.valueOf(" + value + ");"));
         } else if (plan.kind == FilterPlan.Kind.LITERAL && plan.literal instanceof FilterExpr.RegexExpr) {
             FilterExpr.RegexExpr regex = (FilterExpr.RegexExpr) plan.literal;
-            String field = generated.names().field("FILTER_PATTERN");
+            String field = generated.names().field("FILTER_REGEX");
             constants.put(plan, field);
-            generated.addField(out -> out.line("private static final java.util.regex.Pattern " +
-                    field + " = java.util.regex.Pattern.compile(" +
+            generated.addField(out -> out.line("private static final org.sjf4j.regex.Regex " +
+                    field + " = " + engine + ".create(" +
                     JavaWriter.stringLiteral(regex.expression()) + ", " + regex.flags() + ");"));
         } else if (plan.kind == FilterPlan.Kind.LITERAL && plan.literal instanceof List) {
             String field = generated.names().field("FILTER_ARRAY");
@@ -91,6 +109,53 @@ final class FilterEmitter {
         }
         if (plan.left != null) prepare(plan.left, generated);
         if (plan.right != null) prepare(plan.right, generated);
+    }
+
+    private static boolean isRegexFunction(FilterPlan plan) {
+        return plan.kind == FilterPlan.Kind.REGEX_MATCH || plan.kind == FilterPlan.Kind.REGEX_SEARCH;
+    }
+
+    private static boolean isRegexOperator(FilterPlan plan) {
+        return plan.kind == FilterPlan.Kind.COMPARE && plan.operator == FilterExpr.Op.MATCH
+                && plan.right.kind == FilterPlan.Kind.LITERAL
+                && plan.right.literal instanceof FilterExpr.RegexExpr;
+    }
+
+    // Only exact, fully resolved String paths can collapse Nothing to null here.
+    // All other paths retain the existing OBNT and subclass fallback semantics.
+    private boolean stringOperand(FilterPlan plan) {
+        if (plan.kind == FilterPlan.Kind.LITERAL) return plan.literal instanceof String;
+        if (plan.kind != FilterPlan.Kind.PATH || plan.members.length == 0
+                || plan.selectors != null || plan.propertyPrefix.length != plan.members.length) return false;
+        NodeAccess[] prefix = plan.propertyPrefix;
+        if (!"java.lang.String".equals(prefix[prefix.length - 1].readType().toString())) return false;
+        for (NodeAccess member : prefix) {
+            TypeElement owner = types.typeElement(types.concrete(member.ownerType()));
+            if (owner == null || !owner.getModifiers().contains(Modifier.FINAL)) return false;
+        }
+        return true;
+    }
+
+    private void prepareRegexHelper(FilterPlan plan, GeneratedClass generated) {
+        if (!stringOperand(plan.left)) return;
+        boolean constant = isRegexOperator(plan) || constants.containsKey(plan);
+        if (!constant && !stringOperand(plan.right)) return;
+        if (plan.left.kind == FilterPlan.Kind.PATH) stringPaths.add(plan.left);
+        if (!constant && plan.right.kind == FilterPlan.Kind.PATH) stringPaths.add(plan.right);
+        String helper = generated.names().helperMethod("filterRegex");
+        regexHelpers.put(plan, helper);
+        String operation = plan.kind == FilterPlan.Kind.REGEX_MATCH ? "matches" : "find";
+        generated.addHelper(helper, out -> {
+            out.beginBlock("private static boolean " + helper + "(String text, " +
+                    (constant ? "org.sjf4j.regex.Regex compiled" : "String pattern") + ")");
+            if (constant) {
+                out.line("return text != null && compiled." + operation + "(text);");
+            } else {
+                out.line("return text != null && pattern != null && org.sjf4j.path.PathSupport.compileRegex("
+                        + engine + ", pattern)." + operation + "(text);");
+            }
+            out.endBlock();
+        });
     }
 
     private String addMemberArray(GeneratedClass generated, String[] members, int start) {
@@ -130,9 +195,11 @@ final class FilterEmitter {
      * intermediate node returns Nothing, not Java null.
      */
     private void emitDirectPath(JavaWriter out, String helper, FilterPlan plan) {
-        out.beginBlock("private static Object " + helper +
+        boolean stringPath = stringPaths.contains(plan);
+        String missing = stringPath ? "null" : "org.sjf4j.path.PathSupport.missing()";
+        out.beginBlock("private static " + (stringPath ? "String " : "Object ") + helper +
                 "(Object node, org.sjf4j.node.NodeWalker.Access access)");
-        out.line("if (node == null) return org.sjf4j.path.PathSupport.missing();");
+        out.line("if (node == null) return " + missing + ";");
 
         NodeAccess[] prefix = plan.propertyPrefix;
         String owner = "((" + javaType(prefix[0].ownerType()) + ") node)";
@@ -156,7 +223,7 @@ final class FilterEmitter {
             out.line(javaType(member.readType()) + " " + value + " = " + read + ";");
             if (i + 1 < prefix.length) {
                 out.line("if (" + value +
-                        " == null) return org.sjf4j.path.PathSupport.missing();");
+                        " == null) return " + missing + ";");
             }
             owner = value;
         }
@@ -218,13 +285,33 @@ final class FilterEmitter {
                 return "(" + predicate(plan.left) + " && " + predicate(plan.right) + ")";
             case OR:
                 return "(" + predicate(plan.left) + " || " + predicate(plan.right) + ")";
+            case REGEX_MATCH: case REGEX_SEARCH:
+                return regexPredicate(plan);
             case COMPARE:
+                if (isRegexOperator(plan)) return regexPredicate(plan);
                 return "org.sjf4j.path.FilterExpr.compare(org.sjf4j.path.FilterExpr.Op." +
                         plan.operator.name() + ", " + value(plan.left) + ", " +
                         value(plan.right) + ")";
             default:
                 throw new AssertionError(plan.kind);
         }
+    }
+
+    private String regexPredicate(FilterPlan plan) {
+        String target = value(plan.left);
+        boolean operator = isRegexOperator(plan);
+        String compiled = constants.get(plan);
+        String helper = regexHelpers.get(plan);
+        if (helper != null) {
+            return helper + "(" + target + ", " +
+                    (compiled != null ? compiled : value(plan.right)) + ")";
+        }
+        if (operator) {
+            return "org.sjf4j.path.FilterExpr.matchRegex(" + target + ", " + value(plan.right) + ")";
+        }
+        String method = plan.kind == FilterPlan.Kind.REGEX_MATCH ? "match" : "search";
+        return "org.sjf4j.path.PathSupport." + method + "(" + target + ", " +
+                (compiled != null ? compiled : value(plan.right) + ", " + engine) + ")";
     }
 
     private String value(FilterPlan plan) {
@@ -264,6 +351,7 @@ final class FilterEmitter {
                 return "org.sjf4j.path.FunctionRegistry.invoke(" +
                         JavaWriter.stringLiteral(plan.functionName) + ", " +
                         value(plan.arguments[0]) + ", " + args + ")";
+            case REGEX_MATCH: case REGEX_SEARCH:
             case NOT: case AND: case OR: case COMPARE:
                 return "Boolean.valueOf(" + predicate(plan) + ")";
             default:

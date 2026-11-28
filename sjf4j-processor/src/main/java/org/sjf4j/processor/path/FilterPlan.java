@@ -5,7 +5,7 @@ import org.sjf4j.processor.access.NodeAccess;
 
 /** Immutable, supported filter expression tree for direct Java generation. */
 final class FilterPlan {
-    enum Kind { LITERAL, PATH, NOT, AND, OR, COMPARE, FUNCTION, FALLBACK }
+    enum Kind { LITERAL, PATH, NOT, AND, OR, COMPARE, FUNCTION, REGEX_MATCH, REGEX_SEARCH, FALLBACK }
 
     final Kind kind;
     final Object literal;
@@ -64,6 +64,10 @@ final class FilterPlan {
     static FilterPlan function(String name, FilterPlan[] arguments) {
         return new FilterPlan(Kind.FUNCTION, null, false, null, null, null,
                 null, null, null, name, arguments);
+    }
+
+    static FilterPlan regexFunction(Kind kind, FilterPlan target, FilterPlan pattern) {
+        return new FilterPlan(kind, null, false, null, null, null, target, pattern);
     }
 
     static FilterPlan fallback() {

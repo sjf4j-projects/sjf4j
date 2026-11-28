@@ -32,6 +32,11 @@ import java.lang.annotation.Target;
  * }
  * }</pre>
  *
+ * <p>Declare a single {@link org.sjf4j.regex.RegexEngine} field on the
+ * interface to configure all regex predicates, including runtime fallback.
+ * With no such field, the JDK engine is used. Multiple declarations are
+ * rejected during compilation; inherited fields are not considered.</p>
+ *
  * <p>This annotation is retained only in source because it is consumed by the
  * annotation processor.</p>
  */

@@ -125,52 +125,6 @@ public class FunctionRegistry {
         return Collections.unmodifiableSet(FUNCTION_CACHE.keySet());
     }
 
-    // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.
-    // Cache that result for invalid literals without a null check on the matching path.
-    // RegexRejectedException is not a syntax error and must propagate.
-    private static final Regex NEVER_MATCH = new Regex() {
-        @Override public boolean matches(String input) { return false; }
-        @Override public boolean find(String input) { return false; }
-    };
-
-    private static Regex compileRegex(RegexEngine engine, String expression) {
-        try {
-            return engine.create(expression);
-        } catch (IllegalArgumentException invalidPattern) {
-            // Invalid or unsupported expressions do not match; security rejections propagate.
-            return NEVER_MATCH;
-        }
-    }
-
-    // RFC 9535: either non-string argument yields LogicalFalse.
-    private static boolean match(Object target, Object argument, RegexEngine engine) {
-        if (JsonType.of(target) != JsonType.STRING ||
-                JsonType.of(argument) != JsonType.STRING) return false;
-        String text = Nodes.toString(target);
-        String pattern = Nodes.toString(argument);
-        return text != null && pattern != null && compileRegex(engine, pattern).matches(text);
-    }
-
-    private static boolean search(Object target, Object argument, RegexEngine engine) {
-        if (JsonType.of(target) != JsonType.STRING ||
-                JsonType.of(argument) != JsonType.STRING) return false;
-        String text = Nodes.toString(target);
-        String pattern = Nodes.toString(argument);
-        return text != null && pattern != null && compileRegex(engine, pattern).find(text);
-    }
-
-    private static boolean match(Object target, Regex compiled) {
-        if (JsonType.of(target) != JsonType.STRING) return false;
-        String text = Nodes.toString(target);
-        return text != null && compiled.matches(text);
-    }
-
-    private static boolean search(Object target, Regex compiled) {
-        if (JsonType.of(target) != JsonType.STRING) return false;
-        String text = Nodes.toString(target);
-        return text != null && compiled.find(text);
-    }
-
     /**
      * Prepares built-in regex functions, or returns null for ordinary functions.
      * Constant calls retain only the compiled regex; dynamic calls retain only
@@ -181,12 +135,12 @@ public class FunctionRegistry {
         if (!fullMatch && !"search".equals(name)) return null;
 
         if (literal instanceof String) {
-            Regex compiled = compileRegex(engine, (String) literal);
-            return fullMatch ? (target, argument) -> match(target, compiled)
-                    : (target, argument) -> search(target, compiled);
+            Regex compiled = PathSupport.compileRegex(engine, (String) literal);
+            return fullMatch ? (target, argument) -> PathSupport.match(target, compiled)
+                    : (target, argument) -> PathSupport.search(target, compiled);
         }
-        return fullMatch ? (target, argument) -> match(target, argument, engine)
-                : (target, argument) -> search(target, argument, engine);
+        return fullMatch ? (target, argument) -> PathSupport.match(target, argument, engine)
+                : (target, argument) -> PathSupport.search(target, argument, engine);
     }
 
     // Pre-register build-in functions
@@ -223,12 +177,12 @@ public class FunctionRegistry {
         register(new FunctionDescriptor("match", (target, args) -> {
             if (args.length != 1)
                 throw new NodeException("match(): expected exactly 1 argument, but got " + args.length);
-            return match(target, args[0], RegexEngine.JDK_ENGINE);
+            return PathSupport.match(target, args[0], RegexEngine.JDK_ENGINE);
         }));
         register(new FunctionDescriptor("search", (target, args) -> {
             if (args.length != 1)
                 throw new NodeException("search(): expected exactly 1 argument, but got " + args.length);
-            return search(target, args[0], RegexEngine.JDK_ENGINE);
+            return PathSupport.search(target, args[0], RegexEngine.JDK_ENGINE);
         }));
 
         // value

@@ -11,9 +11,9 @@ final class NavigatorCompiler {
     private final PathCompiler path;
     private final FindCompiler find;
 
-    NavigatorCompiler(CompilationContext context) {
+    NavigatorCompiler(CompilationContext context, String engine) {
         this.path = new PathCompiler(context);
-        this.find = new FindCompiler(context);
+        this.find = new FindCompiler(context, engine);
     }
 
     CompiledMethod compile(NavigatorPlan plan, GeneratedClass generated) {
