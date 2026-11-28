@@ -61,8 +61,8 @@ class JsonPathFilterPresenceAndNothingTest {
     @Test
     void missingPathComparisonsFollowRfc9535() {
         JsonObject empty = JsonObject.of();
-        FilterExpr.PathExpr a = new FilterExpr.PathExpr("@.a");
-        FilterExpr.PathExpr b = new FilterExpr.PathExpr("@.b");
+        FilterExpr.PathExpr a = new FilterExpr.PathExpr(JsonPath.parse("@.a"));
+        FilterExpr.PathExpr b = new FilterExpr.PathExpr(JsonPath.parse("@.b"));
         FilterExpr.LiteralExpr zero = new FilterExpr.LiteralExpr(0);
 
         assertTrue(new FilterExpr.BinaryExpr(a, b, FilterExpr.Op.EQ).evalTruth(empty, empty, new NodeWalker.Access()));
