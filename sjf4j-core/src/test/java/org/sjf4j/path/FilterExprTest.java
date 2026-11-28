@@ -52,7 +52,7 @@ class FilterExprTest {
     void singularCurrentPathPreservesMissingAndNull() {
         JsonObject root = JsonObject.of("items", JsonArray.of(
                 JsonObject.of("age", 2), JsonObject.of(), JsonObject.of("age", null)));
-        FilterExpr.PathExpr age = new FilterExpr.PathExpr("@.age");
+        FilterExpr.PathExpr age = new FilterExpr.PathExpr(JsonPath.parse("@.age"));
 
         assertEquals(2, age.eval(root, ((JsonArray) root.get("items")).get(0), new NodeWalker.Access()));
         assertSame(FilterExpr.PathExpr.NOTHING, age.eval(root, ((JsonArray) root.get("items")).get(1), new NodeWalker.Access()));
@@ -150,8 +150,8 @@ class FilterExprTest {
         assertEquals("J{a=1}", otherExpr.toString());
 
         JsonObject root = JsonObject.of("name", "root", "child", JsonObject.of("name", "current"));
-        FilterExpr.PathExpr rootPath = new FilterExpr.PathExpr("$.name");
-        FilterExpr.PathExpr currentPath = new FilterExpr.PathExpr("@.name");
+        FilterExpr.PathExpr rootPath = new FilterExpr.PathExpr(JsonPath.parse("$.name"));
+        FilterExpr.PathExpr currentPath = new FilterExpr.PathExpr(JsonPath.parse("@.name"));
         assertEquals("root", rootPath.eval(root, root.getJsonObject("child"), new NodeWalker.Access()));
         assertEquals("current", currentPath.eval(root, root.getJsonObject("child"), new NodeWalker.Access()));
         assertEquals("$.name", rootPath.toString());
@@ -178,7 +178,7 @@ class FilterExprTest {
         assertEquals("(2 > 1)", new FilterExpr.BinaryExpr(left, right, FilterExpr.Op.GT).toString());
 
         FunctionRegistry.register(new FunctionRegistry.FunctionDescriptor("joinCount", (target, args) -> ((List<?>) target).size()));
-        FilterExpr.FunctionExpr functionExpr = new FilterExpr.FunctionExpr("joinCount", Arrays.asList(new FilterExpr.LiteralExpr(Arrays.asList(1, 2, 3))));
+        FilterExpr.FunctionExpr functionExpr = new FilterExpr.FunctionExpr("joinCount", Arrays.asList(new FilterExpr.LiteralExpr(Arrays.asList(1, 2, 3))), RegexEngine.JDK_ENGINE);
         assertEquals(3, functionExpr.eval(root, root, new NodeWalker.Access()));
 
         FilterExpr.RegexExpr regexExpr = new FilterExpr.RegexExpr("/ha/", "ha", 0, RegexEngine.JDK_ENGINE);
