@@ -1,8 +1,7 @@
 package org.sjf4j.schema;
 
 import org.sjf4j.regex.RegexEngine;
-
-import java.util.Objects;
+import org.sjf4j.util.Asserts;
 
 /** Immutable schema planning options. Zero disables a resource limit. */
 public final class PlanningOptions {
@@ -47,7 +46,7 @@ public final class PlanningOptions {
 
         /** Sets the engine for all regex keywords planned in this registry. */
         public Builder regexEngine(RegexEngine regexEngine) {
-            this.regexEngine = Objects.requireNonNull(regexEngine, "regexEngine");
+            this.regexEngine = Asserts.notNull(regexEngine, "regexEngine");
             return this;
         }
 
