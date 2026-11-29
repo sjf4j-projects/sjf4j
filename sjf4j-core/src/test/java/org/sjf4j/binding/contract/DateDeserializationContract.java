@@ -19,10 +19,10 @@ public abstract class DateDeserializationContract {
 
     private static final class EpochMillisCodecs {
         static {
-            ValueRegistry.registerByCodec(
+            ValueRegistry.register(
                     new ValueCodec.SimpleValueCodec<>(Date.class, Long.class, Date::getTime, Date::new),
                     "epochMillis", false);
-            ValueRegistry.registerByCodec(
+            ValueRegistry.register(
                     new ValueCodec.SimpleValueCodec<>(Calendar.class, Long.class, Calendar::getTimeInMillis,
                             raw -> {
                         Calendar value = Calendar.getInstance();
