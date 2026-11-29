@@ -40,8 +40,7 @@ public final class ValueInfo {
         if (codec instanceof ValueCodec.StreamingValueCodec) {
             ValueCodec.StreamingValueCodec<Object, Object> streaming =
                     (ValueCodec.StreamingValueCodec<Object, Object>) codec;
-            ValueCodec.StreamingValueCodec.Parser<Object> parser = streaming.streamParser();
-            this.streamParser = parser == null ? null : input -> input.nextIfNull() ? null : parser.read(input);
+            this.streamParser = streaming.streamParser();
             this.streamGenerator = streaming.streamGenerator();
         } else {
             this.streamParser = null;

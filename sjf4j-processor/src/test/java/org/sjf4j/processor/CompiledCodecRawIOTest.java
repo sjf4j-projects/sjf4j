@@ -64,7 +64,7 @@ class CompiledCodecRawIOTest {
             if (backend.equals("JACKSON2") || backend.equals("JACKSON3")) {
                 assertTrue(generated.contains(" nativeGenerator = generator.nativeGenerator();"),
                         backend + ": mixed native POJO path missing");
-                assertTrue(generated.contains("nativeGenerator.writeString(((java.lang.String) rawValue));"),
+                assertTrue(generated.contains("nativeGenerator.writeString(((String) rawValue));"),
                         backend + ": direct Jackson codec string write missing");
                 assertFalse(generated.contains("rawValue == null"), backend);
             }
@@ -118,6 +118,12 @@ class CompiledCodecRawIOTest {
                         .getMethod("write", beanType).invoke(defaults, bean));
                 assertTrue(nulls.path("id").isNull(), backend);
                 assertTrue(nulls.path("epoch").isNull(), backend);
+                Object nullBean = binderType.getMethod("read", String.class)
+                        .invoke(defaults, "{\"id\":null,\"when\":null,\"epoch\":null,\"suffix\":\"after\"}");
+                assertNull(beanType.getField("id").get(nullBean), backend);
+                assertNull(beanType.getField("when").get(nullBean), backend);
+                assertNull(beanType.getField("epoch").get(nullBean), backend);
+                assertEquals("after", beanType.getField("suffix").get(nullBean), backend);
             }
         }
     }
@@ -138,7 +144,7 @@ class CompiledCodecRawIOTest {
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             assertFalse(generated.contains("private static void _writeString("), backend);
-            assertTrue(generated.contains("nativeGenerator.writeString(((java.lang.String) rawValue));"), backend);
+            assertTrue(generated.contains("nativeGenerator.writeString(((String) rawValue));"), backend);
             assertFalse(generated.contains("rawValue == null"), backend);
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {

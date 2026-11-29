@@ -305,23 +305,25 @@ public final class StreamingIO {
      */
     public static Object readValueSet(StreamingParser parser, Type type, Class<?> boxed, ValueSet valueSet,
                                       NodeConfig config) throws IOException {
-        String preferredFormat = config.valueFormat(boxed);
-        JsonType jsonType = valueSet.multiples
-                ? parser.peekToken().jsonType()
-                : valueSet.defaultInfo.rawJsonType;
-        if (jsonType == JsonType.NULL) {
-            parser.nextIfNull();
-            return null;
+        JsonType jsonType;
+        if (valueSet.multiples) {
+            jsonType = parser.peekToken().jsonType();
+            if (jsonType == JsonType.NULL) {
+                parser.nextIfNull();
+                return null;
+            }
+        } else {
+            jsonType = valueSet.defaultInfo.rawJsonType;
         }
-        ValueInfo codec = valueSet.selectForRead(jsonType, preferredFormat);
+        ValueInfo codec = valueSet.selectForRead(jsonType, config.valueFormat(boxed));
         return readValueCodec(parser, codec, config);
     }
 
     public static Object readValueCodec(StreamingParser parser, ValueInfo valueInfo,
                                         NodeConfig config) throws IOException {
         if (valueInfo.streamParser != null) {
+            if (parser.nextIfNull()) return null;
             if (valueInfo.runtimeClazz != null && valueInfo.runtimeClazz != valueInfo.valueClazz) {
-                if (parser.nextIfNull()) return null;
                 throw new BindingException("cannot decode value type '" + valueInfo.valueClazz.getName()
                         + "' as runtime subtype '" + valueInfo.runtimeClazz.getName() + "'");
             }
