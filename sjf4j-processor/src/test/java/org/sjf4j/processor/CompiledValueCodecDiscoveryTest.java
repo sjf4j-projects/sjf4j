@@ -84,14 +84,14 @@ class CompiledValueCodecDiscoveryTest {
         sources.put("fixture/AppCodecs.java",
                 "package fixture; import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface AppCodecs { "
+                + "public interface AppCodecs { "
                 + "public static final ValueCodec<Money, String> MONEY = "
                 + " new ValueCodec.SimpleValueCodec<>(Money.class, String.class, "
                 + " x -> x.value, Money::new); }");
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
                 + "import java.io.IOException; "
-                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends AppCodecs { "
                 + " @Read Money read(String json) throws IOException; "
                 + " @Write String write(Money value) throws IOException; }");
 
@@ -115,26 +115,24 @@ class CompiledValueCodecDiscoveryTest {
     }
 
     @Test
-    void registryFactoriesAreRejectedAtCompileTime() throws Exception {
+    void factoryMethodsAreNotDiscovered() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Money.java",
                 "package fixture; public final class Money { public String value; }");
         sources.put("fixture/AppCodecs.java",
-                "package fixture; import org.sjf4j.annotation.node.NodeRegistry; "
+                "package fixture; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@NodeRegistry public interface AppCodecs { "
+                + "public interface AppCodecs { "
                 + "static ValueCodec<Money, String> money() { "
                 + "return new ValueCodec.SimpleValueCodec<>(Money.class, String.class, "
                 + "x -> x.value, raw -> new Money()); } }");
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
-                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder {}");
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends AppCodecs {}");
 
         NavigatorTestCompiler.Result compiled =
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
-        assertFalse(compiled.success, compiled.diagnostics());
-        assertTrue(compiled.diagnostics().contains("factory methods are not supported"),
-                compiled.diagnostics());
+        assertTrue(compiled.success, compiled.diagnostics());
     }
 
     @Test
@@ -153,8 +151,8 @@ class CompiledValueCodecDiscoveryTest {
 
         NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(
                 Map.of("fixture/Binder.java", base
-                        + "@CompiledBinder(backend=Backend.SIMPLE, registries={ClasspathRegistries.Third.class, "
-                        + "ClasspathRegistries.First.class}) " + body),
+                        + "@CompiledBinder(backend=Backend.SIMPLE) " + body.replace("interface Binder",
+                        "interface Binder extends ClasspathRegistries.Third, ClasspathRegistries.First")),
                 CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
         assertTrue(compiled.generatedSource("fixture/Binder_Impl.java")
@@ -185,7 +183,7 @@ class CompiledValueCodecDiscoveryTest {
                 "package fixture; import org.sjf4j.annotation.binding.*; "
                     + "import java.io.IOException; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledBinder(backend=Backend.SIMPLE, registries={ClasspathRegistries.First.class, ClasspathRegistries.Second.class}) public interface Binder { "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends ClasspathRegistries.First, ClasspathRegistries.Second { "
                 + "@Read Bean read(String source) throws IOException; }"),
                 CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
