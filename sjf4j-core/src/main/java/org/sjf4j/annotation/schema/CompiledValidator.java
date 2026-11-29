@@ -23,7 +23,8 @@ import java.lang.annotation.Target;
  *
  * <p>An optional static {@link org.sjf4j.regex.RegexEngine} field declared directly
  * on the interface selects the regex engine for both generated predicates and
- * runtime fallback. Otherwise the JDK engine is used. Multiple fields are rejected.
+ * runtime fallback. Custom engines receive original expressions. Otherwise the
+ * schema's ECMA-262-compatible JDK engine is used. Multiple fields are rejected.
  * Custom expressions are compiled when generated code initializes, not during
  * annotation processing.</p>
  *

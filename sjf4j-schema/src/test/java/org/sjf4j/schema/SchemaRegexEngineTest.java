@@ -21,7 +21,7 @@ class SchemaRegexEngineTest {
 
     @Test
     void defaultEngineAndNullRejection() {
-        assertSame(RegexEngine.JDK_ENGINE, PlanningOptions.DEFAULT.getRegexEngine());
+        assertSame(Ecma262RegexEngine.JDK_ENGINE, PlanningOptions.DEFAULT.getRegexEngine());
         assertThrows(NullPointerException.class, () -> PlanningOptions.builder().regexEngine(null));
     }
 
@@ -45,18 +45,40 @@ class SchemaRegexEngineTest {
     }
 
     @Test
-    void engineReceivesNormalizedExpressions() {
+    void defaultEnginePreservesEcma262Normalization() {
+        SchemaPlan plan = JsonSchema.fromJson("{\"pattern\":\"\\\\p{Letter}\\\\s\"}").formulate();
+        assertTrue(plan.isValid("a\u00a0"));
+        assertFalse(plan.isValid("a"));
+        assertTrue(Ecma262RegexEngine.JDK_ENGINE.create("\\ca").matches("\u0001"));
+        assertTrue(Ecma262RegexEngine.JDK_ENGINE.create("\\S").matches("a"));
+        assertFalse(Ecma262RegexEngine.JDK_ENGINE.create("\\S").matches("\u00a0"));
+    }
+
+    @Test
+    void customEngineReceivesOriginalExpressions() {
         List<String> compiled = new ArrayList<>();
         RegexEngine engine = (expression, flags) -> {
             compiled.add(expression);
-            return RegexEngine.JDK_ENGINE.create(expression, flags);
+            return RegexEngine.JDK_ENGINE.create("a", flags);
         };
-        SchemaPlan plan = JsonSchema.fromJson("{\"pattern\":\"\\\\p{Letter}\\\\s\"}")
+        SchemaPlan plan = JsonSchema.fromJson(
+                "{\"patternProperties\":{\"\\\\p{Letter}\":{\"pattern\":\"\\\\s\"}},\"additionalProperties\":false}")
                 .formulate(registry(engine));
-        assertEquals(1, compiled.size());
-        assertTrue(compiled.get(0).startsWith("\\p{L}["));
-        assertTrue(plan.isValid("a\u00a0"));
-        assertFalse(plan.isValid("a"));
+        assertEquals(2, compiled.size());
+        assertTrue(compiled.contains("\\p{Letter}"));
+        assertTrue(compiled.contains("\\s"));
+        assertTrue(plan.isValid(Collections.singletonMap("cat", "bar")));
+        assertFalse(plan.isValid(Collections.singletonMap("cat", "xyz")));
+    }
+
+    @Test
+    void guardReceivesOriginalExpressionBeforeNormalization() {
+        List<String> checked = new ArrayList<>();
+        RegexEngine guarded = Ecma262RegexEngine.JDK_ENGINE.guardedBy(
+                (expression, flags) -> checked.add(expression));
+        SchemaPlan plan = JsonSchema.fromJson("{\"pattern\":\"\\\\s\"}").formulate(registry(guarded));
+        assertEquals(Collections.singletonList("\\s"), checked);
+        assertTrue(plan.isValid("\u00a0"));
     }
 
     @Test
@@ -86,7 +108,7 @@ class SchemaRegexEngineTest {
 
     @Test
     void rejectionDoesNotBecomeAValidationMismatch() {
-        SchemaRegistry guarded = registry(RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.BASIC));
+        SchemaRegistry guarded = registry(Ecma262RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.BASIC));
         assertThrows(RegexRejectedException.class, () ->
                 JsonSchema.fromJson("{\"pattern\":\"(a+)+\"}").formulate(guarded));
         assertThrows(RegexRejectedException.class, () ->
