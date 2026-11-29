@@ -22,23 +22,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Resolves annotated codec fields using compiler model types only. */
+/** Resolves codec fields using compiler model types only. */
 public final class ValueCodecResolver {
     private final CompilationContext context;
     private final List<TypeElement> interfaces;
     private final TypeMirror codecType;
     private final Map<String, Map<String, ValueCodecMetadata>> byType = new LinkedHashMap<>();
-    private boolean scanned;
 
     public ValueCodecResolver(CompilationContext context, List<TypeElement> interfaces) {
         this.context = context;
         this.interfaces = interfaces;
         this.codecType = context.elements.getTypeElement(ValueCodec.class.getName()).asType();
+        scan();
     }
 
     /** True if a codec is registered for this type or its nearest ancestor. */
     public boolean contains(TypeMirror valueType) {
-        ensureScanned();
         return registrations(valueType) != null;
     }
 
@@ -49,7 +48,6 @@ public final class ValueCodecResolver {
      * and NodeConfig defaults are not controlled by the processor.
      */
     public TypeMirror stableRawType(TypeMirror valueType, String format) {
-        ensureScanned();
         Map<String, ValueCodecMetadata> codecs = registrations(valueType);
         if (codecs == null) return null;
         if (format != null) {
@@ -70,21 +68,12 @@ public final class ValueCodecResolver {
 
     /** All registered formats for a value type, including named alternatives. */
     public List<ValueCodecMetadata> all(TypeMirror valueType) {
-        ensureScanned();
         Map<String, ValueCodecMetadata> codecs = registrations(valueType);
         return codecs == null ? Collections.emptyList()
                 : new ArrayList<>(codecs.values());
     }
 
-    private void ensureScanned() {
-        if (!scanned) {
-            scanned = true;
-            scan();
-        }
-    }
-
     public ValueCodecMetadata resolve(TypeMirror valueType, String format) {
-        ensureScanned();
         Map<String, ValueCodecMetadata> codecs = registrations(valueType);
         if (codecs == null) return null;
         if (format == null) {
@@ -193,7 +182,7 @@ public final class ValueCodecResolver {
         return annotation == null || annotation.defaultCodec() || annotation.format().isEmpty();
     }
 
-    /** Validate a declaration using compiler model types, without running factories. */
+    /** Validate a declaration using compiler model types, without initializing fields. */
     private ValueCodecMetadata parse(Element declaration) {
         TypeMirror type;
         VariableElement field = (VariableElement) declaration;
