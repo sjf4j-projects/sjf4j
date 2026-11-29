@@ -71,7 +71,7 @@ class ValueRegistryTest {
 
     @Test
     void registersOptionalCodecAsANodeValue() {
-        ValueRegistry.registerByCodec(new OptionalStringCodec(), null, false);
+        ValueRegistry.register(new OptionalStringCodec(), null, false);
 
         ValueInfo codec = ValueRegistry.resolve(Optional.class).defaultInfo;
         assertEquals(Optional.of("value"), codec.rawToValue("value"));
