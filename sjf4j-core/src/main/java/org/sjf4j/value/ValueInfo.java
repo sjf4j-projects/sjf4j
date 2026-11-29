@@ -57,7 +57,8 @@ public final class ValueInfo {
      */
     public static ValueInfo ofCodec(String format, Class<?> valueClazz, Class<?> rawClazz,
                                     ValueCodec<?, ?> codec) {
-        if (codec == null || codec.valueClazz() != valueClazz || codec.rawClazz() != rawClazz) {
+        rawClazz = Types.box(rawClazz);
+        if (codec == null || codec.valueClazz() != valueClazz || Types.box(codec.rawClazz()) != rawClazz) {
             throw new BindingException("ValueCodec instance does not match declaration for type '"
                     + valueClazz.getName() + "' and format '" + format + "'");
         }
