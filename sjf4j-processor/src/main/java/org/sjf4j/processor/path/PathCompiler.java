@@ -458,6 +458,10 @@ final class PathCompiler {
             String annotation,
             boolean write) {
 
+        if (NavigatorCodec.kind(context, ownerType).isValueCodec()) {
+            error(method, generated, annotation + " cannot traverse logical value type " + ownerType);
+            return null;
+        }
         ResolvedStep resolved;
         VariableElement parameter = null;
 
