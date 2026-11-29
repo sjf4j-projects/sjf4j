@@ -172,7 +172,9 @@ public class CompiledOneOfBoundaryTest {
     }
 
     static {
-        ValueRegistry.registerAnnotated(CodecRegistry.class);
+        ValueRegistry.register(CodecRegistry.LONG, "fixed", true);
+        ValueRegistry.register(CodecRegistry.DOUBLE, "fixed", true);
+        ValueRegistry.register(CodecRegistry.DECIMAL, "fixed", true);
     }
 
     private static final Reader BINDER = CompiledInstances.create(Reader.class);
