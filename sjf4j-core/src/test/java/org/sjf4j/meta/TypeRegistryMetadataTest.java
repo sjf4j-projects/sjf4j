@@ -450,7 +450,7 @@ class TypeRegistryMetadataTest {
     @Test
     void testObjectRawCodecIsRejected() {
         BindingException error = assertThrows(BindingException.class, () ->
-                ValueRegistry.registerByCodec(new ValueCodec.SimpleValueCodec<>(
+                ValueRegistry.register(new ValueCodec.SimpleValueCodec<>(
                         MiniValue.class, Object.class,
                         value -> value.value,
                         raw -> new MiniValue((String) raw)), null, false));
