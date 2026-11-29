@@ -85,9 +85,14 @@ final class FilterCompiler {
                     throw unsupported("path selector " + segments[i]);
                 }
             }
+            TypeMirror owner = rooted ? rootType : currentType;
+            NodeAccess[] prefix = propertyPrefix(owner, names);
+            TypeMirror leaf = prefix.length == 0 ? owner : prefix[prefix.length - 1].readType();
+            boolean missingSuffix = prefix.length < names.size()
+                    && NavigatorCodec.kind(context, leaf).isValueCodec();
             return FilterPlan.path(rooted, names.toArray(new String[0]),
-                    indexed ? selectors.toArray(new Object[0]) : null,
-                    propertyPrefix(rooted ? rootType : currentType, names));
+                    indexed ? selectors.toArray(new Object[0]) : null, prefix,
+                    prefix.length == names.size() ? leaf : null, missingSuffix);
         }
         if (expression instanceof FilterExpr.UnaryExpr) {
             FilterExpr.UnaryExpr unary = (FilterExpr.UnaryExpr) expression;
@@ -122,6 +127,7 @@ final class FilterCompiler {
     private NodeAccess[] propertyPrefix(TypeMirror owner, List<String> members) {
         List<NodeAccess> resolved = new ArrayList<>();
         for (String member : members) {
+            if (NavigatorCodec.kind(context, owner).isValueCodec()) break;
             NodeAccess access = context.access.resolveName(owner, member);
             if (access == null || access.kind() != NodeAccess.Kind.PROPERTY
                     || !access.readable()) break;
