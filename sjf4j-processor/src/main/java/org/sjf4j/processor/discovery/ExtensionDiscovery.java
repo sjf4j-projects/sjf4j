@@ -63,16 +63,19 @@ public final class ExtensionDiscovery {
                         context.typeUtils.erasure(member.asType()), adapterType)) continue;
                 TypeMirror declaration = member.asType();
                 if (!(declaration instanceof DeclaredType)) {
-                    context.error(member, "ExternalNode declaration must specify concrete N");
+                    context.error(member, "ExternalNode declaration must specify concrete N and C");
                     continue;
                 }
                 List<? extends TypeMirror> args = ((DeclaredType) declaration).getTypeArguments();
-                if (args.size() != 1 || !(args.get(0) instanceof DeclaredType)
-                        || !((DeclaredType) args.get(0)).getTypeArguments().isEmpty()) {
-                    context.error(member, "ExternalNode declaration must specify concrete N");
+                if (args.size() != 2 || !concreteClass(args.get(0)) || !concreteClass(args.get(1))) {
+                    context.error(member, "ExternalNode declaration must specify concrete N and C");
                     continue;
                 }
                 TypeMirror root = args.get(0);
+                if (root.toString().equals("java.lang.Object")) {
+                    context.error(member, "ExternalNode root type must not be java.lang.Object");
+                    continue;
+                }
                 if (fields.putIfAbsent(context.typeUtils.erasure(root).toString(), (VariableElement) member) != null) {
                     context.error(member, "duplicate ExternalNode root type '" + root + "'");
                 } else {
@@ -81,5 +84,8 @@ public final class ExtensionDiscovery {
             }
         }
         return nodes;
+    }
+    private static boolean concreteClass(TypeMirror type) {
+        return type instanceof DeclaredType && ((DeclaredType) type).getTypeArguments().isEmpty();
     }
 }

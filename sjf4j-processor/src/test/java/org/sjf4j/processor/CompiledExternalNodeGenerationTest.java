@@ -155,9 +155,10 @@ class CompiledExternalNodeGenerationTest {
                 + "public Node(boolean indexed) { this.indexed = indexed; } }");
         sources.put("fixture/Adapter.java",
                 "package fixture; import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "
-                + "public final class Adapter implements ExternalNode<Node> { "
+                + "public final class Adapter implements ExternalNode<Node, Object> { "
                 + "private final String prefix; public Adapter(String prefix) { this.prefix = prefix; } "
                 + "public Class<Node> nodeType() { return Node.class; } "
+                + "public Class<Object> childType() { return Object.class; } "
                 + "public JsonType jsonType(Node node) { return node.indexed ? JsonType.ARRAY : JsonType.OBJECT; } "
                 + "public Object getInObject(Node node, String key) { return node.object.get(prefix + key); } "
                 + "public boolean containsInObject(Node node, String key) { return node.object.containsKey(prefix + key); } "
@@ -179,7 +180,7 @@ class CompiledExternalNodeGenerationTest {
                 + "public void addInArray(Node node, Object value) { node.array.add(value); } }");
         sources.put("fixture/Extensions.java",
                 "package fixture; import org.sjf4j.external.ExternalNode; "
-                + "public interface Extensions { ExternalNode<Node> ADAPTER = new Adapter(\"a:\"); }");
+                + "public interface Extensions { ExternalNode<Node, Object> ADAPTER = new Adapter(\"a:\"); }");
         sources.put("fixture/Paths.java",
                 "package fixture; import org.sjf4j.annotation.path.*; "
                 + "@CompiledNavigator public interface Paths extends Extensions { "
@@ -190,7 +191,7 @@ class CompiledExternalNodeGenerationTest {
                 + "@PutByPath(\"$[+]\") void append(Node root, Object value); }");
         sources.put("fixture/Other.java",
                 "package fixture; import org.sjf4j.annotation.path.*; import org.sjf4j.external.ExternalNode; "
-                + "@CompiledNavigator public interface Other { ExternalNode<Node> ADAPTER = new Adapter(\"b:\"); "
+                + "@CompiledNavigator public interface Other { ExternalNode<Node, Object> ADAPTER = new Adapter(\"b:\"); "
                 + "@GetByPath(\"$.name\") Object get(Node root); }");
 
         sources.put("fixture/Mapped.java",

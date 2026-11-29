@@ -32,7 +32,7 @@ public final class ClasspathRegistries {
     }
 
     public interface ExternalNodes {
-        org.sjf4j.external.ExternalNode<ExternalValue> ROOT = null;
+        org.sjf4j.external.ExternalNode<ExternalValue, Object> ROOT = null;
     }
 
     public interface Second {

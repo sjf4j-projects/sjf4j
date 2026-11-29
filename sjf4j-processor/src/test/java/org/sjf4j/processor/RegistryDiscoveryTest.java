@@ -234,7 +234,7 @@ class RegistryDiscoveryTest {
                 + "import org.sjf4j.external.ExternalNode; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
                 + "public interface ExternalOnly { "
-                + "ExternalNode<ClasspathRegistries.ExternalValue> adapter = null; "
+                + "ExternalNode<ClasspathRegistries.ExternalValue, Object> adapter = null; "
                 + "}");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
                 input, RegistryDiscoveryProbeProcessor.class);
@@ -251,7 +251,7 @@ class RegistryDiscoveryTest {
                 "package fixture; "
                 + "import org.sjf4j.external.ExternalNode; "
                 + "public interface InvalidNode { "
-                + "ExternalNode<?> adapter = null; "
+                + "ExternalNode<?, ?> adapter = null; "
                 + "}");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
                 input, CodegenProcessor.class);
@@ -310,7 +310,7 @@ class RegistryDiscoveryTest {
                 + "import org.sjf4j.external.ExternalNode; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
                 + "public interface BadExternal { "
-                + "static ExternalNode<ClasspathRegistries.ExternalValue> factory() { return null; } "
+                + "static ExternalNode<ClasspathRegistries.ExternalValue, Object> factory() { return null; } "
                 + "}");
         NavigatorTestCompiler.Result result =
                 NavigatorTestCompiler.compile(input, CodegenProcessor.class);
@@ -365,8 +365,8 @@ class RegistryDiscoveryTest {
                 "fixture/Binder.java", "package fixture; "
                 + "import org.sjf4j.annotation.binding.CompiledBinder; "
                 + "import org.sjf4j.external.ExternalNode; "
-                + "interface First { ExternalNode<Root> A = null; } "
-                + "interface Second { ExternalNode<Root> B = null; } "
+                + "interface First { ExternalNode<Root, Object> A = null; } "
+                + "interface Second { ExternalNode<Root, Object> B = null; } "
                 + "class Root {} "
                 + "@CompiledBinder public interface Binder extends First, Second {}"),
                 CodegenProcessor.class);

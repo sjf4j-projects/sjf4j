@@ -79,11 +79,16 @@ class ExternalRegistryTest {
 
     @Test
     void unsupportedOperationsFailFastByDefault() {
-        ExternalNode<TestExternalNode> adapter = new ExternalNode<TestExternalNode>() {
+        ExternalNode<TestExternalNode, Object> adapter = new ExternalNode<TestExternalNode, Object>() {
             @Override
             public Class<TestExternalNode> nodeType() {
                 return TestExternalNode.class;
             }
+
+        @Override
+        public Class<Object> childType() {
+            return Object.class;
+        }
 
             @Override
             public JsonType jsonType(TestExternalNode node) {
@@ -98,7 +103,7 @@ class ExternalRegistryTest {
 
     @Test
     void defaultCopyReusesScalarsButRejectsNonScalarExternalNodes() {
-        ExternalNode<TestExternalNode> adapter = new TestExternalAdapter();
+        ExternalNode<TestExternalNode, Object> adapter = new TestExternalAdapter();
 
         for (JsonType type : new JsonType[]{
                 JsonType.NULL, JsonType.STRING, JsonType.NUMBER, JsonType.BOOLEAN}) {
@@ -149,10 +154,15 @@ class ExternalRegistryTest {
         }
     }
 
-    static final class TestExternalAdapter implements ExternalNode<TestExternalNode> {
+    static final class TestExternalAdapter implements ExternalNode<TestExternalNode, Object> {
         @Override
         public Class<TestExternalNode> nodeType() {
             return TestExternalNode.class;
+        }
+
+        @Override
+        public Class<Object> childType() {
+            return Object.class;
         }
 
         @Override
@@ -178,10 +188,15 @@ class ExternalRegistryTest {
         }
     }
 
-    static final class TestExternalChildNodeAdapter implements ExternalNode<TestExternalChildNode> {
+    static final class TestExternalChildNodeAdapter implements ExternalNode<TestExternalChildNode, Object> {
         @Override
         public Class<TestExternalChildNode> nodeType() {
             return TestExternalChildNode.class;
+        }
+
+        @Override
+        public Class<Object> childType() {
+            return Object.class;
         }
 
         @Override
