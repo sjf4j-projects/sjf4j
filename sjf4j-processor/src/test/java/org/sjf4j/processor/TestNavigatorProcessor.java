@@ -43,7 +43,7 @@ public final class TestNavigatorProcessor extends AbstractProcessor {
             }
 
             TypeElement owner = (TypeElement) element;
-            new NavigatorGenerator(context.forInterface(owner, false)).generate(owner);
+            new NavigatorGenerator(context.forInterface(owner)).generate(owner);
         }
 
         return true;
