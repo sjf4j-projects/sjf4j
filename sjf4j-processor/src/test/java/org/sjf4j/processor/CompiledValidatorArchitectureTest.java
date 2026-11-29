@@ -134,8 +134,8 @@ class CompiledValidatorArchitectureTest {
         NavigatorTestCompiler.Result result = compile(MODEL, validator);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        assertEquals(2, occurrences(generated, "private static final Pattern"), generated);
-        assertEquals(2, occurrences(generated, ".matcher("), generated);
+        assertEquals(2, occurrences(generated, "private static final Regex"), generated);
+        assertEquals(2, occurrences(generated, ".find("), generated);
         assertFalse(generated.contains(".ROOT.isValid("), generated);
     }
 

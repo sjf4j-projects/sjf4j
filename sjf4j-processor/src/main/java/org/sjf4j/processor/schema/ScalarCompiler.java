@@ -3,7 +3,6 @@ package org.sjf4j.processor.schema;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.Nodes;
-import org.sjf4j.schema.SchemaUtil;
 import org.sjf4j.util.Numbers;
 
 import java.util.ArrayList;
@@ -92,13 +91,6 @@ final class ScalarCompiler {
             Object rawPattern = schema.getNode("pattern");
             if (rawPattern != null && !(rawPattern instanceof String)) return null;
             String pattern = (String) rawPattern;
-            if (pattern != null) {
-                try {
-                    SchemaUtil.compileRegexPattern(pattern, "pattern", null, null);
-                } catch (RuntimeException invalid) {
-                    return null;
-                }
-            }
             SchemaCheck.StringCheck string = new SchemaCheck.StringCheck(min, max, choices,
                     schema.getString("format"), pattern,
                     SchemaCompiler.diagnostic(schemaUri, "type"),

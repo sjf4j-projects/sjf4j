@@ -332,11 +332,11 @@ abstract class SchemaCheck {
 
     /** Pattern match is a separate assertion and also marks local coverage for additionalProperties. */
     static final class PatternProperty {
-        final String javaPattern;
+        final String expression;
         final SchemaCheck check;
 
-        PatternProperty(String javaPattern, SchemaCheck check) {
-            this.javaPattern = javaPattern;
+        PatternProperty(String expression, SchemaCheck check) {
+            this.expression = expression;
             this.check = check;
         }
     }

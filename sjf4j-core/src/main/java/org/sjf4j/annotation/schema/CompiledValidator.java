@@ -21,6 +21,12 @@ import java.lang.annotation.Target;
  * <p>When {@link #fallback()} is false, compilation fails unless all checks
  * can be generated without a runtime {@code SchemaPlan}.</p>
  *
+ * <p>An optional static {@link org.sjf4j.regex.RegexEngine} field declared directly
+ * on the interface selects the regex engine for both generated predicates and
+ * runtime fallback. Otherwise the JDK engine is used. Multiple fields are rejected.
+ * Custom expressions are compiled when generated code initializes, not during
+ * annotation processing.</p>
+ *
  * <p><b>Incremental compilation:</b> external schema resources referenced via
  * {@link ValidJsonSchema#ref()} or {@link ValidJsonSchema#externalSchemasRef()}
  * (or implicit filename lookup) can change without triggering the Java

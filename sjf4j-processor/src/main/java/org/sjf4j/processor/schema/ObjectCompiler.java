@@ -7,12 +7,10 @@ import org.sjf4j.Nodes;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.NodeProperty;
-import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
 import org.sjf4j.processor.property.Property;
-import org.sjf4j.schema.SchemaUtil;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
@@ -97,18 +95,10 @@ final class ObjectCompiler {
         JsonObject patternMap = rawPatterns == null ? new JsonObject() : Nodes.toJsonObject(rawPatterns);
         List<SchemaCheck.PatternProperty> patternChecks = new ArrayList<SchemaCheck.PatternProperty>();
         for (String expression : patternMap.keySet()) {
-            String javaPattern;
-            try {
-                javaPattern = SchemaUtil.compileRegexPattern(
-                        expression, "patternProperties", PathSegment.Root.INSTANCE,
-                        URI.create("sjf4j:/compiled")).pattern();
-            } catch (RuntimeException ex) {
-                return null;
-            }
             SchemaCheck patternCheck = schemaCompiler.compileValue(snapshot, patternMap.getNode(expression),
                     schemaCompiler.schemaValue(null), childPointer(rootUri, "patternProperties", expression), depth + 1);
             if (patternCheck == null || patternCheck.hasFallback()) return null;
-            patternChecks.add(new SchemaCheck.PatternProperty(javaPattern, patternCheck));
+            patternChecks.add(new SchemaCheck.PatternProperty(expression, patternCheck));
         }
         // propertyNames validates each JSON member *name* as a string, not
         // the value. The compiled child is independent of the instance's Java

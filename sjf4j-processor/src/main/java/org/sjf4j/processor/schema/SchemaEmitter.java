@@ -26,6 +26,7 @@ final class SchemaEmitter {
     private String pointerEscaper;
     private final GeneratedClass generated;
     private final String helperPrefix;
+    private final String engine;
     private NameAllocator locals;
     private static final String DEFAULT_CONFIG = "org.sjf4j.NodeConfig.DEFAULT";
     private final Map<String, String> decimalConstants = new LinkedHashMap<String, String>();
@@ -34,7 +35,8 @@ final class SchemaEmitter {
     private final Map<SchemaCheck.ReferenceCheck, String> referenceHelpers =
             new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
 
-    SchemaEmitter(GeneratedClass generated, String helperPrefix, NameAllocator locals) {
+    SchemaEmitter(GeneratedClass generated, String helperPrefix, NameAllocator locals, String engine) {
+        this.engine = engine;
         this.generated = generated;
         this.helperPrefix = helperPrefix;
         this.locals = locals;
@@ -319,9 +321,10 @@ final class SchemaEmitter {
                 int patternIndex = 0;
                 for (SchemaCheck.PatternProperty pattern : check.patternProperties) {
                     String regex = generated.names().field("PROPERTY_PATTERN");
-                    generated.addField(out -> out.line("private static final java.util.regex.Pattern "
-                            + regex + " = java.util.regex.Pattern.compile(" + literal(pattern.javaPattern) + ");"));
-                    statements.add("    if (" + regex + ".matcher(" + key + ").find()) {");
+                    generated.addField(out -> out.line("private static final org.sjf4j.regex.Regex "
+                            + regex + " = org.sjf4j.schema.SchemaUtil.compileRegex("
+                            + literal(pattern.expression) + ", \"patternProperties\", null, null, " + engine + ");"));
+                    statements.add("    if (" + regex + ".find(" + key + ")) {");
                     statements.add("        " + covered + " = true;");
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
                         String element = locals.newName("element");
@@ -889,10 +892,10 @@ final class SchemaEmitter {
         }
         if (check.pattern != null) {
             String holder = generated.names().field("PATTERN");
-            generated.addMemberGroup(out -> out.line("private static final java.util.regex.Pattern "
-                    + holder + " = org.sjf4j.schema.SchemaUtil.compileRegexPattern("
-                    + literal(check.pattern) + ", \"pattern\", null, null);"));
-            lines.add("if (!" + holder + ".matcher(" + text + ").find()) " + fail(onFailure, check.patternDiagnostic));
+            generated.addMemberGroup(out -> out.line("private static final org.sjf4j.regex.Regex "
+                    + holder + " = org.sjf4j.schema.SchemaUtil.compileRegex("
+                    + literal(check.pattern) + ", \"pattern\", null, null, " + engine + ");"));
+            lines.add("if (!" + holder + ".find(" + text + ")) " + fail(onFailure, check.patternDiagnostic));
         }
         if (check.format != null && !"false".equals(strictFormat)) {
             if (uuidFormat) {

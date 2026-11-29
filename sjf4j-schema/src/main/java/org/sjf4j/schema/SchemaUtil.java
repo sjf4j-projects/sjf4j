@@ -11,7 +11,6 @@ import java.net.URISyntaxException;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * Shared schema helpers for string lengths, regex compatibility, and URI
@@ -223,27 +222,8 @@ public final class SchemaUtil {
     private static final String ECMA_NON_WS_CLASS = "[^" + ECMA_WS_CHARS + "]";
 
 
-    /**
-     * Compiles a regex for schema keywords such as {@code pattern}.
-     * <p>
-     * Applies ECMA-262 compatibility and Unicode property normalization before
-     * compiling with the JDK. Used by the compiled validator generator.
-     */
-    public static Pattern compileRegexPattern(String pattern, String keyword,
-                                              PathSegment keywordPs, URI schemaUri) {
-        Asserts.notNull(pattern, "pattern");
-        String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(pattern));
-        try {
-            return Pattern.compile(normalized);
-        } catch (PatternSyntaxException e) {
-            throw new SchemaException(formatSchemaLine(Code.SCHEMA_INVALID,
-                    "invalid regex for keyword '" + keyword + "': " + pattern,
-                    keywordPs, schemaUri), e);
-        }
-    }
-
     /** Compiles a schema regex with the selected planning engine after normalization. */
-    static Regex compileRegex(String pattern, String keyword,
+    public static Regex compileRegex(String pattern, String keyword,
                               PathSegment keywordPs, URI schemaUri, RegexEngine engine) {
         Asserts.notNull(pattern, "pattern");
         String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(pattern));

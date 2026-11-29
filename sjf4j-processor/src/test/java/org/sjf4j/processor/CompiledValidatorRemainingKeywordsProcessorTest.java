@@ -19,14 +19,15 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     }
 
     @Test
-    void patternCreatesOneStaticPatternAndUsesFind() throws Exception {
+    void patternCreatesOneStaticRegexAndUsesFind() throws Exception {
         NavigatorTestCompiler.Result result = compile(
                 "{\"type\":\"string\",\"pattern\":\"ab[0-9]+\"}", "String");
         assertTrue(result.success, result.diagnostics());
         String output = result.generatedSource("fixture/Validator_Impl.java");
-        assertTrue(output.contains("private static final Pattern"), output);
-        assertTrue(output.contains("compileRegexPattern("), output);
-        assertTrue(output.contains(".matcher(") && output.contains(".find()"), output);
+        assertTrue(output.contains("private static final Regex"), output);
+        assertTrue(output.contains("compileRegex("), output);
+        assertTrue(output.contains(".find("), output);
+        assertFalse(output.contains(".matcher("), output);
         assertFalse(output.contains(".isValid("), output);
     }
 
