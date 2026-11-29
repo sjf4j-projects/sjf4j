@@ -33,7 +33,8 @@ public final class ExtensionDiscovery {
     private void collect(TypeElement owner, Map<String, TypeElement> result) {
         if (result.putIfAbsent(owner.getQualifiedName().toString(), owner) != null) return;
         for (TypeMirror parent : owner.getInterfaces()) {
-            collect((TypeElement) context.typeUtils.asElement(parent), result);
+            Element element = context.typeUtils.asElement(parent);
+            if (element instanceof TypeElement) collect((TypeElement) element, result);
         }
     }
 
