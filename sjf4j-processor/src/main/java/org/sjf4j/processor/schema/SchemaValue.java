@@ -18,7 +18,7 @@ import java.util.List;
  * whether a JSON shape can be handled natively; expressions are emitted later.
  */
 final class SchemaValue {
-    enum Shape { OBJECT, STRING, NUMBER, BOOLEAN, COLLECTION, ARRAY, DYNAMIC, OTHER }
+    enum Shape { OBJECT, STRING, NUMBER, BOOLEAN, COLLECTION, ARRAY, ATOMIC, DYNAMIC, OTHER }
 
     final TypeMirror type;
     final Shape shape;
@@ -91,6 +91,20 @@ final class SchemaValue {
             }
         }
         return new SchemaValue(type, Shape.OTHER, false);
+    }
+
+    /** A codec's Map/List encoding is a logical leaf, never a structural node. */
+    static SchemaValue encoded(CompilationContext context, TypeMirror rawType) {
+        TypeMirror boxed = context.types.boxed(rawType);
+        NodeKind kind = context.types.nodeKind(boxed);
+        switch (kind) {
+            case VALUE_STRING: return new SchemaValue(boxed, Shape.STRING, false);
+            case VALUE_NUMBER: return new SchemaValue(boxed, Shape.NUMBER, false);
+            case VALUE_BOOLEAN: return new SchemaValue(boxed, Shape.BOOLEAN, false);
+            case OBJECT_MAP:
+            case ARRAY_LIST: return new SchemaValue(boxed, Shape.ATOMIC, false);
+            default: return null;
+        }
     }
 
     /** Refines only this expression, not its Java type or its children. */
