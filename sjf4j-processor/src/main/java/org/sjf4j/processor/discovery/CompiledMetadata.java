@@ -6,7 +6,7 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 import java.util.List;
 
-/** Metadata visible to one generated interface, independent of runtime interfaces. */
+/** Metadata visible to one generated interface, independent of runtime registries. */
 public final class CompiledMetadata {
     private final ValueCodecResolver valueCodecs;
 
