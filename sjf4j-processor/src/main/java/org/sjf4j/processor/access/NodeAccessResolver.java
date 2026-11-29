@@ -61,7 +61,7 @@ public final class NodeAccessResolver {
                 return jsonObject(owner);
 
             case COMPILE_TIME_UNKNOWN:
-                return externalOrDynamic(owner);
+                return resolveUnknownShape(owner);
 
             case UNKNOWN:
                 return unknown(owner);
@@ -92,7 +92,7 @@ public final class NodeAccessResolver {
                 return map(owner);
 
             case COMPILE_TIME_UNKNOWN:
-                return externalOrDynamic(owner);
+                return resolveUnknownShape(owner);
 
             case UNKNOWN:
                 return unknown(owner);
@@ -125,7 +125,7 @@ public final class NodeAccessResolver {
                 return jsonArray(owner);
 
             case COMPILE_TIME_UNKNOWN:
-                return externalOrDynamic(owner);
+                return resolveUnknownShape(owner);
 
             case UNKNOWN:
                 return unknown(owner);
@@ -155,7 +155,7 @@ public final class NodeAccessResolver {
                 return jsonArray(owner);
 
             case COMPILE_TIME_UNKNOWN:
-                return externalOrDynamic(owner);
+                return resolveUnknownShape(owner);
 
             case UNKNOWN:
                 return unknown(owner);
@@ -274,17 +274,22 @@ public final class NodeAccessResolver {
 
     /*
      * --------------------------------------------------------------
-     * Dynamic Object
+     * External / Dynamic Access
      * --------------------------------------------------------------
      */
 
-    private NodeAccess externalOrDynamic(TypeMirror owner) {
+    private NodeAccess resolveUnknownShape(TypeMirror owner) {
         VariableElement adapter = context.externalNode(owner);
-        if (adapter != null) {
-            TypeMirror child = ((DeclaredType) adapter.asType()).getTypeArguments().get(1);
-            return new NodeAccess(NodeAccess.Kind.EXTERNAL, owner, child, child, null,
-                    adapter.getEnclosingElement() + "." + adapter.getSimpleName());
-        }
+        return adapter == null ? dynamic(owner) : external(owner, adapter);
+    }
+
+    private NodeAccess external(TypeMirror owner, VariableElement adapter) {
+        TypeMirror child = ((DeclaredType) adapter.asType()).getTypeArguments().get(1);
+        return new NodeAccess(NodeAccess.Kind.EXTERNAL, owner, child, child, null,
+                adapter.getEnclosingElement() + "." + adapter.getSimpleName());
+    }
+
+    private NodeAccess dynamic(TypeMirror owner) {
         TypeMirror valueType = types.objectType();
 
         return new NodeAccess(
