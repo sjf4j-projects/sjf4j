@@ -73,8 +73,8 @@ final class MapperCodecEmitter {
     }
 
     private void prepareAnnotated(TypeMirror type, GeneratedClass generated) {
-        if (!types.isNodeValue(type) || context.metadata.hasValueCodec(type)
-                || types.nodeValueRawType(type) == null) return;
+        if (!types.isNodeValue(type) || !isCodecType(type)
+                || context.metadata.hasValueCodec(type) || types.nodeValueRawType(type) == null) return;
         String key = context.typeUtils.erasure(type).toString();
         if (annotatedFields.containsKey(key)) return;
         String field = generated.names().field(NameHints.type(type) + "ValueInfo");
@@ -142,16 +142,18 @@ final class MapperCodecEmitter {
     }
 
     private Codec codec(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
-        if (kind != NodeKind.OBJECT_POJO
-                && !(types.isNodeValue(type) && (kind.isValueCodec() || kind == NodeKind.UNKNOWN))) {
-            return null;
-        }
+        if (!isCodecType(type)) return null;
         ValueCodecMetadata declaration = context.metadata.valueCodec(type, null);
         if (declaration != null) return declared(declaration);
         String field = annotatedFields.get(context.typeUtils.erasure(type).toString());
-        TypeMirror rawType = types.nodeValueRawType(type);
-        return field == null || rawType == null ? null : new Codec(rawType, null, field);
+        if (field == null) return null;
+        return new Codec(types.nodeValueRawType(type), null, field);
+    }
+
+    private boolean isCodecType(TypeMirror type) {
+        NodeKind kind = types.nodeKind(type);
+        return kind == NodeKind.OBJECT_POJO
+                || (types.isNodeValue(type) && (kind.isValueCodec() || kind == NodeKind.UNKNOWN));
     }
 
     private Codec select(TypeMirror targetType, Codec defaultCodec, NodeKind shape) {
@@ -173,12 +175,7 @@ final class MapperCodecEmitter {
         if (rawType != null && !types.isAssignable(rawType, codec.rawType)) {
             input = cast(codec.rawType, "(Object) " + raw);
         }
-        String expression = codec.reference + ".rawToValue(" + input + ")";
-        if (!types.isAssignable(codec.declaration.valueType, targetType)) {
-            // An ancestor codec cannot promise to create the concrete subtype.
-            expression = cast(targetType, expression);
-        }
-        return expression;
+        return codec.reference + ".rawToValue(" + input + ")";
     }
 
     private String cast(TypeMirror type, String expression) {
