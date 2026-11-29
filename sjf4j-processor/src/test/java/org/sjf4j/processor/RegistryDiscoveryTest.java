@@ -376,6 +376,24 @@ class RegistryDiscoveryTest {
     }
 
     @Test
+    void overlappingExternalRootsAreRejectedAcrossSuperinterfaces() throws Exception {
+        for (String parents : new String[]{"First, Second", "Second, First"}) {
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                    "fixture/Binder.java", "package fixture; "
+                    + "import org.sjf4j.annotation.binding.CompiledBinder; "
+                    + "import org.sjf4j.external.ExternalNode; "
+                    + "interface First { ExternalNode<Root, Root> A = null; } "
+                    + "interface Second { ExternalNode<Child, Root> B = null; } "
+                    + "class Root {} class Child extends Root {} "
+                    + "@CompiledBinder public interface Binder extends " + parents + " {}"),
+                    CodegenProcessor.class);
+            assertFalse(result.success, result.diagnostics());
+            assertTrue(result.diagnostics().contains("overlapping ExternalNode root types"),
+                    result.diagnostics());
+        }
+    }
+
+    @Test
     void multipleDefaultsAreRejectedAcrossSuperinterfaces() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", "package fixture; "
