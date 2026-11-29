@@ -379,7 +379,10 @@ final class SchemaEmitter {
                         : check.jsonObject
                         ? variable + ".getNode(" + literal(property.name) + ")"
                         : variable + "." + property.staticAccess;
-                statements.add(property.value.localType() + " " + local + " = " + access + ";");
+                String localType = property.check.kind == SchemaCheck.Kind.ENCODED
+                        ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
+                        : property.value.localType();
+                statements.add(localType + " " + local + " = " + access + ";");
             }
             if (check.dynamic) {
                 String contains = check.jsonObject
@@ -410,7 +413,7 @@ final class SchemaEmitter {
 
         String encoded;
         if (codec.declaration != null && codec.pattern == null) {
-            encoded = codec.reference() + ".valueToRaw((" + codec.domain + ") " + expression + ")";
+            encoded = codec.reference() + ".valueToRaw(" + expression + ")";
         } else {
             String initializer = codec.initializer();
             String field = codecFields.get(initializer);
