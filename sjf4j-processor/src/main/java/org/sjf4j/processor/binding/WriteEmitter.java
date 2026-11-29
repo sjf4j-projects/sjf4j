@@ -243,7 +243,8 @@ final class WriteEmitter {
 
         // Streaming-only backends retain their whole-root fallback, but now
         // use the annotation-fixed policy instead of the injected Binder state.
-        if (!usesSharedStructure() && (!includeNulls || streaming.shouldFallbackRoot(value))) {
+        if (!usesSharedStructure() && !value.isCodec()
+                && (!includeNulls || streaming.shouldFallbackRoot(value))) {
             out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", "
                     + source + ", " + runtimeConfig() + ");");
         } else if (isJackson()) {
