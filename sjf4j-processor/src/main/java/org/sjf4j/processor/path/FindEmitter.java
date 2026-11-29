@@ -337,7 +337,7 @@ final class FindEmitter {
                                Map<FindPlan.Step, String> filters,
                                Map<FindPlan.Step, String> descendants, String accessVar,
                                String knownShape) {
-        NodeKind kind = types.nodeKind(step.ownerType);
+        NodeKind kind = NavigatorCodec.kind(context, step.ownerType);
         boolean slice = step.kind == FindPlan.Kind.SLICE;
         String item = names.newName("item");
 
