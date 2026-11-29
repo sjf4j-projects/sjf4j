@@ -41,6 +41,20 @@ class CompiledValidatorRegexEngineProcessorTest {
     }
 
     @Test
+    void defaultGuardRejectsBothKeywordsDuringProcessing() throws Exception {
+        for (String schema : new String[]{
+                "{\"pattern\":\"(a+)+\"}",
+                "{\"patternProperties\":{\"(a+)+\":true}}"
+        }) {
+            NavigatorTestCompiler.Result result = compile("", schema);
+            assertFalse(result.success, result.diagnostics());
+            assertTrue(result.diagnostics().contains("nested unbounded quantifiers"), result.diagnostics());
+            result = compile("RegexEngine ENGINE = org.sjf4j.schema.Ecma262RegexEngine.JDK_ENGINE;", schema);
+            assertTrue(result.success, result.diagnostics());
+        }
+    }
+
+    @Test
     void multipleEngineFieldsAreRejected() throws Exception {
         NavigatorTestCompiler.Result result = compile(
                 "RegexEngine A = RegexEngine.JDK_ENGINE; RegexEngine B = RegexEngine.JDK_ENGINE;",

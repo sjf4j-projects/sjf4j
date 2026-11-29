@@ -21,7 +21,7 @@ class SchemaRegexEngineTest {
 
     @Test
     void defaultEngineAndNullRejection() {
-        assertSame(Ecma262RegexEngine.JDK_ENGINE, PlanningOptions.DEFAULT.getRegexEngine());
+        assertSame(Ecma262RegexEngine.DEFAULT, PlanningOptions.DEFAULT.getRegexEngine());
         assertThrows(NullPointerException.class, () -> PlanningOptions.builder().regexEngine(null));
     }
 
@@ -107,8 +107,20 @@ class SchemaRegexEngineTest {
     }
 
     @Test
+    void defaultGuardRejectsBothKeywordsAndCanBeDisabled() {
+        for (String schema : new String[]{
+                "{\"pattern\":\"(a+)+\"}",
+                "{\"patternProperties\":{\"(a+)+\":true}}"
+        }) {
+            assertThrows(RegexRejectedException.class, () -> JsonSchema.fromJson(schema).formulate());
+            assertDoesNotThrow(() -> JsonSchema.fromJson(schema)
+                    .formulate(registry(Ecma262RegexEngine.JDK_ENGINE)));
+        }
+    }
+
+    @Test
     void rejectionDoesNotBecomeAValidationMismatch() {
-        SchemaRegistry guarded = registry(Ecma262RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.BASIC));
+        SchemaRegistry guarded = registry(Ecma262RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.DEFAULT));
         assertThrows(RegexRejectedException.class, () ->
                 JsonSchema.fromJson("{\"pattern\":\"(a+)+\"}").formulate(guarded));
         assertThrows(RegexRejectedException.class, () ->

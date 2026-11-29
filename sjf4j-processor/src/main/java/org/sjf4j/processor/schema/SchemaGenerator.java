@@ -32,7 +32,7 @@ public final class SchemaGenerator {
 
         GeneratedClass generated = GeneratedClass.forInterface(context, iface);
 
-        String engine = RegexEngineResolver.resolve(context, iface, RegexEngineResolver.ECMA262_ENGINE);
+        String engine = RegexEngineResolver.resolve(context, iface, RegexEngineResolver.SCHEMA_DEFAULT);
         if (engine == null) return;
         CompiledValidator options = iface.getAnnotation(CompiledValidator.class);
         // A fresh method generator per interface preserves plan sharing within

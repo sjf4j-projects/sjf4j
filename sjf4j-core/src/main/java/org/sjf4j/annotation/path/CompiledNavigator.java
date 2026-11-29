@@ -34,7 +34,9 @@ import java.lang.annotation.Target;
  *
  * <p>Declare a single {@link org.sjf4j.regex.RegexEngine} field on the
  * interface to configure all regex predicates, including runtime fallback.
- * With no such field, the JDK engine is used. Multiple declarations are
+ * With no such field, the guarded {@link org.sjf4j.regex.RegexEngine#DEFAULT}
+ * engine is used. Explicitly select {@code RegexEngine.JDK_ENGINE} to disable
+ * the guard. Multiple declarations are
  * rejected during compilation; inherited fields are not considered.</p>
  *
  * <p>This annotation is retained only in source because it is consumed by the

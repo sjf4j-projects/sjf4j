@@ -69,13 +69,16 @@ class PathRegexEngineTest {
 
     @Test
     void guardAlsoChecksNestedFilterPaths() {
-        RegexEngine guarded = RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.BASIC);
+        RegexEngine guarded = RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.DEFAULT);
         assertThrows(RegexRejectedException.class,
                 () -> JsonPath.parse("$[?@ =~ /(a+)+/]", guarded));
         assertThrows(RegexRejectedException.class,
                 () -> JsonPath.parse("$[?@.names[?@ =~ /(a+)+/]]", guarded));
         assertDoesNotThrow(() -> JsonPath.parse("$[?@.names[?@ =~ /abc/i]]", guarded));
-        assertDoesNotThrow(() -> JsonPath.parse("$[?@ =~ /(a+)+/]"));
+        assertThrows(RegexRejectedException.class, () -> JsonPath.parse("$[?@ =~ /(a+)+/]"));
+        assertDoesNotThrow(() -> JsonPath.parse("$[?@ =~ /(a+)+/]", RegexEngine.JDK_ENGINE));
+        assertThrows(RegexRejectedException.class, () -> PathSyntax.parseFilter("/(a+)+/"));
+        assertThrows(RegexRejectedException.class, () -> PathSyntax.parsePath("$[?@ =~ /(a+)+/]"));
     }
 
     @Test
@@ -229,7 +232,7 @@ class PathRegexEngineTest {
 
     @Test
     void guardChecksConstantAndDynamicFunctions() {
-        RegexEngine guarded = RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.BASIC);
+        RegexEngine guarded = RegexEngine.JDK_ENGINE.guardedBy(RegexGuard.DEFAULT);
         for (String name : Arrays.asList("match", "search")) {
             assertThrows(RegexRejectedException.class,
                     () -> JsonPath.parse("$[?" + name + "(@, '(a+)+')]", guarded));
@@ -240,6 +243,21 @@ class PathRegexEngineTest {
             JsonPath dynamic = JsonPath.parse("$[?" + name + "(@.name, @.pattern)]", guarded);
             JsonArray input = JsonArray.of(JsonObject.of("name", "a", "pattern", "(a+)+"));
             assertThrows(RegexRejectedException.class, () -> dynamic.find(input, Object.class));
+        }
+    }
+
+    @Test
+    void defaultGuardChecksDynamicAndConstantFunctions() {
+        JsonArray input = JsonArray.of(JsonObject.of("name", "a", "pattern", "(a+)+"));
+        for (String name : Arrays.asList("match", "search")) {
+            assertThrows(RegexRejectedException.class,
+                    () -> JsonPath.parse("$[?" + name + "(@, '(a+)+')]"));
+            assertThrows(RegexRejectedException.class,
+                    () -> FunctionRegistry.invoke(name, "a", new Object[]{"(a+)+"}));
+            String path = "$[?" + name + "(@.name, @.pattern)]";
+            assertThrows(RegexRejectedException.class,
+                    () -> JsonPath.parse(path).find(input, Object.class));
+            assertEquals(1, JsonPath.parse(path, RegexEngine.JDK_ENGINE).find(input, Object.class).size());
         }
     }
 

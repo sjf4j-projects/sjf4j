@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added `JsonSchema.formulate()` and deprecated `createPlan()`.
 - Added `exactNumbers` support for Runtime and Compiled binding.
+- Added pluggable regex engines and default regex guards for JSONPath and JSON Schema.
 
 ### Changed
 - JSON Schema now preserves exact numeric precision by default.
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking Changes
 - Removed `NodeConfig` injection from Compiled APIs and `@Write.includeNulls`.
 - Changed backend injection to accept `Binder` and updated the streaming parser SPI.
+- Default regex guards may reject valid patterns; explicitly select the unguarded JDK engine if needed. Regenerate and recompile existing CompiledNavigator and CompiledValidator implementations.
 
 
 ## [1.5.2] - 2026.11.23

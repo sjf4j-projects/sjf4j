@@ -1,6 +1,7 @@
 package org.sjf4j.schema;
 
 import org.sjf4j.regex.RegexEngine;
+import org.sjf4j.regex.RegexGuard;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,11 +30,14 @@ public final class Ecma262RegexEngine {
     private static final String ECMA_WS_CLASS = "[" + ECMA_WS_CHARS + "]";
     private static final String ECMA_NON_WS_CLASS = "[^" + ECMA_WS_CHARS + "]";
 
-    /** Default schema engine. Adapts the expression before JDK compilation. */
+    /** Unguarded schema engine. Adapts the expression before JDK compilation. */
     public static final RegexEngine JDK_ENGINE = (expression, flags) -> {
         String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(expression));
         return RegexEngine.JDK_ENGINE.create(normalized, flags);
     };
+
+    /** Default schema engine. Checks the original expression before normalization. */
+    public static final RegexEngine DEFAULT = JDK_ENGINE.guardedBy(RegexGuard.DEFAULT);
 
     private static String normalizeEcma262Regex(String pattern) {
         StringBuilder sb = new StringBuilder(pattern.length() + 16);

@@ -102,7 +102,7 @@ class RegexEngineTest {
             }
         };
 
-        Regex regex = engine.guardedBy(RegexGuard.BASIC).create("abc");
+        Regex regex = engine.guardedBy(RegexGuard.DEFAULT).create("abc");
         assertSame(rejection, assertThrows(RegexRejectedException.class, () -> regex.matches("abc")));
         assertSame(rejection, assertThrows(RegexRejectedException.class, () -> regex.find("abc")));
         assertEquals("Matching limit exceeded", rejection.getMessage());
@@ -134,6 +134,6 @@ class RegexEngineTest {
             throw unsupported;
         };
         assertSame(unsupported, assertThrows(IllegalArgumentException.class,
-                () -> engine.guardedBy(RegexGuard.BASIC).create("abc")));
+                () -> engine.guardedBy(RegexGuard.DEFAULT).create("abc")));
     }
 }

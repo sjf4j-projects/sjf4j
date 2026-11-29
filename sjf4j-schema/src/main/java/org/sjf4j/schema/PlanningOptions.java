@@ -37,7 +37,7 @@ public final class PlanningOptions {
     }
 
     public static final class Builder {
-        private RegexEngine regexEngine = Ecma262RegexEngine.JDK_ENGINE;
+        private RegexEngine regexEngine = Ecma262RegexEngine.DEFAULT;
         private int maxSchemas;
         private int maxSchemaDepth;
 
