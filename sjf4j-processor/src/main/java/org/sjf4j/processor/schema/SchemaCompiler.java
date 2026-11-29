@@ -146,7 +146,12 @@ final class SchemaCompiler {
                              String schemaUri, int depth) {
         String entered = enterScope(snapshot, schemaUri);
         try {
-            SchemaCheck compiled = compileSchema(snapshot, rawSchema, value, schemaUri, depth);
+            SchemaCodec codec = SchemaCodec.resolve(context, metadata, value.type, null, null);
+            // Keep the specialized UUID/URI predicates, including the allocation-free
+            // format checks. Their built-in default encoding is fixed.
+            SchemaCheck compiled = codec == null || value.uuidType || value.uriType
+                    ? compileSchema(snapshot, rawSchema, value, schemaUri, depth)
+                    : compileEncoded(snapshot, rawSchema, codec, schemaUri, depth);
             if (compiled == null && fallbackReason == null) {
                 unsupported(explainFailure(snapshot, rawSchema, schemaUri));
             }
@@ -154,6 +159,28 @@ final class SchemaCompiler {
         } finally {
             leaveScope(entered);
         }
+    }
+
+    SchemaCheck compilePropertyCodec(SchemaResourceResolver.Snapshot snapshot, Object schema,
+                                     TypeMirror domain, String format, String pattern,
+                                     String schemaUri, int depth) {
+        SchemaCodec codec = SchemaCodec.resolve(context, metadata, domain, format, pattern);
+        if (codec == null) return null;
+        // Preserve lexical schema scope, but compile against the selected raw shape.
+        String entered = enterScope(snapshot, schemaUri);
+        try {
+            return compileEncoded(snapshot, schema, codec, schemaUri, depth);
+        } finally {
+            leaveScope(entered);
+        }
+    }
+
+    private SchemaCheck compileEncoded(SchemaResourceResolver.Snapshot snapshot, Object schema,
+                                       SchemaCodec codec, String uri, int depth) {
+        SchemaCheck child = compileSchema(snapshot, schema, codec.rawValue, uri, depth);
+        if (child == null || child.hasFallback()) return null;
+        if (child.kind == SchemaCheck.Kind.PASS || child.kind == SchemaCheck.Kind.REJECT) return child;
+        return new SchemaCheck.Encoded(codec, child);
     }
 
     private SchemaCheck compileSchema(SchemaResourceResolver.Snapshot snapshot,
