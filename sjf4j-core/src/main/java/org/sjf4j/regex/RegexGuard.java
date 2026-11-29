@@ -51,13 +51,16 @@ public interface RegexGuard {
      * Syntax validation remains the engine's responsibility.
      */
     RegexGuard DEFAULT = (expression, flags) -> {
+        final int maxLength = 4096;
+        final int maxDepth = 32;
+        final int maxRepetitions = 10000;
         int length = expression.length();
-        if (length > 4096) {
-            throw new RegexRejectedException("Regex length exceeds 4096");
+        if (length > maxLength) {
+            throw new RegexRejectedException("regex length exceeds " + maxLength);
         }
         if ((flags & Pattern.LITERAL) != 0) return;
 
-        boolean[] repeated = new boolean[33];
+        boolean[] repeated = new boolean[maxDepth + 1];
         int depth = 0;
         int classDepth = 0;
         boolean classFirst = false;
@@ -136,8 +139,8 @@ public interface RegexGuard {
             if (c == '(') {
                 atom = lastUnboundedAtom = -1;
                 quantified = false;
-                if (++depth > 32) {
-                    throw new RegexRejectedException("Regex group nesting exceeds 32");
+                if (++depth > maxDepth) {
+                    throw new RegexRejectedException("regex group nesting exceeds " + maxDepth);
                 }
                 repeated[depth] = false;
             } else if (c == ')' && depth > 0) {
@@ -165,8 +168,8 @@ public interface RegexGuard {
                         if (q >= '0' && q <= '9') {
                             digits = true;
                             // Saturate to avoid integer overflow on large counts.
-                            count = Math.min(10001, count * 10 + q - '0');
-                            exceeds |= count > 10000;
+                            count = Math.min(maxRepetitions + 1, count * 10 + q - '0');
+                            exceeds |= count > maxRepetitions;
                         } else if (q == ',' && digits && !comma) {
                             comma = true;
                             digits = false;
@@ -182,7 +185,7 @@ public interface RegexGuard {
                     }
                     if (end < length && expression.charAt(end) == '}' && (digits || comma)) {
                         if (exceeds) {
-                            throw new RegexRejectedException("Regex repetition count exceeds 10000");
+                            throw new RegexRejectedException("regex repetition count exceeds " + maxRepetitions);
                         }
                         quantifier = true;
                         unbounded = comma && !digits;
@@ -192,10 +195,10 @@ public interface RegexGuard {
                 if (quantifier) {
                     if (unbounded) {
                         if (closedRepeatedGroup) {
-                            throw new RegexRejectedException("Regex contains nested unbounded quantifiers");
+                            throw new RegexRejectedException("regex contains nested unbounded quantifiers");
                         }
                         if (atom != -1 && atom == lastUnboundedAtom) {
-                            throw new RegexRejectedException("Regex contains adjacent unbounded repetitions of the same atom");
+                            throw new RegexRejectedException("regex contains adjacent unbounded repetitions of the same atom");
                         }
                         repeated[depth] = true;
                     }

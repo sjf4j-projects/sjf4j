@@ -6,6 +6,7 @@ import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.annotation.path.FindByPath;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.regex.Regex;
@@ -30,7 +31,8 @@ class CompiledRegexEngineTest {
         public Regex create(String expression, int flags) {
             compilations.incrementAndGet();
             if ("reject".equals(expression)) throw new RegexRejectedException("rejected");
-            if ("invalid".equals(expression)) throw new IllegalArgumentException("invalid");
+            if ("invalid".equals(expression)) throw new RegexCompileException("invalid");
+            if ("bug".equals(expression)) throw new IllegalArgumentException("engine bug");
             // "*Alice" is intentionally valid in this custom engine, but not in JDK.
             return RegexEngine.JDK_ENGINE.create("*Alice".equals(expression) ? "Alice" : expression, flags);
         }
@@ -97,6 +99,8 @@ class CompiledRegexEngineTest {
         assertEquals(initialized + 2, Custom.CUSTOM.compilations.get());
         assertThrows(RegexRejectedException.class, () -> paths.dynamic(
                 new Root(List.of(new Item("Alice", "reject")))));
+        assertThrows(IllegalArgumentException.class, () -> paths.dynamic(
+                new Root(List.of(new Item("Alice", "bug")))));
     }
 
     @Test

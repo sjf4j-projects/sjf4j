@@ -162,6 +162,20 @@ class ValueCodecBoundaryTest {
     }
 
     @Test
+    void inetAddressValidationDoesNotWrapLocallyDetectedFailures() {
+        for (String input : new String[]{null, "", "[::1", "fe80::1%", "::ffff:192.0.2.1%3"}) {
+            BindingException failure = assertThrows(BindingException.class,
+                    () -> ValueUtil.parseInetAddress(input));
+            assertEquals("invalid InetAddress '" + input + "'", failure.getMessage());
+            assertNull(failure.getCause());
+        }
+        BindingException failure = assertThrows(BindingException.class,
+                () -> ValueUtil.parseInetAddress("300.300.300.300"));
+        assertEquals("invalid InetAddress '300.300.300.300'", failure.getMessage());
+        assertEquals(IllegalArgumentException.class, failure.getCause().getClass());
+    }
+
+    @Test
     void defaultValueCopyRetainsReference() {
         URI uri = URI.create("https://example.com/default-copy");
         assertSame(uri, ValueCodec.URI_CODEC.valueCopy(uri));

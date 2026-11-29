@@ -54,6 +54,8 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.3")
     testImplementation("com.h2database:h2:2.3.232")
+    // Example third-party regex engine; not a production dependency.
+    testImplementation("com.google.re2j:re2j:1.8")
     testImplementation("org.springframework:spring-jdbc:6.2.19")
     // Exercise ICU-backed IDNA/hostname validation in official test suites.
     testRuntimeOnly("com.ibm.icu:icu4j:77.1")

@@ -1,11 +1,11 @@
 package org.sjf4j.regex;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.exception.RegexRejectedException;
 
 import java.util.Arrays;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -134,7 +134,7 @@ class RegexGuardTest {
         assertTrue(guarded.create("abc", Pattern.CASE_INSENSITIVE).find("123ABC"));
         assertThrows(RegexRejectedException.class, () -> guarded.create("(a+)+"));
         assertNotNull(RegexEngine.JDK_ENGINE.create("(a+)+"));
-        assertThrows(PatternSyntaxException.class, () -> guarded.create("["));
+        assertThrows(RegexCompileException.class, () -> guarded.create("["));
         assertTrue(guarded.create("(a+)+", Pattern.LITERAL).matches("(a+)+"));
     }
 

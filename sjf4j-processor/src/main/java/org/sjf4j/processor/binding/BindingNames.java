@@ -48,7 +48,7 @@ final class BindingNames {
         Map<String, String> owned = values.get(value);
         String allocated = owned == null ? null : owned.get(role);
         if (allocated == null) {
-            throw new IllegalStateException("Name not allocated for " + value.type() + ": " + role);
+            throw new IllegalStateException("name not allocated for " + value.type() + ": " + role);
         }
         return allocated;
     }
@@ -138,13 +138,13 @@ final class BindingNames {
 
     String creatorLocal(BindingProperty property) {
         String name = creatorLocals.get(property);
-        if (name == null) throw new IllegalStateException("Creator local not allocated: " + property.name());
+        if (name == null) throw new IllegalStateException("creator local not allocated: " + property.name());
         return name;
     }
 
     String pendingFlag(BindingProperty property) {
         String name = pendingFlags.get(property);
-        if (name == null) throw new IllegalStateException("Pending flag not allocated: " + property.name());
+        if (name == null) throw new IllegalStateException("pending flag not allocated: " + property.name());
         return name;
     }
 

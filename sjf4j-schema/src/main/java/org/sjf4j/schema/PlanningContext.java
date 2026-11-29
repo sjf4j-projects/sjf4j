@@ -56,16 +56,16 @@ final class PlanningContext {
     /** Rejects oversized subschema arrays before allocating their plan array. */
     void checkRemainingSchemas(int count) {
         if (maxSchemas != 0 && count > maxSchemas - schemas) {
-            throw new SchemaException("Planning limit exceeded: maxSchemas=" + maxSchemas);
+            throw new SchemaException("planning limit exceeded: maxSchemas=" + maxSchemas);
         }
     }
 
     void enter() {
         if (maxSchemas != 0 && schemas >= maxSchemas) {
-            throw new SchemaException("Planning limit exceeded: maxSchemas=" + maxSchemas);
+            throw new SchemaException("planning limit exceeded: maxSchemas=" + maxSchemas);
         }
         if (maxSchemaDepth != 0 && depth >= maxSchemaDepth) {
-            throw new SchemaException("Planning limit exceeded: maxSchemaDepth=" + maxSchemaDepth);
+            throw new SchemaException("planning limit exceeded: maxSchemaDepth=" + maxSchemaDepth);
         }
         if (maxSchemas != 0) schemas++;
         if (maxSchemaDepth != 0) depth++;

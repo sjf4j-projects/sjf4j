@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added `JsonSchema.formulate()` and deprecated `createPlan()`.
 - Added `exactNumbers` support for Runtime and Compiled binding.
-- Added pluggable regex engines and default regex guards for JSONPath and JSON Schema.
+- Added pluggable regex engines and default regex guards for JSONPath and JSON Schema, with distinct compilation and security-rejection exceptions.
 
 ### Changed
 - JSON Schema now preserves exact numeric precision by default.

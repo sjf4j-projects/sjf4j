@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.Regex;
@@ -211,6 +212,29 @@ class PathRegexEngineTest {
             }
         }
         assertEquals(2, compilations.get());
+    }
+
+    @Test
+    void onlyCompileFailuresBecomeNonMatches() {
+        RegexCompileException invalid = new RegexCompileException("unsupported expression");
+        IllegalArgumentException unexpected = new IllegalArgumentException("engine bug");
+        RegexEngine unsupported = (expression, flags) -> { throw invalid; };
+        RegexEngine broken = (expression, flags) -> { throw unexpected; };
+        JsonArray input = JsonArray.of(JsonObject.of("name", "a", "pattern", "a"));
+        for (String name : Arrays.asList("match", "search")) {
+            String constant = "$[?" + name + "(@.name, 'a')]";
+            String dynamic = "$[?" + name + "(@.name, @.pattern)]";
+            assertTrue(JsonPath.parse(constant, unsupported).find(input, Object.class).isEmpty());
+            assertTrue(JsonPath.parse(dynamic, unsupported).find(input, Object.class).isEmpty());
+            assertSame(unexpected, assertThrows(IllegalArgumentException.class,
+                    () -> JsonPath.parse(constant, broken)));
+            assertSame(unexpected, assertThrows(IllegalArgumentException.class,
+                    () -> JsonPath.parse(dynamic, broken).find(input, Object.class)));
+        }
+        assertSame(invalid, assertThrows(RegexCompileException.class,
+                () -> JsonPath.parse("$[?@.name =~ /a/]", unsupported)));
+        // A lexically complete regex literal with an invalid repetition range.
+        assertThrows(RegexCompileException.class, () -> JsonPath.parse("$[?@ =~ /a{2,1}/]"));
     }
 
     @Test
