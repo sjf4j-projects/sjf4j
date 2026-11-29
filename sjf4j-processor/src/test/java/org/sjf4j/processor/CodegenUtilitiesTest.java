@@ -51,7 +51,7 @@ class CodegenUtilitiesTest {
             TypeElement child = processingEnv.getElementUtils().getTypeElement("fixture.Child");
             if (child == null) return false;
             TypeElement parent = processingEnv.getElementUtils().getTypeElement("fixture.Parent");
-            CompilationContext context = new ProcessorContext(processingEnv).forInterface(child, false);
+            CompilationContext context = new ProcessorContext(processingEnv).forInterface(child);
 
             ExecutableElement method = null;
             for (Element member : parent.getEnclosedElements()) {
