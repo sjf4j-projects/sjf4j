@@ -177,7 +177,7 @@ class ValueCodecBoundaryTest {
     void frameworkHandlesNullWithoutInvokingCodec() {
         Sjf4j sjf4j = Sjf4j.builder().build();
         assertNull(sjf4j.fromJson("null", URI.class));
-        assertEquals("null", sjf4j.toJson(null));
+        assertEquals("null", sjf4j.toJsonString(null));
     }
 
     private static <T> void assertStringCodec(ValueCodec<T, String> codec, T value, String raw, Class<T> valueClass) {

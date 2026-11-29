@@ -91,7 +91,7 @@ class ValueRegistryTest {
     static class OptionalStringCodec implements ValueCodec<Optional, String> {
         @Override
         public String valueToRaw(Optional value) {
-            return String.valueOf(value.orElseThrow(IllegalArgumentException::new));
+            return String.valueOf(value.get());
         }
 
         @Override

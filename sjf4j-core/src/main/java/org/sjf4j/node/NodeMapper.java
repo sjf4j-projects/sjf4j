@@ -924,8 +924,8 @@ public final class NodeMapper {
     private static Object _convertValue(Object node, Class<?> toBoxed,
                                         ValueSet set,
                                         boolean deepCopy, PathSegment ps, NodeConfig config) {
-        String preferred = config.valueFormat(toBoxed);
         if (node == null) return null;
+        String preferred = config.valueFormat(toBoxed);
         if (toBoxed.isInstance(node)) {
             return deepCopy ? set.forWrite(preferred).valueCopy(node) : node;
         }
@@ -940,10 +940,9 @@ public final class NodeMapper {
                 raw = source.valueToRaw(node);
             } else if (sourceInfo.externalNode != null) {
                 raw = _convertToRaw(node, ps, config);
+                if (raw == null) return null;
             }
         }
-
-        if (raw == null) return null; // External JSON null.
         JsonType shape = JsonType.of(NodeKind.plainOf(raw.getClass()));
         ValueInfo selected = set.selectForRead(shape, preferred);
         return selected.rawToValue(raw);

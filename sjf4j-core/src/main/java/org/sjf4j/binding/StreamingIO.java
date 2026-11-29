@@ -300,8 +300,8 @@ public final class StreamingIO {
 
     /**
      * Selects by input JSON shape, with the configured output format serving as
-     * an input preference within that shape. Single-shape types avoid peeking,
-     * preserving each backend's fused scalar parser.
+     * an input preference within that shape. Single-shape types avoid peeking
+     * for codec selection.
      */
     public static Object readValueSet(StreamingParser parser, Type type, Class<?> boxed, ValueSet valueSet,
                                       NodeConfig config) throws IOException {

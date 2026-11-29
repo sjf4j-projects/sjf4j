@@ -47,8 +47,9 @@ import java.util.regex.Pattern;
  * {@link java.util.List}. {@link Object} is not a supported declared raw
  * type. Both conversion directions accept and return non-null values only.
  * The framework handles null without invoking the codec. Violating this
- * contract results in unspecified behavior. Null is not itself a raw class. The framework does not recursively
- * bind or copy a codec raw value at this boundary.
+ * contract results in unspecified behavior. Null is not itself a raw class.
+ * The framework does not recursively bind or copy a codec raw value at this
+ * boundary. Map and List contents may contain null.
  * <p>
  * A map-shaped raw value should be handled as {@code Map<String, Object>}. Its
  * contents remain the codec's responsibility; SJF4J does not recursively bind

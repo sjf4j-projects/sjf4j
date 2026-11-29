@@ -153,14 +153,15 @@ class Jackson2ExternalMappingTest {
         NullableCode(String text) { this.text = text; }
         @ValueToRaw String encode() { return text; }
         @RawToValue static NullableCode decode(String raw) {
-            return new NullableCode(raw == null ? "<native-null>" : raw);
+            if (raw == null) throw new AssertionError("null reached codec");
+            return new NullableCode(raw);
         }
     }
 
     @Test
-    void decodesNativeNullThroughValueCodecWithoutChangingRootJavaNull() {
+    void nativeNullBypassesValueCodecWithoutChangingRootJavaNull() {
         NullableCode decoded = (NullableCode) NodeMapper.convert(NullNode.instance, NullableCode.class, false, NodeConfig.DEFAULT);
-        assertEquals("<native-null>", decoded.text);
+        assertNull(decoded);
         assertNull(NodeMapper.convert(null, JsonNode.class, false, NodeConfig.DEFAULT));
     }
 
