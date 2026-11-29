@@ -19,7 +19,7 @@ public abstract class JDKAtomicTypesDeserializationContract {
     protected abstract Binder<?, ?> binding(NodeConfig config);
     private static final class AtomicCodecs {
         static {
-            ValueRegistry.registerByCodec(new ValueCodec.SimpleValueCodec<>(
+            ValueRegistry.register(new ValueCodec.SimpleValueCodec<>(
                     AtomicBoolean.class, Boolean.class, AtomicBoolean::get, AtomicBoolean::new), null, false);
         }
 

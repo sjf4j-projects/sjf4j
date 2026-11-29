@@ -53,7 +53,8 @@ class CompiledValidatorRegistryCodecTest {
 
     @BeforeAll
     static void registerCodecBeforeMetadata() {
-        ValueRegistry.registerAnnotated(Codecs.class);
+        ValueRegistry.register(Codecs.PLAIN, "plain", true);
+        ValueRegistry.register(Codecs.PREFIXED, "prefixed", false);
     }
 
     @Test

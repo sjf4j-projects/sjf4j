@@ -182,7 +182,8 @@ class CompiledIncludeNullsAnnotationTest {
             assertTrue(compiled.generatedSource("fixture/IncludeBinder_Impl.java").contains("NodeConfig.DEFAULT"), backend);
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-                org.sjf4j.value.ValueRegistry.registerAnnotated(loader.loadClass("fixture.Codecs"));
+                org.sjf4j.value.ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                        .getField("TOKEN").get(null), "", false);
                 Class binderType = loader.loadClass("fixture.Binder");
                 Class<?> tokenType = loader.loadClass("fixture.Token");
                 Object token = tokenType.getConstructor().newInstance();

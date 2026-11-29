@@ -322,7 +322,7 @@ public class TypeRegistryTest {
 
     @Test
     public void testNodeValue2() {
-        ValueRegistry.registerByCodec(new ValueCodec<CodecDay, String>() {
+        ValueRegistry.register(new ValueCodec<CodecDay, String>() {
             @Override
             public String valueToRaw(CodecDay node) {
                 return node.localDate.toString();
@@ -360,7 +360,7 @@ public class TypeRegistryTest {
 
     @Test
     public void testRegisterValueCodecDuplicateFails() {
-        assertThrows(BindingException.class, () -> ValueRegistry.registerByCodec(new ValueCodec<LocalDate, String>() {
+        assertThrows(BindingException.class, () -> ValueRegistry.register(new ValueCodec<LocalDate, String>() {
             @Override
             public String valueToRaw(LocalDate node) {
                 return node.toString();

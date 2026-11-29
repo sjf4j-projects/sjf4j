@@ -154,7 +154,7 @@ public final class ValueCodecResolver {
                 context.error(holder, "missing @NodeRegistry on " + holder.getQualifiedName());
                 continue;
             }
-            // Match ValueRegistry.registerAnnotated(): explicit defaults first,
+            // Resolve explicit defaults first,
             // then stable field name ordering.
             List<Element> declarations = new ArrayList<>();
             for (Element element : holder.getEnclosedElements()) {

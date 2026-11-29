@@ -2,7 +2,6 @@ package org.sjf4j.value;
 
 import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeValue;
-import org.sjf4j.annotation.node.NodeRegistry;
 import org.sjf4j.annotation.node.RawToValue;
 import org.sjf4j.annotation.node.ValueCopy;
 import org.sjf4j.annotation.node.ValueToRaw;
@@ -15,20 +14,12 @@ import org.sjf4j.util.Asserts;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -121,7 +112,7 @@ public final class ValueRegistry {
      * @param valueFormat the named format, or {@code null} for the default format
      * @param forceDefault whether to replace the current default when a codec is already registered
      */
-    public static <N, R> void registerByCodec(ValueCodec<N, R> codec, String valueFormat, boolean forceDefault) {
+    public static <N, R> void register(ValueCodec<N, R> codec, String valueFormat, boolean forceDefault) {
         Asserts.notNull(codec, "codec");
 
         Class<R> rawClazz = codec.rawClazz();
@@ -129,111 +120,6 @@ public final class ValueRegistry {
 
         ValueInfo info = new ValueInfo(valueFormat, valueClazz, rawClazz, codec, null, null, null);
         register(info, forceDefault);
-    }
-
-    /**
-     * Registers codec fields on a {@link NodeRegistry} interface.
-     * Fields must be public static final and declare concrete
-     * {@code ValueCodec<V, R>} types. ExternalNode declarations are ignored;
-     * their adapters are discovered independently via
-     * {@link org.sjf4j.external.ExternalProvider} and {@link java.util.ServiceLoader}.
-     * Register before type metadata has been analyzed.
-     */
-    public static void registerAnnotated(Class<?> registryClass) {
-        Asserts.notNull(registryClass, "registryClass");
-        if (!registryClass.isInterface()
-                || !registryClass.isAnnotationPresent(NodeRegistry.class)) {
-            throw new BindingException("expected @NodeRegistry interface: " + registryClass.getName());
-        }
-        List<Field> declarations = new ArrayList<>();
-        for (Field field : registryClass.getDeclaredFields()) {
-            if (field.isAnnotationPresent(NodeValue.class)
-                    || (Modifier.isPublic(field.getModifiers())
-                    && Modifier.isStatic(field.getModifiers())
-                    && Modifier.isFinal(field.getModifiers())
-                    && ValueCodec.class.isAssignableFrom(field.getType()))) {
-                declarations.add(field);
-            }
-        }
-        for (Method method : registryClass.getDeclaredMethods()) {
-            if (ValueCodec.class.isAssignableFrom(method.getReturnType())) {
-                throw new BindingException("@NodeRegistry supports codec fields only; factory methods are not supported: " + method);
-            }
-        }
-        // Resolve the declared default first, independently of reflection order.
-        declarations.sort(Comparator.comparing((Field field) -> !isDefaultCodec(field))
-                .thenComparing(Field::getName));
-
-        List<ValueInfo> defaults = new ArrayList<>();
-        List<ValueInfo> named = new ArrayList<>();
-        Map<Class<?>, Set<String>> declaredFormats = new HashMap<>();
-        Set<Class<?>> explicitDefaults = new HashSet<>();
-        Map<Class<?>, IdentityHashMap<ValueCodec<?, ?>, String>> declaredCodecs = new HashMap<>();
-
-        for (Field member : declarations) {
-            NodeValue annotation = member.getAnnotation(NodeValue.class);
-            int modifiers = member.getModifiers();
-            if (!Modifier.isPublic(modifiers) || !Modifier.isStatic(modifiers)
-                    || !Modifier.isFinal(modifiers)
-                    || !ValueCodec.class.isAssignableFrom(member.getType())) {
-                throw new BindingException("@NodeValue codec field must be public static final ValueCodec: " + member);
-            }
-            Type declaredType = member.getGenericType();
-            ValueCodec<?, ?> codec;
-            try {
-                member.setAccessible(true);
-                codec = (ValueCodec<?, ?>) member.get(null);
-            } catch (IllegalAccessException e) {
-                throw new BindingException("cannot access @NodeValue codec field: " + member, e);
-            }
-            if (!(declaredType instanceof ParameterizedType)) {
-                throw new BindingException("@NodeValue codec declaration must specify concrete V/R types: " + member);
-            }
-            Type[] arguments = ((ParameterizedType) declaredType).getActualTypeArguments();
-            if (arguments.length != 2 || !(arguments[0] instanceof Class)
-                    || !(arguments[1] instanceof Class)) {
-                throw new BindingException("@NodeValue codec declaration must specify concrete V/R classes: " + member);
-            }
-            if (codec == null) {
-                throw new BindingException("@NodeValue codec is null: " + member);
-            }
-            if (codec.valueClazz() != arguments[0] || codec.rawClazz() != arguments[1]) {
-                throw new BindingException("@NodeValue codec V/R types do not match declaration: " + member);
-            }
-
-            String format = annotation == null ? "" : annotation.format();
-            Set<String> seen = declaredFormats.computeIfAbsent(codec.valueClazz(), k -> new HashSet<>());
-            if (!seen.add(format)) {
-                throw new BindingException("duplicate @NodeValue codec format '" + format
-                        + "' for type '" + codec.valueClazz().getName() + "'");
-            }
-            IdentityHashMap<ValueCodec<?, ?>, String> valueFormats =
-                    declaredCodecs.computeIfAbsent(codec.valueClazz(), k -> new IdentityHashMap<>());
-            String prior = valueFormats.putIfAbsent(codec, format);
-            if (prior != null) {
-                throw new BindingException("same ValueCodec instance registered under multiple formats for type '"
-                        + codec.valueClazz().getName() + "'");
-            }
-            boolean isDefault = (annotation != null && annotation.defaultCodec()) || format.isEmpty();
-            if (isDefault && !explicitDefaults.add(codec.valueClazz())) {
-                throw new BindingException("multiple default @NodeValue codecs for type '"
-                        + codec.valueClazz().getName() + "'");
-            }
-            ValueInfo info = new ValueInfo(format, codec.valueClazz(), codec.rawClazz(),
-                    codec, null, null, null);
-            validateRegistration(info);
-            (isDefault ? defaults : named).add(info);
-        }
-
-        for (ValueInfo info : defaults) {
-            register(info, !info.valueFormat.isEmpty());
-        }
-        for (ValueInfo info : named) register(info, false);
-    }
-
-    private static boolean isDefaultCodec(Field declaration) {
-        NodeValue annotation = declaration.getAnnotation(NodeValue.class);
-        return annotation == null || annotation.defaultCodec() || annotation.format().isEmpty();
     }
 
     /**
@@ -264,7 +150,33 @@ public final class ValueRegistry {
 
     // Register built-in codecs; optional providers are a separate concern.
     static {
-        registerAnnotated(ValueCodec.class);
+        register(ValueCodec.URI_CODEC, "", false);
+        register(ValueCodec.URL_CODEC, "", false);
+        register(ValueCodec.UUID_CODEC, "standard", true);
+        register(ValueCodec.CHARSET, "", false);
+        register(ValueCodec.LOCALE, "", false);
+        register(ValueCodec.CURRENCY, "", false);
+        register(ValueCodec.ZONE_ID, "", false);
+        register(ValueCodec.INSTANT_STR, "iso", true);
+        register(ValueCodec.INSTANT_EPOCH_MILLIS, "epochMillis", false);
+        register(ValueCodec.DURATION, "", false);
+        register(ValueCodec.PERIOD, "", false);
+        register(ValueCodec.PATH, "", false);
+        register(ValueCodec.FILE, "", false);
+        register(ValueCodec.PATTERN, "", false);
+        register(ValueCodec.INET_ADDR, "", false);
+        register(ValueCodec.DATE, "iso", true);
+        register(ValueCodec.SQL_DATE, "iso", true);
+        register(ValueCodec.SQL_TIME, "iso", true);
+        register(ValueCodec.SQL_TIMESTAMP, "iso", true);
+        register(ValueCodec.SQL_TIMESTAMP_EPOCH_MILLIS, "epochMillis", false);
+        register(ValueCodec.LOCAL_DATE, "iso", true);
+        register(ValueCodec.LOCAL_TIME, "iso", true);
+        register(ValueCodec.LOCAL_DATE_TIME, "iso", true);
+        register(ValueCodec.OFFSET_DATE_TIME, "iso", true);
+        register(ValueCodec.ZONED_DATE_TIME, "iso", true);
+        register(ValueCodec.OFFSET_TIME, "iso", true);
+        register(ValueCodec.CALENDAR, "iso", true);
     }
 
     /**

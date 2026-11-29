@@ -60,7 +60,8 @@ class CompiledValueCodecReviewTest {
         String source = compiled.generatedSource("fixture/Binder_Impl.java");
         assertTrue(source.contains("requireRegisteredValueInfo"), source);
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.registerAnnotated(loader.loadClass("fixture.Codecs"));
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                    .getField("CODEC").get(null), "", false);
             Class<?> child = loader.loadClass("fixture.Child");
             Class<?> binder = loader.loadClass("fixture.Binder_Impl");
             Object object = child.getConstructor(String.class).newInstance("inherited");
@@ -134,8 +135,10 @@ class CompiledValueCodecReviewTest {
         assertTrue(generated.contains(".multiples"), generated);
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.registerAnnotated(loader.loadClass("fixture.FirstCodecs"));
-            ValueRegistry.registerAnnotated(loader.loadClass("fixture.DefaultCodecs"));
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.FirstCodecs")
+                    .getField("FIRST").get(null), "first", false);
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.DefaultCodecs")
+                    .getField("SECOND").get(null), "second", true);
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Object binder = binderType.getConstructor().newInstance();
             Object nullValue = binderType.getMethod("read", String.class).invoke(binder, "null");

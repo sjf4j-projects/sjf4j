@@ -31,7 +31,7 @@ class StreamingValueCodecTest {
                     writes.incrementAndGet();
                     writer.writeString(value.value);
                 });
-        ValueRegistry.registerByCodec(codec, "stream", true);
+        ValueRegistry.register(codec, "stream", true);
 
         ValueInfo info = TypeRegistry.requireRegisteredValueInfo(Key.class, "stream");
         assertSame(codec, info.codec);
@@ -58,7 +58,7 @@ class StreamingValueCodecTest {
         ValueCodec<Fallback, String> codec = new ValueCodec.StreamingValueCodec<>(
                 Fallback.class, String.class, v -> v.value, Fallback::new,
                 null, null);
-        ValueRegistry.registerByCodec(codec, "fallback", true);
+        ValueRegistry.register(codec, "fallback", true);
         ValueInfo info = TypeRegistry.requireRegisteredValueInfo(Fallback.class, null);
         assertNull(info.streamParser);
         assertNull(info.streamGenerator);

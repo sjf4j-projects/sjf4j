@@ -103,7 +103,8 @@ class CompiledValueCodecDiscoveryTest {
         assertTrue(generated.contains("requireRegisteredValueInfo"), generated);
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.registerAnnotated(loader.loadClass("fixture.AppCodecs"));
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.AppCodecs")
+                    .getField("MONEY").get(null), "", false);
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Class<?> moneyType = loader.loadClass("fixture.Money");
             Object binder = binderType.getConstructor().newInstance();
@@ -159,7 +160,7 @@ class CompiledValueCodecDiscoveryTest {
         assertTrue(compiled.generatedSource("fixture/Binder_Impl.java")
                         .contains("readValueCodec"), compiled.generatedSource("fixture/Binder_Impl.java"));
 
-        ValueRegistry.registerAnnotated(ClasspathRegistries.Third.class);
+        ValueRegistry.register(ClasspathRegistries.Third.MONEY, "", false);
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Object binder = binderType.getConstructor().newInstance();

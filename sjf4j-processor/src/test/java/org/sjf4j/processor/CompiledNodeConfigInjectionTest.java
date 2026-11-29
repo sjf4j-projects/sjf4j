@@ -70,7 +70,10 @@ class CompiledNodeConfigInjectionTest {
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
             Class<?> tokenClass = loader.loadClass("fixture.Token");
-            ValueRegistry.registerAnnotated(loader.loadClass("fixture.Codecs"));
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                    .getField("DEFAULT").get(null), "", false);
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                    .getField("ALTERNATE").get(null), "alternate", false);
 
             Class mapperInterface = loader.loadClass("fixture.Mapper");
             Class binderInterface = loader.loadClass("fixture.Binder");

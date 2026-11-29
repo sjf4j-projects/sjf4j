@@ -151,7 +151,8 @@ class CompiledExactNumbersAnnotationTest {
             NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-                org.sjf4j.value.ValueRegistry.registerAnnotated(loader.loadClass("fixture.Codecs"));
+                org.sjf4j.value.ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                        .getField("WRAPPED").get(null), "", false);
                 Class type = loader.loadClass("fixture.Binder");
                 Object binder = CompiledTestBinders.create(type, backend, NodeConfig.DEFAULT);
                 Object ordinaryBinder = CompiledTestBinders.create(loader.loadClass("fixture.DefaultBinder"),

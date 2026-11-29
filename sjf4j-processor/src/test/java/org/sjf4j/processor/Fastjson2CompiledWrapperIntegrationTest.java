@@ -52,7 +52,8 @@ class Fastjson2CompiledWrapperIntegrationTest {
         assertTrue(compiled.success, compiled.diagnostics());
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            org.sjf4j.value.ValueRegistry.registerAnnotated(loader.loadClass("fixture.Codecs"));
+            org.sjf4j.value.ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                    .getField("BAD").get(null), "", false);
             Class<?> binderType = loader.loadClass("fixture.Binder");
             Object binder = CompiledInstances.create(binderType);
             Class<?> getterType = loader.loadClass("fixture.FailingGetter");

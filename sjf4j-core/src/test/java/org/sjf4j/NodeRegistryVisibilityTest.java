@@ -1,13 +1,12 @@
 package org.sjf4j;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.annotation.node.NodeRegistry;
 import org.sjf4j.value.ValueCodec;
 import org.sjf4j.value.ValueRegistry;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-/** Codec registration works with a package-private registry in another package. */
+/** Explicit codec registration works with a package-private interface in another package. */
 class NodeRegistryVisibilityTest {
 
     static final class FieldValue {
@@ -15,7 +14,6 @@ class NodeRegistryVisibilityTest {
         FieldValue(String value) { this.value = value; }
     }
 
-    @NodeRegistry
     interface HiddenCodecs {
         ValueCodec<FieldValue, String> FIELD =
                 new ValueCodec.SimpleValueCodec<>(
@@ -24,8 +22,8 @@ class NodeRegistryVisibilityTest {
     }
 
     @Test
-    void registersCodecFieldsOnPackagePrivateInterface() {
-        ValueRegistry.registerAnnotated(HiddenCodecs.class);
+    void registersCodecFromPackagePrivateInterface() {
+        ValueRegistry.register(HiddenCodecs.FIELD, "", false);
         assertNotNull(ValueRegistry.resolve(FieldValue.class));
     }
 }
