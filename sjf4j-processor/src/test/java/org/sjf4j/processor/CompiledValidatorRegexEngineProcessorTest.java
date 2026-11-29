@@ -62,4 +62,17 @@ class CompiledValidatorRegexEngineProcessorTest {
         assertFalse(result.success, result.diagnostics());
         assertTrue(result.diagnostics().contains("multiple RegexEngine fields"), result.diagnostics());
     }
+    @Test
+    void inheritedEngineIsUsedForSchemaCompilation() throws Exception {
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "import org.sjf4j.regex.RegexEngine; "
+                + "interface Base { RegexEngine ENGINE = RegexEngine.JDK_ENGINE; } "
+                + "@CompiledValidator public interface Validator extends Base { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral("{\"pattern\":\"(a+)+\"}") + ") "
+                + "boolean validate(String value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Validator.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.generatedSource("fixture/Validator_Impl.java").contains("Validator.ENGINE"));
+    }
 }
