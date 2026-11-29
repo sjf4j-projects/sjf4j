@@ -192,7 +192,7 @@ class GsonNodeTest {
         node.forEachObject(object, (key, value) -> properties.add(key + ':' + value));
         assertEquals(Arrays.asList("name:\"value\"", "drop:false", "items:[true,2]"), properties);
         assertTrue(node.anyMatchObject(object, (key, value) -> key.equals("name") &&
-                ((JsonElement) value).getAsString().equals("value")));
+                value.getAsString().equals("value")));
         assertTrue(node.replaceAllInObject(object, (key, value) -> key.equals("name") ? JsonParser.parseString("\"updated\"") : value));
         assertEquals("updated", object.get("name").getAsString());
         assertTrue(node.removeIfInObject(object, (key, value) -> key.equals("drop")));
@@ -201,7 +201,7 @@ class GsonNodeTest {
         ArrayList<String> elements = new ArrayList<>();
         node.forEachArray(array, (index, value) -> elements.add(index + ":" + value));
         assertEquals(Arrays.asList("0:true", "1:2"), elements);
-        assertTrue(node.anyMatchInArray(array, (index, value) -> index == 1 && ((JsonElement) value).getAsInt() == 2));
+        assertTrue(node.anyMatchInArray(array, (index, value) -> index == 1 && value.getAsInt() == 2));
     }
 
     @Test
@@ -390,7 +390,7 @@ class GsonNodeTest {
         assertNull(node.removeInObject(object, "missing"));
 
         JsonArray array = JsonParser.parseString("[\"zero\",\"one\"]").getAsJsonArray();
-        assertEquals("one", ((JsonElement) node.setInArray(array, -1, null)).getAsString());
+        assertEquals("one", node.setInArray(array, -1, null).getAsString());
         assertSame(JsonNull.INSTANCE, array.get(1));
         node.addInArray(array, null);
         assertSame(JsonNull.INSTANCE, array.get(2));
