@@ -57,6 +57,4 @@ public @interface CompiledBinder {
     /** Preserve generic decimal and exponent literals as BigDecimal in all reads, including runtime fallback. */
     boolean exactNumbers() default false;
 
-    /** Additional precompiled {@link org.sjf4j.annotation.node.NodeRegistry} interfaces. */
-    Class<?>[] registries() default {};
 }
