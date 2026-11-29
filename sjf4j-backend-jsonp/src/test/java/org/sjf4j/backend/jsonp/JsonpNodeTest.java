@@ -42,8 +42,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JsonpNodeTest {
     @Test
+    void preservesNativeNullInStructureButNotScalarFactory() throws Exception {
+        ExternalNode<JsonValue, JsonValue> adapter = node();
+        assertSame(JsonValue.class, adapter.childType());
+        JsonValue root = value("{\"nil\":null,\"items\":[null]}");
+        JsonValue nil = adapter.getInObject(root, "nil");
+        JsonValue items = adapter.getInObject(root, "items");
+        assertSame(JsonValue.NULL, nil);
+        assertNull(adapter.getInObject(root, "missing"));
+        assertTrue(adapter.containsInObject(root, "nil"));
+        assertFalse(adapter.containsInObject(root, "missing"));
+        assertSame(nil, adapter.getInArray(items, -1));
+        assertNull(adapter.getInArray(items, 1));
+        Iterator<JsonValue> iterator = adapter.iteratorInArray(items);
+        assertSame(nil, iterator.next());
+        assertFalse(iterator.hasNext());
+        adapter.forEachArray(items, (int index, JsonValue child) -> assertSame(nil, child));
+        adapter.forEachObject(root, (String key, JsonValue child) -> assertNotNull(child));
+        assertThrows(NodeException.class, () -> adapter.createValueNode(null));
+        assertNull(adapter.toString(nil));
+        assertNull(adapter.toNumber(nil));
+        assertNull(adapter.toBoolean(nil));
+    }
+
+
+    @Test
     void providerIsDiscoveredAndClassifiesJsonpNodes() {
-        ExternalNode<JsonValue> node = node();
+        ExternalNode<JsonValue, JsonValue> node = node();
 
         assertSame(JsonValue.class, node.nodeType());
         assertEquals(JsonType.OBJECT, node.jsonTypeOfClass(JsonObject.class));
@@ -163,7 +188,7 @@ class JsonpNodeTest {
 
     @Test
     void traversesJsonpObjectsAndArraysReadOnly() {
-        ExternalNode<JsonValue> node = node();
+        ExternalNode<JsonValue, JsonValue> node = node();
         JsonObject object = value("{\"name\":\"value\",\"nil\":null,\"items\":[true,2]}").asJsonObject();
         JsonArray array = object.getJsonArray("items");
 
@@ -193,7 +218,7 @@ class JsonpNodeTest {
         assertTrue(node.anyMatchInArray(array, (index, item) -> index == 1 &&
                 ((jakarta.json.JsonNumber) item).intValue() == 2));
         assertEquals(2, node.sizeInArray(array));
-        Iterator<Object> iterator = node.iteratorInArray(array);
+        Iterator<JsonValue> iterator = node.iteratorInArray(array);
         assertSame(JsonValue.TRUE, iterator.next());
         assertEquals(2, ((jakarta.json.JsonNumber) iterator.next()).intValue());
         assertFalse(iterator.hasNext());
@@ -201,7 +226,7 @@ class JsonpNodeTest {
 
     @Test
     void readsAccessMetadataAndNegativeArrayIndexes() {
-        ExternalNode<JsonValue> node = node();
+        ExternalNode<JsonValue, JsonValue> node = node();
         JsonObject object = value("{\"nil\":null,\"items\":[true,2]}").asJsonObject();
         JsonArray array = object.getJsonArray("items");
         NodeWalker.Access access = new NodeWalker.Access();
@@ -227,7 +252,7 @@ class JsonpNodeTest {
 
     @Test
     void shallowCopiesContainersAndSharesValues() {
-        ExternalNode<JsonValue> node = node();
+        ExternalNode<JsonValue, JsonValue> node = node();
         JsonObject object = value("{\"child\":{}}").asJsonObject();
         JsonArray array = value("[[]]").asJsonArray();
 
@@ -244,7 +269,7 @@ class JsonpNodeTest {
 
     @Test
     void rejectsAllWritesAndFactories() {
-        ExternalNode<JsonValue> node = node();
+        ExternalNode<JsonValue, JsonValue> node = node();
         JsonObject object = value("{}").asJsonObject();
         JsonArray array = value("[true]").asJsonArray();
         NodeWalker.Access access = new NodeWalker.Access();
@@ -264,10 +289,10 @@ class JsonpNodeTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ExternalNode<JsonValue> node() {
-        ExternalNode<?> discovered = ExternalRegistry.resolve(JsonObject.class);
+    private static ExternalNode<JsonValue, JsonValue> node() {
+        ExternalNode<?, ?> discovered = ExternalRegistry.resolve(JsonObject.class);
         assertNotNull(discovered);
-        return (ExternalNode<JsonValue>) discovered;
+        return (ExternalNode<JsonValue, JsonValue>) discovered;
     }
 
     private static JsonValue value(String json) {

@@ -35,11 +35,40 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GsonNodeTest {
+    @Test
+    void preservesNativeNullInStructureButNotScalarFactory() throws Exception {
+        ExternalNode<JsonElement, JsonElement> adapter = node();
+        assertSame(JsonElement.class, adapter.childType());
+        JsonElement root = JsonParser.parseString("{\"nil\":null,\"items\":[null]}");
+        JsonElement nil = adapter.getInObject(root, "nil");
+        JsonElement items = adapter.getInObject(root, "items");
+        assertSame(JsonNull.INSTANCE, nil);
+        assertNull(adapter.getInObject(root, "missing"));
+        assertTrue(adapter.containsInObject(root, "nil"));
+        assertFalse(adapter.containsInObject(root, "missing"));
+        assertSame(nil, adapter.getInArray(items, -1));
+        assertNull(adapter.getInArray(items, 1));
+        Iterator<JsonElement> iterator = adapter.iteratorInArray(items);
+        assertSame(nil, iterator.next());
+        assertFalse(iterator.hasNext());
+        adapter.forEachArray(items, (int index, JsonElement child) -> assertSame(nil, child));
+        adapter.forEachObject(root, (String key, JsonElement child) -> assertNotNull(child));
+        assertThrows(NodeException.class, () -> adapter.createValueNode(null));
+        assertNull(adapter.toString(nil));
+        assertNull(adapter.toNumber(nil));
+        assertNull(adapter.toBoolean(nil));
+        assertNull(adapter.putInObject(root, "writtenNull", null));
+        assertSame(nil, adapter.getInObject(root, "writtenNull"));
+        adapter.addInArray(items, null);
+        assertSame(nil, adapter.getInArray(items, -1));
+    }
+
+
 
 
     @Test
     void insertsArrayElementsPreservingOrderAndIdentity() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
         JsonArray array = new JsonArray();
 
         JsonElement a = new JsonPrimitive("a");
@@ -79,7 +108,7 @@ class GsonNodeTest {
 
     @Test
     void indexedInsertDoesNotMutateArrayOnInvalidInput() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
         JsonArray array = JsonParser.parseString(
                 "[\"a\",\"b\"]").getAsJsonArray();
 
@@ -98,7 +127,7 @@ class GsonNodeTest {
 
     @Test
     void providerIsDiscoveredAndClassifiesGsonNodes() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
 
         assertSame(JsonElement.class, node.nodeType());
         assertEquals(JsonType.OBJECT, node.jsonTypeOfClass(JsonObject.class));
@@ -153,7 +182,7 @@ class GsonNodeTest {
 
     @Test
     void traversesObjectsAndArrays() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
         JsonObject object = JsonParser.parseString("{\"name\":\"value\",\"drop\":false,\"items\":[true,2]}").getAsJsonObject();
         JsonArray array = object.getAsJsonArray("items");
 
@@ -161,7 +190,7 @@ class GsonNodeTest {
         node.forEachObject(object, (key, value) -> properties.add(key + ':' + value));
         assertEquals(Arrays.asList("name:\"value\"", "drop:false", "items:[true,2]"), properties);
         assertTrue(node.anyMatchObject(object, (key, value) -> key.equals("name") &&
-                ((JsonElement) value).getAsString().equals("value")));
+                value.getAsString().equals("value")));
         assertTrue(node.replaceAllInObject(object, (key, value) -> key.equals("name") ? JsonParser.parseString("\"updated\"") : value));
         assertEquals("updated", object.get("name").getAsString());
         assertTrue(node.removeIfInObject(object, (key, value) -> key.equals("drop")));
@@ -170,12 +199,12 @@ class GsonNodeTest {
         ArrayList<String> elements = new ArrayList<>();
         node.forEachArray(array, (index, value) -> elements.add(index + ":" + value));
         assertEquals(Arrays.asList("0:true", "1:2"), elements);
-        assertTrue(node.anyMatchInArray(array, (index, value) -> index == 1 && ((JsonElement) value).getAsInt() == 2));
+        assertTrue(node.anyMatchInArray(array, (index, value) -> index == 1 && value.getAsInt() == 2));
     }
 
     @Test
     void exposesLiveObjectKeyAndEntryViews() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
         JsonObject object = JsonParser.parseString("{\"name\":\"value\"}").getAsJsonObject();
 
         Set<String> keys = node.keySetInObject(object);
@@ -205,7 +234,7 @@ class GsonNodeTest {
 
     @Test
     void getsArrayElementsWithNegativeIndexesAndNullForInvalidIndexes() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
         JsonArray array = JsonParser.parseString("[true,2]").getAsJsonArray();
 
         assertSame(array.get(1), node.getInArray(array, -1));
@@ -290,7 +319,7 @@ class GsonNodeTest {
 
     @Test
     void accessExposesGsonWriteAndArrayBoundsSemantics() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
         JsonObject object = JsonParser.parseString("{\"name\":\"value\",\"nil\":null,\"items\":[true,2]}").getAsJsonObject();
         JsonArray array = object.getAsJsonArray("items");
         NodeWalker.Access access = new NodeWalker.Access();
@@ -348,7 +377,7 @@ class GsonNodeTest {
 
     @Test
     void mutatesGsonContainersWithNullCanonicalizationAndNegativeIndexes() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
         JsonObject object = new JsonObject();
         JsonElement value = new JsonPrimitive("value");
 
@@ -359,7 +388,7 @@ class GsonNodeTest {
         assertNull(node.removeInObject(object, "missing"));
 
         JsonArray array = JsonParser.parseString("[\"zero\",\"one\"]").getAsJsonArray();
-        assertEquals("one", ((JsonElement) node.setInArray(array, -1, null)).getAsString());
+        assertEquals("one", node.setInArray(array, -1, null).getAsString());
         assertSame(JsonNull.INSTANCE, array.get(1));
         node.addInArray(array, null);
         assertSame(JsonNull.INSTANCE, array.get(2));
@@ -371,7 +400,7 @@ class GsonNodeTest {
 
     @Test
     void rejectsInvalidValuesAndArrayIndexes() {
-        ExternalNode<JsonElement> node = node();
+        ExternalNode<JsonElement, JsonElement> node = node();
         JsonObject object = new JsonObject();
         JsonArray array = JsonParser.parseString("[true]").getAsJsonArray();
 
@@ -391,10 +420,10 @@ class GsonNodeTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ExternalNode<JsonElement> node() {
-        ExternalNode<?> discovered = ExternalRegistry.resolve(JsonObject.class);
+    private static ExternalNode<JsonElement, JsonElement> node() {
+        ExternalNode<?, ?> discovered = ExternalRegistry.resolve(JsonObject.class);
         assertNotNull(discovered);
-        return (ExternalNode<JsonElement>) discovered;
+        return (ExternalNode<JsonElement, JsonElement>) discovered;
     }
 
     private static void assertStrictRejection(Runnable operation, String expected) {
