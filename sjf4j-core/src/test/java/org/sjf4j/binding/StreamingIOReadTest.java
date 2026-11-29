@@ -182,7 +182,7 @@ class StreamingIOReadTest {
 
     @Test
     void parentCodecDoesNotClassifyConcreteReadTarget() throws Exception {
-        ValueRegistry.registerByCodec(new ValueCodec.SimpleValueCodec<>(CodecParent.class, String.class,
+        ValueRegistry.register(new ValueCodec.SimpleValueCodec<>(CodecParent.class, String.class,
                 value -> value.value, CodecParent::new),  null, false);
         assertNotNull(TypeRegistry.registerTypeInfo(CodecChild.class).valueSet);
 
