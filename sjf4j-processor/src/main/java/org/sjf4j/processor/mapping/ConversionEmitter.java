@@ -43,6 +43,7 @@ public final class ConversionEmitter
     private final TypeSystem types;
 
     private final ConversionPlan plan;
+    private final MapperCodecEmitter codecs;
     private final Map<String, String> importedMapperFields = new LinkedHashMap<>();
     private final IdentityHashMap<ConversionCompiler.CompiledConversion, String> signatures =
             new IdentityHashMap<>();
@@ -53,6 +54,7 @@ public final class ConversionEmitter
         this.context = context;
         this.types = context.types;
         this.plan = plan;
+        this.codecs = new MapperCodecEmitter(context);
     }
 
     /*
@@ -71,6 +73,7 @@ public final class ConversionEmitter
             importedMapperFields.put(type, generated.names().field(hint));
         }
         registerFields(generated);
+        codecs.prepare(plan, generated);
         prepareSharedHelpers(generated);
     }
 
@@ -332,10 +335,12 @@ public final class ConversionEmitter
                 return emitEnum(out, names, conversion, source);
 
             case VALUE_CODEC:
-                return emitNodeMapperTo(out, names, conversion.targetType(), source, "codec");
-
             case CODEC_ENCODE:
-                return emitCodecRaw(out, names, conversion.targetType(), source);
+                String local = codecs.emit(out, names, conversion, source, sourceKnownNonNull);
+                if (local != null) return local;
+                return conversion.kind() == ConversionCompiler.CompiledConversion.Kind.CODEC_ENCODE
+                        ? emitCodecRaw(out, names, conversion.targetType(), source)
+                        : emitNodeMapperTo(out, names, conversion.targetType(), source, "codec");
 
             case ONE_OF:
                 return emitNodeMapperTo(out, names, conversion.targetType(), source, "oneOf");

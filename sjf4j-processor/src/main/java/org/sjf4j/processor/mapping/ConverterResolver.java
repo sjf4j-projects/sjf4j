@@ -663,8 +663,15 @@ public final class ConverterResolver {
         boolean targetCodec = isCodecType(target);
         TypeMirror sourceRaw = sourceCodec ? codecRawType(source) : source;
         TypeMirror targetRaw = targetCodec ? codecRawType(target) : target;
-        List<ValueCodecMetadata> targetFormats = targetCodec && !types.isNodeValue(target)
+        List<ValueCodecMetadata> targetFormats = targetCodec
                 ? metadata.valueCodecs(target) : Collections.emptyList();
+
+        if (!targetFormats.isEmpty()
+                && !types.isSameErasure(target, targetFormats.get(0).valueType)) {
+            error(plan.method(), generated, "cannot decode a ValueCodec into subtype " + target
+                    + "; declare a codec for the target type");
+            return null;
+        }
 
         if (sourceRaw != null && (targetRaw != null || !targetFormats.isEmpty())
                 && types.nodeKind(sourceRaw) != NodeKind.COMPILE_TIME_UNKNOWN
@@ -724,14 +731,9 @@ public final class ConverterResolver {
     }
 
     private TypeMirror codecRawType(TypeMirror type) {
-        if (types.isNodeValue(type)) return types.nodeValueRawType(type);
-        // An empty format or @NodeValue(defaultCodec = true) establishes the
-        // raw representation. Named-only formats retain runtime validation.
         ValueCodecMetadata codec = metadata.valueCodec(type, null);
-        if (codec == null) return null;
-        NodeValue declaration = codec.declaration.getAnnotation(NodeValue.class);
-        if (!codec.format.isEmpty() && (declaration == null || !declaration.defaultCodec())) return null;
-        return codec.rawType;
+        if (codec != null) return codec.rawType;
+        return types.isNodeValue(type) ? types.nodeValueRawType(type) : null;
     }
 
     private boolean isCodecType(TypeMirror type) {

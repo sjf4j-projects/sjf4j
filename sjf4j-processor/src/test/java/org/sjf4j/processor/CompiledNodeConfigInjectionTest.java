@@ -59,7 +59,9 @@ class CompiledNodeConfigInjectionTest {
         String mapperSource = compiled.generatedSource("fixture/Mapper_Impl.java");
         String binderSource = compiled.generatedSource("fixture/Binder_Impl.java");
         assertFalse(mapperSource.contains("NodeConfig config)"), mapperSource);
-        assertTrue(mapperSource.contains("NodeConfig.DEFAULT"), mapperSource);
+        assertFalse(mapperSource.contains("NodeMapper.to("), mapperSource);
+        assertTrue(mapperSource.contains("Codecs.DEFAULT.rawToValue("), mapperSource);
+        assertTrue(mapperSource.contains("Codecs.DEFAULT.valueToRaw("), mapperSource);
         String outerSource = compiled.generatedSource("fixture/Outer_Impl.java");
         assertTrue(outerSource.contains("CompiledInstances.create("), outerSource);
         assertFalse(outerSource.contains("CompiledInstances.global("), outerSource);
@@ -71,9 +73,7 @@ class CompiledNodeConfigInjectionTest {
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
             Class<?> tokenClass = loader.loadClass("fixture.Token");
             ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
-                    .getField("DEFAULT").get(null), "", false);
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
-                    .getField("ALTERNATE").get(null), "alternate", false);
+                    .getField("ALTERNATE").get(null), "alternate", true);
 
             Class mapperInterface = loader.loadClass("fixture.Mapper");
             Class binderInterface = loader.loadClass("fixture.Binder");

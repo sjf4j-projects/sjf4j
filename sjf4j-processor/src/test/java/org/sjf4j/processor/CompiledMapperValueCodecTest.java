@@ -39,7 +39,9 @@ class CompiledMapperValueCodecTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Mapper_Impl.java");
-        assertTrue(generated.contains("NodeMapper.to("), generated);
+        assertFalse(generated.contains("NodeMapper.to("), generated);
+        assertTrue(generated.contains("ValueCodec.UUID_CODEC.rawToValue("), generated);
+        assertTrue(generated.contains("ValueCodec.UUID_CODEC.valueToRaw("), generated);
         assertFalse(generated.contains("org.sjf4j.Nodes."), generated);
 
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
@@ -72,7 +74,7 @@ class CompiledMapperValueCodecTest {
     }
 
     @Test
-    void classpathRegistriesAreExplicitAndScopedPerMapperInterface() throws Exception {
+    void classpathExtensionsAreScopedPerMapperInterface() throws Exception {
         String model = "package fixture; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
                 + "public class Target { public ClasspathRegistries.Money money; }";
@@ -90,7 +92,7 @@ class CompiledMapperValueCodecTest {
         fixture.put("fixture/Mapper.java", String.format(mapper, "@CompiledMapper"));
         NavigatorTestCompiler.Result missing =
                 NavigatorTestCompiler.compile(fixture, CodegenProcessor.class);
-        assertFalse(missing.success, "Classpath codecs must require an explicit registry");
+        assertFalse(missing.success, "Classpath codecs must be inherited");
 
         fixture.put("fixture/Mapper.java", String.format(mapper,
                 "@CompiledMapper").replace("interface Mapper", "interface Mapper extends ClasspathRegistries.Third"));
@@ -98,7 +100,9 @@ class CompiledMapperValueCodecTest {
                 NavigatorTestCompiler.compile(fixture, CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
         String generated = compiled.generatedSource("fixture/Mapper_Impl.java");
-        assertTrue(generated.contains("NodeMapper.to("), generated);
+        assertFalse(generated.contains("NodeMapper.to("), generated);
+        assertTrue(generated.contains("ClasspathRegistries.Third.MONEY.rawToValue("), generated);
+        assertTrue(generated.contains("ClasspathRegistries.Third.MONEY.valueToRaw("), generated);
         assertFalse(generated.contains("org.sjf4j.Nodes."), generated);
 
         // Registry visibility is a compile-time contract. Do not register the
@@ -107,7 +111,7 @@ class CompiledMapperValueCodecTest {
     }
 
     @Test
-    void sameSourceRegistryIsDiscoveredWithoutExplicitOptions() throws Exception {
+    void inheritedCodecExecutesWithoutRuntimeRegistration() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Token.java",
                 "package fixture; public final class Token { "
@@ -131,8 +135,7 @@ class CompiledMapperValueCodecTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
-                    .getField("TOKEN").get(null), "", false);
+
             Class<?> sourceType = loader.loadClass("fixture.Source");
             Class<?> targetType = loader.loadClass("fixture.Target");
             Class<?> tokenType = loader.loadClass("fixture.Token");
@@ -143,6 +146,7 @@ class CompiledMapperValueCodecTest {
                     .invoke(mapperType.getConstructor().newInstance(), source);
             Object token = targetType.getField("token").get(target);
             assertEquals("local", tokenType.getField("text").get(token));
+            assertNull(ValueRegistry.resolve(tokenType));
         }
     }
 
@@ -182,8 +186,9 @@ class CompiledMapperValueCodecTest {
         NavigatorTestCompiler.Result compiled =
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
-        assertTrue(compiled.generatedSource("fixture/Mapper_Impl.java")
-                .contains("NodeMapper.convertToRaw("));
+        String generated = compiled.generatedSource("fixture/Mapper_Impl.java");
+        assertFalse(generated.contains("NodeMapper.convertToRaw("), generated);
+        assertTrue(generated.contains("ValueRegistry.analyzeByAnnotation("), generated);
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
             Class<?> sourceType = loader.loadClass("fixture.Source");
             Class<?> targetType = loader.loadClass("fixture.Target");
@@ -367,10 +372,8 @@ class CompiledMapperValueCodecTest {
         assertTrue(compiled.success, compiled.diagnostics());
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
-                    .getField("TEXT").get(null), "", false);
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
-                    .getField("NUMBER").get(null), "number", false);
+
+
             Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
             Object mapper = mapperType.getConstructor().newInstance();
             Object fromNumber = mapperType.getMethod("fromNumber", Long.class).invoke(mapper, 7L);
@@ -388,4 +391,123 @@ class CompiledMapperValueCodecTest {
         assertTrue(incompatible.diagnostics().contains("incompatible ValueCodec raw types"),
                 incompatible.diagnostics());
     }
+    @Test
+    void independentMappersAndRuntimeUseDifferentCodecs() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Money.java",
+                "package fixture; public final class Money { public final long amount; "
+                + "public Money(long amount) { this.amount = amount; } }");
+        sources.put("fixture/TextMapper.java",
+                "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledMapper public interface TextMapper { "
+                + "ValueCodec<Money,String> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, String.class, m -> \"text:\" + m.amount, "
+                + "s -> new Money(Long.parseLong(s.substring(5)))); "
+                + "String encode(Money value); Money decode(String raw); "
+                + "DynamicTarget dynamic(DynamicSource value); }");
+        sources.put("fixture/DynamicSource.java",
+                "package fixture; public record DynamicSource(Object value) {}");
+        sources.put("fixture/DynamicTarget.java",
+                "package fixture; public record DynamicTarget(String value) {}");
+        sources.put("fixture/NumberMapper.java",
+                "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledMapper public interface NumberMapper { "
+                + "ValueCodec<Money,Long> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, Long.class, m -> m.amount, Money::new); "
+                + "Long encode(Money value); Money decode(Long raw); }");
+        sources.put("fixture/RuntimeCodecs.java",
+                "package fixture; import org.sjf4j.value.ValueCodec; "
+                + "public interface RuntimeCodecs { "
+                + "ValueCodec<Money,String> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, String.class, m -> \"runtime:\" + m.amount, "
+                + "s -> new Money(Long.parseLong(s.substring(8)))); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/TextMapper_Impl.java");
+        assertTrue(generated.contains("NodeMapper.toString("), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> moneyType = loader.loadClass("fixture.Money");
+            Class<?> textType = loader.loadClass("fixture.TextMapper_Impl");
+            Class<?> numberType = loader.loadClass("fixture.NumberMapper_Impl");
+            Object text = textType.getConstructor().newInstance();
+            Object number = numberType.getConstructor().newInstance();
+            Object money = moneyType.getConstructor(long.class).newInstance(42L);
+            assertNull(ValueRegistry.resolve(moneyType));
+            assertEquals("text:42", textType.getMethod("encode", moneyType).invoke(text, money));
+            assertEquals(42L, numberType.getMethod("encode", moneyType).invoke(number, money));
+            Object decoded = numberType.getMethod("decode", Long.class).invoke(number, 42L);
+            assertEquals(42L, moneyType.getField("amount").getLong(decoded));
+
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.RuntimeCodecs")
+                    .getField("MONEY").get(null), "", false);
+            Class<?> dynamicSourceType = loader.loadClass("fixture.DynamicSource");
+            Object dynamicSource = dynamicSourceType.getConstructor(Object.class).newInstance(money);
+            Object dynamicTarget = textType.getMethod("dynamic", dynamicSourceType).invoke(text, dynamicSource);
+            assertEquals("runtime:42", dynamicTarget.getClass().getMethod("value").invoke(dynamicTarget));
+            assertEquals("text:42", textType.getMethod("encode", moneyType).invoke(text, money));
+            assertEquals(42L, numberType.getMethod("encode", moneyType).invoke(number, money));
+            assertEquals(42L, moneyType.getField("amount").getLong(
+                    textType.getMethod("decode", String.class).invoke(text, "text:42")));
+        }
+    }
+
+    @Test
+    void mapsBetweenTwoLocalCodecsUsingTheirRawTypes() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Left.java",
+                "package fixture; public record Left(Long raw) {}");
+        sources.put("fixture/Right.java",
+                "package fixture; public record Right(Long raw) {}");
+        sources.put("fixture/Mapper.java",
+                "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledMapper public interface Mapper { "
+                + "ValueCodec<Left,Long> LEFT = new ValueCodec.SimpleValueCodec<>("
+                + "Left.class, Long.class, Left::raw, Left::new); "
+                + "ValueCodec<Right,Long> RIGHT = new ValueCodec.SimpleValueCodec<>("
+                + "Right.class, Long.class, Right::raw, Right::new); "
+                + "Right convert(Left value); Integer narrow(Left value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertTrue(generated.contains("Mapper.LEFT.valueToRaw("), generated);
+        assertTrue(generated.contains("Mapper.RIGHT.rawToValue("), generated);
+        assertFalse(generated.contains("NodeMapper.to("), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> left = loader.loadClass("fixture.Left");
+            Class<?> mapper = loader.loadClass("fixture.Mapper_Impl");
+            Object instance = mapper.getConstructor().newInstance();
+            Object input = left.getConstructor(Long.class).newInstance(7L);
+            Object right = mapper.getMethod("convert", left).invoke(instance, input);
+            assertEquals(7L, right.getClass().getMethod("raw").invoke(right));
+            assertEquals(7, mapper.getMethod("narrow", left).invoke(instance, input));
+        }
+    }
+
+    @Test
+    void inheritedCodecCanEncodeButCannotDecodeSubtype() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Parent.java",
+                "package fixture; public class Parent { public final String text; "
+                + "public Parent(String text) { this.text = text; } }");
+        sources.put("fixture/Child.java",
+                "package fixture; public final class Child extends Parent { "
+                + "public Child(String text) { super(text); } }");
+        String mapper = "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledMapper public interface Mapper { "
+                + "ValueCodec<Parent,String> PARENT = new ValueCodec.SimpleValueCodec<>("
+                + "Parent.class, String.class, p -> p.text, Parent::new); ";
+        sources.put("fixture/Mapper.java", mapper + "String encode(Child value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.generatedSource("fixture/Mapper_Impl.java").contains("Mapper.PARENT.valueToRaw("));
+        sources.put("fixture/Mapper.java", mapper + "Child decode(String raw); }");
+        NavigatorTestCompiler.Result invalid = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(invalid.success, invalid.diagnostics());
+        assertTrue(invalid.diagnostics().contains("cannot decode a ValueCodec into subtype"), invalid.diagnostics());
+    }
+
 }
