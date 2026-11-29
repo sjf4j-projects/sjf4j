@@ -97,7 +97,7 @@ final class FilterCompiler {
                 }
             }
             TypeMirror owner = rooted ? rootType : currentType;
-            NodeAccess[] prefix = propertyPrefix(owner, names);
+            NodeAccess[] prefix = accessPrefix(owner, names);
             TypeMirror leaf = prefix.length == 0 ? owner : prefix[prefix.length - 1].readType();
             boolean missingSuffix = prefix.length < names.size()
                     && NavigatorCodec.kind(context, leaf).isValueCodec();
@@ -106,11 +106,11 @@ final class FilterCompiler {
             if (codec != null && !codec.scalar()) {
                 throw unsupported("scalar operation on container-encoded logical value " + leaf);
             }
-            TypeMirror externalOwner = prefix.length < names.size()
-                    && context.externalNode(leaf) != null ? leaf : null;
+            String externalScalar = scalar && prefix.length == names.size()
+                    ? context.externalNodeReference(leaf) : null;
             return FilterPlan.path(rooted, names.toArray(new String[0]),
                     indexed ? selectors.toArray(new Object[0]) : null, prefix,
-                    codec, missingSuffix, externalOwner);
+                    codec, missingSuffix, externalScalar, leaf);
         }
         if (expression instanceof FilterExpr.UnaryExpr) {
             FilterExpr.UnaryExpr unary = (FilterExpr.UnaryExpr) expression;
@@ -142,17 +142,24 @@ final class FilterCompiler {
     }
 
     /**
-     * Resolve the longest public, readable POJO/JOJO prefix. A dynamic suffix
+     * Resolve the longest readable POJO/JOJO and local ExternalNode prefix. A dynamic suffix
      * is still traversed with OBNT; no runtime reflection is introduced for
      * the statically known properties.
      */
-    private NodeAccess[] propertyPrefix(TypeMirror owner, List<String> members) {
+    private NodeAccess[] accessPrefix(TypeMirror owner, List<String> members) {
         List<NodeAccess> resolved = new ArrayList<>();
-        for (String member : members) {
+        for (int i = 0; i < members.size(); i++) {
             if (NavigatorCodec.kind(context, owner).isValueCodec()) break;
-            NodeAccess access = context.access.resolveName(owner, member);
-            if (access == null || access.kind() != NodeAccess.Kind.PROPERTY
-                    || !access.readable()) break;
+            String member = members.get(i);
+            NodeAccess access = member == null ? context.access.resolveIndex(owner)
+                    : context.access.resolveName(owner, member);
+            if (access == null || !access.readable()) break;
+            if (access.kind() == NodeAccess.Kind.EXTERNAL) {
+                resolved.add(access);
+                owner = access.readType();
+                continue;
+            }
+            if (access.kind() != NodeAccess.Kind.PROPERTY) break;
 
             // Navigation's general resolver does not apply every runtime
             // POJO rule (@NodeIgnore, transient, field/bean precedence,

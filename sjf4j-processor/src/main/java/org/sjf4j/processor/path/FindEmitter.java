@@ -105,8 +105,10 @@ final class FindEmitter {
                                       FindPlan.Step descendant, String helper,
                                       Map<FindPlan.Step, String> filters,
                                       Map<FindPlan.Step, String> descendants) {
+        String adapter = descendant.access == null ? null : descendant.access.externalAdapter();
+        String walker = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
         out.beginBlock("private static void " + helper + "(" + plan.root.asType() +
-                " root, Object current, java.util.List<" + JavaExpressions.boxedType(types, plan.elementType) +
+                " root, " + JavaExpressions.boxedType(types, descendant.valueType) + " current, java.util.List<" + JavaExpressions.boxedType(types, plan.elementType) +
                 "> result, org.sjf4j.node.NodeWalker.Access access)");
         out.line("if (current == null) return;");
 
@@ -114,9 +116,9 @@ final class FindEmitter {
         // Classify once per visited node and reuse that shape for the selector
         // and the recursive descent. The null check above also guards the selector.
         String shape = names.newName("shape");
-        out.line("org.sjf4j.JsonType " + shape + " = org.sjf4j.JsonType.of(current);");
+        out.line("org.sjf4j.JsonType " + shape + " = " + (adapter == null ? "org.sjf4j.JsonType.of" : adapter + ".jsonType") + "(current);");
         FindPlan.Step selector = descendant.next;
-        if (selector.kind == FindPlan.Kind.READ
+        if (adapter == null && selector.kind == FindPlan.Kind.READ
                 && selector.segment instanceof PathSegment.Index) {
             // Ordinary indexed reads reject Set, but descendant selection
             // matches positions in iteration order, as runtime _findMatch does.
@@ -154,12 +156,12 @@ final class FindEmitter {
                     filters, descendants, "access", true, shape);
         }
         out.beginBlock("if (" + shape + ".isObject())");
-        out.beginBlock("org.sjf4j.node.NodeWalker.forEachObject(current, (key, child) ->");
+        out.beginBlock(walker + ".forEachObject(current, (key, child) ->");
         out.line(helper + "(root, child, result, access);");
         out.endBlock(");");
         out.endBlock();
         out.beginBlock("else if (" + shape + ".isArray())");
-        out.beginBlock("org.sjf4j.node.NodeWalker.forEachArray(current, (index, child) ->");
+        out.beginBlock(walker + ".forEachArray(current, (index, child) ->");
         out.line(helper + "(root, child, result, access);");
         out.endBlock(");");
         out.endBlock();
@@ -383,7 +385,7 @@ final class FindEmitter {
 
         // An Object or external tree can represent either an array or an object.
         if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
-            String adapter = context.externalNodeReference(step.ownerType);
+            String adapter = step.access == null ? null : step.access.externalAdapter();
             String shape = knownShape != null ? knownShape : names.newName("shape");
             if (knownShape == null) {
                 out.line("org.sjf4j.JsonType " + shape + " = "
@@ -437,7 +439,7 @@ final class FindEmitter {
                                     Map<FindPlan.Step, String> descendants,
                                     String accessVar, String item) {
         String key = names.newName("key");
-        String adapter = context.externalNodeReference(step.ownerType);
+        String adapter = step.access == null ? null : step.access.externalAdapter();
         out.beginBlock((adapter == null ? "org.sjf4j.node.NodeWalker" : adapter) + ".forEachObject(" + owner +
                 ", (" + key + ", " + item + ") ->");
         emitSelectionChild(out, names, step, item, root, result,
@@ -451,7 +453,7 @@ final class FindEmitter {
                                    Map<FindPlan.Step, String> descendants,
                                    String accessVar, String item) {
         String index = names.newName("index");
-        String adapter = context.externalNodeReference(step.ownerType);
+        String adapter = step.access == null ? null : step.access.externalAdapter();
         out.beginBlock((adapter == null ? "org.sjf4j.node.NodeWalker" : adapter) + ".forEachArray(" + owner +
                 ", (" + index + ", " + item + ") ->");
         emitSelectionChild(out, names, step, item, root, result,
@@ -478,7 +480,7 @@ final class FindEmitter {
                                       Map<FindPlan.Step, String> filters,
                                       Map<FindPlan.Step, String> descendants, String accessVar,
                                       String item, boolean dynamic) {
-        String adapter = dynamic ? context.externalNodeReference(step.ownerType) : null;
+        String adapter = dynamic && step.access != null ? step.access.externalAdapter() : null;
         String accessOwner = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
         boolean array = step.ownerType.getKind() == TypeKind.ARRAY;
         boolean list = types.nodeKind(step.ownerType) == NodeKind.ARRAY_LIST;
