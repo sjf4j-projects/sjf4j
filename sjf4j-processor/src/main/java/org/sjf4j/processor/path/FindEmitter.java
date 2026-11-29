@@ -440,8 +440,9 @@ final class FindEmitter {
                                     String accessVar, String item) {
         String key = names.newName("key");
         String adapter = step.access == null ? null : step.access.externalAdapter();
+        boolean dynamicChild = adapter != null && types.isObject(step.valueType) && !types.isObject(step.access.readType());
         out.beginBlock((adapter == null ? "org.sjf4j.node.NodeWalker" : adapter) + ".forEachObject(" + owner +
-                ", (" + key + ", " + item + ") ->");
+                ", (" + (dynamicChild ? "String " : "") + key + ", " + (dynamicChild ? "Object " : "") + item + ") ->");
         emitSelectionChild(out, names, step, item, root, result,
                 filters, descendants, accessVar);
         out.endBlock(");");
@@ -454,8 +455,9 @@ final class FindEmitter {
                                    String accessVar, String item) {
         String index = names.newName("index");
         String adapter = step.access == null ? null : step.access.externalAdapter();
+        boolean dynamicChild = adapter != null && types.isObject(step.valueType) && !types.isObject(step.access.readType());
         out.beginBlock((adapter == null ? "org.sjf4j.node.NodeWalker" : adapter) + ".forEachArray(" + owner +
-                ", (" + index + ", " + item + ") ->");
+                ", (" + (dynamicChild ? "int " : "") + index + ", " + (dynamicChild ? "Object " : "") + item + ") ->");
         emitSelectionChild(out, names, step, item, root, result,
                 filters, descendants, accessVar);
         out.endBlock(");");
