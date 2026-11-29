@@ -9,7 +9,6 @@ import org.sjf4j.node.NodeMapper;
 import org.sjf4j.annotation.node.NodeCreator;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.annotation.node.NodeValue;
-import org.sjf4j.annotation.node.NodeRegistry;
 
 import java.util.Map;
 import java.util.List;
@@ -160,13 +159,11 @@ class ValueSetTest {
         };
     }
 
-    @NodeRegistry
     public interface FirstNullCodec {
         @NodeValue(format = "first")
         public static final ValueCodec<NullTagged, Long> FIRST = nullTaggedCodec("first");
     }
 
-    @NodeRegistry
     public interface DefaultNullCodec {
         @NodeValue(format = "second", defaultCodec = true)
         public static final ValueCodec<NullTagged, Long> SECOND = nullTaggedCodec("default");
@@ -175,8 +172,8 @@ class ValueSetTest {
     @Test
     void singleShapeNullAndNumberUseLaterForcedDefault() {
         // Register in separate holders: defaultCodec wins only on the second registration.
-        ValueRegistry.registerAnnotated(FirstNullCodec.class);
-        ValueRegistry.registerAnnotated(DefaultNullCodec.class);
+        ValueRegistry.register(FirstNullCodec.FIRST, "first", false);
+        ValueRegistry.register(DefaultNullCodec.SECOND, "second", true);
 
         Sjf4j defaults = Sjf4j.builder().build();
         assertEquals("default-null", defaults.fromJson("null", NullTagged.class).origin);
