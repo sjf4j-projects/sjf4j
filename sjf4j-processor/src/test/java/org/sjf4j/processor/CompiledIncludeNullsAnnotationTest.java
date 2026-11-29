@@ -153,7 +153,7 @@ class CompiledIncludeNullsAnnotationTest {
             sources.put("fixture/Codecs.java",
                     "package fixture; import org.sjf4j.annotation.node.*;"
                     + "import org.sjf4j.value.ValueCodec; import java.util.*;"
-                    + "@NodeRegistry public interface Codecs {"
+                    + "public interface Codecs {"
                     + " @NodeValue ValueCodec<Token, Map> TOKEN = "
                     + "new ValueCodec.SimpleValueCodec<>(Token.class, Map.class,"
                     + "v -> { Map<String,Object> data = new LinkedHashMap<>();"
@@ -164,13 +164,13 @@ class CompiledIncludeNullsAnnotationTest {
             sources.put("fixture/Binder.java",
                     "package fixture; import org.sjf4j.annotation.binding.*;"
                     + "@CompiledBinder(backend=Backend." + backend + format
-                    + ",registries={Codecs.class},includeNulls=false)"
-                    + "public interface Binder {"
+                    + ",includeNulls=false)"
+                    + "public interface Binder extends Codecs {"
                     + " @Write String write(Token token);"
                     + "}");
             sources.put("fixture/IncludeBinder.java",
                     "package fixture; import org.sjf4j.annotation.binding.*;"
-                    + "@CompiledBinder(backend=Backend." + backend + format + ",registries={Codecs.class})"
+                    + "@CompiledBinder(backend=Backend." + backend + format + ")"
                     + "public interface IncludeBinder extends Binder {}");
             NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
