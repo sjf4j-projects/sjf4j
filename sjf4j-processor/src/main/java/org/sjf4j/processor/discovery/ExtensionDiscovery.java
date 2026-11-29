@@ -54,7 +54,6 @@ public final class ExtensionDiscovery {
     public Map<TypeMirror, VariableElement> externalNodes(List<TypeElement> interfaces) {
         TypeMirror adapterType = context.typeUtils.erasure(
                 context.elements.getTypeElement(ExternalNode.class.getName()).asType());
-        Map<String, VariableElement> fields = new LinkedHashMap<>();
         Map<TypeMirror, VariableElement> nodes = new LinkedHashMap<>();
 
         for (TypeElement holder : interfaces) {
@@ -76,15 +75,26 @@ public final class ExtensionDiscovery {
                     context.error(member, "ExternalNode root type must not be java.lang.Object");
                     continue;
                 }
-                if (fields.putIfAbsent(context.typeUtils.erasure(root).toString(), (VariableElement) member) != null) {
-                    context.error(member, "duplicate ExternalNode root type '" + root + "'");
-                } else {
-                    nodes.put(root, (VariableElement) member);
+                boolean conflict = false;
+                for (TypeMirror existing : nodes.keySet()) {
+                    if (context.typeUtils.isSameType(root, existing)) {
+                        context.error(member, "duplicate ExternalNode root type '" + root + "'");
+                        conflict = true;
+                        break;
+                    }
+                    if (context.typeUtils.isAssignable(root, existing)
+                            || context.typeUtils.isAssignable(existing, root)) {
+                        context.error(member, "overlapping ExternalNode root types '" + existing + "' and '" + root + "'");
+                        conflict = true;
+                        break;
+                    }
                 }
+                if (!conflict) nodes.put(root, (VariableElement) member);
             }
         }
         return nodes;
     }
+
     private static boolean concreteClass(TypeMirror type) {
         return type instanceof DeclaredType && ((DeclaredType) type).getTypeArguments().isEmpty();
     }

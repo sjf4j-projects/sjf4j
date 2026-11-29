@@ -25,13 +25,16 @@ import java.util.function.BiPredicate;
  * direct children. A homogeneous AST uses the same type for both, a
  * heterogeneous container may use {@code Object} for children, and a
  * scalar-only adapter uses {@code Object} for its unused child type.
- * An adapter need not support every JSON shape.
+ * An adapter need not support every JSON shape. Within one discovery scope,
+ * adapter root types must not overlap: a node type may match only one adapter.
+ * Native OBNT representations retain their usual JSON classification.
  *
  * <p>Node arguments are non-null. Structural reads preserve the original
  * representation: a present JSON null may be Java {@code null} or a native
  * node classified as {@link JsonType#NULL}. Presence is independent of the
- * returned value. Scalar extraction of a native JSON null returns Java
- * {@code null}; non-null value factories never receive JSON null.
+ * returned value. Adapters that classify native JSON null must implement all
+ * three strict scalar extraction methods to return Java {@code null} for it.
+ * Value factories never receive JSON null during mapping.
  * Invalid shapes and external write values throw {@link NodeException}.
  *
  * <p>Strict conversions accept only their matching scalar type or JSON null.
@@ -51,13 +54,13 @@ import java.util.function.BiPredicate;
  *
  * <p>Supported mutations store Java {@code null} using the container's JSON
  * null representation; they must not remove the member or element instead.
- * An adapter that supports {@link #copy(Object)} should shallow-copy only the outer container and share
- * its children. The default {@code copy} returns scalar nodes unchanged and
+ * An adapter that supports {@link #copy(Object)} should shallow-copy only
+ * the outer container and share its children. The default {@code copy} returns scalar nodes unchanged and
  * rejects object, array, and unknown shapes. Factories
  * create native object or array containers for the adapter root or its
  * corresponding concrete shape. Only type declarations and classification
- * are mandatory; unsupported
- * operations fail fast by default, except where a method specifies another
+ * are mandatory; unsupported operations fail fast by default, except where
+ * a method specifies another
  * default.</p>
  *
  * @param <N> adapted node type
@@ -98,18 +101,18 @@ public interface ExternalNode<N, C> {
         return new NodeException("unsupported external node operation '" + operation + "'");
     }
 
-    /** Returns a strict string conversion. */
+    /** Returns a strict string conversion, or Java null for a native JSON null. */
     default String toString(N node) {
         throw unsupported("toString");
     }
 
 
-    /** Returns a strict number conversion. */
+    /** Returns a strict number conversion, or Java null for a native JSON null. */
     default Number toNumber(N node) {
         throw unsupported("toNumber");
     }
 
-    /** Returns a strict boolean conversion. */
+    /** Returns a strict boolean conversion, or Java null for a native JSON null. */
     default Boolean toBoolean(N node) {
         throw unsupported("toBoolean");
     }
@@ -191,7 +194,10 @@ public interface ExternalNode<N, C> {
         out.present = child != null || containsInObject(node, key);
     }
 
-    /** Fills {@code out} with settable object-child metadata. */
+    /**
+     * Fills {@code out} with settable object-child metadata. The writable type
+     * is normally {@link #childType()}, or a more specific member type.
+     */
     default void putAccessInObject(N node, String key, NodeWalker.Access out) {
         throw unsupported("putAccessInObject");
     }
@@ -208,7 +214,11 @@ public interface ExternalNode<N, C> {
         }
     }
 
-    /** Fills {@code out} with settable array-child metadata; null index means append. */
+    /**
+     * Fills {@code out} with settable array-child metadata; null index means
+     * append. The writable type is normally {@link #childType()}, or a more
+     * specific element type.
+     */
     default void putAccessInArray(N node, Integer idx, NodeWalker.Access out) {
         throw unsupported("putAccessInArray");
     }

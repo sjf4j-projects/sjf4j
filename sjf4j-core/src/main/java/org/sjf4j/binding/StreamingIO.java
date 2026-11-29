@@ -1283,7 +1283,7 @@ public final class StreamingIO {
                 generator.writeObjectStart();
                 int count = 0;
                 boolean nativeChildren = !config.includeNulls
-                        && external.nodeType().isAssignableFrom(external.childType());
+                        && external.nodeType() == external.childType();
                 for (Map.Entry<String, Object> entry : external.entrySetInObject(node)) {
                     Object value = entry.getValue();
                     if (!config.includeNulls && (value == null ||
