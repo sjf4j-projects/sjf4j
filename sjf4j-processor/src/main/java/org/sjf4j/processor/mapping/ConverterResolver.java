@@ -782,8 +782,10 @@ public final class ConverterResolver {
 
     /** Native Java scalar <-> a statically selected external representation. */
     boolean isExternalScalarConversion(TypeMirror source, TypeMirror target) {
-        return context.externalNode(source) != null && isPlainScalar(target)
-                || isPlainScalar(source) && context.externalNode(target) != null;
+        return types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN
+                && isPlainScalar(target) && context.externalNode(source) != null
+                || types.nodeKind(target) == NodeKind.COMPILE_TIME_UNKNOWN
+                && isPlainScalar(source) && context.externalNode(target) != null;
     }
 
     private boolean isPlainScalar(TypeMirror type) {

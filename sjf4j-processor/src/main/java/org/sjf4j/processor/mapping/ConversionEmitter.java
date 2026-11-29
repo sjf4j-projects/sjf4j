@@ -477,7 +477,8 @@ public final class ConversionEmitter
         String sourceName = JavaExpressions.boxedRawType(types, context.typeUtils, sourceType);
         String targetName = JavaExpressions.boxedRawType(types, context.typeUtils, targetType);
 
-        String targetAdapter = context.externalNodeReference(targetType);
+        String targetAdapter = types.nodeKind(targetType) == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.externalNodeReference(targetType) : null;
         if (targetAdapter != null) {
             String raw = isEnum(sourceType) ? source + ".name()"
                     : "java.lang.Character".equals(sourceName) ? "String.valueOf(" + source + ")" : source;
@@ -491,8 +492,10 @@ public final class ConversionEmitter
             return result;
         }
 
-        String sourceAdapter = context.externalNodeReference(sourceType);
-        if (sourceAdapter != null && types.plainOf(targetType).isValue()) {
+        String sourceAdapter = types.nodeKind(sourceType) == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.externalNodeReference(sourceType) : null;
+        NodeKind targetKind = types.plainOf(targetType);
+        if (sourceAdapter != null && (targetKind.isString() || targetKind.isNumber() || targetKind.isBoolean())) {
             return emitExternalScalar(out, names, sourceAdapter, source, targetType, sourceKnownNonNull);
         }
 
