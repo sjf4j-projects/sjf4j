@@ -14,12 +14,11 @@ import javax.lang.model.element.Element;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
-import java.util.Collections;
 import java.util.List;
 
 /**
  * Compiler services for exactly one compiled interface.
- * Registry visibility and all dependent caches are fixed for its lifetime.
+ * Extension visibility and all dependent caches are fixed for its lifetime.
  */
 public final class CompilationContext {
 
@@ -37,8 +36,9 @@ public final class CompilationContext {
     public final StaticPathResolver paths;
     public final InterfaceMethodResolver methods;
     public final CompiledMetadata metadata;
+    public final List<TypeElement> extensionInterfaces;
 
-    CompilationContext(ProcessorContext processor, TypeElement owner, boolean useRegistries) {
+    CompilationContext(ProcessorContext processor, TypeElement owner) {
         this.processor = processor;
         this.owner = owner;
         this.typeUtils = processor.typeUtils;
@@ -46,15 +46,14 @@ public final class CompilationContext {
         this.filer = processor.filer;
         this.processingEnvironment = processor.processingEnvironment;
 
-        List<TypeElement> registries = useRegistries
-                ? processor.discovery.registries(owner) : Collections.emptyList();
-        this.types = new TypeSystem(typeUtils, elements, processor.discovery.externalTypes(registries));
+        this.extensionInterfaces = processor.discovery.interfaces(owner);
+        this.types = new TypeSystem(typeUtils, elements, processor.discovery.externalTypes(extensionInterfaces));
         this.annotations = new NodeAnnotations();
         this.properties = new PropertyResolver(typeUtils, elements, processor.messager, types, annotations);
         this.access = new NodeAccessResolver(types, properties);
         this.paths = new StaticPathResolver(access);
         this.methods = new InterfaceMethodResolver(typeUtils, elements, types);
-        this.metadata = new CompiledMetadata(this, registries);
+        this.metadata = new CompiledMetadata(this, processor.discovery.codecInterfaces(extensionInterfaces));
     }
 
     public void error(Element element, String message) {
