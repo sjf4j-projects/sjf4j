@@ -6,12 +6,12 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 import java.util.List;
 
-/** Metadata visible to one generated interface, independent of runtime registries. */
+/** Metadata visible to one generated interface, independent of runtime interfaces. */
 public final class CompiledMetadata {
     private final ValueCodecResolver valueCodecs;
 
-    public CompiledMetadata(CompilationContext context, List<TypeElement> registries) {
-        this.valueCodecs = new ValueCodecResolver(context, registries);
+    public CompiledMetadata(CompilationContext context, List<TypeElement> interfaces) {
+        this.valueCodecs = new ValueCodecResolver(context, interfaces);
     }
 
     public boolean hasValueCodec(TypeMirror type) {
