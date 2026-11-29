@@ -83,6 +83,12 @@ public final class CompilationContext {
         return externalNodes.get(selected);
     }
 
+    /** Java reference to a local adapter field, or null at a dynamic boundary. */
+    public String externalNodeReference(TypeMirror type) {
+        VariableElement field = externalNode(type);
+        return field == null ? null : field.getEnclosingElement() + "." + field.getSimpleName();
+    }
+
     public void error(Element element, String message) {
         processor.error(element, message);
     }

@@ -274,18 +274,25 @@ final class FindEmitter {
         String value = names.newName("value");
         if (nodeAccess.kind() == NodeAccess.Kind.DYNAMIC) {
             boolean name = step.segment instanceof PathSegment.Name;
+            String adapter = context.externalNodeReference(step.ownerType);
             String shape = knownShape != null ? knownShape : names.newName("shape");
             if (knownShape == null) {
-                out.line("org.sjf4j.JsonType " + shape + " = org.sjf4j.JsonType.of(" + owner + ");");
+                out.line("org.sjf4j.JsonType " + shape + " = "
+                        + (adapter == null ? "org.sjf4j.JsonType.of(" : adapter + ".jsonType(") + owner + ");");
             }
             out.beginBlock("if (" + shape + (name ? ".isObject()" : ".isArray()") + ")");
+            if (adapter != null) {
+                out.line(accessVar + ".node = null;");
+                out.line(accessVar + ".present = false;");
+            }
+            String accessOwner = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
             if (name) {
                 String key = JavaWriter.stringLiteral(((PathSegment.Name) step.segment).name);
-                out.line("org.sjf4j.node.NodeWalker.getAccessInObject(" + owner +
+                out.line(accessOwner + ".getAccessInObject(" + owner +
                         ", " + key + ", " + accessVar + ");");
             } else {
                 int index = ((PathSegment.Index) step.segment).index;
-                out.line("org.sjf4j.node.NodeWalker.getAccessInArray(" + owner + ", " +
+                out.line(accessOwner + ".getAccessInArray(" + owner + ", " +
                         index + ", " + accessVar + ");");
             }
             out.beginBlock("if (" + accessVar + ".present)");
@@ -374,9 +381,11 @@ final class FindEmitter {
 
         // An Object or external tree can represent either an array or an object.
         if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+            String adapter = context.externalNodeReference(step.ownerType);
             String shape = knownShape != null ? knownShape : names.newName("shape");
             if (knownShape == null) {
-                out.line("org.sjf4j.JsonType " + shape + " = org.sjf4j.JsonType.of(" + owner + ");");
+                out.line("org.sjf4j.JsonType " + shape + " = "
+                        + (adapter == null ? "org.sjf4j.JsonType.of(" : adapter + ".jsonType(") + owner + ");");
             }
             if (!slice) {
                 out.beginBlock("if (" + shape + ".isObject())");
@@ -426,7 +435,8 @@ final class FindEmitter {
                                     Map<FindPlan.Step, String> descendants,
                                     String accessVar, String item) {
         String key = names.newName("key");
-        out.beginBlock("org.sjf4j.node.NodeWalker.forEachObject(" + owner +
+        String adapter = context.externalNodeReference(step.ownerType);
+        out.beginBlock((adapter == null ? "org.sjf4j.node.NodeWalker" : adapter) + ".forEachObject(" + owner +
                 ", (" + key + ", " + item + ") ->");
         emitSelectionChild(out, names, step, item, root, result,
                 filters, descendants, accessVar);
@@ -439,7 +449,8 @@ final class FindEmitter {
                                    Map<FindPlan.Step, String> descendants,
                                    String accessVar, String item) {
         String index = names.newName("index");
-        out.beginBlock("org.sjf4j.node.NodeWalker.forEachArray(" + owner +
+        String adapter = context.externalNodeReference(step.ownerType);
+        out.beginBlock((adapter == null ? "org.sjf4j.node.NodeWalker" : adapter) + ".forEachArray(" + owner +
                 ", (" + index + ", " + item + ") ->");
         emitSelectionChild(out, names, step, item, root, result,
                 filters, descendants, accessVar);
@@ -465,11 +476,13 @@ final class FindEmitter {
                                       Map<FindPlan.Step, String> filters,
                                       Map<FindPlan.Step, String> descendants, String accessVar,
                                       String item, boolean dynamic) {
+        String adapter = dynamic ? context.externalNodeReference(step.ownerType) : null;
+        String accessOwner = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
         boolean array = step.ownerType.getKind() == TypeKind.ARRAY;
         boolean list = types.nodeKind(step.ownerType) == NodeKind.ARRAY_LIST;
         String size = names.newName("size");
         out.line("int " + size + " = " +
-                (dynamic ? "org.sjf4j.node.NodeWalker.sizeInArray(" + owner + ")"
+                (dynamic ? accessOwner + ".sizeInArray(" + owner + ")"
                         : array ? owner + ".length" : owner + ".size()") + ";");
 
         if (step.kind == FindPlan.Kind.SLICE) {
@@ -493,7 +506,7 @@ final class FindEmitter {
                         iterator + "." + (reverse ? "previous()": "next()") + ";");
             } else {
                 String expression = dynamic
-                        ? "org.sjf4j.node.NodeWalker.getInArray(" + owner + ", " + index + ")"
+                        ? accessOwner + ".getInArray(" + owner + ", " + index + ")"
                         : reads.index(step.access, owner, index);
                 out.line(JavaExpressions.boxedType(types, step.valueType) + " " + item + " = " + expression + ";");
             }
@@ -502,7 +515,7 @@ final class FindEmitter {
             out.beginBlock("for (int " + index + " = 0; " + index +
                     " < " + size + "; " + index + "++)");
             String expression = dynamic
-                    ? "org.sjf4j.node.NodeWalker.getInArray(" + owner + ", " + index + ")"
+                    ? accessOwner + ".getInArray(" + owner + ", " + index + ")"
                     : reads.index(step.access, owner, index);
             out.line(JavaExpressions.boxedType(types, step.valueType) + " " + item + " = " + expression + ";");
         }

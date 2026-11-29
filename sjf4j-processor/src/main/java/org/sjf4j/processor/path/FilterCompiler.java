@@ -106,9 +106,11 @@ final class FilterCompiler {
             if (codec != null && !codec.scalar()) {
                 throw unsupported("scalar operation on container-encoded logical value " + leaf);
             }
+            TypeMirror externalOwner = prefix.length < names.size()
+                    && context.externalNode(leaf) != null ? leaf : null;
             return FilterPlan.path(rooted, names.toArray(new String[0]),
                     indexed ? selectors.toArray(new Object[0]) : null, prefix,
-                    codec, missingSuffix);
+                    codec, missingSuffix, externalOwner);
         }
         if (expression instanceof FilterExpr.UnaryExpr) {
             FilterExpr.UnaryExpr unary = (FilterExpr.UnaryExpr) expression;

@@ -26,10 +26,12 @@ final class FilterEmitter {
     private final Map<FilterPlan, String> regexHelpers = new IdentityHashMap<>();
     private final String engine;
     private String noArgsField;
+    private final CompilationContext context;
     private final TypeSystem types;
     private final NodeReadEmitter reads;
 
     FilterEmitter(CompilationContext context, String engine) {
+        this.context = context;
         this.engine = engine;
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
@@ -84,10 +86,11 @@ final class FilterEmitter {
             }
             if (plan.selectors != null) {
                 paths.put(plan, addIndexedArray(generated, plan.selectors));
-            } else if (prefixLength < plan.members.length) {
-                paths.put(plan, addMemberArray(generated, plan.members, prefixLength));
+            } else if (prefixLength + (plan.externalOwner == null ? 0 : 1) < plan.members.length) {
+                paths.put(plan, addMemberArray(generated, plan.members,
+                        prefixLength + (plan.externalOwner == null ? 0 : 1)));
             }
-            if (prefixLength > 0) {
+            if (prefixLength > 0 || plan.externalOwner != null) {
                 String helper = generated.names().helperMethod("filterPath");
                 directPaths.put(plan, helper);
                 generated.addHelper(helper, out -> emitDirectPath(out, helper, plan));
@@ -222,7 +225,7 @@ final class FilterEmitter {
         out.line("if (node == null) return " + missing + ";");
 
         NodeAccess[] prefix = plan.propertyPrefix;
-        String owner = "((" + javaType(prefix[0].ownerType()) + ") node)";
+        String owner = "((" + javaType(prefix.length == 0 ? plan.externalOwner : prefix[0].ownerType()) + ") node)";
         for (int i = 0; i < prefix.length; i++) {
             NodeAccess member = prefix[i];
             TypeElement ownerElement = types.typeElement(types.concrete(member.ownerType()));
@@ -250,6 +253,27 @@ final class FilterEmitter {
 
         if (plan.missingSuffix) {
             out.line("return " + missing + ";");
+        } else if (plan.externalOwner != null) {
+            String adapter = context.externalNodeReference(plan.externalOwner);
+            int i = prefix.length;
+            boolean indexed = plan.members[i] == null;
+            String selector = indexed ? plan.selectors[i].toString() : JavaWriter.stringLiteral(plan.members[i]);
+            out.line("if (" + owner + " == null || !" + adapter + ".jsonType(" + owner + ")"
+                    + (indexed ? ".isArray()" : ".isObject()") + ") return " + missing + ";");
+            out.line("access.node = null;");
+            out.line("access.present = false;");
+            out.line(adapter + (indexed ? ".getAccessInArray(" : ".getAccessInObject(")
+                    + owner + ", " + selector + ", access);");
+            out.line("if (!access.present) return " + missing + ";");
+            if (i + 1 == plan.members.length) {
+                out.line("return access.node;");
+            } else {
+                String suffix = plan.selectors == null
+                        ? "org.sjf4j.path.PathSupport.value(access.node, " + paths.get(plan) + ", access)"
+                        : "org.sjf4j.path.PathSupport.indexedValue(access.node, " + paths.get(plan) + ", "
+                            + (i + 1) + ", access)";
+                out.line("return " + suffix + ";");
+            }
         } else if (prefix.length < plan.members.length) {
             String suffix = plan.selectors == null
                     ? "org.sjf4j.path.PathSupport.value(" + owner + ", " +

@@ -161,6 +161,15 @@ class CompiledExternalNodeGenerationTest {
                 + "public JsonType jsonType(Node node) { return node.indexed ? JsonType.ARRAY : JsonType.OBJECT; } "
                 + "public Object getInObject(Node node, String key) { return node.object.get(prefix + key); } "
                 + "public Object putInObject(Node node, String key, Object value) { return node.object.put(prefix + key, value); } "
+                + "public void getAccessInObject(Node node, String key, org.sjf4j.node.NodeWalker.Access out) { "
+                + "out.node = node.object.get(prefix + key); out.present = node.object.containsKey(prefix + key); } "
+                + "public void getAccessInArray(Node node, int idx, org.sjf4j.node.NodeWalker.Access out) { "
+                + "int i = idx < 0 ? node.array.size() + idx : idx; if (i >= 0 && i < node.array.size()) { "
+                + "out.node = node.array.get(i); out.present = true; } } "
+                + "public void forEachObject(Node node, java.util.function.BiConsumer<String,Object> consumer) { "
+                + "node.object.forEach((k,v) -> { if(k.startsWith(prefix)) consumer.accept(k.substring(prefix.length()),v); }); } "
+                + "public void forEachArray(Node node, org.sjf4j.util.IdxConsumer<Object> consumer) { "
+                + "for(int i=0;i<node.array.size();i++) consumer.accept(i,node.array.get(i)); } "
                 + "public int sizeInArray(Node node) { return node.array.size(); } "
                 + "public Object getInArray(Node node, int idx) { int i = idx < 0 ? node.array.size() + idx : idx; "
                 + "return i < 0 || i >= node.array.size() ? null : node.array.get(i); } "
@@ -183,9 +192,27 @@ class CompiledExternalNodeGenerationTest {
                 + "@CompiledNavigator public interface Other { ExternalNode<Node> ADAPTER = new Adapter(\"b:\"); "
                 + "@GetByPath(\"$.name\") Object get(Node root); }");
 
+        sources.put("fixture/Finds.java",
+                "package fixture; import java.util.List; import org.sjf4j.annotation.path.*; "
+                + "@CompiledNavigator public interface Finds extends Extensions { "
+                + "@FindByPath(\"$.name\") List<Object> name(Node root); "
+                + "@FindByPath(\"$[-1]\") List<Object> last(Node root); "
+                + "@FindByPath(\"$.*\") List<Object> wildcard(Node root); "
+                + "@FindByPath(\"$[0:2]\") List<Object> slice(Node root); "
+                + "@FindByPath(\"$[?(@ == 'one')]\") List<Object> filter(Node root); "
+                + "@FindByPath(\"$[?(@.name == 'second')]\") List<Node> matching(List<Node> root); "
+                + "@FindByPath(\"$[?(@.name)]\") List<Node> present(List<Node> root); "
+                + "@FindByPath(\"$[?(@[-1] == 'three')]\") List<Node> indexed(List<Node> root); }");
+
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Paths_Impl.java");
+        String findSource = result.generatedSource("fixture/Finds_Impl.java");
+        assertTrue(findSource.contains("Extensions.ADAPTER.getAccessInObject("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.getAccessInArray("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.forEachObject("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.forEachArray("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.sizeInArray("), findSource);
         assertTrue(generated.contains("Extensions.ADAPTER.getInObject("), generated);
         assertTrue(generated.contains("Extensions.ADAPTER.putInObject("), generated);
         assertTrue(generated.contains("Extensions.ADAPTER.getInArray("), generated);
@@ -211,6 +238,24 @@ class CompiledExternalNodeGenerationTest {
             assertEquals("two", paths.getMethod("last", node).invoke(nav, array));
             assertEquals("two", paths.getMethod("set", node, int.class, Object.class).invoke(nav, array, -1, "three"));
             assertEquals("three", paths.getMethod("last", node).invoke(nav, array));
+
+            Class<?> finds = loader.loadClass("fixture.Finds_Impl");
+            Object find = finds.getConstructor().newInstance();
+            Object missing = node.getConstructor(boolean.class).newInstance(false);
+            Object presentNull = node.getConstructor(boolean.class).newInstance(false);
+            paths.getMethod("put", node, Object.class).invoke(nav, presentNull, (Object) null);
+            assertEquals(java.util.List.of("second"), finds.getMethod("name", node).invoke(find, object));
+            assertEquals(java.util.List.of(), finds.getMethod("name", node).invoke(find, missing));
+            assertEquals(java.util.Collections.singletonList(null), finds.getMethod("name", node).invoke(find, presentNull));
+            assertEquals(java.util.List.of("second"), finds.getMethod("wildcard", node).invoke(find, object));
+            assertEquals(java.util.List.of("three"), finds.getMethod("last", node).invoke(find, array));
+            assertEquals(java.util.List.of("one", "three"), finds.getMethod("slice", node).invoke(find, array));
+            assertEquals(java.util.List.of("one", "three"), finds.getMethod("wildcard", node).invoke(find, array));
+            assertEquals(java.util.List.of("one"), finds.getMethod("filter", node).invoke(find, array));
+            java.util.List<?> nodes = java.util.List.of(object, missing, presentNull, array);
+            assertEquals(java.util.List.of(object), finds.getMethod("matching", java.util.List.class).invoke(find, nodes));
+            assertEquals(java.util.List.of(object, presentNull), finds.getMethod("present", java.util.List.class).invoke(find, nodes));
+            assertEquals(java.util.List.of(array), finds.getMethod("indexed", java.util.List.class).invoke(find, nodes));
             assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));
         }
     }
