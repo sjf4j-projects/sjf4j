@@ -20,12 +20,10 @@ import javax.lang.model.type.TypeMirror;
 /** Emits source reads, presence guards and direct/adjacent read optimizations. */
 final class MappingReadEmitter {
 
-    private final CompilationContext context;
     private final TypeSystem types;
     private final NodeReadEmitter reads;
 
     MappingReadEmitter(CompilationContext context) {
-        this.context = context;
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
     }

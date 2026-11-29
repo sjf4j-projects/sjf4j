@@ -21,12 +21,10 @@ import javax.lang.model.type.TypeMirror;
 /** Emits direct Java source for fully compiled Get/Put path plans. */
 final class PathEmitter {
 
-    private final CompilationContext context;
     private final TypeSystem types;
     private final NodeReadEmitter reads;
 
     PathEmitter(CompilationContext context) {
-        this.context = context;
         this.types = context.types;
         this.reads = new NodeReadEmitter(context.types);
 
@@ -714,12 +712,8 @@ final class PathEmitter {
 
     private void emitAppend(JavaWriter out, Step step, String owner, String value) {
         String adapter = step.resolved.access().externalAdapter();
-        if (adapter != null) {
-            checkExternalShape(out, step, adapter, owner, true);
-            out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
-        } else {
-            out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
-        }
+        if (adapter != null) checkExternalShape(out, step, adapter, owner, true);
+        out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
     }
 
     private void checkExternalShape(JavaWriter out, Step step, String adapter, String owner, boolean index) {
