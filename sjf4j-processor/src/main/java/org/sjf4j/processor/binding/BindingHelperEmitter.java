@@ -100,8 +100,12 @@ final class BindingHelperEmitter {
             emitDeclaredCodecMetadata(value, selected, generated);
             return;
         }
-        // No declared field: explicit runtime-only formats and annotated
-        // value classes retain runtime metadata resolution.
+        if (context.types.isNodeValue(value.type()) && value.valuePattern() == null
+                && (value.valueFormat() == null || value.valueFormat().isEmpty())) {
+            emitAnnotatedCodecMetadata(value, generated);
+            return;
+        }
+        // Explicit runtime-only formats retain runtime metadata resolution.
         // Unconstrained reads select a Codec according to the incoming JSON type.
         // Explicit valueFormat and valuePattern remain strict.
         boolean autoRead = value.direction() == BindingPlan.Direction.READ_FROM
@@ -138,6 +142,20 @@ final class BindingHelperEmitter {
                             + (value.valuePattern() == null ? "null"
                                     : JavaWriter.stringLiteral(value.valuePattern()))
                             + ");"));
+        }
+    }
+
+    private void emitAnnotatedCodecMetadata(BindingValue value, GeneratedClass generated) {
+        String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
+        generated.addField(out -> out.line("private final org.sjf4j.value.ValueInfo " + info + ";"));
+        generated.addConstructorInitializer(out -> out.line("this." + info
+                + " = org.sjf4j.value.ValueRegistry.analyzeByAnnotation("
+                + context.typeUtils.erasure(value.type()) + ".class);"));
+        if (value.direction() == BindingPlan.Direction.READ_FROM && value.valueFormat() == null) {
+            String set = names.field(value, "valueSet", BindingNames.lowerType(value.type()) + "ValueSet");
+            generated.addField(out -> out.line("private final org.sjf4j.value.ValueSet " + set + ";"));
+            generated.addConstructorInitializer(out -> out.line("this." + set
+                    + " = new org.sjf4j.value.ValueSet(this." + info + ");"));
         }
     }
 
