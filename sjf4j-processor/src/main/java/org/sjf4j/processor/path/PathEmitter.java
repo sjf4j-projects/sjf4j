@@ -21,12 +21,10 @@ import javax.lang.model.type.TypeMirror;
 /** Emits direct Java source for fully compiled Get/Put path plans. */
 final class PathEmitter {
 
-    private final CompilationContext context;
     private final TypeSystem types;
     private final NodeReadEmitter reads;
 
     PathEmitter(CompilationContext context) {
-        this.context = context;
         this.types = context.types;
         this.reads = new NodeReadEmitter(context.types);
 
@@ -316,34 +314,20 @@ final class PathEmitter {
                         false);
                 break;
 
+            case EXTERNAL: {
+                NodeAccess access = step.resolved.access();
+                boolean index = isIndexStep(step);
+                checkExternalShape(out, step, access.externalAdapter(), owner, index);
+                String expression = index ? reads.index(access, owner, rawIndexExpression(step))
+                        : reads.name(access, owner, nameExpression(step));
+                out.line(JavaExpressions.concreteType(types, type) + " " + target + " = " + expression + ";");
+                break;
+            }
+
             case DYNAMIC:
-                String adapter = externalAdapter(step);
-                if (adapter != null) {
-                    boolean index = isIndexStep(step);
-                    checkExternalShape(out, step, adapter, owner, index);
-                    emitObjectResult(out, type, target, adapter + (index ? ".getInArray(" : ".getInObject(")
-                            + owner + ", " + (index ? rawIndexExpression(step) : nameExpression(step)) + ")");
-                } else if (isIndexStep(step)) {
-                    emitObjectResult(
-                            out,
-                            type,
-                            target,
-                            "org.sjf4j.node.NodeWalker.getInArray(" +
-                                    owner +
-                                    ", " +
-                                    rawIndexExpression(step) +
-                                    ")");
-                } else {
-                    emitObjectResult(
-                            out,
-                            type,
-                            target,
-                            "org.sjf4j.node.NodeWalker.getInObject(" +
-                                    owner +
-                                    ", " +
-                                    nameExpression(step) +
-                                    ")");
-                }
+                emitObjectResult(out, type, target, isIndexStep(step)
+                        ? reads.index(step.resolved.access(), owner, rawIndexExpression(step))
+                        : reads.name(step.resolved.access(), owner, nameExpression(step)));
                 break;
 
             default:
@@ -504,12 +488,11 @@ final class PathEmitter {
                 emitIndexWrite(out, step, owner, value, old, names);
                 return;
 
+            case EXTERNAL:
+                emitExternalWrite(out, step, step.resolved.access().externalAdapter(), owner, value, old);
+                return;
+
             case DYNAMIC: {
-                String adapter = externalAdapter(step);
-                if (adapter != null) {
-                    emitExternalWrite(out, step, adapter, owner, value, old);
-                    return;
-                }
                 String expression = isIndexStep(step)
                         ? NodeWriteEmitter.index(step.resolved.access(), owner, rawIndexExpression(step), value)
                         : NodeWriteEmitter.name(step.resolved.access(), owner, nameExpression(step), value);
@@ -728,17 +711,9 @@ final class PathEmitter {
     }
 
     private void emitAppend(JavaWriter out, Step step, String owner, String value) {
-        String adapter = step.resolved.access().kind() == NodeAccess.Kind.DYNAMIC ? externalAdapter(step) : null;
-        if (adapter != null) {
-            checkExternalShape(out, step, adapter, owner, true);
-            out.line(adapter + ".addInArray(" + owner + ", " + value + ");");
-        } else {
-            out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
-        }
-    }
-
-    private String externalAdapter(Step step) {
-        return context.externalNodeReference(step.resolved.access().ownerType());
+        String adapter = step.resolved.access().externalAdapter();
+        if (adapter != null) checkExternalShape(out, step, adapter, owner, true);
+        out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
     }
 
     private void checkExternalShape(JavaWriter out, Step step, String adapter, String owner, boolean index) {
@@ -754,21 +729,19 @@ final class PathEmitter {
         boolean index = isIndexStep(step);
         checkExternalShape(out, step, adapter, owner, index);
         if (!index) {
-            emitOptionalObjectOld(out, step, old, adapter + ".putInObject(" + owner + ", "
-                    + nameExpression(step) + ", " + value + ")");
+            emitOptionalOld(out, step, old, NodeWriteEmitter.name(step.resolved.access(), owner, nameExpression(step), value));
             return;
         }
 
         String position = rawIndexExpression(step);
         if (old != null) out.line(JavaExpressions.concreteType(types, step.oldType) + " " + old + ";");
         out.beginBlock("if (" + adapter + ".sizeInArray(" + owner + ") == " + position + ")");
-        out.line(adapter + ".addInArray(" + owner + ", " + value + ");");
+        out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
         if (old != null) out.line(old + " = null;");
         out.endBlock(" else {");
         out.indent();
-        String expression = adapter + ".setInArray(" + owner + ", " + position + ", " + value + ")";
-        out.line((old == null ? "" : old + " = " + (types.isObject(step.oldType) ? "" :
-                "(" + JavaExpressions.concreteType(types, step.oldType) + ") ")) + expression + ";");
+        String expression = NodeWriteEmitter.index(step.resolved.access(), owner, position, value);
+        out.line((old == null ? "" : old + " = ") + expression + ";");
         out.endBlock();
     }
 

@@ -1068,11 +1068,10 @@ public final class ConversionEmitter
     }
 
     private String accessReadExpression(String owner, String name, NodeAccess access) {
-        String adapter = access.kind() == NodeAccess.Kind.DYNAMIC
-                ? context.externalNodeReference(access.ownerType()) : null;
-        String expression = adapter == null ? NodeReadEmitter.rawName(access, owner, JavaWriter.stringLiteral(name))
-                : "(" + adapter + ".jsonType(" + owner + ").isObject() ? " + adapter + ".getInObject("
-                    + owner + ", " + JavaWriter.stringLiteral(name) + ") : null)";
+        String expression = NodeReadEmitter.rawName(access, owner, JavaWriter.stringLiteral(name));
+        if (access.kind() == NodeAccess.Kind.EXTERNAL) {
+            return "(" + access.externalAdapter() + ".jsonType(" + owner + ").isObject() ? " + expression + " : null)";
+        }
         return access.kind() == NodeAccess.Kind.PROPERTY ? expression : cast(access.readType(), expression);
     }
 

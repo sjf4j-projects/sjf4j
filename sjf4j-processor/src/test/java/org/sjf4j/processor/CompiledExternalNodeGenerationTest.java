@@ -272,4 +272,98 @@ class CompiledExternalNodeGenerationTest {
             assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));
         }
     }
+
+    @Test
+    void localExternalChildTypePreservesStaticMultiStepAccess() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Tree.java",
+                "package fixture; import java.util.*; "
+                + "public final class Tree { public final Map<String,Tree> fields = new HashMap<>(); "
+                + "public final List<Tree> elements = new ArrayList<>(); public final boolean array; "
+                + "public Tree(boolean array) { this.array = array; } }");
+        sources.put("fixture/TreePaths.java",
+                "package fixture; import java.util.List; import org.sjf4j.JsonType; "
+                + "import org.sjf4j.external.ExternalNode; import org.sjf4j.annotation.path.*; "
+                + "@CompiledNavigator public interface TreePaths { "
+                + "ExternalNode<Tree,Tree> ADAPTER = new ExternalNode<Tree,Tree>() { "
+                + "public Class<Tree> nodeType() { return Tree.class; } "
+                + "public Class<Tree> childType() { return Tree.class; } "
+                + "public JsonType jsonType(Tree node) { return node.array ? JsonType.ARRAY : JsonType.OBJECT; } "
+                + "public Tree getInObject(Tree node, String key) { return node.fields.get(key); } "
+                + "public boolean containsInObject(Tree node, String key) { return node.fields.containsKey(key); } "
+                + "public Tree putInObject(Tree node, String key, Object value) { return node.fields.put(key,(Tree)value); } "
+                + "public int sizeInArray(Tree node) { return node.elements.size(); } "
+                + "public Tree getInArray(Tree node,int index) { int i = index < 0 ? node.elements.size()+index : index; "
+                + "return i < 0 || i >= node.elements.size() ? null : node.elements.get(i); } "
+                + "public Tree setInArray(Tree node,int index,Object value) { "
+                + "return node.elements.set(index < 0 ? node.elements.size()+index : index,(Tree)value); } "
+                + "public void addInArray(Tree node,Object value) { node.elements.add((Tree)value); } }; "
+                + "@PutByPath(\"$.items\") Tree items(Tree root, Tree items); "
+                + "@PutByPath(\"$.items[+]\") void append(Tree root, Tree value); "
+                + "@PutByPath(\"$.items[-1]\") Tree replace(Tree root, Tree value); "
+                + "@GetByPath(\"$.items[-1]\") Tree last(Tree root); "
+                + "@FindByPath(\"$.items[-1]\") List<Tree> find(Tree root); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/TreePaths_Impl.java");
+        assertTrue(generated.contains("TreePaths.ADAPTER.getInObject("), generated);
+        assertTrue(generated.contains("TreePaths.ADAPTER.getInArray("), generated);
+        assertTrue(generated.contains("TreePaths.ADAPTER.addInArray("), generated);
+        assertTrue(generated.contains("TreePaths.ADAPTER.setInArray("), generated);
+        assertTrue(generated.contains("TreePaths.ADAPTER.getAccessInArray("), generated);
+        assertFalse(generated.contains("NodeWalker.getIn"), generated);
+        assertFalse(generated.contains("NodeWalker.getAccessIn"), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> tree = loader.loadClass("fixture.Tree");
+            Class<?> paths = loader.loadClass("fixture.TreePaths_Impl");
+            Object nav = paths.getConstructor().newInstance();
+            java.lang.reflect.Constructor<?> constructor = tree.getConstructor(boolean.class);
+            Object root = constructor.newInstance(false);
+            Object array = constructor.newInstance(true);
+            Object leaf = constructor.newInstance(false);
+            Object replacement = constructor.newInstance(false);
+            assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(tree));
+            assertEquals(null, paths.getMethod("items", tree, tree).invoke(nav, root, array));
+            paths.getMethod("append", tree, tree).invoke(nav, root, leaf);
+            assertEquals(leaf, paths.getMethod("last", tree).invoke(nav, root));
+            assertEquals(java.util.List.of(leaf), paths.getMethod("find", tree).invoke(nav, root));
+            assertEquals(leaf, paths.getMethod("replace", tree, tree).invoke(nav, root, replacement));
+            assertEquals(replacement, paths.getMethod("last", tree).invoke(nav, root));
+            paths.getMethod("replace", tree, tree).invoke(nav, root, (Object) null);
+            assertEquals(java.util.Collections.singletonList(null), paths.getMethod("find", tree).invoke(nav, root));
+            assertEquals(java.util.List.of(), paths.getMethod("find", tree).invoke(nav, constructor.newInstance(false)));
+        }
+    }
+
+    @Test
+    void localExternalConcreteChildUsesOrdinaryTypedMapping() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Document.java",
+                "package fixture; public final class Document { public String text = \"hello\"; }");
+        sources.put("fixture/Target.java",
+                "package fixture; public final class Target { public String text; }");
+        sources.put("fixture/Mapper.java",
+                "package fixture; import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "
+                + "import org.sjf4j.annotation.mapping.CompiledMapper; "
+                + "@CompiledMapper public interface Mapper { "
+                + "ExternalNode<Document,String> ADAPTER = new ExternalNode<Document,String>() { "
+                + "public Class<Document> nodeType() { return Document.class; } "
+                + "public Class<String> childType() { return String.class; } "
+                + "public JsonType jsonType(Document node) { return JsonType.OBJECT; } "
+                + "public String getInObject(Document node,String key) { return key.equals(\"text\") ? node.text : null; } "
+                + "public boolean containsInObject(Document node,String key) { return key.equals(\"text\"); } }; "
+                + "Target map(Document source); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertTrue(generated.contains("Mapper.ADAPTER.getInObject("), generated);
+        assertFalse(generated.contains("NodeMapper.toString("), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> document = loader.loadClass("fixture.Document");
+            Class<?> mapper = loader.loadClass("fixture.Mapper_Impl");
+            Object value = mapper.getMethod("map", document).invoke(mapper.getConstructor().newInstance(),
+                    document.getConstructor().newInstance());
+            assertEquals("hello", value.getClass().getField("text").get(value));
+        }
+    }
 }

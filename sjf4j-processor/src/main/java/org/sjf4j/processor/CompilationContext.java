@@ -63,7 +63,7 @@ public final class CompilationContext {
         }
         this.annotations = new NodeAnnotations();
         this.properties = new PropertyResolver(typeUtils, elements, processor.messager, types, annotations);
-        this.access = new NodeAccessResolver(types, properties);
+        this.access = new NodeAccessResolver(this);
         this.paths = new StaticPathResolver(access);
         this.methods = new InterfaceMethodResolver(typeUtils, elements, types);
         this.metadata = new CompiledMetadata(this, processor.discovery.codecInterfaces(extensionInterfaces));

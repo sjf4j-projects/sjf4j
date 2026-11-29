@@ -27,6 +27,8 @@ public final class NodeWriteEmitter {
             case MAP:
             case JSON_OBJECT:
                 return owner + ".put(" + key + ", " + value + ")";
+            case EXTERNAL:
+                return access.externalAdapter() + ".putInObject(" + owner + ", " + key + ", " + value + ")";
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.putInObject(" + owner + ", " + key + ", " + value + ")";
             default:
@@ -42,6 +44,8 @@ public final class NodeWriteEmitter {
             case LIST:
             case JSON_ARRAY:
                 return owner + ".set(" + index + ", " + value + ")";
+            case EXTERNAL:
+                return access.externalAdapter() + ".setInArray(" + owner + ", " + index + ", " + value + ")";
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.putInArray(" + owner + ", " + index + ", " + value + ")";
             default:
@@ -54,6 +58,8 @@ public final class NodeWriteEmitter {
             case LIST:
             case JSON_ARRAY:
                 return owner + ".add(" + value + ")";
+            case EXTERNAL:
+                return access.externalAdapter() + ".addInArray(" + owner + ", " + value + ")";
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.addInArray(" + owner + ", " + value + ")";
             default:
