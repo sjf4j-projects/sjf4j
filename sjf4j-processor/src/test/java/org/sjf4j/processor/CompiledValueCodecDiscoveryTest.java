@@ -192,4 +192,67 @@ class CompiledValueCodecDiscoveryTest {
         assertTrue(generated.contains("alpha"), generated);
         assertTrue(generated.contains("readValueCodec"), generated);
     }
+    @Test
+    void independentBindersKeepLocalCodecsAndDynamicFallbackUsesRuntime() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Money.java",
+                "package fixture; public final class Money { "
+                + "public final long amount; public Money(long amount) { this.amount = amount; } }");
+        sources.put("fixture/TextBinder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface TextBinder { "
+                + "ValueCodec<Money,String> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, String.class, m -> Long.toString(m.amount), "
+                + "s -> new Money(Long.parseLong(s))); "
+                + "@Read Money read(String json); @Write String write(Money value); "
+                + "@Write String dynamic(Object value); }");
+        sources.put("fixture/NumberBinder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface NumberBinder { "
+                + "ValueCodec<Money,Long> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, Long.class, m -> m.amount, Money::new); "
+                + "@Read Money read(String json); @Write String write(Money value); }");
+        sources.put("fixture/RuntimeCodecs.java",
+                "package fixture; import org.sjf4j.value.ValueCodec; "
+                + "public interface RuntimeCodecs { "
+                + "ValueCodec<Money,String> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, String.class, m -> \"runtime:\" + m.amount, "
+                + "s -> new Money(Long.parseLong(s.substring(8)))); }");
+
+        NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(compiled.success, compiled.diagnostics());
+        for (String name : new String[]{"TextBinder", "NumberBinder"}) {
+            String generated = compiled.generatedSource("fixture/" + name + "_Impl.java");
+            assertTrue(generated.contains(name + ".MONEY"), generated);
+            assertFalse(generated.contains("requireRegisteredValueInfo"), generated);
+        }
+
+        try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
+            Class<?> moneyType = loader.loadClass("fixture.Money");
+            Class<?> textType = loader.loadClass("fixture.TextBinder_Impl");
+            Class<?> numberType = loader.loadClass("fixture.NumberBinder_Impl");
+            Object text = textType.getConstructor().newInstance();
+            Object number = numberType.getConstructor().newInstance();
+
+            Object money = textType.getMethod("read", String.class).invoke(text, "\"42\"");
+            Object fromNumber = numberType.getMethod("read", String.class).invoke(number, "42");
+            assertEquals(42L, moneyType.getField("amount").getLong(money));
+            assertEquals(42L, moneyType.getField("amount").getLong(fromNumber));
+            assertEquals("\"42\"", textType.getMethod("write", moneyType).invoke(text, money));
+            assertEquals("42", numberType.getMethod("write", moneyType).invoke(number, money));
+            assertNull(ValueRegistry.resolve(moneyType));
+
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.RuntimeCodecs")
+                    .getField("MONEY").get(null), "", false);
+            assertEquals("\"runtime:42\"", textType.getMethod("dynamic", Object.class).invoke(text, money));
+            // Even a new compiled instance ignores a conflicting Runtime registration.
+            assertEquals("\"42\"", textType.getMethod("write", moneyType)
+                    .invoke(textType.getConstructor().newInstance(), money));
+            assertEquals("42", numberType.getMethod("write", moneyType)
+                    .invoke(numberType.getConstructor().newInstance(), money));
+        }
+    }
+
 }
