@@ -280,7 +280,9 @@ class CompiledExternalNodeGenerationTest {
                 "package fixture; import java.util.*; "
                 + "public final class Tree { public final Map<String,Tree> fields = new HashMap<>(); "
                 + "public final List<Tree> elements = new ArrayList<>(); public final boolean array; "
-                + "public Tree(boolean array) { this.array = array; } }");
+                + "public final boolean scalar; public final String text; "
+                + "public Tree(boolean array) { this.array = array; this.scalar = false; this.text = null; } "
+                + "public Tree(String text) { this.array = false; this.scalar = true; this.text = text; } }");
         sources.put("fixture/TreePaths.java",
                 "package fixture; import java.util.List; import org.sjf4j.JsonType; "
                 + "import org.sjf4j.external.ExternalNode; import org.sjf4j.annotation.path.*; "
@@ -288,7 +290,12 @@ class CompiledExternalNodeGenerationTest {
                 + "ExternalNode<Tree,Tree> ADAPTER = new ExternalNode<Tree,Tree>() { "
                 + "public Class<Tree> nodeType() { return Tree.class; } "
                 + "public Class<Tree> childType() { return Tree.class; } "
-                + "public JsonType jsonType(Tree node) { return node.array ? JsonType.ARRAY : JsonType.OBJECT; } "
+                + "public JsonType jsonType(Tree node) { return node.scalar ? (node.text == null ? JsonType.NULL : JsonType.STRING) : node.array ? JsonType.ARRAY : JsonType.OBJECT; } "
+                + "public String toString(Tree node) { return node.text; } "
+                + "public Number toNumber(Tree node) { if (node.scalar && node.text == null) return null; throw new org.sjf4j.exception.NodeException(\"expected number\"); } "
+                + "public Boolean toBoolean(Tree node) { if (node.scalar && node.text == null) return null; throw new org.sjf4j.exception.NodeException(\"expected boolean\"); } "
+                + "public void forEachObject(Tree node, java.util.function.BiConsumer<String,? super Tree> consumer) { node.fields.forEach(consumer); } "
+                + "public void forEachArray(Tree node, org.sjf4j.util.IdxConsumer<? super Tree> consumer) { for (int i=0;i<node.elements.size();i++) consumer.accept(i,node.elements.get(i)); } "
                 + "public Tree getInObject(Tree node, String key) { return node.fields.get(key); } "
                 + "public boolean containsInObject(Tree node, String key) { return node.fields.containsKey(key); } "
                 + "public Tree putInObject(Tree node, String key, Object value) { return node.fields.put(key,(Tree)value); } "
@@ -302,7 +309,14 @@ class CompiledExternalNodeGenerationTest {
                 + "@PutByPath(\"$.items[+]\") void append(Tree root, Tree value); "
                 + "@PutByPath(\"$.items[-1]\") Tree replace(Tree root, Tree value); "
                 + "@GetByPath(\"$.items[-1]\") Tree last(Tree root); "
-                + "@FindByPath(\"$.items[-1]\") List<Tree> find(Tree root); }");
+                + "@FindByPath(\"$.items[-1]\") List<Tree> find(Tree root); "
+                + "@PutByPath(\"$.detail\") Tree detail(Tree root,Tree value); "
+                + "@PutByPath(\"$.name\") Tree name(Tree root,Tree value); "
+                + "@FindByPath(\"$.items[*].detail.name\") List<Tree> wildcard(Tree root); "
+                + "@FindByPath(\"$.items[0:1].detail.name\") List<Tree> slice(Tree root); "
+                + "@FindByPath(\"$.items[?(@.detail.name == 'first')].detail.name\") List<Tree> filter(Tree root); "
+                + "@FindByPath(\"$.items[?(@.detail.name == null)].detail.name\") List<Tree> nullFilter(Tree root); "
+                + "@FindByPath(\"$..name\") List<Tree> descendants(Tree root); }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/TreePaths_Impl.java");
@@ -313,6 +327,8 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(generated.contains("TreePaths.ADAPTER.getAccessInArray("), generated);
         assertFalse(generated.contains("NodeWalker.getIn"), generated);
         assertFalse(generated.contains("NodeWalker.getAccessIn"), generated);
+        assertFalse(generated.contains("NodeWalker.forEach"), generated);
+        assertTrue(generated.contains("TreePaths.ADAPTER.toString("), generated);
         try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> tree = loader.loadClass("fixture.Tree");
             Class<?> paths = loader.loadClass("fixture.TreePaths_Impl");
@@ -332,6 +348,24 @@ class CompiledExternalNodeGenerationTest {
             paths.getMethod("replace", tree, tree).invoke(nav, root, (Object) null);
             assertEquals(java.util.Collections.singletonList(null), paths.getMethod("find", tree).invoke(nav, root));
             assertEquals(java.util.List.of(), paths.getMethod("find", tree).invoke(nav, constructor.newInstance(false)));
+
+            Object first = tree.getConstructor(String.class).newInstance("first");
+            Object nil = tree.getConstructor(String.class).newInstance((Object) null);
+            Object firstDetail = constructor.newInstance(false);
+            Object nilDetail = constructor.newInstance(false);
+            Object missing = constructor.newInstance(false);
+            paths.getMethod("name", tree, tree).invoke(nav, firstDetail, first);
+            paths.getMethod("name", tree, tree).invoke(nav, nilDetail, nil);
+            paths.getMethod("detail", tree, tree).invoke(nav, leaf, firstDetail);
+            paths.getMethod("detail", tree, tree).invoke(nav, replacement, nilDetail);
+            paths.getMethod("replace", tree, tree).invoke(nav, root, leaf);
+            paths.getMethod("append", tree, tree).invoke(nav, root, replacement);
+            paths.getMethod("append", tree, tree).invoke(nav, root, missing);
+            assertEquals(java.util.List.of(first, nil), paths.getMethod("wildcard", tree).invoke(nav, root));
+            assertEquals(java.util.List.of(first), paths.getMethod("slice", tree).invoke(nav, root));
+            assertEquals(java.util.List.of(first), paths.getMethod("filter", tree).invoke(nav, root));
+            assertEquals(java.util.List.of(nil), paths.getMethod("nullFilter", tree).invoke(nav, root));
+            assertEquals(java.util.List.of(first, nil), paths.getMethod("descendants", tree).invoke(nav, root));
         }
     }
 
