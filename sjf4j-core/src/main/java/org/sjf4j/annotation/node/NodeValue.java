@@ -32,7 +32,7 @@ import java.lang.annotation.Target;
  * POJO with declared properties.
  *
  * <p>On a {@code public static final ValueCodec<V, R>} field in a
- * {@link NodeRegistry} interface, this optional annotation declares a named
+ * compiled interface or its superinterface, this optional annotation declares a named
  * format or explicit default for {@code V}. Without it, the codec is a
  * default-format declaration. The empty format name denotes the default.
  * For runtime codec lookup, call
@@ -40,7 +40,7 @@ import java.lang.annotation.Target;
  * application initialization, before type metadata is cached. Compile-time
  * discovery alone does not register codecs at runtime; generated JDBC mappers
  * can instead invoke discovered codec fields directly. The type-level
- * annotation uses conversion methods and does not require a registry field.
+ * annotation uses conversion methods and does not require a codec field.
  */
 @Inherited
 @Target({ElementType.TYPE, ElementType.FIELD})

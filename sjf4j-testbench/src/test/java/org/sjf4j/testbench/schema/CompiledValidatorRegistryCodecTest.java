@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.node.NodeProperty;
-import org.sjf4j.annotation.node.NodeRegistry;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
@@ -27,7 +26,6 @@ class CompiledValidatorRegistryCodecTest {
         public Tag(String value) { this.value = value; }
     }
 
-    @NodeRegistry
     public interface Codecs {
         @NodeValue(format = "plain", defaultCodec = true)
         ValueCodec<Tag, String> PLAIN = new ValueCodec.SimpleValueCodec<>(
@@ -45,8 +43,8 @@ class CompiledValidatorRegistryCodecTest {
         public Bean(Tag tag) { this.tag = tag; }
     }
 
-    @CompiledValidator(fallback = false, registries = Codecs.class)
-    public interface Validator {
+    @CompiledValidator(fallback = false)
+    public interface Validator extends Codecs {
         @ValidJsonSchema(SCHEMA)
         boolean valid(Bean value);
     }

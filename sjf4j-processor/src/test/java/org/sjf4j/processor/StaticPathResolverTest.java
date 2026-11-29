@@ -44,7 +44,7 @@ class StaticPathResolverTest {
             TypeElement owner = processingEnv.getElementUtils().getTypeElement("fixture.Model");
             if (owner == null) return false;
 
-            CompilationContext context = new ProcessorContext(processingEnv).forInterface(owner, false);
+            CompilationContext context = new ProcessorContext(processingEnv).forInterface(owner);
             StaticPathResolver paths = context.paths;
             TypeMirror root = owner.asType();
             PathSegment[] segments = JsonPath.parse("$.values[0].name").segments();

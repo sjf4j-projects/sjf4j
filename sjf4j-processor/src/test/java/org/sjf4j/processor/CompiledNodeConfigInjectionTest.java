@@ -24,7 +24,7 @@ class CompiledNodeConfigInjectionTest {
         sources.put("fixture/Codecs.java",
                 "package fixture; import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface Codecs { "
+                + "public interface Codecs { "
                 + "@NodeValue public static final ValueCodec<Token,String> DEFAULT = "
                 + "new ValueCodec.SimpleValueCodec<>(Token.class, String.class, "
                 + "v -> \"d:\" + v.value, s -> new Token(s.substring(2))); "
@@ -33,7 +33,7 @@ class CompiledNodeConfigInjectionTest {
                 + "v -> \"a:\" + v.value, s -> new Token(s.substring(2))); }");
         sources.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
-                + "@CompiledMapper public interface Mapper { "
+                + "@CompiledMapper public interface Mapper extends Codecs { "
                 + "Token decode(String source); String encode(Token source); }");
         sources.put("fixture/Source.java",
                 "package fixture; public class Source { public Token token; }");
@@ -46,7 +46,7 @@ class CompiledNodeConfigInjectionTest {
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
                 + "import java.io.IOException; "
-                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends Codecs { "
                 + "@Read Token read(String json) throws IOException; "
                 + "@Write String write(Token token) throws IOException; "
                 + "@Write String writeBean(Bean bean) throws IOException; }");

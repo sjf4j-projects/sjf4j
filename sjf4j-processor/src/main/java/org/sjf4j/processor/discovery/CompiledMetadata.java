@@ -10,8 +10,8 @@ import java.util.List;
 public final class CompiledMetadata {
     private final ValueCodecResolver valueCodecs;
 
-    public CompiledMetadata(CompilationContext context, List<TypeElement> registries) {
-        this.valueCodecs = new ValueCodecResolver(context, registries);
+    public CompiledMetadata(CompilationContext context, List<TypeElement> interfaces) {
+        this.valueCodecs = new ValueCodecResolver(context, interfaces);
     }
 
     public boolean hasValueCodec(TypeMirror type) {

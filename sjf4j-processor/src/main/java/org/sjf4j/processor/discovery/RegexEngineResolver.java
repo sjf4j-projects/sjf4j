@@ -10,7 +10,7 @@ import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 
-/** Resolves the single engine declared directly on a compiled interface. */
+/** Resolves the single engine declared on a compiled interface or its superinterfaces. */
 public final class RegexEngineResolver {
     private RegexEngineResolver() {}
 
@@ -21,15 +21,17 @@ public final class RegexEngineResolver {
     public static String resolve(CompilationContext context, TypeElement owner, String defaultEngine) {
         TypeElement engine = context.elements.getTypeElement(RegexEngine.class.getName());
         Element selected = null;
-        for (Element member : owner.getEnclosedElements()) {
-            if (member.getKind() != ElementKind.FIELD ||
-                    !member.getModifiers().contains(Modifier.STATIC) ||
-                    !context.typeUtils.isAssignable(member.asType(), engine.asType())) continue;
-            if (selected != null) {
-                context.error(member, "multiple RegexEngine fields on " + owner.getQualifiedName());
-                return null;
+        for (TypeElement holder : context.extensionInterfaces) {
+            for (Element member : holder.getEnclosedElements()) {
+                if (member.getKind() != ElementKind.FIELD ||
+                        !member.getModifiers().contains(Modifier.STATIC) ||
+                        !context.typeUtils.isAssignable(member.asType(), engine.asType())) continue;
+                if (selected != null) {
+                    context.error(member, "multiple RegexEngine fields on " + owner.getQualifiedName());
+                    return null;
+                }
+                selected = member;
             }
-            selected = member;
         }
         return selected == null ? defaultEngine
                 : owner.getQualifiedName() + "." + selected.getSimpleName();

@@ -56,7 +56,7 @@ class GeneratedHelperReachabilityTest {
             if (target == null) return false;
             written = true;
             GeneratedClass generated = GeneratedClass.forInterface(
-                    new ProcessorContext(processingEnv).forInterface(target, false),
+                    new ProcessorContext(processingEnv).forInterface(target),
                     target, "_Reachability");
             GeneratedNames names = generated.names();
             String entry = names.helperMethod("entry");

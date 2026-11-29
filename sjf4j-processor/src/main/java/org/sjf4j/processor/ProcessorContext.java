@@ -1,6 +1,6 @@
 package org.sjf4j.processor;
 
-import org.sjf4j.processor.discovery.RegistryDiscovery;
+import org.sjf4j.processor.discovery.ExtensionDiscovery;
 import org.sjf4j.util.Asserts;
 
 import javax.annotation.processing.Filer;
@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Javac services, registry discovery and the compiled index for one processing run.
+ * Javac services, extension discovery and the compiled index for one processing run.
  * Errors are reported against source elements rather than written into
  * generated code.
  */
@@ -31,7 +31,7 @@ public final class ProcessorContext {
     public final Filer filer;
     public final ProcessingEnvironment processingEnvironment;
 
-    public final RegistryDiscovery discovery;
+    public final ExtensionDiscovery discovery;
 
     private final Map<String, TypeElement> compiledInterfaces = new TreeMap<>();
 
@@ -44,7 +44,7 @@ public final class ProcessorContext {
         this.filer = environment.getFiler();
         this.processingEnvironment = environment;
 
-        this.discovery = new RegistryDiscovery(this);
+        this.discovery = new ExtensionDiscovery(this);
     }
 
     /** Records an implementation only after its source file was emitted successfully. */
@@ -73,8 +73,8 @@ public final class ProcessorContext {
     }
 
     /** Creates isolated compiler services for one generated interface. */
-    public CompilationContext forInterface(TypeElement owner, boolean useRegistries) {
-        return new CompilationContext(this, owner, useRegistries);
+    public CompilationContext forInterface(TypeElement owner) {
+        return new CompilationContext(this, owner);
     }
 
     /** Emits a compile-time error at the supplied source element. */

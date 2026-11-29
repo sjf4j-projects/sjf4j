@@ -92,4 +92,17 @@ class CompiledFilterExtensionsGenerationTest {
         assertTrue(compiled.diagnostics().contains("multiple RegexEngine fields"), compiled.diagnostics());
     }
 
+    @Test
+    void inheritsRegexEngineThroughDiamond() throws Exception {
+        String source = "package fixture; import org.sjf4j.annotation.path.*; "
+                + "import org.sjf4j.regex.RegexEngine; "
+                + "interface Base { RegexEngine ENGINE = RegexEngine.JDK_ENGINE; } "
+                + "interface Left extends Base {} interface Right extends Base {} "
+                + "@CompiledNavigator public interface Paths extends Left, Right { "
+                + "@FindByPath(\"$[?@ =~ /(a+)+/]\") java.util.List<Object> find(Object root); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Paths.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.generatedSource("fixture/Paths_Impl.java").contains("Paths.ENGINE"));
+    }
 }

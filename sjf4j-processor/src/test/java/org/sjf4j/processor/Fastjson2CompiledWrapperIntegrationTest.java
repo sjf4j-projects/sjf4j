@@ -31,7 +31,7 @@ class Fastjson2CompiledWrapperIntegrationTest {
                 "fixture/Codecs.java",
                 "package fixture; import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface Codecs { "
+                + "public interface Codecs { "
                 + "@NodeValue public static final ValueCodec<BadValue,String> BAD = "
                 + "new ValueCodec.SimpleValueCodec<>(BadValue.class, String.class, "
                 + "value -> { throw new IllegalStateException(\"codec failed\"); }, "
@@ -43,7 +43,7 @@ class Fastjson2CompiledWrapperIntegrationTest {
                 "fixture/Binder.java",
                 "package fixture; import java.io.*; "
                 + "import org.sjf4j.annotation.binding.*; "
-                + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder { "
+                + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder extends Codecs { "
                 + "@Write void getterToWriter(FailingGetter value, Writer output) throws IOException; "
                 + "@Write void getterToStream(FailingGetter value, OutputStream output) throws IOException; "
                 + "@Write void codecToWriter(FailingCodec value, Writer output) throws IOException; "

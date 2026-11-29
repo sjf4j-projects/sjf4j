@@ -40,9 +40,8 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
         if (finished || round.processingOver()) return false;
         finished = true;
-        context.discovery.collect(round);
         TypeElement owner = context.elements.getTypeElement("fixture.Binder");
-        CompilationContext binder = context.forInterface(owner, true);
+        CompilationContext binder = context.forInterface(owner);
         CompiledMetadata metadata = binder.metadata;
         for (String name : new String[]{"fixture.Money", "fixture.Amount", UUID.class.getName(), Instant.class.getName()}) {
             TypeElement value = context.elements.getTypeElement(name);
@@ -67,7 +66,7 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
             for (String name : new String[]{"fixture.Binder", "fixture.OtherBinder", "fixture.Mapper"}) {
                 TypeElement compiled = context.elements.getTypeElement(name);
                 if (compiled == null) continue;
-                CompilationContext scope = context.forInterface(compiled, true);
+                CompilationContext scope = context.forInterface(compiled);
                 processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
                         "EXTERNAL " + name + " " + scope.types.isExternalNode(externalRoot.asType()));
             }
@@ -75,7 +74,7 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
 
         TypeElement otherOwner = context.elements.getTypeElement("fixture.OtherBinder");
         if (otherOwner != null) {
-            CompiledMetadata other = context.forInterface(otherOwner, true).metadata;
+            CompiledMetadata other = context.forInterface(otherOwner).metadata;
             TypeElement instant = context.elements.getTypeElement(Instant.class.getName());
             for (String format : new String[]{"alpha", "beta"}) {
                 ValueCodecMetadata info = other.valueCodec(instant.asType(), format);

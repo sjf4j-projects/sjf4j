@@ -44,14 +44,14 @@ class CompiledValueCodecReviewTest {
         sources.put("fixture/Codecs.java",
                 "package fixture; import org.sjf4j.value.ValueCodec; "
                 + "import org.sjf4j.annotation.node.NodeValue; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface Codecs { "
+                + "public interface Codecs { "
                 + "@NodeValue public static final ValueCodec<Parent,String> CODEC = "
                 + "new ValueCodec.SimpleValueCodec<>(Parent.class, String.class, "
                 + "x -> x.text, Parent::new); }");
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
                 + "import java.io.IOException; "
-                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends Codecs { "
                 + "@Write String write(Child value) throws IOException; }");
 
         NavigatorTestCompiler.Result compiled =
@@ -78,7 +78,7 @@ class CompiledValueCodecReviewTest {
                 + "import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
                 + "import com.google.gson.JsonElement; import com.google.gson.JsonNull; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface Codecs { "
+                + "public interface Codecs { "
                 + "@NodeValue public static final ValueCodec<JsonElement,String> CODEC = "
                 + "new ValueCodec.SimpleValueCodec<>(JsonElement.class, "
                 + "String.class, Object::toString, value -> JsonNull.INSTANCE); }",
@@ -86,7 +86,7 @@ class CompiledValueCodecReviewTest {
                 "package fixture; import org.sjf4j.annotation.binding.*; "
                 + "import java.io.IOException; "
                 + "import com.google.gson.JsonElement; "
-                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends Codecs { "
                 + "@Write String write(JsonElement value) "
                 + "throws IOException; }"
         ), CodegenProcessor.class);
@@ -113,18 +113,18 @@ class CompiledValueCodecReviewTest {
         sources.put("fixture/FirstCodecs.java",
                 "package fixture; import org.sjf4j.value.ValueCodec; "
                 + "import org.sjf4j.annotation.node.NodeValue; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface FirstCodecs { "
+                + "public interface FirstCodecs { "
                 + "@NodeValue(format=\"first\") public static final ValueCodec<Tag,Long> FIRST = "
                 + "new TagCodec(\"first\"); }");
         sources.put("fixture/DefaultCodecs.java",
                 "package fixture; import org.sjf4j.value.ValueCodec; "
                 + "import org.sjf4j.annotation.node.NodeValue; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface DefaultCodecs { "
+                + "public interface DefaultCodecs { "
                 + "@NodeValue(format=\"second\",defaultCodec=true) "
                 + "public static final ValueCodec<Tag,Long> SECOND = new TagCodec(\"default\"); }");
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
-                + "@CompiledBinder(backend=Backend.SIMPLE, registries={FirstCodecs.class,DefaultCodecs.class}) public interface Binder { "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends FirstCodecs, DefaultCodecs { "
                 + "@Read Tag read(String json) throws java.io.IOException; }");
 
         NavigatorTestCompiler.Result compiled =

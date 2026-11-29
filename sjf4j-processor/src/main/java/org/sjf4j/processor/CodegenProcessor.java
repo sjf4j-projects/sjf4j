@@ -68,9 +68,6 @@ public final class CodegenProcessor extends AbstractProcessor {
 
         annotationValidator.validate(annotations, roundEnv);
 
-        // Discovery precedes generation within each annotation processing round.
-        context.discovery.collect(roundEnv);
-
         processInterfaces(roundEnv, CompiledNavigator.class, scope -> new NavigatorGenerator(scope).generate(scope.owner));
         processInterfaces(roundEnv, CompiledMapper.class, this::generateMapper);
         processInterfaces(roundEnv, CompiledJdbcMapper.class, this::generateJdbcMapper);
@@ -112,7 +109,7 @@ public final class CodegenProcessor extends AbstractProcessor {
                 continue;
             }
             TypeElement owner = (TypeElement) element;
-            generator.accept(context.forInterface(owner, annotationType != CompiledNavigator.class));
+            generator.accept(context.forInterface(owner));
         }
     }
 }

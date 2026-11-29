@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.mapping.jdbc.CompiledJdbcMapper;
 import org.sjf4j.annotation.node.NodeProperty;
-import org.sjf4j.annotation.node.NodeRegistry;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.mapping.JdbcRowMapper;
 import org.sjf4j.value.ValueCodec;
@@ -60,7 +59,6 @@ class JdbcDirectCodecTest {
         public BigCount(BigInteger value) { this.value = value; }
     }
 
-    @NodeRegistry
     public interface Codecs {
         @NodeValue(format = "plain", defaultCodec = true)
         ValueCodec<Tag, String> TAG = new ValueCodec.SimpleValueCodec<>(
@@ -103,8 +101,8 @@ class JdbcDirectCodecTest {
 
     public record RecordRow(Tag tag, Count count) {}
 
-    @CompiledJdbcMapper(registries = Codecs.class)
-    interface Mapper {
+    @CompiledJdbcMapper
+    interface Mapper extends Codecs {
         Row map(ResultSet rs);
         List<Row> all(ResultSet rs);
         JdbcRowMapper<Row> prepare(ResultSetMetaData metadata);
