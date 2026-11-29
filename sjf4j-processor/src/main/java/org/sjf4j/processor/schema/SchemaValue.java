@@ -102,7 +102,7 @@ final class SchemaValue {
             case VALUE_NUMBER: return new SchemaValue(boxed, Shape.NUMBER, false);
             case VALUE_BOOLEAN: return new SchemaValue(boxed, Shape.BOOLEAN, false);
             case OBJECT_MAP:
-            case ARRAY_LIST: return new SchemaValue(boxed, Shape.ATOMIC, false);
+            case ARRAY_LIST: return new SchemaValue(context.typeUtils.erasure(boxed), Shape.ATOMIC, false);
             default: return null;
         }
     }
