@@ -93,7 +93,7 @@ class CompiledMapperValueCodecTest {
         assertFalse(missing.success, "Classpath codecs must require an explicit registry");
 
         fixture.put("fixture/Mapper.java", String.format(mapper,
-                "@CompiledMapper(registries={ClasspathRegistries.Third.class})"));
+                "@CompiledMapper").replace("interface Mapper", "interface Mapper extends ClasspathRegistries.Third"));
         NavigatorTestCompiler.Result compiled =
                 NavigatorTestCompiler.compile(fixture, CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
@@ -115,7 +115,7 @@ class CompiledMapperValueCodecTest {
         sources.put("fixture/Codecs.java",
                 "package fixture; import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface Codecs { @NodeValue "
+                + "public interface Codecs { @NodeValue "
                 + "public static final ValueCodec<Token, String> TOKEN = "
                 + "new ValueCodec.SimpleValueCodec<>(Token.class, String.class, "
                 + "v -> v.text, Token::new); }");
@@ -125,7 +125,7 @@ class CompiledMapperValueCodecTest {
                 "package fixture; public class Target { public Token token; }");
         sources.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
-                + "@CompiledMapper public interface Mapper { Target map(Source source); }");
+                + "@CompiledMapper public interface Mapper extends Codecs { Target map(Source source); }");
 
         NavigatorTestCompiler.Result compiled =
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
@@ -288,7 +288,7 @@ class CompiledMapperValueCodecTest {
                 "package fixture; import java.io.Serializable; "
                 + "import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface Codecs { @NodeValue "
+                + "public interface Codecs { @NodeValue "
                 + "public static final ValueCodec<Serializable,String> CODEC = "
                 + "new ValueCodec.SimpleValueCodec<>(Serializable.class, String.class, "
                 + "Object::toString, raw -> raw); }");
@@ -298,7 +298,7 @@ class CompiledMapperValueCodecTest {
                 "package fixture; public class Target { public Integer id; }");
         sources.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
-                + "@CompiledMapper public interface Mapper { Target map(Source source); }");
+                + "@CompiledMapper public interface Mapper extends Codecs { Target map(Source source); }");
 
         NavigatorTestCompiler.Result result =
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
@@ -350,7 +350,7 @@ class CompiledMapperValueCodecTest {
         sources.put("fixture/Codecs.java",
                 "package fixture; import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface Codecs { "
+                + "public interface Codecs { "
                 + "@NodeValue public static final ValueCodec<Token,String> TEXT = "
                 + "new ValueCodec.SimpleValueCodec<>(Token.class, String.class, "
                 + "v -> v.text, raw -> new Token(\"text:\" + raw)); "
@@ -359,7 +359,7 @@ class CompiledMapperValueCodecTest {
                 + "v -> 7L, raw -> new Token(\"number:\" + raw)); }");
         sources.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
-                + "@CompiledMapper(registries={Codecs.class}) public interface Mapper { "
+                + "@CompiledMapper public interface Mapper extends Codecs { "
                 + "Token fromNumber(Long value); Token fromText(String value); }");
 
         NavigatorTestCompiler.Result compiled =
@@ -381,7 +381,7 @@ class CompiledMapperValueCodecTest {
 
         sources.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
-                + "@CompiledMapper(registries={Codecs.class}) public interface Mapper { Token fromBoolean(Boolean value); }");
+                + "@CompiledMapper public interface Mapper extends Codecs { Token fromBoolean(Boolean value); }");
         NavigatorTestCompiler.Result incompatible =
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertFalse(incompatible.success, incompatible.diagnostics());
