@@ -87,8 +87,12 @@ final class MappingReadEmitter {
                 String adapter = context.externalNodeReference(access.ownerType());
                 present = (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
                         + ".containsInObject(" + source + ", " + key + ")";
-                if (adapter != null) present = adapter + ".jsonType(" + source
-                        + ").isObject() && " + present;
+                if (adapter != null) {
+                    boolean nullable = !MappingEmissionSupport.rootKnownNonNull(plan);
+                    out.line("if (" + (nullable ? source + " != null && " : "")
+                            + "!" + adapter + ".jsonType(" + source
+                            + ").isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+                }
                 break;
 
             default:
@@ -372,6 +376,15 @@ final class MappingReadEmitter {
                                 " = null;");
             }
 
+            String adapter = access.kind() == NodeAccess.Kind.DYNAMIC
+                    ? context.externalNodeReference(access.ownerType()) : null;
+            if (adapter != null) {
+                boolean indexed = segment instanceof PathSegment.Index;
+                out.line("if (!" + adapter + ".jsonType(" + current + ")."
+                        + (indexed ? "isArray()" : "isObject()")
+                        + ") throw new org.sjf4j.exception.NodeException("
+                        + JavaWriter.stringLiteral(indexed ? "expected array node" : "expected object node") + ");");
+            }
             if (segment instanceof
                     PathSegment.Index) {
 
@@ -500,9 +513,8 @@ final class MappingReadEmitter {
             boolean index = segment instanceof PathSegment.Index;
             String key = index ? Integer.toString(((PathSegment.Index) segment).index)
                     : JavaWriter.stringLiteral(((PathSegment.Name) segment).name);
-            return "(" + adapter + ".jsonType(" + owner + ")." + (index ? "isArray()" : "isObject()")
-                    + " ? " + adapter + (index ? ".getInArray(" : ".getInObject(")
-                    + owner + ", " + key + ") : null)";
+            return adapter + (index ? ".getInArray(" : ".getInObject(")
+                    + owner + ", " + key + ")";
         }
         if (segment instanceof PathSegment.Name) {
             return reads.name(access, owner,

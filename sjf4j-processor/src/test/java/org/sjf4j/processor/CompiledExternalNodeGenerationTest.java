@@ -276,4 +276,45 @@ class CompiledExternalNodeGenerationTest {
             assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));
         }
     }
+
+    @Test
+    void localExternalScalarConversionsUseOnlyTheDeclaredAdapter() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Scalar.java",
+                "package fixture; public record Scalar(Object value) {}");
+        sources.put("fixture/Scalars.java",
+                "package fixture; import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "
+                + "import org.sjf4j.annotation.mapping.*; "
+                + "@CompiledMapper public interface Scalars { "
+                + "ExternalNode<Scalar> ADAPTER = new ExternalNode<Scalar>() { "
+                + "public Class<Scalar> nodeType() { return Scalar.class; } "
+                + "public JsonType jsonType(Scalar n) { return JsonType.of(n.value()); } "
+                + "public String toString(Scalar n) { return (String)n.value(); } "
+                + "public Number toNumber(Scalar n) { return (Number)n.value(); } "
+                + "public Boolean toBoolean(Scalar n) { return (Boolean)n.value(); } "
+                + "public Object createValueNode(Object value) { return new Scalar(value); } }; "
+                + "String text(Scalar source); Integer number(Scalar source); Boolean flag(Scalar source); "
+                + "Scalar fromText(String source); Scalar fromNumber(Integer source); Scalar fromFlag(boolean source); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Scalars_Impl.java");
+        assertTrue(generated.contains("Scalars.ADAPTER.jsonType("), generated);
+        assertTrue(generated.contains("Scalars.ADAPTER.createValueNode("), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> scalar = loader.loadClass("fixture.Scalar");
+            Class<?> mapper = loader.loadClass("fixture.Scalars_Impl");
+            Object instance = mapper.getConstructor().newInstance();
+            java.lang.reflect.Constructor<?> constructor = scalar.getConstructor(Object.class);
+            assertEquals("text", mapper.getMethod("text", scalar).invoke(instance, constructor.newInstance("text")));
+            assertEquals(42, mapper.getMethod("number", scalar).invoke(instance, constructor.newInstance(42L)));
+            assertEquals(true, mapper.getMethod("flag", scalar).invoke(instance, constructor.newInstance(true)));
+            assertEquals(null, mapper.getMethod("text", scalar).invoke(instance, constructor.newInstance((Object) null)));
+            assertEquals(null, mapper.getMethod("text", scalar).invoke(instance, (Object) null));
+            assertEquals(constructor.newInstance("hello"), mapper.getMethod("fromText", String.class).invoke(instance, "hello"));
+            assertEquals(constructor.newInstance(42), mapper.getMethod("fromNumber", Integer.class).invoke(instance, 42));
+            assertEquals(constructor.newInstance(true), mapper.getMethod("fromFlag", boolean.class).invoke(instance, true));
+            assertEquals(null, mapper.getMethod("fromText", String.class).invoke(instance, (Object) null));
+            assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(scalar));
+        }
+    }
 }

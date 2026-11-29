@@ -76,7 +76,15 @@ public final class MappingEmitter {
 
             String value = conversions.emit(out, names, compiled.plan(), compiled.rootConversion(),
                     sourceValue, source.type(), compiled.plan().targetType(), sourceKnownNonNull, generated);
-            out.line("return " + value + ";");
+            if (compiled.plan().targetType().getKind().isPrimitive()
+                    && context.externalNode(compiled.plan().primarySourceType()) != null
+                    && !source.type().getKind().isPrimitive()) {
+                out.line("return " + value + " == null ? "
+                        + MappingEmissionSupport.primitiveDefault(compiled.plan().targetType().getKind())
+                        + " : " + value + ";");
+            } else {
+                out.line("return " + value + ";");
+            }
 
         } else {
             String target = compiled.plan().targetParameter().getSimpleName().toString();
@@ -255,7 +263,9 @@ public final class MappingEmitter {
             out.line(
                     "if (" +
                             condition +
-                            ") return null;");
+                            ") return " + (plan.targetType().getKind().isPrimitive()
+                                    ? MappingEmissionSupport.primitiveDefault(plan.targetType().getKind())
+                                    : "null") + ";");
 
         } else {
             out.line(

@@ -329,7 +329,8 @@ public final class ConversionEmitter
                 return emitScalar(out, names, conversion, source);
 
             case LENIENT_SCALAR:
-                return emitNodeMapperAs(out, names, conversion.targetType(), source);
+                return emitNodeMapperAs(out, names, conversion.targetType(),
+                        emitExternalRaw(out, names, conversion.sourceType(), source));
 
             case ENUM:
                 return emitEnum(out, names, conversion, source);
@@ -481,8 +482,21 @@ public final class ConversionEmitter
          * generated fallback inside the OBNT layer instead of routing through
          * a binder: NodeMapper performs strict runtime value-kind conversion.
          */
+        String targetAdapter = context.externalNodeReference(targetType);
+        if (targetAdapter != null) {
+            String raw = isEnum(sourceType) ? source + ".name()"
+                    : "java.lang.Character".equals(sourceName) ? "String.valueOf(" + source + ")" : source;
+            String expression = "(" + JavaExpressions.boxedType(types, targetType) + ") "
+                    + targetAdapter + ".createValueNode(" + raw + ")";
+            String result = names.newName("converted");
+            out.line(JavaExpressions.boxedType(types, targetType) + " " + result + " = "
+                    + (conversion.sourceType().getKind().isPrimitive() ? expression
+                        : source + " == null ? null : " + expression) + ";");
+            return result;
+        }
         if (types.nodeKind(conversion.sourceType()) == NodeKind.COMPILE_TIME_UNKNOWN) {
-            return emitNodeMapperTo(out, names, conversion.targetType(), source, "converted");
+            return emitNodeMapperTo(out, names, conversion.targetType(),
+                    emitExternalRaw(out, names, conversion.sourceType(), source), "converted");
         }
 
         /*
@@ -556,6 +570,24 @@ public final class ConversionEmitter
      * Container Convert
      * --------------------------------------------------------------
      */
+
+    /** Projects a local external scalar before applying ordinary scalar coercion. */
+    private String emitExternalRaw(JavaWriter out, NameAllocator names, TypeMirror type, String source) {
+        String adapter = context.externalNodeReference(type);
+        if (adapter == null) return source;
+        String raw = names.newName("externalRaw");
+        out.line("Object " + raw + " = null;");
+        out.beginBlock("if (" + source + " != null)");
+        out.beginBlock("switch (" + adapter + ".jsonType(" + source + "))");
+        out.line("case NULL: break;");
+        out.line("case STRING: " + raw + " = " + adapter + ".toString(" + source + "); break;");
+        out.line("case NUMBER: " + raw + " = " + adapter + ".toNumber(" + source + "); break;");
+        out.line("case BOOLEAN: " + raw + " = " + adapter + ".toBoolean(" + source + "); break;");
+        out.line("default: throw new org.sjf4j.exception.NodeException(\"expected scalar node\");");
+        out.endBlock();
+        out.endBlock();
+        return raw;
+    }
 
     private String emitContainer(JavaWriter out, NameAllocator names,
                                  ConversionCompiler.CompiledConversion conversion, String source,
@@ -764,7 +796,12 @@ public final class ConversionEmitter
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
         boolean runtimeSource = types.nodeKind(conversion.sourceType()) == NodeKind.COMPILE_TIME_UNKNOWN;
 
-        if (runtimeSource && context.externalNodeReference(conversion.sourceType()) == null) {
+        String adapter = runtimeSource ? context.externalNodeReference(conversion.sourceType()) : null;
+        if (adapter != null) {
+            out.line("if (!" + adapter + ".jsonType(" + source
+                    + ").isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+        }
+        if (runtimeSource && adapter == null) {
             out.beginBlock("if (" + source + " instanceof " + JavaExpressions.boxedRawType(types, context.typeUtils, workingType) + ")");
             out.line(result + " = (" + JavaExpressions.boxedType(types, workingType) + ") " + source + ";");
 
@@ -803,7 +840,7 @@ public final class ConversionEmitter
             emitDynamicMembers(out, names, conversion.dynamicObject(), source, result, conversion.sourceType());
         }
 
-        if (runtimeSource && context.externalNodeReference(conversion.sourceType()) == null) {
+        if (runtimeSource && adapter == null) {
             out.endBlock();
         }
 
@@ -1071,8 +1108,7 @@ public final class ConversionEmitter
         String adapter = access.kind() == NodeAccess.Kind.DYNAMIC
                 ? context.externalNodeReference(access.ownerType()) : null;
         String expression = adapter == null ? NodeReadEmitter.rawName(access, owner, JavaWriter.stringLiteral(name))
-                : "(" + adapter + ".jsonType(" + owner + ").isObject() ? " + adapter + ".getInObject("
-                    + owner + ", " + JavaWriter.stringLiteral(name) + ") : null)";
+                : adapter + ".getInObject(" + owner + ", " + JavaWriter.stringLiteral(name) + ")";
         return access.kind() == NodeAccess.Kind.PROPERTY ? expression : cast(access.readType(), expression);
     }
 
