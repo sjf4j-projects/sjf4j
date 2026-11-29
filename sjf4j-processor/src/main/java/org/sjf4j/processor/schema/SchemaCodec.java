@@ -7,6 +7,7 @@ import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
 
 import javax.lang.model.type.TypeMirror;
+import javax.lang.model.type.TypeKind;
 
 /** A local codec selection and its logical raw shape, resolved before emission. */
 final class SchemaCodec {
@@ -25,7 +26,7 @@ final class SchemaCodec {
 
     static SchemaCodec resolve(CompilationContext context, CompiledMetadata metadata,
                                TypeMirror domain, String format, String pattern) {
-        if (domain == null || metadata == null) return null;
+        if (domain == null || metadata == null || domain.getKind() != TypeKind.DECLARED) return null;
         NodeKind kind = context.types.nodeKind(domain);
         if (kind != NodeKind.OBJECT_POJO
                 && !(context.types.isNodeValue(domain) && (kind.isValueCodec() || kind == NodeKind.UNKNOWN))) {
