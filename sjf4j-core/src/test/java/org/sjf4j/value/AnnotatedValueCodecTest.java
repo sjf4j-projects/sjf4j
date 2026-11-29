@@ -8,7 +8,7 @@ import org.sjf4j.meta.TypeRegistry;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Arrays;
+import java.lang.reflect.Field;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,9 +35,19 @@ class AnnotatedValueCodecTest {
     }
 
     @Test
-    void discoversBuiltinsAndPreservesDefaultAndNamedFormats() {
-        long annotated = Arrays.stream(ValueCodec.class.getDeclaredFields())
-                .filter(f -> f.isAnnotationPresent(NodeValue.class)).count();
+    void discoversBuiltinsAndPreservesDefaultAndNamedFormats() throws IllegalAccessException {
+        int annotated = 0;
+        for (Field field : ValueCodec.class.getDeclaredFields()) {
+            NodeValue annotation = field.getAnnotation(NodeValue.class);
+            if (annotation == null) continue;
+            annotated++;
+            ValueCodec<?, ?> codec = (ValueCodec<?, ?>) field.get(null);
+            assertSame(codec, TypeRegistry.requireRegisteredValueInfo(
+                    codec.valueClazz(), annotation.format()).codec);
+            if (annotation.defaultCodec() || annotation.format().isEmpty()) {
+                assertSame(codec, ValueRegistry.resolve(codec.valueClazz()).defaultInfo.codec);
+            }
+        }
         assertEquals(27, annotated);
 
         assertEquals(String.class, TypeRegistry.requireRegisteredValueInfo(UUID.class, null).rawClazz);
