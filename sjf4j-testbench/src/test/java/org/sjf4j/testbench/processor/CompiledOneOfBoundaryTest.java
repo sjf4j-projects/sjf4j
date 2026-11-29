@@ -48,7 +48,6 @@ public class CompiledOneOfBoundaryTest {
         public DecimalTag(BigDecimal value) { this.value = value; }
     }
 
-    @org.sjf4j.annotation.node.NodeRegistry
     public interface CodecRegistry {
         @NodeValue(format = "fixed", defaultCodec = true)
         public static final ValueCodec<LongTag, Long> LONG =
@@ -162,8 +161,8 @@ public class CompiledOneOfBoundaryTest {
         public String getValue() { return value; }
     }
 
-    @CompiledBinder(backend = Backend.JACKSON2, registries = {CodecRegistry.class})
-    public interface Reader {
+    @CompiledBinder(backend = Backend.JACKSON2)
+    public interface Reader extends CodecRegistry {
         @Read NumericChoice readNumeric(String json) throws IOException;
         @Read OptionalChoice readOptional(String json) throws IOException;
         @Read AliasChoice readAlias(String json) throws IOException;
