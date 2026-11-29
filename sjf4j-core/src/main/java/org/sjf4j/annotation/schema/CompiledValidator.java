@@ -21,8 +21,8 @@ import java.lang.annotation.Target;
  * <p>When {@link #fallback()} is false, compilation fails unless all checks
  * can be generated without a runtime {@code SchemaPlan}.</p>
  *
- * <p>An optional static {@link org.sjf4j.regex.RegexEngine} field declared directly
- * on the interface selects the regex engine for both generated predicates and
+ * <p>An optional static {@link org.sjf4j.regex.RegexEngine} field declared on
+ * the interface or a superinterface selects the regex engine for both generated predicates and
  * runtime fallback. Custom engines receive original expressions. Otherwise the
  * guarded ECMA-262-compatible default engine is used. Explicitly select
  * {@code Ecma262RegexEngine.JDK_ENGINE} to disable the guard.
@@ -42,8 +42,4 @@ import java.lang.annotation.Target;
 public @interface CompiledValidator {
     /** Whether unsupported checks and ValidationResult methods may use SchemaPlan at runtime. */
     boolean fallback() default false;
-
-    /** Additional precompiled {@link org.sjf4j.annotation.node.NodeRegistry} interfaces. */
-    Class<?>[] registries() default {};
-
 }
