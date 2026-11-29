@@ -34,7 +34,7 @@ public final class RegexEngineResolver {
             }
         }
         return selected == null ? defaultEngine
-                : ((TypeElement) selected.getEnclosingElement()).getQualifiedName() + "." + selected.getSimpleName();
+                : owner.getQualifiedName() + "." + selected.getSimpleName();
     }
 
     // Custom engines are unavailable to APT. Parse metadata without compiling
