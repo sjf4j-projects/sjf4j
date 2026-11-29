@@ -51,8 +51,8 @@ class CompiledValueCodecDiscoveryTest {
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             assertFalse(generated.contains("requireRegisteredValueInfo"), backend + ": " + generated);
             assertTrue(generated.contains("ValueCodec.UUID_CODEC"), backend + ": " + generated);
-            assertTrue(generated.contains("new org.sjf4j.value.ValueSet("),
-                    backend + ": local codec selection missing");
+            assertFalse(generated.contains("TypeRegistry.registerTypeInfo("),
+                    backend + ": compiled codecs must not resolve global metadata");
             assertFalse(generated.contains("config.valueFormat("),
                     backend + ": codec initialization must not depend on injected configuration");
             assertTrue(generated.contains("epochMillis"), backend + ": " + generated);
@@ -252,6 +252,33 @@ class CompiledValueCodecDiscoveryTest {
                     .invoke(textType.getConstructor().newInstance(), money));
             assertEquals("42", numberType.getMethod("write", moneyType)
                     .invoke(numberType.getConstructor().newInstance(), money));
+        }
+    }
+
+    @Test
+    void localFormatsSelectByInputShape() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Binder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "@Read java.time.Instant read(String json); "
+                + "@Write String write(java.time.Instant value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(generated.contains("ValueCodec.INSTANT_STR"), generated);
+        assertTrue(generated.contains("ValueCodec.INSTANT_EPOCH_MILLIS"), generated);
+        assertFalse(generated.contains("TypeRegistry"), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
+            Object binder = binderType.getConstructor().newInstance();
+            Instant expected = Instant.ofEpochMilli(1704103200000L);
+            assertEquals(expected, binderType.getMethod("read", String.class)
+                    .invoke(binder, "1704103200000"));
+            assertEquals(expected, binderType.getMethod("read", String.class)
+                    .invoke(binder, "\"" + expected + "\""));
+            assertEquals("\"" + expected + "\"", binderType.getMethod("write", Instant.class)
+                    .invoke(binder, expected));
         }
     }
 
