@@ -108,7 +108,6 @@ public class SchemaRegistry {
 
     /** Indexes a resource and returns its canonical URI, if any. */
     private URI _index(SchemaResource resource, boolean ifAbsent) {
-        Asserts.notNull(resource, "resource");
         URI retrievalUri = resource.retrievalUri;
         if (resource.schema instanceof BooleanSchema) {
             _indexBoolean(retrievalUri, (BooleanSchema) resource.schema, ifAbsent);
@@ -284,7 +283,7 @@ public class SchemaRegistry {
      */
     public SchemaPlan resolve(URI uri) {
         Asserts.notNull(uri, "uri");
-        return resolve(SchemaUtil.documentUri(uri).toString(), uri.getFragment());
+        return _resolve(SchemaUtil.normalizeUriKey(uri), uri.getFragment());
     }
 
     /**
@@ -297,7 +296,10 @@ public class SchemaRegistry {
      */
     public SchemaPlan resolve(String id, String fragment) {
         Asserts.notNull(id, "id");
-        id = SchemaUtil.normalizeUriKey(id);
+        return _resolve(SchemaUtil.normalizeUriKey(id), fragment);
+    }
+
+    private SchemaPlan _resolve(String id, String fragment) {
         SchemaPlan root = byIdPlans.get(id);
         if (root != null) return resolveFragmentOrThrow(root, fragment);
         return SchemaPlanner.resolve(this, id, fragment);

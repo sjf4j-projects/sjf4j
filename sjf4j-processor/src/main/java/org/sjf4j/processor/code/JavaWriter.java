@@ -88,7 +88,7 @@ public final class JavaWriter implements Closeable {
         indent = 0;
         try {
             emit.run();
-            if (indent != 0) throw new IllegalStateException("Unbalanced generated member");
+            if (indent != 0) throw new IllegalStateException("unbalanced generated member");
             return new ArrayList<>(lines.subList(start, lines.size()));
         } finally {
             lines.subList(start, lines.size()).clear();

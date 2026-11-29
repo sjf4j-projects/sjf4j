@@ -30,7 +30,7 @@ public final class NodeWriteEmitter {
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.putInObject(" + owner + ", " + key + ", " + value + ")";
             default:
-                throw new IllegalArgumentException("Not a named node write: " + access.kind());
+                throw new IllegalArgumentException("not a named node write: " + access.kind());
         }
     }
 
@@ -45,7 +45,7 @@ public final class NodeWriteEmitter {
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.putInArray(" + owner + ", " + index + ", " + value + ")";
             default:
-                throw new IllegalArgumentException("Not an indexed node write: " + access.kind());
+                throw new IllegalArgumentException("not an indexed node write: " + access.kind());
         }
     }
 
@@ -57,7 +57,7 @@ public final class NodeWriteEmitter {
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.addInArray(" + owner + ", " + value + ")";
             default:
-                throw new IllegalArgumentException("Not an appendable node: " + access.kind());
+                throw new IllegalArgumentException("not an appendable node: " + access.kind());
         }
     }
 }
