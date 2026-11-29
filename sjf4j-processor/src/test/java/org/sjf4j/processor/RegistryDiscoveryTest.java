@@ -331,4 +331,65 @@ class RegistryDiscoveryTest {
     }
 
 
+    @Test
+    void directCodecFieldsAreDiscoveredWithoutAnnotations() throws Exception {
+        Map<String, String> input = sources(
+                "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledBinder public interface Binder { "
+                + "ValueCodec<Money, Long> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, Long.class, value -> 1L, raw -> new Money()); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                input, RegistryDiscoveryProbeProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("DISCOVER fixture.Money/ -> java.lang.Long"),
+                result.diagnostics());
+        assertFalse(result.diagnostics().contains("DISCOVER fixture.Money/compact"),
+                result.diagnostics());
+    }
+
+    @Test
+    void unrelatedSourceFieldsAreNotDiscovered() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources(
+                "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
+                + "@CompiledBinder public interface Binder {}"),
+                RegistryDiscoveryProbeProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertFalse(result.diagnostics().contains("DISCOVER fixture.Money/"),
+                result.diagnostics());
+    }
+
+    @Test
+    void duplicateExternalRootsAreRejectedAcrossSuperinterfaces() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Binder.java", "package fixture; "
+                + "import org.sjf4j.annotation.binding.CompiledBinder; "
+                + "import org.sjf4j.external.ExternalNode; "
+                + "interface First { ExternalNode<Root> A = null; } "
+                + "interface Second { ExternalNode<Root> B = null; } "
+                + "class Root {} "
+                + "@CompiledBinder public interface Binder extends First, Second {}"),
+                CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("duplicate ExternalNode root type"),
+                result.diagnostics());
+    }
+
+    @Test
+    void multipleDefaultsAreRejectedAcrossSuperinterfaces() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Binder.java", "package fixture; "
+                + "import org.sjf4j.annotation.binding.CompiledBinder; "
+                + "import org.sjf4j.annotation.node.NodeValue; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "class Money {} "
+                + "interface First { ValueCodec<Money, String> A = null; } "
+                + "interface Second { @NodeValue(format=\"other\", defaultCodec=true) "
+                + "ValueCodec<Money, String> B = null; } "
+                + "@CompiledBinder public interface Binder extends First, Second {}"),
+                CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("multiple default @NodeValue codecs"),
+                result.diagnostics());
+    }
 }
