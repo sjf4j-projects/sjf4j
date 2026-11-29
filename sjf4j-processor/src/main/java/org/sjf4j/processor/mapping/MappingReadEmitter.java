@@ -20,10 +20,12 @@ import javax.lang.model.type.TypeMirror;
 /** Emits source reads, presence guards and direct/adjacent read optimizations. */
 final class MappingReadEmitter {
 
+    private final CompilationContext context;
     private final TypeSystem types;
     private final NodeReadEmitter reads;
 
     MappingReadEmitter(CompilationContext context) {
+        this.context = context;
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
     }
@@ -82,8 +84,11 @@ final class MappingReadEmitter {
                 break;
 
             case DYNAMIC:
-                present = "org.sjf4j.node.NodeWalker.containsInObject(" +
-                        source + ", " + key + ")";
+                String adapter = context.externalNodeReference(access.ownerType());
+                present = (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
+                        + ".containsInObject(" + source + ", " + key + ")";
+                if (adapter != null) present = adapter + ".jsonType(" + source
+                        + ").isObject() && " + present;
                 break;
 
             default:
@@ -489,6 +494,16 @@ final class MappingReadEmitter {
 
     private String readExpression(String owner, PathSegment segment,
                                   NodeAccess access) {
+        String adapter = access.kind() == NodeAccess.Kind.DYNAMIC
+                ? context.externalNodeReference(access.ownerType()) : null;
+        if (adapter != null) {
+            boolean index = segment instanceof PathSegment.Index;
+            String key = index ? Integer.toString(((PathSegment.Index) segment).index)
+                    : JavaWriter.stringLiteral(((PathSegment.Name) segment).name);
+            return "(" + adapter + ".jsonType(" + owner + ")." + (index ? "isArray()" : "isObject()")
+                    + " ? " + adapter + (index ? ".getInArray(" : ".getInObject(")
+                    + owner + ", " + key + ") : null)";
+        }
         if (segment instanceof PathSegment.Name) {
             return reads.name(access, owner,
                     JavaWriter.stringLiteral(((PathSegment.Name) segment).name));

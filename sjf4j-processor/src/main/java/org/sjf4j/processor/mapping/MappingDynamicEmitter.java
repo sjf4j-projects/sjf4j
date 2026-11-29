@@ -1,5 +1,6 @@
 package org.sjf4j.processor.mapping;
 
+import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
 
@@ -12,6 +13,7 @@ final class MappingDynamicEmitter {
     }
 
     static void emitDynamicSources(
+            CompilationContext context,
             JavaWriter out,
             NameAllocator names,
             MappingCompiler.CompiledMethod compiled,
@@ -60,6 +62,7 @@ final class MappingDynamicEmitter {
 
                 case COMPILE_TIME_UNKNOWN:
                     emitRuntimeDynamicSource(
+                            context,
                             out,
                             names,
                             dynamic,
@@ -162,6 +165,7 @@ final class MappingDynamicEmitter {
     }
 
     private static void emitRuntimeDynamicSource(
+            CompilationContext context,
             JavaWriter out,
             NameAllocator names,
             MappingCompiler.DynamicSource dynamic,
@@ -172,12 +176,14 @@ final class MappingDynamicEmitter {
                 names.newName(
                         "entry");
 
-        out.line(
-                "for (java.util.Map.Entry<String, Object> " +
-                        entry +
-                        " : org.sjf4j.node.NodeWalker.entrySetInObject(" +
-                        source +
-                        ")) {");
+        String adapter = context.externalNodeReference(dynamic.source().asType());
+        if (adapter != null) {
+            out.line("if (!" + adapter + ".jsonType(" + source
+                    + ").isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+        }
+        out.line("for (java.util.Map.Entry<String, Object> " + entry + " : "
+                + (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
+                + ".entrySetInObject(" + source + ")) {");
 
         out.indent();
 

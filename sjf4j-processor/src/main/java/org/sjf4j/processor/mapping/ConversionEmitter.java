@@ -572,8 +572,15 @@ public final class ConversionEmitter
             out.beginBlock("if (" + source + " != null)");
         }
 
+        String adapter = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.externalNodeReference(sourceType) : null;
+        if (adapter != null) {
+            out.line("if (!" + adapter + ".jsonType(" + source
+                    + ").isArray()) throw new org.sjf4j.exception.NodeException(\"expected array node\");");
+        }
         String size = names.newName("size");
-        out.line("int " + size + " = " + sizeExpression(source, sourceKind) + ";");
+        out.line("int " + size + " = " + (adapter == null ? sizeExpression(source, sourceKind)
+                : adapter + ".sizeInArray(" + source + ")") + ";");
 
         String assignment = (sourceKnownNonNull ? targetLocalType + " " : "") + result + " = ";
         if (targetKind == NodeKind.ARRAY_ARRAY) {
@@ -616,7 +623,8 @@ public final class ConversionEmitter
         String item = names.newName("item");
 
         out.line(JavaExpressions.boxedType(types, conversion.sourceElementType()) + " " + item + " = " +
-                sourceElementExpression(source, index, sourceKind, conversion.sourceElementType()) + ";");
+                sourceElementExpression(source, index, sourceKind, conversion.sourceElementType(),
+                        conversion.sourceType()) + ";");
 
         String converted = emit(out, names, conversion.elementConversion(), item);
         emitContainerAdd(out, result, targetKind, index, converted);
@@ -756,7 +764,7 @@ public final class ConversionEmitter
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
         boolean runtimeSource = types.nodeKind(conversion.sourceType()) == NodeKind.COMPILE_TIME_UNKNOWN;
 
-        if (runtimeSource) {
+        if (runtimeSource && context.externalNodeReference(conversion.sourceType()) == null) {
             out.beginBlock("if (" + source + " instanceof " + JavaExpressions.boxedRawType(types, context.typeUtils, workingType) + ")");
             out.line(result + " = (" + JavaExpressions.boxedType(types, workingType) + ") " + source + ";");
 
@@ -792,10 +800,10 @@ public final class ConversionEmitter
         }
 
         if (conversion.dynamicObject() != null) {
-            emitDynamicMembers(out, names, conversion.dynamicObject(), source, result);
+            emitDynamicMembers(out, names, conversion.dynamicObject(), source, result, conversion.sourceType());
         }
 
-        if (runtimeSource) {
+        if (runtimeSource && context.externalNodeReference(conversion.sourceType()) == null) {
             out.endBlock();
         }
 
@@ -847,7 +855,7 @@ public final class ConversionEmitter
             }
 
         } else {
-            emitDynamicMembers(out, names, dynamic, source, result);
+            emitDynamicMembers(out, names, dynamic, source, result, conversion.sourceType());
         }
 
         if (!sourceKnownNonNull) out.endBlock();
@@ -856,7 +864,8 @@ public final class ConversionEmitter
     }
 
     private void emitDynamicMembers(JavaWriter out, NameAllocator names,
-                                    ConversionCompiler.DynamicObjectPlan dynamic, String source, String result) {
+                                    ConversionCompiler.DynamicObjectPlan dynamic, String source, String result,
+                                    TypeMirror sourceType) {
         switch (dynamic.kind()) {
             case ENTRIES:
                 emitDirectDynamicMembers(out, names, dynamic, source, result);
@@ -867,7 +876,7 @@ public final class ConversionEmitter
                 return;
 
             case RUNTIME_ENTRIES:
-                emitRuntimeDynamicMembers(out, names, dynamic, source, result);
+                emitRuntimeDynamicMembers(out, names, dynamic, source, result, sourceType);
                 return;
 
             default:
@@ -919,10 +928,16 @@ public final class ConversionEmitter
 
     private void emitRuntimeDynamicMembers(JavaWriter out, NameAllocator names,
                                            ConversionCompiler.DynamicObjectPlan dynamic,
-                                           String source, String result) {
+                                           String source, String result, TypeMirror sourceType) {
         String entry = names.newName("entry");
-        out.line("for (java.util.Map.Entry<String, Object> " + entry +
-                " : org.sjf4j.node.NodeWalker.entrySetInObject(" + source + ")) {");
+        String adapter = context.externalNodeReference(sourceType);
+        if (adapter != null) {
+            out.line("if (!" + adapter + ".jsonType(" + source
+                    + ").isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+        }
+        out.line("for (java.util.Map.Entry<String, Object> " + entry + " : "
+                + (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
+                + ".entrySetInObject(" + source + ")) {");
 
         out.indent();
 
@@ -1053,7 +1068,11 @@ public final class ConversionEmitter
     }
 
     private String accessReadExpression(String owner, String name, NodeAccess access) {
-        String expression = NodeReadEmitter.rawName(access, owner, JavaWriter.stringLiteral(name));
+        String adapter = access.kind() == NodeAccess.Kind.DYNAMIC
+                ? context.externalNodeReference(access.ownerType()) : null;
+        String expression = adapter == null ? NodeReadEmitter.rawName(access, owner, JavaWriter.stringLiteral(name))
+                : "(" + adapter + ".jsonType(" + owner + ").isObject() ? " + adapter + ".getInObject("
+                    + owner + ", " + JavaWriter.stringLiteral(name) + ") : null)";
         return access.kind() == NodeAccess.Kind.PROPERTY ? expression : cast(access.readType(), expression);
     }
 
@@ -1067,7 +1086,8 @@ public final class ConversionEmitter
      * --------------------------------------------------------------
      */
 
-    private String sourceElementExpression(String source, String index, NodeKind kind, TypeMirror elementType) {
+    private String sourceElementExpression(String source, String index, NodeKind kind, TypeMirror elementType,
+                                           TypeMirror sourceType) {
 
         switch (kind) {
             case ARRAY_ARRAY:
@@ -1081,7 +1101,9 @@ public final class ConversionEmitter
                 return cast(elementType, source + ".getNode(" + index + ")");
 
             case COMPILE_TIME_UNKNOWN:
-                return cast(elementType, "org.sjf4j.node.NodeWalker.getInArray(" + source + ", " + index + ")");
+                String adapter = context.externalNodeReference(sourceType);
+                return cast(elementType, (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
+                        + ".getInArray(" + source + ", " + index + ")");
 
             default:
                 throw new IllegalStateException("unsupported indexed source container " + kind);

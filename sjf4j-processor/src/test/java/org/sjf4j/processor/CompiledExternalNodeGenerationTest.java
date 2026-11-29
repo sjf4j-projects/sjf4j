@@ -160,6 +160,7 @@ class CompiledExternalNodeGenerationTest {
                 + "public Class<Node> nodeType() { return Node.class; } "
                 + "public JsonType jsonType(Node node) { return node.indexed ? JsonType.ARRAY : JsonType.OBJECT; } "
                 + "public Object getInObject(Node node, String key) { return node.object.get(prefix + key); } "
+                + "public boolean containsInObject(Node node, String key) { return node.object.containsKey(prefix + key); } "
                 + "public Object putInObject(Node node, String key, Object value) { return node.object.put(prefix + key, value); } "
                 + "public void getAccessInObject(Node node, String key, org.sjf4j.node.NodeWalker.Access out) { "
                 + "out.node = node.object.get(prefix + key); out.present = node.object.containsKey(prefix + key); } "
@@ -192,6 +193,12 @@ class CompiledExternalNodeGenerationTest {
                 + "@CompiledNavigator public interface Other { ExternalNode<Node> ADAPTER = new Adapter(\"b:\"); "
                 + "@GetByPath(\"$.name\") Object get(Node root); }");
 
+        sources.put("fixture/Mapped.java",
+                "package fixture; public final class Mapped { public String name; }");
+        sources.put("fixture/Mapper.java",
+                "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; import java.util.List; "
+                + "@CompiledMapper public interface Mapper extends Extensions { "
+                + "Mapped map(Node source); List<String> list(Node source); }");
         sources.put("fixture/Finds.java",
                 "package fixture; import java.util.List; import org.sjf4j.annotation.path.*; "
                 + "@CompiledNavigator public interface Finds extends Extensions { "
@@ -208,6 +215,10 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Paths_Impl.java");
         String findSource = result.generatedSource("fixture/Finds_Impl.java");
+        String mapperSource = result.generatedSource("fixture/Mapper_Impl.java");
+        assertTrue(mapperSource.contains("Extensions.ADAPTER.getInObject("), mapperSource);
+        assertTrue(mapperSource.contains("Extensions.ADAPTER.sizeInArray("), mapperSource);
+        assertTrue(mapperSource.contains("Extensions.ADAPTER.getInArray("), mapperSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.getAccessInObject("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.getAccessInArray("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.forEachObject("), findSource);
@@ -238,6 +249,12 @@ class CompiledExternalNodeGenerationTest {
             assertEquals("two", paths.getMethod("last", node).invoke(nav, array));
             assertEquals("two", paths.getMethod("set", node, int.class, Object.class).invoke(nav, array, -1, "three"));
             assertEquals("three", paths.getMethod("last", node).invoke(nav, array));
+
+            Class<?> mapper = loader.loadClass("fixture.Mapper_Impl");
+            Object mapperInstance = mapper.getConstructor().newInstance();
+            Object mapped = mapper.getMethod("map", node).invoke(mapperInstance, object);
+            assertEquals("second", mapped.getClass().getField("name").get(mapped));
+            assertEquals(java.util.List.of("one", "three"), mapper.getMethod("list", node).invoke(mapperInstance, array));
 
             Class<?> finds = loader.loadClass("fixture.Finds_Impl");
             Object find = finds.getConstructor().newInstance();
