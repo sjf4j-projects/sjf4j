@@ -117,4 +117,21 @@ class NullableValueCodecTest {
         assertEquals(true, FunctionRegistry.invoke("match", new Text("hello"), new Object[]{"hello"}));
         assertEquals(true, FunctionRegistry.invoke("search", new Text("hello"), new Object[]{"ell"}));
     }
+    @Test
+    void compiledProjectionPreservesScalarNullKindsAndMissing() {
+        Object text = PathSupport.encodedScalar(null, JsonType.STRING);
+        Object number = PathSupport.encodedScalar(null, JsonType.NUMBER);
+        Object missing = PathSupport.missing();
+        assertSame("hello", PathSupport.encodedScalar("hello", JsonType.STRING));
+        assertTrue(PathSupport.compareEncoded(FilterExpr.Op.EQ, text, text));
+        assertFalse(PathSupport.compareEncoded(FilterExpr.Op.EQ, text, number));
+        assertFalse(PathSupport.compareEncoded(FilterExpr.Op.EQ, text, null));
+        assertFalse(PathSupport.compareEncoded(FilterExpr.Op.EQ, text, missing));
+        assertTrue(PathSupport.compareEncoded(FilterExpr.Op.NE, text, null));
+        assertFalse(PathSupport.compareEncoded(FilterExpr.Op.LE, text, text));
+        assertFalse(PathSupport.compareEncoded(FilterExpr.Op.IN, text, Arrays.asList(null, "hello")));
+        assertTrue(PathSupport.compareEncoded(FilterExpr.Op.IN, text, Arrays.asList(new Text(null))));
+        assertTrue(PathSupport.compareEncoded(FilterExpr.Op.NIN, text, Arrays.asList(null, "hello")));
+    }
+
 }
