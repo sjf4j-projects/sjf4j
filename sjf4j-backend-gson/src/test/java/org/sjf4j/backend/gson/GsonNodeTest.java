@@ -16,14 +16,10 @@ import org.sjf4j.backend.gson.external.GsonExternalProvider;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.path.JsonPath;
 
-import java.io.File;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Map;
-import java.util.ServiceLoader;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -159,24 +155,8 @@ class GsonNodeTest {
     }
 
     @Test
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    void providerIsDiscoverableWithoutGson() throws Exception {
-        URL coreClasses = ExternalNode.class.getProtectionDomain().getCodeSource().getLocation();
-        URL integrationClasses = GsonExternalProvider.class.getProtectionDomain().getCodeSource().getLocation();
-        URL integrationResources = resourceRoot(GsonExternalProvider.class.getResource(
-                "/META-INF/services/org.sjf4j.external.ExternalProvider"));
-
-        try (URLClassLoader loader = new URLClassLoader(
-                new URL[] { coreClasses, integrationClasses, integrationResources }, null)) {
-            assertThrows(ClassNotFoundException.class,
-                    () -> Class.forName("com.google.gson.JsonElement", false, loader));
-            Class providerType = Class.forName("org.sjf4j.external.ExternalProvider", true, loader);
-            ServiceLoader providers = ServiceLoader.load(providerType, loader);
-            Object provider = providers.iterator().next();
-
-            assertEquals("org.sjf4j.backend.gson.external.GsonExternalProvider", provider.getClass().getName());
-            assertNull(providerType.getMethod("externalNode").invoke(provider));
-        }
+    void providerReturnsNativeAdapter() {
+        assertSame(JsonElement.class, new GsonExternalProvider().externalNode().nodeType());
     }
 
 
@@ -436,12 +416,4 @@ class GsonNodeTest {
         assertEquals("expected JsonElement or null, but was java.lang.String", exception.getMessage());
     }
 
-    private static URL resourceRoot(URL resource) throws Exception {
-        assertNotNull(resource);
-        File root = new File(resource.toURI());
-        for (int i = 0; i < 3; i++) {
-            root = root.getParentFile();
-        }
-        return root.toURI().toURL();
-    }
 }

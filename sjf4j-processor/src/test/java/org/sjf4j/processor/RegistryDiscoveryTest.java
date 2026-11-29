@@ -376,6 +376,28 @@ class RegistryDiscoveryTest {
     }
 
     @Test
+    void rejectsNativeObntExternalRoots() throws Exception {
+        for (String root : new String[]{"Object", "String", "Boolean", "Integer",
+                "Number", "Character", "Void", "Enum", "java.util.HashMap",
+                "java.util.ArrayList", "java.util.HashSet", "org.sjf4j.JsonObject",
+                "org.sjf4j.JsonArray", "CustomMap", "CustomArray", "Choice"}) {
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                    "fixture/Binder.java", "package fixture; "
+                    + "import org.sjf4j.annotation.binding.CompiledBinder; "
+                    + "import org.sjf4j.external.ExternalNode; "
+                    + "class CustomMap extends java.util.HashMap<String, Object> {} "
+                    + "class CustomArray extends org.sjf4j.JsonArray {} "
+                    + "enum Choice { A } "
+                    + "@CompiledBinder public interface Binder { ExternalNode<" + root
+                    + ", Object> ADAPTER = null; }"),
+                    CodegenProcessor.class);
+            assertFalse(result.success, result.diagnostics());
+            assertTrue(result.diagnostics().contains("external node type must not be a native OBNT type"),
+                    result.diagnostics());
+        }
+    }
+
+    @Test
     void overlappingExternalRootsAreRejectedAcrossSuperinterfaces() throws Exception {
         for (String parents : new String[]{"First, Second", "Second, First"}) {
             NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(

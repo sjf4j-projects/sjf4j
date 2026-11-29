@@ -71,10 +71,6 @@ public final class ExtensionDiscovery {
                     continue;
                 }
                 TypeMirror root = args.get(0);
-                if (root.toString().equals("java.lang.Object")) {
-                    context.error(member, "ExternalNode root type must not be java.lang.Object");
-                    continue;
-                }
                 boolean conflict = false;
                 for (TypeMirror existing : nodes.keySet()) {
                     if (context.typeUtils.isSameType(root, existing)) {

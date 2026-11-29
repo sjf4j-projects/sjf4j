@@ -7,10 +7,11 @@ package org.sjf4j.external;
  * {@link java.util.ServiceLoader}. A provider may return {@code null} when its
  * optional external Java model is not present at runtime.</p>
  *
- * <p>To support compile-only external models, the provider class itself must be
+ * <p>Providers whose model is a required dependency can return the adapter
+ * directly. For optional external models, the provider class itself must be
  * loadable and instantiable without the external library: its constructor, static
  * initialization, fields, and public method signatures must not link external
- * model types. {@link #externalNode()} must first detect availability without
+ * model types. An optional provider's {@link #externalNode()} must first detect availability without
  * linking an adapter, then create the adapter only when the model is
  * available; otherwise it returns {@code null}. Provider loading,
  * configuration, and implementation failures are not treated as absence and

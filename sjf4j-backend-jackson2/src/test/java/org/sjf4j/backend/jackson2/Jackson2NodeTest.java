@@ -18,17 +18,13 @@ import org.sjf4j.node.NodeWalker;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.patch.Patches;
 
-import java.io.File;
 import java.math.BigDecimal;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.node.NodeMapper;
-import java.util.ServiceLoader;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -65,21 +61,9 @@ class Jackson2NodeTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    void discoversProviderAndWorksWithoutJacksonAtRuntime() throws Exception {
-        assertSame(JsonNode.class, node().nodeType());
+    void providerReturnsNativeAdapter() {
+        assertSame(JsonNode.class, new Jackson2ExternalProvider().externalNode().nodeType());
         assertEquals(JsonType.OBJECT, node().jsonTypeOfClass(ObjectNode.class));
-
-        URL core = ExternalNode.class.getProtectionDomain().getCodeSource().getLocation();
-        URL classes = Jackson2ExternalProvider.class.getProtectionDomain().getCodeSource().getLocation();
-        URL resources = resourceRoot(
-                Jackson2ExternalProvider.class.getResource("/META-INF/services/org.sjf4j.external.ExternalProvider"));
-        try (URLClassLoader loader = new URLClassLoader(new URL[]{core, classes, resources}, null)) {
-            assertThrows(ClassNotFoundException.class,
-                    () -> Class.forName("com.fasterxml.jackson.databind.JsonNode", false, loader));
-            Class<?> providerType = Class.forName("org.sjf4j.external.ExternalProvider", true, loader);
-            Object provider = ServiceLoader.load(providerType, loader).iterator().next();
-            assertNull(providerType.getMethod("externalNode").invoke(provider));
-        }
     }
 
     @Test
@@ -266,9 +250,4 @@ class Jackson2NodeTest {
     private static ObjectNode object(String json) throws Exception { return (ObjectNode) MAPPER.readTree(json); }
     private static ArrayNode array(String json) throws Exception { return (ArrayNode) MAPPER.readTree(json); }
 
-    private static URL resourceRoot(URL resource) throws Exception {
-        File root = new File(resource.toURI());
-        for (int i = 0; i < 3; i++) root = root.getParentFile();
-        return root.toURI().toURL();
-    }
 }

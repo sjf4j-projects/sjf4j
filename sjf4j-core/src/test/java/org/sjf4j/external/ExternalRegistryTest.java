@@ -133,6 +133,19 @@ class ExternalRegistryTest {
     }
 
     @Test
+    void rejectsNativeObntExternalRoots() {
+        for (Class<?> root : new Class<?>[]{Object.class, String.class, Boolean.class,
+                Integer.class, Number.class, Character.class, Void.class, Enum.class,
+                java.util.HashMap.class, ArrayList.class, java.util.HashSet.class,
+                org.sjf4j.JsonObject.class, org.sjf4j.JsonArray.class, String[].class}) {
+            NodeException error = assertThrowsExactly(NodeException.class,
+                    () -> ExternalRegistry.discover(java.util.Collections.singletonList(
+                            () -> scalarAdapter(root))));
+            assertTrue(error.getMessage().contains("native OBNT type"), error.getMessage());
+        }
+    }
+
+    @Test
     void rejectsOverlappingAdapterRootsInEitherOrder() {
         ExternalProvider parent = new TestExternalNodeProvider();
         ExternalProvider child = new TestExternalChildNodeProvider();

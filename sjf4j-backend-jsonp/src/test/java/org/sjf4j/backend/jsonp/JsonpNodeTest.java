@@ -20,15 +20,11 @@ import org.sjf4j.external.ExternalRegistry;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.node.NodeWalker;
 
-import java.io.File;
 import java.io.StringReader;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Map;
-import java.util.ServiceLoader;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -166,24 +162,8 @@ class JsonpNodeTest {
     }
 
     @Test
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    void providerIsDiscoverableWithoutJsonp() throws Exception {
-        URL coreClasses = ExternalNode.class.getProtectionDomain().getCodeSource().getLocation();
-        URL integrationClasses = JsonpExternalProvider.class.getProtectionDomain().getCodeSource().getLocation();
-        URL integrationResources = resourceRoot(JsonpExternalProvider.class.getResource(
-                "/META-INF/services/org.sjf4j.external.ExternalProvider"));
-
-        try (URLClassLoader loader = new URLClassLoader(
-                new URL[] { coreClasses, integrationClasses, integrationResources }, null)) {
-            assertThrows(ClassNotFoundException.class,
-                    () -> Class.forName("jakarta.json.JsonValue", false, loader));
-            Class providerType = Class.forName("org.sjf4j.external.ExternalProvider", true, loader);
-            ServiceLoader providers = ServiceLoader.load(providerType, loader);
-            Object provider = providers.iterator().next();
-
-            assertEquals("org.sjf4j.backend.jsonp.external.JsonpExternalProvider", provider.getClass().getName());
-            assertNull(providerType.getMethod("externalNode").invoke(provider));
-        }
+    void providerReturnsNativeAdapter() {
+        assertSame(JsonValue.class, new JsonpExternalProvider().externalNode().nodeType());
     }
 
     @Test
@@ -305,12 +285,4 @@ class JsonpNodeTest {
         assertThrows(NodeException.class, operation::run);
     }
 
-    private static URL resourceRoot(URL resource) throws Exception {
-        assertNotNull(resource);
-        File root = new File(resource.toURI());
-        for (int i = 0; i < 3; i++) {
-            root = root.getParentFile();
-        }
-        return root.toURI().toURL();
-    }
 }
