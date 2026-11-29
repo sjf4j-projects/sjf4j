@@ -27,20 +27,15 @@ final class FilterEmitter {
     private final String engine;
     private String noArgsField;
     private final TypeSystem types;
-    private final CompilationContext context;
-    private final Map<FilterPlan, NavigatorCodec> projections = new IdentityHashMap<>();
-    private final Set<FilterPlan> preserveNullType = Collections.newSetFromMap(new IdentityHashMap<>());
     private final NodeReadEmitter reads;
 
     FilterEmitter(CompilationContext context, String engine) {
         this.engine = engine;
-        this.context = context;
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
     }
 
     String emit(FilterPlan plan, GeneratedClass generated) {
-        selectProjections(plan, false, false);
         prepare(plan, generated);
         String method = generated.names().helperMethod("findFilter");
         generated.addHelper(method, out -> {
@@ -52,45 +47,8 @@ final class FilterEmitter {
         return method;
     }
 
-    // Existence and custom functions consume original domain values.
-    // Only scalar comparisons and known scalar functions need the raw encoding.
-    private void selectProjections(FilterPlan plan, boolean project, boolean typedNull) {
-        switch (plan.kind) {
-            case PATH:
-                if (project && plan.pathType != null) {
-                    NavigatorCodec codec = NavigatorCodec.resolve(context, plan.pathType);
-                    if (codec != null && codec.scalar()) {
-                        projections.put(plan, codec);
-                        if (typedNull) preserveNullType.add(plan);
-                    }
-                }
-                break;
-            case COMPARE:
-                boolean regex = isRegexOperator(plan);
-                selectProjections(plan.left, true, !regex);
-                selectProjections(plan.right, true, !regex);
-                break;
-            case REGEX_MATCH: case REGEX_SEARCH:
-                selectProjections(plan.left, true, false);
-                selectProjections(plan.right, true, false);
-                break;
-            case FUNCTION:
-                boolean value = "value".equals(plan.functionName);
-                boolean scalar = "length".equals(plan.functionName) || "count".equals(plan.functionName);
-                for (int i = 0; i < plan.arguments.length; i++) {
-                    selectProjections(plan.arguments[i], i == 0 && (scalar || value),
-                            value && typedNull);
-                }
-                break;
-            default:
-                if (plan.left != null) selectProjections(plan.left, false, false);
-                if (plan.right != null) selectProjections(plan.right, false, false);
-                break;
-        }
-    }
-
     private boolean projectedComparison(FilterPlan plan) {
-        if (preserveNullType.contains(plan)) return true;
+        if (plan.typedNull) return true;
         return plan.kind == FilterPlan.Kind.FUNCTION && "value".equals(plan.functionName)
                 && plan.arguments.length == 1 && projectedComparison(plan.arguments[0]);
     }
@@ -111,7 +69,7 @@ final class FilterEmitter {
             prepareRegexHelper(plan, generated);
         }
         if (plan.kind == FilterPlan.Kind.PATH) {
-            NavigatorCodec codec = projections.get(plan);
+            NavigatorCodec codec = plan.codec;
             if (codec != null && codec.declaration == null) {
                 String field = generated.names().field("FILTER_CODEC");
                 projectionFields.put(plan, field);
@@ -312,13 +270,13 @@ final class FilterEmitter {
     }
 
     private String projection(FilterPlan plan, String node, boolean typed) {
-        NavigatorCodec codec = projections.get(plan);
+        NavigatorCodec codec = plan.codec;
         if (codec == null) return node;
         String raw = codec.declaration == null
                 ? projectionFields.get(plan) + ".valueToRaw(" + node + ")"
                 : codec.reference() + ".valueToRaw("
                         + (typed ? node : "(" + codec.domain + ") " + node) + ")";
-        if (preserveNullType.contains(plan)) {
+        if (plan.typedNull) {
             raw = "org.sjf4j.path.PathSupport.encodedScalar(" + raw
                     + ", org.sjf4j.JsonType." + codec.shape() + ")";
         }
