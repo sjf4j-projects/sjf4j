@@ -95,6 +95,10 @@ public final class ValueCodecResolver {
      * supertypes. Match that precedence, including ambiguity at equal distance.
      */
     private Map<String, ValueCodecMetadata> registrations(TypeMirror valueType) {
+        Map<String, ValueCodecMetadata> exact = byType.get(context.typeUtils.erasure(valueType).toString());
+        if (exact != null) return exact;
+        // A concrete annotated value binding takes precedence over ancestor codecs.
+        if (context.types.isNodeValue(valueType)) return null;
         ArrayDeque<TypeMirror> queue = new ArrayDeque<>();
         Set<String> visited = new HashSet<>();
         queue.add(valueType);
