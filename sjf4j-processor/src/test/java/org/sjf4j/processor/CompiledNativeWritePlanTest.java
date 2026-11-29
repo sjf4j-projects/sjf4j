@@ -51,7 +51,8 @@ class CompiledNativeWritePlanTest {
             String bean = body(generated, "private void _writeBean" + suffix + "(");
             assertTrue(bean.contains(".nativeGenerator()"), backend);
             assertFalse(bean.contains("codecValue == null"), backend);
-            assertTrue(bean.contains("rawValue == null") || bean.contains("_writeString("), backend);
+            assertFalse(bean.contains("rawValue == null"), backend);
+            assertTrue(bean.contains(".streamGenerator.write("), backend);
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
                 Class<?> impl = loader.loadClass("fixture.Binder_Impl");

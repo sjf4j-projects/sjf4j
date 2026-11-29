@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class BuiltInValueCodecTest {
 
@@ -44,6 +45,15 @@ class BuiltInValueCodecTest {
     static class InstantContainer {
         public List<Instant> events;
         public Map<String, Instant> checkpoints;
+    }
+
+    @Test
+    void allBuiltInCodecTypesPreserveJsonNull() throws IllegalAccessException {
+        for (java.lang.reflect.Field field : ValueCodec.class.getFields()) {
+            if (!ValueCodec.class.isAssignableFrom(field.getType())) continue;
+            ValueCodec<?, ?> codec = (ValueCodec<?, ?>) field.get(null);
+            assertNull(SIMPLE_RUNTIME.fromJson("null", codec.valueClazz()), field.getName());
+        }
     }
 
     @Test

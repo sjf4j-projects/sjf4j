@@ -8,7 +8,7 @@ import java.lang.annotation.Target;
 
 /**
  * Marks an optional non-static, no-argument copy method on a
- * {@link NodeValue} type. It must return the annotated type. Without a copy
+ * {@link NodeValue} type. It must return a non-null instance of the annotated type. Without a copy
  * method, value copying retains the existing value reference.
  */
 @Target(ElementType.METHOD)

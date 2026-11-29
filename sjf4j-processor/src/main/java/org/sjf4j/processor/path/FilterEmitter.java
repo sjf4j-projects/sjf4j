@@ -47,12 +47,6 @@ final class FilterEmitter {
         return method;
     }
 
-    private boolean projectedComparison(FilterPlan plan) {
-        if (plan.typedNull) return true;
-        return plan.kind == FilterPlan.Kind.FUNCTION && "value".equals(plan.functionName)
-                && plan.arguments.length == 1 && projectedComparison(plan.arguments[0]);
-    }
-
     private final Map<FilterPlan, String> projectionFields = new IdentityHashMap<>();
 
     private void prepare(FilterPlan plan, GeneratedClass generated) {
@@ -276,10 +270,6 @@ final class FilterEmitter {
                 ? projectionFields.get(plan) + ".valueToRaw(" + node + ")"
                 : codec.reference() + ".valueToRaw("
                         + (typed ? node : "(" + codec.domain + ") " + node) + ")";
-        if (plan.typedNull) {
-            raw = "org.sjf4j.path.PathSupport.encodedScalar(" + raw
-                    + ", org.sjf4j.JsonType." + codec.shape() + ")";
-        }
         return node + " == null ? null : " + raw;
     }
 
@@ -332,9 +322,7 @@ final class FilterEmitter {
                 return regexPredicate(plan);
             case COMPARE:
                 if (isRegexOperator(plan)) return regexPredicate(plan);
-                String compare = projectedComparison(plan.left) || projectedComparison(plan.right)
-                        ? "org.sjf4j.path.PathSupport.compareEncoded(" : "org.sjf4j.path.FilterExpr.compare(";
-                return compare + "org.sjf4j.path.FilterExpr.Op." +
+                return "org.sjf4j.path.FilterExpr.compare(org.sjf4j.path.FilterExpr.Op." +
                         plan.operator.name() + ", " + value(plan.left) + ", " +
                         value(plan.right) + ")";
             default:

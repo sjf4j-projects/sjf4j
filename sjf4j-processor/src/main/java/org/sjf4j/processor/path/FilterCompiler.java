@@ -21,11 +21,11 @@ final class FilterCompiler {
 
     FilterPlan compile(FilterExpr expression, TypeMirror rootType, TypeMirror currentType) {
         // Bare paths test presence; function predicates consume their result.
-        return compile(expression, rootType, currentType, expression instanceof FilterExpr.FunctionExpr, false);
+        return compile(expression, rootType, currentType, expression instanceof FilterExpr.FunctionExpr);
     }
 
     private FilterPlan compile(FilterExpr expression, TypeMirror rootType, TypeMirror currentType,
-                               boolean scalar, boolean typedNull) {
+                               boolean scalar) {
         if (expression instanceof FilterExpr.LiteralExpr) {
             Object value = ((FilterExpr.LiteralExpr) expression).value();
             if (value == null || value instanceof String || value instanceof Boolean
@@ -63,8 +63,7 @@ final class FilterCompiler {
             FilterPlan[] compiled = new FilterPlan[args.size()];
             for (int i = 0; i < args.size(); i++) {
                 boolean project = regex || (i == 0 && (size || (value && scalar)));
-                compiled[i] = compile(args.get(i), rootType, currentType, project,
-                        i == 0 && value && typedNull);
+                compiled[i] = compile(args.get(i), rootType, currentType, project);
             }
             if (regex) {
                 if (compiled.length != 2) throw unsupported("function " + function.name() + " requires two arguments");
@@ -109,7 +108,7 @@ final class FilterCompiler {
             }
             return FilterPlan.path(rooted, names.toArray(new String[0]),
                     indexed ? selectors.toArray(new Object[0]) : null, prefix,
-                    codec, codec != null && typedNull, missingSuffix);
+                    codec, missingSuffix);
         }
         if (expression instanceof FilterExpr.UnaryExpr) {
             FilterExpr.UnaryExpr unary = (FilterExpr.UnaryExpr) expression;
@@ -133,13 +132,9 @@ final class FilterCompiler {
                 return FilterPlan.binary(kind, op, compile(binary.left(), rootType, currentType),
                         compile(binary.right(), rootType, currentType));
             }
-            // Ordering and regex already reject a null raw value. Only equality
-            // and membership require distinguishing typed null from JSON null.
-            boolean keepNullType = op == FilterExpr.Op.EQ || op == FilterExpr.Op.NE
-                    || op == FilterExpr.Op.IN || op == FilterExpr.Op.NIN;
             return FilterPlan.binary(kind, op,
-                    compile(binary.left(), rootType, currentType, true, keepNullType),
-                    compile(binary.right(), rootType, currentType, true, keepNullType));
+                    compile(binary.left(), rootType, currentType, true),
+                    compile(binary.right(), rootType, currentType, true));
         }
         throw unsupported("expression " + expression.getClass().getName());
     }

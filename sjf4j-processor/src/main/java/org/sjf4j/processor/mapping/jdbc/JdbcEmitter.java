@@ -1406,7 +1406,7 @@ public final class JdbcEmitter {
             expression = "(" + rawType + ") " + resultSet + ".getObject(" + column + ")";
         }
         out.line(rawType + " " + raw + " = " + expression + ";");
-        out.line(read.targetType() + " " + value + " = "
+        out.line(read.targetType() + " " + value + " = " + raw + " == null ? null : "
                 + codec.declaration.getEnclosingElement() + "."
                 + codec.declaration.getSimpleName() + ".rawToValue(" + raw + ");");
         return value;

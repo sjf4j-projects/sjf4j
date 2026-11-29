@@ -119,7 +119,7 @@ class CompiledFilterExtensionsGenerationTest {
         sources.put("fixture/Codecs.java",
                 "package fixture; import org.sjf4j.value.ValueCodec; "
                 + "public interface Codecs { ValueCodec<Tag,String> TAG = new ValueCodec.SimpleValueCodec<>("
-                + "Tag.class, String.class, t -> t.text() == null ? null : \"X\" + t.text(), Tag::new); }");
+                + "Tag.class, String.class, t -> \"X\" + t.text(), Tag::new); }");
         sources.put("fixture/Paths.java",
                 "package fixture; import org.sjf4j.annotation.path.*; import java.util.List; "
                 + "@CompiledNavigator public interface Paths extends Codecs { "
@@ -144,7 +144,7 @@ class CompiledFilterExtensionsGenerationTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Paths_Impl.java");
         assertTrue(generated.contains("Codecs.TAG.valueToRaw("), generated);
-        assertTrue(generated.contains("PathSupport.compareEncoded("), generated);
+        assertTrue(generated.contains("FilterExpr.compare("), generated);
         assertFalse(generated.contains("TypeRegistry"), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> tag = loader.loadClass("fixture.Tag");
@@ -154,9 +154,9 @@ class CompiledFilterExtensionsGenerationTest {
             Object nav = paths.getConstructor().newInstance();
             Object another = other.getConstructor().newInstance();
             Object ab = tag.getConstructor(String.class).newInstance("ab");
-            Object emptyEncoding = tag.getConstructor(String.class).newInstance(new Object[]{null});
+            Object emptyTag = tag.getConstructor(String.class).newInstance("");
             Object row = item.getConstructor(tag, Object.class).newInstance(ab, ab);
-            Object nullableRow = item.getConstructor(tag, Object.class).newInstance(emptyEncoding, null);
+            Object nullableRow = item.getConstructor(tag, Object.class).newInstance(emptyTag, null);
             Object nullRow = item.getConstructor(tag, Object.class).newInstance(null, null);
             List<?> items = List.of(row, nullableRow, nullRow);
             assertNull(ValueRegistry.resolve(tag));
@@ -165,7 +165,7 @@ class CompiledFilterExtensionsGenerationTest {
             assertEquals(List.of(ab), paths.getMethod("length", List.class).invoke(nav, items));
             assertEquals(java.util.Collections.singletonList(null),
                     paths.getMethod("nullValue", List.class).invoke(nav, items));
-            assertEquals(java.util.Arrays.asList(ab, emptyEncoding, null),
+            assertEquals(java.util.Arrays.asList(ab, emptyTag, null),
                     paths.getMethod("exists", List.class).invoke(nav, items));
             assertEquals(List.of(), paths.getMethod("nested", List.class).invoke(nav, items));
             assertEquals(List.of(ab), paths.getMethod("current", List.class).invoke(nav, List.of(ab)));

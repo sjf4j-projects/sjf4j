@@ -117,6 +117,8 @@ class CompiledTemporalStreamingTest {
                     assertEquals(json.readTree(input), json.readTree(utf8), backend);
                 }
 
+                assertNull(binderClass.getMethod("readTime", String.class)
+                        .invoke(binder, "null"), backend);
                 LocalDateTime roundTrip = LocalDateTime.of(2026, 10, 21, 12, 30);
                 assertEquals(roundTrip, binderClass.getMethod("readTime", String.class)
                         .invoke(binder, "\"2026-10-21T12:30\""), backend);

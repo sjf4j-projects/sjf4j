@@ -185,7 +185,7 @@ public final class Instance {
     private static Instance infer(Object node, ValueInfo codec, LazyTypeInfo declaredType, Instance reusedLeaf) {
         if (codec == null || node == null) return infer(node, declaredType, reusedLeaf);
         Object raw = codec.valueToRaw(node);
-        JsonType rawType = raw == null ? JsonType.NULL : codec.rawJsonType;
+        JsonType rawType = codec.rawJsonType;
         JsonType logicalType = rawType == JsonType.OBJECT || rawType == JsonType.ARRAY
                 ? JsonType.UNKNOWN : rawType;
         Instance instance = new Instance(node, logicalType, true);

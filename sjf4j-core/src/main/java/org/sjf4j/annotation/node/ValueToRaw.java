@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
 /**
  * Marks a non-static, no-argument encoder on a {@link NodeValue} type. Its
  * result must be a supported raw OBNT type such as String, Number, Boolean,
- * Map, or List; returning {@code null} represents JSON null at runtime.
+ * Map, or List, and must not be null.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

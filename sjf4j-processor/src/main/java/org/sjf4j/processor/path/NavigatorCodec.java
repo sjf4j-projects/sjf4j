@@ -48,15 +48,6 @@ final class NavigatorCodec {
                 || kind == NodeKind.VALUE_CODEC_BOOLEAN;
     }
 
-    String shape() {
-        switch (kind) {
-            case VALUE_CODEC_STRING: return "STRING";
-            case VALUE_CODEC_NUMBER: return "NUMBER";
-            case VALUE_CODEC_BOOLEAN: return "BOOLEAN";
-            default: throw new AssertionError(kind);
-        }
-    }
-
     String reference() {
         return declaration.declaration.getEnclosingElement() + "." + declaration.declaration.getSimpleName();
     }

@@ -300,22 +300,29 @@ public final class StreamingIO {
 
     /**
      * Selects by input JSON shape, with the configured output format serving as
-     * an input preference within that shape. Single-shape types avoid peeking,
-     * preserving each backend's fused scalar parser.
+     * an input preference within that shape. Single-shape types avoid peeking
+     * for codec selection.
      */
     public static Object readValueSet(StreamingParser parser, Type type, Class<?> boxed, ValueSet valueSet,
                                       NodeConfig config) throws IOException {
-        String preferredFormat = config.valueFormat(boxed);
-        JsonType jsonType = valueSet.multiples
-                ? parser.peekToken().jsonType()
-                : valueSet.defaultInfo.rawJsonType;
-        ValueInfo codec = valueSet.selectForRead(jsonType, preferredFormat);
+        JsonType jsonType;
+        if (valueSet.multiples) {
+            jsonType = parser.peekToken().jsonType();
+            if (jsonType == JsonType.NULL) {
+                parser.nextIfNull();
+                return null;
+            }
+        } else {
+            jsonType = valueSet.defaultInfo.rawJsonType;
+        }
+        ValueInfo codec = valueSet.selectForRead(jsonType, config.valueFormat(boxed));
         return readValueCodec(parser, codec, config);
     }
 
     public static Object readValueCodec(StreamingParser parser, ValueInfo valueInfo,
                                         NodeConfig config) throws IOException {
         if (valueInfo.streamParser != null) {
+            if (parser.nextIfNull()) return null;
             if (valueInfo.runtimeClazz != null && valueInfo.runtimeClazz != valueInfo.valueClazz) {
                 throw new BindingException("cannot decode value type '" + valueInfo.valueClazz.getName()
                         + "' as runtime subtype '" + valueInfo.runtimeClazz.getName() + "'");

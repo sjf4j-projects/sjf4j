@@ -837,7 +837,8 @@ final class ReadEmitter {
                 // The selected codec owns its streaming path. Preserve the
                 // existing typed-raw fast path for ordinary ValueCodecs.
                 scalarRead = "(" + info + ".streamParser != null ? "
-                        + info + ".streamParser.read(" + parser + ") : "
+                        + "(" + parser + ".nextIfNull() ? null : "
+                        + info + ".streamParser.read(" + parser + ")) : "
                         + scalarRead + ")";
                 boolean autoRead = value.valueFormat() == null && value.valuePattern() == null;
                 if (autoRead) {

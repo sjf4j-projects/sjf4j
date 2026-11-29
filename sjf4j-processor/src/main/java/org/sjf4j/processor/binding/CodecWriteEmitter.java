@@ -46,20 +46,9 @@ final class CodecWriteEmitter {
             out.line("Object rawValue = " + info + ".valueToRaw(codecValue);");
             out.beginBlock("if (" + info + ".rawClazz == "
                     + value.codecRawType() + ".class)");
-            if (nativeWriter != null && "writeString".equals(method)
-                    && (backend == Backend.JACKSON2 || backend == Backend.JACKSON3)) {
-                // The Jackson string helper already writes null values.
-                out.line(names.sharedHelper("writeString") + "(" + nativeWriter + ", (String) rawValue);");
-            } else {
-                out.beginBlock("if (rawValue == null)");
-                out.line((nativeWriter == null ? generator : nativeWriter) + ".writeNull();");
-                out.endBlock(" else {");
-                out.indent();
-                out.line((nativeWriter == null ? generator : nativeWriter) + "." + method
-                        + "(" + rawArgument(value.codecRawType().toString(), backend,
-                                nativeWriter != null) + ");");
-                out.endBlock();
-            }
+            out.line((nativeWriter == null ? generator : nativeWriter) + "." + method
+                    + "(" + rawArgument(value.codecRawType().toString(), backend,
+                            nativeWriter != null) + ");");
             out.endBlock(" else {");
             out.indent();
             // A different registered codec may use a different raw type.

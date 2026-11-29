@@ -45,10 +45,11 @@ import java.util.regex.Pattern;
  * fixed OBNT forms such as
  * {@link String}, {@link Number}, {@link Boolean}, {@link java.util.Map},
  * {@link java.util.List}. {@link Object} is not a supported declared raw
- * type. A codec may return {@code null} from {@link #valueToRaw(Object)} to
- * write a JSON null, and {@link #rawToValue(Object)} receives {@code null} for
- * a JSON null. Null is not itself a raw class. The framework does not recursively
- * bind or copy a codec raw value at this boundary.
+ * type. Both conversion directions accept and return non-null values only.
+ * The framework handles null without invoking the codec. Violating this
+ * contract results in unspecified behavior. Null is not itself a raw class.
+ * The framework does not recursively bind or copy a codec raw value at this
+ * boundary. Map and List contents may contain null.
  * <p>
  * A map-shaped raw value should be handled as {@code Map<String, Object>}. Its
  * contents remain the codec's responsibility; SJF4J does not recursively bind
@@ -61,13 +62,13 @@ public interface ValueCodec<V, R> {
 
     /**
      * Encodes a domain value to the raw representation consumed by a binder or schema.
-     * May return {@code null} to write a JSON null.
+     * Both input and result must be non-null.
      */
     R valueToRaw(V value);
 
     /**
      * Decodes a raw representation back to the domain value.
-     * JSON null is passed as {@code null}.
+     * Both input and result must be non-null.
      */
     V rawToValue(R raw);
 
@@ -78,13 +79,12 @@ public interface ValueCodec<V, R> {
 
     /**
      * Returns the fixed raw node type produced and consumed by this codec.
-     * This must not be {@link Object}; a null raw value is represented by a
-     * null result from {@link #valueToRaw(Object)}, not by a raw class.
+     * This must not be {@link Object}; null is handled by the framework.
      */
     Class<R> rawClazz();
 
     /**
-     * Returns a copy of the value when custom copy semantics are needed.
+     * Returns a non-null copy of a non-null value when custom copy semantics are needed.
      * <p>
      * Override this for mutable value types. The default implementation returns
      * the input reference unchanged; it does not encode and decode the value.
@@ -99,8 +99,7 @@ public interface ValueCodec<V, R> {
     // ──────────────────────────────────────────────────────────────
 
     /**
-     * Simple codec for a (V, R) pair with encoder/decoder functions. Null
-     * input is passed through without invoking either function; the optional
+     * Simple codec for a (V, R) pair with non-null encoder/decoder functions. The optional
      * copier defaults to the identity function.
      */
     final class SimpleValueCodec<V, R> implements ValueCodec<V, R> {
@@ -127,11 +126,11 @@ public interface ValueCodec<V, R> {
 
         @Override
         public R valueToRaw(V value) {
-            return value == null ? null : encoder.apply(value);
+            return encoder.apply(value);
         }
         @Override
         public V rawToValue(R raw) {
-            return raw == null ? null : decoder.apply(raw);
+            return decoder.apply(raw);
         }
         @Override
         public Class<V> valueClazz() {
@@ -150,8 +149,8 @@ public interface ValueCodec<V, R> {
     /**
      * A regular ValueCodec with optional direct streaming paths.
      * A missing direction retains the existing typed raw ValueCodec path.
-     * A streaming function consumes or writes exactly one JSON value,
-     * including JSON null.
+     * A streaming function consumes or writes exactly one non-null JSON value.
+     * The framework consumes or writes JSON null without calling it.
      */
     class StreamingValueCodec<V, R> implements ValueCodec<V, R> {
         @FunctionalInterface
@@ -192,12 +191,12 @@ public interface ValueCodec<V, R> {
 
         @Override
         public R valueToRaw(V value) {
-            return value == null ? null : encoder.apply(value);
+            return encoder.apply(value);
         }
 
         @Override
         public V rawToValue(R raw) {
-            return raw == null ? null : decoder.apply(raw);
+            return decoder.apply(raw);
         }
 
         @Override
@@ -291,8 +290,8 @@ public interface ValueCodec<V, R> {
             v -> v.toInstant().toString(), raw -> Date.from(FastInstant.parse(raw)),
             parser -> {
                 Instant instant = parser.readInstant();
-                return instant == null ? null : Date.from(instant);
-            }, (generator, date) -> generator.writeInstant(date == null ? null : date.toInstant()));
+                return Date.from(instant);
+            }, (generator, date) -> generator.writeInstant(date.toInstant()));
 
     // SQL date/time types have local date/time semantics; do not inherit the
     // java.util.Date instant-based codec (java.sql.Date/Time.toInstant throws).
@@ -302,8 +301,8 @@ public interface ValueCodec<V, R> {
             raw -> java.sql.Date.valueOf(FastLocalDate.parse(raw)),
             parser -> {
                 LocalDate date = parser.readLocalDate();
-                return date == null ? null : java.sql.Date.valueOf(date);
-            }, (generator, date) -> generator.writeLocalDate(date == null ? null : date.toLocalDate()));
+                return java.sql.Date.valueOf(date);
+            }, (generator, date) -> generator.writeLocalDate(date.toLocalDate()));
 
     @NodeValue(format = "iso", defaultCodec = true)
     ValueCodec<java.sql.Time, String> SQL_TIME = new StreamingValueCodec<>(java.sql.Time.class, String.class,
@@ -311,8 +310,8 @@ public interface ValueCodec<V, R> {
             raw -> java.sql.Time.valueOf(FastLocalTime.parse(raw)),
             parser -> {
                 LocalTime time = parser.readLocalTime();
-                return time == null ? null : java.sql.Time.valueOf(time);
-            }, (generator, time) -> generator.writeLocalTime(time == null ? null : time.toLocalTime()));
+                return java.sql.Time.valueOf(time);
+            }, (generator, time) -> generator.writeLocalTime(time.toLocalTime()));
 
     @NodeValue(format = "iso", defaultCodec = true)
     ValueCodec<java.sql.Timestamp, String> SQL_TIMESTAMP = new StreamingValueCodec<>(java.sql.Timestamp.class, String.class,
@@ -320,9 +319,9 @@ public interface ValueCodec<V, R> {
             raw -> java.sql.Timestamp.valueOf(FastLocalDateTime.parse(raw)),
             parser -> {
                 LocalDateTime dateTime = parser.readLocalDateTime();
-                return dateTime == null ? null : java.sql.Timestamp.valueOf(dateTime);
+                return java.sql.Timestamp.valueOf(dateTime);
             }, (generator, timestamp) -> generator.writeLocalDateTime(
-                    timestamp == null ? null : timestamp.toLocalDateTime()));
+                    timestamp.toLocalDateTime()));
 
     // Opt-in epoch milliseconds: this format loses sub-millisecond precision.
     @NodeValue(format = "epochMillis")
@@ -375,8 +374,7 @@ public interface ValueCodec<V, R> {
     ValueCodec<Calendar, String> CALENDAR = new StreamingValueCodec<>(Calendar.class, String.class,
             ValueCodec::_calendarToRaw, ValueCodec::_calendarFromRaw,
             parser -> ValueCodec._calendarFromZonedDateTime(parser.readZonedDateTime()),
-            (generator, calendar) -> generator.writeZonedDateTime(calendar == null ? null
-                    : ZonedDateTime.ofInstant(calendar.toInstant(), calendar.getTimeZone().toZoneId())));
+            (generator, calendar) -> generator.writeZonedDateTime(ZonedDateTime.ofInstant(calendar.toInstant(), calendar.getTimeZone().toZoneId())));
 
     // calendar → string
     static String _calendarToRaw(Calendar value) {
@@ -391,7 +389,6 @@ public interface ValueCodec<V, R> {
     }
 
     static Calendar _calendarFromZonedDateTime(ZonedDateTime zonedDateTime) {
-        if (zonedDateTime == null) return null;
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone(zonedDateTime.getZone()));
         calendar.setTimeInMillis(zonedDateTime.toInstant().toEpochMilli());
         return calendar;

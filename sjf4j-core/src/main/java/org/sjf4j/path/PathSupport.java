@@ -66,66 +66,6 @@ public final class PathSupport {
         return members.length == 0 || value(current, members, access) != FilterExpr.PathExpr.NOTHING;
     }
 
-    // A non-null logical scalar with a null encoding is not a JSON null
-    // in path comparison. Preserve the declared shape without allocating a
-    // wrapper for ordinary values or consulting TypeRegistry.
-    private enum EncodedNull {
-        STRING, NUMBER, BOOLEAN
-    }
-
-    /** Used only by compiled scalar codec comparisons. */
-    public static Object encodedScalar(Object raw, JsonType type) {
-        if (raw != null) return raw;
-        switch (type) {
-            case STRING: return EncodedNull.STRING;
-            case NUMBER: return EncodedNull.NUMBER;
-            case BOOLEAN: return EncodedNull.BOOLEAN;
-            default: throw new IllegalArgumentException("not a scalar codec shape: " + type);
-        }
-    }
-
-    /**
-     * Compares projected scalar operands, preserving the difference between
-     * a null node, a missing path and a scalar codec's null encoding.
-     * Runtime FilterExpr.compare is unchanged.
-     */
-    public static boolean compareEncoded(FilterExpr.Op op, Object left, Object right) {
-        if (!(left instanceof EncodedNull) && !(right instanceof EncodedNull)) {
-            return FilterExpr.compare(op, left, right);
-        }
-        if (left == missing() || right == missing()) {
-            return FilterExpr.compare(op, left, right);
-        }
-        switch (op) {
-            case EQ: return encodedNullEquals(left, right);
-            case NE: return !encodedNullEquals(left, right);
-            case IN:
-            case NIN:
-                boolean found = !(right instanceof EncodedNull)
-                        && JsonType.of(right).isArray()
-                        && Nodes.anyMatchInArray(right, (i, value) -> encodedNullEquals(left, value));
-                return op == FilterExpr.Op.IN ? found : !found;
-            default:
-                // Null encodings cannot participate in ordering or regex matching.
-                return false;
-        }
-    }
-
-    private static boolean encodedNullEquals(Object left, Object right) {
-        if (left == right) return true;
-        if (left == null || right == null || left == missing() || right == missing()) return false;
-        if (left instanceof EncodedNull && right instanceof EncodedNull) return false;
-        EncodedNull encoded = (EncodedNull) (left instanceof EncodedNull ? left : right);
-        Object other = left instanceof EncodedNull ? right : left;
-        // The other operand may come from a genuinely dynamic Runtime path.
-        switch (encoded) {
-            case STRING: return JsonType.of(other) == JsonType.STRING && Nodes.toString(other) == null;
-            case NUMBER: return JsonType.of(other) == JsonType.NUMBER && Nodes.toNumber(other) == null;
-            case BOOLEAN: return JsonType.of(other) == JsonType.BOOLEAN && Nodes.toBoolean(other) == null;
-            default: throw new AssertionError(encoded);
-        }
-    }
-
     // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.
     // Cache that result for invalid literals without a null check on the matching path.
     // RegexRejectedException is not a syntax error and must propagate.

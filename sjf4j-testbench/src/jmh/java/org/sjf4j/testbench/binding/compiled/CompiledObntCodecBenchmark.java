@@ -287,7 +287,7 @@ public class CompiledObntCodecBenchmark {
         }
 
         @RawToValue public static Token fromRaw(String raw) {
-            return new Token(raw == null ? "NULL_INPUT" : raw);
+            return new Token(raw);
         }
     }
 
