@@ -321,6 +321,7 @@ public final class StreamingIO {
                                         NodeConfig config) throws IOException {
         if (valueInfo.streamParser != null) {
             if (valueInfo.runtimeClazz != null && valueInfo.runtimeClazz != valueInfo.valueClazz) {
+                if (parser.nextIfNull()) return null;
                 throw new BindingException("cannot decode value type '" + valueInfo.valueClazz.getName()
                         + "' as runtime subtype '" + valueInfo.runtimeClazz.getName() + "'");
             }

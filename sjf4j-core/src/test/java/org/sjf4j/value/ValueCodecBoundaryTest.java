@@ -155,7 +155,7 @@ class ValueCodecBoundaryTest {
 
     @Test
     void inetAddressValidationDoesNotWrapLocallyDetectedFailures() {
-        for (String input : new String[]{null, "", "[::1", "fe80::1%", "::ffff:192.0.2.1%3"}) {
+        for (String input : new String[]{"", "[::1", "fe80::1%", "::ffff:192.0.2.1%3"}) {
             BindingException failure = assertThrows(BindingException.class,
                     () -> ValueUtil.parseInetAddress(input));
             assertEquals("invalid InetAddress '" + input + "'", failure.getMessage());

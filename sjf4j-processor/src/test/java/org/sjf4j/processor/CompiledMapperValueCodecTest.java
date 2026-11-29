@@ -70,6 +70,8 @@ class CompiledMapperValueCodecTest {
                     mapperClass.getMethod("decode", String.class).invoke(mapper, UUID_TEXT));
             assertEquals(UUID_TEXT, mapperClass.getMethod("encode", UUID.class)
                     .invoke(mapper, UUID.fromString(UUID_TEXT)));
+            assertNull(mapperClass.getMethod("decode", String.class).invoke(mapper, new Object[]{null}));
+            assertNull(mapperClass.getMethod("encode", UUID.class).invoke(mapper, new Object[]{null}));
         }
     }
 
@@ -146,6 +148,10 @@ class CompiledMapperValueCodecTest {
                     .invoke(mapperType.getConstructor().newInstance(), source);
             Object token = targetType.getField("token").get(target);
             assertEquals("local", tokenType.getField("text").get(token));
+            sourceType.getField("token").set(source, null);
+            Object nullTarget = mapperType.getMethod("map", sourceType)
+                    .invoke(mapperType.getConstructor().newInstance(), source);
+            assertNull(targetType.getField("token").get(nullTarget));
             assertNull(ValueRegistry.resolve(tokenType));
         }
     }
@@ -380,6 +386,8 @@ class CompiledMapperValueCodecTest {
             Object fromText = mapperType.getMethod("fromText", String.class).invoke(mapper, "abc");
             assertEquals("number:7", fromNumber.getClass().getField("text").get(fromNumber));
             assertEquals("text:abc", fromText.getClass().getField("text").get(fromText));
+            assertNull(mapperType.getMethod("fromNumber", Long.class).invoke(mapper, new Object[]{null}));
+            assertNull(mapperType.getMethod("fromText", String.class).invoke(mapper, new Object[]{null}));
         }
 
         sources.put("fixture/Mapper.java",
