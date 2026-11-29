@@ -27,15 +27,20 @@ final class FilterEmitter {
     private final String engine;
     private String noArgsField;
     private final TypeSystem types;
+    private final CompilationContext context;
+    private final Map<FilterPlan, NavigatorCodec> projections = new IdentityHashMap<>();
+    private final Set<FilterPlan> preserveNullType = Collections.newSetFromMap(new IdentityHashMap<>());
     private final NodeReadEmitter reads;
 
     FilterEmitter(CompilationContext context, String engine) {
         this.engine = engine;
+        this.context = context;
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
     }
 
     String emit(FilterPlan plan, GeneratedClass generated) {
+        selectProjections(plan, false, false);
         prepare(plan, generated);
         String method = generated.names().helperMethod("findFilter");
         generated.addHelper(method, out -> {
@@ -46,6 +51,51 @@ final class FilterEmitter {
         });
         return method;
     }
+
+    // Existence and custom functions consume original domain values.
+    // Only scalar comparisons and known scalar functions need the raw encoding.
+    private void selectProjections(FilterPlan plan, boolean project, boolean typedNull) {
+        switch (plan.kind) {
+            case PATH:
+                if (project && plan.pathType != null) {
+                    NavigatorCodec codec = NavigatorCodec.resolve(context, plan.pathType);
+                    if (codec != null && codec.scalar()) {
+                        projections.put(plan, codec);
+                        if (typedNull) preserveNullType.add(plan);
+                    }
+                }
+                break;
+            case COMPARE:
+                boolean regex = isRegexOperator(plan);
+                selectProjections(plan.left, true, !regex);
+                selectProjections(plan.right, true, !regex);
+                break;
+            case REGEX_MATCH: case REGEX_SEARCH:
+                selectProjections(plan.left, true, false);
+                selectProjections(plan.right, true, false);
+                break;
+            case FUNCTION:
+                boolean value = "value".equals(plan.functionName);
+                boolean scalar = "length".equals(plan.functionName) || "count".equals(plan.functionName);
+                for (int i = 0; i < plan.arguments.length; i++) {
+                    selectProjections(plan.arguments[i], i == 0 && (scalar || value),
+                            value && typedNull);
+                }
+                break;
+            default:
+                if (plan.left != null) selectProjections(plan.left, false, false);
+                if (plan.right != null) selectProjections(plan.right, false, false);
+                break;
+        }
+    }
+
+    private boolean projectedComparison(FilterPlan plan) {
+        if (preserveNullType.contains(plan)) return true;
+        return plan.kind == FilterPlan.Kind.FUNCTION && "value".equals(plan.functionName)
+                && plan.arguments.length == 1 && projectedComparison(plan.arguments[0]);
+    }
+
+    private final Map<FilterPlan, String> projectionFields = new IdentityHashMap<>();
 
     private void prepare(FilterPlan plan, GeneratedClass generated) {
         if (isRegexFunction(plan)) {
@@ -60,8 +110,26 @@ final class FilterEmitter {
         } else if (isRegexOperator(plan)) {
             prepareRegexHelper(plan, generated);
         }
-        if (plan.kind == FilterPlan.Kind.PATH && plan.members.length > 0) {
+        if (plan.kind == FilterPlan.Kind.PATH) {
+            NavigatorCodec codec = projections.get(plan);
+            if (codec != null && codec.declaration == null) {
+                String field = generated.names().field("FILTER_CODEC");
+                projectionFields.put(plan, field);
+                generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo " + field
+                        + " = org.sjf4j.value.ValueRegistry.analyzeByAnnotation("
+                        + codec.domain + ".class);"));
+            }
             int prefixLength = plan.propertyPrefix.length;
+            if (plan.members.length == 0 && codec != null) {
+                String helper = generated.names().helperMethod("filterValue");
+                directPaths.put(plan, helper);
+                generated.addHelper(helper, out -> {
+                    out.beginBlock("private static Object " + helper
+                            + "(Object node, org.sjf4j.node.NodeWalker.Access access)");
+                    out.line("return " + projection(plan, "node", false) + ";");
+                    out.endBlock();
+                });
+            }
             if (plan.selectors != null) {
                 paths.put(plan, addIndexedArray(generated, plan.selectors));
             } else if (prefixLength < plan.members.length) {
@@ -228,7 +296,9 @@ final class FilterEmitter {
             owner = value;
         }
 
-        if (prefix.length < plan.members.length) {
+        if (plan.missingSuffix) {
+            out.line("return " + missing + ";");
+        } else if (prefix.length < plan.members.length) {
             String suffix = plan.selectors == null
                     ? "org.sjf4j.path.PathSupport.value(" + owner + ", " +
                         paths.get(plan) + ", access)"
@@ -236,9 +306,23 @@ final class FilterEmitter {
                         paths.get(plan) + ", " + prefix.length + ", access)";
             out.line("return " + suffix + ";");
         } else {
-            out.line("return " + owner + ";");
+            out.line("return " + projection(plan, owner, true) + ";");
         }
         out.endBlock();
+    }
+
+    private String projection(FilterPlan plan, String node, boolean typed) {
+        NavigatorCodec codec = projections.get(plan);
+        if (codec == null) return node;
+        String raw = codec.declaration == null
+                ? projectionFields.get(plan) + ".valueToRaw(" + node + ")"
+                : codec.reference() + ".valueToRaw("
+                        + (typed ? node : "(" + codec.domain + ") " + node) + ")";
+        if (preserveNullType.contains(plan)) {
+            raw = "org.sjf4j.path.PathSupport.encodedScalar(" + raw
+                    + ", org.sjf4j.JsonType." + codec.shape() + ")";
+        }
+        return node + " == null ? null : " + raw;
     }
 
     /** Only allocated when the non-final POJO's runtime type differs. */
@@ -272,6 +356,7 @@ final class FilterEmitter {
                 return "org.sjf4j.path.FilterExpr.truth(" + value(plan) + ")";
             case PATH:
                 if (plan.members.length == 0) return "true";
+                if (plan.missingSuffix && plan.propertyPrefix.length == 0) return "false";
                 if (directPaths.containsKey(plan) || plan.selectors != null) {
                     return "(" + value(plan) +
                             " != org.sjf4j.path.PathSupport.missing())";
@@ -289,7 +374,9 @@ final class FilterEmitter {
                 return regexPredicate(plan);
             case COMPARE:
                 if (isRegexOperator(plan)) return regexPredicate(plan);
-                return "org.sjf4j.path.FilterExpr.compare(org.sjf4j.path.FilterExpr.Op." +
+                String compare = projectedComparison(plan.left) || projectedComparison(plan.right)
+                        ? "org.sjf4j.path.PathSupport.compareEncoded(" : "org.sjf4j.path.FilterExpr.compare(";
+                return compare + "org.sjf4j.path.FilterExpr.Op." +
                         plan.operator.name() + ", " + value(plan.left) + ", " +
                         value(plan.right) + ")";
             default:
@@ -323,11 +410,12 @@ final class FilterEmitter {
                 }
                 return literal(plan.literal);
             case PATH:
-                if (plan.members.length == 0) return plan.rooted ? "root" : "current";
                 if (directPaths.containsKey(plan)) {
                     return directPaths.get(plan) + "(" +
                             (plan.rooted ? "root" : "current") + ", access)";
                 }
+                if (plan.missingSuffix) return "org.sjf4j.path.PathSupport.missing()";
+                if (plan.members.length == 0) return plan.rooted ? "root" : "current";
                 if (plan.selectors != null) {
                     return "org.sjf4j.path.PathSupport.indexedValue(" +
                             (plan.rooted ? "root" : "current") + ", " +
