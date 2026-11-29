@@ -123,6 +123,14 @@ final class FindCompiler {
     private FindPlan.Step compileSelection(TypeMirror owner, PathSegment segment,
                                            PathSegment[] segments, int index,
                                            TypeMirror resultType, boolean optional) {
+        NodeKind ownerKind = NavigatorCodec.kind(context, owner);
+        if (ownerKind.isValueCodec() && !(segment instanceof PathSegment.Filter)) {
+            if (optional || segment instanceof PathSegment.Wildcard
+                    || segment instanceof PathSegment.Slice || segment instanceof PathSegment.Descendant) {
+                return FindPlan.Step.empty(owner);
+            }
+            throw invalid("cannot traverse logical value type " + owner);
+        }
         if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Index) {
             NodeAccess access;
             if (segment instanceof PathSegment.Name) {
@@ -139,7 +147,7 @@ final class FindCompiler {
             if (access == null) {
                 // An inapplicable static union choice selects nothing. A normal
                 // unresolved member remains a compile-time model error.
-                NodeKind kind = types.nodeKind(owner);
+                NodeKind kind = ownerKind;
                 if (optional && kind != NodeKind.UNKNOWN
                         && kind != NodeKind.COMPILE_TIME_UNKNOWN) {
                     return FindPlan.Step.empty(owner);
@@ -158,7 +166,7 @@ final class FindCompiler {
         if (segment instanceof PathSegment.Wildcard ||
                 segment instanceof PathSegment.Slice ||
                 segment instanceof PathSegment.Filter) {
-            NodeKind kind = types.nodeKind(owner);
+            NodeKind kind = ownerKind;
             boolean slice = segment instanceof PathSegment.Slice;
             if (slice && kind == NodeKind.ARRAY_SET) {
                 throw invalid("Set does not support indexed slice selection");
@@ -223,7 +231,7 @@ final class FindCompiler {
 
     private TypeMirror elementType(TypeMirror type, boolean allowObject, boolean allowScalarFilter) {
         type = types.concrete(type);
-        NodeKind kind = types.nodeKind(type);
+        NodeKind kind = NavigatorCodec.kind(context, type);
         if (allowObject && (kind == NodeKind.OBJECT_MAP
                 || kind == NodeKind.OBJECT_JSON_OBJECT || kind == NodeKind.OBJECT_JOJO
                 || kind == NodeKind.OBJECT_POJO)) {
