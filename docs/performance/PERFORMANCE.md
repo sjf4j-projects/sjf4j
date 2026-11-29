@@ -30,7 +30,7 @@ Maintain independent rolling baselines per **exact CPU model, execution mode (JV
 - Preserve dated reports in the existing suite directories; update only the matching CPU/backend/group index after review. Never replace other CPU entries or silently accept a suspected regression. A new CPU establishes its own baseline once a valid result is accepted. Missing CPU metadata is not a match.
 - Shared runners provide rolling diagnostic baselines, not controlled release measurements. Same CPU does not guarantee identical frequency, load, VM or JIT behavior. Do not infer regressions from cross-CPU deltas, including speedup ratios.
 
-For Binding, start with [JVM](binding.md#cpu-baseline-index) and [Native Image](binding-native.md#cpu-baseline-index). For other suites, the initial recorded baselines are:
+For Binding, start with [JVM](binding-benchmark.md#cpu-baseline-index) and [Native Image](binding-native-benchmark.md#cpu-baseline-index). For other suites, the initial recorded baselines are:
 
 | Suite/group | CPU | Report |
 | --- | --- | --- |
