@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class ValueCodecBoundaryTest {
 
     @Test
-    void convertsStringBackedValuesAndHandlesNulls() throws Exception {
+    void convertsStringBackedValues() throws Exception {
         URI uri = URI.create("https://example.com/a?b=1");
         assertStringCodec(ValueCodec.URI_CODEC, uri, uri.toString(), URI.class);
 
@@ -85,8 +85,6 @@ class ValueCodecBoundaryTest {
         Pattern pattern = Pattern.compile("[a-z]+\\d?");
         assertEquals(Pattern.class, ValueCodec.PATTERN.valueClazz());
         assertEquals(String.class, ValueCodec.PATTERN.rawClazz());
-        assertNull(ValueCodec.PATTERN.valueToRaw(null));
-        assertNull(ValueCodec.PATTERN.rawToValue(null));
         assertEquals(pattern.pattern(), ValueCodec.PATTERN.valueToRaw(pattern));
         assertEquals(pattern.pattern(), ValueCodec.PATTERN.rawToValue(pattern.pattern()).pattern());
 
@@ -99,16 +97,12 @@ class ValueCodecBoundaryTest {
         Instant instant = Instant.parse("2024-01-01T10:00:00Z");
         assertEquals(Long.class, ValueCodec.INSTANT_EPOCH_MILLIS.rawClazz());
         assertEquals(Instant.class, ValueCodec.INSTANT_EPOCH_MILLIS.valueClazz());
-        assertNull(ValueCodec.INSTANT_EPOCH_MILLIS.valueToRaw(null));
-        assertNull(ValueCodec.INSTANT_EPOCH_MILLIS.rawToValue(null));
         assertEquals(instant.toEpochMilli(), ValueCodec.INSTANT_EPOCH_MILLIS.valueToRaw(instant));
         assertEquals(instant, ValueCodec.INSTANT_EPOCH_MILLIS.rawToValue(instant.toEpochMilli()));
 
         InetAddress address = InetAddress.getByName("127.0.0.1");
         assertEquals(String.class, ValueCodec.INET_ADDR.rawClazz());
         assertEquals(InetAddress.class, ValueCodec.INET_ADDR.valueClazz());
-        assertNull(ValueCodec.INET_ADDR.valueToRaw(null));
-        assertNull(ValueCodec.INET_ADDR.rawToValue(null));
         assertEquals(address.getHostAddress(), ValueCodec.INET_ADDR.valueToRaw(address));
         assertEquals(address, ValueCodec.INET_ADDR.rawToValue(address.getHostAddress()));
         assertThrows(BindingException.class, () -> ValueCodec.INET_ADDR.rawToValue("300.300.300.300"));
@@ -117,8 +111,6 @@ class ValueCodecBoundaryTest {
         calendar.setTimeInMillis(1704103200000L);
         assertEquals(String.class, ValueCodec.CALENDAR.rawClazz());
         assertEquals(Calendar.class, ValueCodec.CALENDAR.valueClazz());
-        assertNull(ValueCodec.CALENDAR.valueToRaw(null));
-        assertNull(ValueCodec.CALENDAR.rawToValue(null));
         String raw = ValueCodec.CALENDAR.valueToRaw(calendar);
         Calendar decoded = ValueCodec.CALENDAR.rawToValue(raw);
         assertEquals(calendar.getTimeInMillis(), decoded.getTimeInMillis());
@@ -163,7 +155,7 @@ class ValueCodecBoundaryTest {
 
     @Test
     void inetAddressValidationDoesNotWrapLocallyDetectedFailures() {
-        for (String input : new String[]{null, "", "[::1", "fe80::1%", "::ffff:192.0.2.1%3"}) {
+        for (String input : new String[]{"", "[::1", "fe80::1%", "::ffff:192.0.2.1%3"}) {
             BindingException failure = assertThrows(BindingException.class,
                     () -> ValueUtil.parseInetAddress(input));
             assertEquals("invalid InetAddress '" + input + "'", failure.getMessage());
@@ -182,17 +174,15 @@ class ValueCodecBoundaryTest {
     }
 
     @Test
-    void nullEncoderAndDecoderReturnNull() {
-        // Null encoder/decoder should produce null
-        assertNull(ValueCodec.URI_CODEC.valueToRaw(null));
-        assertNull(ValueCodec.URI_CODEC.rawToValue(null));
+    void frameworkHandlesNullWithoutInvokingCodec() {
+        Sjf4j sjf4j = Sjf4j.builder().build();
+        assertNull(sjf4j.fromJson("null", URI.class));
+        assertEquals("null", sjf4j.toJsonString(null));
     }
 
     private static <T> void assertStringCodec(ValueCodec<T, String> codec, T value, String raw, Class<T> valueClass) {
         assertEquals(valueClass, codec.valueClazz());
         assertEquals(String.class, codec.rawClazz());
-        assertNull(codec.valueToRaw(null));
-        assertNull(codec.rawToValue(null));
         assertEquals(raw, codec.valueToRaw(value));
         assertEquals(value, codec.rawToValue(raw));
     }

@@ -64,8 +64,9 @@ class CompiledCodecRawIOTest {
             if (backend.equals("JACKSON2") || backend.equals("JACKSON3")) {
                 assertTrue(generated.contains(" nativeGenerator = generator.nativeGenerator();"),
                         backend + ": mixed native POJO path missing");
-                assertTrue(generated.contains("_writeString(nativeGenerator, (String) rawValue);"),
-                        backend + ": shared Jackson codec string helper missing");
+                assertTrue(generated.contains("nativeGenerator.writeString(((String) rawValue));"),
+                        backend + ": direct Jackson codec string write missing");
+                assertFalse(generated.contains("rawValue == null"), backend);
             }
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
@@ -117,12 +118,18 @@ class CompiledCodecRawIOTest {
                         .getMethod("write", beanType).invoke(defaults, bean));
                 assertTrue(nulls.path("id").isNull(), backend);
                 assertTrue(nulls.path("epoch").isNull(), backend);
+                Object nullBean = binderType.getMethod("read", String.class)
+                        .invoke(defaults, "{\"id\":null,\"when\":null,\"epoch\":null,\"suffix\":\"after\"}");
+                assertNull(beanType.getField("id").get(nullBean), backend);
+                assertNull(beanType.getField("when").get(nullBean), backend);
+                assertNull(beanType.getField("epoch").get(nullBean), backend);
+                assertEquals("after", beanType.getField("suffix").get(nullBean), backend);
             }
         }
     }
     @Test
     @SuppressWarnings({"rawtypes", "unchecked"})
-    void jacksonCodecOnlyWriteStillGeneratesStringHelper() throws Exception {
+    void jacksonCodecOnlyWriteUsesDirectStringWrite() throws Exception {
         for (String backend : new String[]{"JACKSON2", "JACKSON3"}) {
             Map<String, String> sources = new LinkedHashMap<>();
             sources.put("fixture/Binder.java",
@@ -136,8 +143,9 @@ class CompiledCodecRawIOTest {
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
-            assertTrue(generated.contains("private static void _writeString("), backend);
-            assertTrue(generated.contains("_writeString(nativeGenerator, (String) rawValue);"), backend);
+            assertFalse(generated.contains("private static void _writeString("), backend);
+            assertTrue(generated.contains("nativeGenerator.writeString(((String) rawValue));"), backend);
+            assertFalse(generated.contains("rawValue == null"), backend);
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
                 Class binderType = loader.loadClass("fixture.Binder");

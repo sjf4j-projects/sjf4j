@@ -95,7 +95,7 @@ class CompiledValueCodecReviewTest {
     }
 
     @Test
-    void singleShapeNullRespectsDefaultInCompiledBinder() throws Exception {
+    void singleShapeNullBypassesCodecInCompiledBinder() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Tag.java",
                 "package fixture; public final class Tag { "
@@ -106,7 +106,7 @@ class CompiledValueCodecReviewTest {
                 + "private final String label; public TagCodec(String label) { this.label = label; } "
                 + "public Long valueToRaw(Tag value) { return 1L; } "
                 + "public Tag rawToValue(Long raw) { "
-                + "return new Tag(label + (raw == null ? \"-null\" : \"-number\")); } "
+                + "if (raw == null) throw new AssertionError(); return new Tag(label + \"-number\"); } "
                 + "public Class<Tag> valueClazz() { return Tag.class; } "
                 + "public Class<Long> rawClazz() { return Long.class; } }");
         sources.put("fixture/FirstCodecs.java",
@@ -140,7 +140,7 @@ class CompiledValueCodecReviewTest {
             Object binder = binderType.getConstructor().newInstance();
             Object nullValue = binderType.getMethod("read", String.class).invoke(binder, "null");
             Object numberValue = binderType.getMethod("read", String.class).invoke(binder, "7");
-            assertEquals("default-null", nullValue.getClass().getField("origin").get(nullValue));
+            assertNull(nullValue);
             assertEquals("default-number", numberValue.getClass().getField("origin").get(numberValue));
         }
     }

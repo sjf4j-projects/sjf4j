@@ -218,11 +218,11 @@ class OneOfIOTest {
     }
 
     @Test
-    void decodesNullValueFieldsBufferedBeforeTheDiscriminator() {
+    void preservesNullValueFieldsBufferedBeforeTheDiscriminator() {
         CodecContainer container = (CodecContainer) new SimpleJsonBinder(NodeConfig.DEFAULT).readNode(
                 "{\"pet\":{\"marker\":null,\"kind\":\"dog\"}}", CodecContainer.class);
 
-        assertEquals("<null>", container.pet.marker.value);
+        assertNull(container.pet.marker);
     }
 
     /** Retained SJF4J semantics: pending fields, unknown dynamic fields, and arrays of a type-level OneOf all bind normally. */
@@ -456,7 +456,8 @@ class OneOfIOTest {
         }
 
         @RawToValue static NullCode decode(String raw) {
-            return new NullCode(raw == null ? "<null>" : raw);
+            if (raw == null) throw new AssertionError("null reached codec");
+            return new NullCode(raw);
         }
     }
 }

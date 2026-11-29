@@ -18,7 +18,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -84,7 +83,7 @@ public class MapperJsonObjectDynamicTest {
         graph = mapper.map(source);
         assertEquals("eu-west", graph.labels.get("region").value);
         assertTrue(graph.labels.containsKey("unset"));
-        assertNull(graph.labels.get("unset").value);
+        assertNull(graph.labels.get("unset"));
         assertInstanceOf(Comment.class, graph.event);
         assertEquals("from-map", ((Comment) graph.event).text);
         assertEquals(5, ((Comment) graph.event).likes);
@@ -108,7 +107,7 @@ public class MapperJsonObjectDynamicTest {
                 "title", null, "owner", null, "children", null, "labels", null, "primaryLabel", null,
                 "events", null, "event", null));
         assertDefaults(nulls);
-        assertNotNull(nulls.primaryLabel);
+        assertNull(nulls.primaryLabel);
     }
 
     private static void assertDefaults(Graph graph) {
@@ -172,6 +171,7 @@ public class MapperJsonObjectDynamicTest {
     public static final class Value {
         public String value;
         @RawToValue public static Value fromRaw(String raw) {
+                assertTrue(raw != null, "null must bypass @RawToValue");
                 Value value = new Value(); value.value = raw; return value;
             }
         @ValueToRaw public String toRaw() {

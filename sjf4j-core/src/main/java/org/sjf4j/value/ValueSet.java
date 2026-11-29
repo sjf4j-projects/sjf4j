@@ -127,13 +127,9 @@ public final class ValueSet {
     /**
      * Selects the preferred format, then the registered default if it
      * matches the input JSON shape, and finally the first codec in that
-     * shape. Null has no shape and uses the preferred/default codec.
+     * shape. Null is handled before codec selection.
      */
     public ValueInfo selectForRead(JsonType jsonType, String preferredFormat) {
-        if (jsonType == JsonType.NULL) {
-            ValueInfo preferred = findFormat(preferredFormat);
-            return preferred == null ? defaultInfo : preferred;
-        }
         ValueInfo[] group;
         switch (jsonType) {
             case STRING: group = stringInfos; break;

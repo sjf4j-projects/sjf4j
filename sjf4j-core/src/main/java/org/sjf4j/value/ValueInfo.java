@@ -129,14 +129,15 @@ public final class ValueInfo {
     }
 
     /**
-     * Decodes a raw node representation, including JSON null, to its domain value.
+     * Decodes a raw node representation, bypassing the codec for null.
      */
     public Object rawToValue(Object raw) {
+        if (raw == null) return null;
         if (runtimeClazz != null && runtimeClazz != valueClazz) {
             throw new BindingException("cannot decode value type '" + valueClazz.getName() +
                     "' as runtime subtype '" + runtimeClazz.getName() + "'");
         }
-        if (raw != null && !rawClazz.isInstance(raw)) {
+        if (!rawClazz.isInstance(raw)) {
             throw new BindingException("cannot decode raw type '" + raw.getClass().getName() +
                     "' as value type '" + valueClazz.getName() + "': expected raw type '" + rawClazz.getName() + "'");
         }

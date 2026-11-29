@@ -33,7 +33,7 @@ class SqlTemporalValueCodecTest {
     }
 
     @Test
-    void directCodecsPreserveSqlTemporalValuesAndHandleNulls() {
+    void directCodecsPreserveSqlTemporalValues() {
         Date date = Date.valueOf(LocalDate.of(2026, 11, 19));
         Time time = Time.valueOf(LocalTime.of(12, 30, 1));
         Timestamp timestamp = Timestamp.valueOf(LocalDateTime.of(2026, 11, 19, 12, 30, 1, 123456789));
@@ -57,8 +57,6 @@ class SqlTemporalValueCodecTest {
         assertSame(ValueCodec.SQL_TIMESTAMP_EPOCH_MILLIS,
                 TypeRegistry.requireRegisteredValueInfo(Timestamp.class, "epochMillis").codec);
 
-        assertNull(ValueCodec.SQL_TIMESTAMP_EPOCH_MILLIS.valueToRaw(null));
-        assertNull(ValueCodec.SQL_TIMESTAMP_EPOCH_MILLIS.rawToValue(null));
         assertEquals(millis, ValueCodec.SQL_TIMESTAMP_EPOCH_MILLIS.valueToRaw(timestamp));
 
         Timestamp truncated = Timestamp.from(Instant.ofEpochMilli(millis));
@@ -109,8 +107,6 @@ class SqlTemporalValueCodecTest {
     private static <T> void assertCodec(ValueCodec<T, String> codec, T value, String raw, Class<T> type) {
         assertEquals(type, codec.valueClazz());
         assertEquals(String.class, codec.rawClazz());
-        assertNull(codec.valueToRaw(null));
-        assertNull(codec.rawToValue(null));
         assertEquals(raw, codec.valueToRaw(value));
         assertEquals(value, codec.rawToValue(raw));
     }
