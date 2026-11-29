@@ -58,7 +58,7 @@ final class FilterPlan {
 
     static FilterPlan path(boolean rooted, String[] members,
                            Object[] selectors, NodeAccess[] propertyPrefix,
-                           NavigatorCodec codec, boolean missingSuffix) {
+                           NavigatorCodec codec, boolean missingSuffix, TypeMirror externalOwner) {
         return new FilterPlan(Kind.PATH, null, rooted, members, selectors, propertyPrefix,
                 null, null, null, null, null, codec, missingSuffix, externalOwner);
     }
