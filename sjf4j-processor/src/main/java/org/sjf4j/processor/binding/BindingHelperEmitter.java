@@ -3,6 +3,7 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.discovery.ValueCodecMetadata;
 
 /**
  * Registers generated binder helper methods and their compile-time metadata.
@@ -93,6 +94,14 @@ final class BindingHelperEmitter {
     }
 
     private void emitCodecMetadata(BindingValue value, GeneratedClass generated) {
+        ValueCodecMetadata selected = context.metadata.valueCodec(value.type(),
+                value.valuePattern() == null ? value.valueFormat() : null);
+        if (selected != null) {
+            emitDeclaredCodecMetadata(value, selected, generated);
+            return;
+        }
+        // No declared field: explicit runtime-only formats and annotated
+        // value classes retain runtime metadata resolution.
         // Unconstrained reads select a Codec according to the incoming JSON type.
         // Explicit valueFormat and valuePattern remain strict.
         boolean autoRead = value.direction() == BindingPlan.Direction.READ_FROM
@@ -130,6 +139,46 @@ final class BindingHelperEmitter {
                                     : JavaWriter.stringLiteral(value.valuePattern()))
                             + ");"));
         }
+    }
+
+    /** Keep the existing streaming execution path, but initialize its metadata
+     * from the selected interface fields rather than TypeRegistry. */
+    private void emitDeclaredCodecMetadata(BindingValue value, ValueCodecMetadata selected,
+                                           GeneratedClass generated) {
+        String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
+        generated.addField(out -> out.line("private final org.sjf4j.value.ValueInfo " + info + ";"));
+        boolean autoRead = value.direction() == BindingPlan.Direction.READ_FROM
+                && value.valueFormat() == null && value.valuePattern() == null;
+        if (autoRead) {
+            String set = names.field(value, "valueSet", BindingNames.lowerType(value.type()) + "ValueSet");
+            generated.addField(out -> out.line("private final org.sjf4j.value.ValueSet " + set + ";"));
+            String expression = "new org.sjf4j.value.ValueSet(" + codecInfo(value, selected, null) + ")";
+            for (ValueCodecMetadata codec : context.metadata.valueCodecs(value.type())) {
+                if (codec == selected) continue;
+                expression += ".append(" + codecInfo(value, codec, null) + ", false)";
+            }
+            String initializer = expression;
+            generated.addConstructorInitializer(out -> {
+                out.line("this." + set + " = " + initializer + ";");
+                out.line("this." + info + " = this." + set + ".defaultInfo;");
+            });
+        } else {
+            String initializer = codecInfo(value, selected, value.valuePattern());
+            generated.addConstructorInitializer(out -> out.line("this." + info + " = " + initializer + ";"));
+        }
+    }
+
+    private String codecInfo(BindingValue value, ValueCodecMetadata codec, String pattern) {
+        String expression = "org.sjf4j.value.ValueInfo.ofCodec(" + JavaWriter.stringLiteral(codec.format)
+                + ", " + codec.valueType + ".class, " + codec.rawType + ".class, "
+                + codec.declaration.getEnclosingElement() + "." + codec.declaration.getSimpleName() + ")";
+        if (pattern != null) expression += ".withPattern(" + JavaWriter.stringLiteral(pattern) + ")";
+        if (!context.typeUtils.isSameType(context.typeUtils.erasure(value.type()),
+                context.typeUtils.erasure(codec.valueType))) {
+            expression = "new org.sjf4j.value.ValueInfo(" + context.typeUtils.erasure(value.type())
+                    + ".class, " + expression + ")";
+        }
+        return expression;
     }
 
     private void emitReadHelper(BindingValue value, GeneratedClass generated) {
