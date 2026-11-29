@@ -33,7 +33,7 @@ public final class Formats {
     public static byte[] parseIpv4(String value) {
         byte[] bytes = new byte[4];
         if (value == null || !scanIpv4(value, 0, bytes, 0)) {
-            throw new IllegalArgumentException("Invalid IPv4 literal");
+            throw new IllegalArgumentException("invalid IPv4 literal");
         }
         return bytes;
     }
@@ -47,7 +47,7 @@ public final class Formats {
     public static byte[] parseIpv6(String value) {
         byte[] bytes = new byte[16];
         if (value == null || !scanIpv6(value, bytes)) {
-            throw new IllegalArgumentException("Invalid IPv6 literal");
+            throw new IllegalArgumentException("invalid IPv6 literal");
         }
         return bytes;
     }

@@ -399,7 +399,7 @@ final class FilterParser {
         }
 
         if (!hasDigit) {
-            throw new NumberFormatException("Invalid number literal at pos " + start);
+            throw new NumberFormatException("invalid number literal at pos " + start);
         }
 
         return negative ? -value : value;

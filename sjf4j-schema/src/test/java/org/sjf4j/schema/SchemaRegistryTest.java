@@ -15,6 +15,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SchemaRegistryTest {
 
     @Test
+    void resolveOverloadsShareNormalizedFileUriAndDecodedFragment() {
+        SchemaRegistry registry = new SchemaRegistry();
+        URI document = URI.create("file:///schemas/root%20schema.json");
+        registry.index(document, JsonSchema.fromJson(
+                "{\"$defs\":{\"word value\":{\"type\":\"string\"}}}"));
+
+        SchemaPlan word = registry.resolve(URI.create(document + "#/$defs/word%20value"));
+        assertNotNull(word);
+        assertTrue(word.isValid("text"));
+        assertFalse(word.isValid(42));
+        assertSame(word, registry.resolve("file:/schemas/root%20schema.json", "/$defs/word value"));
+        assertSame(registry.resolve(document), registry.resolve(document.toString(), null));
+    }
+
+    @Test
     void loadSchemaFromMissingLocalUri_returnsNull() {
         assertNull(new SchemaLoader.Local(SchemaLoader.DEFAULT_JSON_SCHEMA_DIR)
                 .load(URI.create("classpath:///json-schemas/missing-schema.json")));

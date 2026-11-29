@@ -312,7 +312,7 @@ public final class GeneratedClass {
                 reachable.add(i);
                 pending.addAll(out.identifiers(body));
             } else if (byName.put(helper.name, i) != null) {
-                throw new IllegalStateException("Duplicate generated helper " + helper.name);
+                throw new IllegalStateException("duplicate generated helper " + helper.name);
             }
         }
         while (!pending.isEmpty()) {
