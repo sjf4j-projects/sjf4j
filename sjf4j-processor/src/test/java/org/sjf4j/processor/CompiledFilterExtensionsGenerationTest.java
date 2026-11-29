@@ -42,7 +42,7 @@ class CompiledFilterExtensionsGenerationTest {
         assertTrue(compiled.success, compiled.diagnostics());
         String generated = compiled.generatedSource("fixture/Paths_Impl.java");
         assertTrue(generated.contains("FILTER_REGEX"), generated);
-        assertTrue(generated.contains("RegexEngine.JDK_ENGINE.create("), generated);
+        assertTrue(generated.contains("RegexEngine.DEFAULT.create("), generated);
         assertTrue(generated.contains("PathSupport.compileRegex("), generated);
         assertTrue(generated.contains(".matches(text)"), generated);
         assertTrue(generated.contains(".find(text)"), generated);
@@ -57,6 +57,22 @@ class CompiledFilterExtensionsGenerationTest {
         assertTrue(generated.contains("FilterExpr.compare("), generated);
         assertFalse(generated.contains(".evalTruth("), generated);
         assertFalse(generated.contains("FIND_FILTER"), generated);
+    }
+
+    @Test
+    void defaultGuardRejectsStaticPatternsDuringProcessing() throws Exception {
+        String source = "package fixture; import org.sjf4j.annotation.path.*; "
+                + "@CompiledNavigator public interface Paths { "
+                + "@FindByPath(\"$[?@ =~ /(a+)+/]\") java.util.List<Object> find(Object root); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                java.util.Map.of("fixture/Paths.java", source), CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("nested unbounded quantifiers"), result.diagnostics());
+        source = source.replace("interface Paths {", "interface Paths { "
+                + "org.sjf4j.regex.RegexEngine ENGINE = org.sjf4j.regex.RegexEngine.JDK_ENGINE;");
+        result = NavigatorTestCompiler.compile(
+                java.util.Map.of("fixture/Paths.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
     }
 
     @Test

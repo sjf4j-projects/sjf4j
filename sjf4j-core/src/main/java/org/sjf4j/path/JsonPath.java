@@ -135,7 +135,7 @@ public class JsonPath {
      * Leading and trailing whitespace is removed before either syntax is parsed.
      */
     public static JsonPath parse(String expr) {
-        return parse(expr, RegexEngine.JDK_ENGINE);
+        return parse(expr, RegexEngine.DEFAULT);
     }
 
     /**

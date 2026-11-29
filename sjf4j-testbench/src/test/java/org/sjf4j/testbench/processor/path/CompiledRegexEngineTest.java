@@ -100,6 +100,13 @@ class CompiledRegexEngineTest {
     }
 
     @Test
+    void defaultGuardRejectsDynamicPatterns() {
+        Default paths = CompiledInstances.create(Default.class);
+        JsonArray input = JsonArray.of(JsonObject.of("name", "a", "pattern", "(a+)+"));
+        assertThrows(RegexRejectedException.class, () -> paths.dynamic(input));
+    }
+
+    @Test
     void defaultEnginePreservesRuntimeSemanticsForDynamicNodes() {
         Default paths = CompiledInstances.create(Default.class);
         JsonArray input = JsonArray.of(

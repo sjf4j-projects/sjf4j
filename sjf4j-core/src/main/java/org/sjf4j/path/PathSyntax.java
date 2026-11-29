@@ -212,7 +212,7 @@ public final class PathSyntax {
      * descendant, union, slice, filter, and terminal function calls.
      */
     public static PathSegment[] parsePath(String expr) {
-        return parsePath(expr, RegexEngine.JDK_ENGINE);
+        return parsePath(expr, RegexEngine.DEFAULT);
     }
 
     /**
@@ -838,7 +838,7 @@ public final class PathSyntax {
      * path references, regex literals, and function calls.
      */
     public static FilterExpr parseFilter(String s) {
-        return parseFilter(s, RegexEngine.JDK_ENGINE);
+        return parseFilter(s, RegexEngine.DEFAULT);
     }
 
     /**

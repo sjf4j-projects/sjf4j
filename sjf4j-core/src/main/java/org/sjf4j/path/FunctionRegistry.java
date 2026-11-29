@@ -177,12 +177,12 @@ public class FunctionRegistry {
         register(new FunctionDescriptor("match", (target, args) -> {
             if (args.length != 1)
                 throw new NodeException("match(): expected exactly 1 argument, but got " + args.length);
-            return PathSupport.match(target, args[0], RegexEngine.JDK_ENGINE);
+            return PathSupport.match(target, args[0], RegexEngine.DEFAULT);
         }));
         register(new FunctionDescriptor("search", (target, args) -> {
             if (args.length != 1)
                 throw new NodeException("search(): expected exactly 1 argument, but got " + args.length);
-            return PathSupport.search(target, args[0], RegexEngine.JDK_ENGINE);
+            return PathSupport.search(target, args[0], RegexEngine.DEFAULT);
         }));
 
         // value

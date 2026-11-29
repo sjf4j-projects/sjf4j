@@ -44,7 +44,7 @@ public final class NavigatorGenerator {
         if (hasGenericInheritedAbstractMethod(type, methods)) return;
 
         GeneratedClass generated = GeneratedClass.forInterface(context, type);
-        String engine = RegexEngineResolver.resolve(context, type, RegexEngineResolver.JDK_ENGINE);
+        String engine = RegexEngineResolver.resolve(context, type, RegexEngineResolver.PATH_DEFAULT);
         if (engine == null) return;
         NavigatorCompiler compiler = new NavigatorCompiler(context, engine);
         NavigatorEmitter emitter = new NavigatorEmitter(context, engine);

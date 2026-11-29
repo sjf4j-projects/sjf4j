@@ -14,8 +14,8 @@ import javax.lang.model.element.TypeElement;
 public final class RegexEngineResolver {
     private RegexEngineResolver() {}
 
-    public static final String JDK_ENGINE = "org.sjf4j.regex.RegexEngine.JDK_ENGINE";
-    public static final String ECMA262_ENGINE = "org.sjf4j.schema.Ecma262RegexEngine.JDK_ENGINE";
+    public static final String PATH_DEFAULT = "org.sjf4j.regex.RegexEngine.DEFAULT";
+    public static final String SCHEMA_DEFAULT = "org.sjf4j.schema.Ecma262RegexEngine.DEFAULT";
 
     /** Resolves a Java field reference without loading or initializing user classes. */
     public static String resolve(CompilationContext context, TypeElement owner, String defaultEngine) {
@@ -43,8 +43,8 @@ public final class RegexEngineResolver {
     };
 
     public static RegexEngine parsingEngine(String reference) {
-        if (JDK_ENGINE.equals(reference)) return RegexEngine.JDK_ENGINE;
-        if (ECMA262_ENGINE.equals(reference)) return Ecma262RegexEngine.JDK_ENGINE;
+        if (PATH_DEFAULT.equals(reference)) return RegexEngine.DEFAULT;
+        if (SCHEMA_DEFAULT.equals(reference)) return Ecma262RegexEngine.DEFAULT;
         return (expression, flags) -> METADATA_REGEX;
     }
 }

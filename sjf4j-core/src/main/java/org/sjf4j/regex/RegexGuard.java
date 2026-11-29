@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 public interface RegexGuard {
 
     /**
-     * A conservative, best-effort policy for JDK-style regular expressions.
+     * The default conservative, best-effort policy for JDK-style regular expressions.
      *
      * <p>Checks:
      * <ul>
@@ -50,7 +50,7 @@ public interface RegexGuard {
      * expressions may also be rejected.
      * Syntax validation remains the engine's responsibility.
      */
-    RegexGuard BASIC = (expression, flags) -> {
+    RegexGuard DEFAULT = (expression, flags) -> {
         int length = expression.length();
         if (length > 4096) {
             throw new RegexRejectedException("Regex length exceeds 4096");

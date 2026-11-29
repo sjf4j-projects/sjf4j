@@ -2,7 +2,7 @@ package org.sjf4j.regex;
 
 import org.sjf4j.exception.RegexRejectedException;
 
-import java.util.Objects;
+import org.sjf4j.util.Asserts;
 import java.util.regex.Pattern;
 
 /**
@@ -29,6 +29,9 @@ public interface RegexEngine {
         };
     };
 
+    /** Default engine with best-effort compile-time regex protection. */
+    RegexEngine DEFAULT = JDK_ENGINE.guardedBy(RegexGuard.DEFAULT);
+
     /**
      * Compiles an expression with flags defined by {@link java.util.regex.Pattern}.
      * External engines must translate supported flags and reject unsupported ones.
@@ -48,7 +51,7 @@ public interface RegexEngine {
      * delegating to this engine. Neither this engine nor the guard is modified.
      */
     default RegexEngine guardedBy(RegexGuard guard) {
-        Objects.requireNonNull(guard, "guard");
+        Asserts.notNull(guard, "guard");
         return (expression, flags) -> {
             guard.check(expression, flags);
             return create(expression, flags);
