@@ -24,7 +24,7 @@ import java.util.function.BiPredicate;
  * <p>{@code N} is the common root type of the tree, not {@code Object}.
  * Every existing node, including every child and JSON null, is a non-null
  * instance of {@code N}. Java {@code null} denotes an absent node in structural
- * reads, never an existing JSON null. Structural operations preserve native
+ * reads, never an existing JSON null. Structural reads preserve native
  * node identity and representation; scalar conversions return Java values
  * and may return Java {@code null} for a native JSON null node.
  * Node arguments must be non-null. Invalid shapes and external write values
@@ -38,7 +38,8 @@ import java.util.function.BiPredicate;
  *
  * <p>Adapters may provide traversal and mutation operations. When they provide
  * object key or entry sets, those sets are backing views. Mutable views
- * support removal and validate entry writes; immutable views reject mutation. Array indexes normalize negative values with {@code size + index};
+ * support removal and validate entry writes; immutable views reject mutation.
+ * Array indexes normalize negative values with {@code size + index};
  * invalid gets return {@code null}, while invalid set/remove and indexed add
  * throw. Indexed add accepts normalized indexes from {@code 0} through
  * {@code size}. Access helpers distinguish missing from present JSON null. A
@@ -150,7 +151,7 @@ public interface ExternalNode<N> {
         throw unsupported("iteratorInArray");
     }
 
-    /** Returns whether the object contains a key. */
+    /** Returns whether the object contains a key, including a native JSON null. */
     default boolean containsInObject(N node, String key) {
         return getInObject(node, key) != null;
     }
@@ -175,7 +176,7 @@ public interface ExternalNode<N> {
         throw unsupported("getInArray");
     }
 
-    /** Fills {@code out} with gettable object-child metadata. */
+    /** Fills {@code out} with gettable object-child metadata using the native child. */
     default void getAccessInObject(N node, String key, NodeWalker.Access out) {
         out.node = getInObject(node, key);
         out.present = out.node != null;
@@ -186,7 +187,7 @@ public interface ExternalNode<N> {
         throw unsupported("putAccessInObject");
     }
 
-    /** Fills {@code out} with gettable array-child metadata. */
+    /** Fills {@code out} with gettable array-child metadata using the native child. */
     default void getAccessInArray(N node, int idx, NodeWalker.Access out) {
         out.node = getInArray(node, idx);
         out.present = out.node != null;

@@ -42,6 +42,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JsonpNodeTest {
     @Test
+    void nativeChildrenDistinguishMissingFromJsonNull() throws Exception {
+        ExternalNode<JsonValue> adapter = node();
+        JsonValue root = value("{\"nil\":null,\"items\":[null]}");
+        JsonValue nil = adapter.getInObject(root, "nil");
+        JsonValue items = adapter.getInObject(root, "items");
+        assertSame(JsonValue.NULL, nil);
+        assertNull(adapter.getInObject(root, "missing"));
+        assertTrue(adapter.containsInObject(root, "nil"));
+        assertFalse(adapter.containsInObject(root, "missing"));
+        assertSame(nil, adapter.getInArray(items, -1));
+        assertNull(adapter.getInArray(items, 1));
+        Iterator<JsonValue> iterator = adapter.iteratorInArray(items);
+        assertSame(nil, iterator.next());
+        assertFalse(iterator.hasNext());
+        adapter.forEachArray(items, (int index, JsonValue child) -> assertSame(nil, child));
+        adapter.forEachObject(root, (String key, JsonValue child) -> assertNotNull(child));
+        assertSame(nil, adapter.createValueNode(null));
+        assertNull(adapter.toString(nil));
+        assertNull(adapter.toNumber(nil));
+        assertNull(adapter.toBoolean(nil));
+        assertThrows(NodeException.class, () -> adapter.getInObject(items, "nil"));
+        assertThrows(NodeException.class, () -> adapter.getInArray(root, 0));
+    }
+
+
+    @Test
     void providerIsDiscoveredAndClassifiesJsonpNodes() {
         ExternalNode<JsonValue> node = node();
 
@@ -193,7 +219,7 @@ class JsonpNodeTest {
         assertTrue(node.anyMatchInArray(array, (index, item) -> index == 1 &&
                 ((jakarta.json.JsonNumber) item).intValue() == 2));
         assertEquals(2, node.sizeInArray(array));
-        Iterator<Object> iterator = node.iteratorInArray(array);
+        Iterator<JsonValue> iterator = node.iteratorInArray(array);
         assertSame(JsonValue.TRUE, iterator.next());
         assertEquals(2, ((jakarta.json.JsonNumber) iterator.next()).intValue());
         assertFalse(iterator.hasNext());

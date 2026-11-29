@@ -35,6 +35,37 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GsonNodeTest {
+    @Test
+    void nativeChildrenDistinguishMissingFromJsonNull() throws Exception {
+        ExternalNode<JsonElement> adapter = node();
+        JsonElement root = JsonParser.parseString("{\"nil\":null,\"items\":[null]}");
+        JsonElement nil = adapter.getInObject(root, "nil");
+        JsonElement items = adapter.getInObject(root, "items");
+        assertSame(JsonNull.INSTANCE, nil);
+        assertNull(adapter.getInObject(root, "missing"));
+        assertTrue(adapter.containsInObject(root, "nil"));
+        assertFalse(adapter.containsInObject(root, "missing"));
+        assertSame(nil, adapter.getInArray(items, -1));
+        assertNull(adapter.getInArray(items, 1));
+        Iterator<JsonElement> iterator = adapter.iteratorInArray(items);
+        assertSame(nil, iterator.next());
+        assertFalse(iterator.hasNext());
+        adapter.forEachArray(items, (int index, JsonElement child) -> assertSame(nil, child));
+        adapter.forEachObject(root, (String key, JsonElement child) -> assertNotNull(child));
+        assertSame(nil, adapter.createValueNode(null));
+        assertNull(adapter.toString(nil));
+        assertNull(adapter.toNumber(nil));
+        assertNull(adapter.toBoolean(nil));
+        assertThrows(NodeException.class, () -> adapter.getInObject(items, "nil"));
+        assertThrows(NodeException.class, () -> adapter.getInArray(root, 0));
+        assertNull(adapter.putInObject(root, "writtenNull", null));
+        assertSame(nil, adapter.getInObject(root, "writtenNull"));
+        adapter.addInArray(items, null);
+        assertSame(nil, adapter.getInArray(items, -1));
+        assertThrows(NodeException.class, () -> adapter.putInObject(root, "bad", "not a node"));
+    }
+
+
 
 
     @Test

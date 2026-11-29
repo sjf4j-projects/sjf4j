@@ -29,6 +29,37 @@ import java.util.ServiceLoader;
 import static org.junit.jupiter.api.Assertions.*;
 
 class Jackson3NodeTest {
+    @Test
+    void nativeChildrenDistinguishMissingFromJsonNull() throws Exception {
+        ExternalNode<JsonNode> adapter = node();
+        JsonNode root = MAPPER.readTree("{\"nil\":null,\"items\":[null]}");
+        JsonNode nil = adapter.getInObject(root, "nil");
+        JsonNode items = adapter.getInObject(root, "items");
+        assertSame(NullNode.instance, nil);
+        assertNull(adapter.getInObject(root, "missing"));
+        assertTrue(adapter.containsInObject(root, "nil"));
+        assertFalse(adapter.containsInObject(root, "missing"));
+        assertSame(nil, adapter.getInArray(items, -1));
+        assertNull(adapter.getInArray(items, 1));
+        Iterator<JsonNode> iterator = adapter.iteratorInArray(items);
+        assertSame(nil, iterator.next());
+        assertFalse(iterator.hasNext());
+        adapter.forEachArray(items, (int index, JsonNode child) -> assertSame(nil, child));
+        adapter.forEachObject(root, (String key, JsonNode child) -> assertNotNull(child));
+        assertSame(nil, adapter.createValueNode(null));
+        assertNull(adapter.toString(nil));
+        assertNull(adapter.toNumber(nil));
+        assertNull(adapter.toBoolean(nil));
+        assertThrows(NodeException.class, () -> adapter.getInObject(items, "nil"));
+        assertThrows(NodeException.class, () -> adapter.getInArray(root, 0));
+        assertNull(adapter.putInObject(root, "writtenNull", null));
+        assertSame(nil, adapter.getInObject(root, "writtenNull"));
+        adapter.addInArray(items, null);
+        assertSame(nil, adapter.getInArray(items, -1));
+        assertThrows(NodeException.class, () -> adapter.putInObject(root, "bad", "not a node"));
+    }
+
+
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
