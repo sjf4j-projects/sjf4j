@@ -90,7 +90,7 @@ public final class TypeRegistry {
             // for mapping/copy when direct Java construction is unavailable.
             // StreamingIO never constructs containers through this adapter.
             if (ci.noArgsCtorHandle == null) {
-                ExternalNode<?> adapter = ExternalRegistry.resolve(clazz);
+                ExternalNode<?, ?> adapter = ExternalRegistry.resolve(clazz);
                 if (adapter != null) {
                     ci = new ContainerInfo(clazz, ci.kind,
                             ci.noArgsCtorHandle, ci.noArgsCtorLambda, adapter);
@@ -104,7 +104,7 @@ public final class TypeRegistry {
             return ti;
         }
 
-        ExternalNode<?> externalNode = ExternalRegistry.resolve(clazz);
+        ExternalNode<?, ?> externalNode = ExternalRegistry.resolve(clazz);
         if (externalNode != null) {
             if (requirePojo) {
                 throw new BindingException("class '" + clazz.getName() + "' is an external node, not a POJO");

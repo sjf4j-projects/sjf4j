@@ -155,21 +155,17 @@ class CompiledExternalNodeGenerationTest {
                 + "public Node(boolean indexed) { this.indexed = indexed; } }");
         sources.put("fixture/Adapter.java",
                 "package fixture; import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "
-                + "public final class Adapter implements ExternalNode<Node> { "
+                + "public final class Adapter implements ExternalNode<Node, Object> { "
                 + "private final String prefix; public Adapter(String prefix) { this.prefix = prefix; } "
                 + "public Class<Node> nodeType() { return Node.class; } "
+                + "public Class<Object> childType() { return Object.class; } "
                 + "public JsonType jsonType(Node node) { return node.indexed ? JsonType.ARRAY : JsonType.OBJECT; } "
                 + "public Object getInObject(Node node, String key) { return node.object.get(prefix + key); } "
                 + "public boolean containsInObject(Node node, String key) { return node.object.containsKey(prefix + key); } "
                 + "public Object putInObject(Node node, String key, Object value) { return node.object.put(prefix + key, value); } "
-                + "public void getAccessInObject(Node node, String key, org.sjf4j.node.NodeWalker.Access out) { "
-                + "out.node = node.object.get(prefix + key); out.present = node.object.containsKey(prefix + key); } "
-                + "public void getAccessInArray(Node node, int idx, org.sjf4j.node.NodeWalker.Access out) { "
-                + "int i = idx < 0 ? node.array.size() + idx : idx; if (i >= 0 && i < node.array.size()) { "
-                + "out.node = node.array.get(i); out.present = true; } } "
-                + "public void forEachObject(Node node, java.util.function.BiConsumer<String,Object> consumer) { "
+                + "public void forEachObject(Node node, java.util.function.BiConsumer<String,? super Object> consumer) { "
                 + "node.object.forEach((k,v) -> { if(k.startsWith(prefix)) consumer.accept(k.substring(prefix.length()),v); }); } "
-                + "public void forEachArray(Node node, org.sjf4j.util.IdxConsumer<Object> consumer) { "
+                + "public void forEachArray(Node node, org.sjf4j.util.IdxConsumer<? super Object> consumer) { "
                 + "for(int i=0;i<node.array.size();i++) consumer.accept(i,node.array.get(i)); } "
                 + "public int sizeInArray(Node node) { return node.array.size(); } "
                 + "public Object getInArray(Node node, int idx) { int i = idx < 0 ? node.array.size() + idx : idx; "
@@ -179,7 +175,7 @@ class CompiledExternalNodeGenerationTest {
                 + "public void addInArray(Node node, Object value) { node.array.add(value); } }");
         sources.put("fixture/Extensions.java",
                 "package fixture; import org.sjf4j.external.ExternalNode; "
-                + "public interface Extensions { ExternalNode<Node> ADAPTER = new Adapter(\"a:\"); }");
+                + "public interface Extensions { ExternalNode<Node, Object> ADAPTER = new Adapter(\"a:\"); }");
         sources.put("fixture/Paths.java",
                 "package fixture; import org.sjf4j.annotation.path.*; "
                 + "@CompiledNavigator public interface Paths extends Extensions { "
@@ -190,7 +186,7 @@ class CompiledExternalNodeGenerationTest {
                 + "@PutByPath(\"$[+]\") void append(Node root, Object value); }");
         sources.put("fixture/Other.java",
                 "package fixture; import org.sjf4j.annotation.path.*; import org.sjf4j.external.ExternalNode; "
-                + "@CompiledNavigator public interface Other { ExternalNode<Node> ADAPTER = new Adapter(\"b:\"); "
+                + "@CompiledNavigator public interface Other { ExternalNode<Node, Object> ADAPTER = new Adapter(\"b:\"); "
                 + "@GetByPath(\"$.name\") Object get(Node root); }");
 
         sources.put("fixture/Mapped.java",

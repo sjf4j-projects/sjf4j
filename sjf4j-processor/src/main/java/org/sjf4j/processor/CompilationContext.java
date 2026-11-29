@@ -1,5 +1,6 @@
 package org.sjf4j.processor;
 
+import org.sjf4j.NodeKind;
 import org.sjf4j.processor.access.NodeAccessResolver;
 import org.sjf4j.processor.access.StaticPathResolver;
 import org.sjf4j.processor.annotation.NodeAnnotations;
@@ -54,6 +55,12 @@ public final class CompilationContext {
         this.extensionInterfaces = processor.discovery.interfaces(owner);
         this.externalNodes = processor.discovery.externalNodes(extensionInterfaces);
         this.types = new TypeSystem(typeUtils, elements, new ArrayList<>(externalNodes.keySet()));
+        for (Map.Entry<TypeMirror, VariableElement> entry : externalNodes.entrySet()) {
+            TypeMirror root = entry.getKey();
+            if (types.isObject(root) || types.plainOf(root) != NodeKind.UNKNOWN) {
+                error(entry.getValue(), "external node type must not be a native OBNT type: '" + root + "'");
+            }
+        }
         this.annotations = new NodeAnnotations();
         this.properties = new PropertyResolver(typeUtils, elements, processor.messager, types, annotations);
         this.access = new NodeAccessResolver(types, properties);
@@ -62,23 +69,18 @@ public final class CompilationContext {
         this.metadata = new CompiledMetadata(this, processor.discovery.codecInterfaces(extensionInterfaces));
     }
 
-    /** Selects the most-specific local adapter for a statically known type. */
+    /** Selects the unique local adapter for a statically known type. */
     public VariableElement externalNode(TypeMirror type) {
         if (externalNodes.isEmpty()) return null;
         TypeMirror actual = types.concrete(type);
         TypeMirror selected = null;
         for (TypeMirror root : externalNodes.keySet()) {
-            if (types.isAssignableErasure(actual, root)
-                    && (selected == null || types.isAssignableErasure(root, selected))) {
-                selected = root;
-            }
-        }
-        if (selected == null) return null;
-        for (TypeMirror root : externalNodes.keySet()) {
-            if (types.isAssignableErasure(actual, root) && !types.isAssignableErasure(selected, root)) {
+            if (!types.isAssignableErasure(actual, root)) continue;
+            if (selected != null) {
                 error(owner, "ambiguous ExternalNode roots for '" + type + "': '" + selected + "' and '" + root + "'");
                 return null;
             }
+            selected = root;
         }
         return externalNodes.get(selected);
     }

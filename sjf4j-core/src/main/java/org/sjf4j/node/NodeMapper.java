@@ -973,7 +973,7 @@ public final class NodeMapper {
     }
 
 
-    private static Object _convertFromExternal(Object node, ExternalNode<Object> external,
+    private static Object _convertFromExternal(Object node, ExternalNode<Object, Object> external,
                                                Class<?> toBoxed, Type type, boolean deepCopy,
                                                PathSegment ps, NodeConfig config) {
         switch (external.jsonType(node)) {
@@ -1002,13 +1002,13 @@ public final class NodeMapper {
      * Standard Java/OBNT containers are handled before external adapters.
      */
     private static Object _convertExternal(Object node, Class<?> toBoxed,
-                                           ExternalNode<Object> target,
+                                           ExternalNode<Object, Object> target,
                                            boolean deepCopy, PathSegment ps, NodeConfig config) {
         try {
             Object result;
-            if (node == null) {
-                result = target.createValueNode(null);
-            } else if (target.nodeType().isInstance(node)) {
+            if (node == null) return null;
+            if (target.nodeType().isInstance(node)) {
+                if (!toBoxed.isInstance(node) && target.jsonType(node) == JsonType.NULL) return null;
                 result = deepCopy ? target.deepCopy(node) : node;
             } else if (node instanceof String || node instanceof Number || node instanceof Boolean) {
                 result = target.createValueNode(node);
@@ -1025,16 +1025,14 @@ public final class NodeMapper {
                 TypeInfo sourceInfo = TypeRegistry.registerTypeInfo(node.getClass());
                 if (sourceInfo.valueSet != null) {
                     ValueInfo info = sourceInfo.requireValueInfo(config.valueFormat(node.getClass()));
-                    return _requireExternalTarget(_convertExternal(
-                            info.valueToRaw(node), target.nodeType(), target, deepCopy, ps, config), toBoxed, ps);
+                    return _convertExternal(info.valueToRaw(node), toBoxed, target, deepCopy, ps, config);
                 }
 
-                ExternalNode<Object> sourceExternal = sourceInfo.externalNode;
+                ExternalNode<Object, Object> sourceExternal = sourceInfo.externalNode;
                 if (sourceExternal != null) {
                     switch (sourceExternal.jsonType(node)) {
                         case NULL:
-                            result = target.createValueNode(null);
-                            break;
+                            return null;
                         case STRING:
                             result = target.createValueNode(sourceExternal.toString(node));
                             break;
@@ -1644,7 +1642,7 @@ public final class NodeMapper {
                 "cannot convert Set to '" + toBoxed.getName() + "'", ps);
     }
 
-    private static Object _convertFromIndexedSource(Object source, ExternalNode<Object> external,
+    private static Object _convertFromIndexedSource(Object source, ExternalNode<Object, Object> external,
                                                     String sourceName,
                                                     Class<?> toBoxed,
                                                     Type type,
@@ -1734,14 +1732,14 @@ public final class NodeMapper {
     }
 
 
-    private static int _indexedSize(Object source, ExternalNode<Object> external) {
+    private static int _indexedSize(Object source, ExternalNode<Object, Object> external) {
         if (external != null) return external.sizeInArray(source);
         if (source instanceof List) return ((List<?>) source).size();
         if (source instanceof JsonArray) return ((JsonArray) source).size();
         return Array.getLength(source);
     }
 
-    private static Object _indexedValue(Object source, ExternalNode<Object> external, int index) {
+    private static Object _indexedValue(Object source, ExternalNode<Object, Object> external, int index) {
         if (external != null) return external.getInArray(source, index);
         if (source instanceof List) return ((List<?>) source).get(index);
         if (source instanceof JsonArray) return ((JsonArray) source).getNode(index);
@@ -1989,7 +1987,7 @@ public final class NodeMapper {
 
             TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
             if (ti.externalNode != null) {
-                ExternalNode<Object> external = ti.externalNode;
+                ExternalNode<Object, Object> external = ti.externalNode;
                 switch (external.jsonType(node)) {
                     case NULL:
                         return null;

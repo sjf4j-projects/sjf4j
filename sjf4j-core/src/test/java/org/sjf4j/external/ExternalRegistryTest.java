@@ -2,6 +2,11 @@ package org.sjf4j.external;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
+import org.sjf4j.node.NodeWalker;
+import org.sjf4j.node.NodeMapper;
+import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.NodeKind;
 import org.sjf4j.Nodes;
 import org.sjf4j.exception.BindingException;
@@ -11,6 +16,10 @@ import org.sjf4j.external.ExternalRegistry;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.meta.TypeRegistry;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -19,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExternalRegistryTest {
     @Test
@@ -32,7 +42,7 @@ class ExternalRegistryTest {
         assertEquals(JsonType.ARRAY, JsonType.of(array));
 
         TypeInfo typeInfo = TypeRegistry.registerTypeInfo(TestExternalChildNode.class);
-        assertSame(TestExternalChildNodeProvider.ADAPTER, typeInfo.externalNode);
+        assertSame(TestExternalNodeProvider.ADAPTER, typeInfo.externalNode);
         assertNull(typeInfo.pojoInfo);
         assertThrowsExactly(BindingException.class, () -> TypeRegistry.requireRegisteredPojoInfo(TestExternalChildNode.class));
     }
@@ -67,9 +77,143 @@ class ExternalRegistryTest {
     }
 
     @Test
-    void resolvesMostSpecificDiscoveredRootType() {
+    void heterogeneousContainersPreserveJavaNullAndPresence() {
+        ExternalNode<TestExternalNode, Object> adapter = new TestExternalAdapter();
+        Map<String, Object> source = new LinkedHashMap<>();
+        source.put("name", "value");
+        source.put("nil", null);
+        source.put("items", java.util.Arrays.asList(1, null));
+
+        TestExternalNode node = (TestExternalNode) NodeMapper.convert(
+                source, TestExternalNode.class, false, NodeConfig.DEFAULT);
+        assertEquals(source, node.values);
+        assertSame(source.get("items"), node.values.get("items"));
+        NodeWalker.Access access = new NodeWalker.Access();
+        adapter.getAccessInObject(node, "nil", access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        adapter.getAccessInObject(node, "missing", access);
+        assertFalse(access.present);
+        assertNull(access.node);
+
+        TestExternalNode array = adapter.convertContainer(TestExternalNode.class,
+                java.util.Arrays.asList(1, null), NodeConfig.DEFAULT);
+        adapter.getAccessInArray(array, -1, access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        adapter.getAccessInArray(array, 2, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+
+        assertEquals("{\"name\":\"value\",\"nil\":null,\"items\":[1,null]}",
+                new SimpleJsonBinder(NodeConfig.DEFAULT).writeNodeAsString(node));
+        assertEquals("{\"name\":\"value\",\"items\":[1,null]}",
+                new SimpleJsonBinder(NodeConfig.OMIT_NULLS).writeNodeAsString(node));
+        assertEquals("[1,null]", new SimpleJsonBinder(NodeConfig.OMIT_NULLS).writeNodeAsString(array));
+        assertNull(new SimpleJsonBinder().readNode("null", TestExternalNode.class));
+    }
+
+    @Test
+    void scalarOnlyAdapterDoesNotRequireContainerOperations() {
+        ExternalNode<TestExternalNode, Object> adapter = new ExternalNode<TestExternalNode, Object>() {
+            @Override public Class<TestExternalNode> nodeType() { return TestExternalNode.class; }
+            @Override public Class<Object> childType() { return Object.class; }
+            @Override public JsonType jsonType(TestExternalNode node) { return JsonType.STRING; }
+            @Override public String toString(TestExternalNode node) { return "value"; }
+        };
+        TestExternalNode node = new TestExternalNode(JsonType.STRING);
+        assertEquals("value", adapter.toString(node));
+        assertThrowsExactly(NodeException.class, () -> adapter.getInObject(node, "key"));
+    }
+
+    @Test
+    void resolvesUniqueAdapterForSubtypes() {
         assertSame(TestExternalNodeProvider.ADAPTER, ExternalRegistry.resolve(TestExternalNode.class));
-        assertSame(TestExternalChildNodeProvider.ADAPTER, ExternalRegistry.resolve(TestExternalChildNode.class));
+        assertSame(TestExternalNodeProvider.ADAPTER, ExternalRegistry.resolve(TestExternalChildNode.class));
+    }
+
+    @Test
+    void rejectsNativeObntExternalRoots() {
+        for (Class<?> root : new Class<?>[]{Object.class, String.class, Boolean.class,
+                Integer.class, Number.class, Character.class, Void.class, Enum.class,
+                java.util.HashMap.class, ArrayList.class, java.util.HashSet.class,
+                org.sjf4j.JsonObject.class, org.sjf4j.JsonArray.class, String[].class}) {
+            NodeException error = assertThrowsExactly(NodeException.class,
+                    () -> ExternalRegistry.discover(java.util.Collections.singletonList(
+                            () -> scalarAdapter(root))));
+            assertTrue(error.getMessage().contains("native OBNT type"), error.getMessage());
+        }
+    }
+
+    @Test
+    void rejectsOverlappingAdapterRootsInEitherOrder() {
+        ExternalProvider parent = new TestExternalNodeProvider();
+        ExternalProvider child = new TestExternalChildNodeProvider();
+        assertThrowsExactly(NodeException.class,
+                () -> ExternalRegistry.discover(java.util.Arrays.asList(parent, child)));
+        assertThrowsExactly(NodeException.class,
+                () -> ExternalRegistry.discover(java.util.Arrays.asList(child, parent)));
+        assertThrowsExactly(NodeException.class,
+                () -> ExternalRegistry.discover(java.util.Arrays.asList(parent, parent)));
+    }
+
+    @Test
+    void rejectsAmbiguousInterfaceRootsWhenResolvingConcreteClass() {
+        Map<Class<?>, ExternalNode<?, ?>> nodes = ExternalRegistry.discover(java.util.Arrays.asList(
+                () -> scalarAdapter(Left.class), () -> scalarAdapter(Right.class)));
+        assertThrowsExactly(NodeException.class, () -> ExternalRegistry.resolve(nodes, Both.class));
+    }
+
+    private interface Left {}
+    private interface Right {}
+    private static final class Both implements Left, Right {}
+
+    private static <T> ExternalNode<T, Object> scalarAdapter(Class<T> type) {
+        return new ExternalNode<T, Object>() {
+            @Override public Class<T> nodeType() { return type; }
+            @Override public Class<Object> childType() { return Object.class; }
+            @Override public JsonType jsonType(T node) { return JsonType.STRING; }
+        };
+    }
+
+    @Test
+    void extractsNativeNullThroughAdapter() {
+        TestExternalNode nil = new TestExternalNode(JsonType.NULL);
+        assertNull(Nodes.toString(nil));
+        assertNull(Nodes.toNumber(nil));
+        assertNull(Nodes.toBoolean(nil));
+    }
+
+    @Test
+    void convertsChildrenToIndependentConcreteType() {
+        ExternalNode<StringDocument, String> adapter = new ExternalNode<StringDocument, String>() {
+            @Override public Class<StringDocument> nodeType() { return StringDocument.class; }
+            @Override public Class<String> childType() { return String.class; }
+            @Override public JsonType jsonType(StringDocument node) { return JsonType.OBJECT; }
+            @Override public StringDocument createObjectNode(Class<?> clazz) { return new StringDocument(); }
+            @Override public String putInObject(StringDocument node, String key, Object value) {
+                return node.values.put(key, (String) value);
+            }
+            @Override public String getInObject(StringDocument node, String key) {
+                return node.values.get(key);
+            }
+            @Override public boolean containsInObject(StringDocument node, String key) {
+                return node.values.containsKey(key);
+            }
+        };
+        Map<String, Object> source = new LinkedHashMap<>();
+        source.put("letter", 'A');
+        source.put("nil", null);
+        StringDocument result = adapter.convertContainer(StringDocument.class, source, NodeConfig.DEFAULT);
+        assertEquals("A", adapter.getInObject(result, "letter"));
+        NodeWalker.Access access = new NodeWalker.Access();
+        adapter.getAccessInObject(result, "nil", access);
+        assertTrue(access.present);
+        assertNull(access.node);
+    }
+
+    private static final class StringDocument {
+        final Map<String, String> values = new LinkedHashMap<>();
     }
 
     @Test
@@ -79,10 +223,15 @@ class ExternalRegistryTest {
 
     @Test
     void unsupportedOperationsFailFastByDefault() {
-        ExternalNode<TestExternalNode> adapter = new ExternalNode<TestExternalNode>() {
+        ExternalNode<TestExternalNode, Object> adapter = new ExternalNode<TestExternalNode, Object>() {
             @Override
             public Class<TestExternalNode> nodeType() {
                 return TestExternalNode.class;
+            }
+
+            @Override
+            public Class<Object> childType() {
+                return Object.class;
             }
 
             @Override
@@ -98,7 +247,7 @@ class ExternalRegistryTest {
 
     @Test
     void defaultCopyReusesScalarsButRejectsNonScalarExternalNodes() {
-        ExternalNode<TestExternalNode> adapter = new TestExternalAdapter();
+        ExternalNode<TestExternalNode, Object> adapter = new TestExternalAdapter();
 
         for (JsonType type : new JsonType[]{
                 JsonType.NULL, JsonType.STRING, JsonType.NUMBER, JsonType.BOOLEAN}) {
@@ -121,6 +270,7 @@ class ExternalRegistryTest {
     static class TestExternalNode {
         private final JsonType jsonType;
         final Map<String, Object> values = new LinkedHashMap<>();
+        final List<Object> elements = new ArrayList<>();
 
         TestExternalNode(JsonType jsonType) {
             this.jsonType = jsonType;
@@ -149,10 +299,15 @@ class ExternalRegistryTest {
         }
     }
 
-    static final class TestExternalAdapter implements ExternalNode<TestExternalNode> {
+    static final class TestExternalAdapter implements ExternalNode<TestExternalNode, Object> {
         @Override
         public Class<TestExternalNode> nodeType() {
             return TestExternalNode.class;
+        }
+
+        @Override
+        public Class<Object> childType() {
+            return Object.class;
         }
 
         @Override
@@ -161,10 +316,80 @@ class ExternalRegistryTest {
         }
 
         @Override
+        public String toString(TestExternalNode node) {
+            if (node.getJsonType() == JsonType.NULL) return null;
+            throw ExternalNode.unsupported("toString");
+        }
+
+        @Override
+        public Number toNumber(TestExternalNode node) {
+            if (node.getJsonType() == JsonType.NULL) return null;
+            throw ExternalNode.unsupported("toNumber");
+        }
+
+        @Override
+        public Boolean toBoolean(TestExternalNode node) {
+            if (node.getJsonType() == JsonType.NULL) return null;
+            throw ExternalNode.unsupported("toBoolean");
+        }
+
+        @Override
         public JsonType jsonTypeOfClass(Class<?> nodeType) {
             if (TestExternalArrayNode.class.isAssignableFrom(nodeType)) return JsonType.ARRAY;
             if (TestExternalObjectNode.class.isAssignableFrom(nodeType)) return JsonType.OBJECT;
             return JsonType.UNKNOWN;
+        }
+
+        @Override
+        public TestExternalNode createObjectNode(Class<?> clazz) {
+            return new TestExternalObjectNode();
+        }
+
+        @Override
+        public TestExternalNode createArrayNode(Class<?> clazz) {
+            return new TestExternalArrayNode();
+        }
+
+        @Override
+        public boolean containsInObject(TestExternalNode node, String key) {
+            return node.values.containsKey(key);
+        }
+
+        @Override
+        public int sizeInObject(TestExternalNode node) {
+            return node.values.size();
+        }
+
+        @Override
+        public Set<Map.Entry<String, Object>> entrySetInObject(TestExternalNode node) {
+            return node.values.entrySet();
+        }
+
+        @Override
+        public void forEachObject(TestExternalNode node, BiConsumer<String, ? super Object> consumer) {
+            node.values.forEach(consumer);
+        }
+
+        @Override
+        public int sizeInArray(TestExternalNode node) {
+            return node.elements.size();
+        }
+
+        @Override
+        public Object getInArray(TestExternalNode node, int idx) {
+            int size = node.elements.size();
+            idx = idx < 0 ? size + idx : idx;
+            return idx >= 0 && idx < size ? node.elements.get(idx) : null;
+        }
+
+        @Override
+        public void forEachArray(TestExternalNode node, IdxConsumer<? super Object> consumer) {
+            for (int i = 0; i < node.elements.size(); i++) consumer.accept(i, node.elements.get(i));
+        }
+
+        @Override
+        public void addInArray(TestExternalNode node, Object value) {
+            node.elements.add(value);
         }
 
         @Override
@@ -178,10 +403,15 @@ class ExternalRegistryTest {
         }
     }
 
-    static final class TestExternalChildNodeAdapter implements ExternalNode<TestExternalChildNode> {
+    static final class TestExternalChildNodeAdapter implements ExternalNode<TestExternalChildNode, Object> {
         @Override
         public Class<TestExternalChildNode> nodeType() {
             return TestExternalChildNode.class;
+        }
+
+        @Override
+        public Class<Object> childType() {
+            return Object.class;
         }
 
         @Override

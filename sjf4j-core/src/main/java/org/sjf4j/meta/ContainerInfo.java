@@ -21,7 +21,7 @@ public final class ContainerInfo {
     public final MethodHandle noArgsCtorHandle;
     public final Supplier<?> noArgsCtorLambda;
     /** Optional mapping/copy support for native containers; not a streaming binding constructor. */
-    public final ExternalNode<Object> externalNode;
+    public final ExternalNode<Object, Object> externalNode;
 
     /**
      * Creates metadata for a supported container type.
@@ -38,7 +38,7 @@ public final class ContainerInfo {
     @SuppressWarnings("unchecked")
     public ContainerInfo(Class<?> clazz, NodeKind kind,
                          MethodHandle noArgsCtorHandle, Supplier<?> noArgsCtorLambda,
-                         ExternalNode<?> externalNode) {
+                         ExternalNode<?, ?> externalNode) {
         if (kind != NodeKind.OBJECT_MAP && kind != NodeKind.ARRAY_LIST && kind != NodeKind.ARRAY_SET) {
             throw new BindingException("invalid container kind '" + kind + "' for " + clazz.getName());
         }
@@ -46,7 +46,7 @@ public final class ContainerInfo {
         this.kind = kind;
         this.noArgsCtorHandle = noArgsCtorHandle;
         this.noArgsCtorLambda = noArgsCtorLambda;
-        this.externalNode = (ExternalNode<Object>) externalNode;
+        this.externalNode = (ExternalNode<Object, Object>) externalNode;
     }
 
     /**

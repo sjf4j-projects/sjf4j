@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class NodeMapperExternalCoverageTest {
 
     @Test
-    void convertsTopLevelNodeValueRawAndNullRawIntoExternalValues() {
+    void convertsTopLevelNodeValueRawAndHandlesNullRawInFramework() {
         com.fasterxml.jackson.databind.JsonNode text = (com.fasterxml.jackson.databind.JsonNode)
                 NodeMapper.convert(new Encoded("encoded"),
                         com.fasterxml.jackson.databind.JsonNode.class, false, NodeConfig.DEFAULT);
@@ -45,7 +45,7 @@ class NodeMapperExternalCoverageTest {
         tools.jackson.databind.JsonNode nullValue = (tools.jackson.databind.JsonNode)
                 NodeMapper.convert(new Encoded(null),
                         tools.jackson.databind.JsonNode.class, false, NodeConfig.DEFAULT);
-        assertTrue(nullValue.isNull());
+        assertNull(nullValue);
 
         JsonElement gson = (JsonElement) NodeMapper.convert(
                 new Encoded("gson"), JsonElement.class, false, NodeConfig.DEFAULT);
@@ -303,9 +303,9 @@ class NodeMapperExternalCoverageTest {
                 false, NodeConfig.DEFAULT)).getAsBoolean());
         assertEquals("a", ((JsonElement) NodeMapper.convert(
                 mapper.getNodeFactory().textNode("a"), JsonElement.class, false, NodeConfig.DEFAULT)).getAsString());
-        assertTrue(((JsonElement) NodeMapper.convert(
+        assertNull(NodeMapper.convert(
                 com.fasterxml.jackson.databind.node.NullNode.instance,
-                JsonElement.class, false, NodeConfig.DEFAULT)).isJsonNull());
+                JsonElement.class, false, NodeConfig.DEFAULT));
 
         JsonElement gsonArray = (JsonElement) NodeMapper.convert(
                 mapper.createArrayNode().add(1).add(2), JsonElement.class, false, NodeConfig.DEFAULT);
@@ -314,7 +314,14 @@ class NodeMapperExternalCoverageTest {
         tools.jackson.databind.JsonNode fromGsonNull = (tools.jackson.databind.JsonNode)
                 NodeMapper.convert(JsonNull.INSTANCE, tools.jackson.databind.JsonNode.class,
                         false, NodeConfig.DEFAULT);
-        assertTrue(fromGsonNull.isNull());
+        assertNull(fromGsonNull);
+        assertSame(JsonNull.INSTANCE, NodeMapper.convert(JsonNull.INSTANCE,
+                JsonElement.class, false, NodeConfig.DEFAULT));
+        assertNull(NodeMapper.convert(null, JsonElement.class, false, NodeConfig.DEFAULT));
+        assertNull(NodeMapper.convert(JsonNull.INSTANCE, com.google.gson.JsonObject.class,
+                false, NodeConfig.DEFAULT));
+        assertNull(NodeMapper.convert(com.fasterxml.jackson.databind.node.NullNode.instance,
+                com.fasterxml.jackson.databind.node.ObjectNode.class, false, NodeConfig.DEFAULT));
     }
 
     @Test

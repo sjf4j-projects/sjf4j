@@ -54,7 +54,6 @@ public final class ExtensionDiscovery {
     public Map<TypeMirror, VariableElement> externalNodes(List<TypeElement> interfaces) {
         TypeMirror adapterType = context.typeUtils.erasure(
                 context.elements.getTypeElement(ExternalNode.class.getName()).asType());
-        Map<String, VariableElement> fields = new LinkedHashMap<>();
         Map<TypeMirror, VariableElement> nodes = new LinkedHashMap<>();
 
         for (TypeElement holder : interfaces) {
@@ -63,23 +62,36 @@ public final class ExtensionDiscovery {
                         context.typeUtils.erasure(member.asType()), adapterType)) continue;
                 TypeMirror declaration = member.asType();
                 if (!(declaration instanceof DeclaredType)) {
-                    context.error(member, "ExternalNode declaration must specify concrete N");
+                    context.error(member, "ExternalNode declaration must specify concrete N and C");
                     continue;
                 }
                 List<? extends TypeMirror> args = ((DeclaredType) declaration).getTypeArguments();
-                if (args.size() != 1 || !(args.get(0) instanceof DeclaredType)
-                        || !((DeclaredType) args.get(0)).getTypeArguments().isEmpty()) {
-                    context.error(member, "ExternalNode declaration must specify concrete N");
+                if (args.size() != 2 || !concreteClass(args.get(0)) || !concreteClass(args.get(1))) {
+                    context.error(member, "ExternalNode declaration must specify concrete N and C");
                     continue;
                 }
                 TypeMirror root = args.get(0);
-                if (fields.putIfAbsent(context.typeUtils.erasure(root).toString(), (VariableElement) member) != null) {
-                    context.error(member, "duplicate ExternalNode root type '" + root + "'");
-                } else {
-                    nodes.put(root, (VariableElement) member);
+                boolean conflict = false;
+                for (TypeMirror existing : nodes.keySet()) {
+                    if (context.typeUtils.isSameType(root, existing)) {
+                        context.error(member, "duplicate ExternalNode root type '" + root + "'");
+                        conflict = true;
+                        break;
+                    }
+                    if (context.typeUtils.isAssignable(root, existing)
+                            || context.typeUtils.isAssignable(existing, root)) {
+                        context.error(member, "overlapping ExternalNode root types '" + existing + "' and '" + root + "'");
+                        conflict = true;
+                        break;
+                    }
                 }
+                if (!conflict) nodes.put(root, (VariableElement) member);
             }
         }
         return nodes;
+    }
+
+    private static boolean concreteClass(TypeMirror type) {
+        return type instanceof DeclaredType && ((DeclaredType) type).getTypeArguments().isEmpty();
     }
 }

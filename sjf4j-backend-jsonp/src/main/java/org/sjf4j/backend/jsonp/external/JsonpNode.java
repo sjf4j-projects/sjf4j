@@ -34,16 +34,19 @@ import java.util.function.BiPredicate;
  * This builder conversion is for NodeMapper; JSON-P native target types are
  * not supported by streaming binding (existing native sources can be written).
  */
-public final class JsonpNode implements ExternalNode<JsonValue> {
+public final class JsonpNode implements ExternalNode<JsonValue, JsonValue> {
     @Override
     public Class<JsonValue> nodeType() {
         return JsonValue.class;
     }
 
     @Override
-    public Object createValueNode(Object value) {
-        if (value == null) return JsonValue.NULL;
-        if (value instanceof JsonValue) return value;
+    public Class<JsonValue> childType() {
+        return JsonValue.class;
+    }
+
+    @Override
+    public JsonValue createValueNode(Object value) {
         if (value instanceof Boolean) return (Boolean) value ? JsonValue.TRUE : JsonValue.FALSE;
         if (value instanceof String) return Json.createValue((String) value);
         if (value instanceof BigDecimal) return Json.createValue((BigDecimal) value);
@@ -60,23 +63,21 @@ public final class JsonpNode implements ExternalNode<JsonValue> {
     }
 
     @Override
-    public Object convertContainer(Class<?> clazz, Object source, NodeConfig config) {
+    public JsonValue convertContainer(Class<?> clazz, Object source, NodeConfig config) {
         JsonType shape = JsonType.of(source);
         if (shape.isObject()) {
             JsonObjectBuilder builder = Json.createObjectBuilder();
             Nodes.forEachObject(source, (name, value) -> {
-                JsonValue child = value == null ? JsonValue.NULL :
-                        (JsonValue) NodeMapper.convert(value, JsonValue.class, false, config);
-                builder.add(name, child);
+                JsonValue child = (JsonValue) NodeMapper.convert(value, JsonValue.class, false, config);
+                builder.add(name, child == null ? JsonValue.NULL : child);
             });
             return builder.build();
         }
         if (shape.isArray()) {
             JsonArrayBuilder builder = Json.createArrayBuilder();
             Nodes.forEachArray(source, (index, value) -> {
-                JsonValue child = value == null ? JsonValue.NULL :
-                        (JsonValue) NodeMapper.convert(value, JsonValue.class, false, config);
-                builder.add(child);
+                JsonValue child = (JsonValue) NodeMapper.convert(value, JsonValue.class, false, config);
+                builder.add(child == null ? JsonValue.NULL : child);
             });
             return builder.build();
         }
@@ -131,14 +132,14 @@ public final class JsonpNode implements ExternalNode<JsonValue> {
     }
 
     @Override
-    public void forEachObject(JsonValue node, BiConsumer<String, Object> consumer) {
+    public void forEachObject(JsonValue node, BiConsumer<String, ? super JsonValue> consumer) {
         for (Map.Entry<String, JsonValue> entry : _object(node).entrySet()) {
             consumer.accept(entry.getKey(), entry.getValue());
         }
     }
 
     @Override
-    public boolean anyMatchObject(JsonValue node, BiPredicate<String, Object> predicate) {
+    public boolean anyMatchObject(JsonValue node, BiPredicate<String, ? super JsonValue> predicate) {
         for (Map.Entry<String, JsonValue> entry : _object(node).entrySet()) {
             if (predicate.test(entry.getKey(), entry.getValue())) return true;
         }
@@ -146,7 +147,7 @@ public final class JsonpNode implements ExternalNode<JsonValue> {
     }
 
     @Override
-    public void forEachArray(JsonValue node, IdxConsumer<Object> consumer) {
+    public void forEachArray(JsonValue node, IdxConsumer<? super JsonValue> consumer) {
         JsonArray array = _array(node);
         for (int i = 0, size = array.size(); i < size; i++) {
             consumer.accept(i, array.get(i));
@@ -154,7 +155,7 @@ public final class JsonpNode implements ExternalNode<JsonValue> {
     }
 
     @Override
-    public boolean anyMatchInArray(JsonValue node, IdxPredicate<Object> predicate) {
+    public boolean anyMatchInArray(JsonValue node, IdxPredicate<? super JsonValue> predicate) {
         JsonArray array = _array(node);
         for (int i = 0, size = array.size(); i < size; i++) {
             if (predicate.test(i, array.get(i))) return true;
@@ -174,8 +175,8 @@ public final class JsonpNode implements ExternalNode<JsonValue> {
 
     @Override
     @SuppressWarnings("unchecked")
-    public Iterator<Object> iteratorInArray(JsonValue node) {
-        return (Iterator<Object>) (Iterator<?>) _array(node).iterator();
+    public Iterator<JsonValue> iteratorInArray(JsonValue node) {
+        return _array(node).iterator();
     }
 
     @Override
@@ -195,12 +196,12 @@ public final class JsonpNode implements ExternalNode<JsonValue> {
     }
 
     @Override
-    public Object getInObject(JsonValue node, String key) {
+    public JsonValue getInObject(JsonValue node, String key) {
         return _object(node).get(key);
     }
 
     @Override
-    public Object getInArray(JsonValue node, int idx) {
+    public JsonValue getInArray(JsonValue node, int idx) {
         JsonArray array = _array(node);
         idx = _index(idx, array.size());
         return idx >= 0 && idx < array.size() ? array.get(idx) : null;

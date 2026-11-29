@@ -18,35 +18,48 @@ import tools.jackson.databind.node.NullNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.node.ValueNode;
 
-import java.io.File;
 import java.math.BigDecimal;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.Iterator;
 import java.util.Map;
-import java.util.ServiceLoader;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class Jackson3NodeTest {
+    @Test
+    void preservesNativeNullInStructureButNotScalarFactory() throws Exception {
+        ExternalNode<JsonNode, JsonNode> adapter = node();
+        assertSame(JsonNode.class, adapter.childType());
+        JsonNode root = MAPPER.readTree("{\"nil\":null,\"items\":[null]}");
+        JsonNode nil = adapter.getInObject(root, "nil");
+        JsonNode items = adapter.getInObject(root, "items");
+        assertSame(NullNode.instance, nil);
+        assertNull(adapter.getInObject(root, "missing"));
+        assertTrue(adapter.containsInObject(root, "nil"));
+        assertFalse(adapter.containsInObject(root, "missing"));
+        assertSame(nil, adapter.getInArray(items, -1));
+        assertNull(adapter.getInArray(items, 1));
+        Iterator<JsonNode> iterator = adapter.iteratorInArray(items);
+        assertSame(nil, iterator.next());
+        assertFalse(iterator.hasNext());
+        adapter.forEachArray(items, (int index, JsonNode child) -> assertSame(nil, child));
+        adapter.forEachObject(root, (String key, JsonNode child) -> assertNotNull(child));
+        assertThrows(NodeException.class, () -> adapter.createValueNode(null));
+        assertNull(adapter.toString(nil));
+        assertNull(adapter.toNumber(nil));
+        assertNull(adapter.toBoolean(nil));
+        assertNull(adapter.putInObject(root, "writtenNull", null));
+        assertSame(nil, adapter.getInObject(root, "writtenNull"));
+        adapter.addInArray(items, null);
+        assertSame(nil, adapter.getInArray(items, -1));
+    }
+
+
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    void discoversProviderAndWorksWithoutJacksonAtRuntime() throws Exception {
-        assertSame(JsonNode.class, node().nodeType());
+    void providerReturnsNativeAdapter() {
+        assertSame(JsonNode.class, new Jackson3ExternalProvider().externalNode().nodeType());
         assertEquals(JsonType.OBJECT, node().jsonTypeOfClass(ObjectNode.class));
-
-        URL core = ExternalNode.class.getProtectionDomain().getCodeSource().getLocation();
-        URL classes = Jackson3ExternalProvider.class.getProtectionDomain().getCodeSource().getLocation();
-        URL resources = resourceRoot(Jackson3ExternalProvider.class.getResource(
-                "/META-INF/services/org.sjf4j.external.ExternalProvider"));
-        try (URLClassLoader loader = new URLClassLoader(new URL[]{core, classes, resources}, null)) {
-            assertThrows(ClassNotFoundException.class,
-                    () -> Class.forName("tools.jackson.databind.JsonNode", false, loader));
-            Class<?> providerType = Class.forName("org.sjf4j.external.ExternalProvider", true, loader);
-            Object provider = ServiceLoader.load(providerType, loader).iterator().next();
-            assertNull(providerType.getMethod("externalNode").invoke(provider));
-        }
     }
 
     @Test
@@ -74,7 +87,7 @@ class Jackson3NodeTest {
 
     @Test
     void traversesAndExposesLiveObjectViews() throws Exception {
-        ExternalNode<JsonNode> node = node();
+        ExternalNode<JsonNode, JsonNode> node = node();
         ObjectNode object = object("{\"name\":\"value\",\"drop\":false,\"items\":[true,2]}");
         assertTrue(node.anyMatchObject(object, (key, value) -> key.equals("name")));
         assertTrue(node.anyMatchInArray((ArrayNode) object.get("items"), (i, value) -> i == 1));
@@ -96,7 +109,7 @@ class Jackson3NodeTest {
 
     @Test
     void supportsIndexesAccessAndMutations() throws Exception {
-        ExternalNode<JsonNode> node = node();
+        ExternalNode<JsonNode, JsonNode> node = node();
         ArrayNode array = array("[\"zero\",\"one\"]");
         assertSame(array.get(1), node.getInArray(array, -1));
         assertNull(node.getInArray(array, -3));
@@ -200,18 +213,13 @@ class Jackson3NodeTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ExternalNode<JsonNode> node() {
-        return (ExternalNode<JsonNode>) ExternalRegistry.resolve(JsonNode.class);
+    private static ExternalNode<JsonNode, JsonNode> node() {
+        return (ExternalNode<JsonNode, JsonNode>) ExternalRegistry.resolve(JsonNode.class);
     }
 
     private static ObjectNode object(String json) throws Exception { return (ObjectNode) MAPPER.readTree(json); }
     private static ArrayNode array(String json) throws Exception { return (ArrayNode) MAPPER.readTree(json); }
 
-    private static URL resourceRoot(URL resource) throws Exception {
-        File root = new File(resource.toURI());
-        for (int i = 0; i < 3; i++) root = root.getParentFile();
-        return root.toURI().toURL();
-    }
 
     private static final class ExactBigDecimalFactory extends JsonNodeFactory {
         boolean used;

@@ -49,6 +49,7 @@ public final class TypeSystem {
     private final TypeMirror characterType;
     private final TypeMirror booleanType;
     private final TypeMirror numberType;
+    private final TypeMirror enumType;
     private final TypeMirror voidType;
 
     private final TypeMirror mapType;
@@ -74,6 +75,7 @@ public final class TypeSystem {
         this.characterType = requiredType(Character.class.getName());
         this.booleanType = requiredType(Boolean.class.getName());
         this.numberType = requiredType(Number.class.getName());
+        this.enumType = requiredType(Enum.class.getName());
         this.voidType = requiredType(Void.class.getName());
         this.mapType = requiredType(Map.class.getName());
         this.listType = requiredType(List.class.getName());
@@ -103,6 +105,18 @@ public final class TypeSystem {
      * by the compile-time type system.</p>
      */
     public NodeKind nodeKind(TypeMirror type) {
+        NodeKind plain = plainOf(type);
+        if (plain != NodeKind.UNKNOWN) return plain;
+        if (type == null) return NodeKind.UNKNOWN;
+        type = concrete(type);
+        if (typeElement(type) == null) return NodeKind.UNKNOWN;
+        if (isNodeValue(type)) return nodeValueKind(type);
+        if (isCompileTimeUnknown(type)) return NodeKind.COMPILE_TIME_UNKNOWN;
+        return NodeKind.OBJECT_POJO;
+    }
+
+    /** Compile-time counterpart of {@link NodeKind#plainOf(Class)}. */
+    public NodeKind plainOf(TypeMirror type) {
         if (type == null) return NodeKind.UNKNOWN;
 
         type = concrete(type);
@@ -126,7 +140,7 @@ public final class TypeSystem {
 
         if (isSameErasure(type, stringType)) return NodeKind.VALUE_STRING;
         if (isSameErasure(type, characterType)) return NodeKind.VALUE_STRING_CHARACTER;
-        if (element.getKind() == ElementKind.ENUM) return NodeKind.VALUE_STRING_ENUM;
+        if (isAssignableErasure(type, enumType)) return NodeKind.VALUE_STRING_ENUM;
         if (isSameErasure(type, booleanType)) return NodeKind.VALUE_BOOLEAN;
         if (isAssignableErasure(type, numberType)) return NodeKind.VALUE_NUMBER;
         if (isSameErasure(type, voidType)) return NodeKind.VALUE_NULL;
@@ -143,19 +157,7 @@ public final class TypeSystem {
 
         if (isAssignableErasure(type, setType)) return NodeKind.ARRAY_SET;
 
-        // @NodeValue
-
-        if (isNodeValue(type)) return nodeValueKind(type);
-
-        /*
-         * Object and supported external JSON representations may contain any OBNT
-         * node at runtime. Keep this distinct from UNKNOWN so generated code can
-         * deliberately use Nodes for runtime dispatch when static shape is not
-         * available.
-         */
-        if (isCompileTimeUnknown(type)) return NodeKind.COMPILE_TIME_UNKNOWN;
-
-        return NodeKind.OBJECT_POJO;
+        return NodeKind.UNKNOWN;
     }
 
     public JsonType jsonType(TypeMirror type) {
