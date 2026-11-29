@@ -1008,6 +1008,7 @@ public final class NodeMapper {
             Object result;
             if (node == null) return null;
             if (target.nodeType().isInstance(node)) {
+                if (!toBoxed.isInstance(node) && target.jsonType(node) == JsonType.NULL) return null;
                 result = deepCopy ? target.deepCopy(node) : node;
             } else if (node instanceof String || node instanceof Number || node instanceof Boolean) {
                 result = target.createValueNode(node);
@@ -1024,8 +1025,7 @@ public final class NodeMapper {
                 TypeInfo sourceInfo = TypeRegistry.registerTypeInfo(node.getClass());
                 if (sourceInfo.valueSet != null) {
                     ValueInfo info = sourceInfo.requireValueInfo(config.valueFormat(node.getClass()));
-                    return _requireExternalTarget(_convertExternal(
-                            info.valueToRaw(node), target.nodeType(), target, deepCopy, ps, config), toBoxed, ps);
+                    return _convertExternal(info.valueToRaw(node), toBoxed, target, deepCopy, ps, config);
                 }
 
                 ExternalNode<Object, Object> sourceExternal = sourceInfo.externalNode;
