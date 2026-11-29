@@ -4,7 +4,7 @@ SJF4J Binding versus direct library binding (**Native**) in a GraalVM
 **Native Image AOT executable**, not on the GraalVM JVM. It runs the same
 [`FabienReadBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/fabien/FabienReadBenchmark.java)
 and [`FabienWriteBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/fabien/FabienWriteBenchmark.java)
-Read/Write workloads as [Binding JVM](binding.md), but without Blackbird.
+Read/Write workloads as [Binding JVM](binding-benchmark.md), but without Blackbird.
 JVM and AOT timings are reported separately and are not controlled cross-environment comparisons.
 
 ## CPU baseline index

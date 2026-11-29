@@ -6,7 +6,7 @@ Jackson2/3, **Blackbird**. The suite measures independent JSON/YAML
 fixture creation and backend setup are excluded. The primary workloads are
 [`FabienReadBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/fabien/FabienReadBenchmark.java)
 and [`FabienWriteBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/fabien/FabienWriteBenchmark.java).
-GraalVM AOT results are documented separately in [Binding Native Image](binding-native.md).
+GraalVM AOT results are documented separately in [Binding Native Image](binding-native-benchmark.md).
 
 ## CPU baseline index
 
@@ -401,7 +401,7 @@ BINDING_BACKEND=jackson2 ./scripts/benchmark-binding.sh full
 | v1.5.1-SNAPSHOT (GitHub Actions; exploratory) | `13e34997b895` | 25.0.5 | 3 | [Full 1/10/100KB report](binding/2026-11-13-v1.5.1-snapshot-jvm.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/43359529434) |
 
 A controlled, same-hardware release baseline is still pending. The JVM results above
-use shared GitHub-hosted runners and are exploratory. The prior v1.5.1-SNAPSHOT snapshot and its original result links remain available in the release index. See [Binding Native Image](binding-native.md)
+use shared GitHub-hosted runners and are exploratory. The prior v1.5.1-SNAPSHOT snapshot and its original result links remain available in the release index. See [Binding Native Image](binding-native-benchmark.md)
 for the separate GraalVM AOT benchmark.
 
 ## Reporting and ranking results

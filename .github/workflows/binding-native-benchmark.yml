@@ -8,7 +8,7 @@ on:
       - 'scripts/benchmark-binding.sh'
       - 'scripts/benchmark-binding-native.sh'
       - 'sjf4j-testbench/build.gradle.kts'
-      - 'docs/performance/binding.md'
+      - 'docs/performance/binding-benchmark.md'
       - '.github/workflows/binding-native-benchmark.yml'
   workflow_dispatch:
     inputs:
