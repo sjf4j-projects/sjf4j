@@ -47,6 +47,8 @@ final class FilterEmitter {
         return method;
     }
 
+    private final Map<FilterPlan, String> projectionFields = new IdentityHashMap<>();
+
     private void prepare(FilterPlan plan, GeneratedClass generated) {
         if (isRegexFunction(plan)) {
             if (plan.right.kind == FilterPlan.Kind.LITERAL && plan.right.literal instanceof String) {
@@ -60,8 +62,26 @@ final class FilterEmitter {
         } else if (isRegexOperator(plan)) {
             prepareRegexHelper(plan, generated);
         }
-        if (plan.kind == FilterPlan.Kind.PATH && plan.members.length > 0) {
+        if (plan.kind == FilterPlan.Kind.PATH) {
+            NavigatorCodec codec = plan.codec;
+            if (codec != null && codec.declaration == null) {
+                String field = generated.names().field("FILTER_CODEC");
+                projectionFields.put(plan, field);
+                generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo " + field
+                        + " = org.sjf4j.value.ValueRegistry.analyzeByAnnotation("
+                        + codec.domain + ".class);"));
+            }
             int prefixLength = plan.propertyPrefix.length;
+            if (plan.members.length == 0 && codec != null) {
+                String helper = generated.names().helperMethod("filterValue");
+                directPaths.put(plan, helper);
+                generated.addHelper(helper, out -> {
+                    out.beginBlock("private static Object " + helper
+                            + "(Object node, org.sjf4j.node.NodeWalker.Access access)");
+                    out.line("return " + projection(plan, "node", false) + ";");
+                    out.endBlock();
+                });
+            }
             if (plan.selectors != null) {
                 paths.put(plan, addIndexedArray(generated, plan.selectors));
             } else if (prefixLength < plan.members.length) {
@@ -228,7 +248,9 @@ final class FilterEmitter {
             owner = value;
         }
 
-        if (prefix.length < plan.members.length) {
+        if (plan.missingSuffix) {
+            out.line("return " + missing + ";");
+        } else if (prefix.length < plan.members.length) {
             String suffix = plan.selectors == null
                     ? "org.sjf4j.path.PathSupport.value(" + owner + ", " +
                         paths.get(plan) + ", access)"
@@ -236,9 +258,19 @@ final class FilterEmitter {
                         paths.get(plan) + ", " + prefix.length + ", access)";
             out.line("return " + suffix + ";");
         } else {
-            out.line("return " + owner + ";");
+            out.line("return " + projection(plan, owner, true) + ";");
         }
         out.endBlock();
+    }
+
+    private String projection(FilterPlan plan, String node, boolean typed) {
+        NavigatorCodec codec = plan.codec;
+        if (codec == null) return node;
+        String raw = codec.declaration == null
+                ? projectionFields.get(plan) + ".valueToRaw(" + node + ")"
+                : codec.reference() + ".valueToRaw("
+                        + (typed ? node : "(" + codec.domain + ") " + node) + ")";
+        return node + " == null ? null : " + raw;
     }
 
     /** Only allocated when the non-final POJO's runtime type differs. */
@@ -272,6 +304,7 @@ final class FilterEmitter {
                 return "org.sjf4j.path.FilterExpr.truth(" + value(plan) + ")";
             case PATH:
                 if (plan.members.length == 0) return "true";
+                if (plan.missingSuffix && plan.propertyPrefix.length == 0) return "false";
                 if (directPaths.containsKey(plan) || plan.selectors != null) {
                     return "(" + value(plan) +
                             " != org.sjf4j.path.PathSupport.missing())";
@@ -323,11 +356,12 @@ final class FilterEmitter {
                 }
                 return literal(plan.literal);
             case PATH:
-                if (plan.members.length == 0) return plan.rooted ? "root" : "current";
                 if (directPaths.containsKey(plan)) {
                     return directPaths.get(plan) + "(" +
                             (plan.rooted ? "root" : "current") + ", access)";
                 }
+                if (plan.missingSuffix) return "org.sjf4j.path.PathSupport.missing()";
+                if (plan.members.length == 0) return plan.rooted ? "root" : "current";
                 if (plan.selectors != null) {
                     return "org.sjf4j.path.PathSupport.indexedValue(" +
                             (plan.rooted ? "root" : "current") + ", " +

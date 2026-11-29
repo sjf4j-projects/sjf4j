@@ -15,6 +15,8 @@ final class FilterPlan {
     final Object[] selectors;
     /** Directly readable POJO prefix; remaining members use OBNT traversal. */
     final NodeAccess[] propertyPrefix;
+    final NavigatorCodec codec;
+    final boolean missingSuffix;
     final FilterExpr.Op operator;
     final FilterPlan left;
     final FilterPlan right;
@@ -24,12 +26,13 @@ final class FilterPlan {
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        NodeAccess[] propertyPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right) {
-        this(kind, literal, rooted, members, null, propertyPrefix, operator, left, right, null, null);
+        this(kind, literal, rooted, members, null, propertyPrefix, operator, left, right, null, null, null, false);
     }
 
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        Object[] selectors, NodeAccess[] propertyPrefix, FilterExpr.Op operator,
-                       FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments) {
+                       FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments,
+                       NavigatorCodec codec, boolean missingSuffix) {
         this.kind = kind;
         this.literal = literal;
         this.rooted = rooted;
@@ -41,6 +44,8 @@ final class FilterPlan {
         this.right = right;
         this.functionName = functionName;
         this.arguments = arguments;
+        this.codec = codec;
+        this.missingSuffix = missingSuffix;
     }
 
     static FilterPlan literal(Object value) {
@@ -48,9 +53,10 @@ final class FilterPlan {
     }
 
     static FilterPlan path(boolean rooted, String[] members,
-                           Object[] selectors, NodeAccess[] propertyPrefix) {
+                           Object[] selectors, NodeAccess[] propertyPrefix,
+                           NavigatorCodec codec, boolean missingSuffix) {
         return new FilterPlan(Kind.PATH, null, rooted, members, selectors, propertyPrefix,
-                null, null, null, null, null);
+                null, null, null, null, null, codec, missingSuffix);
     }
 
     static FilterPlan not(FilterPlan value) {
@@ -63,7 +69,7 @@ final class FilterPlan {
 
     static FilterPlan function(String name, FilterPlan[] arguments) {
         return new FilterPlan(Kind.FUNCTION, null, false, null, null, null,
-                null, null, null, name, arguments);
+                null, null, null, name, arguments, null, false);
     }
 
     static FilterPlan regexFunction(Kind kind, FilterPlan target, FilterPlan pattern) {

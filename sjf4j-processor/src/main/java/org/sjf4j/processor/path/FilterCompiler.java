@@ -20,6 +20,12 @@ final class FilterCompiler {
     }
 
     FilterPlan compile(FilterExpr expression, TypeMirror rootType, TypeMirror currentType) {
+        // Bare paths test presence; function predicates consume their result.
+        return compile(expression, rootType, currentType, expression instanceof FilterExpr.FunctionExpr);
+    }
+
+    private FilterPlan compile(FilterExpr expression, TypeMirror rootType, TypeMirror currentType,
+                               boolean scalar) {
         if (expression instanceof FilterExpr.LiteralExpr) {
             Object value = ((FilterExpr.LiteralExpr) expression).value();
             if (value == null || value instanceof String || value instanceof Boolean
@@ -50,11 +56,16 @@ final class FilterCompiler {
                 // behavior under explicit fallback rather than changing it.
                 throw unsupported("function " + function.name() + " without target");
             }
+            String name = function.name();
+            boolean regex = "match".equals(name) || "search".equals(name);
+            boolean size = "length".equals(name) || "count".equals(name);
+            boolean value = "value".equals(name);
             FilterPlan[] compiled = new FilterPlan[args.size()];
             for (int i = 0; i < args.size(); i++) {
-                compiled[i] = compile(args.get(i), rootType, currentType);
+                boolean project = regex || (i == 0 && (size || (value && scalar)));
+                compiled[i] = compile(args.get(i), rootType, currentType, project);
             }
-            if ("match".equals(function.name()) || "search".equals(function.name())) {
+            if (regex) {
                 if (compiled.length != 2) throw unsupported("function " + function.name() + " requires two arguments");
                 return FilterPlan.regexFunction("match".equals(function.name())
                         ? FilterPlan.Kind.REGEX_MATCH : FilterPlan.Kind.REGEX_SEARCH, compiled[0], compiled[1]);
@@ -85,9 +96,19 @@ final class FilterCompiler {
                     throw unsupported("path selector " + segments[i]);
                 }
             }
+            TypeMirror owner = rooted ? rootType : currentType;
+            NodeAccess[] prefix = propertyPrefix(owner, names);
+            TypeMirror leaf = prefix.length == 0 ? owner : prefix[prefix.length - 1].readType();
+            boolean missingSuffix = prefix.length < names.size()
+                    && NavigatorCodec.kind(context, leaf).isValueCodec();
+            NavigatorCodec codec = scalar && prefix.length == names.size()
+                    ? NavigatorCodec.resolve(context, leaf) : null;
+            if (codec != null && !codec.scalar()) {
+                throw unsupported("scalar operation on container-encoded logical value " + leaf);
+            }
             return FilterPlan.path(rooted, names.toArray(new String[0]),
-                    indexed ? selectors.toArray(new Object[0]) : null,
-                    propertyPrefix(rooted ? rootType : currentType, names));
+                    indexed ? selectors.toArray(new Object[0]) : null, prefix,
+                    codec, missingSuffix);
         }
         if (expression instanceof FilterExpr.UnaryExpr) {
             FilterExpr.UnaryExpr unary = (FilterExpr.UnaryExpr) expression;
@@ -107,9 +128,13 @@ final class FilterCompiler {
                     break;
                 default: throw unsupported("operator " + op);
             }
+            if (kind != FilterPlan.Kind.COMPARE) {
+                return FilterPlan.binary(kind, op, compile(binary.left(), rootType, currentType),
+                        compile(binary.right(), rootType, currentType));
+            }
             return FilterPlan.binary(kind, op,
-                    compile(binary.left(), rootType, currentType),
-                    compile(binary.right(), rootType, currentType));
+                    compile(binary.left(), rootType, currentType, true),
+                    compile(binary.right(), rootType, currentType, true));
         }
         throw unsupported("expression " + expression.getClass().getName());
     }
@@ -122,6 +147,7 @@ final class FilterCompiler {
     private NodeAccess[] propertyPrefix(TypeMirror owner, List<String> members) {
         List<NodeAccess> resolved = new ArrayList<>();
         for (String member : members) {
+            if (NavigatorCodec.kind(context, owner).isValueCodec()) break;
             NodeAccess access = context.access.resolveName(owner, member);
             if (access == null || access.kind() != NodeAccess.Kind.PROPERTY
                     || !access.readable()) break;
