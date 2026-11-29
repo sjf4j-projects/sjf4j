@@ -38,7 +38,7 @@ import java.lang.annotation.Target;
  * or {@link org.sjf4j.annotation.schema.CompiledValidator @CompiledValidator}.
  * <p>Compile-time discovery reads field types without initializing registry
  * fields and does not perform runtime registration. Call
- * {@link org.sjf4j.value.ValueRegistry#registerAnnotated(Class)} during
+ * {@link org.sjf4j.value.ValueRegistry#register(org.sjf4j.value.ValueCodec, String, boolean)} with each codec instance during
  * application initialization when runtime ValueCodec resolution is needed,
  * before type metadata is analyzed. Generated JDBC mappers call selected
  * registry codec fields directly and do not require this runtime registration.
