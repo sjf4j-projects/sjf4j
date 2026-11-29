@@ -1,0 +1,80 @@
+package org.sjf4j.processor.discovery;
+
+import org.sjf4j.external.ExternalNode;
+import org.sjf4j.processor.ProcessorContext;
+import org.sjf4j.value.ValueCodec;
+
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeMirror;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Discovers extension declarations visible to a single compiled interface. */
+public final class ExtensionDiscovery {
+
+    private final ProcessorContext context;
+
+    public ExtensionDiscovery(ProcessorContext context) {
+        this.context = context;
+    }
+
+    /** Includes each superinterface once, even in diamond inheritance. */
+    public List<TypeElement> interfaces(TypeElement owner) {
+        Map<String, TypeElement> result = new LinkedHashMap<>();
+        collect(owner, result);
+        return new ArrayList<>(result.values());
+    }
+
+    private void collect(TypeElement owner, Map<String, TypeElement> result) {
+        if (result.putIfAbsent(owner.getQualifiedName().toString(), owner) != null) return;
+        for (TypeMirror parent : owner.getInterfaces()) {
+            collect((TypeElement) context.typeUtils.asElement(parent), result);
+        }
+    }
+
+    /** Built-in codec declarations followed by the interface-local declarations. */
+    public List<TypeElement> codecInterfaces(List<TypeElement> interfaces) {
+        Map<String, TypeElement> result = new LinkedHashMap<>();
+        TypeElement builtins = context.elements.getTypeElement(ValueCodec.class.getName());
+        result.put(builtins.getQualifiedName().toString(), builtins);
+        for (TypeElement holder : interfaces) {
+            result.putIfAbsent(holder.getQualifiedName().toString(), holder);
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    /** External root types visible to the compiled interface; no field is evaluated. */
+    public List<TypeMirror> externalTypes(List<TypeElement> interfaces) {
+        TypeMirror adapterType = context.typeUtils.erasure(
+                context.elements.getTypeElement(ExternalNode.class.getName()).asType());
+        Map<String, TypeMirror> types = new LinkedHashMap<>();
+
+        for (TypeElement holder : interfaces) {
+            for (Element member : holder.getEnclosedElements()) {
+                if (member.getKind() != ElementKind.FIELD || !context.typeUtils.isAssignable(
+                        context.typeUtils.erasure(member.asType()), adapterType)) continue;
+                TypeMirror declaration = member.asType();
+                if (!(declaration instanceof DeclaredType)) {
+                    context.error(member, "ExternalNode declaration must specify concrete N");
+                    continue;
+                }
+                List<? extends TypeMirror> args = ((DeclaredType) declaration).getTypeArguments();
+                if (args.size() != 1 || !(args.get(0) instanceof DeclaredType)
+                        || !((DeclaredType) args.get(0)).getTypeArguments().isEmpty()) {
+                    context.error(member, "ExternalNode declaration must specify concrete N");
+                    continue;
+                }
+                TypeMirror root = args.get(0);
+                if (types.putIfAbsent(context.typeUtils.erasure(root).toString(), root) != null) {
+                    context.error(member, "duplicate ExternalNode root type '" + root + "'");
+                }
+            }
+        }
+        return new ArrayList<>(types.values());
+    }
+}
