@@ -171,6 +171,9 @@ class CompiledValidatorArchitectureTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
         assertTrue(generated.contains("rawValue"), generated);
+        assertFalse(generated.contains("TypeRegistry.requireRegisteredPojoInfo("), generated);
+        assertTrue(generated.contains(".valueToRaw("), generated);
+        assertTrue(generated.contains(".withPattern("), generated);
         // The scalar-specific checks must not reclassify raw values at runtime.
         assertFalse(generated.contains("JsonType.rawOf("), generated);
         assertFalse(generated.contains("Nodes.toNumber("), generated);
