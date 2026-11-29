@@ -19,14 +19,17 @@ import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 
 /**
- * Optional adapter for a backend-native JSON tree.
+ * Optional adapter for a homogeneous backend-native JSON tree.
  *
- * <p>{@code N} is the root external type; every child and scalar value is
- * exposed unchanged as {@link Object}. Entry points expect a non-null Java
- * node. JSON null is instead a native node with {@link JsonType#NULL}: scalar
- * conversions return Java {@code null}, while object members and array elements
- * expose that native null node. Invalid shapes and external write values throw
- * {@link NodeException}.</p>
+ * <p>{@code N} is the common root type of the tree, not {@code Object}.
+ * Every existing node, including every child and JSON null, is a non-null
+ * instance of {@code N}. Java {@code null} denotes an absent node in structural
+ * reads, never an existing JSON null. Structural operations preserve native
+ * node identity and representation; scalar conversions return Java values
+ * and may return Java {@code null} for a native JSON null node.
+ * Node arguments must be non-null. Invalid shapes and external write values
+ * throw {@link NodeException}. Non-standard native node kinds may be classified
+ * as {@link JsonType#UNKNOWN}.</p>
  *
  * <p>Strict conversions accept only their matching scalar type or JSON null.
  * Lenient number and boolean conversions follow {@link Nodes#asNumber(Object)}
@@ -34,9 +37,8 @@ import java.util.function.BiPredicate;
  * to numbers or booleans.</p>
  *
  * <p>Adapters may provide traversal and mutation operations. When they provide
- * object key or entry sets, those sets are live backing views: their iterators
- * and set removal mutate the object, and entry {@code setValue} validates
- * writes. Array indexes normalize negative values with {@code size + index};
+ * object key or entry sets, those sets are backing views. Mutable views
+ * support removal and validate entry writes; immutable views reject mutation. Array indexes normalize negative values with {@code size + index};
  * invalid gets return {@code null}, while invalid set/remove and indexed add
  * throw. Indexed add accepts normalized indexes from {@code 0} through
  * {@code size}. Access helpers distinguish missing from present JSON null. A
@@ -53,7 +55,7 @@ import java.util.function.BiPredicate;
  * operations fail fast by default, except where a method specifies another
  * default.</p>
  *
- * @param <N> external root type handled by this adapter
+ * @param <N> common root type of the homogeneous external tree
  */
 public interface ExternalNode<N> {
     /**
@@ -104,12 +106,12 @@ public interface ExternalNode<N> {
     }
 
     /** Visits object members. */
-    default void forEachObject(N node, BiConsumer<String, Object> consumer) {
+    default void forEachObject(N node, BiConsumer<String, ? super N> consumer) {
         throw unsupported("forEachObject");
     }
 
     /** Returns whether an object member matches. */
-    default boolean anyMatchObject(N node, BiPredicate<String, Object> predicate) {
+    default boolean anyMatchObject(N node, BiPredicate<String, ? super N> predicate) {
         throw unsupported("anyMatchObject");
     }
 
@@ -119,17 +121,17 @@ public interface ExternalNode<N> {
     }
 
     /** Removes matching object members. */
-    default boolean removeIfInObject(N node, BiPredicate<String, Object> predicate) {
+    default boolean removeIfInObject(N node, BiPredicate<String, ? super N> predicate) {
         throw unsupported("removeIfInObject");
     }
 
     /** Visits array elements. */
-    default void forEachArray(N node, IdxConsumer<Object> consumer) {
+    default void forEachArray(N node, IdxConsumer<? super N> consumer) {
         throw unsupported("forEachArray");
     }
 
     /** Returns whether an array element matches. */
-    default boolean anyMatchInArray(N node, IdxPredicate<Object> predicate) {
+    default boolean anyMatchInArray(N node, IdxPredicate<? super N> predicate) {
         throw unsupported("anyMatchArray");
     }
 
@@ -143,14 +145,14 @@ public interface ExternalNode<N> {
         throw unsupported("sizeInArray");
     }
 
-    /** Returns an iterator over raw array elements. */
-    default Iterator<Object> iteratorInArray(N node) {
+    /** Returns an iterator over non-null native array elements. */
+    default Iterator<N> iteratorInArray(N node) {
         throw unsupported("iteratorInArray");
     }
 
     /** Returns whether the object contains a key. */
     default boolean containsInObject(N node, String key) {
-        throw unsupported("containsInObject");
+        return getInObject(node, key) != null;
     }
 
     /** Returns a live object key view. */
@@ -158,24 +160,25 @@ public interface ExternalNode<N> {
         throw unsupported("keySetInObject");
     }
 
-    /** Returns a live object entry view. */
+    /** Returns an object entry view containing non-null native values. */
     default Set<Map.Entry<String, Object>> entrySetInObject(N node) {
         throw unsupported("entrySetInObject");
     }
 
-    /** Returns the raw value for an object key. */
-    default Object getInObject(N node, String key) {
+    /** Returns the native child, or Java null for an absent key. */
+    default N getInObject(N node, String key) {
         throw unsupported("getInObject");
     }
 
-    /** Returns the raw value at an array index. */
-    default Object getInArray(N node, int idx) {
+    /** Returns the native child, or Java null for an out-of-range index. */
+    default N getInArray(N node, int idx) {
         throw unsupported("getInArray");
     }
 
     /** Fills {@code out} with gettable object-child metadata. */
     default void getAccessInObject(N node, String key, NodeWalker.Access out) {
-        throw unsupported("getAccessInObject");
+        out.node = getInObject(node, key);
+        out.present = out.node != null;
     }
 
     /** Fills {@code out} with settable object-child metadata. */
@@ -185,7 +188,8 @@ public interface ExternalNode<N> {
 
     /** Fills {@code out} with gettable array-child metadata. */
     default void getAccessInArray(N node, int idx, NodeWalker.Access out) {
-        throw unsupported("getAccessInArray");
+        out.node = getInArray(node, idx);
+        out.present = out.node != null;
     }
 
     /** Fills {@code out} with settable array-child metadata; null index means append. */
@@ -194,12 +198,12 @@ public interface ExternalNode<N> {
     }
 
     /** Associates a value with an object key and returns the previous value. */
-    default Object putInObject(N node, String key, Object value) {
+    default N putInObject(N node, String key, Object value) {
         throw unsupported("putInObject");
     }
 
     /** Replaces an array value and returns the previous value. */
-    default Object setInArray(N node, int idx, Object value) {
+    default N setInArray(N node, int idx, Object value) {
         throw unsupported("setInArray");
     }
 
@@ -214,12 +218,12 @@ public interface ExternalNode<N> {
     }
 
     /** Removes and returns an object value. */
-    default Object removeInObject(N node, String key) {
+    default N removeInObject(N node, String key) {
         throw unsupported("removeInObject");
     }
 
     /** Removes and returns an array value. */
-    default Object removeInArray(N node, int idx) {
+    default N removeInArray(N node, int idx) {
         throw unsupported("removeInArray");
     }
 
@@ -261,12 +265,12 @@ public interface ExternalNode<N> {
      * String, Number, Boolean, or null. Container and POJO conversion is
      * performed by NodeMapper, not by this factory.
      */
-    default Object createValueNode(Object value) {
+    default N createValueNode(Object value) {
         throw unsupported("createValueNode");
     }
 
     /** Creates a native object container. */
-    default Object createObjectNode(Class<?> clazz) {
+    default N createObjectNode(Class<?> clazz) {
         throw unsupported("createObjectNode");
     }
 
@@ -282,17 +286,17 @@ public interface ExternalNode<N> {
      * StreamingIO does not route native targets through readRaw(NodeConfig) and this
      * method to create immutable trees.</p>
      */
-    default Object convertContainer(Class<?> clazz, Object source, NodeConfig config) {
+    default N convertContainer(Class<?> clazz, Object source, NodeConfig config) {
         Class<N> nativeType = nodeType();
         switch (JsonType.of(source)) {
             case OBJECT: {
-                N target = nativeType.cast(createObjectNode(clazz));
+                N target = createObjectNode(clazz);
                 NodeWalker.forEachObject(source, (name, value) ->
                         putInObject(target, name, NodeMapper.convert(value, nativeType, false, config)));
                 return target;
             }
             case ARRAY: {
-                N target = nativeType.cast(createArrayNode(clazz));
+                N target = createArrayNode(clazz);
                 NodeWalker.forEachArray(source, (index, value) ->
                         addInArray(target, NodeMapper.convert(value, nativeType, false, config)));
                 return target;
@@ -304,7 +308,7 @@ public interface ExternalNode<N> {
 
 
     /** Creates a native array container. */
-    default Object createArrayNode(Class<?> clazz) {
+    default N createArrayNode(Class<?> clazz) {
         throw unsupported("createArrayNode");
     }
 

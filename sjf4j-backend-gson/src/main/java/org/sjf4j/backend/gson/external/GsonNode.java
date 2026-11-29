@@ -79,14 +79,14 @@ public final class GsonNode implements ExternalNode<JsonElement> {
     }
 
     @Override
-    public void forEachObject(JsonElement node, BiConsumer<String, Object> consumer) {
+    public void forEachObject(JsonElement node, BiConsumer<String, ? super JsonElement> consumer) {
         for (Map.Entry<String, JsonElement> entry : _object(node).entrySet()) {
             consumer.accept(entry.getKey(), entry.getValue());
         }
     }
 
     @Override
-    public boolean anyMatchObject(JsonElement node, BiPredicate<String, Object> predicate) {
+    public boolean anyMatchObject(JsonElement node, BiPredicate<String, ? super JsonElement> predicate) {
         for (Map.Entry<String, JsonElement> entry : _object(node).entrySet()) {
             if (predicate.test(entry.getKey(), entry.getValue())) {
                 return true;
@@ -110,12 +110,12 @@ public final class GsonNode implements ExternalNode<JsonElement> {
     }
 
     @Override
-    public boolean removeIfInObject(JsonElement node, BiPredicate<String, Object> predicate) {
+    public boolean removeIfInObject(JsonElement node, BiPredicate<String, ? super JsonElement> predicate) {
         return _object(node).entrySet().removeIf(entry -> predicate.test(entry.getKey(), entry.getValue()));
     }
 
     @Override
-    public void forEachArray(JsonElement node, IdxConsumer<Object> consumer) {
+    public void forEachArray(JsonElement node, IdxConsumer<? super JsonElement> consumer) {
         JsonArray array = _array(node);
         for (int i = 0, size = array.size(); i < size; i++) {
             consumer.accept(i, array.get(i));
@@ -123,7 +123,7 @@ public final class GsonNode implements ExternalNode<JsonElement> {
     }
 
     @Override
-    public boolean anyMatchInArray(JsonElement node, IdxPredicate<Object> predicate) {
+    public boolean anyMatchInArray(JsonElement node, IdxPredicate<? super JsonElement> predicate) {
         JsonArray array = _array(node);
         for (int i = 0, size = array.size(); i < size; i++) {
             if (predicate.test(i, array.get(i))) return true;
@@ -143,8 +143,8 @@ public final class GsonNode implements ExternalNode<JsonElement> {
 
     @Override
     @SuppressWarnings("unchecked")
-    public Iterator<Object> iteratorInArray(JsonElement node) {
-        return (Iterator<Object>) (Iterator<?>) _array(node).iterator();
+    public Iterator<JsonElement> iteratorInArray(JsonElement node) {
+        return _array(node).iterator();
     }
 
     @Override
@@ -216,12 +216,12 @@ public final class GsonNode implements ExternalNode<JsonElement> {
     }
 
     @Override
-    public Object getInObject(JsonElement node, String key) {
+    public JsonElement getInObject(JsonElement node, String key) {
         return _object(node).get(key);
     }
 
     @Override
-    public Object getInArray(JsonElement node, int idx) {
+    public JsonElement getInArray(JsonElement node, int idx) {
         JsonArray array = _array(node);
         idx = idx < 0 ? array.size() + idx : idx;
         return idx >= 0 && idx < array.size() ? array.get(idx) : null;
@@ -270,7 +270,7 @@ public final class GsonNode implements ExternalNode<JsonElement> {
     }
 
     @Override
-    public Object putInObject(JsonElement node, String key, Object value) {
+    public JsonElement putInObject(JsonElement node, String key, Object value) {
         JsonObject object = _object(node);
         JsonElement old = object.get(key);
         object.add(key, _element(value));
@@ -278,7 +278,7 @@ public final class GsonNode implements ExternalNode<JsonElement> {
     }
 
     @Override
-    public Object setInArray(JsonElement node, int idx, Object value) {
+    public JsonElement setInArray(JsonElement node, int idx, Object value) {
         JsonArray array = _array(node);
         int size = array.size();
         idx = idx < 0 ? size + idx : idx;
@@ -316,12 +316,12 @@ public final class GsonNode implements ExternalNode<JsonElement> {
 
 
     @Override
-    public Object removeInObject(JsonElement node, String key) {
+    public JsonElement removeInObject(JsonElement node, String key) {
         return _object(node).remove(key);
     }
 
     @Override
-    public Object removeInArray(JsonElement node, int idx) {
+    public JsonElement removeInArray(JsonElement node, int idx) {
         JsonArray array = _array(node);
         int size = array.size();
         idx = idx < 0 ? size + idx : idx;
@@ -355,7 +355,7 @@ public final class GsonNode implements ExternalNode<JsonElement> {
     }
 
     @Override
-    public Object createValueNode(Object value) {
+    public JsonElement createValueNode(Object value) {
         if (value == null) return JsonNull.INSTANCE;
         if (value instanceof String) return new JsonPrimitive((String) value);
         if (value instanceof Boolean) return new JsonPrimitive((Boolean) value);
@@ -364,12 +364,12 @@ public final class GsonNode implements ExternalNode<JsonElement> {
     }
 
     @Override
-    public Object createObjectNode(Class<?> clazz) {
+    public JsonElement createObjectNode(Class<?> clazz) {
         return new JsonObject();
     }
 
     @Override
-    public Object createArrayNode(Class<?> clazz) {
+    public JsonElement createArrayNode(Class<?> clazz) {
         return new JsonArray();
     }
 

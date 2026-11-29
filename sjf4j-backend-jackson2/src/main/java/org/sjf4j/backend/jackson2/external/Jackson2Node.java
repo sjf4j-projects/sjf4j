@@ -82,7 +82,7 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public void forEachObject(JsonNode node, BiConsumer<String, Object> consumer) {
+    public void forEachObject(JsonNode node, BiConsumer<String, ? super JsonNode> consumer) {
         Set<Map.Entry<String, JsonNode>> entries = _object(node).properties();
         for (Map.Entry<String, JsonNode> entry : entries) {
             consumer.accept(entry.getKey(), entry.getValue());
@@ -90,7 +90,7 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public boolean anyMatchObject(JsonNode node, BiPredicate<String, Object> predicate) {
+    public boolean anyMatchObject(JsonNode node, BiPredicate<String, ? super JsonNode> predicate) {
         Set<Map.Entry<String, JsonNode>> entries = _object(node).properties();
         for (Map.Entry<String, JsonNode> entry : entries) {
             if (predicate.test(entry.getKey(), entry.getValue())) return true;
@@ -114,7 +114,7 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public boolean removeIfInObject(JsonNode node, BiPredicate<String, Object> predicate) {
+    public boolean removeIfInObject(JsonNode node, BiPredicate<String, ? super JsonNode> predicate) {
         boolean changed = false;
         Iterator<Map.Entry<String, JsonNode>> its = _object(node).properties().iterator();
         while (its.hasNext()) {
@@ -128,13 +128,13 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public void forEachArray(JsonNode node, IdxConsumer<Object> consumer) {
+    public void forEachArray(JsonNode node, IdxConsumer<? super JsonNode> consumer) {
         ArrayNode array = _array(node);
         for (int i = 0, size = array.size(); i < size; i++) consumer.accept(i, array.get(i));
     }
 
     @Override
-    public boolean anyMatchInArray(JsonNode node, IdxPredicate<Object> predicate) {
+    public boolean anyMatchInArray(JsonNode node, IdxPredicate<? super JsonNode> predicate) {
         ArrayNode array = _array(node);
         for (int i = 0, size = array.size(); i < size; i++) {
             if (predicate.test(i, array.get(i))) return true;
@@ -154,8 +154,8 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
 
     @Override
     @SuppressWarnings("unchecked")
-    public Iterator<Object> iteratorInArray(JsonNode node) {
-        return (Iterator<Object>) (Iterator<?>) _array(node).elements();
+    public Iterator<JsonNode> iteratorInArray(JsonNode node) {
+        return _array(node).elements();
     }
 
     @Override
@@ -217,12 +217,12 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public Object getInObject(JsonNode node, String key) {
+    public JsonNode getInObject(JsonNode node, String key) {
         return _object(node).get(key);
     }
 
     @Override
-    public Object getInArray(JsonNode node, int idx) {
+    public JsonNode getInArray(JsonNode node, int idx) {
         ArrayNode array = _array(node);
         idx = _index(idx, array.size());
         return idx >= 0 && idx < array.size() ? array.get(idx) : null;
@@ -270,7 +270,7 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public Object putInObject(JsonNode node, String key, Object value) {
+    public JsonNode putInObject(JsonNode node, String key, Object value) {
         ObjectNode object = _object(node);
         JsonNode old = object.get(key);
         object.set(key, _nodeValue(value));
@@ -278,7 +278,7 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public Object setInArray(JsonNode node, int idx, Object value) {
+    public JsonNode setInArray(JsonNode node, int idx, Object value) {
         ArrayNode array = _array(node);
         int size = array.size();
         idx = _index(idx, size);
@@ -303,12 +303,12 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public Object removeInObject(JsonNode node, String key) {
+    public JsonNode removeInObject(JsonNode node, String key) {
         return _object(node).remove(key);
     }
 
     @Override
-    public Object removeInArray(JsonNode node, int idx) {
+    public JsonNode removeInArray(JsonNode node, int idx) {
         ArrayNode array = _array(node);
         int size = array.size();
         idx = _index(idx, size);
@@ -341,7 +341,7 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public Object createValueNode(Object value) {
+    public JsonNode createValueNode(Object value) {
         if (value == null) return NullNode.instance;
         if (value instanceof String) return JsonNodeFactory.instance.textNode((String) value);
         if (value instanceof Boolean) return BooleanNode.valueOf((Boolean) value);
@@ -360,12 +360,12 @@ public final class Jackson2Node implements ExternalNode<JsonNode> {
     }
 
     @Override
-    public Object createObjectNode(Class<?> clazz) {
+    public JsonNode createObjectNode(Class<?> clazz) {
         return JsonNodeFactory.instance.objectNode();
     }
 
     @Override
-    public Object createArrayNode(Class<?> clazz) {
+    public JsonNode createArrayNode(Class<?> clazz) {
         return JsonNodeFactory.instance.arrayNode();
     }
 
