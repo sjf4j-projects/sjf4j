@@ -1,7 +1,6 @@
 package org.sjf4j.processor;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.value.ValueRegistry;
 
 import java.net.URLClassLoader;
 import java.util.LinkedHashMap;
@@ -33,7 +32,7 @@ class CompiledValueCodecReviewTest {
     }
 
     @Test
-    void codecRegisteredForParentAlsoCompilesForSubclassWrites() throws Exception {
+    void declaredParentCodecAlsoCompilesForSubclassWrites() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Parent.java",
                 "package fixture; public class Parent { "
@@ -58,10 +57,10 @@ class CompiledValueCodecReviewTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
         String source = compiled.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(source.contains("requireRegisteredValueInfo"), source);
+        assertFalse(source.contains("requireRegisteredValueInfo"), source);
+        assertTrue(source.contains("Codecs.CODEC"), source);
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
-                    .getField("CODEC").get(null), "", false);
+
             Class<?> child = loader.loadClass("fixture.Child");
             Class<?> binder = loader.loadClass("fixture.Binder_Impl");
             Object object = child.getConstructor(String.class).newInstance("inherited");
@@ -135,10 +134,8 @@ class CompiledValueCodecReviewTest {
         assertTrue(generated.contains(".multiples"), generated);
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.FirstCodecs")
-                    .getField("FIRST").get(null), "first", false);
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.DefaultCodecs")
-                    .getField("SECOND").get(null), "second", true);
+
+
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Object binder = binderType.getConstructor().newInstance();
             Object nullValue = binderType.getMethod("read", String.class).invoke(binder, "null");
