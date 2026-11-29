@@ -9,7 +9,7 @@ import java.util.List;
  * fallback field names appear here. Source generation belongs to SchemaEmitter.
  */
 abstract class SchemaCheck {
-    enum Kind { TYPE, SHAPE_GUARD, OBJECT, STRING, NUMBER, ARRAY, ONE_OF, GENERIC_ONE_OF, ALL_OF, ANY_OF, NOT, IF_THEN_ELSE, LITERAL, ALL, PASS, REJECT, REFERENCE, FALLBACK }
+    enum Kind { ENCODED, TYPE, SHAPE_GUARD, OBJECT, STRING, NUMBER, ARRAY, ONE_OF, GENERIC_ONE_OF, ALL_OF, ANY_OF, NOT, IF_THEN_ELSE, LITERAL, ALL, PASS, REJECT, REFERENCE, FALLBACK }
 
     final Kind kind;
     final Diagnostic diagnostic;
@@ -49,6 +49,21 @@ abstract class SchemaCheck {
     /** True only when successful validation proves the Java subject is non-null. */
     boolean rejectsNull() {
         return false;
+    }
+
+    /** Validates the raw representation of one locally resolved logical value. */
+    static final class Encoded extends SchemaCheck {
+        final SchemaCodec codec;
+        final SchemaCheck child;
+
+        Encoded(SchemaCodec codec, SchemaCheck child) {
+            super(Kind.ENCODED);
+            this.codec = codec;
+            this.child = child;
+        }
+
+        @Override boolean hasFallback() { return child.hasFallback(); }
+        @Override boolean rejectsNull() { return child.rejectsNull(); }
     }
 
     /** A statically bound reference edge. Deferred binding allows recursive schemas. */
@@ -366,15 +381,11 @@ abstract class SchemaCheck {
         final String staticAccess;
         final SchemaValue value;
         final SchemaCheck check;
-        final String codecOwner;
-
-        PropertyCheck(String name, String staticAccess, SchemaValue value, SchemaCheck check,
-                      String codecOwner) {
+        PropertyCheck(String name, String staticAccess, SchemaValue value, SchemaCheck check) {
             this.name = name;
             this.staticAccess = staticAccess;
             this.value = value;
             this.check = check;
-            this.codecOwner = codecOwner;
         }
     }
 
