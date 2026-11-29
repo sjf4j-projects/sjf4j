@@ -2,6 +2,7 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.path.FilterExpr;
 import org.sjf4j.processor.access.NodeAccess;
+import javax.lang.model.type.TypeMirror;
 
 /** Immutable, supported filter expression tree for direct Java generation. */
 final class FilterPlan {
@@ -15,6 +16,8 @@ final class FilterPlan {
     final Object[] selectors;
     /** Directly readable POJO prefix; remaining members use OBNT traversal. */
     final NodeAccess[] propertyPrefix;
+    final TypeMirror pathType;
+    final boolean missingSuffix;
     final FilterExpr.Op operator;
     final FilterPlan left;
     final FilterPlan right;
@@ -24,12 +27,13 @@ final class FilterPlan {
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        NodeAccess[] propertyPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right) {
-        this(kind, literal, rooted, members, null, propertyPrefix, operator, left, right, null, null);
+        this(kind, literal, rooted, members, null, propertyPrefix, operator, left, right, null, null, null, false);
     }
 
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        Object[] selectors, NodeAccess[] propertyPrefix, FilterExpr.Op operator,
-                       FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments) {
+                       FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments,
+                       TypeMirror pathType, boolean missingSuffix) {
         this.kind = kind;
         this.literal = literal;
         this.rooted = rooted;
@@ -41,6 +45,8 @@ final class FilterPlan {
         this.right = right;
         this.functionName = functionName;
         this.arguments = arguments;
+        this.pathType = pathType;
+        this.missingSuffix = missingSuffix;
     }
 
     static FilterPlan literal(Object value) {
@@ -48,9 +54,10 @@ final class FilterPlan {
     }
 
     static FilterPlan path(boolean rooted, String[] members,
-                           Object[] selectors, NodeAccess[] propertyPrefix) {
+                           Object[] selectors, NodeAccess[] propertyPrefix,
+                           TypeMirror pathType, boolean missingSuffix) {
         return new FilterPlan(Kind.PATH, null, rooted, members, selectors, propertyPrefix,
-                null, null, null, null, null);
+                null, null, null, null, null, pathType, missingSuffix);
     }
 
     static FilterPlan not(FilterPlan value) {
@@ -63,7 +70,7 @@ final class FilterPlan {
 
     static FilterPlan function(String name, FilterPlan[] arguments) {
         return new FilterPlan(Kind.FUNCTION, null, false, null, null, null,
-                null, null, null, name, arguments);
+                null, null, null, name, arguments, null, false);
     }
 
     static FilterPlan regexFunction(Kind kind, FilterPlan target, FilterPlan pattern) {
