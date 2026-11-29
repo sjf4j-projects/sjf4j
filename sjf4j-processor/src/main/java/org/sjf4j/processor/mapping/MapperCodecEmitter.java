@@ -110,16 +110,14 @@ final class MapperCodecEmitter {
             }
             out.line(JavaExpressions.boxedType(types, rawType) + " " + raw + " = "
                     + (rawKnownNonNull ? encode : source + " == null ? null : " + encode) + ";");
-            rawKnownNonNull = false; // A codec may encode a non-null value as JSON null.
         }
 
         String result = names.newName("converted");
         String expression;
         if (selected != null) {
             expression = decode(selected, targetType, rawType, raw);
-            if (!rawKnownNonNull && !selected.reference.equals(targetCodec.reference)) {
-                expression = raw + " == null ? "
-                        + decode(targetCodec, targetType, null, "null") + " : " + expression;
+            if (!rawKnownNonNull) {
+                expression = raw + " == null ? null : " + expression;
             }
         } else if (types.isAssignable(rawType, types.boxed(targetType))) {
             expression = raw;
@@ -157,7 +155,7 @@ final class MapperCodecEmitter {
     }
 
     private Codec select(TypeMirror targetType, Codec defaultCodec, NodeKind shape) {
-        if (shape == NodeKind.VALUE_NULL || types.nodeKind(defaultCodec.rawType) == shape) return defaultCodec;
+        if (types.nodeKind(defaultCodec.rawType) == shape) return defaultCodec;
         for (ValueCodecMetadata declaration : context.metadata.valueCodecs(targetType)) {
             if (types.nodeKind(declaration.rawType) == shape) return declared(declaration);
         }

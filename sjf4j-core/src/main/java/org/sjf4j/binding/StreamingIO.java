@@ -309,6 +309,10 @@ public final class StreamingIO {
         JsonType jsonType = valueSet.multiples
                 ? parser.peekToken().jsonType()
                 : valueSet.defaultInfo.rawJsonType;
+        if (jsonType == JsonType.NULL) {
+            parser.nextIfNull();
+            return null;
+        }
         ValueInfo codec = valueSet.selectForRead(jsonType, preferredFormat);
         return readValueCodec(parser, codec, config);
     }

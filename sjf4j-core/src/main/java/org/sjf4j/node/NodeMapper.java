@@ -800,15 +800,7 @@ public final class NodeMapper {
     private static Object _convert(Object node, Type toType, Class<?> toBoxed,
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config) {
         try {
-            if (node == null) {
-                if (ti == null) ti = TypeRegistry.registerTypeInfo(toBoxed);
-                if (ti.valueSet != null) {
-                    String valueFormat = config.valueFormat(toBoxed);
-                    return ti.valueSet.selectForRead(JsonType.NULL, valueFormat).rawToValue(null);
-                }
-                // External targets, like other reference targets, retain Java null.
-                return null;
-            }
+            if (node == null) return null;
 
             if (toBoxed == Object.class) {
                 return deepCopy ? _deepCopy(node, toType, toBoxed, ps, config) : node;
@@ -933,7 +925,7 @@ public final class NodeMapper {
                                         ValueSet set,
                                         boolean deepCopy, PathSegment ps, NodeConfig config) {
         String preferred = config.valueFormat(toBoxed);
-        if (node == null) return set.selectForRead(JsonType.NULL, preferred).rawToValue(null);
+        if (node == null) return null;
         if (toBoxed.isInstance(node)) {
             return deepCopy ? set.forWrite(preferred).valueCopy(node) : node;
         }
@@ -951,15 +943,15 @@ public final class NodeMapper {
             }
         }
 
-        JsonType shape = raw == null ? JsonType.NULL
-                : JsonType.of(NodeKind.plainOf(raw.getClass()));
+        if (raw == null) return null; // External JSON null.
+        JsonType shape = JsonType.of(NodeKind.plainOf(raw.getClass()));
         ValueInfo selected = set.selectForRead(shape, preferred);
         return selected.rawToValue(raw);
     }
 
     private static Object _convertValue(Object node, Class<?> toBoxed, ValueInfo target,
                                         boolean deepCopy, PathSegment ps, NodeConfig config) {
-        if (node == null) return target.rawToValue(null);
+        if (node == null) return null;
         if (toBoxed.isInstance(node)) {
             return deepCopy ? target.valueCopy(node) : node;
         }
