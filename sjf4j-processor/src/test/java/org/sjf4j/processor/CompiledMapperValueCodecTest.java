@@ -477,4 +477,28 @@ class CompiledMapperValueCodecTest {
         }
     }
 
+    @Test
+    void inheritedCodecCanEncodeButCannotDecodeSubtype() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Parent.java",
+                "package fixture; public class Parent { public final String text; "
+                + "public Parent(String text) { this.text = text; } }");
+        sources.put("fixture/Child.java",
+                "package fixture; public final class Child extends Parent { "
+                + "public Child(String text) { super(text); } }");
+        String mapper = "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledMapper public interface Mapper { "
+                + "ValueCodec<Parent,String> PARENT = new ValueCodec.SimpleValueCodec<>("
+                + "Parent.class, String.class, p -> p.text, Parent::new); ";
+        sources.put("fixture/Mapper.java", mapper + "String encode(Child value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.generatedSource("fixture/Mapper_Impl.java").contains("Mapper.PARENT.valueToRaw("));
+        sources.put("fixture/Mapper.java", mapper + "Child decode(String raw); }");
+        NavigatorTestCompiler.Result invalid = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(invalid.success, invalid.diagnostics());
+        assertTrue(invalid.diagnostics().contains("cannot decode a ValueCodec into subtype"), invalid.diagnostics());
+    }
+
 }
