@@ -274,7 +274,7 @@ class RegistryDiscoveryTest {
         input.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledMapper(registries=ClasspathRegistries.ExternalNodes.class) "
+                + "@CompiledMapper "
                 + "public interface Mapper extends ClasspathRegistries.ExternalNodes { "
                 + "String map(ClasspathRegistries.ExternalValue value); "
                 + "}");
