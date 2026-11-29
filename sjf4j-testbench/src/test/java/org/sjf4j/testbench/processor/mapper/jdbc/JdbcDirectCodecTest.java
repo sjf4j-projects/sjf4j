@@ -137,7 +137,7 @@ class JdbcDirectCodecTest {
     }
 
     @Test
-    void nullColumnsArePassedToCodecsWithoutSyntheticValues() {
+    void nullColumnsBypassCodecs() {
         Row row = mapper.map(result(COLUMNS,
                 new Object[]{null, null, null, null, null, null, null, null}));
         assertNull(row.tag);

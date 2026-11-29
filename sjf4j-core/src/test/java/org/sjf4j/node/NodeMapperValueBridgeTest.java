@@ -40,13 +40,12 @@ class NodeMapperValueBridgeTest {
     }
 
     @Test
-    void nullRawValuesCanBeDecodedIntoNonNullNodeValues() {
+    void nullRawValuesBypassCodecs() {
         assertNull(NodeMapper.convert(null, String.class, false, NodeConfig.DEFAULT));
-        assertEquals("<null>", ((B) NodeMapper.convert(null, B.class, false, NodeConfig.DEFAULT)).text);
-        assertEquals("<null>", ((B) NodeMapper.convert(new A(null), B.class, false, NodeConfig.DEFAULT)).text);
+        assertNull(NodeMapper.convert(null, B.class, false, NodeConfig.DEFAULT));
         TargetHolder holder = (TargetHolder) NodeMapper.convert(
                 JsonObject.of("value", null), TargetHolder.class, false, NodeConfig.DEFAULT);
-        assertEquals("<null>", holder.value.text);
+        assertNull(holder.value);
     }
 
     @Test
@@ -61,10 +60,10 @@ class NodeMapperValueBridgeTest {
     @Test
     void convertsValueElementsInTypedListAndMap() {
         List<B> list = (List<B>) NodeMapper.convert(
-                Arrays.asList(new A("a"), new A(null)),
+                Arrays.asList(new A("a"), null),
                 new TypeReference<List<B>>() {}.getType(), false, NodeConfig.DEFAULT);
         assertEquals("a", list.get(0).text);
-        assertEquals("<null>", list.get(1).text);
+        assertNull(list.get(1));
 
         Map<String, Object> source = new LinkedHashMap<>();
         source.put("first", new A("x"));
@@ -72,7 +71,7 @@ class NodeMapperValueBridgeTest {
         Map<String, B> map = (Map<String, B>) NodeMapper.convert(
                 source, new TypeReference<Map<String, B>>() {}.getType(), false, NodeConfig.DEFAULT);
         assertEquals("x", map.get("first").text);
-        assertEquals("<null>", map.get("second").text);
+        assertNull(map.get("second"));
     }
 
     @Test
@@ -126,7 +125,7 @@ class NodeMapperValueBridgeTest {
         final String text;
         B(String text) { this.text = text; }
         @ValueToRaw String encode() { return text; }
-        @RawToValue static B decode(String raw) { return new B(raw == null ? "<null>" : raw); }
+        @RawToValue static B decode(String raw) { assertNotNull(raw); return new B(raw); }
     }
 
     @NodeValue

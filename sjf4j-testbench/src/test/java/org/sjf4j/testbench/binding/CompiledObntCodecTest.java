@@ -113,21 +113,20 @@ class CompiledObntCodecTest {
         assertEquals(17L, codec.id, name);
         assertEquals(Instant.ofEpochMilli(1234), codec.when, name);
         assertEquals(LocalDate.of(2026, 10, 17), codec.date, name);
-        assertNotNull(codec.token, name + ": rawToValue must receive JSON null");
-        assertEquals("NULL_INPUT", codec.token.value, name);
+        assertNull(codec.token, name);
         assertEquals("a", codec.tokens.get(0).value, name);
         assertEquals("b", codec.tokens.get(1).value, name);
 
-        // Round-trip after nullable codec decoding: null becomes NULL_INPUT.
+        // Round-trip preserves JSON null.
         String actual = writeCodec.write(codec);
         JsonNode tree = JSON.readTree(actual);
-        assertEquals("NULL_INPUT", tree.path("token").asText(), name);
+        assertTrue(tree.path("token").isNull(), name);
         assertEquals(1234L, tree.path("when").asLong(), name);
         assertEquals("2026/10/17", tree.path("date").asText(), name);
         assertJsonEquals(name + " codec Runtime", runtime.writeNodeAsString(codec), actual);
 
-        assertEquals("NULL_INPUT", readToken.read("null").value, name);
-        assertEquals("\"NULL_INPUT\"", writeToken.write(readToken.read("null")), name);
+        assertNull(readToken.read("null"), name);
+        assertEquals("null", writeToken.write(readToken.read("null")), name);
         assertEquals("null", writeToken.write(null), name);
 
         OpenJojo jojo = readJojo.read(JOJO_JSON);
@@ -175,7 +174,8 @@ class CompiledObntCodecTest {
         }
 
         @RawToValue public static Token fromRaw(String raw) {
-            return new Token(raw == null ? "NULL_INPUT" : raw);
+            assertNotNull(raw);
+            return new Token(raw);
         }
     }
 

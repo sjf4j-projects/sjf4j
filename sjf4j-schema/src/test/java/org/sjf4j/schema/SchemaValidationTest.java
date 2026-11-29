@@ -67,14 +67,14 @@ public class SchemaValidationTest {
     }
 
     @Test
-    public void testInstanceRetainsOriginalAndRawForNullValueEncoding() {
+    public void testInstanceRetainsOriginalAndRawForValueEncoding() {
         StringValue value = new StringValue();
         Instance instance = Instance.infer(value);
 
         assertSame(value, instance.node());
         assertTrue(instance.converted());
-        assertNull(instance.raw());
-        assertEquals(JsonType.NULL, instance.jsonType());
+        assertEquals("value", instance.raw());
+        assertEquals(JsonType.STRING, instance.jsonType());
         assertEquals(1, value.encodes);
 
         assertTrue(JsonSchema.fromJson("{\"type\":\"null\",\"const\":null}").formulate().isValid(value));
@@ -1228,7 +1228,7 @@ public class SchemaValidationTest {
         @ValueToRaw
         public String encode() {
             encodes++;
-            return null;
+            return "value";
         }
 
         @RawToValue

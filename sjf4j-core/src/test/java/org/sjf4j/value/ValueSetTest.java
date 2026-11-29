@@ -61,7 +61,6 @@ class ValueSetTest {
         assertSame(millis, set.selectForRead(JsonType.NUMBER, "missing"));
         assertSame(millis, set.selectForRead(JsonType.NUMBER, null));
         assertSame(seconds, set.selectForRead(JsonType.NUMBER, "epochSeconds"));
-        assertSame(iso, set.selectForRead(JsonType.NULL, null));
         assertSame(iso, set.forWrite(null));
         assertSame(seconds, set.forWrite("epochSeconds"));
         assertThrows(BindingException.class, () -> set.forWrite("missing"));
@@ -80,8 +79,6 @@ class ValueSetTest {
         assertSame(millis, set.selectForRead(JsonType.NUMBER, "unknown"));
         assertSame(seconds, set.selectForRead(JsonType.NUMBER, "seconds"));
         assertSame(millis, set.selectForRead(JsonType.NUMBER, "millis"));
-        assertSame(millis, set.selectForRead(JsonType.NULL, null));
-        assertSame(seconds, set.selectForRead(JsonType.NULL, "seconds"));
         assertThrows(BindingException.class,
                 () -> set.append(info("millis", String.class), false));
     }
@@ -98,7 +95,6 @@ class ValueSetTest {
         assertSame(defaultNumber, set.selectForRead(JsonType.NUMBER, "missing"));
         assertSame(firstNumber, set.selectForRead(JsonType.INTEGER, "firstNumber"));
         assertSame(text, set.selectForRead(JsonType.STRING, "defaultNumber"));
-        assertSame(defaultNumber, set.selectForRead(JsonType.NULL, null));
     }
 
     @Test
@@ -148,7 +144,8 @@ class ValueSetTest {
 
             @Override
             public NullTagged rawToValue(Long raw) {
-                return new NullTagged(name + (raw == null ? "-null" : "-number"));
+                if (raw == null) throw new AssertionError("null reached codec");
+                return new NullTagged(name + "-number");
             }
 
             @Override
@@ -170,17 +167,17 @@ class ValueSetTest {
     }
 
     @Test
-    void singleShapeNullAndNumberUseLaterForcedDefault() {
+    void singleShapeNullBypassesCodecAndNumberUsesLaterForcedDefault() {
         // Register in separate holders: defaultCodec wins only on the second registration.
         ValueRegistry.register(FirstNullCodec.FIRST, "first", false);
         ValueRegistry.register(DefaultNullCodec.SECOND, "second", true);
 
         Sjf4j defaults = Sjf4j.builder().build();
-        assertEquals("default-null", defaults.fromJson("null", NullTagged.class).origin);
+        assertNull(defaults.fromJson("null", NullTagged.class));
         assertEquals("default-number", defaults.fromJson("7", NullTagged.class).origin);
 
         Sjf4j preferred = Sjf4j.builder().valueFormat(NullTagged.class, "first").build();
         assertEquals("first-number", preferred.fromJson("7", NullTagged.class).origin);
-        assertEquals("first-null", preferred.fromJson("null", NullTagged.class).origin);
+        assertNull(preferred.fromJson("null", NullTagged.class));
     }
 }

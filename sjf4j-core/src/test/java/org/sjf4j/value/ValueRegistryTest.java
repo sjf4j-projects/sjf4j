@@ -13,6 +13,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ValueRegistryTest {
@@ -75,7 +76,7 @@ class ValueRegistryTest {
 
         ValueInfo codec = ValueRegistry.resolve(Optional.class).defaultInfo;
         assertEquals(Optional.of("value"), codec.rawToValue("value"));
-        assertEquals(Optional.empty(), codec.rawToValue(null));
+        assertNull(codec.rawToValue(null));
     }
 
     @Test
@@ -90,12 +91,12 @@ class ValueRegistryTest {
     static class OptionalStringCodec implements ValueCodec<Optional, String> {
         @Override
         public String valueToRaw(Optional value) {
-            return value.isPresent() ? String.valueOf(value.get()) : null;
+            return String.valueOf(value.orElseThrow(IllegalArgumentException::new));
         }
 
         @Override
         public Optional rawToValue(String raw) {
-            return Optional.ofNullable(raw);
+            return Optional.of(raw);
         }
 
         @Override

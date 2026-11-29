@@ -258,8 +258,7 @@ class NodeMapperConversionTest {
         assertEquals("hello", ((EncodedB) NodeMapper.convert(
                 new EncodedA("hello"), EncodedB.class, true, NodeConfig.DEFAULT)).value);
         assertEquals("hello", NodeMapper.convertToRaw(value, NodeConfig.DEFAULT));
-        assertEquals("<null>", ((NullValue) NodeMapper.convert(
-                null, NullValue.class, true, NodeConfig.DEFAULT)).value);
+        assertNull(NodeMapper.convert(null, NullValue.class, true, NodeConfig.DEFAULT));
         BindingException incompatible = assertThrows(BindingException.class, () ->
                 NodeMapper.convert(new EncodedA("7"), NumericValue.class, false, NodeConfig.DEFAULT));
         assertTrue(incompatible.getMessage().contains("no ValueCodec"));
@@ -390,15 +389,15 @@ class NodeMapperConversionTest {
     }
 
     @Test
-    void convertDecodesNullWithNodeValue() {
+    void convertBypassesCodecForNull() {
         NullValue root = (NullValue) NodeMapper.convert(null, NullValue.class, false, NodeConfig.DEFAULT);
         NullValueHolder holder = (NullValueHolder) NodeMapper.convert(JsonObject.of("value", null), NullValueHolder.class, false, NodeConfig.DEFAULT);
         List<NullValue> list = (List<NullValue>) NodeMapper.convert(JsonArray.of((Object) null),
                 new TypeReference<List<NullValue>>() {}.getType(), false, NodeConfig.DEFAULT);
 
-        assertEquals("<null>", root.value);
-        assertEquals("<null>", holder.value.value);
-        assertEquals("<null>", list.get(0).value);
+        assertNull(root);
+        assertNull(holder.value);
+        assertNull(list.get(0));
     }
 
     @Test
@@ -456,7 +455,7 @@ class NodeMapperConversionTest {
                 () -> NodeMapper.convert(new RawChoice(Map.of("kind", "child")),
                         ValueChoice.class, false, NodeConfig.DEFAULT));
         assertTrue(unmatched.getMessage().contains("does not support ValueCodec type"));
-        assertNull(NodeMapper.convert(new RawChoice(null), NullableValueChoice.class, false, NodeConfig.DEFAULT));
+        assertNull(NodeMapper.convert(null, NullableValueChoice.class, false, NodeConfig.DEFAULT));
         BindingException unknown = assertThrows(BindingException.class,
                 () -> NodeMapper.convert(new Object(), ValueChoice.class, false, NodeConfig.DEFAULT));
         assertTrue(unknown.getMessage().contains("node must be a JSON object"));
@@ -702,7 +701,7 @@ class NodeMapperConversionTest {
         assertSame(json, NodeMapper.as(json, Object.class, config));
         assertThrows(NullPointerException.class, () -> NodeMapper.to(json, null, config));
         assertNull(NodeMapper.to(null, String.class, config));
-        assertEquals("<null>", NodeMapper.as(null, NullValue.class, config).value);
+        assertNull(NodeMapper.as(null, NullValue.class, config));
         assertEquals("3", NodeMapper.as(3, String.class, config));
         assertThrows(NodeException.class, () -> NodeMapper.to(3, String.class, config));
         assertEquals(true, NodeMapper.as("yes", boolean.class, config));
@@ -753,7 +752,7 @@ class NodeMapperConversionTest {
 
         assertEquals("a", NodeMapper.to('a', String.class, config));
         assertThrows(NodeException.class, () -> NodeMapper.to(1, Boolean.class, config));
-        assertNull(NodeMapper.as(new NullValue(null), Integer.class, config));
+        assertNull(NodeMapper.as(null, Integer.class, config));
         assertThrows(NodeException.class, () -> NodeMapper.to(new EncodedA("a"), int[].class, config));
         assertThrows(NodeException.class, () -> NodeMapper.to(Map.of("a", 1), int[].class, config));
     }
@@ -878,7 +877,8 @@ class NodeMapperConversionTest {
         }
 
         @RawToValue static NullValue decode(String raw) {
-            return new NullValue(raw == null ? "<null>" : raw);
+            if (raw == null) throw new AssertionError("null reached codec");
+            return new NullValue(raw);
         }
     }
 

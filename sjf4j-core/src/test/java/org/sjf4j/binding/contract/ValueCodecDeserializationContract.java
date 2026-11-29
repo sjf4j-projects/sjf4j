@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /** SJF4J NodeValue contracts structurally adapted from Jackson custom-deserializer cases. */
 public abstract class ValueCodecDeserializationContract {
@@ -35,15 +37,15 @@ public abstract class ValueCodecDeserializationContract {
     @Test void testValueCodecMap() {
             assertEquals(Map.of("x", 3), ((MapCode) binding(NodeConfig.DEFAULT).readNode("{\"x\":3}", MapCode.class)).value);
         }
-    /** JSON null is passed to the configured NodeValue decoder. */
+    /** JSON null bypasses the configured NodeValue decoder. */
     @Test void testNullValueCodec() {
         Code root = (Code) binding(NodeConfig.DEFAULT).readNode("null", Code.class);
         CodeHolder field = (CodeHolder) binding(NodeConfig.DEFAULT).readNode("{\"code\":null}", CodeHolder.class);
         CreatorCodeHolder creator = (CreatorCodeHolder) binding(NodeConfig.DEFAULT).readNode("{\"code\":null}", CreatorCodeHolder.class);
 
-        assertEquals("<null>", root.value);
-        assertEquals("<null>", field.code.value);
-        assertEquals("<null>", creator.code.value);
+        assertNull(root);
+        assertNull(field.code);
+        assertNull(creator.code);
         }
     @NodeValue static class Code { final String value;
          Code(String value) {
@@ -53,7 +55,8 @@ public abstract class ValueCodecDeserializationContract {
              return value;
          }
          @RawToValue static Code decode(String raw) {
-            return new Code(raw == null ? "<null>" : raw);
+            assertNotNull(raw);
+            return new Code(raw);
          }
       }
     static class CodeHolder { public Code code; }
