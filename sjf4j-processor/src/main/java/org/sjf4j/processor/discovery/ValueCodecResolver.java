@@ -1,13 +1,11 @@
 package org.sjf4j.processor.discovery;
 
 import org.sjf4j.annotation.node.NodeValue;
-import org.sjf4j.annotation.node.NodeRegistry;
 import org.sjf4j.value.ValueCodec;
 import org.sjf4j.processor.CompilationContext;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
-import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
@@ -27,14 +25,14 @@ import java.util.Map;
 /** Resolves annotated codec fields using compiler model types only. */
 public final class ValueCodecResolver {
     private final CompilationContext context;
-    private final List<TypeElement> registries;
+    private final List<TypeElement> interfaces;
     private final TypeMirror codecType;
     private final Map<String, Map<String, ValueCodecMetadata>> byType = new LinkedHashMap<>();
     private boolean scanned;
 
-    public ValueCodecResolver(CompilationContext context, List<TypeElement> registries) {
+    public ValueCodecResolver(CompilationContext context, List<TypeElement> interfaces) {
         this.context = context;
-        this.registries = registries;
+        this.interfaces = interfaces;
         this.codecType = context.elements.getTypeElement(ValueCodec.class.getName()).asType();
     }
 
@@ -90,12 +88,11 @@ public final class ValueCodecResolver {
         Map<String, ValueCodecMetadata> codecs = registrations(valueType);
         if (codecs == null) return null;
         if (format == null) {
-            // A named default may come from a later explicit registry. Match
-            // ValueRegistry's forceDefault behavior, not the first format seen.
+            // Prefer the explicitly selected default, then the first format.
             ValueCodecMetadata selected = codecs.values().iterator().next();
             for (ValueCodecMetadata candidate : codecs.values()) {
                 NodeValue annotation = candidate.declaration.getAnnotation(NodeValue.class);
-                if (annotation != null && annotation.defaultCodec()) {
+                if (candidate.format.isEmpty() || (annotation != null && annotation.defaultCodec())) {
                     selected = candidate;
                 }
             }
@@ -148,28 +145,17 @@ public final class ValueCodecResolver {
     }
 
     private void scan() {
-        for (TypeElement holder : registries) {
-            if (holder.getKind() != ElementKind.INTERFACE
-                    || holder.getAnnotation(NodeRegistry.class) == null) {
-                context.error(holder, "missing @NodeRegistry on " + holder.getQualifiedName());
-                continue;
-            }
+        Map<String, String> explicitDefaults = new LinkedHashMap<>();
+        for (TypeElement holder : interfaces) {
             // Resolve explicit defaults first,
             // then stable field name ordering.
             List<Element> declarations = new ArrayList<>();
             for (Element element : holder.getEnclosedElements()) {
-                if (element.getKind() == ElementKind.METHOD
-                        && context.typeUtils.isAssignable(
-                        context.typeUtils.erasure(((ExecutableElement) element).getReturnType()),
-                        context.typeUtils.erasure(codecType))) {
-                    context.error(element, "@NodeRegistry supports ValueCodec fields only; factory methods are not supported");
-                }
                 if (isCodecDeclaration(element)) declarations.add(element);
             }
             declarations.sort(Comparator
                     .comparing((Element element) -> !isDefaultCodec(element))
                     .thenComparing(element -> element.getSimpleName().toString()));
-            Map<String, String> explicitDefaults = new LinkedHashMap<>();
             for (Element element : declarations) {
                 ValueCodecMetadata metadata = parse(element);
                 if (metadata == null) continue;
