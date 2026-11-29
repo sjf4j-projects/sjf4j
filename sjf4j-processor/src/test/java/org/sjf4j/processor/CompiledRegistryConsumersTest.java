@@ -18,8 +18,8 @@ class CompiledRegistryConsumersTest {
         sources.put("fixture/Rows.java",
                 "package fixture; import org.sjf4j.annotation.mapping.jdbc.CompiledJdbcMapper; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledJdbcMapper(registries=ClasspathRegistries.Third.class) "
-                + "public interface Rows { JdbcRow map(java.sql.ResultSet rs); }");
+                + "@CompiledJdbcMapper "
+                + "public interface Rows extends ClasspathRegistries.Third { JdbcRow map(java.sql.ResultSet rs); }");
         return sources;
     }
 
@@ -34,8 +34,8 @@ class CompiledRegistryConsumersTest {
         sources.put("fixture/Check.java",
                 "package fixture; import org.sjf4j.annotation.schema.*; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledValidator(fallback=false, registries=ClasspathRegistries.Third.class) "
-                + "public interface Check { "
+                + "@CompiledValidator(fallback=false) "
+                + "public interface Check extends ClasspathRegistries.Third { "
                 + "@ValidJsonSchema(\"{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"money\\\":{\\\"type\\\":\\\"string\\\",\\\"minLength\\\":2}}}\") "
                 + "boolean valid(Bean bean); }");
         return sources;
@@ -85,15 +85,15 @@ class CompiledRegistryConsumersTest {
     }
 
     @Test
-    void registriesRejectUnannotatedInterfaces() throws Exception {
+    void ordinarySuperinterfacesAreAccepted() throws Exception {
         Map<String, String> input = validatorSources();
         input.put("fixture/NotRegistry.java", "package fixture; public interface NotRegistry {}");
         input.put("fixture/Check.java",
                 "package fixture; import org.sjf4j.annotation.schema.CompiledValidator; "
-                + "@CompiledValidator(registries=NotRegistry.class) public interface Check {}");
+                + "@CompiledValidator public interface Check extends NotRegistry {}");
         NavigatorTestCompiler.Result invalid = NavigatorTestCompiler.compile(input, CodegenProcessor.class);
         assertFalse(invalid.success, invalid.diagnostics());
-        assertTrue(invalid.diagnostics().contains("requires an @NodeRegistry interface"), invalid.diagnostics());
+        assertTrue(invalid.diagnostics().contains("requires an interface"), invalid.diagnostics());
     }
     @Test
     void builtInTemporalAndUuidCodecsRetainJdbcTypedReads() throws Exception {
@@ -110,9 +110,8 @@ class CompiledRegistryConsumersTest {
         input.put("fixture/TemporalRows.java",
                 "package fixture; import org.sjf4j.annotation.mapping.jdbc.CompiledJdbcMapper; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledJdbcMapper(registries={ClasspathRegistries.Third.class, "
-                + "ClasspathRegistries.First.class}) "
-                + "public interface TemporalRows { "
+                + "@CompiledJdbcMapper "
+                + "public interface TemporalRows extends ClasspathRegistries.Third, ClasspathRegistries.First { "
                 + "TemporalRow map(java.sql.ResultSet rs); }");
 
         NavigatorTestCompiler.Result result =
@@ -147,16 +146,16 @@ class CompiledRegistryConsumersTest {
 
 
     @Test
-    void inaccessibleRegistryHolderHasCompilationDiagnostic() throws Exception {
+    void unrelatedInaccessibleHolderIsNotDiscovered() throws Exception {
         Map<String, String> input = new LinkedHashMap<>();
         input.put("fixture/Domain.java",
                 "package fixture; public final class Domain { public String raw; }");
         input.put("fixture/Row.java",
                 "package fixture; public class Row { public Domain domain; }");
         input.put("hidden/HiddenCodecs.java",
-                "package hidden; import org.sjf4j.annotation.node.NodeRegistry; "
+                "package hidden; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@NodeRegistry interface HiddenCodecs { "
+                + "interface HiddenCodecs { "
                 + "ValueCodec<fixture.Domain, String> DOMAIN = "
                 + "new ValueCodec.SimpleValueCodec<>(fixture.Domain.class, String.class, "
                 + "v -> v.raw, raw -> new fixture.Domain()); }");
@@ -165,9 +164,7 @@ class CompiledRegistryConsumersTest {
                 + "@CompiledJdbcMapper public interface Rows { Row map(java.sql.ResultSet rs); }");
         NavigatorTestCompiler.Result result =
                 NavigatorTestCompiler.compile(input, CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("not accessible from generated mapper"),
-                result.diagnostics());
+        assertTrue(result.success, result.diagnostics());
     }
 
 
