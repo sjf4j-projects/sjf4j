@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExternalRegistryTest {
     @Test
@@ -55,15 +56,38 @@ class ExternalRegistryTest {
     @Test
     void computesAbsentValueInExternalObject() {
         TestExternalObjectNode object = new TestExternalObjectNode();
-        object.values.put("present", "value");
+        TestExternalNode value = new TestExternalNode(JsonType.STRING);
+        TestExternalNode created = new TestExternalNode(JsonType.STRING);
+        object.values.put("present", value);
 
-        assertEquals("value", Nodes.computeIfAbsentInObject(object, "present", key -> {
+        assertSame(value, Nodes.computeIfAbsentInObject(object, "present", key -> {
             throw new AssertionError("mapping function should not be called for a present value");
         }));
-        assertEquals("created", Nodes.computeIfAbsentInObject(object, "missing", key -> "created"));
-        assertEquals("created", object.values.get("missing"));
+        assertSame(created, Nodes.computeIfAbsentInObject(object, "missing", key -> created));
+        assertSame(created, object.values.get("missing"));
         assertNull(Nodes.computeIfAbsentInObject(object, "nullResult", key -> null));
         assertFalse(object.values.containsKey("nullResult"));
+    }
+
+    @Test
+    void distinguishesMissingAndNativeNullWithoutPresenceOverride() {
+        ExternalNode<TestExternalNode> adapter = new TestExternalAdapter();
+        TestExternalObjectNode object = new TestExternalObjectNode();
+        assertNull(adapter.putInObject(object, "nil", null));
+        TestExternalNode nil = adapter.getInObject(object, "nil");
+        assertEquals(JsonType.NULL, adapter.jsonType(nil));
+        assertNull(adapter.getInObject(object, "missing"));
+        assertTrue(adapter.containsInObject(object, "nil"));
+        assertFalse(adapter.containsInObject(object, "missing"));
+        org.sjf4j.node.NodeWalker.Access access = new org.sjf4j.node.NodeWalker.Access();
+        adapter.getAccessInObject(object, "nil", access);
+        assertTrue(access.present);
+        assertSame(nil, access.node);
+        adapter.getAccessInObject(object, "missing", access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertThrowsExactly(NodeException.class, () -> adapter.getInObject(nil, "x"));
+        assertThrowsExactly(NodeException.class, () -> adapter.putInObject(object, "x", "raw"));
     }
 
     @Test
@@ -120,7 +144,7 @@ class ExternalRegistryTest {
 
     static class TestExternalNode {
         private final JsonType jsonType;
-        final Map<String, Object> values = new LinkedHashMap<>();
+        final Map<String, TestExternalNode> values = new LinkedHashMap<>();
 
         TestExternalNode(JsonType jsonType) {
             this.jsonType = jsonType;
@@ -168,13 +192,17 @@ class ExternalRegistryTest {
         }
 
         @Override
-        public Object getInObject(TestExternalNode node, String key) {
+        public TestExternalNode getInObject(TestExternalNode node, String key) {
+            if (node.getJsonType() != JsonType.OBJECT) throw new NodeException("expected object node");
             return node.values.get(key);
         }
 
         @Override
-        public Object putInObject(TestExternalNode node, String key, Object value) {
-            return node.values.put(key, value);
+        public TestExternalNode putInObject(TestExternalNode node, String key, Object value) {
+            if (node.getJsonType() != JsonType.OBJECT) throw new NodeException("expected object node");
+            if (value == null) value = new TestExternalNode(JsonType.NULL);
+            if (!(value instanceof TestExternalNode)) throw new NodeException("expected native node");
+            return node.values.put(key, (TestExternalNode) value);
         }
     }
 

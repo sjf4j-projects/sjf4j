@@ -73,6 +73,10 @@ public final class ExtensionDiscovery {
                     continue;
                 }
                 TypeMirror root = args.get(0);
+                if (context.typeUtils.isSameType(root, context.elements.getTypeElement("java.lang.Object").asType())) {
+                    context.error(member, "ExternalNode root type must not be java.lang.Object");
+                    continue;
+                }
                 if (fields.putIfAbsent(context.typeUtils.erasure(root).toString(), (VariableElement) member) != null) {
                     context.error(member, "duplicate ExternalNode root type '" + root + "'");
                 } else {

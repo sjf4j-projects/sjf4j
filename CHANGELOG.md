@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed nullable numeric mappings and temporal codec initialization.
 
 ### Breaking Changes
+- `ExternalNode<N>` requires homogeneous native children and native JSON null nodes; node-returning operations use `N`.
 - `ValueCodec` and annotated value conversions now accept and return non-null values only; null is handled by the framework.
 - Replaced `@NodeRegistry` and `registries` with Compiled interface extension fields; Runtime codecs use explicit `ValueRegistry.register()`.
 - Removed `NodeConfig` injection from Compiled APIs and `@Write.includeNulls`.

@@ -38,7 +38,8 @@
  * invokes value binding.
  *
  * <p>{@link org.sjf4j.external.ExternalNode ExternalNode} adapters classify external
- * Java representations and define their available direct operations.
+ * homogeneous native JSON trees and define their available direct operations.
+ * Every existing child is a non-null native node; Java null denotes a missing child.
  *
  * <p>{@link org.sjf4j.Sjf4j} is the main entry point for parsing and writing.
  * {@link Nodes} provides conversion helpers, {@link NodeStream} provides stream

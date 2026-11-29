@@ -150,33 +150,30 @@ class CompiledExternalNodeGenerationTest {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Node.java",
                 "package fixture; import java.util.*; "
-                + "public final class Node { public final Map<String,Object> object = new HashMap<>(); "
-                + "public final List<Object> array = new ArrayList<>(); public final boolean indexed; "
-                + "public Node(boolean indexed) { this.indexed = indexed; } }");
+                + "public final class Node { public final Map<String,Node> object = new HashMap<>(); "
+                + "public final List<Node> array = new ArrayList<>(); public final boolean indexed; public final String scalar; public final boolean value; "
+                + "public Node(boolean indexed) { this.indexed = indexed; this.scalar = null; this.value = false; } "
+                + "public Node(String scalar) { this.indexed = false; this.scalar = scalar; this.value = true; } }");
         sources.put("fixture/Adapter.java",
                 "package fixture; import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "
                 + "public final class Adapter implements ExternalNode<Node> { "
                 + "private final String prefix; public Adapter(String prefix) { this.prefix = prefix; } "
                 + "public Class<Node> nodeType() { return Node.class; } "
-                + "public JsonType jsonType(Node node) { return node.indexed ? JsonType.ARRAY : JsonType.OBJECT; } "
-                + "public Object getInObject(Node node, String key) { return node.object.get(prefix + key); } "
-                + "public boolean containsInObject(Node node, String key) { return node.object.containsKey(prefix + key); } "
-                + "public Object putInObject(Node node, String key, Object value) { return node.object.put(prefix + key, value); } "
-                + "public void getAccessInObject(Node node, String key, org.sjf4j.node.NodeWalker.Access out) { "
-                + "out.node = node.object.get(prefix + key); out.present = node.object.containsKey(prefix + key); } "
-                + "public void getAccessInArray(Node node, int idx, org.sjf4j.node.NodeWalker.Access out) { "
-                + "int i = idx < 0 ? node.array.size() + idx : idx; if (i >= 0 && i < node.array.size()) { "
-                + "out.node = node.array.get(i); out.present = true; } } "
-                + "public void forEachObject(Node node, java.util.function.BiConsumer<String,Object> consumer) { "
+                + "public JsonType jsonType(Node node) { return node.value ? (node.scalar == null ? JsonType.NULL : JsonType.STRING) : node.indexed ? JsonType.ARRAY : JsonType.OBJECT; } "
+                + "public Node getInObject(Node node, String key) { if(jsonType(node) != JsonType.OBJECT) throw new org.sjf4j.exception.NodeException(\"expected object\"); return node.object.get(prefix + key); } "
+                + "public Node putInObject(Node node, String key, Object value) { return node.object.put(prefix + key, nativeValue(value)); } "
+                + "private Node nativeValue(Object value) { if(value == null) return new Node((String)null); "
+                + "if(value instanceof Node) return (Node)value; throw new org.sjf4j.exception.NodeException(\"expected native node\"); } "
+                + "public void forEachObject(Node node, java.util.function.BiConsumer<String,? super Node> consumer) { "
                 + "node.object.forEach((k,v) -> { if(k.startsWith(prefix)) consumer.accept(k.substring(prefix.length()),v); }); } "
-                + "public void forEachArray(Node node, org.sjf4j.util.IdxConsumer<Object> consumer) { "
+                + "public void forEachArray(Node node, org.sjf4j.util.IdxConsumer<? super Node> consumer) { "
                 + "for(int i=0;i<node.array.size();i++) consumer.accept(i,node.array.get(i)); } "
                 + "public int sizeInArray(Node node) { return node.array.size(); } "
-                + "public Object getInArray(Node node, int idx) { int i = idx < 0 ? node.array.size() + idx : idx; "
+                + "public Node getInArray(Node node, int idx) { if(jsonType(node) != JsonType.ARRAY) throw new org.sjf4j.exception.NodeException(\"expected array\"); int i = idx < 0 ? node.array.size() + idx : idx; "
                 + "return i < 0 || i >= node.array.size() ? null : node.array.get(i); } "
-                + "public Object setInArray(Node node, int idx, Object value) { "
-                + "return node.array.set(idx < 0 ? node.array.size() + idx : idx, value); } "
-                + "public void addInArray(Node node, Object value) { node.array.add(value); } }");
+                + "public Node setInArray(Node node, int idx, Object value) { "
+                + "return node.array.set(idx < 0 ? node.array.size() + idx : idx, nativeValue(value)); } "
+                + "public void addInArray(Node node, Object value) { node.array.add(nativeValue(value)); } }");
         sources.put("fixture/Extensions.java",
                 "package fixture; import org.sjf4j.external.ExternalNode; "
                 + "public interface Extensions { ExternalNode<Node> ADAPTER = new Adapter(\"a:\"); }");
@@ -194,11 +191,11 @@ class CompiledExternalNodeGenerationTest {
                 + "@GetByPath(\"$.name\") Object get(Node root); }");
 
         sources.put("fixture/Mapped.java",
-                "package fixture; public final class Mapped { public String name; }");
+                "package fixture; public final class Mapped { public Object name; }");
         sources.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; import java.util.List; "
                 + "@CompiledMapper public interface Mapper extends Extensions { "
-                + "Mapped map(Node source); List<String> list(Node source); }");
+                + "Mapped map(Node source); List<Object> list(Node source); }");
         sources.put("fixture/Finds.java",
                 "package fixture; import java.util.List; import org.sjf4j.annotation.path.*; "
                 + "@CompiledNavigator public interface Finds extends Extensions { "
@@ -206,10 +203,10 @@ class CompiledExternalNodeGenerationTest {
                 + "@FindByPath(\"$[-1]\") List<Object> last(Node root); "
                 + "@FindByPath(\"$.*\") List<Object> wildcard(Node root); "
                 + "@FindByPath(\"$[0:2]\") List<Object> slice(Node root); "
-                + "@FindByPath(\"$[?(@ == 'one')]\") List<Object> filter(Node root); "
-                + "@FindByPath(\"$[?(@.name == 'second')]\") List<Node> matching(List<Node> root); "
+                + "@FindByPath(\"$[?(@)]\") List<Object> filter(Node root); "
+                + "@FindByPath(\"$[?(@.name && @.name)]\") List<Node> matching(List<Node> root); "
                 + "@FindByPath(\"$[?(@.name)]\") List<Node> present(List<Node> root); "
-                + "@FindByPath(\"$[?(@[-1] == 'three')]\") List<Node> indexed(List<Node> root); }");
+                + "@FindByPath(\"$[?(@[-1])]\") List<Node> indexed(List<Node> root); }");
 
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -237,40 +234,48 @@ class CompiledExternalNodeGenerationTest {
             Object other = loader.loadClass("fixture.Other_Impl").getConstructor().newInstance();
             Object object = node.getConstructor(boolean.class).newInstance(false);
             Object array = node.getConstructor(boolean.class).newInstance(true);
+            Object first = node.getConstructor(String.class).newInstance("first");
+            Object second = node.getConstructor(String.class).newInstance("second");
+            Object one = node.getConstructor(String.class).newInstance("one");
+            Object two = node.getConstructor(String.class).newInstance("two");
+            Object three = node.getConstructor(String.class).newInstance("three");
             assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));
-            assertEquals(null, paths.getMethod("put", node, Object.class).invoke(nav, object, "first"));
-            assertEquals("first", paths.getMethod("get", node).invoke(nav, object));
-            assertEquals("first", paths.getMethod("put", node, Object.class).invoke(nav, object, "second"));
-            assertEquals("second", paths.getMethod("get", node).invoke(nav, object));
+            assertEquals(null, paths.getMethod("put", node, Object.class).invoke(nav, object, first));
+            assertEquals(first, paths.getMethod("get", node).invoke(nav, object));
+            assertEquals(first, paths.getMethod("put", node, Object.class).invoke(nav, object, second));
+            assertEquals(second, paths.getMethod("get", node).invoke(nav, object));
             assertEquals(null, other.getClass().getMethod("get", node).invoke(other, object));
             assertEquals(null, paths.getMethod("last", node).invoke(nav, array));
-            assertEquals(null, paths.getMethod("set", node, int.class, Object.class).invoke(nav, array, 0, "one"));
-            paths.getMethod("append", node, Object.class).invoke(nav, array, "two");
-            assertEquals("two", paths.getMethod("last", node).invoke(nav, array));
-            assertEquals("two", paths.getMethod("set", node, int.class, Object.class).invoke(nav, array, -1, "three"));
-            assertEquals("three", paths.getMethod("last", node).invoke(nav, array));
+            assertEquals(null, paths.getMethod("set", node, int.class, Object.class).invoke(nav, array, 0, one));
+            paths.getMethod("append", node, Object.class).invoke(nav, array, two);
+            assertEquals(two, paths.getMethod("last", node).invoke(nav, array));
+            assertEquals(two, paths.getMethod("set", node, int.class, Object.class).invoke(nav, array, -1, three));
+            assertEquals(three, paths.getMethod("last", node).invoke(nav, array));
 
             Class<?> mapper = loader.loadClass("fixture.Mapper_Impl");
             Object mapperInstance = mapper.getConstructor().newInstance();
             Object mapped = mapper.getMethod("map", node).invoke(mapperInstance, object);
-            assertEquals("second", mapped.getClass().getField("name").get(mapped));
-            assertEquals(java.util.List.of("one", "three"), mapper.getMethod("list", node).invoke(mapperInstance, array));
+            assertEquals(second, mapped.getClass().getField("name").get(mapped));
+            assertEquals(java.util.List.of(one, three), mapper.getMethod("list", node).invoke(mapperInstance, array));
 
             Class<?> finds = loader.loadClass("fixture.Finds_Impl");
             Object find = finds.getConstructor().newInstance();
             Object missing = node.getConstructor(boolean.class).newInstance(false);
             Object presentNull = node.getConstructor(boolean.class).newInstance(false);
             paths.getMethod("put", node, Object.class).invoke(nav, presentNull, (Object) null);
-            assertEquals(java.util.List.of("second"), finds.getMethod("name", node).invoke(find, object));
+            assertEquals(java.util.List.of(second), finds.getMethod("name", node).invoke(find, object));
             assertEquals(java.util.List.of(), finds.getMethod("name", node).invoke(find, missing));
-            assertEquals(java.util.Collections.singletonList(null), finds.getMethod("name", node).invoke(find, presentNull));
-            assertEquals(java.util.List.of("second"), finds.getMethod("wildcard", node).invoke(find, object));
-            assertEquals(java.util.List.of("three"), finds.getMethod("last", node).invoke(find, array));
-            assertEquals(java.util.List.of("one", "three"), finds.getMethod("slice", node).invoke(find, array));
-            assertEquals(java.util.List.of("one", "three"), finds.getMethod("wildcard", node).invoke(find, array));
-            assertEquals(java.util.List.of("one"), finds.getMethod("filter", node).invoke(find, array));
+            Object nil = paths.getMethod("get", node).invoke(nav, presentNull);
+            assertTrue(nil != null);
+            assertEquals(null, node.getField("scalar").get(nil));
+            assertEquals(java.util.List.of(nil), finds.getMethod("name", node).invoke(find, presentNull));
+            assertEquals(java.util.List.of(second), finds.getMethod("wildcard", node).invoke(find, object));
+            assertEquals(java.util.List.of(three), finds.getMethod("last", node).invoke(find, array));
+            assertEquals(java.util.List.of(one, three), finds.getMethod("slice", node).invoke(find, array));
+            assertEquals(java.util.List.of(one, three), finds.getMethod("wildcard", node).invoke(find, array));
+            assertEquals(java.util.List.of(one, three), finds.getMethod("filter", node).invoke(find, array));
             java.util.List<?> nodes = java.util.List.of(object, missing, presentNull, array);
-            assertEquals(java.util.List.of(object), finds.getMethod("matching", java.util.List.class).invoke(find, nodes));
+            assertEquals(java.util.List.of(object, presentNull), finds.getMethod("matching", java.util.List.class).invoke(find, nodes));
             assertEquals(java.util.List.of(object, presentNull), finds.getMethod("present", java.util.List.class).invoke(find, nodes));
             assertEquals(java.util.List.of(array), finds.getMethod("indexed", java.util.List.class).invoke(find, nodes));
             assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));

@@ -243,6 +243,18 @@ class RegistryDiscoveryTest {
     }
 
     @Test
+    void rejectsObjectExternalNodeRoot() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Mapper.java",
+                "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
+                + "import org.sjf4j.external.ExternalNode; "
+                + "@CompiledMapper public interface Mapper { ExternalNode<Object> ADAPTER = null; }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(result.success);
+        assertTrue(result.diagnostics().contains("ExternalNode root type must not be java.lang.Object"), result.diagnostics());
+    }
+
+    @Test
     void rejectsUnresolvedExternalNodeGenericRoot() throws Exception {
         Map<String, String> input = sources(
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
