@@ -3,6 +3,8 @@ package org.sjf4j.processor.path;
 import org.sjf4j.path.FilterExpr;
 import org.sjf4j.processor.access.NodeAccess;
 
+import javax.lang.model.type.TypeMirror;
+
 /** Immutable, supported filter expression tree for direct Java generation. */
 final class FilterPlan {
     enum Kind { LITERAL, PATH, NOT, AND, OR, COMPARE, FUNCTION, REGEX_MATCH, REGEX_SEARCH, FALLBACK }
@@ -17,6 +19,7 @@ final class FilterPlan {
     final NodeAccess[] propertyPrefix;
     final NavigatorCodec codec;
     final boolean missingSuffix;
+    final TypeMirror externalOwner;
     final FilterExpr.Op operator;
     final FilterPlan left;
     final FilterPlan right;
@@ -26,13 +29,13 @@ final class FilterPlan {
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        NodeAccess[] propertyPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right) {
-        this(kind, literal, rooted, members, null, propertyPrefix, operator, left, right, null, null, null, false);
+        this(kind, literal, rooted, members, null, propertyPrefix, operator, left, right, null, null, null, false, null);
     }
 
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        Object[] selectors, NodeAccess[] propertyPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments,
-                       NavigatorCodec codec, boolean missingSuffix) {
+                       NavigatorCodec codec, boolean missingSuffix, TypeMirror externalOwner) {
         this.kind = kind;
         this.literal = literal;
         this.rooted = rooted;
@@ -46,6 +49,7 @@ final class FilterPlan {
         this.arguments = arguments;
         this.codec = codec;
         this.missingSuffix = missingSuffix;
+        this.externalOwner = externalOwner;
     }
 
     static FilterPlan literal(Object value) {
@@ -54,9 +58,9 @@ final class FilterPlan {
 
     static FilterPlan path(boolean rooted, String[] members,
                            Object[] selectors, NodeAccess[] propertyPrefix,
-                           NavigatorCodec codec, boolean missingSuffix) {
+                           NavigatorCodec codec, boolean missingSuffix, TypeMirror externalOwner) {
         return new FilterPlan(Kind.PATH, null, rooted, members, selectors, propertyPrefix,
-                null, null, null, null, null, codec, missingSuffix);
+                null, null, null, null, null, codec, missingSuffix, externalOwner);
     }
 
     static FilterPlan not(FilterPlan value) {
@@ -69,7 +73,7 @@ final class FilterPlan {
 
     static FilterPlan function(String name, FilterPlan[] arguments) {
         return new FilterPlan(Kind.FUNCTION, null, false, null, null, null,
-                null, null, null, name, arguments, null, false);
+                null, null, null, name, arguments, null, false, null);
     }
 
     static FilterPlan regexFunction(Kind kind, FilterPlan target, FilterPlan pattern) {

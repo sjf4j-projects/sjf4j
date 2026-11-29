@@ -15,7 +15,6 @@ import org.sjf4j.processor.path.PathPlan.Step;
 import org.sjf4j.processor.path.PathPlan.Creation;
 
 import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 
@@ -739,8 +738,7 @@ final class PathEmitter {
     }
 
     private String externalAdapter(Step step) {
-        VariableElement adapter = context.externalNode(step.resolved.access().ownerType());
-        return adapter == null ? null : adapter.getEnclosingElement() + "." + adapter.getSimpleName();
+        return context.externalNodeReference(step.resolved.access().ownerType());
     }
 
     private void checkExternalShape(JavaWriter out, Step step, String adapter, String owner, boolean index) {
