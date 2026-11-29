@@ -205,6 +205,7 @@ public final class MappingEmitter {
         }
 
         MappingDynamicEmitter.emitDynamicSources(
+                context,
                 out,
                 names,
                 compiled,
