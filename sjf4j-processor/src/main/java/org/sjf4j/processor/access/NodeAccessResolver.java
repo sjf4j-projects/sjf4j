@@ -1,27 +1,31 @@
 package org.sjf4j.processor.access;
 
 import org.sjf4j.NodeKind;
+import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
 import org.sjf4j.processor.property.PropertyResolver;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.util.Asserts;
 
+import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
+import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
-import java.util.Objects;
 
 /**
  * Resolves compile-time structural access for OBNT node types.
  */
 public final class NodeAccessResolver {
 
+    private final CompilationContext context;
     private final TypeSystem types;
     private final PropertyResolver properties;
 
-    public NodeAccessResolver(TypeSystem types, PropertyResolver properties) {
-        this.types = Asserts.notNull(types, "types");
-        this.properties = Asserts.notNull(properties, "properties");
+    public NodeAccessResolver(CompilationContext context) {
+        this.context = Asserts.notNull(context, "context");
+        this.types = context.types;
+        this.properties = context.properties;
     }
 
     /**
@@ -57,7 +61,7 @@ public final class NodeAccessResolver {
                 return jsonObject(owner);
 
             case COMPILE_TIME_UNKNOWN:
-                return dynamic(owner);
+                return externalOrDynamic(owner);
 
             case UNKNOWN:
                 return unknown(owner);
@@ -88,7 +92,7 @@ public final class NodeAccessResolver {
                 return map(owner);
 
             case COMPILE_TIME_UNKNOWN:
-                return dynamic(owner);
+                return externalOrDynamic(owner);
 
             case UNKNOWN:
                 return unknown(owner);
@@ -121,7 +125,7 @@ public final class NodeAccessResolver {
                 return jsonArray(owner);
 
             case COMPILE_TIME_UNKNOWN:
-                return dynamic(owner);
+                return externalOrDynamic(owner);
 
             case UNKNOWN:
                 return unknown(owner);
@@ -151,7 +155,7 @@ public final class NodeAccessResolver {
                 return jsonArray(owner);
 
             case COMPILE_TIME_UNKNOWN:
-                return dynamic(owner);
+                return externalOrDynamic(owner);
 
             case UNKNOWN:
                 return unknown(owner);
@@ -184,7 +188,7 @@ public final class NodeAccessResolver {
                 owner,
                 read == null ? null : read.type(),
                 write == null ? null : write.type(),
-                property);
+                property, null);
     }
 
     /*
@@ -199,7 +203,7 @@ public final class NodeAccessResolver {
                 owner,
                 types.mapReadValueType(owner),
                 types.mapWriteValueType(owner),
-                null);
+                null, null);
     }
 
     /*
@@ -216,7 +220,7 @@ public final class NodeAccessResolver {
                 owner,
                 valueType,
                 valueType,
-                null);
+                null, null);
     }
 
     /*
@@ -231,7 +235,7 @@ public final class NodeAccessResolver {
                 owner,
                 types.listReadElementType(owner),
                 types.listWriteElementType(owner),
-                null);
+                null, null);
     }
 
     /*
@@ -248,7 +252,7 @@ public final class NodeAccessResolver {
                 owner,
                 elementType,
                 elementType,
-                null);
+                null, null);
     }
 
     /*
@@ -265,7 +269,7 @@ public final class NodeAccessResolver {
                 owner,
                 valueType,
                 valueType,
-                null);
+                null, null);
     }
 
     /*
@@ -274,7 +278,13 @@ public final class NodeAccessResolver {
      * --------------------------------------------------------------
      */
 
-    private NodeAccess dynamic(TypeMirror owner) {
+    private NodeAccess externalOrDynamic(TypeMirror owner) {
+        VariableElement adapter = context.externalNode(owner);
+        if (adapter != null) {
+            TypeMirror child = ((DeclaredType) adapter.asType()).getTypeArguments().get(1);
+            return new NodeAccess(NodeAccess.Kind.EXTERNAL, owner, child, child, null,
+                    adapter.getEnclosingElement() + "." + adapter.getSimpleName());
+        }
         TypeMirror valueType = types.objectType();
 
         return new NodeAccess(
@@ -282,7 +292,7 @@ public final class NodeAccessResolver {
                 owner,
                 valueType,
                 valueType,
-                null);
+                null, null);
     }
 
     /*

@@ -83,12 +83,14 @@ final class MappingReadEmitter {
                 present = source + ".containsKey(" + key + ")";
                 break;
 
+            case EXTERNAL:
+                String adapter = access.externalAdapter();
+                present = adapter + ".jsonType(" + source + ").isObject() && "
+                        + adapter + ".containsInObject(" + source + ", " + key + ")";
+                break;
+
             case DYNAMIC:
-                String adapter = context.externalNodeReference(access.ownerType());
-                present = (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
-                        + ".containsInObject(" + source + ", " + key + ")";
-                if (adapter != null) present = adapter + ".jsonType(" + source
-                        + ").isObject() && " + present;
+                present = "org.sjf4j.node.NodeWalker.containsInObject(" + source + ", " + key + ")";
                 break;
 
             default:
@@ -494,15 +496,13 @@ final class MappingReadEmitter {
 
     private String readExpression(String owner, PathSegment segment,
                                   NodeAccess access) {
-        String adapter = access.kind() == NodeAccess.Kind.DYNAMIC
-                ? context.externalNodeReference(access.ownerType()) : null;
-        if (adapter != null) {
+        if (access.kind() == NodeAccess.Kind.EXTERNAL) {
             boolean index = segment instanceof PathSegment.Index;
-            String key = index ? Integer.toString(((PathSegment.Index) segment).index)
-                    : JavaWriter.stringLiteral(((PathSegment.Name) segment).name);
-            return "(" + adapter + ".jsonType(" + owner + ")." + (index ? "isArray()" : "isObject()")
-                    + " ? " + adapter + (index ? ".getInArray(" : ".getInObject(")
-                    + owner + ", " + key + ") : null)";
+            String expression = index
+                    ? reads.index(access, owner, Integer.toString(((PathSegment.Index) segment).index))
+                    : reads.name(access, owner, JavaWriter.stringLiteral(((PathSegment.Name) segment).name));
+            return "(" + access.externalAdapter() + ".jsonType(" + owner + ")."
+                    + (index ? "isArray()" : "isObject()") + " ? " + expression + " : null)";
         }
         if (segment instanceof PathSegment.Name) {
             return reads.name(access, owner,

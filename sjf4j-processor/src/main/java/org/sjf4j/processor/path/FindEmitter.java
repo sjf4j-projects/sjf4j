@@ -94,7 +94,7 @@ final class FindEmitter {
         if (step == null) return false;
         if (step.kind == FindPlan.Kind.FILTER
                 || (step.kind == FindPlan.Kind.READ && step.access != null
-                && step.access.kind() == NodeAccess.Kind.DYNAMIC)) return true;
+                && (step.access.kind() == NodeAccess.Kind.DYNAMIC || step.access.kind() == NodeAccess.Kind.EXTERNAL))) return true;
         for (FindPlan.Step alternative : step.alternatives) {
             if (needsAccess(alternative)) return true;
         }
@@ -272,9 +272,9 @@ final class FindEmitter {
                           String knownShape) {
         NodeAccess nodeAccess = step.access;
         String value = names.newName("value");
-        if (nodeAccess.kind() == NodeAccess.Kind.DYNAMIC) {
+        if (nodeAccess.kind() == NodeAccess.Kind.DYNAMIC || nodeAccess.kind() == NodeAccess.Kind.EXTERNAL) {
             boolean name = step.segment instanceof PathSegment.Name;
-            String adapter = context.externalNodeReference(step.ownerType);
+            String adapter = nodeAccess.externalAdapter();
             String shape = knownShape != null ? knownShape : names.newName("shape");
             if (knownShape == null) {
                 out.line("org.sjf4j.JsonType " + shape + " = "
@@ -296,7 +296,9 @@ final class FindEmitter {
                         index + ", " + accessVar + ");");
             }
             out.beginBlock("if (" + accessVar + ".present)");
-            out.line("Object " + value + " = " + accessVar + ".node;");
+            String childType = JavaExpressions.boxedType(types, nodeAccess.readType());
+            out.line(childType + " " + value + " = " + (types.isObject(nodeAccess.readType()) ? "" : "(" + childType + ") ")
+                    + accessVar + ".node;");
             emitStep(out, names, step.next, value, root, result,
                     filters, descendants, accessVar);
             out.endBlock();

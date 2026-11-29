@@ -38,6 +38,8 @@ public final class NodeReadEmitter {
                 return owner + ".get(" + key + ")";
             case JSON_OBJECT:
                 return owner + ".getNode(" + key + ")";
+            case EXTERNAL:
+                return access.externalAdapter() + ".getInObject(" + owner + ", " + key + ")";
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.getInObject(" + owner + ", " + key + ")";
             default:
@@ -61,6 +63,8 @@ public final class NodeReadEmitter {
                 return owner + ".get(" + index + ")";
             case JSON_ARRAY:
                 return owner + ".getNode(" + index + ")";
+            case EXTERNAL:
+                return access.externalAdapter() + ".getInArray(" + owner + ", " + index + ")";
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.getInArray(" + owner + ", " + index + ")";
             default:

@@ -4,7 +4,6 @@ import org.sjf4j.processor.property.Property;
 import org.sjf4j.util.Asserts;
 
 import javax.lang.model.type.TypeMirror;
-import java.util.Objects;
 
 /**
  * Describes one statically resolved node access.
@@ -21,6 +20,7 @@ public final class NodeAccess {
         LIST,
         ARRAY,
         JSON_ARRAY,
+        EXTERNAL,
         DYNAMIC
     }
 
@@ -31,19 +31,22 @@ public final class NodeAccess {
     private final TypeMirror writeType;
 
     private final Property property;
+    private final String externalAdapter;
 
     NodeAccess(
             Kind kind,
             TypeMirror ownerType,
             TypeMirror readType,
             TypeMirror writeType,
-            Property property) {
+            Property property,
+            String externalAdapter) {
 
         this.kind = Asserts.notNull(kind, "kind");
         this.ownerType = Asserts.notNull(ownerType, "ownerType");
         this.readType = readType;
         this.writeType = writeType;
         this.property = property;
+        this.externalAdapter = externalAdapter;
     }
 
     public Kind kind() {
@@ -64,6 +67,11 @@ public final class NodeAccess {
 
     public Property property() {
         return property;
+    }
+
+    /** Static Java reference to the resolved adapter for EXTERNAL access. */
+    public String externalAdapter() {
+        return externalAdapter;
     }
 
     public boolean readable() {
