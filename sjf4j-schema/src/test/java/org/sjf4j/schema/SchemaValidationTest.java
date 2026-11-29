@@ -77,9 +77,12 @@ public class SchemaValidationTest {
         assertEquals(JsonType.STRING, instance.jsonType());
         assertEquals(1, value.encodes);
 
-        assertTrue(JsonSchema.fromJson("{\"type\":\"null\",\"const\":null}").formulate().isValid(value));
-        assertFalse(JsonSchema.fromJson("{\"type\":\"string\"}").formulate().isValid(value));
-        assertTrue(JsonSchema.fromJson("{\"enum\":[null]}").formulate().isValid(value));
+        SchemaPlan nullPlan = JsonSchema.fromJson("{\"type\":\"null\",\"const\":null}").formulate();
+        assertFalse(nullPlan.isValid(value));
+        assertTrue(nullPlan.isValid(null));
+        assertTrue(JsonSchema.fromJson("{\"type\":\"string\",\"const\":\"value\"}").formulate().isValid(value));
+        assertFalse(JsonSchema.fromJson("{\"enum\":[null]}").formulate().isValid(value));
+        assertTrue(JsonSchema.fromJson("{\"enum\":[\"value\"]}").formulate().isValid(value));
 
         // Reusing the wrapper must never expose a stale converted value.
         instance.reuse("plain", JsonType.STRING, false);
