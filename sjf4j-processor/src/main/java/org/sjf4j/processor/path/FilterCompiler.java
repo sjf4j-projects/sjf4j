@@ -133,7 +133,10 @@ final class FilterCompiler {
                 return FilterPlan.binary(kind, op, compile(binary.left(), rootType, currentType),
                         compile(binary.right(), rootType, currentType));
             }
-            boolean keepNullType = op != FilterExpr.Op.MATCH;
+            // Ordering and regex already reject a null raw value. Only equality
+            // and membership require distinguishing typed null from JSON null.
+            boolean keepNullType = op == FilterExpr.Op.EQ || op == FilterExpr.Op.NE
+                    || op == FilterExpr.Op.IN || op == FilterExpr.Op.NIN;
             return FilterPlan.binary(kind, op,
                     compile(binary.left(), rootType, currentType, true, keepNullType),
                     compile(binary.right(), rootType, currentType, true, keepNullType));
