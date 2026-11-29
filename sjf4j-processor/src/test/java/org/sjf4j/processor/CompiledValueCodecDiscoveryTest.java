@@ -49,9 +49,10 @@ class CompiledValueCodecDiscoveryTest {
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
-            assertTrue(generated.contains("requireRegisteredValueInfo"), backend + ": " + generated);
-            assertTrue(generated.contains("selectForRead("),
-                    backend + ": automatic read Codec registration missing");
+            assertFalse(generated.contains("requireRegisteredValueInfo"), backend + ": " + generated);
+            assertTrue(generated.contains("ValueCodec.UUID_CODEC"), backend + ": " + generated);
+            assertTrue(generated.contains("new org.sjf4j.value.ValueSet("),
+                    backend + ": local codec selection missing");
             assertFalse(generated.contains("config.valueFormat("),
                     backend + ": codec initialization must not depend on injected configuration");
             assertTrue(generated.contains("epochMillis"), backend + ": " + generated);
@@ -76,7 +77,7 @@ class CompiledValueCodecDiscoveryTest {
     }
 
     @Test
-    void currentSourceRegisteredCodecCompilesAndRuns() throws Exception {
+    void inheritedCodecCompilesAndRunsWithoutRuntimeRegistration() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Money.java",
                 "package fixture; public final class Money { "
@@ -100,13 +101,14 @@ class CompiledValueCodecDiscoveryTest {
         assertTrue(compiled.success, compiled.diagnostics());
         String generated = compiled.generatedSource("fixture/Binder_Impl.java");
         assertTrue(generated.contains("readValueCodec"), generated);
-        assertTrue(generated.contains("requireRegisteredValueInfo"), generated);
+        assertFalse(generated.contains("requireRegisteredValueInfo"), generated);
+        assertTrue(generated.contains("AppCodecs.MONEY"), generated);
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.AppCodecs")
-                    .getField("MONEY").get(null), "", false);
+
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Class<?> moneyType = loader.loadClass("fixture.Money");
+            assertNull(ValueRegistry.resolve(moneyType), "Compiled codec must not register globally");
             Object binder = binderType.getConstructor().newInstance();
             Object value = binderType.getMethod("read", String.class).invoke(binder, "\"42.50\"");
             assertEquals("42.50", moneyType.getField("value").get(value));
@@ -136,7 +138,7 @@ class CompiledValueCodecDiscoveryTest {
     }
 
     @Test
-    void classpathCodecRequiresExplicitRegistryAndExecutesWhenRegistered() throws Exception {
+    void classpathCodecRequiresInheritanceButNotRuntimeRegistration() throws Exception {
         String base = "package fixture; "
                 + "import org.sjf4j.annotation.binding.*; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
@@ -158,7 +160,6 @@ class CompiledValueCodecDiscoveryTest {
         assertTrue(compiled.generatedSource("fixture/Binder_Impl.java")
                         .contains("readValueCodec"), compiled.generatedSource("fixture/Binder_Impl.java"));
 
-        ValueRegistry.register(ClasspathRegistries.Third.MONEY, "", false);
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Object binder = binderType.getConstructor().newInstance();
