@@ -49,9 +49,10 @@ class CompiledValueCodecDiscoveryTest {
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
-            assertTrue(generated.contains("requireRegisteredValueInfo"), backend + ": " + generated);
-            assertTrue(generated.contains("selectForRead("),
-                    backend + ": automatic read Codec registration missing");
+            assertFalse(generated.contains("requireRegisteredValueInfo"), backend + ": " + generated);
+            assertTrue(generated.contains("ValueCodec.UUID_CODEC"), backend + ": " + generated);
+            assertFalse(generated.contains("TypeRegistry.registerTypeInfo("),
+                    backend + ": compiled codecs must not resolve global metadata");
             assertFalse(generated.contains("config.valueFormat("),
                     backend + ": codec initialization must not depend on injected configuration");
             assertTrue(generated.contains("epochMillis"), backend + ": " + generated);
@@ -76,7 +77,7 @@ class CompiledValueCodecDiscoveryTest {
     }
 
     @Test
-    void currentSourceRegisteredCodecCompilesAndRuns() throws Exception {
+    void inheritedCodecCompilesAndRunsWithoutRuntimeRegistration() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Money.java",
                 "package fixture; public final class Money { "
@@ -100,13 +101,14 @@ class CompiledValueCodecDiscoveryTest {
         assertTrue(compiled.success, compiled.diagnostics());
         String generated = compiled.generatedSource("fixture/Binder_Impl.java");
         assertTrue(generated.contains("readValueCodec"), generated);
-        assertTrue(generated.contains("requireRegisteredValueInfo"), generated);
+        assertFalse(generated.contains("requireRegisteredValueInfo"), generated);
+        assertTrue(generated.contains("AppCodecs.MONEY"), generated);
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.AppCodecs")
-                    .getField("MONEY").get(null), "", false);
+
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Class<?> moneyType = loader.loadClass("fixture.Money");
+            assertNull(ValueRegistry.resolve(moneyType), "Compiled codec must not register globally");
             Object binder = binderType.getConstructor().newInstance();
             Object value = binderType.getMethod("read", String.class).invoke(binder, "\"42.50\"");
             assertEquals("42.50", moneyType.getField("value").get(value));
@@ -136,7 +138,7 @@ class CompiledValueCodecDiscoveryTest {
     }
 
     @Test
-    void classpathCodecRequiresExplicitRegistryAndExecutesWhenRegistered() throws Exception {
+    void classpathCodecRequiresInheritanceButNotRuntimeRegistration() throws Exception {
         String base = "package fixture; "
                 + "import org.sjf4j.annotation.binding.*; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
@@ -158,7 +160,6 @@ class CompiledValueCodecDiscoveryTest {
         assertTrue(compiled.generatedSource("fixture/Binder_Impl.java")
                         .contains("readValueCodec"), compiled.generatedSource("fixture/Binder_Impl.java"));
 
-        ValueRegistry.register(ClasspathRegistries.Third.MONEY, "", false);
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Object binder = binderType.getConstructor().newInstance();
@@ -191,4 +192,94 @@ class CompiledValueCodecDiscoveryTest {
         assertTrue(generated.contains("alpha"), generated);
         assertTrue(generated.contains("readValueCodec"), generated);
     }
+    @Test
+    void independentBindersKeepLocalCodecsAndDynamicFallbackUsesRuntime() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Money.java",
+                "package fixture; public final class Money { "
+                + "public final long amount; public Money(long amount) { this.amount = amount; } }");
+        sources.put("fixture/TextBinder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface TextBinder { "
+                + "ValueCodec<Money,String> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, String.class, m -> Long.toString(m.amount), "
+                + "s -> new Money(Long.parseLong(s))); "
+                + "@Read Money read(String json); @Write String write(Money value); "
+                + "@Write String dynamic(Object value); }");
+        sources.put("fixture/NumberBinder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface NumberBinder { "
+                + "ValueCodec<Money,Long> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, Long.class, m -> m.amount, Money::new); "
+                + "@Read Money read(String json); @Write String write(Money value); }");
+        sources.put("fixture/RuntimeCodecs.java",
+                "package fixture; import org.sjf4j.value.ValueCodec; "
+                + "public interface RuntimeCodecs { "
+                + "ValueCodec<Money,String> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, String.class, m -> \"runtime:\" + m.amount, "
+                + "s -> new Money(Long.parseLong(s.substring(8)))); }");
+
+        NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(compiled.success, compiled.diagnostics());
+        for (String name : new String[]{"TextBinder", "NumberBinder"}) {
+            String generated = compiled.generatedSource("fixture/" + name + "_Impl.java");
+            assertTrue(generated.contains(name + ".MONEY"), generated);
+            assertFalse(generated.contains("requireRegisteredValueInfo"), generated);
+        }
+
+        try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
+            Class<?> moneyType = loader.loadClass("fixture.Money");
+            Class<?> textType = loader.loadClass("fixture.TextBinder_Impl");
+            Class<?> numberType = loader.loadClass("fixture.NumberBinder_Impl");
+            Object text = textType.getConstructor().newInstance();
+            Object number = numberType.getConstructor().newInstance();
+
+            Object money = textType.getMethod("read", String.class).invoke(text, "\"42\"");
+            Object fromNumber = numberType.getMethod("read", String.class).invoke(number, "42");
+            assertEquals(42L, moneyType.getField("amount").getLong(money));
+            assertEquals(42L, moneyType.getField("amount").getLong(fromNumber));
+            assertEquals("\"42\"", textType.getMethod("write", moneyType).invoke(text, money));
+            assertEquals("42", numberType.getMethod("write", moneyType).invoke(number, money));
+            assertNull(ValueRegistry.resolve(moneyType));
+
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.RuntimeCodecs")
+                    .getField("MONEY").get(null), "", false);
+            assertEquals("\"runtime:42\"", textType.getMethod("dynamic", Object.class).invoke(text, money));
+            // Even a new compiled instance ignores a conflicting Runtime registration.
+            assertEquals("\"42\"", textType.getMethod("write", moneyType)
+                    .invoke(textType.getConstructor().newInstance(), money));
+            assertEquals("42", numberType.getMethod("write", moneyType)
+                    .invoke(numberType.getConstructor().newInstance(), money));
+        }
+    }
+
+    @Test
+    void localFormatsSelectByInputShape() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Binder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "@Read java.time.Instant read(String json); "
+                + "@Write String write(java.time.Instant value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(generated.contains("ValueCodec.INSTANT_STR"), generated);
+        assertTrue(generated.contains("ValueCodec.INSTANT_EPOCH_MILLIS"), generated);
+        assertFalse(generated.contains("TypeRegistry"), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
+            Object binder = binderType.getConstructor().newInstance();
+            Instant expected = Instant.ofEpochMilli(1704103200000L);
+            assertEquals(expected, binderType.getMethod("read", String.class)
+                    .invoke(binder, "1704103200000"));
+            assertEquals(expected, binderType.getMethod("read", String.class)
+                    .invoke(binder, "\"" + expected + "\""));
+            assertEquals("\"" + expected + "\"", binderType.getMethod("write", Instant.class)
+                    .invoke(binder, expected));
+        }
+    }
+
 }

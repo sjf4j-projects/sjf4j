@@ -52,6 +52,38 @@ public final class ValueInfo {
     }
 
     /**
+     * Creates metadata from a compiled interface field without registering it.
+     * The field's declared types must match the codec instance.
+     */
+    public static ValueInfo ofCodec(String format, Class<?> valueClazz, Class<?> rawClazz,
+                                    ValueCodec<?, ?> codec) {
+        rawClazz = Types.box(rawClazz);
+        if (codec == null || codec.valueClazz() != valueClazz || Types.box(codec.rawClazz()) != rawClazz) {
+            throw new BindingException("ValueCodec instance does not match declaration for type '"
+                    + valueClazz.getName() + "' and format '" + format + "'");
+        }
+        if (rawClazz != String.class && !Number.class.isAssignableFrom(rawClazz)
+                && rawClazz != Boolean.class && rawClazz != java.util.Map.class
+                && rawClazz != java.util.List.class) {
+            throw new BindingException("invalid ValueCodec raw type '" + rawClazz.getName() + "'");
+        }
+        return new ValueInfo(format, valueClazz, rawClazz, codec, null, null, null);
+    }
+
+    /**
+     * Creates independent metadata for a pattern selected on a declared codec.
+     */
+    public ValueInfo withPattern(String pattern) {
+        if (!(codec instanceof PatternedValueCodec)) {
+            throw new BindingException("type '" + valueClazz.getName()
+                    + "' does not support valuePattern; its ValueCodec does not implement "
+                    + PatternedValueCodec.class.getName());
+        }
+        ValueCodec<?, ?> patterned = ((PatternedValueCodec<?, ?>) codec).withPattern(pattern);
+        return ofCodec(pattern, valueClazz, rawClazz, patterned);
+    }
+
+    /**
      * Adapts metadata from a registered parent type to a resolved runtime class.
      */
     public ValueInfo(Class<?> runtimeClazz, ValueInfo info) {

@@ -1,7 +1,6 @@
 package org.sjf4j.processor;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.value.ValueRegistry;
 
 import java.net.URLClassLoader;
 import java.util.LinkedHashMap;
@@ -33,7 +32,7 @@ class CompiledValueCodecReviewTest {
     }
 
     @Test
-    void codecRegisteredForParentAlsoCompilesForSubclassWrites() throws Exception {
+    void declaredParentCodecAlsoCompilesForSubclassWrites() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Parent.java",
                 "package fixture; public class Parent { "
@@ -58,10 +57,10 @@ class CompiledValueCodecReviewTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
         String source = compiled.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(source.contains("requireRegisteredValueInfo"), source);
+        assertFalse(source.contains("requireRegisteredValueInfo"), source);
+        assertTrue(source.contains("Codecs.CODEC"), source);
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
-                    .getField("CODEC").get(null), "", false);
+
             Class<?> child = loader.loadClass("fixture.Child");
             Class<?> binder = loader.loadClass("fixture.Binder_Impl");
             Object object = child.getConstructor(String.class).newInstance("inherited");
@@ -135,10 +134,8 @@ class CompiledValueCodecReviewTest {
         assertTrue(generated.contains(".multiples"), generated);
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.FirstCodecs")
-                    .getField("FIRST").get(null), "first", false);
-            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.DefaultCodecs")
-                    .getField("SECOND").get(null), "second", true);
+
+
             Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
             Object binder = binderType.getConstructor().newInstance();
             Object nullValue = binderType.getMethod("read", String.class).invoke(binder, "null");
@@ -147,4 +144,62 @@ class CompiledValueCodecReviewTest {
             assertEquals("default-number", numberValue.getClass().getField("origin").get(numberValue));
         }
     }
+    @Test
+    void annotatedConcreteValueTakesPrecedenceOverAncestorCodec() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Parent.java",
+                "package fixture; public class Parent { public final String text; "
+                + "public Parent(String text) { this.text = text; } }");
+        sources.put("fixture/Child.java",
+                "package fixture; import org.sjf4j.annotation.node.*; "
+                + "@NodeValue public final class Child extends Parent { "
+                + "@RawToValue public Child(String text) { super(text); } "
+                + "@ValueToRaw public String raw() { return text; } }");
+        sources.put("fixture/Binder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "ValueCodec<Parent,String> PARENT = new ValueCodec.SimpleValueCodec<>("
+                + "Parent.class, String.class, p -> \"parent:\" + p.text, Parent::new); "
+                + "@Read Child read(String json); @Write String write(Child value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Binder_Impl.java");
+        assertFalse(generated.contains("Binder.PARENT"), generated);
+        assertFalse(generated.contains("TypeRegistry"), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
+            Class<?> childType = loader.loadClass("fixture.Child");
+            Object binder = binderType.getConstructor().newInstance();
+            Object child = binderType.getMethod("read", String.class).invoke(binder, "\"child\"");
+            assertEquals("child", childType.getField("text").get(child));
+            assertEquals("\"child\"", binderType.getMethod("write", childType).invoke(binder, child));
+        }
+    }
+
+    @Test
+    void primitiveRawClassMatchesBoxedDeclaration() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Money.java",
+                "package fixture; public final class Money { public final long value; "
+                + "public Money(long value) { this.value = value; } }");
+        sources.put("fixture/Binder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "ValueCodec<Money,Long> MONEY = new ValueCodec.SimpleValueCodec<>("
+                + "Money.class, long.class, m -> m.value, Money::new); "
+                + "@Read Money read(String json); @Write String write(Money value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> binderType = loader.loadClass("fixture.Binder_Impl");
+            Class<?> moneyType = loader.loadClass("fixture.Money");
+            Object binder = binderType.getConstructor().newInstance();
+            Object money = binderType.getMethod("read", String.class).invoke(binder, "42");
+            assertEquals(42L, moneyType.getField("value").getLong(money));
+            assertEquals("42", binderType.getMethod("write", moneyType).invoke(binder, money));
+        }
+    }
+
 }

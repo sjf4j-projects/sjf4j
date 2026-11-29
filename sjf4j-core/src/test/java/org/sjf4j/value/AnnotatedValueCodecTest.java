@@ -139,4 +139,22 @@ class AnnotatedValueCodecTest {
         return new ValueCodec.SimpleValueCodec<>(Duplicate.class, String.class,
                 value -> value.value, Duplicate::new);
     }
+    @Test
+    void localMetadataDoesNotRegisterAndValidatesDeclaration() {
+        ValueInfo info = ValueInfo.ofCodec("standard", UUID.class, String.class, ValueCodec.UUID_CODEC);
+        assertSame(ValueCodec.UUID_CODEC, info.codec);
+        assertThrows(BindingException.class, () ->
+                ValueInfo.ofCodec("", UUID.class, Long.class, ValueCodec.UUID_CODEC));
+        assertThrows(BindingException.class, () ->
+                ValueInfo.ofCodec("", UUID.class, String.class, null));
+        assertThrows(BindingException.class, () -> info.withPattern("yyyy"));
+        ValueInfo patterned = ValueInfo.ofCodec("iso", LocalDate.class, String.class, ValueCodec.LOCAL_DATE)
+                .withPattern("yyyy/MM/dd");
+        assertEquals("2024/01/02", patterned.valueToRaw(LocalDate.of(2024, 1, 2)));
+        ValueCodec<Duplicate, Object> unsupported = new ValueCodec.SimpleValueCodec<>(
+                Duplicate.class, Object.class, value -> value.value, raw -> new Duplicate(raw.toString()));
+        assertThrows(BindingException.class, () ->
+                ValueInfo.ofCodec("", Duplicate.class, Object.class, unsupported));
+    }
+
 }
