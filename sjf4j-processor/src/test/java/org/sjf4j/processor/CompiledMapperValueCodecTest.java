@@ -131,7 +131,8 @@ class CompiledMapperValueCodecTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(compiled.success, compiled.diagnostics());
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.registerAnnotated(loader.loadClass("fixture.Codecs"));
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                    .getField("TOKEN").get(null), "", false);
             Class<?> sourceType = loader.loadClass("fixture.Source");
             Class<?> targetType = loader.loadClass("fixture.Target");
             Class<?> tokenType = loader.loadClass("fixture.Token");
@@ -366,7 +367,10 @@ class CompiledMapperValueCodecTest {
         assertTrue(compiled.success, compiled.diagnostics());
 
         try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
-            ValueRegistry.registerAnnotated(loader.loadClass("fixture.Codecs"));
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                    .getField("TEXT").get(null), "", false);
+            ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.Codecs")
+                    .getField("NUMBER").get(null), "number", false);
             Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
             Object mapper = mapperType.getConstructor().newInstance();
             Object fromNumber = mapperType.getMethod("fromNumber", Long.class).invoke(mapper, 7L);
