@@ -3,6 +3,7 @@ package org.sjf4j.processor.discovery;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
+import org.sjf4j.schema.Ecma262RegexEngine;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -13,10 +14,11 @@ import javax.lang.model.element.TypeElement;
 public final class RegexEngineResolver {
     private RegexEngineResolver() {}
 
-    private static final String DEFAULT_ENGINE = "org.sjf4j.regex.RegexEngine.JDK_ENGINE";
+    public static final String JDK_ENGINE = "org.sjf4j.regex.RegexEngine.JDK_ENGINE";
+    public static final String ECMA262_ENGINE = "org.sjf4j.schema.Ecma262RegexEngine.JDK_ENGINE";
 
     /** Resolves a Java field reference without loading or initializing user classes. */
-    public static String resolve(CompilationContext context, TypeElement owner) {
+    public static String resolve(CompilationContext context, TypeElement owner, String defaultEngine) {
         TypeElement engine = context.elements.getTypeElement(RegexEngine.class.getName());
         Element selected = null;
         for (Element member : owner.getEnclosedElements()) {
@@ -29,7 +31,7 @@ public final class RegexEngineResolver {
             }
             selected = member;
         }
-        return selected == null ? DEFAULT_ENGINE
+        return selected == null ? defaultEngine
                 : owner.getQualifiedName() + "." + selected.getSimpleName();
     }
 
@@ -41,7 +43,8 @@ public final class RegexEngineResolver {
     };
 
     public static RegexEngine parsingEngine(String reference) {
-        return DEFAULT_ENGINE.equals(reference) ? RegexEngine.JDK_ENGINE
-                : (expression, flags) -> METADATA_REGEX;
+        if (JDK_ENGINE.equals(reference)) return RegexEngine.JDK_ENGINE;
+        if (ECMA262_ENGINE.equals(reference)) return Ecma262RegexEngine.JDK_ENGINE;
+        return (expression, flags) -> METADATA_REGEX;
     }
 }

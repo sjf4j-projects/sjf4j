@@ -37,14 +37,14 @@ public final class PlanningOptions {
     }
 
     public static final class Builder {
-        private RegexEngine regexEngine = RegexEngine.JDK_ENGINE;
+        private RegexEngine regexEngine = Ecma262RegexEngine.JDK_ENGINE;
         private int maxSchemas;
         private int maxSchemaDepth;
 
         private Builder() {
         }
 
-        /** Sets the engine for all regex keywords planned in this registry. */
+        /** Sets the engine for pattern and patternProperties. It receives the original expressions. */
         public Builder regexEngine(RegexEngine regexEngine) {
             this.regexEngine = Asserts.notNull(regexEngine, "regexEngine");
             return this;

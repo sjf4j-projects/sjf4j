@@ -23,7 +23,7 @@ class CompiledValidatorRegexEngineTest {
             compilations.incrementAndGet();
             // Intentionally invalid in the JDK; the user engine defines its meaning.
             Regex delegate = RegexEngine.JDK_ENGINE.create(
-                    "*custom".equals(expression) ? "a" : expression, flags);
+                    "*custom\\s".equals(expression) ? "a" : expression, flags);
             return new Regex() {
                 @Override
                 public boolean matches(String input) {
@@ -39,12 +39,12 @@ class CompiledValidatorRegexEngineTest {
         }
     }
 
-    private static final String STRING = "{\"type\":\"string\",\"pattern\":\"*custom\"}";
+    private static final String STRING = "{\"type\":\"string\",\"pattern\":\"*custom\\\\s\"}";
     private static final String OBJECT =
-            "{\"patternProperties\":{\"*custom\":{\"pattern\":\"*custom\"}},\"additionalProperties\":false}";
+            "{\"patternProperties\":{\"*custom\\\\s\":{\"pattern\":\"*custom\\\\s\"}},\"additionalProperties\":false}";
     private static final String REF = "{\"$ref\":\"https://example.test/custom\"}";
     private static final String EXTERNAL =
-            "{\"https://example.test/custom\":{\"pattern\":\"*custom\"}}";
+            "{\"https://example.test/custom\":{\"pattern\":\"*custom\\\\s\"}}";
 
     @CompiledValidator
     public interface Direct {
@@ -66,6 +66,24 @@ class CompiledValidatorRegexEngineTest {
 
         @ValidJsonSchema(value = REF, externalSchemas = EXTERNAL)
         ValidationResult validate(Object value);
+    }
+
+    @CompiledValidator(fallback = true)
+    public interface Default {
+        @ValidJsonSchema("{\"pattern\":\"\\\\p{Letter}\\\\s\"}")
+        boolean direct(String value);
+
+        @ValidJsonSchema("{\"pattern\":\"\\\\p{Letter}\\\\s\"}")
+        ValidationResult fallback(String value);
+    }
+
+    @Test
+    void defaultEngineNormalizesBothDirectAndFallback() {
+        Default validator = CompiledInstances.create(Default.class);
+        assertTrue(validator.direct("a\u00a0"));
+        assertFalse(validator.direct("a"));
+        assertTrue(validator.fallback("a\u00a0").isValid());
+        assertFalse(validator.fallback("a").isValid());
     }
 
     @Test
