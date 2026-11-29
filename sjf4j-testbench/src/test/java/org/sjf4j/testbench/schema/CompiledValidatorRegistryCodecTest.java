@@ -117,13 +117,13 @@ class CompiledValidatorRegistryCodecTest {
     }
 
     public static final class MapValue {
-        final Map<String, Object> raw;
-        MapValue(Map<String, Object> raw) { this.raw = raw; }
+        final Map<?, ?> raw;
+        MapValue(Map<?, ?> raw) { this.raw = raw; }
     }
 
     @CompiledValidator
     public interface AtomicValidator {
-        ValueCodec<MapValue, Map> VALUE = new ValueCodec.SimpleValueCodec<>(
+        ValueCodec<MapValue, Map> VALUE = new ValueCodec.SimpleValueCodec<MapValue, Map>(
                 MapValue.class, Map.class, value -> value.raw, MapValue::new);
 
         @ValidJsonSchema("{\"type\":\"object\"}")
