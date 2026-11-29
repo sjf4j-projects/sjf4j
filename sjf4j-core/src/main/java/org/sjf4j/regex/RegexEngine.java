@@ -1,8 +1,9 @@
 package org.sjf4j.regex;
 
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.exception.RegexRejectedException;
-
 import org.sjf4j.util.Asserts;
+
 import java.util.regex.Pattern;
 
 /**
@@ -15,7 +16,12 @@ public interface RegexEngine {
 
     /** JDK regex engine without a guard. */
     RegexEngine JDK_ENGINE = (expression, flags) -> {
-        Pattern pattern = Pattern.compile(expression, flags);
+        final Pattern pattern;
+        try {
+            pattern = Pattern.compile(expression, flags);
+        } catch (IllegalArgumentException e) {
+            throw new RegexCompileException(e.getMessage(), e);
+        }
         return new Regex() {
             @Override
             public boolean matches(String input) {
@@ -35,13 +41,20 @@ public interface RegexEngine {
     /**
      * Compiles an expression with flags defined by {@link java.util.regex.Pattern}.
      * External engines must translate supported flags and reject unsupported ones.
+     * They must translate backend syntax and unsupported-flag errors to
+     * {@link RegexCompileException}, preserving the cause when available.
+     * Unexpected implementation failures must not be translated to this exception.
      *
-     * @throws IllegalArgumentException if the expression or flags are invalid or unsupported
+     * @throws RegexCompileException if the expression or flags are invalid or unsupported
      * @throws RegexRejectedException if the expression is rejected by a security policy
      */
     Regex create(String expression, int flags);
 
-    /** Compiles an expression without additional flags. */
+    /**
+     * Compiles an expression without additional flags.
+     * @throws RegexCompileException if the expression is invalid or unsupported
+     * @throws RegexRejectedException if the expression is rejected by a security policy
+     */
     default Regex create(String expression) {
         return create(expression, 0);
     }

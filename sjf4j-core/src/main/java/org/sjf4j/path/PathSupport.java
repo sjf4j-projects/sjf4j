@@ -2,6 +2,7 @@ package org.sjf4j.path;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.Nodes;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.node.NodeWalker;
@@ -77,7 +78,7 @@ public final class PathSupport {
     public static Regex compileRegex(RegexEngine engine, String expression) {
         try {
             return engine.create(expression);
-        } catch (IllegalArgumentException invalidPattern) {
+        } catch (RegexCompileException invalidPattern) {
             // Invalid or unsupported expressions do not match; security rejections propagate.
             return NEVER_MATCH;
         }

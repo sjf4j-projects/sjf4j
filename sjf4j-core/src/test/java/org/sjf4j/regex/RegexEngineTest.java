@@ -2,6 +2,7 @@ package org.sjf4j.regex;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.exception.RegexRejectedException;
 
 import java.util.ArrayList;
@@ -37,9 +38,12 @@ class RegexEngineTest {
 
     @Test
     void jdkEnginePreservesSyntaxErrorsAndInvalidFlags() {
-        assertThrows(PatternSyntaxException.class, () -> RegexEngine.JDK_ENGINE.create("["));
-        assertThrows(IllegalArgumentException.class,
+        RegexCompileException syntax = assertThrows(RegexCompileException.class,
+                () -> RegexEngine.JDK_ENGINE.create("["));
+        assertInstanceOf(PatternSyntaxException.class, syntax.getCause());
+        RegexCompileException flags = assertThrows(RegexCompileException.class,
                 () -> RegexEngine.JDK_ENGINE.create("abc", Integer.MIN_VALUE));
+        assertInstanceOf(IllegalArgumentException.class, flags.getCause());
     }
 
     @Test
@@ -129,11 +133,11 @@ class RegexEngineTest {
 
     @Test
     void customEngineFailureIsNotSilentlyReplacedByJdk() {
-        IllegalArgumentException unsupported = new IllegalArgumentException("Unsupported expression");
+        RegexCompileException unsupported = new RegexCompileException("Unsupported expression");
         RegexEngine engine = (expression, flags) -> {
             throw unsupported;
         };
-        assertSame(unsupported, assertThrows(IllegalArgumentException.class,
+        assertSame(unsupported, assertThrows(RegexCompileException.class,
                 () -> engine.guardedBy(RegexGuard.DEFAULT).create("abc")));
     }
 }

@@ -2,6 +2,7 @@ package org.sjf4j.testbench.regex;
 
 import com.google.re2j.Pattern;
 import com.google.re2j.PatternSyntaxException;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 
@@ -15,8 +16,7 @@ public final class Re2jRegexEngine implements RegexEngine {
         try {
             pattern = Pattern.compile(expression, translated);
         } catch (PatternSyntaxException e) {
-            // RE2/J's exception is not an IllegalArgumentException.
-            throw new IllegalArgumentException(e.getMessage(), e);
+            throw new RegexCompileException(e.getMessage(), e);
         }
         return new Regex() {
             @Override
@@ -35,7 +35,7 @@ public final class Re2jRegexEngine implements RegexEngine {
         int supported = java.util.regex.Pattern.CASE_INSENSITIVE
                 | java.util.regex.Pattern.MULTILINE | java.util.regex.Pattern.DOTALL;
         if ((flags & ~supported) != 0) {
-            throw new IllegalArgumentException("Unsupported regex flags: " + (flags & ~supported));
+            throw new RegexCompileException("Unsupported regex flags: " + (flags & ~supported));
         }
         int translated = 0;
         if ((flags & java.util.regex.Pattern.CASE_INSENSITIVE) != 0)

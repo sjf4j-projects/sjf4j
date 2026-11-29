@@ -8,6 +8,7 @@ import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.annotation.path.FindByPath;
 import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.regex.Regex;
@@ -66,9 +67,9 @@ class Re2jRegexEngineTest {
         assertTrue(regex.find("xAB"));
         assertTrue(ENGINE.create("^ab$", Pattern.MULTILINE).find("x\nab\ny"));
         assertTrue(ENGINE.create("a.b", Pattern.DOTALL).matches("a\nb"));
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(RegexCompileException.class,
                 () -> ENGINE.create("a", Pattern.UNICODE_CASE));
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(RegexCompileException.class,
                 () -> ENGINE.create("a", Pattern.LITERAL));
     }
 
@@ -107,7 +108,7 @@ class Re2jRegexEngineTest {
     @Test
     void unsupportedSyntaxAndOptionalGuard() {
         for (String expression : List.of("[", "(?=a)", "(a)\\1")) {
-            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+            RegexCompileException e = assertThrows(RegexCompileException.class,
                     () -> ENGINE.create(expression));
             assertInstanceOf(com.google.re2j.PatternSyntaxException.class, e.getCause());
         }
