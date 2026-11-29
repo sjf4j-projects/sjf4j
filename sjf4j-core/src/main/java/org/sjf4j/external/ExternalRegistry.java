@@ -14,15 +14,18 @@ public final class ExternalRegistry {
 
     private ExternalRegistry() {}
 
-    private static final Map<Class<?>, ExternalNode<?>> EXTERNAL_NODES = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, ExternalNode<?, ?>> EXTERNAL_NODES = new ConcurrentHashMap<>();
 
     static {
         ClassLoader loader = ExternalProvider.class.getClassLoader();
         for (ExternalProvider provider : ServiceLoader.load(ExternalProvider.class, loader)) {
-            ExternalNode<?> externalNode = provider.externalNode();
+            ExternalNode<?, ?> externalNode = provider.externalNode();
             if (externalNode == null) continue;
 
             Class<?> nodeType = externalNode.nodeType();
+            if (externalNode.childType() == null) {
+                throw new NodeException("external child type must not be null");
+            }
             if (nodeType == null) {
                 throw new NodeException("external node type must not be null");
             }
@@ -39,10 +42,10 @@ public final class ExternalRegistry {
      * Returns the adapter with the most-specific discovered root type that accepts
      * {@code nodeType}, or {@code null} when no adapter is available.
      */
-    public static ExternalNode<?> resolve(Class<?> nodeType) {
+    public static ExternalNode<?, ?> resolve(Class<?> nodeType) {
         Class<?> resolvedType = null;
-        ExternalNode<?> resolved = null;
-        for (Map.Entry<Class<?>, ExternalNode<?>> entry : EXTERNAL_NODES.entrySet()) {
+        ExternalNode<?, ?> resolved = null;
+        for (Map.Entry<Class<?>, ExternalNode<?, ?>> entry : EXTERNAL_NODES.entrySet()) {
             Class<?> candidateType = entry.getKey();
             if (!candidateType.isAssignableFrom(nodeType)) {
                 continue;

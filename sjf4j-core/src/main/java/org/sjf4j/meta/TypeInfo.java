@@ -18,7 +18,7 @@ public final class TypeInfo {
     public final OneOfInfo oneOfInfo;
     public final ContainerInfo containerInfo;
     public final PojoInfo pojoInfo;
-    public final ExternalNode<Object> externalNode;
+    public final ExternalNode<Object, Object> externalNode;
 
     public static final TypeInfo NONE = new TypeInfo(Object.class,
             null, null, null, null, null);
@@ -30,13 +30,13 @@ public final class TypeInfo {
     @SuppressWarnings("unchecked")
     public TypeInfo(Class<?> clazz, ValueSet valueSet,
                     OneOfInfo oneOfInfo, ContainerInfo containerInfo, PojoInfo pojoInfo,
-                    ExternalNode<?> externalNode) {
+                    ExternalNode<?, ?> externalNode) {
         this.clazz = clazz;
         this.valueSet = valueSet;
         this.oneOfInfo = oneOfInfo;
         this.containerInfo = containerInfo;
         this.pojoInfo = pojoInfo;
-        this.externalNode = (ExternalNode<Object>) externalNode;
+        this.externalNode = (ExternalNode<Object, Object>) externalNode;
     }
 
     /** Returns whether this is the shared marker for a type without metadata. */

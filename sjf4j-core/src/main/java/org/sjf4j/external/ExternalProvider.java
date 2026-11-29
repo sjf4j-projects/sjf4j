@@ -21,5 +21,5 @@ public interface ExternalProvider {
      * Returns this provider's adapter, or {@code null} when its optional
      * external Java model is unavailable.
      */
-    ExternalNode<?> externalNode();
+    ExternalNode<?, ?> externalNode();
 }
