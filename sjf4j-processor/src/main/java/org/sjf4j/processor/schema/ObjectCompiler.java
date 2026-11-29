@@ -8,8 +8,6 @@ import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.processor.CompilationContext;
-import org.sjf4j.processor.discovery.CompiledMetadata;
-import org.sjf4j.processor.discovery.ValueCodecMetadata;
 import org.sjf4j.processor.property.Property;
 
 import javax.lang.model.element.Element;
@@ -265,8 +263,6 @@ final class ObjectCompiler {
         }
 
         List<SchemaCheck.PropertyCheck> properties = new ArrayList<SchemaCheck.PropertyCheck>();
-        // Includes built-in formats; unresolved runtime registrations stay dynamic.
-        CompiledMetadata codecMetadata = dynamic ? null : schemaCompiler.codecMetadata();
         int directCount = (typeRequired && propertyMap.isEmpty() ? 1 : 0)
                 + (propertyNamesCheck != null && propertyNamesCheck.kind != SchemaCheck.Kind.PASS ? 1 : 0)
                 + (!dependentSchemaChecks.isEmpty() ? 1 : 0)
@@ -290,9 +286,7 @@ final class ObjectCompiler {
             // Structural keywords must remain on the original parent path:
             // a codec's raw Map/List is an atomic value, not an OBNT container.
             if (explicitCodec && !supportsCodecProperty(propertySchema)) return null;
-            SchemaValue value = explicitCodec
-                    ? encodedValue(declared, property, codecMetadata)
-                    : schemaCompiler.schemaValue(declared);
+            SchemaValue value = schemaCompiler.schemaValue(declared);
             // A compile-time constant field is non-null even when its declared
             // Java type is nullable. Do not infer this for getters or codecs.
             if (!explicitCodec && property != null
@@ -301,15 +295,17 @@ final class ObjectCompiler {
                     && ((VariableElement) property.read().member()).getConstantValue() instanceof String) {
                 value = value.nonNull();
             }
-            SchemaCheck check = schemaCompiler.compileValue(snapshot, propertySchema, value, uri, depth + 1);
+            SchemaCheck check = explicitCodec
+                    ? schemaCompiler.compilePropertyCodec(snapshot, propertySchema, declared,
+                            property.valueFormat(), property.valuePattern(), uri, depth + 1)
+                    : schemaCompiler.compileValue(snapshot, propertySchema, value, uri, depth + 1);
             // A fallback on just the child value loses @NodeProperty codec selection.
             if (explicitCodec && (check == null || check.hasFallback())) return null;
             if (check == null) check = new SchemaCheck.Fallback(uri);
             else directCount++;
             // A trivially valid subschema has no assertions to emit or property to read.
             if (check.kind == SchemaCheck.Kind.PASS) continue;
-            properties.add(new SchemaCheck.PropertyCheck(name, access, value, check,
-                    explicitCodec ? context.typeUtils.erasure(type).toString() : null));
+            properties.add(new SchemaCheck.PropertyCheck(name, access, value, check));
         }
         // A child requiring fallback must remain visible even when no direct
         // checks were emitted. It is never a trivially valid object schema.
@@ -344,40 +340,6 @@ final class ObjectCompiler {
         SchemaCheck.Diagnostic diagnostic = SchemaCompiler.diagnostic(uri, keyword);
         if (typeRequired) return new SchemaCheck.Reject(diagnostic);
         return new SchemaCheck.TypeCheck(Collections.singletonList("null"), diagnostic);
-    }
-
-    /**
-     * Select the raw scalar shape at compile time when the codec declaration
-     * proves it. Unknown/runtime-installed codecs continue through DYNAMIC.
-     * Map/List raw types are never converted into structural SchemaValue shapes.
-     */
-    private SchemaValue encodedValue(TypeMirror domain, Property property, CompiledMetadata metadata) {
-        if (domain == null) return schemaCompiler.schemaValue(null);
-        TypeMirror raw = null;
-        if (metadata != null) {
-            // A pattern always selects the default codec, regardless of valueFormat.
-            String format = property.valuePattern() == null ? property.valueFormat() : null;
-            ValueCodecMetadata codec = metadata.valueCodec(domain, format);
-            if (codec != null) raw = codec.rawType;
-        }
-        if (raw == null && context.types.isNodeValue(domain)) {
-            // Only @NodeValue's own encoder has a statically declared raw type.
-            // A named alternative cannot be inferred from that default encoder.
-            if (property.valuePattern() == null
-                    && (property.valueFormat() == null || property.valueFormat().isEmpty())) {
-                raw = context.types.nodeValueRawType(domain);
-            }
-        }
-        if (raw != null && !raw.getKind().isPrimitive()) {
-            SchemaValue value = schemaCompiler.schemaValue(raw);
-            if ((value.shape == SchemaValue.Shape.STRING
-                    && "java.lang.String".equals(raw.toString()))
-                    || value.shape == SchemaValue.Shape.NUMBER
-                    || value.shape == SchemaValue.Shape.BOOLEAN) {
-                return value;
-            }
-        }
-        return schemaCompiler.schemaValue(null);
     }
 
     /**
