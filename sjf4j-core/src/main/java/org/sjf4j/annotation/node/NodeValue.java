@@ -36,7 +36,7 @@ import java.lang.annotation.Target;
  * format or explicit default for {@code V}. Without it, the codec is a
  * default-format declaration. The empty format name denotes the default.
  * For runtime codec lookup, call
- * {@link org.sjf4j.value.ValueRegistry#registerAnnotated(Class)} during
+ * {@link org.sjf4j.value.ValueRegistry#register(ValueCodec, String, boolean)} with the codec and format during
  * application initialization, before type metadata is cached. Compile-time
  * discovery alone does not register codecs at runtime; generated JDBC mappers
  * can instead invoke discovered codec fields directly. The type-level
