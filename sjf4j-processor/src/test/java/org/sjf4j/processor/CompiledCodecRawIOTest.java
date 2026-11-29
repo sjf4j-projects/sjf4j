@@ -64,8 +64,9 @@ class CompiledCodecRawIOTest {
             if (backend.equals("JACKSON2") || backend.equals("JACKSON3")) {
                 assertTrue(generated.contains(" nativeGenerator = generator.nativeGenerator();"),
                         backend + ": mixed native POJO path missing");
-                assertTrue(generated.contains("_writeString(nativeGenerator, (String) rawValue);"),
-                        backend + ": shared Jackson codec string helper missing");
+                assertTrue(generated.contains("nativeGenerator.writeString(((java.lang.String) rawValue));"),
+                        backend + ": direct Jackson codec string write missing");
+                assertFalse(generated.contains("rawValue == null"), backend);
             }
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
@@ -122,7 +123,7 @@ class CompiledCodecRawIOTest {
     }
     @Test
     @SuppressWarnings({"rawtypes", "unchecked"})
-    void jacksonCodecOnlyWriteStillGeneratesStringHelper() throws Exception {
+    void jacksonCodecOnlyWriteUsesDirectStringWrite() throws Exception {
         for (String backend : new String[]{"JACKSON2", "JACKSON3"}) {
             Map<String, String> sources = new LinkedHashMap<>();
             sources.put("fixture/Binder.java",
@@ -136,8 +137,9 @@ class CompiledCodecRawIOTest {
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
-            assertTrue(generated.contains("private static void _writeString("), backend);
-            assertTrue(generated.contains("_writeString(nativeGenerator, (String) rawValue);"), backend);
+            assertFalse(generated.contains("private static void _writeString("), backend);
+            assertTrue(generated.contains("nativeGenerator.writeString(((java.lang.String) rawValue));"), backend);
+            assertFalse(generated.contains("rawValue == null"), backend);
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
                 Class binderType = loader.loadClass("fixture.Binder");
