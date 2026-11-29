@@ -1,5 +1,6 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.path.PathSyntax;
 import org.sjf4j.regex.Regex;
@@ -209,7 +210,7 @@ public final class SchemaUtil {
         Asserts.notNull(pattern, "pattern");
         try {
             return engine.create(pattern);
-        } catch (IllegalArgumentException e) {
+        } catch (RegexCompileException e) {
             throw new SchemaException(formatSchemaLine(Code.SCHEMA_INVALID,
                     "invalid regex for keyword '" + keyword + "': " + pattern,
                     keywordPs, schemaUri), e);

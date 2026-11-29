@@ -1,6 +1,7 @@
 package org.sjf4j.schema;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
@@ -143,16 +144,26 @@ class SchemaRegexEngineTest {
     }
 
     @Test
+    void unexpectedEngineFailuresAreNotInvalidRegexErrors() {
+        IllegalArgumentException unexpected = new IllegalArgumentException("engine bug");
+        SchemaRegistry broken = registry((expression, flags) -> { throw unexpected; });
+        assertSame(unexpected, assertThrows(IllegalArgumentException.class,
+                () -> JsonSchema.fromJson("{\"pattern\":\"a\"}").formulate(broken)));
+        assertSame(unexpected, assertThrows(IllegalArgumentException.class,
+                () -> JsonSchema.fromJson("{\"patternProperties\":{\"a\":true}}").formulate(broken)));
+    }
+
+    @Test
     void invalidOrUnsupportedExpressionsRetainKeywordDiagnostics() {
         SchemaException failure = assertThrows(SchemaException.class, () ->
                 JsonSchema.fromJson("{\"pattern\":\"[\"}").formulate());
         assertTrue(failure.getMessage().contains("keyword=/pattern"));
         SchemaRegistry unsupported = registry((expression, flags) -> {
-            throw new IllegalArgumentException("unsupported");
+            throw new RegexCompileException("unsupported");
         });
         failure = assertThrows(SchemaException.class, () ->
                 JsonSchema.fromJson("{\"patternProperties\":{\"a\":true}}").formulate(unsupported));
         assertTrue(failure.getMessage().contains("keyword=/patternProperties/a"));
-        assertTrue(failure.getCause() instanceof IllegalArgumentException);
+        assertInstanceOf(RegexCompileException.class, failure.getCause());
     }
 }
