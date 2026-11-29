@@ -405,7 +405,11 @@ class CompiledMapperValueCodecTest {
                 + "Money.class, String.class, m -> \"text:\" + m.amount, "
                 + "s -> new Money(Long.parseLong(s.substring(5)))); "
                 + "String encode(Money value); Money decode(String raw); "
-                + "String dynamic(Object value); }");
+                + "DynamicTarget dynamic(DynamicSource value); }");
+        sources.put("fixture/DynamicSource.java",
+                "package fixture; public record DynamicSource(Object value) {}");
+        sources.put("fixture/DynamicTarget.java",
+                "package fixture; public record DynamicTarget(String value) {}");
         sources.put("fixture/NumberMapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
                 + "import org.sjf4j.value.ValueCodec; "
@@ -421,6 +425,8 @@ class CompiledMapperValueCodecTest {
                 + "s -> new Money(Long.parseLong(s.substring(8)))); }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/TextMapper_Impl.java");
+        assertTrue(generated.contains("NodeMapper.toString("), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> moneyType = loader.loadClass("fixture.Money");
             Class<?> textType = loader.loadClass("fixture.TextMapper_Impl");
@@ -436,7 +442,10 @@ class CompiledMapperValueCodecTest {
 
             ValueRegistry.register((org.sjf4j.value.ValueCodec<?, ?>) loader.loadClass("fixture.RuntimeCodecs")
                     .getField("MONEY").get(null), "", false);
-            assertEquals("runtime:42", textType.getMethod("dynamic", Object.class).invoke(text, money));
+            Class<?> dynamicSourceType = loader.loadClass("fixture.DynamicSource");
+            Object dynamicSource = dynamicSourceType.getConstructor(Object.class).newInstance(money);
+            Object dynamicTarget = textType.getMethod("dynamic", dynamicSourceType).invoke(text, dynamicSource);
+            assertEquals("runtime:42", dynamicTarget.getClass().getMethod("value").invoke(dynamicTarget));
             assertEquals("text:42", textType.getMethod("encode", moneyType).invoke(text, money));
             assertEquals(42L, numberType.getMethod("encode", moneyType).invoke(number, money));
             assertEquals(42L, moneyType.getField("amount").getLong(
