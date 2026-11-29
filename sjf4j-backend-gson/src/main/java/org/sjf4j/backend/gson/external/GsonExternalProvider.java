@@ -6,7 +6,7 @@ import org.sjf4j.external.ExternalProvider;
 /** Service provider for Gson nodes when Gson is available. */
 public final class GsonExternalProvider implements ExternalProvider {
     @Override
-    public ExternalNode<?> externalNode() {
+    public ExternalNode<?, ?> externalNode() {
         try {
             Class.forName("com.google.gson.JsonElement", false, GsonExternalProvider.class.getClassLoader());
             return new GsonNode();

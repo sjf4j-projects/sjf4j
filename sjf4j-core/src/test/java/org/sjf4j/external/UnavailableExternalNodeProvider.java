@@ -6,7 +6,7 @@ import org.sjf4j.external.ExternalProvider;
 /** Simulates an optional integration whose native model is absent. */
 public final class UnavailableExternalNodeProvider implements ExternalProvider {
     @Override
-    public ExternalNode<?> externalNode() {
+    public ExternalNode<?, ?> externalNode() {
         return null;
     }
 }
