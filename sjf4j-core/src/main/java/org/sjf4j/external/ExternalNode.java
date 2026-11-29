@@ -41,7 +41,8 @@ import java.util.function.BiPredicate;
  *
  * <p>Adapters may provide traversal and mutation operations. When they provide
  * object key or entry sets, those sets are backing views. Mutable views
- * support removal and validate entry writes; immutable views reject mutation. Array indexes normalize negative values with {@code size + index};
+ * support removal and validate entry writes; immutable views reject mutation.
+ * Array indexes normalize negative values with {@code size + index};
  * invalid gets return {@code null}, while invalid set/remove and indexed add
  * throw. Indexed add accepts normalized indexes from {@code 0} through
  * {@code size}. Access helpers distinguish missing from present JSON null. A
@@ -50,8 +51,7 @@ import java.util.function.BiPredicate;
  *
  * <p>Supported mutations store Java {@code null} using the container's JSON
  * null representation; they must not remove the member or element instead.
- * An adapter that supports
- * {@link #copy(Object)} should shallow-copy only the outer container and share
+ * An adapter that supports {@link #copy(Object)} should shallow-copy only the outer container and share
  * its children. The default {@code copy} returns scalar nodes unchanged and
  * rejects object, array, and unknown shapes. Factories
  * create native object or array containers for the adapter root or its
@@ -278,8 +278,8 @@ public interface ExternalNode<N, C> {
 
     /**
      * Creates a non-null native JSON scalar from a non-null Java
-     * String, Number, or Boolean. Null conversion is handled by the framework. Container and POJO conversion is
-     * performed by NodeMapper, not by this factory.
+     * String, Number, or Boolean. Null conversion is handled by the framework.
+     * Container and POJO conversion is performed by NodeMapper, not by this factory.
      */
     default N createValueNode(Object value) {
         throw unsupported("createValueNode");

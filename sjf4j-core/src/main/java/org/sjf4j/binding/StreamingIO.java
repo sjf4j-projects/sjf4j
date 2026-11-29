@@ -1282,10 +1282,12 @@ public final class StreamingIO {
             case OBJECT:
                 generator.writeObjectStart();
                 int count = 0;
-                boolean nativeChildren = !config.includeNulls && external.nodeType().isAssignableFrom(external.childType());
+                boolean nativeChildren = !config.includeNulls
+                        && external.nodeType().isAssignableFrom(external.childType());
                 for (Map.Entry<String, Object> entry : external.entrySetInObject(node)) {
                     Object value = entry.getValue();
-                    if (!config.includeNulls && (value == null || (nativeChildren ? external.jsonType(value) : JsonType.of(value)) == JsonType.NULL)) {
+                    if (!config.includeNulls && (value == null ||
+                            (nativeChildren ? external.jsonType(value) : JsonType.of(value)) == JsonType.NULL)) {
                         continue;
                     }
                     generator.writeName(entry.getKey(), count > 0);
