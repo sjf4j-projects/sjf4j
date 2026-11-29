@@ -144,4 +144,74 @@ class CompiledExternalNodeGenerationTest {
         assertFalse(generated.contains(".find("), generated);
     }
 
+
+    @Test
+    void localExternalAdapterHandlesStaticGetAndPutWithoutRegistration() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Node.java",
+                "package fixture; import java.util.*; "
+                + "public final class Node { public final Map<String,Object> object = new HashMap<>(); "
+                + "public final List<Object> array = new ArrayList<>(); public final boolean indexed; "
+                + "public Node(boolean indexed) { this.indexed = indexed; } }");
+        sources.put("fixture/Adapter.java",
+                "package fixture; import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "
+                + "public final class Adapter implements ExternalNode<Node> { "
+                + "private final String prefix; public Adapter(String prefix) { this.prefix = prefix; } "
+                + "public Class<Node> nodeType() { return Node.class; } "
+                + "public JsonType jsonType(Node node) { return node.indexed ? JsonType.ARRAY : JsonType.OBJECT; } "
+                + "public Object getInObject(Node node, String key) { return node.object.get(prefix + key); } "
+                + "public Object putInObject(Node node, String key, Object value) { return node.object.put(prefix + key, value); } "
+                + "public int sizeInArray(Node node) { return node.array.size(); } "
+                + "public Object getInArray(Node node, int idx) { int i = idx < 0 ? node.array.size() + idx : idx; "
+                + "return i < 0 || i >= node.array.size() ? null : node.array.get(i); } "
+                + "public Object setInArray(Node node, int idx, Object value) { "
+                + "return node.array.set(idx < 0 ? node.array.size() + idx : idx, value); } "
+                + "public void addInArray(Node node, Object value) { node.array.add(value); } }");
+        sources.put("fixture/Extensions.java",
+                "package fixture; import org.sjf4j.external.ExternalNode; "
+                + "public interface Extensions { ExternalNode<Node> ADAPTER = new Adapter(\"a:\"); }");
+        sources.put("fixture/Paths.java",
+                "package fixture; import org.sjf4j.annotation.path.*; "
+                + "@CompiledNavigator public interface Paths extends Extensions { "
+                + "@GetByPath(\"$.name\") Object get(Node root); "
+                + "@PutByPath(\"$.name\") Object put(Node root, Object value); "
+                + "@GetByPath(\"$[-1]\") Object last(Node root); "
+                + "@PutByPath(\"$[{index}]\") Object set(Node root, int index, Object value); "
+                + "@PutByPath(\"$[+]\") void append(Node root, Object value); }");
+        sources.put("fixture/Other.java",
+                "package fixture; import org.sjf4j.annotation.path.*; import org.sjf4j.external.ExternalNode; "
+                + "@CompiledNavigator public interface Other { ExternalNode<Node> ADAPTER = new Adapter(\"b:\"); "
+                + "@GetByPath(\"$.name\") Object get(Node root); }");
+
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Paths_Impl.java");
+        assertTrue(generated.contains("Extensions.ADAPTER.getInObject("), generated);
+        assertTrue(generated.contains("Extensions.ADAPTER.putInObject("), generated);
+        assertTrue(generated.contains("Extensions.ADAPTER.getInArray("), generated);
+        assertTrue(generated.contains("Extensions.ADAPTER.setInArray("), generated);
+        assertTrue(generated.contains("Extensions.ADAPTER.addInArray("), generated);
+        assertFalse(generated.contains("NodeWalker."), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> node = loader.loadClass("fixture.Node");
+            Class<?> paths = loader.loadClass("fixture.Paths_Impl");
+            Object nav = paths.getConstructor().newInstance();
+            Object other = loader.loadClass("fixture.Other_Impl").getConstructor().newInstance();
+            Object object = node.getConstructor(boolean.class).newInstance(false);
+            Object array = node.getConstructor(boolean.class).newInstance(true);
+            assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));
+            assertEquals(null, paths.getMethod("put", node, Object.class).invoke(nav, object, "first"));
+            assertEquals("first", paths.getMethod("get", node).invoke(nav, object));
+            assertEquals("first", paths.getMethod("put", node, Object.class).invoke(nav, object, "second"));
+            assertEquals("second", paths.getMethod("get", node).invoke(nav, object));
+            assertEquals(null, other.getClass().getMethod("get", node).invoke(other, object));
+            assertEquals(null, paths.getMethod("last", node).invoke(nav, array));
+            assertEquals(null, paths.getMethod("set", node, int.class, Object.class).invoke(nav, array, 0, "one"));
+            paths.getMethod("append", node, Object.class).invoke(nav, array, "two");
+            assertEquals("two", paths.getMethod("last", node).invoke(nav, array));
+            assertEquals("two", paths.getMethod("set", node, int.class, Object.class).invoke(nav, array, -1, "three"));
+            assertEquals("three", paths.getMethod("last", node).invoke(nav, array));
+            assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));
+        }
+    }
 }

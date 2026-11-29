@@ -7,6 +7,7 @@ import org.sjf4j.value.ValueCodec;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
@@ -49,11 +50,12 @@ public final class ExtensionDiscovery {
         return new ArrayList<>(result.values());
     }
 
-    /** External root types visible to the compiled interface; no field is evaluated. */
-    public List<TypeMirror> externalTypes(List<TypeElement> interfaces) {
+    /** External adapter fields visible to the compiled interface; no field is evaluated. */
+    public Map<TypeMirror, VariableElement> externalNodes(List<TypeElement> interfaces) {
         TypeMirror adapterType = context.typeUtils.erasure(
                 context.elements.getTypeElement(ExternalNode.class.getName()).asType());
-        Map<String, TypeMirror> types = new LinkedHashMap<>();
+        Map<String, VariableElement> fields = new LinkedHashMap<>();
+        Map<TypeMirror, VariableElement> nodes = new LinkedHashMap<>();
 
         for (TypeElement holder : interfaces) {
             for (Element member : holder.getEnclosedElements()) {
@@ -71,11 +73,13 @@ public final class ExtensionDiscovery {
                     continue;
                 }
                 TypeMirror root = args.get(0);
-                if (types.putIfAbsent(context.typeUtils.erasure(root).toString(), root) != null) {
+                if (fields.putIfAbsent(context.typeUtils.erasure(root).toString(), (VariableElement) member) != null) {
                     context.error(member, "duplicate ExternalNode root type '" + root + "'");
+                } else {
+                    nodes.put(root, (VariableElement) member);
                 }
             }
         }
-        return new ArrayList<>(types.values());
+        return nodes;
     }
 }

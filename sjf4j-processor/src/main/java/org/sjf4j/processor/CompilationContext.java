@@ -12,9 +12,13 @@ import javax.annotation.processing.Filer;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Compiler services for exactly one compiled interface.
@@ -37,6 +41,7 @@ public final class CompilationContext {
     public final InterfaceMethodResolver methods;
     public final CompiledMetadata metadata;
     public final List<TypeElement> extensionInterfaces;
+    private final Map<TypeMirror, VariableElement> externalNodes;
 
     CompilationContext(ProcessorContext processor, TypeElement owner) {
         this.processor = processor;
@@ -47,13 +52,35 @@ public final class CompilationContext {
         this.processingEnvironment = processor.processingEnvironment;
 
         this.extensionInterfaces = processor.discovery.interfaces(owner);
-        this.types = new TypeSystem(typeUtils, elements, processor.discovery.externalTypes(extensionInterfaces));
+        this.externalNodes = processor.discovery.externalNodes(extensionInterfaces);
+        this.types = new TypeSystem(typeUtils, elements, new ArrayList<>(externalNodes.keySet()));
         this.annotations = new NodeAnnotations();
         this.properties = new PropertyResolver(typeUtils, elements, processor.messager, types, annotations);
         this.access = new NodeAccessResolver(types, properties);
         this.paths = new StaticPathResolver(access);
         this.methods = new InterfaceMethodResolver(typeUtils, elements, types);
         this.metadata = new CompiledMetadata(this, processor.discovery.codecInterfaces(extensionInterfaces));
+    }
+
+    /** Selects the most-specific local adapter for a statically known type. */
+    public VariableElement externalNode(TypeMirror type) {
+        if (externalNodes.isEmpty()) return null;
+        TypeMirror actual = types.concrete(type);
+        TypeMirror selected = null;
+        for (TypeMirror root : externalNodes.keySet()) {
+            if (types.isAssignableErasure(actual, root)
+                    && (selected == null || types.isAssignableErasure(root, selected))) {
+                selected = root;
+            }
+        }
+        if (selected == null) return null;
+        for (TypeMirror root : externalNodes.keySet()) {
+            if (types.isAssignableErasure(actual, root) && !types.isAssignableErasure(selected, root)) {
+                error(owner, "ambiguous ExternalNode roots for '" + type + "': '" + selected + "' and '" + root + "'");
+                return null;
+            }
+        }
+        return externalNodes.get(selected);
     }
 
     public void error(Element element, String message) {

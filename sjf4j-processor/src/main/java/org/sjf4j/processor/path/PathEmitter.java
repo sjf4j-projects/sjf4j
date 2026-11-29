@@ -15,16 +15,19 @@ import org.sjf4j.processor.path.PathPlan.Step;
 import org.sjf4j.processor.path.PathPlan.Creation;
 
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 
 /** Emits direct Java source for fully compiled Get/Put path plans. */
 final class PathEmitter {
 
+    private final CompilationContext context;
     private final TypeSystem types;
     private final NodeReadEmitter reads;
 
     PathEmitter(CompilationContext context) {
+        this.context = context;
         this.types = context.types;
         this.reads = new NodeReadEmitter(context.types);
 
@@ -315,7 +318,13 @@ final class PathEmitter {
                 break;
 
             case DYNAMIC:
-                if (isIndexStep(step)) {
+                String adapter = externalAdapter(step);
+                if (adapter != null) {
+                    boolean index = isIndexStep(step);
+                    checkExternalShape(out, step, adapter, owner, index);
+                    emitObjectResult(out, type, target, adapter + (index ? ".getInArray(" : ".getInObject(")
+                            + owner + ", " + (index ? rawIndexExpression(step) : nameExpression(step)) + ")");
+                } else if (isIndexStep(step)) {
                     emitObjectResult(
                             out,
                             type,
@@ -497,6 +506,11 @@ final class PathEmitter {
                 return;
 
             case DYNAMIC: {
+                String adapter = externalAdapter(step);
+                if (adapter != null) {
+                    emitExternalWrite(out, step, adapter, owner, value, old);
+                    return;
+                }
                 String expression = isIndexStep(step)
                         ? NodeWriteEmitter.index(step.resolved.access(), owner, rawIndexExpression(step), value)
                         : NodeWriteEmitter.name(step.resolved.access(), owner, nameExpression(step), value);
@@ -715,7 +729,49 @@ final class PathEmitter {
     }
 
     private void emitAppend(JavaWriter out, Step step, String owner, String value) {
-        out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
+        String adapter = step.resolved.access().kind() == NodeAccess.Kind.DYNAMIC ? externalAdapter(step) : null;
+        if (adapter != null) {
+            checkExternalShape(out, step, adapter, owner, true);
+            out.line(adapter + ".addInArray(" + owner + ", " + value + ");");
+        } else {
+            out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
+        }
+    }
+
+    private String externalAdapter(Step step) {
+        VariableElement adapter = context.externalNode(step.resolved.access().ownerType());
+        return adapter == null ? null : adapter.getEnclosingElement() + "." + adapter.getSimpleName();
+    }
+
+    private void checkExternalShape(JavaWriter out, Step step, String adapter, String owner, boolean index) {
+        if (!index && step.parameter != null) {
+            out.line("org.sjf4j.util.Asserts.notNull(" + nameExpression(step) + ", \"key\");");
+        }
+        out.line("if (" + adapter + ".jsonType(" + owner + ") != org.sjf4j.JsonType."
+                + (index ? "ARRAY" : "OBJECT") + ") throw new org.sjf4j.exception.NodeException("
+                + JavaWriter.stringLiteral(index ? "expected array node" : "expected object node") + ");");
+    }
+
+    private void emitExternalWrite(JavaWriter out, Step step, String adapter, String owner, String value, String old) {
+        boolean index = isIndexStep(step);
+        checkExternalShape(out, step, adapter, owner, index);
+        if (!index) {
+            emitOptionalObjectOld(out, step, old, adapter + ".putInObject(" + owner + ", "
+                    + nameExpression(step) + ", " + value + ")");
+            return;
+        }
+
+        String position = rawIndexExpression(step);
+        if (old != null) out.line(JavaExpressions.concreteType(types, step.oldType) + " " + old + ";");
+        out.beginBlock("if (" + adapter + ".sizeInArray(" + owner + ") == " + position + ")");
+        out.line(adapter + ".addInArray(" + owner + ", " + value + ");");
+        if (old != null) out.line(old + " = null;");
+        out.endBlock(" else {");
+        out.indent();
+        String expression = adapter + ".setInArray(" + owner + ", " + position + ", " + value + ")";
+        out.line((old == null ? "" : old + " = " + (types.isObject(step.oldType) ? "" :
+                "(" + JavaExpressions.concreteType(types, step.oldType) + ") ")) + expression + ";");
+        out.endBlock();
     }
 
     /*
