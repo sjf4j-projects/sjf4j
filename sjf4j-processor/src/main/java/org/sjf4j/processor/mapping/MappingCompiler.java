@@ -4,6 +4,7 @@ import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.mapping.ArrayPolicy;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
+import org.sjf4j.annotation.mapping.RawPolicy;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.path.PathSegment;
@@ -473,6 +474,11 @@ public final class MappingCompiler {
     private ConverterResolver.Conversion rootFallbackConversion(MappingPlan plan, TypeMirror source,
                                                                  TypeMirror target, GeneratedClass generated) {
 
+        if (converters.isExternalScalarConversion(source, target)) {
+            return types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
+                    ? ConverterResolver.Conversion.rawCast(source, target)
+                    : ConverterResolver.Conversion.scalar(source, target);
+        }
         if (converters.isCodecConversion(source, target)) return converters.resolveCodecConversion(plan, source, target, generated);
 
         NodeKind sourceKind = types.nodeKind(source);
@@ -513,6 +519,11 @@ public final class MappingCompiler {
         if (plan.create() && plan.sources().size() == 1 &&
                 types.nodeKind(plan.targetType()) == NodeKind.OBJECT_POJO &&
                 types.isAssignableBoxedGeneric(plan.primarySourceType(), plan.targetType())) {
+            return true;
+        }
+
+        if (plan.create() && plan.sources().size() == 1 &&
+                converters.isExternalScalarConversion(plan.primarySourceType(), plan.targetType())) {
             return true;
         }
 
