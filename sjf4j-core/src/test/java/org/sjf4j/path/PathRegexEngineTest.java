@@ -233,7 +233,8 @@ class PathRegexEngineTest {
         }
         assertSame(invalid, assertThrows(RegexCompileException.class,
                 () -> JsonPath.parse("$[?@.name =~ /a/]", unsupported)));
-        assertThrows(RegexCompileException.class, () -> JsonPath.parse("$[?@ =~ /[/]"));
+        // A lexically complete regex literal with an invalid repetition range.
+        assertThrows(RegexCompileException.class, () -> JsonPath.parse("$[?@ =~ /a{2,1}/]"));
     }
 
     @Test
