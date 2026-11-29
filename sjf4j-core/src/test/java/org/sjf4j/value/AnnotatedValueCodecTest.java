@@ -2,12 +2,10 @@ package org.sjf4j.value;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.node.NodeValue;
-import org.sjf4j.annotation.node.NodeRegistry;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.meta.TypeRegistry;
 
-import java.lang.reflect.Field;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -15,7 +13,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Regression tests for field-declared codecs and the unified built-in registry. */
+/** Regression tests for explicit codec registration and built-in formats. */
 class AnnotatedValueCodecTest {
 
     static final class Key {
@@ -28,9 +26,7 @@ class AnnotatedValueCodecTest {
                 v -> v.text + suffix, raw -> new Key(raw + suffix));
     }
 
-    @NodeRegistry
     public interface KeyCodecs {
-        // Deliberately named before the default to prove reflection order is irrelevant.
         @NodeValue(format = "expanded")
         public static final ValueCodec<Key, String> A_EXPANDED = codec("!");
 
@@ -66,8 +62,9 @@ class AnnotatedValueCodecTest {
     }
 
     @Test
-    void registersDefaultFirstEvenWhenNamedFieldSortsEarlier() {
-        ValueRegistry.registerAnnotated(KeyCodecs.class);
+    void registersExplicitDefaultAndNamedFormat() {
+        ValueRegistry.register(KeyCodecs.Z_DEFAULT, "short", true);
+        ValueRegistry.register(KeyCodecs.A_EXPANDED, "expanded", false);
 
         ValueSet resolved = ValueRegistry.resolve(Key.class);
         assertEquals(2, resolved.stringInfos.length);
@@ -87,7 +84,6 @@ class AnnotatedValueCodecTest {
         NamedOnly(String value) { this.value = value; }
     }
 
-    @NodeRegistry
     public interface NamedOnlyCodecs {
         @NodeValue(format = "zzz")
         public static final ValueCodec<NamedOnly, String> B_ZZZ =
@@ -100,7 +96,6 @@ class AnnotatedValueCodecTest {
                         x -> x.value, NamedOnly::new);
     }
 
-    @NodeRegistry
     public interface NamedOnlyPreferred {
         @NodeValue(format = "preferred", defaultCodec = true)
         public static final ValueCodec<NamedOnly, String> PREFERRED =
@@ -110,129 +105,28 @@ class AnnotatedValueCodecTest {
 
     @Test
     void namedOnlyFormatsHaveStableOrder() {
-        ValueRegistry.registerAnnotated(NamedOnlyCodecs.class);
+        ValueRegistry.register(NamedOnlyCodecs.A_AAA, "aaa", false);
+        ValueRegistry.register(NamedOnlyCodecs.B_ZZZ, "zzz", false);
         assertEquals("aaa", ValueRegistry.resolve(NamedOnly.class).stringInfos[0].valueFormat);
         assertEquals("zzz", ValueRegistry.resolve(NamedOnly.class).stringInfos[1].valueFormat);
-        ValueRegistry.registerAnnotated(NamedOnlyPreferred.class);
+        ValueRegistry.register(NamedOnlyPreferred.PREFERRED, "preferred", true);
         assertEquals("preferred", ValueRegistry.resolve(NamedOnly.class).defaultInfo.valueFormat);
     }
 
-    public static class NotStatic {
-        @NodeValue public final ValueCodec<Key, String> BAD = codec("");
-    }
-
-    public static class NotFinal {
-        @NodeValue public static ValueCodec<Key, String> BAD = codec("");
-    }
-
-    public static class NotPublic {
-        @NodeValue private static final ValueCodec<Key, String> BAD = codec("");
-    }
-
-    @NodeRegistry
-    public interface NotCodec {
-        @NodeValue public static final String BAD = "bad";
-    }
-
-    @NodeRegistry
-    public interface RawType {
-        @SuppressWarnings("rawtypes")
-        @NodeValue public static final ValueCodec BAD = codec("");
-    }
-
-    static final class Mismatched {
-        final String value;
-        Mismatched(String value) { this.value = value; }
-    }
-
-    @NodeRegistry
-    public interface WrongDeclaredValueType {
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        @NodeValue public static final ValueCodec<Mismatched, String> BAD =
-                (ValueCodec) codec("");
-    }
-
-    @NodeRegistry
-    public interface NullCodec {
-        @NodeValue public static final ValueCodec<Mismatched, String> BAD = null;
-    }
-
-    @NodeRegistry
-    public interface DuplicateDefault {
-        @NodeValue(format = "first", defaultCodec = true)
-        public static final ValueCodec<Mismatched, String> FIRST =
-                new ValueCodec.SimpleValueCodec<>(Mismatched.class, String.class,
-                        x -> x.value, Mismatched::new);
-        @NodeValue(format = "second", defaultCodec = true)
-        public static final ValueCodec<Mismatched, String> SECOND =
-                new ValueCodec.SimpleValueCodec<>(Mismatched.class, String.class,
-                        x -> x.value, Mismatched::new);
-    }
-
-    private static final ValueCodec<Mismatched, String> SHARED_CODEC =
-            new ValueCodec.SimpleValueCodec<>(Mismatched.class, String.class,
-                    x -> x.value, Mismatched::new);
-
-    @NodeRegistry
-    public interface DuplicateCodecInstance {
-        @NodeValue(format = "primary")
-        public static final ValueCodec<Mismatched, String> FIRST = SHARED_CODEC;
-        @NodeValue(format = "alternative")
-        public static final ValueCodec<Mismatched, String> SECOND = SHARED_CODEC;
-    }
-
-    @NodeRegistry
-    public interface DuplicateAcrossFields {
-        @NodeValue(format = "same")
-        public static final ValueCodec<Mismatched, String> FIRST =
-                new ValueCodec.SimpleValueCodec<>(Mismatched.class, String.class,
-                        x -> x.value, Mismatched::new);
-        @NodeValue(format = "same")
-        public static final ValueCodec<Mismatched, String> SECOND =
-                new ValueCodec.SimpleValueCodec<>(Mismatched.class, String.class,
-                        x -> x.value, Mismatched::new);
-    }
-
     @Test
-    void rejectsInvalidFieldDeclarations() {
-        assertInvalid(NotStatic.class, "expected @NodeRegistry interface");
-        assertInvalid(NotFinal.class, "expected @NodeRegistry interface");
-        assertInvalid(NotPublic.class, "expected @NodeRegistry interface");
-        assertInvalid(NotCodec.class, "public static final");
-        assertInvalid(RawType.class, "concrete V/R");
-        assertInvalid(WrongDeclaredValueType.class, "do not match");
-        assertInvalid(NullCodec.class, "is null");
-        assertInvalid(DuplicateDefault.class, "multiple default");
-        assertInvalid(DuplicateAcrossFields.class, "duplicate");
-        assertInvalid(DuplicateCodecInstance.class, "same ValueCodec instance");
+    void rejectsDuplicateFormats() {
+        ValueRegistry.register(codecForDuplicate(), "same", false);
+        assertThrows(BindingException.class,
+                () -> ValueRegistry.register(codecForDuplicate(), "same", false));
     }
 
-    static final class FactoryId {
+    static final class Duplicate {
         final String value;
-        FactoryId(String value) { this.value = value; }
+        Duplicate(String value) { this.value = value; }
     }
 
-    @NodeRegistry
-    public interface UnsupportedFactory {
-        static ValueCodec<FactoryId, String> create() {
-            return new ValueCodec.SimpleValueCodec<>(
-                    FactoryId.class, String.class, id -> id.value, FactoryId::new);
-        }
-    }
-
-    @NodeRegistry
-    public interface EmptyRegistry {
-    }
-
-    @Test
-    void rejectsFactoryMethodsAndAcceptsEmptyRegistries() {
-        assertInvalid(UnsupportedFactory.class, "factory methods are not supported");
-        assertDoesNotThrow(() -> ValueRegistry.registerAnnotated(EmptyRegistry.class));
-    }
-
-    private static void assertInvalid(Class<?> owner, String part) {
-        BindingException error = assertThrows(BindingException.class,
-                () -> ValueRegistry.registerAnnotated(owner));
-        assertTrue(error.getMessage().contains(part), error.getMessage());
+    private static ValueCodec<Duplicate, String> codecForDuplicate() {
+        return new ValueCodec.SimpleValueCodec<>(Duplicate.class, String.class,
+                value -> value.value, Duplicate::new);
     }
 }
