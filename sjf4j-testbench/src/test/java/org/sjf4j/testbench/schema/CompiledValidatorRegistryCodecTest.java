@@ -9,18 +9,18 @@ import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.schema.JsonSchema;
 import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.schema.ValidationResult;
+import org.sjf4j.value.ValueCodec;
+import org.sjf4j.value.ValueRegistry;
 
 import java.util.List;
 import java.util.Map;
-import org.sjf4j.value.ValueCodec;
-import org.sjf4j.value.ValueRegistry;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Cross-check compiled validation against runtime schema for registry codecs. */
+/** Compiled validators own codec selections independently of Runtime registration. */
 class CompiledValidatorRegistryCodecTest {
     private static final String SCHEMA =
             "{\"type\":\"object\",\"properties\":{\"tag\":{\"type\":\"string\",\"minLength\":3}}}";
@@ -72,6 +72,9 @@ class CompiledValidatorRegistryCodecTest {
     public interface Fallback extends Codecs {
         @ValidJsonSchema(SCHEMA)
         ValidationResult validate(Bean value);
+
+        @ValidJsonSchema("{\"type\":\"string\",\"minLength\":3}")
+        ValidationResult validateRoot(Tag value);
     }
 
     @Test
@@ -89,7 +92,9 @@ class CompiledValidatorRegistryCodecTest {
         assertNull(ValueRegistry.resolve(Tag.class));
 
         // Register separately only for this Runtime parity check.
-        ValueRegistry.register(Codecs.PLAIN, "plain", true);
+        ValueCodec<Tag, String> runtimeDefault = new ValueCodec.SimpleValueCodec<>(
+                Tag.class, String.class, tag -> "runtime:" + tag.value, Tag::new);
+        ValueRegistry.register(runtimeDefault, "runtime", true);
         ValueRegistry.register(Codecs.PREFIXED, "prefixed", false);
         SchemaPlan runtime = JsonSchema.fromJson(SCHEMA).formulate();
 
@@ -106,9 +111,7 @@ class CompiledValidatorRegistryCodecTest {
         Fallback fallback = CompiledInstances.create(Fallback.class);
         assertEquals(runtime.isValid(new Bean(new Tag("ab"))), fallback.validate(new Bean(new Tag("ab"))).isValid());
 
-        ValueCodec<Tag, String> runtimeDefault = new ValueCodec.SimpleValueCodec<>(
-                Tag.class, String.class, tag -> "runtime:" + tag.value, Tag::new);
-        ValueRegistry.register(runtimeDefault, "runtime", true);
+        assertTrue(fallback.validateRoot(new Tag("ab")).isValid());
         assertFalse(compiled.root(new Tag("ab")));
         assertTrue(other.root(new Tag("ab")));
     }
