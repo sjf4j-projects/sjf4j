@@ -363,14 +363,11 @@ final class SchemaEmitter {
         int index = 0;
         for (SchemaCheck.PropertyCheck property : check.properties) {
             String local = locals.newName(property.name);
-            boolean encodedProperty = property.codecOwner != null
-                    && property.check.kind != SchemaCheck.Kind.PASS;
-            String checkedValue = encodedProperty ? locals.newName("rawValue") : local;
             List<String> lines = new ArrayList<String>();
             InstancePath parentPath = instancePath;
             instancePath = namePath(literal(property.name), property.name,
                     DIAGNOSTIC_FAILURE.equals(onFailure));
-            emitValue(lines, plan, property.check, property.value, checkedValue,
+            emitValue(lines, plan, property.check, property.value, local,
                     prefix + "SUB_" + index++, strictFormat, 0, onFailure);
             instancePath = parentPath;
             // Type-known checks may fold to no assertions. Do not read a
@@ -382,23 +379,7 @@ final class SchemaEmitter {
                         : check.jsonObject
                         ? variable + ".getNode(" + literal(property.name) + ")"
                         : variable + "." + property.staticAccess;
-                statements.add((property.codecOwner == null ? property.value.localType() : "Object")
-                        + " " + local + " = " + access + ";");
-                if (encodedProperty) {
-                    String codecField = generated.names().field(property.name.toUpperCase(Locale.ROOT) + "_CODEC");
-                    generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo "
-                            + codecField + " = org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
-                            + property.codecOwner + ".class).getPropertyNoAlias("
-                            + literal(property.name) + ").valueInfo;"));
-                    String encodedType = property.value.shape == SchemaValue.Shape.STRING
-                            || property.value.shape == SchemaValue.Shape.NUMBER
-                            || property.value.shape == SchemaValue.Shape.BOOLEAN
-                            ? property.value.type.toString() : "Object";
-                    String encoded = codecField + ".valueToRaw(" + local + ")";
-                    if (!"Object".equals(encodedType)) encoded = "(" + encodedType + ") " + encoded;
-                    statements.add(encodedType + " " + checkedValue + " = " + local
-                            + " == null ? null : " + encoded + ";");
-                }
+                statements.add(property.value.localType() + " " + local + " = " + access + ";");
             }
             if (check.dynamic) {
                 String contains = check.jsonObject
@@ -415,11 +396,47 @@ final class SchemaEmitter {
         return statements;
     }
 
+    private final Map<String, String> codecFields = new LinkedHashMap<>();
+
+    private void emitEncoded(List<String> lines, SchemaFallbackEmitter.Plan plan,
+                             SchemaCheck.Encoded check, String expression, String planName,
+                             String strictFormat, int depth, String onFailure) {
+        SchemaCodec codec = check.codec;
+        String raw = locals.newName("rawValue");
+        List<String> body = new ArrayList<>();
+        emitValue(body, plan, check.child, codec.rawValue, raw, planName,
+                strictFormat, depth, onFailure);
+        if (body.isEmpty()) return;
+
+        String encoded;
+        if (codec.declaration != null && codec.pattern == null) {
+            encoded = codec.reference() + ".valueToRaw((" + codec.domain + ") " + expression + ")";
+        } else {
+            String initializer = codec.initializer();
+            String field = codecFields.get(initializer);
+            if (field == null) {
+                field = generated.names().field("VALUE_CODEC");
+                codecFields.put(initializer, field);
+                String name = field;
+                generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo "
+                        + name + " = " + initializer + ";"));
+            }
+            encoded = "(" + codec.rawValue.type + ") " + field + ".valueToRaw(" + expression + ")";
+        }
+        lines.add(codec.rawValue.type + " " + raw + " = " + expression
+                + " == null ? null : " + encoded + ";");
+        lines.addAll(body);
+    }
+
     private void emitValue(List<String> lines, SchemaFallbackEmitter.Plan plan,
                            SchemaCheck check, SchemaValue value, String expression,
                            String planName, String strictFormat, int depth,
                            String onFailure) {
         switch (check.kind) {
+            case ENCODED:
+                emitEncoded(lines, plan, (SchemaCheck.Encoded) check, expression,
+                        planName, strictFormat, depth, onFailure);
+                return;
             case PASS:
                 return;
             case TYPE:
@@ -427,6 +444,7 @@ final class SchemaEmitter {
                 return;
             case SHAPE_GUARD:
                 SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
+                if (value.shape == SchemaValue.Shape.ATOMIC) return;
                 // A known Java projection is only an emission fast path; it
                 // never determines whether a schema keyword can compile.
                 boolean knownShape = ("OBJECT".equals(guard.jsonType) && value.shape == SchemaValue.Shape.OBJECT)
@@ -710,7 +728,8 @@ final class SchemaEmitter {
                 : value.shape == SchemaValue.Shape.NUMBER ? "NUMBER"
                 : value.shape == SchemaValue.Shape.BOOLEAN ? "BOOLEAN"
                 : value.shape == SchemaValue.Shape.OBJECT ? "OBJECT"
-                : value.isArrayLike() ? "ARRAY" : null;
+                : value.isArrayLike() ? "ARRAY"
+                : value.shape == SchemaValue.Shape.ATOMIC ? "UNKNOWN" : null;
         List<String> matches = new ArrayList<String>();
         for (String type : check.types) {
             String branch;
