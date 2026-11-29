@@ -18,7 +18,7 @@ class RegistryDiscoveryTest {
                 "package fixture; "
                 + "import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface Codecs { "
+                + "public interface Codecs { "
                 + " @NodeValue "
                 + " public static final ValueCodec<Money, String> MONEY = "
                 + " new ValueCodec.SimpleValueCodec<>(Money.class, String.class, "
@@ -33,11 +33,11 @@ class RegistryDiscoveryTest {
     }
 
     @Test
-    void discoversBuiltinAndSameCompilationCodecs() throws Exception {
+    void discoversBuiltinAndInheritedCodecs() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources(
                 "package fixture; "
                 + "import org.sjf4j.annotation.binding.CompiledBinder; "
-                + "@CompiledBinder public interface Binder {}"),
+                + "@CompiledBinder public interface Binder extends Codecs {}"),
                 RegistryDiscoveryProbeProcessor.class);
         assertTrue(result.success, result.diagnostics());
         assertTrue(result.diagnostics().contains("DISCOVER fixture.Money/ -> java.lang.String"),
@@ -54,13 +54,13 @@ class RegistryDiscoveryTest {
     void namedDefaultCodecWinsOverEarlierNondefaultField() throws Exception {
         Map<String, String> sources = sources(
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder;"
-                + "@CompiledBinder public interface Binder {}");
+                + "@CompiledBinder public interface Binder extends AmountCodecs {}");
         sources.put("fixture/Amount.java",
                 "package fixture; public final class Amount { public long value; }");
         sources.put("fixture/AmountCodecs.java",
                 "package fixture; import org.sjf4j.annotation.node.NodeValue;"
                 + "import org.sjf4j.value.ValueCodec;"
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface AmountCodecs {"
+                + "public interface AmountCodecs {"
                 + " @NodeValue(format=\"epoch\")"
                 + " public static final ValueCodec<Amount, Long> A_EPOCH = "
                 + " new ValueCodec.SimpleValueCodec<>(Amount.class, Long.class,"
@@ -83,8 +83,7 @@ class RegistryDiscoveryTest {
                 "package fixture; "
                 + "import org.sjf4j.annotation.binding.*; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledBinder(registries = {ClasspathRegistries.First.class, "
-                + "ClasspathRegistries.Second.class}) public interface Binder {}"),
+                + "@CompiledBinder public interface Binder extends ClasspathRegistries.First, ClasspathRegistries.Second {}"),
                 RegistryDiscoveryProbeProcessor.class);
         assertTrue(result.success, result.diagnostics());
         assertTrue(result.diagnostics().contains("DISCOVER java.time.Instant/alpha -> java.lang.String"),
@@ -112,11 +111,11 @@ class RegistryDiscoveryTest {
         Map<String, String> input = sources(
                 "package fixture; import org.sjf4j.annotation.binding.*; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledBinder(registries={ClasspathRegistries.First.class}) public interface Binder {}");
+                + "@CompiledBinder public interface Binder extends ClasspathRegistries.First {}");
         input.put("fixture/OtherBinder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledBinder(registries={ClasspathRegistries.Second.class}) public interface OtherBinder {}");
+                + "@CompiledBinder public interface OtherBinder extends ClasspathRegistries.Second {}");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
                 input, RegistryDiscoveryProbeProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -127,15 +126,15 @@ class RegistryDiscoveryTest {
     }
 
     @Test
-    void duplicateExplicitHolderIsDeduplicated() throws Exception {
-        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources(
-                "package fixture; "
-                + "import org.sjf4j.annotation.binding.*; "
-                + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledBinder(registries = {ClasspathRegistries.First.class, "
-                + "ClasspathRegistries.First.class}) public interface Binder {}"),
-                RegistryDiscoveryProbeProcessor.class);
+    void diamondInheritanceDeduplicatesHolder() throws Exception {
+        Map<String, String> input = sources(
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "interface Left extends Codecs {} interface Right extends Codecs {} "
+                + "@CompiledBinder public interface Binder extends Left, Right {}");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                input, RegistryDiscoveryProbeProcessor.class);
         assertTrue(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("DISCOVER fixture.Money/ -> java.lang.String"));
     }
 
     @Test
@@ -146,8 +145,7 @@ class RegistryDiscoveryTest {
                 + "import org.sjf4j.annotation.binding.*; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
                 + "import java.io.IOException; "
-                + "@CompiledBinder(backend=Backend.SIMPLE, registries={ClasspathRegistries.First.class, "
-                + "ClasspathRegistries.Second.class}) public interface Binder { "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends ClasspathRegistries.First, ClasspathRegistries.Second { "
                 + " @Read String read(String json) throws IOException; "
                 + " }"), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -155,8 +153,7 @@ class RegistryDiscoveryTest {
     }
 
     @Test
-    void rejectsStandaloneCodecFieldOutsideRegistryWithoutCompiledConsumers() throws Exception {
-        // @NodeValue alone must trigger the processor; there is no @Compiled* or @NodeRegistry here.
+    void unrelatedCodecFieldsAreNotValidated() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Bad.java",
                 "package fixture; import org.sjf4j.annotation.node.NodeValue; "
@@ -166,9 +163,7 @@ class RegistryDiscoveryTest {
                 + "new ValueCodec.SimpleValueCodec<>(Bad.class, String.class, "
                 + "value -> \"bad\", raw -> new Bad()); "
                 + "}"), CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains(
-                "@NodeValue codec declaration requires @NodeRegistry"), result.diagnostics());
+        assertTrue(result.success, result.diagnostics());
     }
 
     @Test
@@ -184,29 +179,17 @@ class RegistryDiscoveryTest {
         assertTrue(result.success, result.diagnostics());
     }
 
-    @Test
-    void nodeRegistryMustBeInterface() throws Exception {
-        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
-                "fixture/Bad.java",
-                "package fixture; "
-                + "import org.sjf4j.annotation.node.NodeRegistry; "
-                + "@NodeRegistry "
-                + "public class Bad {}"), CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("@NodeRegistry must annotate an interface"),
-                result.diagnostics());
-    }
 
     @Test
     void rejectsDuplicateFormatAcrossSourceRegistryFields() throws Exception {
         Map<String, String> input = sources(
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; @CompiledBinder "
-                + "public interface Binder {}");
+                + "public interface Binder extends Codecs, ExtraCodecs {}");
         input.put("fixture/ExtraCodecs.java",
                 "package fixture; "
                 + "import org.sjf4j.annotation.node.NodeValue; "
                 + "import org.sjf4j.value.ValueCodec; "
-                + "@org.sjf4j.annotation.node.NodeRegistry public interface ExtraCodecs { "
+                + "public interface ExtraCodecs { "
                 + " @NodeValue public static final ValueCodec<Money, String> MONEY = "
                 + " new ValueCodec.SimpleValueCodec<>(Money.class, String.class, "
                 + " m -> m.value, raw -> new Money()); "
@@ -222,16 +205,16 @@ class RegistryDiscoveryTest {
         Map<String, String> input = sources(
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledBinder(registries=ClasspathRegistries.ExternalNodes.class) "
-                + "public interface Binder {}");
+                + "@CompiledBinder "
+                + "public interface Binder extends ClasspathRegistries.ExternalNodes {}");
         input.put("fixture/OtherBinder.java",
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
                 + "@CompiledBinder public interface OtherBinder {}");
         input.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledMapper(registries=ClasspathRegistries.ExternalNodes.class) "
-                + "public interface Mapper {}");
+                + "@CompiledMapper "
+                + "public interface Mapper extends ClasspathRegistries.ExternalNodes {}");
 
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
                 input, RegistryDiscoveryProbeProcessor.class);
@@ -245,12 +228,12 @@ class RegistryDiscoveryTest {
     void sourceExternalOnlyRegistryNeedsNoCodecDeclaration() throws Exception {
         Map<String, String> input = sources(
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
-                + "@CompiledBinder public interface Binder {}");
+                + "@CompiledBinder public interface Binder extends ExternalOnly {}");
         input.put("fixture/ExternalOnly.java",
-                "package fixture; import org.sjf4j.annotation.node.NodeRegistry; "
+                "package fixture; "
                 + "import org.sjf4j.external.ExternalNode; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@NodeRegistry public interface ExternalOnly { "
+                + "public interface ExternalOnly { "
                 + "ExternalNode<ClasspathRegistries.ExternalValue> adapter = null; "
                 + "}");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
@@ -263,11 +246,11 @@ class RegistryDiscoveryTest {
     void rejectsUnresolvedExternalNodeGenericRoot() throws Exception {
         Map<String, String> input = sources(
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
-                + "@CompiledBinder public interface Binder {}");
+                + "@CompiledBinder public interface Binder extends InvalidNode {}");
         input.put("fixture/InvalidNode.java",
-                "package fixture; import org.sjf4j.annotation.node.NodeRegistry; "
+                "package fixture; "
                 + "import org.sjf4j.external.ExternalNode; "
-                + "@NodeRegistry public interface InvalidNode { "
+                + "public interface InvalidNode { "
                 + "ExternalNode<?> adapter = null; "
                 + "}");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
@@ -284,16 +267,15 @@ class RegistryDiscoveryTest {
         input.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledBinder(backend=Backend.SIMPLE, "
-                + "registries=ClasspathRegistries.ExternalNodes.class) "
-                + "public interface Binder { "
+                + "@CompiledBinder(backend=Backend.SIMPLE) "
+                + "public interface Binder extends ClasspathRegistries.ExternalNodes { "
                 + "@Write String write(ClasspathRegistries.ExternalValue value) throws java.io.IOException; "
                 + "}");
         input.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
                 + "@CompiledMapper(registries=ClasspathRegistries.ExternalNodes.class) "
-                + "public interface Mapper { "
+                + "public interface Mapper extends ClasspathRegistries.ExternalNodes { "
                 + "String map(ClasspathRegistries.ExternalValue value); "
                 + "}");
         NavigatorTestCompiler.Result result =
@@ -308,48 +290,44 @@ class RegistryDiscoveryTest {
     void emptyRegistryIsAcceptedByCompiledBinder() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/EmptyNodes.java",
-                "package fixture; import org.sjf4j.annotation.node.NodeRegistry; "
-                + "@NodeRegistry interface EmptyNodes {}",
+                "package fixture; "
+                + "interface EmptyNodes {}",
                 "fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
-                + "@CompiledBinder(registries=EmptyNodes.class) public interface Binder {}"),
+                + "@CompiledBinder public interface Binder extends EmptyNodes {}"),
                 CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
     }
 
 
     @Test
-    void externalNodeFactoryMethodsAreRejected() throws Exception {
+    void externalNodeFactoryMethodsAreIgnored() throws Exception {
         Map<String, String> input = sources(
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
-                + "@CompiledBinder public interface Binder {}");
+                + "@CompiledBinder public interface Binder extends BadExternal {}");
         input.put("fixture/BadExternal.java",
-                "package fixture; import org.sjf4j.annotation.node.NodeRegistry; "
+                "package fixture; "
                 + "import org.sjf4j.external.ExternalNode; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@NodeRegistry public interface BadExternal { "
+                + "public interface BadExternal { "
                 + "static ExternalNode<ClasspathRegistries.ExternalValue> factory() { return null; } "
                 + "}");
         NavigatorTestCompiler.Result result =
                 NavigatorTestCompiler.compile(input, CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("factory methods are not supported"),
-                result.diagnostics());
+        assertTrue(result.success, result.diagnostics());
     }
 
 
     @Test
-    void compiledClasspathFactoriesAreAlsoRejected() throws Exception {
+    void compiledClasspathFactoriesAreIgnored() throws Exception {
         Map<String, String> input = sources(
                 "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
-                + "@CompiledBinder(registries=ClasspathRegistries.LegacyFactory.class) "
-                + "public interface Binder {}");
+                + "@CompiledBinder "
+                + "public interface Binder extends ClasspathRegistries.LegacyFactory {}");
         NavigatorTestCompiler.Result result =
                 NavigatorTestCompiler.compile(input, CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("factory methods are not supported"),
-                result.diagnostics());
+        assertTrue(result.success, result.diagnostics());
     }
 
 
