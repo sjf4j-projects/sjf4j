@@ -15,11 +15,12 @@ final class FilterPlan {
     final String[] members;
     /** Non-null only for mixed name/index paths; contains String or Integer selectors. */
     final Object[] selectors;
-    /** Directly readable POJO prefix; remaining members use OBNT traversal. */
-    final NodeAccess[] propertyPrefix;
+    /** Directly readable POJO or local ExternalNode prefix; remaining members use OBNT traversal. */
+    final NodeAccess[] accessPrefix;
     final NavigatorCodec codec;
     final boolean missingSuffix;
-    final TypeMirror externalOwner;
+    final String externalScalar;
+    final TypeMirror leafType;
     final FilterExpr.Op operator;
     final FilterPlan left;
     final FilterPlan right;
@@ -27,21 +28,21 @@ final class FilterPlan {
     final FilterPlan[] arguments;
 
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
-                       NodeAccess[] propertyPrefix, FilterExpr.Op operator,
+                       NodeAccess[] accessPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right) {
-        this(kind, literal, rooted, members, null, propertyPrefix, operator, left, right, null, null, null, false, null);
+        this(kind, literal, rooted, members, null, accessPrefix, operator, left, right, null, null, null, false, null, null);
     }
 
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
-                       Object[] selectors, NodeAccess[] propertyPrefix, FilterExpr.Op operator,
+                       Object[] selectors, NodeAccess[] accessPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments,
-                       NavigatorCodec codec, boolean missingSuffix, TypeMirror externalOwner) {
+                       NavigatorCodec codec, boolean missingSuffix, String externalScalar, TypeMirror leafType) {
         this.kind = kind;
         this.literal = literal;
         this.rooted = rooted;
         this.members = members;
         this.selectors = selectors;
-        this.propertyPrefix = propertyPrefix;
+        this.accessPrefix = accessPrefix;
         this.operator = operator;
         this.left = left;
         this.right = right;
@@ -49,7 +50,8 @@ final class FilterPlan {
         this.arguments = arguments;
         this.codec = codec;
         this.missingSuffix = missingSuffix;
-        this.externalOwner = externalOwner;
+        this.externalScalar = externalScalar;
+        this.leafType = leafType;
     }
 
     static FilterPlan literal(Object value) {
@@ -57,10 +59,10 @@ final class FilterPlan {
     }
 
     static FilterPlan path(boolean rooted, String[] members,
-                           Object[] selectors, NodeAccess[] propertyPrefix,
-                           NavigatorCodec codec, boolean missingSuffix, TypeMirror externalOwner) {
-        return new FilterPlan(Kind.PATH, null, rooted, members, selectors, propertyPrefix,
-                null, null, null, null, null, codec, missingSuffix, externalOwner);
+                           Object[] selectors, NodeAccess[] accessPrefix,
+                           NavigatorCodec codec, boolean missingSuffix, String externalScalar, TypeMirror leafType) {
+        return new FilterPlan(Kind.PATH, null, rooted, members, selectors, accessPrefix,
+                null, null, null, null, null, codec, missingSuffix, externalScalar, leafType);
     }
 
     static FilterPlan not(FilterPlan value) {
@@ -73,7 +75,7 @@ final class FilterPlan {
 
     static FilterPlan function(String name, FilterPlan[] arguments) {
         return new FilterPlan(Kind.FUNCTION, null, false, null, null, null,
-                null, null, null, name, arguments, null, false, null);
+                null, null, null, name, arguments, null, false, null, null);
     }
 
     static FilterPlan regexFunction(Kind kind, FilterPlan target, FilterPlan pattern) {
