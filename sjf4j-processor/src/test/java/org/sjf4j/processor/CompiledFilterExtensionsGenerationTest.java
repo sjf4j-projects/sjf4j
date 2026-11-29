@@ -161,7 +161,7 @@ class CompiledFilterExtensionsGenerationTest {
             List<?> items = List.of(row, nullableRow, nullRow);
             assertNull(ValueRegistry.resolve(tag));
             assertEquals(List.of(ab), paths.getMethod("equal", List.class).invoke(nav, items));
-            assertEquals(List.of(ab), paths.getMethod("regex", List.class).invoke(nav, items));
+            assertEquals(List.of(ab, emptyTag), paths.getMethod("regex", List.class).invoke(nav, items));
             assertEquals(List.of(ab), paths.getMethod("length", List.class).invoke(nav, items));
             assertEquals(java.util.Collections.singletonList(null),
                     paths.getMethod("nullValue", List.class).invoke(nav, items));
