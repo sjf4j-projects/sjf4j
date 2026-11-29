@@ -129,7 +129,7 @@ class CompiledExactNumbersAnnotationTest {
                     + " public Wrapped(Number n) { this.n=n; } }");
             sources.put("fixture/Codecs.java",
                     "package fixture; import org.sjf4j.annotation.node.*; import org.sjf4j.value.ValueCodec;"
-                    + " @NodeRegistry public interface Codecs {"
+                    + " public interface Codecs {"
                     + " @NodeValue ValueCodec<Wrapped,Number> WRAPPED = new ValueCodec.SimpleValueCodec<>("
                     + " Wrapped.class, Number.class, v -> v.n, Wrapped::new); }");
             sources.put("fixture/Animal.java",
@@ -142,12 +142,12 @@ class CompiledExactNumbersAnnotationTest {
             sources.put("fixture/Binder.java",
                     "package fixture; import org.sjf4j.annotation.binding.*;"
                     + "@CompiledBinder(backend=Backend." + backend + format
-                    + ",exactNumbers=true,registries={Codecs.class}) public interface Binder {"
+                    + ",exactNumbers=true) public interface Binder extends Codecs {"
                     + " @Read Wrapped codec(String json); @Read Animal animal(String json); }");
             sources.put("fixture/DefaultBinder.java",
                     "package fixture; import org.sjf4j.annotation.binding.*;"
                     + "@CompiledBinder(backend=Backend." + backend + format
-                    + ",registries={Codecs.class}) public interface DefaultBinder extends Binder {}");
+                    + ") public interface DefaultBinder extends Binder {}");
             NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
