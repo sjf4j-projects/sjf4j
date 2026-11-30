@@ -172,6 +172,16 @@ final class FindCompiler {
                 throw invalid("Set does not support indexed slice selection");
             }
             TypeMirror value = elementType(owner, !slice, segment instanceof PathSegment.Filter);
+            if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+                NodeAccess access = context.access.resolveIndex(owner);
+                // A filter also accepts the scalar owner. Only share its typed
+                // continuation when owner and child have the same static type.
+                if (access != null && access.kind() == NodeAccess.Kind.EXTERNAL
+                        && (!(segment instanceof PathSegment.Filter)
+                        || types.isSameErasure(owner, access.readType()))) {
+                    value = access.readType();
+                }
+            }
 
             // An inapplicable selector on a known static shape selects nothing.
             if (value == null) {
@@ -220,11 +230,26 @@ final class FindCompiler {
             if (index + 1 >= segments.length) {
                 throw invalid("descendant '..' needs a following selector");
             }
-            // Descendants may cross arbitrary OBNT representations. Continue
-            // using Object/NodeWalker without discarding the typed prefix.
-            FindPlan.Step next = compilePath(types.objectType(), segments, index + 1, resultType);
+            // A closed local AST can keep its common node type throughout recursion.
+            // Other trees may cross arbitrary OBNT representations.
+            TypeMirror recursiveType = types.objectType();
+            NodeAccess recursion = null;
+            if (ownerKind == NodeKind.COMPILE_TIME_UNKNOWN) {
+                NodeAccess access = context.access.resolveIndex(owner);
+                if (access != null && access.kind() == NodeAccess.Kind.EXTERNAL) {
+                    TypeMirror root = ((javax.lang.model.type.DeclaredType)
+                            context.externalNode(owner).asType()).getTypeArguments().get(0);
+                    if (types.isSameErasure(root, access.readType())) {
+                        recursiveType = root;
+                        recursion = context.access.resolveIndex(root);
+                    } else {
+                        throw unsupported("descendant traversal requires a homogeneous local ExternalNode");
+                    }
+                }
+            }
+            FindPlan.Step next = compilePath(recursiveType, segments, index + 1, resultType);
             return new FindPlan.Step(FindPlan.Kind.DESCENDANT, segment, index,
-                    owner, types.objectType(), null, next, null);
+                    owner, recursiveType, recursion, next, null);
         }
         throw unsupported("unsupported path segment " + segment);
     }

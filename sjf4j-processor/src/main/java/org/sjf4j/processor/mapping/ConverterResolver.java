@@ -248,6 +248,7 @@ public final class ConverterResolver {
          * is a Map or List. Explicit/local/imported mapper methods above retain
          * their precedence over automatic codec conversion.
          */
+        if (isExternalScalarConversion(sourceType, targetType)) return Conversion.scalar(sourceType, targetType);
         if (isCodecConversion(sourceType, targetType)) return resolveCodecConversion(plan, sourceType, targetType, generated);
 
         /*
@@ -777,6 +778,19 @@ public final class ConverterResolver {
         if (types.isNodeValue(source) || types.isNodeValue(target)) return sameScalarFamily(sourceKind, targetKind);
 
         return false;
+    }
+
+    /** Native Java scalar <-> a statically selected external representation. */
+    boolean isExternalScalarConversion(TypeMirror source, TypeMirror target) {
+        return types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN
+                && isPlainScalar(target) && context.externalNode(source) != null
+                || types.nodeKind(target) == NodeKind.COMPILE_TIME_UNKNOWN
+                && isPlainScalar(source) && context.externalNode(target) != null;
+    }
+
+    private boolean isPlainScalar(TypeMirror type) {
+        NodeKind kind = types.plainOf(type);
+        return kind.isString() || kind.isNumber() || kind.isBoolean();
     }
 
     private boolean isScalar(TypeMirror type) {
