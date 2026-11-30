@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Concurrent compilation against a fixed catalog is supported; callers must
  * not mutate indexed schema models or concurrently change resource definitions.
  * Multi-resource registration is not a transaction.
- * Lookup first checks local mappings and then {@link GlobalSchemas};
+ * The planner resolves local mappings before falling back to global plans;
  * it does not fetch arbitrary remote resources.
  */
 public class SchemaRegistry {
@@ -123,11 +123,20 @@ public class SchemaRegistry {
                 || (retrievalUri != null && _containsLocalResource(retrievalUri)))) {
             return canonicalUri;
         }
-        resource = _putResource(canonicalUri, resource);
-        if (retrievalUri != null && !SchemaUtil.normalizeUriKey(retrievalUri)
-                .equals(SchemaUtil.normalizeUriKey(canonicalUri))) {
-            _putResource(retrievalUri, resource);
+        SchemaUtil.checkResourceUri(canonicalUri);
+        String canonical = SchemaUtil.normalizeUriKey(canonicalUri);
+        SchemaResource existing = _checkResource(canonical, resource);
+        if (existing != null) resource = existing;
+
+        String retrieval = canonical;
+        if (retrievalUri != null) {
+            SchemaUtil.checkResourceUri(retrievalUri);
+            retrieval = SchemaUtil.normalizeUriKey(retrievalUri);
+            if (!retrieval.equals(canonical)) _checkResource(retrieval, resource);
         }
+        // Check both keys before publishing either alias.
+        byIdResources.putIfAbsent(canonical, resource);
+        if (!retrieval.equals(canonical)) byIdResources.putIfAbsent(retrieval, resource);
         return canonicalUri;
     }
 
@@ -213,18 +222,16 @@ public class SchemaRegistry {
                 "duplicate schema uri '" + id + "'", PathSegment.Root.INSTANCE, URI.create(id)));
     }
 
-    private SchemaResource _putResource(URI uri, SchemaResource resource) {
-        SchemaUtil.checkResourceUri(uri);
-        String id = SchemaUtil.normalizeUriKey(uri);
+    private SchemaResource _checkResource(String id, SchemaResource resource) {
         SchemaPlan indexed = byIdPlans.get(id);
         if (indexed != null && (indexed.booleanSchema || !resource.sameResource(indexed.resource))) {
             throw _planConflict(id);
         }
-        SchemaResource old = byIdResources.putIfAbsent(id, resource);
+        SchemaResource old = byIdResources.get(id);
         if (old != null && !old.sameResource(resource)) {
             throw _planConflict(id);
         }
-        return old == null ? resource : old;
+        return old;
     }
 
     private boolean _containsLocalResource(URI uri) {
@@ -338,10 +345,9 @@ public class SchemaRegistry {
         return byIdPlans.get(id);
     }
 
-    /** Finds an indexed root resource, falling back to shared global schemas. */
-    SchemaResource findResource(String id) {
-        SchemaResource resource = byIdResources.get(id);
-        return resource != null ? resource : GlobalSchemas.find(id);
+    /** Finds an indexed local root resource without compiling anything. */
+    SchemaResource findLocalResource(String id) {
+        return byIdResources.get(id);
     }
 
     /** Resolves an already planned fragment; never starts planning. */
@@ -354,42 +360,6 @@ public class SchemaRegistry {
                     PathSegment.Root.INSTANCE, root.resourceUri));
         }
         return plan;
-    }
-
-    /**
-     * Resolves a root schema model by absolute resource URI.
-     * <p>
-     * This is primarily used internally for lazy compilation and vocabulary
-     * lookup, not for fragment resolution.
-     */
-    ObjectSchema resolveSchema(URI uri) {
-        Asserts.notNull(uri, "uri");
-        String id = SchemaUtil.normalizeUriKey(uri);
-        SchemaPlan plan = byIdPlans.get(id);
-        if (plan != null && plan.booleanSchema) return null;
-        SchemaResource resource = findResource(id);
-        return resource != null && resource.schema instanceof ObjectSchema
-                ? (ObjectSchema) resource.schema : null;
-    }
-
-
-    /** Returns whether an absolute resource URI key is visible locally or globally. */
-    public boolean contains(String id) {
-        return _contains(SchemaUtil.normalizeUriKey(id));
-    }
-
-    /**
-     * Returns true if the absolute resource URI exists in this registry.
-     * <p>
-     * Fragments are ignored because fragment lookup happens inside the compiled
-     * resource plan. Global schemas are consulted as a fallback.
-     */
-    public boolean contains(URI uri) {
-        return _contains(SchemaUtil.normalizeUriKey(uri));
-    }
-
-    private boolean _contains(String id) {
-        return byIdPlans.containsKey(id) || findResource(id) != null;
     }
 
 }
