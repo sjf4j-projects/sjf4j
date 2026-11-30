@@ -40,6 +40,8 @@ final class BindingValue {
         MAP,
         /** Read-only untyped Map; parse the complete OBNT object natively. */
         RAW_MAP,
+        /** Statically resolved local ExternalNode. */
+        EXTERNAL,
 
         /** Runtime dispatch for unknown nodes and whole-POJO OneOf fallbacks. */
         RUNTIME
@@ -60,6 +62,7 @@ final class BindingValue {
     private CreatorPlan creator;
     private List<BindingProperty> properties = Collections.emptyList();
     private BindingValue elementValue;
+    private String externalAdapter;
     private BindingValue mapValue;
     private String valueFormat;
     private String valuePattern;
@@ -101,7 +104,8 @@ final class BindingValue {
                 || kind == Kind.ARRAY
                 || kind == Kind.LIST
                 || kind == Kind.SET
-                || kind == Kind.MAP;
+                || kind == Kind.MAP
+                || kind == Kind.EXTERNAL;
     }
 
     CreatorPlan creator() {
@@ -244,6 +248,14 @@ final class BindingValue {
     void dynamicOptions(boolean read, boolean write) {
         this.readDynamic = read;
         this.writeDynamic = write;
+    }
+
+    String externalAdapter() {
+        return externalAdapter;
+    }
+
+    void externalAdapter(String reference) {
+        this.externalAdapter = reference;
     }
 
     BindingValue elementValue() {

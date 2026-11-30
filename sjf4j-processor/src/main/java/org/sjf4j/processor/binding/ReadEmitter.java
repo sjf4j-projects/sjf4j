@@ -155,6 +155,9 @@ final class ReadEmitter {
                 + "(" + backend.parserType() + " parser) throws java.io.IOException");
 
         switch (value.kind()) {
+            case EXTERNAL:
+                emitExternal(out, value);
+                break;
             case POJO:
             case JOJO:
                 emitPojo(out, value);
@@ -704,6 +707,53 @@ final class ReadEmitter {
         out.endBlock();
         out.line(wide ? flag + " = true;" : "seen |= (1L << " + index + ");");
         out.line(names.creatorLocal(property) + " = " + expression + ";");
+    }
+
+    /** Construct native nodes as the input is consumed; never materialize a raw tree. */
+    private void emitExternal(JavaWriter out, BindingValue value) {
+        String adapter = value.externalAdapter();
+        String type = value.type().toString();
+        String classLiteral = context.typeUtils.erasure(value.type()) + ".class";
+        BindingValue child = value.elementValue();
+        out.beginBlock("switch (parser.peekToken().jsonType())");
+        out.line("case NULL:");
+        out.indent();
+        out.line("parser.nextIfNull();");
+        out.line("return null;");
+        out.dedent();
+        out.line("case STRING: return (" + type + ") " + adapter + ".createValueNode(parser.readString());");
+        out.line("case NUMBER: return (" + type + ") " + adapter + ".createValueNode(parser."
+                + (exactNumbers ? "readNumberExact()" : "readNumber()") + ");");
+        out.line("case BOOLEAN: return (" + type + ") " + adapter + ".createValueNode(parser.readBooleanValue());");
+        out.beginBlock("case OBJECT:");
+        out.line("parser.readObjectStart();");
+        out.line(type + " value = (" + type + ") " + adapter + ".createObjectNode(" + classLiteral + ");");
+        out.line("String name;");
+        out.beginBlock("while ((name = parser.nextName()) != null)");
+        out.line(adapter + ".putInObject(value, name, " + readExpression(child, "parser") + ");");
+        out.endBlock();
+        out.line("return value;");
+        out.endBlock();
+        out.beginBlock("case ARRAY:");
+        out.line("parser.readArrayStart();");
+        out.line(type + " value = (" + type + ") " + adapter + ".createArrayNode(" + classLiteral + ");");
+        if (jackson2 != null || jackson3 != null) {
+            // Clear wrapper lookahead on entry, then use the existing native
+            // element handoff for typed children (including native POJO readers).
+            out.line((jackson2 != null ? "com.fasterxml.jackson.core.JsonParser"
+                    : "tools.jackson.core.JsonParser") + " nativeParser = parser.nativeParser();");
+            emitArrayLoopStart(out, child);
+            out.line(adapter + ".addInArray(value, " + arrayElementReadExpression(child) + ");");
+        } else {
+            out.beginBlock("while (!parser.nextIfArrayEnd())");
+            out.line(adapter + ".addInArray(value, " + readExpression(child, "parser") + ");");
+        }
+        out.endBlock();
+        out.line("return value;");
+        out.endBlock();
+        out.line("default: throw new org.sjf4j.exception.BindingException("
+                + JavaWriter.stringLiteral("unsupported external input for '" + type + "'") + ");");
+        out.endBlock();
     }
 
     private void emitArray(JavaWriter out, BindingValue value) {
