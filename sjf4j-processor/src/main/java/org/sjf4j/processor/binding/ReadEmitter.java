@@ -203,6 +203,56 @@ final class ReadEmitter {
         }
     }
 
+    /** Dispatch on the next JSON token, then reuse the normal compiled reader. */
+    void emitOneOfJsonTypeRead(JavaWriter out, BindingValue value) {
+        out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
+                + "(" + backend.parserType() + " parser) throws java.io.IOException");
+        out.line("org.sjf4j.JsonType jsonType = parser.peekToken().jsonType();");
+        out.beginBlock("switch (jsonType)");
+        out.line("case NULL:");
+        out.indent();
+        out.line("parser.nextIfNull();");
+        out.line("return null;");
+        out.dedent();
+        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
+            BindingValue child = subtype.compiled;
+            out.line("case " + subtype.jsonType.name() + ":");
+            out.indent();
+            // Jackson native container helpers start on the current token and
+            // require that the wrapper has no pending lookahead.
+            if (jackson2 != null || jackson3 != null) {
+                switch (child.kind()) {
+                    case POJO:
+                    case JOJO:
+                        if (!child.properties().isEmpty()) out.line("parser.readObjectStart();");
+                        break;
+                    case ARRAY:
+                    case LIST:
+                    case SET:
+                        out.line("parser.readArrayStart();");
+                        break;
+                    default:
+                        break;
+                }
+            }
+            out.line("return " + readExpression(child, "parser") + ";");
+            out.dedent();
+        }
+        out.line("default:");
+        out.indent();
+        if (value.oneOfFallbackNull()) {
+            out.line("parser.skipNode();");
+            out.line("return null;");
+        } else {
+            out.line("throw new org.sjf4j.exception.BindingException("
+                    + JavaWriter.stringLiteral("oneOf mapping does not support jsonType=")
+                    + " + jsonType + " + JavaWriter.stringLiteral(" for type '" + value.type() + "'") + ");");
+        }
+        out.dedent();
+        out.endBlock();
+        out.endBlock();
+    }
+
     /** Compile CURRENT/key OneOf without depending on discriminator position. */
     void emitOneOfReadHelper(JavaWriter out, BindingValue value) {
         String info = names.field(value, "oneOfInfo", BindingNames.fieldType(value.type()) + "_ONE_OF_INFO");
@@ -857,7 +907,7 @@ final class ReadEmitter {
                         + value.type() + ".class, " + readConfig() + ")";
 
             case ONE_OF:
-                if (value.oneOfKey() != null) return names.primaryHelper(value) + "(" + parser + ")";
+                if (value.oneOfKey() != null || value.oneOfByJsonType()) return names.primaryHelper(value) + "(" + parser + ")";
                 return (context.types.isObject(value.type()) ? "" : "(" + value.type() + ") ")
                         + "org.sjf4j.binding.OneOfIO.readOneOf(" + parser + ", "
                         + names.field(value, "oneOfInfo", BindingNames.fieldType(value.type()) + "_ONE_OF_INFO") + ", " + readConfig() + ")";
