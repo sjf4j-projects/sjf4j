@@ -13,6 +13,7 @@ import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.creator.StandardCreatorResolver;
 import org.sjf4j.processor.discovery.CompiledMetadata;
@@ -175,6 +176,13 @@ final class BindingCompiler {
         }
 
         switch (kind) {
+            case EXTERNAL:
+                NodeAccess access = context.access.resolveDynamicName(type);
+                value.externalAdapter(access.externalAdapter());
+                value.elementValue(compileValue(direction, access.readType(), method, generated));
+                if (value.elementValue() == null) return null;
+                break;
+
             case JOJO:
                 TypeElement jojoType = context.types.typeElement(type);
                 NodeObject options = jojoType == null ? null : jojoType.getAnnotation(NodeObject.class);
@@ -327,7 +335,8 @@ final class BindingCompiler {
 
         switch (nodeKind) {
             case COMPILE_TIME_UNKNOWN:
-                return BindingValue.Kind.RUNTIME;
+                return direction == BindingPlan.Direction.READ_FROM && context.externalNode(type) != null
+                        ? BindingValue.Kind.EXTERNAL : BindingValue.Kind.RUNTIME;
 
             case OBJECT_JSON_OBJECT:
                 return BindingValue.Kind.JSON_OBJECT;
@@ -407,6 +416,8 @@ final class BindingCompiler {
 
     private boolean cannotRegisterCodecFor(TypeMirror type) {
         switch (context.types.nodeKind(type)) {
+            case COMPILE_TIME_UNKNOWN:
+                return context.externalNode(type) != null;
             case VALUE_STRING:
             case VALUE_STRING_CHARACTER:
             case VALUE_STRING_ENUM:
