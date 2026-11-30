@@ -255,19 +255,18 @@ final class ReadEmitter {
 
     /** Compile CURRENT/key OneOf without depending on discriminator position. */
     void emitOneOfReadHelper(JavaWriter out, BindingValue value) {
-        String info = names.field(value, "oneOfInfo", BindingNames.fieldType(value.type()) + "_ONE_OF_INFO");
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
                 + "(" + backend.parserType() + " parser) throws java.io.IOException");
         out.beginBlock("if (!parser.nextIfObjectStart())");
         out.beginBlock("if (parser.nextIfNull())");
         out.line("return null;");
         out.endBlock();
-        // Mirror OneOfIO for non-object inputs when FAILBACK_NULL is configured.
-        out.beginBlock("if (" + info + ".fallbackNull)");
-        out.line("parser.skipNode();");
-        out.line("return null;");
-        out.endBlock();
-        out.line("parser.readObjectStart();");
+        if (value.oneOfFallbackNull()) {
+            out.line("parser.skipNode();");
+            out.line("return null;");
+        } else {
+            out.line("parser.readObjectStart();");
+        }
         out.endBlock();
 
         // The usual discriminator-first layout allocates nothing for buffering.
@@ -295,21 +294,22 @@ final class ReadEmitter {
         }
         out.endBlock(); // switch
         out.endBlock(); // if non-null
-        out.beginBlock("if (" + info + ".fallbackNull)");
-        out.beginBlock("while (!parser.nextIfObjectEnd())");
-        out.line("parser.nextName();");
-        out.line("parser.skipNode();");
-        out.endBlock();
-        out.line("return null;");
-        out.endBlock();
-        out.beginBlock("if (discriminator == null)");
-        out.line("throw new org.sjf4j.exception.BindingException("
-                + JavaWriter.stringLiteral("not found value for discriminator key '" + value.oneOfKey() + "'")
-                + ");");
-        out.endBlock();
-        out.line("throw new org.sjf4j.exception.BindingException("
-                + JavaWriter.stringLiteral("oneOf discriminator has no matching mapping: value='")
-                + " + discriminator + " + JavaWriter.stringLiteral("'") + ");");
+        if (value.oneOfFallbackNull()) {
+            out.beginBlock("while (!parser.nextIfObjectEnd())");
+            out.line("parser.nextName();");
+            out.line("parser.skipNode();");
+            out.endBlock();
+            out.line("return null;");
+        } else {
+            out.beginBlock("if (discriminator == null)");
+            out.line("throw new org.sjf4j.exception.BindingException("
+                    + JavaWriter.stringLiteral("not found value for discriminator key '" + value.oneOfKey() + "'")
+                    + ");");
+            out.endBlock();
+            out.line("throw new org.sjf4j.exception.BindingException("
+                    + JavaWriter.stringLiteral("oneOf discriminator has no matching mapping: value='")
+                    + " + discriminator + " + JavaWriter.stringLiteral("'") + ");");
+        }
         out.endBlock(); // if discriminator
 
         out.beginBlock("if (prefixNames == null)");
@@ -324,12 +324,13 @@ final class ReadEmitter {
         out.line("prefixValues[prefixSize++] = parser.readRaw(" + readConfig() + ");");
         out.endBlock(); // while
 
-        out.beginBlock("if (" + info + ".fallbackNull)");
-        out.line("return null;");
-        out.endBlock();
-        out.line("throw new org.sjf4j.exception.BindingException("
-                + JavaWriter.stringLiteral("not found value for discriminator key '" + value.oneOfKey() + "'")
-                + ");");
+        if (value.oneOfFallbackNull()) {
+            out.line("return null;");
+        } else {
+            out.line("throw new org.sjf4j.exception.BindingException("
+                    + JavaWriter.stringLiteral("not found value for discriminator key '" + value.oneOfKey() + "'")
+                    + ");");
+        }
         out.endBlock();
     }
 
@@ -356,8 +357,10 @@ final class ReadEmitter {
                 out.line("case " + JavaWriter.stringLiteral(alias) + ":");
             }
             out.indent();
+            out.beginBlock("");
             emitPropertyReadExpression(out, property, "value",
-                    readOneOfPrefixValue(property.value(), "prefixRaw"));
+                    readOneOfPrefixValue(out, property.value(), "prefixRaw"));
+            out.endBlock();
             out.line("break;");
             out.dedent();
         }
@@ -369,10 +372,10 @@ final class ReadEmitter {
         out.endBlock(); // for
     }
 
-    /** Raw scalar conversion for the compile-time-safe OneOf subtype subset. */
-    private String readOneOfPrefixValue(BindingValue value, String raw) {
+    /** Keep scalar prefix conversions direct; delegate complex raw nodes to Runtime. */
+    private String readOneOfPrefixValue(JavaWriter out, BindingValue value, String raw) {
         String numeric = "org.sjf4j.util.Numbers.";
-        String decoded;
+        String decoded = null;
         switch (value.kind()) {
             case STRING: return "(String) " + raw;
             case BOOLEAN: return "(Boolean) " + raw;
@@ -386,17 +389,43 @@ final class ReadEmitter {
             case BIG_INTEGER: decoded = numeric + "toBigInteger((Number) " + raw + ")"; break;
             case BIG_DECIMAL: decoded = numeric + "toBigDecimal((Number) " + raw + ")"; break;
             case VALUE_CODEC:
-                // A raw numeric read may return Integer when the selected codec expects Long.
                 String codec = names.field(value, "valueInfo",
                         BindingNames.lowerType(value.type()) + "ValueInfo");
+                if (value.valueFormat() == null && value.valuePattern() == null) {
+                    String set = names.field(value, "valueSet",
+                            BindingNames.lowerType(value.type()) + "ValueSet");
+                    out.line("org.sjf4j.value.ValueInfo prefixCodec = " + raw + " != null && "
+                            + set + ".multiples ? " + set
+                            + ".selectForRead(org.sjf4j.JsonType.of(" + raw + "), null) : " + codec + ";");
+                    codec = "prefixCodec";
+                }
+                // Preserve numeric normalization for the selected raw class.
                 return "(" + value.type() + ") " + codec + ".rawToValue("
                         + raw + " instanceof Number && Number.class.isAssignableFrom(" + codec + ".rawClazz)"
                         + " ? " + numeric + "to((Number) " + raw + ", " + codec + ".rawClazz)"
                         + " : " + raw + ")";
+            case ONE_OF:
+                if (value.oneOfOwner() != null) {
+                    return "(" + value.type() + ") org.sjf4j.binding.OneOfIO.convertRawOneOf("
+                            + raw + ", " + BindingHelperEmitter.oneOfInfoSource(context, value)
+                            + ", " + readConfig() + ")";
+                }
+                break; // Class-level OneOf is handled by NodeMapper.
+            case RUNTIME:
+                if (context.types.isObject(value.type())) return raw;
+                break;
             default:
-                throw new AssertionError("Unsupported compiled OneOf prefix type " + value.kind());
+                break;
         }
-        return value.primitive() ? decoded : "(" + raw + " == null ? null : " + decoded + ")";
+        if (decoded != null) {
+            return value.primitive() ? decoded : "(" + raw + " == null ? null : " + decoded + ")";
+        }
+        TypeMirror erased = context.typeUtils.erasure(value.type());
+        String type = context.typeUtils.isSameType(value.type(), erased)
+                ? erased + ".class"
+                : "new org.sjf4j.TypeReference<" + value.type() + ">() {}.getType()";
+        return "(" + value.type() + ") org.sjf4j.node.NodeMapper.convert("
+                + raw + ", " + type + ", false, " + readConfig() + ")";
     }
 
     private void emitPojo(JavaWriter out, BindingValue value) {
