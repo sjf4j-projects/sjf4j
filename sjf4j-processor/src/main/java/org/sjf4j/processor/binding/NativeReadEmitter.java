@@ -12,7 +12,11 @@ interface NativeReadEmitter {
 
     void emitObjectStart(JavaWriter out, boolean insideObject);
 
-    void emitArrayStart(JavaWriter out);
+    /** Enter a container, or adopt its cursor after the start was consumed. */
+    void emitArrayStart(JavaWriter out, boolean insideArray);
+
+    /** Hand off a peeked token before invoking a native child reader, if needed. */
+    default void prepareDispatchedValue(JavaWriter out, BindingValue value) {}
 
     void emitArrayLoopStart(JavaWriter out, BindingValue element);
 
