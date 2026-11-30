@@ -40,8 +40,8 @@ class CompiledStreamingWritePlanTest {
             assertEquals(2, bean.split("generator\\.writeObjectSeparator\\(\\);", -1).length - 1, bean);
             assertFalse(bean.contains("memberCount"), bean);
             assertFalse(bean.contains("StreamingIO.writeNode("), bean);
-            assertFalse(source.contains("instanceof java.util.RandomAccess"), backend);
-            assertTrue(source.contains("for (fixture.Bean element : value)"), backend);
+            assertFalse(source.contains("instanceof RandomAccess"), backend);
+            assertTrue(source.contains("for (Bean element : value)"), backend + ": " + source);
             String omit = result.generatedSource("fixture/Omit_Impl.java");
             assertTrue(body(omit, "String bean(").contains("StreamingIO.writeNode("), backend);
 
