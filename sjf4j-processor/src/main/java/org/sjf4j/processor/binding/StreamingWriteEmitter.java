@@ -26,11 +26,6 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
         this.structures = new StructuralWriteEmitter(this, names);
     }
 
-    boolean shouldFallbackRoot(BindingValue value) {
-        return !fullyConcreteGraph(value, new HashSet<>())
-                && !containsAdaptedValue(value, new HashSet<>());
-    }
-
     void emitHelper(JavaWriter out, BindingValue value) {
         out.beginBlock("private void " + names.primaryHelper(value)
                 + "(" + backend.generatorType() + " generator, "
@@ -78,11 +73,6 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
     @Override
     public void writeDynamicName(JavaWriter out, String expression) {
         out.line("generator.writeName(" + expression + ");");
-    }
-
-    @Override
-    public void writeMapName(JavaWriter out, String expression) {
-        writeDynamicName(out, expression);
     }
 
     @Override

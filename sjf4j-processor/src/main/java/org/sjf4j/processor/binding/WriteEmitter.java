@@ -245,7 +245,7 @@ final class WriteEmitter {
         // the configured null policy. Other streaming-only roots retain the
         // existing whole-root fallback rules.
         if (!usesNativeStructure() && !value.isCodec()
-                && (!includeNulls || streaming.shouldFallbackRoot(value))) {
+                && (!includeNulls || !streaming.requiresWriteHelper(value))) {
             out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", "
                     + source + ", " + runtimeConfig() + ");");
         } else if (isJackson()) {

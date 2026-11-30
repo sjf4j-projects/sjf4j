@@ -30,7 +30,6 @@ final class StructuralWriteEmitter {
         default void writeStringMember(JavaWriter out, BindingValue owner, int index,
                                        String expression) { throw new UnsupportedOperationException(); }
         void writeDynamicName(JavaWriter out, String expression);
-        void writeMapName(JavaWriter out, String expression);
         void writeValue(JavaWriter out, BindingValue value, String expression);
         /** Writes a value already known to be non-null at this call site. */
         void writeNonNullValue(JavaWriter out, BindingValue value, String expression);
@@ -303,7 +302,7 @@ final class StructuralWriteEmitter {
         if (ops.explicitObjectSeparators()) {
             ops.beforeObjectMember(out, "memberCount++");
         }
-        ops.writeMapName(out, "(String) entry.getKey()");
+        ops.writeDynamicName(out, "(String) entry.getKey()");
         String mapExpression = "java.lang.Object".equals(value.mapValue().type().toString())
                 ? "mapValue" : "((" + value.mapValue().type() + ") mapValue)";
         if (ops.includeNulls()) {

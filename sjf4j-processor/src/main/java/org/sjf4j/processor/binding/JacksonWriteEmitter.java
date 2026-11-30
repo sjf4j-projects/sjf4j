@@ -152,11 +152,6 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
     }
 
     @Override
-    public void writeMapName(JavaWriter out, String expression) {
-        writeDynamicName(out, expression);
-    }
-
-    @Override
     public void writeValue(JavaWriter out, BindingValue value, String expression) {
         emitValue(out, value, expression, "generator", "nativeGenerator", "item");
     }

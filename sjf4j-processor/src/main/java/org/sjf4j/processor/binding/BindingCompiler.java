@@ -345,15 +345,10 @@ final class BindingCompiler {
                 return BindingValue.Kind.JSON_ARRAY;
 
             case OBJECT_JOJO:
-            case OBJECT_POJO:
-                if (direction == BindingPlan.Direction.WRITE_TO) {
-                    return nodeKind == NodeKind.OBJECT_JOJO
-                            ? BindingValue.Kind.JOJO : BindingValue.Kind.POJO;
-                }
+                return BindingValue.Kind.JOJO;
 
-                // Creator selection is resolved once for the POJO, at compile time.
-                return nodeKind == NodeKind.OBJECT_JOJO
-                        ? BindingValue.Kind.JOJO : BindingValue.Kind.POJO;
+            case OBJECT_POJO:
+                return BindingValue.Kind.POJO;
 
             case ARRAY_LIST:
                 if (directList(direction, type)) {

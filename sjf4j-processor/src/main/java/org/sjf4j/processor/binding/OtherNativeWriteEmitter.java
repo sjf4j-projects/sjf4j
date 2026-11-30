@@ -108,11 +108,6 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
     }
 
     @Override
-    public void writeMapName(JavaWriter out, String expression) {
-        writeDynamicName(out, expression);
-    }
-
-    @Override
     public void writeRuntimeValue(JavaWriter out, String expression) {
         out.line(STREAMING_IO + ".writeNode(generator, " + expression
                 + ", " + writes.runtimeConfig() + ");");
