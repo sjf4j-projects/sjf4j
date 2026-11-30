@@ -113,12 +113,16 @@ class CompiledOneOfDiagnosticsTest {
     }
 
     @Test
-    void allowsNestedCurrentAndComplexPropertiesToRetainRuntimeFallback() throws Exception {
+    void compilesNestedCurrentAndComplexProperties() throws Exception {
         String annotation = "@OneOf(discriminatorKey=\"kind\",cases=@OneOfCase(type=Choice.class,when=\"c\"))";
         NavigatorTestCompiler.Result result = compile("JACKSON2", annotation, "Object",
                 "public static class Choice { public java.util.List<String> tags; "
                         + "@OneOf(cases=@OneOfCase(type=String.class)) public Object nested; }", false);
         assertTrue(result.success, result.diagnostics());
-        assertTrue(result.generatedSource("fixture/Binder_Impl.java").contains("OneOfIO.readOneOf"));
+        String generated = result.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(generated.contains("ChoiceContent"), generated);
+        assertTrue(generated.contains("NodeMapper.convert"), generated);
+        assertTrue(generated.contains("OneOfIO.convertRawOneOf"), generated);
+        assertFalse(generated.contains("OneOfIO.readOneOf"), generated);
     }
 }

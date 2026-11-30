@@ -556,7 +556,7 @@ final class BindingCompiler {
 
     /**
      * JSON-type dispatch is independent of backend. Key dispatch currently
-     * supports the inexpensive Jackson2 subset; other cases retain OneOfIO.
+     * supports Jackson2 POJO subtypes; other cases retain OneOfIO.
      */
     private boolean compileOneOfRead(BindingValue value, OneOf annotation,
                                      ExecutableElement method, GeneratedClass generated) {
@@ -590,7 +590,7 @@ final class BindingCompiler {
             subtypes.add(new BindingValue.OneOfSubtype(subtype, child, false,
                     annotation.cases()[i].when()));
         }
-        value.oneOfKey(annotation.discriminatorKey());
+        value.oneOfKey(annotation.discriminatorKey(), annotation.onNoMatch() == OneOf.OnNoMatch.RETURN_NULL);
         value.oneOfSubtypes(subtypes);
         return true;
     }
@@ -649,15 +649,13 @@ final class BindingCompiler {
                 // A consumed String creator argument can be initialized directly
                 // from the discriminator without buffering the whole object.
                 if (isDiscriminator
-                        ? !context.types.isSameErasure(creator.parameterTypes().get(i), stringType)
-                        : !simpleOneOfReadValue(creator.parameterTypes().get(i))) return false;
+                        && !context.types.isSameErasure(creator.parameterTypes().get(i), stringType)) return false;
             }
         }
         for (Property property : context.properties.resolveForBinding(subtype).values()) {
             PropertyAccess writable = property.write();
             if (writable == null) continue;
-            if (key.equals(property.name()) || !simpleOneOfReadValue(writable.type())
-                    || hasMemberOneOf(property.read()) || hasMemberOneOf(property.write())) return false;
+            if (key.equals(property.name())) return false;
             // Mirror the POJO/Creator property alias precedence before creating
             // compiled subtype helpers. An alias overlapping the discriminator
             // must select the ordinary runtime OneOf path.
@@ -670,32 +668,6 @@ final class BindingCompiler {
             if (Arrays.asList(aliases).contains(key)) return false;
         }
         return true;
-    }
-
-    private boolean simpleOneOfReadValue(TypeMirror type) {
-        if (type.getKind().isPrimitive()) return type.getKind() != TypeKind.CHAR;
-        TypeElement element = context.types.typeElement(type);
-        if (element != null && element.getKind() == ElementKind.ENUM) return false;
-        String name = context.typeUtils.erasure(type).toString();
-        switch (name) {
-            case "java.lang.String":
-            case "java.lang.Boolean":
-            case "java.lang.Byte":
-            case "java.lang.Short":
-            case "java.lang.Integer":
-            case "java.lang.Long":
-            case "java.lang.Float":
-            case "java.lang.Double":
-            case "java.lang.Number":
-            case "java.math.BigInteger":
-            case "java.math.BigDecimal":
-                return true;
-            default:
-                // Only codecs with a known raw shape may replay buffered
-                // fields without a generic NodeMapper conversion.
-                return (context.types.isNodeValue(type) || metadata.hasValueCodec(type))
-                        && metadata.stableCodecRawType(type, null) != null;
-        }
     }
 
     private boolean compileOneOfWrite(BindingValue value, OneOf annotation,
