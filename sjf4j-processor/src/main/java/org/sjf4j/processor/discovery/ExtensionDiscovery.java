@@ -61,13 +61,14 @@ public final class ExtensionDiscovery {
                 if (member.getKind() != ElementKind.FIELD || !context.typeUtils.isAssignable(
                         context.typeUtils.erasure(member.asType()), adapterType)) continue;
                 TypeMirror declaration = member.asType();
-                if (!(declaration instanceof DeclaredType)) {
-                    context.error(member, "ExternalNode declaration must specify concrete N and C");
+                if (!(declaration instanceof DeclaredType) || !context.typeUtils.isSameType(
+                        context.typeUtils.erasure(declaration), adapterType)) {
+                    context.error(member, "ExternalNode declaration must specify concrete N and C using ExternalNode<N,C>");
                     continue;
                 }
                 List<? extends TypeMirror> args = ((DeclaredType) declaration).getTypeArguments();
                 if (args.size() != 2 || !concreteClass(args.get(0)) || !concreteClass(args.get(1))) {
-                    context.error(member, "ExternalNode declaration must specify concrete N and C");
+                    context.error(member, "ExternalNode declaration must specify concrete N and C using ExternalNode<N,C>");
                     continue;
                 }
                 TypeMirror root = args.get(0);

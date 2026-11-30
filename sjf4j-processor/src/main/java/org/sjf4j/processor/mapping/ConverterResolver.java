@@ -251,6 +251,9 @@ public final class ConverterResolver {
         if (isExternalScalarConversion(sourceType, targetType)) return Conversion.scalar(sourceType, targetType);
         if (isCodecConversion(sourceType, targetType)) return resolveCodecConversion(plan, sourceType, targetType, generated);
 
+        Conversion externalTarget = externalTargetConversion(sourceType, targetType);
+        if (externalTarget != null) return externalTarget;
+
         /*
          * Recursive container conversion. Container generic arguments are
          * intentionally resolved directionally by ConversionCompiler:
@@ -786,6 +789,18 @@ public final class ConverterResolver {
                 && isPlainScalar(target) && context.externalNode(source) != null
                 || types.nodeKind(target) == NodeKind.COMPILE_TIME_UNKNOWN
                 && isPlainScalar(source) && context.externalNode(target) != null;
+    }
+
+    /** Native containers have a known shape; an unknown source without a local adapter stays runtime. */
+    Conversion externalTargetConversion(TypeMirror source, TypeMirror target) {
+        if (context.externalNode(target) == null) return null;
+        NodeKind sourceKind = types.nodeKind(source);
+        if (types.isArrayNode(sourceKind)) return Conversion.container(source, target);
+        if (types.isObjectNode(sourceKind)) return Conversion.structural(source, target);
+        if (sourceKind == NodeKind.COMPILE_TIME_UNKNOWN && context.externalNode(source) == null) {
+            return Conversion.scalar(source, target);
+        }
+        return null;
     }
 
     private boolean isPlainScalar(TypeMirror type) {
