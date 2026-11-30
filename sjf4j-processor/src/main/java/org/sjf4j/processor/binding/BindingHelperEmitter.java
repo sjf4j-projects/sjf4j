@@ -49,22 +49,14 @@ final class BindingHelperEmitter {
             generated.addHelper(names.primaryHelper(value), out -> reads.emitOneOfJsonTypeRead(out, value));
             return;
         }
-        String source = value.oneOfCreatorIndex() >= 0
-                ? "org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
-                        + value.oneOfOwner() + ".class).creatorInfo.argOneOfInfos["
-                        + value.oneOfCreatorIndex() + "]"
-                : value.oneOfOwner() == null
-                ? "org.sjf4j.meta.TypeRegistry.registerTypeInfo("
-                        + context.typeUtils.erasure(value.type()) + ".class).oneOfInfo"
-                : "org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
-                        + value.oneOfOwner() + ".class).propertyLookup.get("
-                        + JavaWriter.stringLiteral(value.oneOfProperty()) + ").oneOfInfo";
-        String info = names.field(value, "oneOfInfo",
-                BindingNames.fieldType(value.type()) + "_ONE_OF_INFO");
-        generated.addField(out -> out.line(
-                "private static final org.sjf4j.meta.OneOfInfo " + info
-                        + " = " + source + ";"));
-        if (value.oneOfKey() == null) return;
+        if (value.oneOfKey() == null) {
+            String info = names.field(value, "oneOfInfo",
+                    BindingNames.fieldType(value.type()) + "_ONE_OF_INFO");
+            generated.addField(out -> out.line(
+                    "private static final org.sjf4j.meta.OneOfInfo " + info
+                            + " = " + oneOfInfoSource(context, value) + ";"));
+            return;
+        }
 
         // Jackson2's compiled discriminator fast path uses SerializedString.
         String discriminator = names.field(value, "discriminator",
@@ -82,6 +74,19 @@ final class BindingHelperEmitter {
                     "read" + BindingNames.simpleType(value.oneOfSubtypes().get(index).type) + "Content");
             generated.addHelper(helper, out -> reads.emitOneOfSubtypeContent(out, value, compiled, index));
         }
+    }
+
+    static String oneOfInfoSource(CompilationContext context, BindingValue value) {
+        return value.oneOfCreatorIndex() >= 0
+                ? "org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
+                        + value.oneOfOwner() + ".class).creatorInfo.argOneOfInfos["
+                        + value.oneOfCreatorIndex() + "]"
+                : value.oneOfOwner() == null
+                ? "org.sjf4j.meta.TypeRegistry.registerTypeInfo("
+                        + context.typeUtils.erasure(value.type()) + ".class).oneOfInfo"
+                : "org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
+                        + value.oneOfOwner() + ".class).propertyLookup.get("
+                        + JavaWriter.stringLiteral(value.oneOfProperty()) + ").oneOfInfo";
     }
 
     private void emitOneOfWriteMetadata(BindingValue value, GeneratedClass generated) {
