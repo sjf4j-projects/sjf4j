@@ -9,25 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Added `JsonSchema.formulate()` and deprecated `createPlan()`.
 - Added `exactNumbers` support for Runtime and Compiled binding.
-- Added pluggable regex engines and default regex guards for JSONPath and JSON Schema, with distinct compilation and security-rejection exceptions.
+- Added `JsonSchema.formulate()` and `fromJson(Reader)`; deprecated `createPlan()`.
+- Added schema planning and validation resource limits through `PlanningOptions` and `ValidationOptions`.
+- Added pluggable regex engines and default regex guards for JSONPath and JSON Schema.
+- Expanded Compiled support for interface-local value codecs and external nodes in binding (read), mapping, navigation, and validation.
+- Expanded CompiledBinder OneOf support with JSON-type dispatch across backends and complex discriminator-key subtypes on Jackson 2.
 
 ### Changed
 - JSON Schema now preserves exact numeric precision by default.
-- Refactored the annotation processor and optimized generated code.
+- Simplified schema resource loading, registry indexing, and reference resolution.
+- Refactored the annotation processor, consolidated backend emitters, and optimized generated code.
 
 ### Fixed
-- Improved JSON Schema numeric and format validation.
+- Improved JSON Schema numeric comparisons and email, IPv6, and URI template validation.
 - Fixed nullable numeric mappings and temporal codec initialization.
 
 ### Breaking Changes
-- `ExternalNode<N, C>` distinguishes the adapted node and child types. Null value conversion is framework-owned; structural access and storage preserve native representations. Overlapping adapter roots are rejected.
-- `ValueCodec` and annotated value conversions now accept and return non-null values only; null is handled by the framework.
+- `ExternalNode<N, C>` distinguishes node and child types; structural access and storage preserve native representations. Overlapping adapter roots are rejected.
+- Value codecs and scalar external-node conversions operate on non-null values; the framework handles null.
 - Replaced `@NodeRegistry` and `registries` with Compiled interface extension fields; Runtime codecs use explicit `ValueRegistry.register()`.
-- Removed `NodeConfig` injection from Compiled APIs and `@Write.includeNulls`.
+- Removed Compiled `NodeConfig` injection and `@Write.includeNulls`; binding options are fixed by `@CompiledBinder`.
 - Changed backend injection to accept `Binder` and updated the streaming parser SPI.
-- Default regex guards may reject valid patterns; explicitly select the unguarded JDK engine if needed. Regenerate and recompile existing CompiledNavigator and CompiledValidator implementations.
+- Moved global schema indexing to `GlobalSchemas`; removed registry copying and directory indexing. References to unplanned schema fragments are rejected.
+- Default regex guards may reject valid patterns; explicitly select `RegexEngine.JDK_ENGINE` if unguarded JDK regex is required.
+
+**Migration:** Update custom adapters and codecs, registry configuration, and backend integrations as needed. Regenerate and recompile existing Compiled implementations.
 
 
 ## [1.5.2] - 2026.11.23
