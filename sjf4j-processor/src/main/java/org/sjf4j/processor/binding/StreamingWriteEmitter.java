@@ -6,24 +6,24 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Compile-time code generation for the streaming-only JSON backend.
- *
- * The native JSON backends use StructuralWriteEmitter instead. This emitter
- * keeps the streaming generator, separator and whole-root fallback rules intact.
- * No generated runtime abstraction is introduced.
+ * StreamingGenerator operations for Simple and Snake. Structural traversal
+ * is shared with the native writers; helper eligibility and root fallback
+ * remain unchanged.
  */
-final class StreamingWriteEmitter {
+final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
 
     private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
 
     private final BackendSpec backend;
     private final BindingNames names;
     private final WriteEmitter writes;
+    private final StructuralWriteEmitter structures;
 
     StreamingWriteEmitter(BackendSpec backend, BindingNames names, WriteEmitter writes) {
         this.backend = backend;
         this.names = names;
         this.writes = writes;
+        this.structures = new StructuralWriteEmitter(this, names);
     }
 
     boolean shouldFallbackRoot(BindingValue value) {
@@ -35,131 +35,94 @@ final class StreamingWriteEmitter {
         out.beginBlock("private void " + names.primaryHelper(value)
                 + "(" + backend.generatorType() + " generator, "
                 + value.type() + " value) throws java.io.IOException");
-        switch (value.kind()) {
-            case ONE_OF:
-                emitOneOf(out, value);
-                break;
-            case POJO:
-            case JOJO:
-                emitPojo(out, value);
-                break;
-            case JSON_OBJECT:
-            case JSON_ARRAY:
-                out.line(STREAMING_IO + ".writeNode(generator, value, " + writes.runtimeConfig() + ");");
-                break;
-            case LIST:
-            case SET:
-                emitCollection(out, value);
-                break;
-            case MAP:
-                emitMap(out, value);
-                break;
-            default:
-                throw new AssertionError("No write helper for " + value.kind());
-        }
+        if (value.kind() != BindingValue.Kind.JSON_OBJECT
+                && value.kind() != BindingValue.Kind.JSON_ARRAY) emitNullReturn(out);
+        structures.emitHelperBody(out, value);
         out.endBlock();
     }
 
-    private void emitOneOf(JavaWriter out, BindingValue value) {
-        emitNullReturn(out);
-        boolean hasMappedBranch = false;
-        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
-            if (subtype.compiled != null || subtype.cachedPojo) {
-                hasMappedBranch = true;
-                break;
-            }
-        }
-        if (hasMappedBranch) {
-            out.line("Class<?> actualClass = value.getClass();");
-        }
-        int index = 0;
-        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
-            String metadata = names.field(value, "subtypePojo:" + index++,
-                    BindingNames.fieldType(subtype.type) + "_POJO_INFO");
-            if (subtype.compiled == null && !subtype.cachedPojo) continue;
-            String type = subtype.type.toString();
-            out.beginBlock("if (actualClass == " + type + ".class)");
-            String expression = "(" + type + ") value";
-            if (subtype.cachedPojo) {
-                out.line(STREAMING_IO + ".writePojo(generator, value, " + metadata
-                        + ", " + writes.runtimeConfig() + ");");
-            } else {
-                writeValue(out, subtype.compiled, "generator", expression);
-            }
-            out.line("return;");
-            out.endBlock();
-        }
-        // Unknown classes and subtypes with inaccessible fields retain Runtime semantics.
-        out.line(STREAMING_IO + ".writeNode(generator, value, " + writes.runtimeConfig() + ");");
+    @Override
+    public boolean includeNulls() { return writes.includeNulls(); }
+
+    @Override
+    public String runtimeConfig() { return writes.runtimeConfig(); }
+
+    @Override
+    public boolean writesNullableValues() { return true; }
+
+    @Override
+    public boolean indexedListTraversal() { return false; }
+
+    @Override
+    public void startObject(JavaWriter out) { out.line("generator.writeObjectStart();"); }
+
+    @Override
+    public void endObject(JavaWriter out) { out.line("generator.writeObjectEnd();"); }
+
+    @Override
+    public void startArray(JavaWriter out) { out.line("generator.writeArrayStart();"); }
+
+    @Override
+    public void endArray(JavaWriter out) { out.line("generator.writeArrayEnd();"); }
+
+    @Override
+    public void writeNull(JavaWriter out) { out.line("generator.writeNull();"); }
+
+    @Override
+    public void writePropertyName(JavaWriter out, BindingValue owner, int index) {
+        out.line("generator.writeName(" + (backend.usesCompiledNames()
+                ? writes.compiledNameField(owner, index)
+                : JavaWriter.stringLiteral(owner.properties().get(index).name())) + ");");
     }
 
-    private void emitPojo(JavaWriter out, BindingValue value) {
-        emitNullReturn(out);
-        out.line("generator.writeObjectStart();");
-
-        int index = 0;
-        for (BindingProperty property : value.properties()) {
-            if (index > 0) {
-                out.line("generator.writeObjectSeparator();");
-            }
-
-            out.line("generator.writeName(" +
-                    (backend.usesCompiledNames()
-                            ? writes.compiledNameField(value, index)
-                            : JavaWriter.stringLiteral(property.name())) +
-                    ");");
-            index++;
-
-            writeValue(out, property.value(), "generator",
-                    WriteEmitter.propertyExpression(property, "value"));
-        }
-
-        if (value.kind() == BindingValue.Kind.JOJO && value.writeDynamic()) {
-            out.line("int count = " + index + ";");
-            out.beginBlock("for (java.util.Map.Entry<String, Object> entry : "
-                    + "value.dynamicMembers().entrySet())");
-            out.line("generator.writeName(entry.getKey(), count++ > 0);");
-            out.line(STREAMING_IO + ".writeNode(generator, entry.getValue(), " + writes.runtimeConfig() + ");");
-            out.endBlock();
-        }
-
-        out.line("generator.writeObjectEnd();");
+    @Override
+    public void writeDynamicName(JavaWriter out, String expression) {
+        out.line("generator.writeName(" + expression + ");");
     }
 
-    private void emitCollection(JavaWriter out, BindingValue value) {
-        emitNullReturn(out);
-        out.line("generator.writeArrayStart();");
-        out.line("int count = 0;");
-        out.beginBlock("for (" + value.elementValue().type() + " element : value)");
-
-        out.beginBlock("if (count++ > 0)");
-        out.line("generator.writeArraySeparator();");
-        out.endBlock();
-        writeValue(out, value.elementValue(), "generator", "element");
-
-        out.endBlock();
-        out.line("generator.writeArrayEnd();");
+    @Override
+    public void writeMapName(JavaWriter out, String expression) {
+        writeDynamicName(out, expression);
     }
 
-    private void emitMap(JavaWriter out, BindingValue value) {
-        emitNullReturn(out);
-        out.line("generator.writeObjectStart();");
-        out.line("int count = 0;");
+    @Override
+    public void writeValue(JavaWriter out, BindingValue value, String expression) {
+        writeValue(out, value, "generator", expression);
+    }
 
-        out.beginBlock("for (java.util.Map.Entry<?, ?> entry : value.entrySet())");
+    @Override
+    public void writeNonNullValue(JavaWriter out, BindingValue value, String expression) {
+        writeValue(out, value, "generator", expression);
+    }
 
-        out.beginBlock("if (count++ > 0)");
+    @Override
+    public void writeRuntimeValue(JavaWriter out, String expression) {
+        out.line(STREAMING_IO + ".writeNode(generator, " + expression + ", " + runtimeConfig() + ");");
+    }
+
+    @Override
+    public boolean explicitObjectSeparators() { return true; }
+
+    @Override
+    public boolean explicitArraySeparators() { return true; }
+
+    @Override
+    public void beforeObjectMember(JavaWriter out, int ordinal) {
+        if (ordinal > 0) out.line("generator.writeObjectSeparator();");
+    }
+
+    @Override
+    public void beforeObjectMember(JavaWriter out, String ordinal) {
+        out.beginBlock("if (" + ordinal + " > 0)");
         out.line("generator.writeObjectSeparator();");
         out.endBlock();
+    }
 
-        out.line("generator.writeName((String) entry.getKey());");
-
-        String mapExpression = "java.lang.Object".equals(value.mapValue().type().toString())
-                ? "entry.getValue()" : "(" + value.mapValue().type() + ") entry.getValue()";
-        writeValue(out, value.mapValue(), "generator", mapExpression);
-
+    @Override
+    public void beforeArrayElement(JavaWriter out, String ordinal) {
+        out.beginBlock("if (" + ordinal + " > 0)");
+        out.line("generator.writeArraySeparator();");
         out.endBlock();
-        out.line("generator.writeObjectEnd();");
     }
 
     void writeValue(JavaWriter out, BindingValue value, String generator, String expression) {
@@ -263,7 +226,7 @@ final class StreamingWriteEmitter {
         out.endBlock();
     }
 
-    /** JSON backends always compile structural helpers; streaming-only paths may fall back. */
+    /** Preserve the existing streaming helper eligibility. */
     boolean requiresWriteHelper(BindingValue value) {
         return fullyConcreteGraph(value, new HashSet<>())
                 || containsAdaptedValue(value, new HashSet<>());

@@ -244,7 +244,7 @@ final class WriteEmitter {
         // A root codec owns its raw representation; its raw writer applies
         // the configured null policy. Other streaming-only roots retain the
         // existing whole-root fallback rules.
-        if (!usesSharedStructure() && !value.isCodec()
+        if (!usesNativeStructure() && !value.isCodec()
                 && (!includeNulls || streaming.shouldFallbackRoot(value))) {
             out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", "
                     + source + ", " + runtimeConfig() + ");");
@@ -289,7 +289,7 @@ final class WriteEmitter {
                 || backend.backend() == Backend.JSONP;
     }
 
-    private boolean usesSharedStructure() {
+    private boolean usesNativeStructure() {
         return isJackson() || isGsonOrJsonp()
                 || backend.backend() == Backend.FASTJSON2;
     }
@@ -311,7 +311,7 @@ final class WriteEmitter {
     }
 
     boolean needsStringHelper(BindingValue value) {
-        return usesSharedStructure()
+        return usesNativeStructure()
                 && value.direction() == BindingPlan.Direction.WRITE_TO
                 && containsString(value, new HashSet<>());
     }
@@ -426,7 +426,7 @@ final class WriteEmitter {
 
     /** Delegates streaming-only helper eligibility to the streaming emitter. */
     boolean requiresWriteHelper(BindingValue value) {
-        return usesSharedStructure() || streaming.requiresWriteHelper(value);
+        return usesNativeStructure() || streaming.requiresWriteHelper(value);
     }
 
     static String access(PropertyAccess access, String owner) {
