@@ -146,10 +146,9 @@ class SchemaRegistryTest {
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(URI.create("file:///schemas/root.json"), schema);
 
-        assertTrue(registry.contains("file:///schemas/defs/user.json"));
-        assertTrue(registry.contains("file:///schemas/root.json"));
-        assertTrue(registry.contains(URI.create("file:///schemas/defs/user.json")));
-        assertTrue(registry.contains(URI.create("file:///schemas/root.json")));
+        SchemaResource canonical = registry.findResource(SchemaUtil.normalizeUriKey("file:///schemas/defs/user.json"));
+        assertNotNull(canonical);
+        assertSame(canonical, registry.findResource(SchemaUtil.normalizeUriKey("file:///schemas/root.json")));
     }
 
     @Test
@@ -161,7 +160,7 @@ class SchemaRegistryTest {
         registry.index(schema);
         SchemaPlan plan = registry.resolve(canonical);
         assertSame(plan, registry.register(retrieval, schema));
-        assertSame(plan, registry.resolveBuilt(retrieval));
+        assertSame(plan, registry.findBuiltPlan(retrieval));
         assertSame(plan, registry.resolve(canonical));
         assertSame(plan, registry.register(schema));
     }
@@ -195,7 +194,7 @@ class SchemaRegistryTest {
 
         assertTrue(registry.resolve(retrievalUri).validate("x").isValid());
         assertFalse(registry.resolve(retrievalUri).validate(1).isValid());
-        assertFalse(registry.contains(URI.create("http://localhost:1234/number-schema.json")));
+        assertNull(registry.resolve(URI.create("http://localhost:1234/number-schema.json")));
     }
 
     @Test
@@ -231,7 +230,7 @@ class SchemaRegistryTest {
         scoped.indexRegistry(catalog);
 
         assertTrue(scoped.resolve(canonical).isValid("mocked"));
-        assertFalse(scoped.contains(retrieval));
+        assertNull(scoped.resolve(retrieval));
     }
 
     @Test
@@ -262,7 +261,7 @@ class SchemaRegistryTest {
     }
 
     @Test
-    void resolveBuilt_doesNotLazyCompileIndexedSchema() {
+    void findBuiltPlan_doesNotLazyCompileIndexedSchema() {
         ObjectSchema schema = (ObjectSchema) JsonSchema.fromJson("{" +
                 "\"$id\":\"https://example.com/user\"," +
                 "\"type\":\"string\"" +
@@ -272,9 +271,9 @@ class SchemaRegistryTest {
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(schema);
 
-        assertNull(registry.resolveBuilt(uri));
+        assertNull(registry.findBuiltPlan(uri));
         assertNotNull(registry.resolve(uri));
-        assertNotNull(registry.resolveBuilt(uri));
+        assertNotNull(registry.findBuiltPlan(uri));
     }
 
     @Test

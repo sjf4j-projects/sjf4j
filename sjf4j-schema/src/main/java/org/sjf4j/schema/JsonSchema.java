@@ -31,7 +31,8 @@ public interface JsonSchema {
      * the provided registry's immutable planning policy and resource context.
      * References reuse completed plans from the registry and compile other
      * indexed resources only when needed. References may target only recognized subschemas.
-     * No compiled plans are registered. Passing {@code null} means "compile with an
+     * No new plans are registered in the supplied registry. Global references
+     * may trigger lazy compilation in the shared global registry. Passing {@code null} means "compile with an
      * empty external registry context".
      */
     SchemaPlan formulate(SchemaRegistry registry);
@@ -46,7 +47,7 @@ public interface JsonSchema {
      * Compiles this schema with no caller-provided external registry.
      * <p>
      * Shared resources in {@link GlobalSchemas} are still available through the
-     * registry. Plans are compiled lazily in the current registry.
+     * registry. Global plans are compiled lazily in their own fixed environment.
      */
     default SchemaPlan formulate() {
         return formulate(null);

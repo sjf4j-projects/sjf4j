@@ -3,18 +3,17 @@ package org.sjf4j.schema;
 import org.sjf4j.path.PathSegment;
 
 import java.net.URI;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Shared schema resources, including the official meta-schemas.
  * Register custom resources during application initialization, not concurrently.
- * Indexed definitions must not be modified or replaced. Plans are compiled and
- * cached only in the registry that resolves them.
+ * Indexed definitions must not be modified or replaced. Plans are compiled lazily
+ * in a fixed default planning environment and shared across registries.
+ * Static references from a global plan can only target global resources.
  */
 public final class GlobalSchemas {
 
-    private static final Map<String, SchemaResource> RESOURCES = new ConcurrentHashMap<>();
+    static final SchemaRegistry REGISTRY = new SchemaRegistry();
 
     private GlobalSchemas() {}
 
@@ -25,41 +24,18 @@ public final class GlobalSchemas {
 
     /** Indexes a schema with its retrieval URI, without compiling it. */
     public static void index(URI retrievalUri, JsonSchema schema) {
-        SchemaResource resource = new SchemaResource(retrievalUri, schema);
-        URI canonicalUri = resource.canonicalUri;
-        if (canonicalUri == null) {
+        // Unlike a standalone boolean plan, a global resource must have a URI.
+        if (retrievalUri == null && schema instanceof BooleanSchema) {
             throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_URI,
                     "missing root schema uri: specify $id or a retrieval URI",
                     PathSegment.Root.INSTANCE, null));
         }
-        SchemaUtil.checkResourceUri(canonicalUri);
-        String canonical = SchemaUtil.normalizeUriKey(canonicalUri);
-        String retrieval = canonical;
-        if (resource.retrievalUri != null) {
-            SchemaUtil.checkResourceUri(resource.retrievalUri);
-            retrieval = SchemaUtil.normalizeUriKey(resource.retrievalUri);
-        }
-        SchemaResource existing = RESOURCES.get(canonical);
-        if (existing != null) {
-            if (!existing.sameResource(resource)) throw _conflict(canonical);
-            resource = existing;
-        }
-        existing = RESOURCES.get(retrieval);
-        if (existing != null && !existing.sameResource(resource)) {
-            throw _conflict(retrieval);
-        }
-        RESOURCES.putIfAbsent(canonical, resource);
-        RESOURCES.putIfAbsent(retrieval, resource);
+        REGISTRY.index(retrievalUri, schema);
     }
 
-    /** Finds a resource by its normalized URI key. */
-    static SchemaResource find(String id) {
-        return RESOURCES.get(id);
-    }
-
-    private static SchemaException _conflict(String id) {
-        return new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_CONFLICT,
-                "duplicate schema uri '" + id + "'", PathSegment.Root.INSTANCE, URI.create(id)));
+    /** Resolves and caches a global plan; returns null for an unknown resource. */
+    public static SchemaPlan resolve(URI uri) {
+        return REGISTRY.resolve(uri);
     }
 
     private static final SchemaLoader.Local BUILTIN_SCHEMA_LOADER =

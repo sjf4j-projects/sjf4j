@@ -36,7 +36,7 @@ class SchemaResourceLimitsTest {
                 + "\"$ref\":\"https://example.test/resource#/$defs/value\"}");
         assertTrue(schema.formulate(registry).isValid(1));
         assertFalse(schema.formulate(registry).isValid("bad"));
-        assertFalse(registry.contains("https://example.test/temporary"));
+        assertNull(registry.resolve("https://example.test/temporary", null));
         assertSame(cached, registry.resolve(resource));
         assertSame(cached.byPathPlans.get("/$defs/value"), registry.resolve(URI.create(resource + "#node")));
 
@@ -44,7 +44,7 @@ class SchemaResourceLimitsTest {
         registry.index(uncached, JsonSchema.fromJson("{\"type\":\"integer\"}"));
         assertTrue(JsonSchema.fromJson("{\"$ref\":\"https://example.test/uncached\"}")
                 .formulate(registry).isValid(1));
-        assertNull(registry.resolveBuilt(uncached));
+        assertNull(registry.findBuiltPlan(uncached));
     }
 
     @Test
@@ -152,8 +152,8 @@ class SchemaResourceLimitsTest {
         registry.index(external, JsonSchema.fromJson("{\"not\":false}"));
         JsonSchema schema = JsonSchema.fromJson("{\"$ref\":\"https://example.test/external\"}");
         assertThrows(SchemaException.class, () -> registry.register(root, schema));
-        assertNull(registry.resolveBuilt(root));
-        assertNull(registry.resolveBuilt(external));
+        assertNull(registry.findBuiltPlan(root));
+        assertNull(registry.findBuiltPlan(external));
         assertThrows(SchemaException.class, () -> registry.resolve(root));
         SchemaPlan cached = registry.resolve(external);
         assertTrue(cached.isValid(1));
@@ -173,11 +173,11 @@ class SchemaResourceLimitsTest {
                         + "\"type\":\"integer\"},\"$defs\":{\"known\":{\"type\":\"string\"}}}"));
         SchemaException first = assertThrows(SchemaException.class, () -> registry.resolve(fragment));
         assertTrue(first.getMessage().contains("cannot resolve schema fragment '#/custom'"));
-        assertNull(registry.resolveBuilt(root));
+        assertNull(registry.findBuiltPlan(root));
 
         SchemaPlan plan = registry.resolve(root);
         assertThrows(SchemaException.class, () -> registry.resolve(fragment));
-        assertNull(registry.resolveBuilt(fragment));
+        assertNull(registry.findBuiltPlan(fragment));
         assertThrows(SchemaException.class, () -> registry.resolve(URI.create(root + "#hidden")));
         assertNull(registry.resolve(child));
         assertFalse(plan.byPathPlans.containsKey("/custom"));
@@ -186,12 +186,13 @@ class SchemaResourceLimitsTest {
     }
 
     @Test
-    void globalAliasIsCachedInTheResolvingRegistry() {
+    void globalAliasIsNotCachedInTheResolvingRegistry() {
         SchemaRegistry registry = new SchemaRegistry();
         URI alias = URI.create("https://json-schema.org/draft-07/schema");
         SchemaPlan plan = registry.resolve(alias);
         assertNotNull(plan);
-        assertSame(plan, registry.resolveBuilt(alias));
+        assertNull(registry.findBuiltPlan(alias));
+        assertSame(plan, GlobalSchemas.resolve(alias));
         assertSame(plan, registry.resolve(alias));
     }
 
@@ -219,7 +220,7 @@ class SchemaResourceLimitsTest {
         SchemaPlan existing = registry.resolve(child);
         assertThrows(SchemaException.class, () -> registry.register(second, JsonSchema.fromJson(schema)));
         assertSame(existing, registry.resolve(child));
-        assertNull(registry.resolveBuilt(second));
+        assertNull(registry.findBuiltPlan(second));
     }
 
     @Test
@@ -234,14 +235,19 @@ class SchemaResourceLimitsTest {
     }
 
     @Test
-    void boundedRegistryDoesNotBorrowGlobalPlans() {
-        URI meta = URI.create("https://json-schema.org/draft/2020-12/schema");
-        SchemaPlan global = new SchemaRegistry().resolve(meta);
-        assertNotNull(global);
-        assertNotSame(global, new SchemaRegistry().resolve(meta));
-        SchemaRegistry bounded = registry(1, 0);
-        assertThrows(SchemaException.class, () -> bounded.resolve(meta));
-        assertNull(bounded.resolveBuilt(meta));
+    void globalPlanningHasItsOwnBudgetButSharesValidationLimits() {
+        URI uri = URI.create("https://example.test/global-limits");
+        GlobalSchemas.index(uri, JsonSchema.fromJson("{\"allOf\":[{\"type\":\"integer\"},true]}"));
+        SchemaRegistry bounded = registry(1, 1);
+        // Cold global compilation does not consume the local planning budget.
+        SchemaPlan root = JsonSchema.fromJson("{\"$ref\":\"" + uri + "\"}").formulate(bounded);
+        SchemaPlan global = GlobalSchemas.resolve(uri);
+        assertSame(global, ((Evaluator.RefEvaluator) root.evaluators[0]).plan);
+        assertSame(global, bounded.resolve(uri));
+        assertNull(bounded.findBuiltPlan(uri));
+        assertTrue(root.isValid(1));
+        assertFalse(root.isValid(1, ValidationOptions.builder().maxEvaluationDepth(1).build()));
+        assertFalse(root.isValid(1, ValidationOptions.builder().maxEvaluations(2).build()));
     }
 
     @Test

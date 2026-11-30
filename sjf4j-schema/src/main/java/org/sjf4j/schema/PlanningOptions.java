@@ -22,12 +22,12 @@ public final class PlanningOptions {
         return regexEngine;
     }
 
-    /** Maximum newly constructed SchemaPlans per operation, including boolean and empty plans. Includes uncached referenced resources; cached plans do not count again. */
+    /** Maximum newly constructed SchemaPlans per registry planning operation, including boolean and empty plans. Includes uncached local references; shared global plans and cached plans do not count. */
     public int getMaxSchemas() {
         return maxSchemas;
     }
 
-    /** Maximum number of active schema construction frames, including the root. */
+    /** Maximum number of active schema construction frames in this registry, including the root. Global planning uses its own context. */
     public int getMaxSchemaDepth() {
         return maxSchemaDepth;
     }
