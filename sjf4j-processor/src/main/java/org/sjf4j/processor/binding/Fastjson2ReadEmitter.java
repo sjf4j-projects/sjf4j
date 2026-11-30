@@ -38,8 +38,12 @@ final class Fastjson2ReadEmitter implements NativeReadEmitter {
     }
 
     @Override
-    public void emitArrayStart(JavaWriter out) {
-        emitNativeStart(out, "ARRAY_START", "nextIfArrayStart");
+    public void emitArrayStart(JavaWriter out, boolean insideArray) {
+        if (insideArray) {
+            out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
+        } else {
+            emitNativeStart(out, "ARRAY_START", "nextIfArrayStart");
+        }
     }
 
     private void emitNativeStart(JavaWriter out, String kind, String startMethod) {

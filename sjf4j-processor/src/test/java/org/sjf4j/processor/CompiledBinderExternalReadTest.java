@@ -29,6 +29,9 @@ class CompiledBinderExternalReadTest {
             sources.put("fixture/RawTree.java",
                     "package fixture; public final class RawTree { public final Object raw; "
                             + "public RawTree(Object raw) { this.raw = raw; } }");
+            sources.put("fixture/TextTree.java",
+                    "package fixture; public final class TextTree { public final Object raw; "
+                            + "public TextTree(Object raw) { this.raw = raw; } }");
             sources.put("fixture/Holder.java",
                     "package fixture; public final class Holder { public Tree tree; public int after; }");
             sources.put("fixture/Extensions.java",
@@ -60,6 +63,12 @@ class CompiledBinderExternalReadTest {
                             + "public RawTree createArrayNode(Class<?> type) { return new RawTree(new ArrayList<Object>()); } "
                             + "public Object putInObject(RawTree node,String key,Object value) { return ((Map<String,Object>)node.raw).put(key,value); } "
                             + "public void addInArray(RawTree node,Object value) { ((List<Object>)node.raw).add(value); } }; "
+                            + "ExternalNode<TextTree,String> TEXT = new ExternalNode<TextTree,String>() { "
+                            + "public Class<TextTree> nodeType() { return TextTree.class; } "
+                            + "public Class<String> childType() { return String.class; } "
+                            + "public JsonType jsonType(TextTree node) { return JsonType.of(node.raw); } "
+                            + "public TextTree createArrayNode(Class<?> type) { return new TextTree(new ArrayList<String>()); } "
+                            + "public void addInArray(TextTree node,Object value) { ((List<String>)node.raw).add((String)value); } }; "
                             + "}");
             sources.put("fixture/Binder.java",
                     "package fixture; import org.sjf4j.annotation.binding.*; "
@@ -71,7 +80,8 @@ class CompiledBinderExternalReadTest {
                             + "@Read Holder holder(String input); "
                             + "@Read java.util.List<Tree> list(String input); "
                             + "@Read TypedTree typed(String input); "
-                            + "@Read RawTree raw(String input); }");
+                            + "@Read RawTree raw(String input); "
+                            + "@Read TextTree text(String input); }");
 
             NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
             assertTrue(result.success, backend + ": " + result.diagnostics());
@@ -86,6 +96,14 @@ class CompiledBinderExternalReadTest {
             assertFalse(generated.contains("StreamingIO.readNode("), backend);
             assertFalse(generated.contains("convertContainer("), backend);
             assertFalse(generated.contains("NodeMapper."), backend);
+            String stringRead = "parser.readString()";
+            if (backend.equals("JACKSON2") || backend.equals("JACKSON3")) {
+                stringRead = "parser.readCurrentString()";
+            } else if (backend.equals("FASTJSON2")) {
+                stringRead = "nativeParser.readString()";
+            }
+            assertTrue(generated.contains("Extensions.TEXT.addInArray(value, " + stringRead + ")"),
+                    backend + ": " + generated);
             try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
                 Class<?> impl = loader.loadClass("fixture.Binder_Impl");
                 Object binder = impl.getConstructor().newInstance();
@@ -123,6 +141,9 @@ class CompiledBinderExternalReadTest {
                 Map<?,?> rawMap = (Map<?,?>)raw(impl.getMethod("raw",String.class)
                         .invoke(binder,"{\"list\":[true,\"x\"]}"));
                 assertEquals(List.of(true,"x"),rawMap.get("list"), backend);
+                Object text = impl.getMethod("text", String.class)
+                        .invoke(binder, "[\"first\",null,\"last\"]");
+                assertEquals(java.util.Arrays.asList("first", null, "last"), raw(text), backend);
             }
         }
     }
