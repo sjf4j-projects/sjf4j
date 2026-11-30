@@ -423,11 +423,18 @@ final class ReadEmitter {
             return value.primitive() ? decoded : "(" + raw + " == null ? null : " + decoded + ")";
         }
         TypeMirror erased = context.typeUtils.erasure(value.type());
-        String type = context.typeUtils.isSameType(value.type(), erased)
-                ? erased + ".class"
-                : "new org.sjf4j.TypeReference<" + value.type() + ">() {}.getType()";
-        return "(" + value.type() + ") org.sjf4j.node.NodeMapper.convert("
-                + raw + ", " + type + ", false, " + readConfig() + ")";
+        if (context.typeUtils.isSameType(value.type(), erased)) {
+            return "(" + value.type() + ") org.sjf4j.node.NodeMapper.convert("
+                    + raw + ", " + erased + ".class, false, " + readConfig() + ")";
+        }
+        // The captured target type determines the result's generic arguments.
+        // Suppress only this checked-by-contract conversion, not the whole helper.
+        out.line("@SuppressWarnings(\"unchecked\")");
+        out.line(value.type() + " prefixValue = (" + value.type()
+                + ") org.sjf4j.node.NodeMapper.convert(" + raw
+                + ", new org.sjf4j.TypeReference<" + value.type() + ">() {}.getType(), false, "
+                + readConfig() + ");");
+        return "prefixValue";
     }
 
     private void emitPojo(JavaWriter out, BindingValue value) {
