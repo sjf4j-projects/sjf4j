@@ -85,8 +85,8 @@ public final class SchemaPlanner {
         plan = registry.findLocalPlan(id);
         if (plan != null) return plan;
 
-        SchemaResource resource = registry.findResource(id);
-        if (resource == null) return null;
+        SchemaResource resource = registry.findLocalResource(id);
+        if (resource == null) return GlobalSchemas.resolve(id, registry);
         if (resource.schema instanceof BooleanSchema) {
             plan = SchemaPlan.of(resource.canonicalUri, PathSegment.Root.INSTANCE, (BooleanSchema) resource.schema);
             context.putPlan(resource.canonicalUri, plan);
@@ -746,7 +746,13 @@ public final class SchemaPlanner {
 
         String schemaUri = schema.getString("$schema");
         if (schemaUri != null) {
-            ObjectSchema metaSchema = registry.resolveSchema(URI.create(schemaUri));
+            String id = SchemaUtil.normalizeUriKey(URI.create(schemaUri));
+            SchemaResource resource = registry.findLocalResource(id);
+            if (resource == null && registry.findLocalPlan(id) == null) {
+                resource = GlobalSchemas.find(id);
+            }
+            ObjectSchema metaSchema = resource != null && resource.schema instanceof ObjectSchema
+                    ? (ObjectSchema) resource.schema : null;
             if (metaSchema != null) {
                 Map<String, Boolean> metaVocabulary = metaSchema.getVocabulary();
                 if (metaVocabulary != null) return metaVocabulary;
