@@ -36,7 +36,7 @@ class SchemaResourceLimitsTest {
                 + "\"$ref\":\"https://example.test/resource#/$defs/value\"}");
         assertTrue(schema.formulate(registry).isValid(1));
         assertFalse(schema.formulate(registry).isValid("bad"));
-        assertFalse(registry.contains("https://example.test/temporary"));
+        assertNull(registry.resolve("https://example.test/temporary", null));
         assertSame(cached, registry.resolve(resource));
         assertSame(cached.byPathPlans.get("/$defs/value"), registry.resolve(URI.create(resource + "#node")));
 
@@ -186,12 +186,13 @@ class SchemaResourceLimitsTest {
     }
 
     @Test
-    void globalAliasIsCachedInTheResolvingRegistry() {
+    void globalAliasIsNotCachedInTheResolvingRegistry() {
         SchemaRegistry registry = new SchemaRegistry();
         URI alias = URI.create("https://json-schema.org/draft-07/schema");
         SchemaPlan plan = registry.resolve(alias);
         assertNotNull(plan);
-        assertSame(plan, registry.resolveBuilt(alias));
+        assertNull(registry.resolveBuilt(alias));
+        assertSame(plan, GlobalSchemas.resolve(alias));
         assertSame(plan, registry.resolve(alias));
     }
 
@@ -234,14 +235,19 @@ class SchemaResourceLimitsTest {
     }
 
     @Test
-    void boundedRegistryDoesNotBorrowGlobalPlans() {
-        URI meta = URI.create("https://json-schema.org/draft/2020-12/schema");
-        SchemaPlan global = new SchemaRegistry().resolve(meta);
-        assertNotNull(global);
-        assertNotSame(global, new SchemaRegistry().resolve(meta));
-        SchemaRegistry bounded = registry(1, 0);
-        assertThrows(SchemaException.class, () -> bounded.resolve(meta));
-        assertNull(bounded.resolveBuilt(meta));
+    void globalPlanningHasItsOwnBudgetButSharesValidationLimits() {
+        URI uri = URI.create("https://example.test/global-limits");
+        GlobalSchemas.index(uri, JsonSchema.fromJson("{\"allOf\":[{\"type\":\"integer\"},true]}"));
+        SchemaRegistry bounded = registry(1, 1);
+        // Cold global compilation does not consume the local planning budget.
+        SchemaPlan root = JsonSchema.fromJson("{\"$ref\":\"" + uri + "\"}").formulate(bounded);
+        SchemaPlan global = GlobalSchemas.resolve(uri);
+        assertSame(global, ((Evaluator.RefEvaluator) root.evaluators[0]).plan);
+        assertSame(global, bounded.resolve(uri));
+        assertNull(bounded.resolveBuilt(uri));
+        assertTrue(root.isValid(1));
+        assertFalse(root.isValid(1, ValidationOptions.builder().maxEvaluationDepth(1).build()));
+        assertFalse(root.isValid(1, ValidationOptions.builder().maxEvaluations(2).build()));
     }
 
     @Test
