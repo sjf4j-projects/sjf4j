@@ -391,7 +391,8 @@ final class ReadEmitter {
             case VALUE_CODEC:
                 String codec = names.field(value, "valueInfo",
                         BindingNames.lowerType(value.type()) + "ValueInfo");
-                if (value.valueFormat() == null && value.valuePattern() == null) {
+                if (value.valueFormat() == null && value.valuePattern() == null
+                        && context.metadata.stableCodecRawType(value.type(), null) == null) {
                     String set = names.field(value, "valueSet",
                             BindingNames.lowerType(value.type()) + "ValueSet");
                     out.line("org.sjf4j.value.ValueInfo prefixCodec = " + raw + " != null && "
@@ -406,9 +407,10 @@ final class ReadEmitter {
                         + " : " + raw + ")";
             case ONE_OF:
                 if (value.oneOfOwner() != null) {
-                    return "(" + value.type() + ") org.sjf4j.binding.OneOfIO.convertRawOneOf("
+                    return "(" + raw + " == null ? null : (" + value.type()
+                            + ") org.sjf4j.binding.OneOfIO.convertRawOneOf("
                             + raw + ", " + BindingHelperEmitter.oneOfInfoSource(context, value)
-                            + ", " + readConfig() + ")";
+                            + ", " + readConfig() + "))";
                 }
                 break; // Class-level OneOf is handled by NodeMapper.
             case RUNTIME:
