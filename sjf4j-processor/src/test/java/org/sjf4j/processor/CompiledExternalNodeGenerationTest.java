@@ -517,4 +517,88 @@ class CompiledExternalNodeGenerationTest {
         }
     }
 
+
+    @Test
+    void localExternalContainersUseTypedReadOnlyEnumerationAndNormalizeNull() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Tree.java",
+                "package fixture; public final class Tree { public final Object raw; "
+                + "public Tree(Object raw) { this.raw = raw; } }");
+        sources.put("fixture/Extensions.java",
+                "package fixture; import java.util.*; import org.sjf4j.JsonType; "
+                + "import org.sjf4j.external.ExternalNode; import org.sjf4j.exception.NodeException; "
+                + "public interface Extensions { ExternalNode<Tree,Tree> ADAPTER = new ExternalNode<Tree,Tree>() { "
+                + "public Class<Tree> nodeType() { return Tree.class; } "
+                + "public Class<Tree> childType() { return Tree.class; } "
+                + "public JsonType jsonType(Tree node) { return JsonType.of(node.raw); } "
+                + "public Tree getInObject(Tree node,String key) { return (Tree) ((Map<?,?>) node.raw).get(key); } "
+                + "public boolean containsInObject(Tree node,String key) { return ((Map<?,?>) node.raw).containsKey(key); } "
+                + "public void forEachObject(Tree node,java.util.function.BiConsumer<String,? super Tree> consumer) { "
+                + "((Map<?,?>) node.raw).forEach((key,value) -> consumer.accept((String) key,(Tree) value)); } "
+                + "public int sizeInArray(Tree node) { return ((List<?>) node.raw).size(); } "
+                + "public Tree getInArray(Tree node,int idx) { List<?> values=(List<?>)node.raw; "
+                + "int i=idx<0?values.size()+idx:idx; return i<0||i>=values.size()?null:(Tree)values.get(i); } "
+                + "public String toString(Tree node) { if (node.raw==null || node.raw instanceof String) return (String)node.raw; "
+                + "throw new NodeException(\"expected string\"); } }; }");
+        sources.put("fixture/Dto.java",
+                "package fixture; public final class Dto { public String name; public Detail detail; "
+                + "public static final class Detail { public String text; } }");
+        sources.put("fixture/Mapper.java",
+                "package fixture; import java.util.*; import org.sjf4j.annotation.mapping.*; "
+                + "@CompiledMapper public interface Mapper extends Extensions { "
+                + "Map<String,String> map(Tree source); List<String> list(Tree source); "
+                + "Dto dto(Tree source); void update(List<String> target, Tree source); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertTrue(generated.contains("Extensions.ADAPTER.forEachObject("), generated);
+        assertTrue(generated.contains("Extensions.ADAPTER.toString("), generated);
+        assertFalse(generated.contains("entrySetInObject("), generated);
+        assertFalse(generated.contains("NodeMapper.toString("), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> tree = loader.loadClass("fixture.Tree");
+            Class<?> mapper = loader.loadClass("fixture.Mapper_Impl");
+            java.lang.reflect.Constructor<?> constructor = tree.getConstructor(Object.class);
+            Object instance = mapper.getConstructor().newInstance();
+            Object name = constructor.newInstance("name");
+            Object nil = constructor.newInstance((Object) null);
+            Map<String,Object> entries = new LinkedHashMap<>();
+            entries.put("name", name);
+            entries.put("nil", nil);
+            entries.put("javaNull", null);
+            Object object = constructor.newInstance(entries);
+            Map<String,String> expected = new LinkedHashMap<>();
+            expected.put("name", "name");
+            expected.put("nil", null);
+            expected.put("javaNull", null);
+            assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(tree));
+            assertEquals(expected, mapper.getMethod("map", tree).invoke(instance, object));
+            assertEquals(null, mapper.getMethod("map", tree).invoke(instance, nil));
+            Object array = constructor.newInstance(java.util.Arrays.asList(name, nil, null));
+            assertEquals(java.util.Arrays.asList("name", null, null),
+                    mapper.getMethod("list", tree).invoke(instance, array));
+            assertEquals(null, mapper.getMethod("list", tree).invoke(instance, nil));
+            java.util.List<String> existing = new java.util.ArrayList<>();
+            existing.add("unchanged");
+            mapper.getMethod("update", java.util.List.class, tree).invoke(instance, existing, nil);
+            assertEquals(java.util.List.of("unchanged"), existing);
+
+            entries.put("detail", nil);
+            Object dto = mapper.getMethod("dto", tree).invoke(instance, object);
+            assertEquals("name", dto.getClass().getField("name").get(dto));
+            assertEquals(null, dto.getClass().getField("detail").get(dto));
+            entries.put("detail", constructor.newInstance(java.util.Collections.singletonMap("text", name)));
+            dto = mapper.getMethod("dto", tree).invoke(instance, object);
+            Object detail = dto.getClass().getField("detail").get(dto);
+            assertEquals("name", detail.getClass().getField("text").get(detail));
+            assertEquals(null, mapper.getMethod("dto", tree).invoke(instance, nil));
+            for (String method : new String[]{"map", "list", "dto"}) {
+                java.lang.reflect.InvocationTargetException mismatch = org.junit.jupiter.api.Assertions.assertThrows(
+                        java.lang.reflect.InvocationTargetException.class,
+                        () -> mapper.getMethod(method, tree).invoke(instance, name));
+                assertTrue(mismatch.getCause() instanceof org.sjf4j.exception.NodeException);
+            }
+        }
+    }
+
 }
