@@ -119,17 +119,15 @@ public final class MappingEmitter {
                                 sourceKnownNonNull,
                                 generated);
 
-                if (context.externalNode(source.type()) != null) out.line("if (" + value + " == null) return;");
+                String materialized = updates.materialize(out, names, compiled.plan().targetType(), value);
+                if (context.externalNode(source.type()) != null) {
+                    out.line("if (" + materialized + " == null) return;");
+                }
                 updates.emitArrayContentsUpdate(
                         out,
                         names,
                         target,
-                        updates.materialize(
-                                out,
-                                names,
-                                compiled.plan()
-                                        .targetType(),
-                                value),
+                        materialized,
                         targetKind,
                         compiled.plan().policy().arrays);
 
