@@ -12,15 +12,15 @@ import java.util.function.Supplier;
  *
  * <p>A null constructor means the type is still a valid container, but cannot
  * be instantiated using the standard zero-argument construction path.
- * The optional external adapter supports complete-node construction in mapping
- * only; streaming binding requires a directly populatable Java container.
+ * The optional external adapter supports native operations such as copying;
+ * container construction requires a directly populatable target.
  */
 public final class ContainerInfo {
     public final Class<?> clazz;
     public final NodeKind kind;
     public final MethodHandle noArgsCtorHandle;
     public final Supplier<?> noArgsCtorLambda;
-    /** Optional mapping/copy support for native containers; not a streaming binding constructor. */
+    /** Optional native adapter for containers without a direct Java constructor. */
     public final ExternalNode<Object, Object> externalNode;
 
     /**
@@ -51,8 +51,7 @@ public final class ContainerInfo {
 
     /**
      * Creates a Java container for direct put/add population.
-     * The external adapter cannot replace this constructor: it builds a
-     * complete target from an existing source node in NodeMapper.
+     * An external adapter does not replace this Java constructor.
      */
     public Object newContainer() {
         if (noArgsCtorLambda != null) {

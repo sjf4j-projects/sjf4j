@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+- Removed `ExternalNode.convertContainer()`; mapping cannot construct immutable external containers.
+
 
 
 ## [1.5.3] - 2026.11.30

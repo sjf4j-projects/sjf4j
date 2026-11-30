@@ -1,2 +1,3 @@
 org.sjf4j.external.UnavailableExternalNodeProvider
 org.sjf4j.external.TestExternalNodeProvider
+org.sjf4j.external.TestExternalNodeProvider$StringDocumentProvider

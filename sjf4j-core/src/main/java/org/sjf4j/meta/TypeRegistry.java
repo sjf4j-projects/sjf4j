@@ -86,9 +86,8 @@ public final class TypeRegistry {
         // Map/List/Set interfaces have already returned NONE via isFastNoneType().
         ContainerInfo ci = ReflectUtil.analyzeContainer(clazz);
         if (ci != null) {
-            // Map/List classification wins. Cache a native builder adapter only
-            // for mapping/copy when direct Java construction is unavailable.
-            // StreamingIO never constructs containers through this adapter.
+            // Map/List classification wins. Cache native operations such as copy
+            // when direct Java construction is unavailable.
             if (ci.noArgsCtorHandle == null) {
                 ExternalNode<?, ?> adapter = ExternalRegistry.resolve(clazz);
                 if (adapter != null) {
@@ -212,7 +211,7 @@ public final class TypeRegistry {
      * Returns a map container. For {@link Map} and {@link LinkedHashMap}, a
      * positive {@code size} preallocates for that many entries; {@code 0} uses
      * the default allocation. Only directly populatable Java containers are
-     * supported; immutable native builder targets belong to NodeMapper.
+     * supported.
      */
     @SuppressWarnings("unchecked")
     public static <T> Map<String, T> newMapContainer(Class<?> mapClazz, int size, boolean fallback) {
@@ -235,8 +234,7 @@ public final class TypeRegistry {
     /**
      * Returns a list container. For {@link List} and {@link ArrayList}, a
      * positive {@code size} preallocates for that many entries; {@code 0} uses
-     * the default allocation. Native builder construction is handled by
-     * NodeMapper, never by this direct-fill factory.
+     * the default allocation. Only directly populatable Java containers are supported.
      */
     @SuppressWarnings("unchecked")
     public static <T> List<T> newListContainer(Class<?> listClazz, int size, boolean fallback) {

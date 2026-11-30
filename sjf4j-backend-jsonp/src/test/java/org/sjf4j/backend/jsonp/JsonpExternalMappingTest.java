@@ -67,81 +67,44 @@ class JsonpExternalMappingTest {
     }
 
     @Test
-    void constructsImmutableJsonpObjectsScalarsAndNestedNulls() {
+    void rejectsImmutableContainerCreationButSupportsScalars() {
         Map<String, Object> source = new LinkedHashMap<>();
         source.put("name", "Ada");
-        source.put("active", true);
-        source.put("nothing", null);
-        source.put("amount", new BigDecimal("0.00120"));
-        source.put("big", new BigInteger("123456789012345678901234567890"));
-        source.put("items", Arrays.asList(1, null, "three"));
-
-        JsonObject target = (JsonObject) NodeMapper.convert(source, JsonValue.class, false, NodeConfig.DEFAULT);
-        assertEquals("Ada", target.getString("name"));
-        assertTrue(target.getBoolean("active"));
-        assertSame(JsonValue.NULL, target.get("nothing"));
-        assertEquals(new BigDecimal("0.00120"), target.getJsonNumber("amount").bigDecimalValue());
-        assertEquals(new BigInteger("123456789012345678901234567890"),
-                target.getJsonNumber("big").bigIntegerValue());
-        assertSame(JsonValue.NULL, target.getJsonArray("items").get(1));
-        assertEquals("three", target.getJsonArray("items").getString(2));
-
-        // The container kind stays Map/List, while its cached builder can
-        // materialize an immutable native target.
-        assertEquals(target, NodeMapper.convert(source, JsonObject.class, false, NodeConfig.DEFAULT));
-        JsonArray directArray = (JsonArray) NodeMapper.convert(
-                Arrays.asList(1, null), JsonArray.class, false, NodeConfig.DEFAULT);
-        assertEquals(2, directArray.size());
-        assertSame(JsonValue.NULL, directArray.get(1));
-        assertEquals(target, Nodes.to(source, JsonObject.class));
-        assertEquals(directArray, Nodes.to(Arrays.asList(1, null), JsonArray.class));
+        source.put("items", Arrays.asList(1, null));
+        for (boolean deepCopy : new boolean[]{false, true}) {
+            assertThrows(BindingException.class, () ->
+                    NodeMapper.convert(source, JsonValue.class, deepCopy, NodeConfig.DEFAULT));
+            assertThrows(BindingException.class, () ->
+                    NodeMapper.convert(source, JsonObject.class, deepCopy, NodeConfig.DEFAULT));
+            for (Object sequence : new Object[]{
+                    Arrays.asList(1, 2), org.sjf4j.JsonArray.of(1, 2),
+                    new int[]{1, 2}, new Integer[]{1, null},
+                    new LinkedHashSet<>(Arrays.asList(1, 2))}) {
+                assertThrows(BindingException.class, () ->
+                        NodeMapper.convert(sequence, JsonValue.class, deepCopy, NodeConfig.DEFAULT));
+                assertThrows(BindingException.class, () ->
+                        NodeMapper.convert(sequence, JsonArray.class, deepCopy, NodeConfig.DEFAULT));
+            }
+            assertThrows(BindingException.class, () ->
+                    NodeMapper.convert(new Profile(), JsonValue.class, deepCopy, NodeConfig.DEFAULT));
+            assertThrows(BindingException.class, () ->
+                    NodeMapper.convert(org.sjf4j.JsonObject.of("name", "Ada"),
+                            JsonValue.class, deepCopy, NodeConfig.DEFAULT));
+        }
+        assertThrows(BindingException.class, () -> Nodes.to(source, JsonObject.class));
+        assertThrows(BindingException.class, () -> Nodes.to(Arrays.asList(1, null), JsonArray.class));
         assertNull(NodeMapper.convert(null, JsonValue.class, false, NodeConfig.DEFAULT));
         assertInstanceOf(JsonString.class, NodeMapper.convert("x", JsonString.class, false, NodeConfig.DEFAULT));
         assertEquals(7, ((JsonNumber) NodeMapper.convert(7, JsonNumber.class, false, NodeConfig.DEFAULT)).intValue());
-        assertThrows(BindingException.class, () -> NodeMapper.convert("not an object", JsonObject.class, false, NodeConfig.DEFAULT));
-    }
-
-    @Test
-    void buildsJsonpArraysFromEverySequenceSource() {
-        Object[] sources = {
-                Arrays.asList(1, 2, 3),
-                org.sjf4j.JsonArray.of(1, 2, 3),
-                new int[]{1, 2, 3},
-                new Integer[]{1, 2, 3},
-                new LinkedHashSet<>(Arrays.asList(1, 2, 3))
-        };
-        for (Object source : sources) {
-            JsonArray array = (JsonArray) NodeMapper.convert(source, JsonValue.class, false, NodeConfig.DEFAULT);
-            assertEquals(3, array.size());
-            assertEquals(1, array.getInt(0));
-            assertEquals(3, array.getInt(2));
-        }
-        JsonArray withNull = (JsonArray) NodeMapper.convert(
-                new Integer[]{1, null, 3}, JsonValue.class, false, NodeConfig.DEFAULT);
-        assertSame(JsonValue.NULL, withNull.get(1));
-    }
-
-    @Test
-    void buildsJsonpFromPojoJojoAndValueCodecWithoutMutatingSources() {
-        Profile pojo = new Profile();
-        pojo.name = "Ada";
-        pojo.code = new Encoded("coded");
-        pojo.items = Arrays.asList("a", null);
-
-        JsonObject fromPojo = (JsonObject) NodeMapper.convert(pojo, JsonValue.class, false, NodeConfig.DEFAULT);
-        assertEquals("Ada", fromPojo.getString("name"));
-        assertEquals("coded", fromPojo.getString("code"));
-        assertSame(JsonValue.NULL, fromPojo.getJsonArray("items").get(1));
-
-        org.sjf4j.JsonObject jojo = org.sjf4j.JsonObject.of(
-                "static", "value", "dynamic", Arrays.asList(true, false));
-        JsonObject fromJojo = (JsonObject) NodeMapper.convert(jojo, JsonValue.class, true, NodeConfig.DEFAULT);
-        assertEquals("value", fromJojo.getString("static"));
-        assertTrue(fromJojo.getJsonArray("dynamic").getBoolean(0));
-
-        JsonValue code = (JsonValue) NodeMapper.convert(new Encoded("root"), JsonValue.class, false, NodeConfig.DEFAULT);
-        assertEquals("root", ((JsonString) code).getString());
-        assertEquals("coded", pojo.code.value);
+        assertEquals(new BigDecimal("0.00120"), ((JsonNumber)
+                NodeMapper.convert(new BigDecimal("0.00120"), JsonValue.class, false, NodeConfig.DEFAULT)).bigDecimalValue());
+        assertEquals(new BigInteger("123456789012345678901234567890"), ((JsonNumber)
+                NodeMapper.convert(new BigInteger("123456789012345678901234567890"),
+                        JsonValue.class, false, NodeConfig.DEFAULT)).bigIntegerValue());
+        assertEquals("root", ((JsonString) NodeMapper.convert(new Encoded("root"),
+                JsonValue.class, false, NodeConfig.DEFAULT)).getString());
+        assertThrows(BindingException.class, () ->
+                NodeMapper.convert("not an object", JsonObject.class, false, NodeConfig.DEFAULT));
     }
 
     @Test
@@ -168,7 +131,7 @@ class JsonpExternalMappingTest {
         assertSame(source, NodeMapper.convert(source, JsonObject.class, false, NodeConfig.DEFAULT));
         assertSame(nativeArray, NodeMapper.convert(nativeArray, JsonArray.class, false, NodeConfig.DEFAULT));
 
-        // The cached native adapter supplies construction/copy without changing
+        // The cached native adapter supplies copy support without changing
         // the container's NodeKind or Java Map/List read semantics.
         assertNotNull(TypeRegistry.registerTypeInfo(JsonObject.class).containerInfo.externalNode);
         assertNotNull(TypeRegistry.registerTypeInfo(JsonArray.class).containerInfo.externalNode);

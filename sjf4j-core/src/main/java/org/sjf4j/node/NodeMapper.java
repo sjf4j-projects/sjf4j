@@ -824,7 +824,7 @@ public final class NodeMapper {
                 return _convertValue(node, toBoxed, ti.valueSet, deepCopy, ps, config);
             }
             // Map/List classification wins over an external adapter. Only
-            // nonconstructible containers use its mapping-only native builder.
+            // nonconstructible containers may retain an adapter for native conversion/copy.
             if (ti.containerInfo != null && ti.containerInfo.externalNode != null
                     && (Map.class.isAssignableFrom(toBoxed) || List.class.isAssignableFrom(toBoxed))) {
                 return _convertExternal(node, toBoxed, ti.containerInfo.externalNode, deepCopy, ps, config);
@@ -1019,8 +1019,7 @@ public final class NodeMapper {
             } else if (node instanceof Map || node instanceof JsonObject
                     || node instanceof List || node instanceof JsonArray
                     || node.getClass().isArray() || node instanceof Set) {
-                result = target.convertContainer(toBoxed, node, config);
-                if (deepCopy) result = target.deepCopy(result);
+                result = _convertExternalContainer(node, toBoxed, target, deepCopy, ps, config);
             } else {
                 TypeInfo sourceInfo = TypeRegistry.registerTypeInfo(node.getClass());
                 if (sourceInfo.valueSet != null) {
@@ -1044,15 +1043,13 @@ public final class NodeMapper {
                             break;
                         case OBJECT:
                         case ARRAY:
-                            result = target.convertContainer(toBoxed, node, config);
-                            if (deepCopy) result = target.deepCopy(result);
+                            result = _convertExternalContainer(node, toBoxed, target, deepCopy, ps, config);
                             break;
                         default:
                             throw new BindingException("unsupported external node type '" + Types.name(node) + "'", ps);
                     }
                 } else if (sourceInfo.pojoInfo != null) {
-                    result = target.convertContainer(toBoxed, node, config);
-                    if (deepCopy) result = target.deepCopy(result);
+                    result = _convertExternalContainer(node, toBoxed, target, deepCopy, ps, config);
                 } else {
                     throw new BindingException("unsupported node type '" + Types.name(node) + "'", ps);
                 }
@@ -1063,6 +1060,30 @@ public final class NodeMapper {
         } catch (Exception e) {
             throw new BindingException("cannot convert node from '" + Types.name(node)
                     + "' to external type '" + toBoxed.getName() + "'", ps, e);
+        }
+    }
+
+    private static Object _convertExternalContainer(Object source, Class<?> toBoxed,
+                                                    ExternalNode<Object, Object> target,
+                                                    boolean deepCopy, PathSegment ps, NodeConfig config) {
+        Class<?> childType = Types.rawBox(target.childType());
+        switch (JsonType.of(source)) {
+            case OBJECT: {
+                Object result = target.createObjectNode(toBoxed);
+                NodeWalker.forEachObject(source, (name, value) ->
+                        target.putInObject(result, name, _convert(value, childType, childType,
+                                null, deepCopy, ps, config)));
+                return result;
+            }
+            case ARRAY: {
+                Object result = target.createArrayNode(toBoxed);
+                NodeWalker.forEachArray(source, (index, value) ->
+                        target.addInArray(result, _convert(value, childType, childType,
+                                null, deepCopy, ps, config)));
+                return result;
+            }
+            default:
+                throw new BindingException("expected object or array node, but was " + Types.name(source), ps);
         }
     }
 

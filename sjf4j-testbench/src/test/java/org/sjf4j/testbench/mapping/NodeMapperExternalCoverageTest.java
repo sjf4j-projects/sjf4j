@@ -343,7 +343,7 @@ class NodeMapperExternalCoverageTest {
         assertNotSame(child, NodeMapper.convert(child,
                 com.fasterxml.jackson.databind.JsonNode.class, true, NodeConfig.DEFAULT));
 
-        // Default ExternalNode.convert now owns array construction too. Mutable
+        // NodeMapper owns external array construction. Mutable
         // native children must retain the same shallow/deep-copy distinction.
         com.fasterxml.jackson.databind.JsonNode retainedArray = (com.fasterxml.jackson.databind.JsonNode)
                 NodeMapper.convert(Arrays.asList(child), com.fasterxml.jackson.databind.JsonNode.class,
@@ -364,7 +364,7 @@ class NodeMapperExternalCoverageTest {
     }
 
     @Test
-    void convertsJsonpBidirectionallyAndPreservesStandardMapListPrecedence() {
+    void convertsFromJsonpAndPreservesStandardMapListPrecedence() {
         jakarta.json.JsonObject source = Json.createObjectBuilder()
                 .add("name", "Ada")
                 .add("flag", true)
@@ -394,17 +394,13 @@ class NodeMapperExternalCoverageTest {
         assertEquals(1, ((Number) rawList.get(0)).intValue());
         assertNull(rawList.get(1));
         assertNull(NodeMapper.convert(null, jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT));
-        jakarta.json.JsonArray nativeArray = (jakarta.json.JsonArray) NodeMapper.convert(
-                Arrays.asList(1, 2), jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT);
-        assertEquals(2, nativeArray.size());
-        assertEquals(2, nativeArray.getInt(1));
+        assertThrows(BindingException.class, () ->
+                NodeMapper.convert(Arrays.asList(1, 2), jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT));
         jakarta.json.JsonValue nativeString = (jakarta.json.JsonValue) NodeMapper.convert(
                 "value", jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT);
         assertEquals("value", ((jakarta.json.JsonString) nativeString).getString());
-        jakarta.json.JsonObject remapped = (jakarta.json.JsonObject)
-                NodeMapper.convert(j2, jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT);
-        assertEquals("Ada", remapped.getString("name"));
-        assertSame(jakarta.json.JsonValue.NULL, remapped.getJsonArray("items").get(1));
+        assertThrows(BindingException.class, () ->
+                NodeMapper.convert(j2, jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT));
     }
 
     @Test

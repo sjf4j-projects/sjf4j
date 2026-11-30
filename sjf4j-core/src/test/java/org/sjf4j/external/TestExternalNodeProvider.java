@@ -10,4 +10,10 @@ public final class TestExternalNodeProvider implements ExternalProvider {
     public ExternalNode<?, ?> externalNode() {
         return ADAPTER;
     }
+    public static final class StringDocumentProvider implements ExternalProvider {
+        @Override
+        public ExternalNode<?, ?> externalNode() {
+            return ExternalRegistryTest.stringDocumentAdapter();
+        }
+    }
 }

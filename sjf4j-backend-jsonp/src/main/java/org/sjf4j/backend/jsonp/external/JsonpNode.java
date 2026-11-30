@@ -9,9 +9,6 @@ import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
-import org.sjf4j.NodeConfig;
-import org.sjf4j.node.NodeMapper;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
 import org.sjf4j.node.NodeWalker;
@@ -29,10 +26,9 @@ import java.util.function.BiPredicate;
 
 /**
  * JSON-P {@link JsonValue} implementation of the external node contract.
- * Immutable JSON-P trees can be used as sources and constructed as targets
- * via JSON-P builders without exposing mutable intermediate nodes.
- * This builder conversion is for NodeMapper; JSON-P native target types are
- * not supported by streaming binding (existing native sources can be written).
+ * Immutable JSON-P trees support reads, scalar creation and copying, but not
+ * mutable container creation or writes. Existing native sources can be serialized;
+ * streaming binding does not support native JSON-P target types.
  */
 public final class JsonpNode implements ExternalNode<JsonValue, JsonValue> {
     @Override
@@ -60,28 +56,6 @@ public final class JsonpNode implements ExternalNode<JsonValue, JsonValue> {
         if (value instanceof Long) return Json.createValue(((Long) value).longValue());
         if (value instanceof Number) return Json.createValue(new BigDecimal(value.toString()));
         throw new NodeException("cannot create JSON-P scalar from " + Types.name(value));
-    }
-
-    @Override
-    public JsonValue convertContainer(Class<?> clazz, Object source, NodeConfig config) {
-        JsonType shape = JsonType.of(source);
-        if (shape.isObject()) {
-            JsonObjectBuilder builder = Json.createObjectBuilder();
-            Nodes.forEachObject(source, (name, value) -> {
-                JsonValue child = (JsonValue) NodeMapper.convert(value, JsonValue.class, false, config);
-                builder.add(name, child == null ? JsonValue.NULL : child);
-            });
-            return builder.build();
-        }
-        if (shape.isArray()) {
-            JsonArrayBuilder builder = Json.createArrayBuilder();
-            Nodes.forEachArray(source, (index, value) -> {
-                JsonValue child = (JsonValue) NodeMapper.convert(value, JsonValue.class, false, config);
-                builder.add(child == null ? JsonValue.NULL : child);
-            });
-            return builder.build();
-        }
-        throw new NodeException("expected object or array node, but was " + Types.name(source));
     }
 
     @Override
