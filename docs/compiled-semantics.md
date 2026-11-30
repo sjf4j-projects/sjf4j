@@ -364,6 +364,9 @@ execution; their absence is not a semantic gap.
 
 ## 7. Change and verification contract
 
+See [Compiled Semantics Test Inventory](compiled-semantics-tests.md) for
+representative test coverage and remaining audit gaps.
+
 For each processor change affecting shared concepts or execution modes:
 
 1. Identify the relevant N/M/B/X rows and operation. Specify the old and
