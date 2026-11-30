@@ -83,7 +83,7 @@ public final class OneOfIO {
 
     private static Object _readByDtorPath(StreamingParser parser, OneOfInfo oneOfInfo,
                                           NodeConfig config) throws IOException {
-        return _convertRawOneOf(parser.readRaw(config), oneOfInfo, config);
+        return convertRawOneOf(parser.readRaw(config), oneOfInfo, config);
     }
 
 
@@ -292,7 +292,7 @@ public final class OneOfIO {
         if (argIdx >= 0) {
             Object value;
             if (ci.argOneOfInfos[argIdx] != null) {
-                value = _convertRawOneOf(rawValue, ci.argOneOfInfos[argIdx], config);
+                value = convertRawOneOf(rawValue, ci.argOneOfInfos[argIdx], config);
             } else if (ci.argValueCodecs[argIdx] != null) {
                 ValueInfo codec = ci.argValueCodecs[argIdx];
                 if (rawValue instanceof Number && Number.class.isAssignableFrom(codec.rawClazz)) {
@@ -323,7 +323,7 @@ public final class OneOfIO {
         if (fi != null && fi.settable) {
             Object value;
             if (fi.oneOfInfo != null) {
-                value = _convertRawOneOf(rawValue, fi.oneOfInfo, config);
+                value = convertRawOneOf(rawValue, fi.oneOfInfo, config);
             } else if (fi.valueInfo != null) {
                 ValueInfo codec = fi.valueInfo;
                 if (rawValue instanceof Number && Number.class.isAssignableFrom(codec.rawClazz)) {
@@ -359,7 +359,7 @@ public final class OneOfIO {
 
 
     /** Converts an already-buffered OneOf node using its explicit member metadata. */
-    private static Object _convertRawOneOf(Object raw, OneOfInfo info, NodeConfig config) {
+    public static Object convertRawOneOf(Object raw, OneOfInfo info, NodeConfig config) {
         if (raw == null) return null;
 
         LazyTypeInfo target;
