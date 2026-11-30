@@ -123,20 +123,11 @@ public class SchemaRegistry {
                 || (retrievalUri != null && _containsLocalResource(retrievalUri)))) {
             return canonicalUri;
         }
-        SchemaUtil.checkResourceUri(canonicalUri);
-        String canonical = SchemaUtil.normalizeUriKey(canonicalUri);
-        SchemaResource existing = _checkResource(canonical, resource);
-        if (existing != null) resource = existing;
-
-        String retrieval = canonical;
-        if (retrievalUri != null) {
-            SchemaUtil.checkResourceUri(retrievalUri);
-            retrieval = SchemaUtil.normalizeUriKey(retrievalUri);
-            if (!retrieval.equals(canonical)) _checkResource(retrieval, resource);
+        resource = _putResource(canonicalUri, resource);
+        if (retrievalUri != null && !SchemaUtil.normalizeUriKey(retrievalUri)
+                .equals(SchemaUtil.normalizeUriKey(canonicalUri))) {
+            _putResource(retrievalUri, resource);
         }
-        // Check both keys before publishing either alias.
-        byIdResources.putIfAbsent(canonical, resource);
-        if (!retrieval.equals(canonical)) byIdResources.putIfAbsent(retrieval, resource);
         return canonicalUri;
     }
 
@@ -222,16 +213,18 @@ public class SchemaRegistry {
                 "duplicate schema uri '" + id + "'", PathSegment.Root.INSTANCE, URI.create(id)));
     }
 
-    private SchemaResource _checkResource(String id, SchemaResource resource) {
+    private SchemaResource _putResource(URI uri, SchemaResource resource) {
+        SchemaUtil.checkResourceUri(uri);
+        String id = SchemaUtil.normalizeUriKey(uri);
         SchemaPlan indexed = byIdPlans.get(id);
         if (indexed != null && (indexed.booleanSchema || !resource.sameResource(indexed.resource))) {
             throw _planConflict(id);
         }
-        SchemaResource old = byIdResources.get(id);
+        SchemaResource old = byIdResources.putIfAbsent(id, resource);
         if (old != null && !old.sameResource(resource)) {
             throw _planConflict(id);
         }
-        return old;
+        return old == null ? resource : old;
     }
 
     private boolean _containsLocalResource(URI uri) {
@@ -334,19 +327,19 @@ public class SchemaRegistry {
     }
 
     /** Resolves a cached resource without compiling an indexed root. */
-    SchemaPlan resolveBuilt(URI uri) {
+    SchemaPlan findBuiltPlan(URI uri) {
         Asserts.notNull(uri, "uri");
         SchemaPlan root = byIdPlans.get(SchemaUtil.normalizeUriKey(uri));
         return root == null ? null : root.findFragment(uri.getFragment());
     }
 
     /** Looks up a normalized resource key locally, without compiling anything. */
-    SchemaPlan findLocalPlan(String id) {
+    SchemaPlan findPlan(String id) {
         return byIdPlans.get(id);
     }
 
     /** Finds an indexed local root resource without compiling anything. */
-    SchemaResource findLocalResource(String id) {
+    SchemaResource findResource(String id) {
         return byIdResources.get(id);
     }
 
