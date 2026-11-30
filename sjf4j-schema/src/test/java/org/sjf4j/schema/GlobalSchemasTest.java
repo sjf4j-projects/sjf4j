@@ -50,7 +50,8 @@ class GlobalSchemasTest {
     void vocabularyLookupDoesNotPlanGlobalMetaschema() {
         URI uri = URI.create("https://example.test/global-schemas/vocabulary");
         GlobalSchemas.index(uri, JsonSchema.fromJson(
-                "{\"$vocabulary\":{\"https://json-schema.org/draft/2020-12/vocab/validation\":true},"
+                "{\"$vocabulary\":{\"https://json-schema.org/draft/2020-12/vocab/core\":true,"
+                        + "\"https://json-schema.org/draft/2020-12/vocab/validation\":true},"
                         + "\"$ref\":\"missing\"}"));
         JsonSchema schema = JsonSchema.fromJson("{\"$schema\":\"" + uri + "\",\"type\":\"integer\"}");
         SchemaPlan plan = schema.formulate();
