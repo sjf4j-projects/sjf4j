@@ -322,7 +322,8 @@ public final class ConversionCompiler {
             return null;
         }
 
-        TypeMirror targetElement = types.writeElementType(targetType);
+        TypeMirror targetElement = context.externalNode(targetType) == null
+                ? types.writeElementType(targetType) : context.access.resolveIndex(targetType).writeType();
 
         if (targetElement == null) {
             error(plan.method(), generated, "target container element type is not writable: " + targetType);
@@ -382,12 +383,13 @@ public final class ConversionCompiler {
              * included deliberately; only that source kind needs runtime OBNT
              * dispatch through Nodes.
              */
-            if (isDynamicObjectSource(sourceKind) && isDynamicObjectTarget(targetKind)) return compileDynamicObject(parentPlan, sourceType, targetType, generated, stack);
+            boolean dynamicTarget = isDynamicObjectTarget(targetKind) || context.externalNode(targetType) != null;
+            if (isDynamicObjectSource(sourceKind) && dynamicTarget) return compileDynamicObject(parentPlan, sourceType, targetType, generated, stack);
 
             /*
              * Plain Java properties -> Map / JsonObject.
              */
-            if (isPojoLike(sourceKind) && isDynamicObjectTarget(targetKind)) return compilePojoToDynamic(parentPlan, sourceType, targetType, generated, stack);
+            if (isPojoLike(sourceKind) && dynamicTarget) return compilePojoToDynamic(parentPlan, sourceType, targetType, generated, stack);
 
             /*
              * Any statically/dynamically readable object -> ordinary typed
@@ -551,6 +553,14 @@ public final class ConversionCompiler {
     private CompiledConversion compileDynamicObject(MappingPlan plan, TypeMirror sourceType,
                                                     TypeMirror targetType, GeneratedClass generated,
                                                     Set<String> stack) {
+        if (context.externalNode(targetType) != null && types.nodeKind(sourceType) == NodeKind.OBJECT_MAP) {
+            TypeMirror key = types.mapReadKeyType(sourceType);
+            if (key == null || !types.isObject(key) && !types.isAssignableBoxedGeneric(key,
+                    context.elements.getTypeElement("java.lang.String").asType())) {
+                error(plan.method(), generated, "ExternalNode object mapping requires String keys: " + sourceType);
+                return null;
+            }
+        }
         TypeMirror sourceValue = dynamicObjectReadType(sourceType);
         TypeMirror targetValue = dynamicObjectWriteType(targetType);
 
@@ -665,6 +675,7 @@ public final class ConversionCompiler {
     }
 
     private TypeMirror dynamicObjectWriteType(TypeMirror type) {
+        if (context.externalNode(type) != null) return context.access.resolveDynamicName(type).writeType();
         NodeKind kind = types.nodeKind(type);
 
         switch (kind) {

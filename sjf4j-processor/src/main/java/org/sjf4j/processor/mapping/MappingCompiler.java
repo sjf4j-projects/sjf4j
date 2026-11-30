@@ -83,6 +83,16 @@ public final class MappingCompiler {
          * to assignable POJO create mappings without explicit property rules:
          * reuse at the root must agree with nested-value reuse.
          */
+        if (context.externalNode(plan.targetType()) != null) {
+            if (plan.update() && plan.rules().isEmpty()) {
+                error(plan.method(), generated, "automatic root ExternalNode update is not supported; use a create mapper");
+                return null;
+            }
+            if (plan.create() && (!plan.rules().isEmpty() || plan.sources().size() != 1)) {
+                error(plan.method(), generated, "root ExternalNode creation requires a single source and no property rules");
+                return null;
+            }
+        }
         if (isRootProjection(plan)) return compileRoot(plan, generated);
 
         CreatorResolver.Creation creation = null;
@@ -480,6 +490,11 @@ public final class MappingCompiler {
                     : ConverterResolver.Conversion.scalar(source, target);
         }
         if (converters.isCodecConversion(source, target)) return converters.resolveCodecConversion(plan, source, target, generated);
+        ConverterResolver.Conversion externalTarget = converters.externalTargetConversion(source, target);
+        if (externalTarget != null) {
+            return types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
+                    ? ConverterResolver.Conversion.rawCast(source, target) : externalTarget;
+        }
 
         NodeKind sourceKind = types.nodeKind(source);
         NodeKind targetKind = types.nodeKind(target);
@@ -523,7 +538,8 @@ public final class MappingCompiler {
         }
 
         if (plan.create() && plan.sources().size() == 1 &&
-                converters.isExternalScalarConversion(plan.primarySourceType(), plan.targetType())) {
+                (context.externalNode(plan.targetType()) != null
+                        || converters.isExternalScalarConversion(plan.primarySourceType(), plan.targetType()))) {
             return true;
         }
 
