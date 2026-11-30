@@ -73,6 +73,6 @@ phase two is to confirm the new probes in CI, resolve the listed unverified
 interactions, and fill missing execution-mode assertions. Future plan-based
 reports and CI enforcement remain separate work.
 
-[models]: ../sjf4j-processor/src/test/java/org/sjf4j/processor/SemanticsModels.java
-[baseline]: ../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java
-[codec]: ../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsCodecTest.java
+[models]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/SemanticsModels.java
+[baseline]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java
+[codec]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsCodecTest.java

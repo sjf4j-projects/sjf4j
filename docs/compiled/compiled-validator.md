@@ -124,11 +124,11 @@ A failure in a child schema or any inherited schema binding makes the entire met
 
 **Local ExternalNode:** the processor uses the interface-scoped adapter directly when the input type or child type is statically known, preserving its native JSON null semantics. Type assertions, scalar constraints and literals, object traversal, and array traversal use the existing adapter operations. Dynamic values (including children declared as `Object` and POJO properties reached through a dynamic projection) use ordinary runtime registration. A local adapter is not automatically available there or in a runtime fallback. Unsupported adapter operations throw as specified by the SPI; no adapter is registered globally by the processor.
 
-For the exact official test-suite groups currently requiring fallback, see [`OfficialCompiledTest.fallbackGroups()`](../sjf4j-testbench/src/test/java/org/sjf4j/testbench/schema/official/OfficialCompiledTest.java). The test suite rejects stale fallback allowances and unexpected direct-compilation failures.
+For the exact official test-suite groups currently requiring fallback, see [`OfficialCompiledTest.fallbackGroups()`](../../sjf4j-testbench/src/test/java/org/sjf4j/testbench/schema/official/OfficialCompiledTest.java). The test suite rejects stale fallback allowances and unexpected direct-compilation failures.
 
 ## Official JSON Schema tests
 
-Official fixtures live in `sjf4j-testbench/build/official-json-schema-tests/suite/` and are **not committed**.
+Official fixtures live in `../../sjf4j-testbench/build/official-json-schema-tests/suite` and are **not committed**.
 
 ```bash
 # Populate or update the local cache (checks the upstream revision):
@@ -157,7 +157,7 @@ Reports retain per-keyword category breakdowns, but there are no category filter
 
 Run `OfficialCompiledTest` as a **JUnit test** to see and rerun individual dynamic cases in the test tree.
 
-To run a filtered subset as an Application, use `OfficialCompiledMain.main(String[])` from `sjf4j-testbench/src/test/java` with optional arguments:
+To run a filtered subset as an Application, use `OfficialCompiledMain.main(String[])` from `../../sjf4j-testbench/src/test/java` with optional arguments:
 
 ```text
 [dialect [file.json [groupIndex [testIndex]]]]

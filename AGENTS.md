@@ -16,7 +16,7 @@ The goal is consistent JSON semantics across backends, formats, paths, patches, 
 
 - Do not over-abstract. Prefer simple and obvious code.
 - Keep hot paths explicit. This is an open-source base framework; runtime cost matters more than elegance.
-- Follow [docs/compiled-semantics.md](docs/compiled-semantics.md) for processor responsibilities, composition and execution boundaries; update affected support rows and test mode changes in the same PR.
+- Follow [docs/compiled-semantics.md](docs/compiled/compiled-semantics.md) for processor responsibilities, composition and execution boundaries; update affected support rows and test mode changes in the same PR.
 - Explicitly disclose any potential performance regression.
 - Prefer metadata precomputation and cache reuse over repeated reflection, scanning, or branching.
 - Be careful with code size and jar size. Avoid new helper layers or classes unless they clearly pay for themselves.
