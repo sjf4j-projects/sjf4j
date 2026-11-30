@@ -1,424 +1,429 @@
 # Compiled Semantics
 
-Internal implementation reference for the five Compiled APIs. This document records
-the current execution boundaries, not a promise to compile every Runtime feature.
-Keep it in sync when a change moves a boundary.
+This is the internal contract and support inventory of the Compiled APIs.
+It governs processor changes and review, not just documentation of generated code.
+The Runtime model is the semantic reference; Compiled APIs specialize operations
+on that model within their own public operation contracts.
 
-Runtime owns general JSON semantics. Compiled specializes statically known
-operations and reuses Runtime semantics at explicit boundaries. A generated
-method need not be free of Runtime utility calls to be useful.
+The contract below is normative. The support matrices describe the current
+implementation, including known gaps. A gap is not permission to silently
+change semantics, and it is not automatically a request for optimization.
 
-## Execution vocabulary
+## 1. Responsibilities
 
-| Mode | Meaning | Example |
+| Layer | Owns | Must not own |
 | --- | --- | --- |
-| DIRECT | The operation and its Java representation are selected at compilation time. | Public member access, typed parser read, generated predicate, JDBC typed getter. |
-| DYNAMIC | Generated code retains the operation but resolves a value's shape, members or conversion at execution time. | `Nodes`, `NodeWalker`, raw parser reads, adapter calls. |
-| FALLBACK | A semantic unit is delegated to a general Runtime implementation. | `OneOfIO.readOneOf`, structural `NodeMapper.convert`, `StreamingIO.readNode`, `SchemaPlan`. |
-| ERROR | The declaration cannot be accepted under the Compiled API's contract. | Invalid path, ambiguous creator, incompatible mapping, unsupported schema without permission. |
+| Runtime semantic model | Node classification, logical values, properties, codecs, external adapters, OneOf meaning, general execution | Compiled optimization eligibility or generated code |
+| Shared processor semantics | Compile-time counterpart of classification, annotation/registry discovery, access resolution, declaration checks and static type facts | Backend optimizations or operation-specific execution |
+| Operation compiler | Operation contract, recursive value/access/check plans, execution mode and delegation boundary | Another general Runtime engine; backend-specific Java emission |
+| Emitter | Translation of the selected plan to Java and backend primitives | Independent declaration validation, silent semantic strategy changes |
+| Backend implementation | Parser/generator mechanics, native fast paths and backend-specific feasibility | Node/Codec/OneOf/Creator semantics |
 
-DIRECT may call shared helpers such as `Numbers` or format validators. DYNAMIC
-may use a statically selected local adapter. Neither implies a whole-operation
-fallback. Conversely, a cached Runtime plan or metadata object does not turn
-a delegated operation into direct execution.
+Compile-time decisions must preserve the Runtime meaning of shared concepts.
+Where an operation intentionally has a narrower contract (e.g. Mapper reuse,
+JDBC rows, public-only member access), its own documented contract applies.
 
-A method can contain multiple modes. Record both the delegated unit (value,
-property, predicate, object, row, or method) and its reason. The presence of a
-helper call or a class named `RUNTIME` in an internal plan is not sufficient to
-classify its execution.
+The processor cannot discover arbitrary Runtime registrations. It must not
+pretend to know them, or register local declarations globally.
 
-## Summary
+Shared implementation already exists in [CompilationContext][context],
+[TypeSystem][types], [CompiledMetadata][metadata], [PropertyResolver][properties]
+and [NodeAccessResolver][access]. Creator selection remains operation-specific
+when the public construction contracts differ. The table specifies ownership,
+not a requirement to merge all plans into a universal IR.
 
-| API | Compiled unit | Dynamic boundary | Runtime fallback unit | Explicit fallback switch |
-| --- | --- | --- | --- | --- |
-| CompiledBinder | Typed value read/write and structural traversal | Untyped values, dynamic members, codecs, local external reads | Value, selected subtype, containing POJO; some whole writes | No |
-| CompiledMapper | Structural mapping and recursive conversion | Runtime source entries, dynamic member access, scalar conversion | Individual conversion (possibly a structural subtree) | No |
-| CompiledJdbcMapper | Row mapping and column layout | Result metadata, raw/driver-provided column values | Individual column conversion | No |
-| CompiledNavigator | Static path traversal and filter plan | Unknown node access, traversal and function dispatch | Unsupported filter predicate | `fallback=false` by default |
-| CompiledValidator | Schema predicate and Java projection | Dynamic node projection and JSON operations | Entire validation method | `fallback=false` by default |
+## 2. Execution contract
 
-This table describes implementation boundaries rather than a feature checklist.
-The sections below distinguish intentional dynamic behavior from current
-optimization limitations.
+### 2.1 Modes
 
-## Shared model and registration
-
-- `CompilationContext` establishes one generated interface's view of types,
-  annotations, properties, paths, interface methods, codecs and external nodes.
-  `TypeSystem`, `PropertyResolver`, `NodeAccessResolver`, and
-  `StaticPathResolver` are shared by operation-specific compilers.
-- Creator resolution is operation-specific where the public contracts differ.
-  Binding and mapping must not silently adopt each other's constructor rules.
-- A known `@NodeValue` or ValueCodec is a logical value, not a traversable
-  POJO merely because its Java type has fields. Its raw representation may be
-  a container; that does not make the logical value a container.
-- Discovered ValueCodec and ExternalNode declarations belong to the generated
-  interface's metadata view. A statically selected adapter/codec can be
-  referenced directly. Discovery does not register it in Runtime registries.
-- A dynamic value declared as `Object`, an ordinary Runtime call, or a fallback
-  subtree does not automatically inherit the interface's local registrations.
-  Runtime uses its own metadata and configuration unless generated code passes
-  a selected codec/adapter explicitly. Such an operation can fail at execution
-  time if the required Runtime registration is absent.
-- Invalid declarations, ambiguous selection, and known unsafe writes should be
-  diagnosed during annotation processing. An explicit fallback is not a general
-  mechanism for hiding declaration errors. Current coverage of these diagnostics
-  differs by compiler.
-
-Primary implementation: [CompilationContext][context], [TypeSystem][types],
-[CompiledMetadata][metadata], [PropertyResolver][properties],
-[NodeAccessResolver][access].
-
-## CompiledBinder
-
-### Normal binding
-
-| Situation | Read | Write |
+| Symbol | Mode | Contract |
 | --- | --- | --- |
-| Native scalars, boxed primitives, enums | DIRECT typed read/conversion | DIRECT typed write |
-| Known ValueCodec / NodeValue | DIRECT selected metadata; dynamic raw-shape selection when necessary | DIRECT selected metadata/raw writer |
-| Explicit runtime-only codec format or pattern | Runtime metadata resolution; typed or generic codec read | Runtime metadata resolution; codec write |
-| POJO, record, supported creator | DIRECT construction and member binding | DIRECT readable members |
-| JOJO | DIRECT declared members, DYNAMIC extras | DIRECT declared members, dynamic extras delegated as needed |
-| Compatible typed List/Set/Map | DIRECT traversal and recursive value plans | DIRECT traversal, subject to backend boundaries |
-| Java array | DIRECT typed element loop | DIRECT on native JSON backends; FALLBACK on Simple/Snake |
-| Raw List/Map and supported Object containers | DYNAMIC raw container read when eligible | Generated container traversal or streaming fallback |
-| Plain JsonObject/JsonArray | Shared structural helper | Backend-dependent structural or Runtime write |
-| Object | DYNAMIC raw value read | FALLBACK value serialization |
-| ExternalNode with a discovered local adapter | Generated recursive adapter-based construction | Runtime serialization |
-| Other compile-time-unknown external representation | FALLBACK typed Runtime read | FALLBACK Runtime write |
+| D | DIRECT | The operation and access/conversion strategy are statically selected; generate typed operations or call a specific shared primitive. |
+| Y | DYNAMIC | Generated code owns traversal/control flow, but resolves shape, access, dispatch or scalar adaptation at execution time. |
+| F | FALLBACK | Delegate a complete semantic unit to a general Runtime operation. |
+| E | ERROR | Reject the declaration at compile time. Distinguish invalid declarations from valid operations outside the Compiled contract. |
+| — | N/A | Not an operation or concept consumed by this API; not a claim of support. |
+| ? | UNVERIFIED | Current behavior has not been established; must be investigated before relying on it. |
 
-A local external read constructs scalar/object/array nodes through the selected
-adapter and uses its declared child type's ordinary read plan. The current
-write compiler does not select that local-adapter read plan for writing.
-Do not assume a locally readable external representation is also writable
-without Runtime registration.
+A cell describes the execution of the named operation at the named boundary,
+not the transitive mode of every descendant. Multiple symbols denote
+conditional modes; the accompanying condition is part of the cell.
 
-Known unsupported shapes are not automatically delegated. Examples include
-unsafe collection generic arguments or implementation types, unsupported Map
-keys, inaccessible selected POJO members, invalid creators, and an unsupported
-node kind. Unresolved or explicitly runtime-only codec metadata is a separate
-case and can fail during generated-instance initialization or execution.
+DIRECT is not synonymous with inlining. A typed Numbers conversion, selected
+codec call, or direct adapter access is D. A generated switch on runtime
+JSON shape or actual class can be D for dispatch when its cases are fully
+resolved at compile time; resolving a new shape/type/access at execution
+time is Y. Nodes/NodeWalker access, raw reads and strict dynamic scalar
+conversion are Y when the generated enclosing operation remains in control.
+An invocation of a general structural conversion or semantic evaluator is F,
+even if metadata has been cached.
 
-### OneOf read
+The intended optimization progression is F -> Y -> D. It is not a ranking
+of correctness, and no change is justified by that progression alone.
 
-| Declaration / condition | Current execution |
+### 2.2 Decision and delegation rules
+
+1. Validate the declaration before selecting an optimization. Invalid
+   declarations must be rejected when statically knowable, even if execution
+   would otherwise fall back. Do not make an illegal combination legal by
+   returning a fallback plan.
+2. Select D if the operation's relevant static facts suffice, Y if the
+   generated operation can retain control with shared dynamic primitives,
+   or F at an explicit semantic boundary. E is appropriate for a valid
+   operation outside the API's supported contract or when fallback requires
+   permission and is disabled.
+3. Delegate only a complete semantic unit. The unit may be one value,
+   property conversion, selected subtype, containing object, predicate or
+   whole method. A larger unit is necessary when state cannot safely be
+   separated (e.g. PARENT binding or schema evaluated-location tracking).
+4. Do not silently omit constraints, members, policies or invalid input
+   checks to claim a higher mode. Runtime fallback may fail normally for
+   invalid input or missing Runtime registration. It must not silently
+   produce a different successful interpretation under identical semantics
+   and metadata.
+5. Do not catch a failure of a direct operation and retry via Runtime as a
+   substitute for planning. Runtime guards for explicitly planned conditional
+   modes are allowed. An emitter must not introduce a new undocumented
+   semantic fallback.
+6. Compilation must not add Runtime dispatch, registry lookups, allocations
+   or diagnostic bookkeeping to an existing unrelated fast path.
+
+### 2.3 Metadata and composition
+
+- A native OBNT representation is not overridden by a codec registration.
+  A discovered logical value is atomic for ordinary node traversal, even
+  when its encoding is a Map/List. Operations on the encoding must be explicit.
+- Local ValueCodec and ExternalNode declarations belong to the generated
+  interface. D/Y operations may reference a statically selected local
+  declaration. Object-typed unknown values and general Runtime calls use
+  Runtime registrations. Do not implicitly propagate a local registry
+  through fallback. A local-only codec/adapter may consequently be unavailable
+  at that boundary. Explicit codec metadata passed to an existing helper
+  is not global registration.
+- Composite plans recurse by operation, not by concept combinations. A
+  POJO property, a Creator parameter, a container element/value, or a
+  selected subtype uses the normal child operation plan, unless an explicit
+  interaction rule below changes the semantic boundary.
+- Do not invent separate implementations for e.g. OneOf + List + Codec,
+  OneOf + Map + Creator, or ExternalNode + List + POJO. Resolve the parent
+  strategy and recursively resolve its child strategies. A cycle in a
+  supported graph must reuse its plan/helper instead of expanding indefinitely.
+- An unsupported child does not invalidate a valid compiled ancestor unless
+  that ancestor requires shared semantic state or the API contract demands
+  complete compilation. The fallback unit must be stated.
+
+## 3. Support matrix
+
+### How to read the matrix
+
+The independent axes are **operation**, **node representation**, and
+**semantic modifier / placement**. Start with the representation matrix,
+then apply the operation-specific constraints and the interaction matrix.
+No Backend dimension is multiplied into these tables. Backend overrides are
+listed separately in section 6.
+
+A D parent plus an F child is a D parent with an F child, not an entirely
+F graph. A parent-level F overrides descendant optimization inside that unit.
+A whole-method validator fallback overrides all child checks.
+
+Rows are stable review identifiers. The matrices cover supported families
+and known exceptions; they do not assert exhaustive testing of every
+permutation. A question mark is a tracked audit gap, not implicit fallback.
+An unlisted modifier interaction must follow the recursive rule or be
+added as an explicit row before a change relies on it.
+
+### 3.1 Node representation × operation
+
+Here Binder R/W means read/write, Mapper C/U means create/update, Navigator
+R/W means get/find vs put/ensure, and Validator V means validation. The
+ordinary compatible declared-type case is assumed. Operation-level limits
+in section 4 and interaction rules in section 5 qualify these cells.
+
+| ID | Node representation | Binder R | Binder W | Mapper C/U | JDBC row / column | Navigator R/W | Validator V |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| N01 | Native scalar / enum | D | D | D typed conversion | D column; E row | D value; E child traversal | D |
+| N02 | POJO, declared public properties | D | D | D | D row; driver-specific typed column otherwise | D | D/Y projection |
+| N03 | Record / creator-constructed POJO | D | D | D create; E unavailable writes | D row | D read; E immutable writes | D/Y projection |
+| N04 | JOJO declared members | D | D | D | D row | D | D/Y projection |
+| N05 | JOJO dynamic extras | Y raw read | F value writes within generated object | Y shallow entries | Y raw extra columns | Y | Y |
+| N06 | Plain JsonObject | Y structural read | D/Y or F per writer | D/Y shallow projection/update | E row/structural column | Y member access | Y |
+| N07 | Plain JsonArray | Y structural read | D/Y or F per writer | D/Y shallow projection/update | E row/structural column | Y element access | Y |
+| N08 | JAJO (JsonArray subtype) | E current Binder kind | E current Binder kind | D/Y shallow projection/update | E row/structural column | D/Y element access | D/Y |
+| N09 | Map<String,T> | D typed values; Y raw Map | D typed values | D typed mapping; Y dynamic source entries | D/Y only Map<String,Object> row; E other structural column | D/Y keys/values | D/Y |
+| N10 | List<T>, Set<T> | D typed elements; Y raw List | D typed elements | D typed mapping | E row/structural column | D/Y; E unsupported Set index/slice | D/Y |
+| N11 | Java array | D typed elements | D; streaming backend override | D typed mapping / bounded update | E structural row/column except byte[] column D | D | D/Y |
+| N12 | Raw Map/List/Set | D/Y according to declared container | D traversal, dynamic children | D reuse / Y untyped members | Map<String,Object> row only; E other structural targets | D/Y | Y children |
+| N13 | Object / unknown representation | Y raw Object; F typed unknown | F value | Y scalar or supported dynamic structural source; F selected conversions | Y column; E row | Y | Y |
+| N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported create; E automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
+| N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
+| N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
+
+All D container entries assume compatible construction/access and safe generic
+arguments. The child can independently be D, Y or F. Java arrays and Set
+semantics differ by operation; container support is not a promise that every
+collection implementation can be constructed or mutated. Invalid known generic
+writes are errors rather than dynamic assumptions.
+
+### 3.2 Semantic modifier × operation
+
+| ID | Modifier / operation boundary | Binder R/W | Mapper C/U | JdbcMapper | Navigator | Validator |
+| --- | --- | --- | --- | --- | --- | --- |
+| M01 | NodeProperty name / aliases, property strategy | D selected binding names/access | D mapping properties under mapping contract | D column/target selection under JDBC contract | D/Y resolved access | D/Y JSON projection |
+| M02 | NodeIgnore | D exclusion | D property resolution | D property resolution | D/Y resolved visibility | D/Y JSON projection |
+| M03 | Creator | D read; — write | D mapping creator; — update | D row creator | — constructor selection outside ensure's own allocation rules | — |
+| M04 | Known local codec, stable raw type | D selected metadata/raw operation | D compatible conversion, otherwise F/E | D compatible JDBC raw read; otherwise F/E | D/Y scalar projection | D/Y encoded projection |
+| M05 | Multiple codec raw shapes / runtime-only codec selection | Y selected codec; Runtime metadata where needed | Y/F codec conversion; E known incompatible raw types | D if compatible codec selected, otherwise F/E | ? multi-shape projection contract | ? multi-shape projection contract |
+| M06 | Explicit property codec format/pattern | D/Y selected codec; Runtime lookup when needed | — binding codec selection not an independent Mapping rule | D/F selected format; E known unsupported format | ? property codec projection | D/Y supported projection; F/E unsupported |
+| M07 | Type-level OneOf | See B01-B08 | F target conversion when selected; D reuse/explicit conversion may precede it | — no dedicated polymorphic row/column dispatch | — no subtype dispatch; access follows declared type / dynamic boundary | D optional specialization of schema oneOf, otherwise D/Y generic predicate |
+| M08 | Member/Creator OneOf override | See B01-B08 | — no dedicated member-level OneOf strategy; target type strategy still applies | — no dedicated member-level dispatch | — no member-level dispatch | — no dedicated member-level subtype specialization |
+| M09 | Local ExternalNode adapter | See N14, X01-X03 | D/Y supported source/target operations | — | D/Y | D/Y |
+| M10 | Runtime-only extension registration | Y/F only where runtime resolution is selected | Y/F at Runtime conversion | F Runtime codec column | Y dynamic node access | Y dynamic projection or F method |
+| M11 | RegexEngine | — | — | — | D/Y generated predicates, F cached predicate if enabled | D/Y predicates, F method if enabled |
+
+A dash on an annotation does not mean an operation rejects a Java class
+bearing it, nor does it imply that the annotation's meaning is enforced.
+For example, Mapper is not a polymorphic JSON binder. Verify the selected
+mapping strategy rather than inferring support from Binder's annotation model.
+
+## 4. Operation contracts and constraints
+
+### CompiledBinder
+
+Compiled unit: value read/write. Backend/format, includeNulls and exactNumbers
+are selected by the annotation, not inferred from an injected backend binder.
+Read and write use ordinary typed plans, not two general JSON engines.
+
+Known incompatible declared node kind, unsafe Map key or container generic,
+inaccessible selected public-binding member, invalid Creator, or invalid
+codec declaration results in E when analyzed by the normal compiler.
+A known explicit codec may initialize Runtime metadata; unregistered formats
+can fail during initialization or execution. See B01-B08 for current
+OneOf exceptions to normal POJO eligibility. Unknown nodes delegate at
+their own value boundary, not automatically at the document root.
+
+### CompiledMapper
+
+Compiled unit: structural mapping with recursive child conversions.
+Reference reuse, explicit mapper/compute selection, mapping policies and
+typed target construction are its own contract. It is not a replacement for
+NodeMapper. A declared Object source for root Map/JsonObject/JOJO
+projection accepts a runtime Map; for array-like projection a runtime List.
+This is not arbitrary Runtime POJO/container projection.
+
+A dynamic strict scalar conversion is Y; a structural NodeMapper
+conversion (including selected target OneOf) is F at that conversion.
+A raw cast is a Java operation, not Runtime semantic conversion.
+Ordinary mapper leaf helpers use NodeConfig.DEFAULT. Automatic root
+ExternalNode/ValueCodec updates, unsafe target generics, incompatible or
+ambiguous converters, inaccessible members and unsupported structural plans
+are E. No general whole-method mapper fallback exists.
+See [CompiledMapper][mapperannotation] for reuse, create/update and shallow
+projection details.
+
+### CompiledJdbcMapper
+
+Compiled unit: a row and its column reads. A prepared mapper resolves the
+column layout from ResultSetMetaData once. Cursor methods consume rows;
+prepared row mappers do not. Typed JDBC getters, enum String conversion,
+raw getObject and driver typed getObject(Class) are planned column
+strategies. Runtime codec conversion via NodeMapper is F at the column.
+
+Supported row targets are POJO/JOJO, record, supported Creator and
+Map<String,Object>. Map rows use dynamic result metadata; Map mapping
+rules and PRESENT_ONLY on Map are E. Updates, nested JDBC source paths,
+unsupported structural column targets, invalid target paths and unsafe
+types are E. Existing mutable target parents may be traversed but are not
+automatically allocated. A general Runtime row mapper is not a fallback.
+See [CompiledJdbcMapper][jdbcannotation].
+
+### CompiledNavigator
+
+Compiled unit: typed path access and find traversal. Get/put support
+Name/Index/Param; find additionally supports wildcard, union, slice,
+descendant and filter. Unknown nodes use Y rather than whole JsonPath
+fallback. Unsupported static access, invalid path/signature, impossible
+write/ensure allocation and unsafe Map keys are E when detected. A find
+selector inapplicable to a known shape can correctly select nothing.
+
+Unsupported filter predicate: F cached FilterExpr only with fallback=true
+(default false). The enclosing traversal remains generated. Get/put and
+unsupported traversal steps do not gain a fallback from the flag.
+Examples: dynamic filter array literal, unsupported filter path selector,
+scalar operation on container-encoded logical value.
+RegexEngine selection is explicitly shared with fallback predicates.
+
+### CompiledValidator
+
+Compiled unit: a complete validation method. Java projection is an
+optimization of a schema predicate; dynamic Nodes access does not imply F.
+Schema oneOf is an exactly-one-match assertion, not Java @OneOf dispatch.
+A Java subtype mapping can optimize the predicate only if the schema
+justifies it; otherwise evaluate the generic compiled branch count.
+
+If any child or inherited schema binding cannot compile completely,
+delegate the entire method to SchemaPlan with fallback=true; otherwise E.
+ValidationResult always delegates and requires fallback=true.
+Invalid signature, schema resource, binding or schema-analysis errors
+remain E. The original schema resources must be available for F.
+See [CompiledValidator reference](compiled-validator.md) for exact keyword
+coverage and the tested official fallback allowlist.
+
+## 5. Interaction matrix
+
+The rows below override ordinary composition. They identify the specific
+interaction, current mode, and delegation unit. They are not an optimization
+backlog. D/Y/F changes require an explicit decision.
+
+### 5.1 OneOf binding
+
+| ID | Combination | Current mode and boundary |
+| --- | --- | --- |
+| B01 | CURRENT + JSON Type + all candidate raw shapes known | D dispatch; recurse into normal read plan per subtype |
+| B02 | CURRENT + JSON Type + unknown raw shape (including dynamic codec/external shape) | F entire OneOf value |
+| B03 | CURRENT + discriminatorKey + accessible ordinary POJO/record, resolvable Creator, no conflicting discriminator property | D dispatch on capable backend (currently Jackson2); normal subtype-content plan after selection |
+| B04 | B03 + complex/recursive POJO, collection, codec, nested CURRENT or unknown child after discriminator | D/Y/F per normal child plan; no separate subtype restriction |
+| B05 | B03 + discriminator not first | D raw-prefix loop; Y raw buffering; D scalar/selected codec replay; F complex property conversion via NodeMapper; F explicit member/Creator OneOf via Runtime member metadata |
+| B06 | CURRENT + key + JOJO, ineligible Creator/access, writable discriminator name/alias, non-String discriminator Creator argument | F entire OneOf value under current key preflight |
+| B07 | CURRENT + discriminatorPath | F entire OneOf value |
+| B08 | PARENT property in ordinary POJO/JOJO | F containing object read, not just property; write has its own subtype plan |
+| B09 | Selected subtype write | D statically emitted actual-class branch when eligible; F cached PojoInfo write for eligible visible noncompiled POJO, otherwise F value write |
+| B10 | Unmapped actual write class | F ordinary Runtime value write; read mapping is not a write whitelist |
+
+B03/B05: the discriminator-first path allocates no prefix buffer. Generic
+prefix conversion preserves the declared target Type. Prefix conversion
+can use different metadata visibility from the compiled suffix; no
+implicit local registry propagation. A String Creator discriminator can
+be bound directly today; ordinary property/alias binding and non-String
+Creator cases are B06.
+
+The selected subtype's class-level OneOf or direct PARENT property is invalid,
+not B06. The Binder validator also rejects empty cases, self-cases,
+unassignable candidates, simultaneous key/path, non-POJO key cases,
+empty when lists, duplicate when values/known raw shapes, invalid
+ROOT/PARENT scopes, and conflicting Creator annotations/codec selection.
+The current validation applies to encountered declarations, not arbitrary
+Runtime-only nested types.
+
+B09 has a conservative preflight over candidate visibility, property access,
+object strategy, ignore annotations and nested graph compatibility.
+Some mapped constant String properties can be inlined. This eligibility
+differs from ordinary POJO compilation; do not extend it without reviewing
+the contract. A visible subtype lacking a direct plan can still use a
+cached Runtime writer.
+
+### 5.2 Other composition boundaries
+
+| ID | Combination | Current mode and boundary |
+| --- | --- | --- |
+| X01 | ExternalNode + known local child type | Binder read and supported Mapper/Navigator/Validator operations recurse with the selected adapter where the type remains known |
+| X02 | Local ExternalNode / Codec + Object-typed child or general Runtime conversion | Y/F with Runtime metadata; local registration not implicitly inherited |
+| X03 | ExternalNode + Binder write | F Runtime serialization, even if local adapter was sufficient for read |
+| X04 | Known logical codec + container encoding + ordinary path traversal | E direct traversal into logical value; inapplicable find selections can be empty |
+| X05 | Known logical codec + schema constraints on raw representation | D/Y supported projection; unsupported projection F/E whole method |
+| X06 | OneOf target + Mapper create/nested conversion | F value conversion when OneOf strategy selected; explicit mapper/reuse precedence may bypass it |
+| X07 | OneOf + Mapper member override / JDBC polymorphic target | — dedicated strategy absent; ? exact diagnostics and behavior for all such declarations |
+| X08 | ExternalNode + descendant find | D/Y homogeneous local child type; E heterogeneous local traversal |
+| X09 | ExternalNode + deep JSON equality in Validator (container const/enum, uniqueItems) | F/E whole method |
+| X10 | Schema oneOf + known Java CURRENT key candidates | D typed specialization if available; D/Y generic branch count; F/E if complete predicate cannot compile |
+| X11 | Schema unevaluatedProperties/items + cross-schema evaluated-location state | F/E whole method, except supported statically provable/local coverage |
+| X12 | Schema dynamic/recursive refs + unresolved scope, adjacent assertions or specialization limit | F/E whole method; supported references use D helper calls |
+| X13 | Schema custom vocabularies / unsupported active dialect assertions | F/E whole method |
+| X14 | Inherited schema bindings + unsupported child check | F/E whole method |
+| X15 | Supported parent + recursive typed child (POJO, containers, Creator, CURRENT OneOf) | Compose ordinary child plan; no special compiler per permutation. Explicit B/X boundaries override this rule. |
+| X16 | Local codecs with multiple raw shapes + Navigator/Validator projection | ? confirm selection/shape semantics rather than assume Binder behavior |
+| X17 | Explicit property codec + Navigator/Mapper property access | ? audit projection vs ordinary logical-value treatment; no implicit promise of binding-format equivalence |
+| X18 | Runtime-only registered concrete class not statically recognized as an extension | ? verify classification/diagnostic per operation; not automatically a known external/codec plan |
+
+For X15, support is operation-specific: e.g. JDBC is not a recursive
+JSON mapping engine; an immutable target cannot be updated; a Validator
+child F promotes to method F. The rule is not permission to ignore these
+constraints. Unknown rows are audit work, not feature work.
+
+## 6. Binder backend realization (separate axis)
+
+The semantic matrix is independent of native parser/generator choices.
+Backend capability can lower a supported binding plan's execution mode but
+must not redefine the declaration contract. Do not duplicate B/X rows
+for each backend.
+
+Current overrides to the semantic matrix:
+
+| Boundary | Backend realization |
 | --- | --- |
-| CURRENT, no discriminator, all raw JSON shapes statically known | DIRECT JSON-type switch on all seven backends, then normal candidate read plans |
-| Any candidate raw shape unknown | FALLBACK entire OneOf value; no partial shape table |
-| CURRENT, discriminatorKey, eligible POJO candidates, Jackson2 | DIRECT discriminator switch; generated subtype-content reader |
-| Same key mapping on other backends | FALLBACK entire OneOf value |
-| CURRENT, discriminatorPath | FALLBACK entire OneOf value |
-| PARENT property | FALLBACK containing POJO/JOJO (including other properties in that object) |
+| JSON Type OneOf | All seven backends compile dispatch where B01 applies |
+| CURRENT key OneOf | Jackson2 implements B03-B05; other backends use F value |
+| Java array write | Native JSON backends direct; Simple/Snake delegate |
+| Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see StreamingWriteEmitter graph checks |
+| Fastjson2 write | F whole write if native writer features disallow raw-name fast path |
 
-For Jackson2 key dispatch, every candidate must pass the current preflight:
-accessible class/record, ordinary OBJECT_POJO, resolvable Creator, no direct
-PARENT OneOf or class-level OneOf on the subtype. A writable discriminator
-property (including aliases) still prevents this optimization. A consumed
-Creator argument may currently be bound directly only if it is String.
-JOJO candidates still use Runtime. Neither final classes nor exactly one
-public constructor are required.
+JSON AUTO selection occurs at compile time: Jackson3, Jackson2, Gson,
+Fastjson2, JSON-P, Simple; YAML uses Snake. Other native traversal,
+name-matching, cursor handoff and output optimizations are implementation
+details to audit separately. Their presence is not proof of D semantic
+execution; their absence is not a semantic gap.
 
-After dispatch, the selected subtype reuses normal compiled reads. Before
-dispatch, names and raw values are buffered in input order, lazily allocated
-only if needed. Scalar replay is direct; codec replay uses selected metadata;
-complex replay uses `NodeMapper.convert` (including generic target type).
-Explicit member/creator OneOf replay uses `OneOfIO.convertRawOneOf` with
-Runtime member metadata. Class-level OneOf replay uses NodeMapper. Consequently
-local registration behavior can differ between a complex buffered prefix and
-a directly compiled suffix. This is a property-level fallback, not a whole
-object fallback. Nested CURRENT OneOf and recursive subtype graphs can compile
-without a scalar-only preflight restriction.
+## 7. Change and verification contract
 
-The declaration validator rejects empty cases, self-cases, incompatible
-candidate types, simultaneous key/path discriminators, non-POJO key cases,
-empty/duplicate discriminator values, duplicate statically known raw shapes,
-invalid ROOT/PARENT usage, selected subtype class-level OneOf, and selected
-subtype direct PARENT fields (including inherited fields). Creator
-scope/codec/annotation conflicts are also checked. These checks apply to
-encountered declarations; they are not a proof that every Runtime-only nested
-declaration has been analyzed.
+For each processor change affecting shared concepts or execution modes:
 
-### OneOf write
+1. Identify the relevant N/M/B/X rows and operation. Specify the old and
+   proposed mode, delegation unit, metadata visibility and reason. If a
+   combination is not covered, first determine whether ordinary composition
+   suffices or a new interaction row is necessary.
+2. Update the matrix in the same PR as a changed boundary. A D -> Y/F,
+   Y -> F, or accepted -> E change must be explicitly justified; potential
+   performance regressions require approval under [AGENTS.md](../AGENTS.md).
+   Do not upgrade a cell merely because a generator now emits some code.
+3. Test the declared behavior and the execution boundary. For D, assert
+   the typed/direct path; for Y, assert generated control flow and the
+   intended dynamic primitive; for F, assert the exact delegation unit
+   and preserved compiled siblings/ancestors where promised; for E, assert
+   the diagnostic. Compare semantic outcomes to Runtime where the same
+   operation contract and registrations apply.
+4. Test composition by representative nested/recursive fixtures and each
+   exception row, rather than a Cartesian product of all annotations.
+   Add separate backend fixtures only when backend realization differs.
+5. Prefer optimizing a generic plan strategy from F to Y to D over
+   specializing a new concept pair. A remaining documented F is acceptable.
+   No optimization may reimplement general Runtime semantic state merely
+   to change a matrix label.
 
-Write dispatch is based on the actual Java class, not the order or presence of
-a JSON discriminator. All backends can emit eligible mapped subtype branches.
-The current writer preflights each candidate graph, including visibility,
-property access, object strategy and container compatibility. A mapped
-constant String may be inlined under its existing special rules.
+### Enforcement roadmap
 
-- Eligible candidate: normal compiled write plan.
-- Visible POJO candidate that fails the graph preflight: cached Runtime
-  `PojoInfo` and `StreamingIO.writePojo`.
-- Other candidate or unmapped actual class: ordinary Runtime write of the
-  value. Runtime can serialize classes not listed in the read mapping.
+The following is required direction, not machinery already implemented:
 
-The write preflight is more conservative than ordinary POJO write compilation
-(e.g. custom property naming/strategy, ignore annotations and inaccessible
-members). This is a current optimization boundary, not a new JSON contract.
+- Consolidate duplicated shared classification/validation at the shared
+  processor layer where contracts match. Do not build a universal IR.
+- Make semantic execution decisions explicit in operation plans. Move
+  implicit emitter-only delegation decisions into planning, or expose
+  backend realization decisions separately. Existing mixed decisions
+  remain visible until migrated.
+- Provide an opt-in compile-time report of method, semantic location,
+  row/boundary, mode, delegation unit and reason from actual plans and
+  backend realization. No generated runtime instrumentation.
+- Add a shared test inventory of declared matrix cases and expected modes.
+  Reject unrecorded mode changes and stale fallback allowances in CI.
+  Keep the Markdown matrix a readable contract; do not rely on manually
+  maintained claims as the only verification.
 
-### Backend boundaries
+The current implementation has source-generation assertions and execution
+tests, plus the Validator official fallback allowlist, but no uniform
+cross-API plan report or matrix CI gate. Until those exist, review must
+check actual generated code and explicitly disclose unverified cases.
+Completeness means every in-scope operation has a deliberate, inspectable
+mode and defined composition boundary, not that every cell becomes D.
 
-| Backend | Structural read/write strategy | JSON-type OneOf read | Key OneOf read |
-| --- | --- | --- | --- |
-| Jackson2 | Native traversal/name matching plus typed wrapper reads; native write | DIRECT dispatch | DIRECT eligible POJO dispatch |
-| Jackson3 | Native traversal; additional native read specialization for supported graphs; native write | DIRECT dispatch | FALLBACK |
-| Fastjson2 | Native raw-name fast paths, generic matcher continuation; native UTF-8/UTF-16 write | DIRECT dispatch | FALLBACK |
-| Gson | Streaming read; shared structural JSON write | DIRECT dispatch | FALLBACK |
-| JSON-P | Streaming read; shared structural JSON write | DIRECT dispatch | FALLBACK |
-| Simple | Streaming read/write | DIRECT dispatch | FALLBACK |
-| Snake (YAML) | Streaming read/write | DIRECT dispatch | FALLBACK |
+## Source ownership index
 
-AUTO is a compile-time backend selection, not runtime backend dispatch.
-The JSON priority is Jackson3, Jackson2, Gson, Fastjson2, JSON-P, Simple.
-YAML selects Snake. An unavailable or incompatible explicit backend is an
-error.
-
-Additional write boundaries:
-
-- Simple/Snake use the streaming writer. With `includeNulls=false`, a
-  non-codec root delegates to Runtime. With nulls included, a graph that is
-  not fully concrete and has no adapted descendant also delegates at the
-  root. Graph eligibility is determined by `fullyConcreteGraph` and
-  `containsAdaptedValue` in StreamingWriteEmitter, not just the root type.
-- Fastjson2 falls back for an entire write when native writer features do not
-  permit its raw-name path. Generic field-name matching on read is not the
-  same as a Runtime binding fallback.
-- Backend and annotation-fixed `includeNulls` / `exactNumbers` policies
-  remain in effect where generated code delegates. An injected backend binder
-  customizes native settings, not the compiled interface's semantic policies.
-
-Primary implementation: [BindingCompiler][binding], [ReadEmitter][read],
-[BindingHelperEmitter][bindinghelper], [WriteEmitter][write],
-[StreamingWriteEmitter][streamwrite], [Fastjson2WriteEmitter][fastwrite],
-[BackendCatalog][backends].
-
-## CompiledMapper
-
-CompiledMapper generates mappings between declared Java types; it is not a
-general replacement for NodeMapper. The compiler selects a conversion strategy
-for each root or nested value.
-
-| Situation | Current execution |
+| Area | Implementation |
 | --- | --- |
-| Assignable value under reuse policy | DIRECT reference reuse |
-| Explicit / preferred / selected mapper or compute method | DIRECT invocation |
-| POJO/record/creator mapping | DIRECT property reads, construction and writes |
-| Typed List/Set/array/Map conversion | DIRECT generated traversal, recursive conversion plans |
-| Plain JsonObject/JsonArray and dynamic JOJO extras | Shallow projection as specified by the mapping contract |
-| Map/JsonObject or unknown source member access | DYNAMIC access and generated conversion |
-| Known local ExternalNode source/target | Adapter operations for supported scalar and structural create mappings |
-| Known codec | Direct codec conversion where raw types and declarations permit |
-| Runtime value codec / dynamic strict scalar adaptation | Runtime NodeMapper leaf conversion |
-| Type-level OneOf target selected as conversion strategy | FALLBACK individual conversion through NodeMapper |
-| RawPolicy.CAST | Java cast, not a Runtime semantic conversion |
-
-An assignable reuse or selected explicit conversion may precede OneOf or
-codec conversion. The automatic strategy is not applied when a different
-strategy has already been selected.
-
-A declared Object source does not imply arbitrary Runtime structural mapping:
-for generated root Map/JsonObject/JOJO projections it must be a runtime Map,
-and for generated array-like projections a runtime List. Statically known
-local external sources use their adapter-specific path. Runtime leaf
-conversion uses NodeConfig.DEFAULT and Runtime registrations; it is not
-equivalent to compiling a full nested structural mapper.
-
-Unsupported automatic root ExternalNode updates, root ValueCodec updates,
-unsafe target generics, ambiguous/incompatible converters, impossible
-constructor/property access and unsupported structural shapes produce
-diagnostics. A failed plan is not silently replaced with a general mapper.
-Private Runtime binding properties are outside CompiledMapper's contract.
-
-Primary implementation: [ConverterResolver][converter],
-[ConversionCompiler][conversion], [ConversionEmitter][conversionemitter],
-[MappingCompiler][mapping], [CompiledMapper][mapperannotation].
-
-## CompiledJdbcMapper
-
-JDBC mapping has a different source model: a JDBC row, not an arbitrary JSON
-object graph. Column discovery and driver conversion are expected execution
-behavior, not failed Java specialization.
-
-| Situation | Current execution |
-| --- | --- |
-| Known POJO/JOJO, record, selected Creator | DIRECT compiled row construction |
-| ResultSetMetaData / prepared JdbcRowMapper | DYNAMIC column layout resolution; typed generated row mapper |
-| Map<String, Object> row | DYNAMIC column enumeration and raw JDBC values |
-| JOJO extras | DYNAMIC unconsumed columns |
-| Standard scalar/SQL types | DIRECT typed ResultSet getters, with null handling |
-| Enum | DIRECT string read and enum conversion |
-| Object column | DYNAMIC getObject |
-| Local compatible ValueCodec | DIRECT read of codec raw JDBC type and codec call |
-| NodeValue or codec requiring Runtime conversion | FALLBACK column conversion via getObject and NodeMapper.to |
-| Other driver-supported/custom scalar types | DYNAMIC JDBC typed getObject(Class), not NodeMapper |
-
-Prepared mappers capture column layout, not the ResultSet. Ordinary cursor
-methods consume rows; prepared row mappers do not. The driver determines
-support for JDBC typed conversions. Built-in JSON codecs do not by themselves
-change JDBC's typed read strategy.
-
-ERROR: non-concrete row/column types; unsupported row targets; Map row
-targets other than Map<String,Object>; rules or PRESENT_ONLY on Map row
-targets; updates, nested JDBC source paths, unsupported nested structural
-column targets, invalid target paths/creators and inaccessible members.
-Mutable target property paths can traverse existing parents; parents are
-not allocated automatically. No generic Runtime row-mapper fallback exists.
-
-Primary implementation: [JdbcCompiler][jdbc], [JdbcEmitter][jdbcemitter],
-[CompiledJdbcMapper][jdbcannotation].
-
-## CompiledNavigator
-
-Get/put paths and find paths have different plans.
-
-| Situation | Current execution |
-| --- | --- |
-| Static Name/Index/Param get and put | DIRECT path plan and typed access |
-| Statically known local ExternalNode | Generated adapter access |
-| Unknown node or dynamic JOJO/JsonObject member | DYNAMIC Nodes/NodeWalker access |
-| Find name/index, wildcard, slice, union, descendant | Generated selection/traversal; dynamic iteration where needed |
-| Supported filter expressions | Generated predicate and shared semantic helpers |
-| Registered/custom filter function | Generated call with runtime function dispatch as needed |
-| Unsupported filter expression | FALLBACK cached FilterExpr, only with fallback=true |
-
-A fallback predicate does not replace the enclosing find traversal with
-JsonPath execution. Get and put do not gain a Runtime fallback from the
-flag. Descendant traversal of an open graph uses dynamic traversal;
-a homogeneous local ExternalNode can retain the adapter's child type.
-Non-homogeneous local ExternalNode descendant traversal is rejected.
-
-Invalid static access, invalid operation signatures/paths, impossible target
-writes, unsupported ensure allocation, unsafe Map keys, and traversal into
-logical values are compile errors when detected (some inapplicable find
-selectors instead select nothing by JSONPath semantics).
-Unsupported filter expressions fail compilation by default; examples include
-dynamic array literals, unsupported path selectors or scalar operations on
-container-encoded logical values. A filter may still fail at execution for
-invalid dynamic input or an unavailable function.
-
-Regex engine selection applies to both compiled regex predicates and cached
-fallback predicates; it is explicitly supported, unlike arbitrary local
-node registrations crossing a fallback boundary.
-
-Primary implementation: [NavigatorMethodAnalyzer][navanalyzer],
-[PathCompiler][pathcompiler], [FindCompiler][find], [FilterCompiler][filter],
-[FindEmitter][findemitter], [CompiledNavigator][navannotation].
-
-## CompiledValidator
-
-The schema predicate is compiled independently of the fastest available
-Java projection. Boolean and void methods can be compiled without SchemaPlan
-evaluation; dynamic Nodes access does not disqualify them.
-
-| Situation | Current execution |
-| --- | --- |
-| Standard supported assertions (draft-07, 2019-09, 2020-12) | DIRECT generated predicates |
-| Known POJO fields/getters | DIRECT access when semantically safe |
-| Object/Map/JSON tree, dynamic POJO projection | DYNAMIC Nodes traversal within compiled predicates |
-| Known local ExternalNode | Adapter-based projection for supported assertions |
-| NodeValue / codec | Logical value projection, not POJO member traversal |
-| Schema oneOf with known Java candidates | Optional typed specialization; generic compiled branch count where needed |
-| Static references / supported dynamic-reference specialization | Generated helper calls |
-| Unsupported schema or unsupported Java projection | FALLBACK entire method if allowed; otherwise ERROR |
-| ValidationResult return | FALLBACK entire method; requires fallback=true |
-
-Important Runtime-only cases:
-
-- Cross-schema evaluated-location tracking for unevaluatedProperties/items,
-  beyond supported isolated and statically provable coverage.
-- Unsupported adjacent reference assertions, unresolved dynamic scope or
-  specialization limit; custom vocabulary/meta-schema semantics and
-  unsupported active dialect keywords.
-- Unsupported projection of codec representations, or deep JSON equality
-  (container const/enum and uniqueItems) on local external representations.
-- Aggregated ValidationResult diagnostics.
-
-A child check with a fallback, including a oneOf without a complete generic
-compiled predicate, propagates to method planning. For inherited schema
-bindings, a single unsupported binding delegates the entire method. The
-presence of subplan machinery in the emitter does not imply that the public
-method compiler currently mixes unsupported checks into an otherwise direct
-validator.
-
-Invalid signatures, invalid or missing schema resources/bindings, and
-schema-analysis errors are not repaired by fallback. Runtime fallback requires
-the original schema resources at deployment. The existing
-[CompiledValidator reference](compiled-validator.md) describes exact keyword
-coverage and the official test-suite allowlist; avoid maintaining a second
-independent keyword inventory here.
-
-Primary implementation: [SchemaCompiler][schema], [SchemaMethodGenerator][schemamethod],
-[SchemaCheck][schemacheck], [SchemaEmitter][schemaemitter].
-
-## Convergence policy (proposed maintenance rules)
-
-The preceding sections describe current code; this section describes the
-recommended direction, not additional implemented behavior.
-
-1. Optimize operations, not the Cartesian product of concepts. Let normal
-   recursive plans handle nested combinations. Do not implement a second
-   raw-to-node converter or a second schema evaluator in generated code.
-2. Share classification, metadata discovery, access resolution and declaration
-   validation where the semantic contract is the same. Keep operation-specific
-   plans, Backend emitters and Creator rules where contracts genuinely differ.
-   A universal execution IR is not required.
-3. Prefer the smallest semantic delegation that retains correctness. A larger
-   boundary is appropriate when evaluation state must remain shared (PARENT
-   OneOf, complex Schema evaluation). Do not force finer fallback at the
-   expense of another implementation of that state.
-4. Report invalid static declarations early. Distinguish a valid but
-   unsupported optimization from an invalid declaration. Do not add special
-   preflight exceptions merely to preserve historical fallback behavior.
-5. Treat local metadata visibility as explicit. Do not propagate local
-   registries through arbitrary Runtime calls or add global registration
-   side effects to make every combination work.
-6. New direct paths must justify their maintenance cost with a representative
-   usage or measured benefit. Preserve existing hot paths and disclose
-   potential regressions as required by AGENTS.md. Fallback itself is not a bug.
-
-### Open boundaries to review, not a feature backlog
-
-| Boundary | Question |
-| --- | --- |
-| Binder OneOf | Are key dispatch differences, prefix/suffix local metadata differences and conservative writer eligibility acceptable and documented? |
-| Binder backends | Is whole-root streaming/Fastjson2 fallback still necessary for each condition? |
-| Shared metadata | Which static classifications and OneOf diagnostics are duplicated or inconsistent across operations? |
-| ExternalNode | Which local read/write/conversion boundaries are intentionally asymmetric? |
-| Validator | Which official fallback groups are intentional long-term evaluation boundaries? |
-| Diagnostics | Which Runtime handoffs remain implicit in emitters rather than explicit in a compiler plan? |
-
-Do not interpret this table as a mandate to implement each missing direct
-path. First decide whether the existing boundary is acceptable.
-
-### Verification and observability
-
-Today the fallback flags and diagnostics differ by API. There is no single
-cross-API report. Existing generated-source assertions, execution tests and
-the Validator official fallback allowlist provide partial visibility.
-
-A future opt-in annotation-processing report should record method, semantic
-location, mode, delegated unit and reason, based on the actual compiler plan
-and emitter decisions. Do not introduce runtime counters, per-call checks or
-a public API option solely to produce this report. Before adding a shared
-abstraction, inventory the existing decision sites.
-
-Keep tests focused on both outcomes and boundaries:
-
-- For direct optimizations, assert the intended generated path and execute
-  representative inputs, including nested and recursive values.
-- For intentional fallback, verify the delegated unit, Runtime equivalence
-  where the same registrations/configuration apply, and preservation of
-  compiled ancestors or siblings where promised.
-- For invalid declarations, assert the compiler diagnostic rather than
-  a later Runtime exception.
-- Test backend-specific decisions only where semantics or execution differ.
-  Share fixtures rather than enumerating every theoretical combination.
-
-Suggested completion criterion: each supported declaration has a deliberate
-execution boundary, invalid cases are diagnosed when statically knowable,
-and direct/fallback decisions can be inspected and tested. Zero Runtime calls
-is not a completion criterion.
+| Shared model | [CompilationContext][context], [TypeSystem][types], [CompiledMetadata][metadata], [PropertyResolver][properties], [NodeAccessResolver][access] |
+| Binding | [BindingCompiler][binding], [ReadEmitter][read], [BindingHelperEmitter][bindinghelper], [WriteEmitter][write] |
+| Backend realization | [BackendCatalog][backends], [StreamingWriteEmitter][streamwrite], [Fastjson2WriteEmitter][fastwrite] |
+| Mapping | [ConverterResolver][converter], [ConversionCompiler][conversion], [ConversionEmitter][conversionemitter], [MappingCompiler][mapping] |
+| JDBC | [JdbcCompiler][jdbc], [JdbcEmitter][jdbcemitter] |
+| Navigating | [NavigatorMethodAnalyzer][navanalyzer], [PathCompiler][pathcompiler], [FindCompiler][find], [FilterCompiler][filter], [FindEmitter][findemitter] |
+| Validating | [SchemaCompiler][schema], [SchemaMethodGenerator][schemamethod], [SchemaCheck][schemacheck], [SchemaEmitter][schemaemitter] |
 
 [context]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/CompilationContext.java
 [types]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/type/TypeSystem.java
