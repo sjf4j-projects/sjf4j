@@ -146,9 +146,9 @@ class SchemaRegistryTest {
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(URI.create("file:///schemas/root.json"), schema);
 
-        SchemaResource canonical = registry.findLocalResource(SchemaUtil.normalizeUriKey("file:///schemas/defs/user.json"));
+        SchemaResource canonical = registry.findResource(SchemaUtil.normalizeUriKey("file:///schemas/defs/user.json"));
         assertNotNull(canonical);
-        assertSame(canonical, registry.findLocalResource(SchemaUtil.normalizeUriKey("file:///schemas/root.json")));
+        assertSame(canonical, registry.findResource(SchemaUtil.normalizeUriKey("file:///schemas/root.json")));
     }
 
     @Test
@@ -160,7 +160,7 @@ class SchemaRegistryTest {
         registry.index(schema);
         SchemaPlan plan = registry.resolve(canonical);
         assertSame(plan, registry.register(retrieval, schema));
-        assertSame(plan, registry.resolveBuilt(retrieval));
+        assertSame(plan, registry.findBuiltPlan(retrieval));
         assertSame(plan, registry.resolve(canonical));
         assertSame(plan, registry.register(schema));
     }
@@ -261,7 +261,7 @@ class SchemaRegistryTest {
     }
 
     @Test
-    void resolveBuilt_doesNotLazyCompileIndexedSchema() {
+    void findBuiltPlan_doesNotLazyCompileIndexedSchema() {
         ObjectSchema schema = (ObjectSchema) JsonSchema.fromJson("{" +
                 "\"$id\":\"https://example.com/user\"," +
                 "\"type\":\"string\"" +
@@ -271,9 +271,9 @@ class SchemaRegistryTest {
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(schema);
 
-        assertNull(registry.resolveBuilt(uri));
+        assertNull(registry.findBuiltPlan(uri));
         assertNotNull(registry.resolve(uri));
-        assertNotNull(registry.resolveBuilt(uri));
+        assertNotNull(registry.findBuiltPlan(uri));
     }
 
     @Test
