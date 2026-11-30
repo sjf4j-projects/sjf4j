@@ -400,4 +400,121 @@ class CompiledExternalNodeGenerationTest {
             assertEquals("hello", value.getClass().getField("text").get(value));
         }
     }
+
+    @Test
+    void localExternalScalarMappingUsesStrictExtractionAndNonNullFactories() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Scalar.java",
+                "package fixture; public final class Scalar { public final Object raw; "
+                + "public Scalar(Object raw) { this.raw = raw; } }");
+        sources.put("fixture/Extensions.java",
+                "package fixture; import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "
+                + "import org.sjf4j.exception.NodeException; "
+                + "public interface Extensions { ExternalNode<Scalar,Object> ADAPTER = new ExternalNode<Scalar,Object>() { "
+                + "public Class<Scalar> nodeType() { return Scalar.class; } "
+                + "public Class<Object> childType() { return Object.class; } "
+                + "public JsonType jsonType(Scalar node) { return JsonType.of(node.raw); } "
+                + "public String toString(Scalar node) { if (node.raw == null || node.raw instanceof String) return (String) node.raw; throw new NodeException(\"expected string\"); } "
+                + "public Number toNumber(Scalar node) { if (node.raw == null || node.raw instanceof Number) return (Number) node.raw; throw new NodeException(\"expected number\"); } "
+                + "public Boolean toBoolean(Scalar node) { if (node.raw == null || node.raw instanceof Boolean) return (Boolean) node.raw; throw new NodeException(\"expected boolean\"); } "
+                + "public Scalar createValueNode(Object value) { if (value == null) throw new AssertionError(\"null factory input\"); return new Scalar(value); } }; }");
+        sources.put("fixture/Choice.java", "package fixture; public enum Choice { ONE, TWO }");
+        sources.put("fixture/Strict.java",
+                "package fixture; import org.sjf4j.annotation.mapping.*; "
+                + "@CompiledMapper public interface Strict extends Extensions { "
+                + "String text(Scalar source); int integer(Scalar source); Boolean bool(Scalar source); "
+                + "Character character(Scalar source); Choice choice(Scalar source); "
+                + "Scalar fromString(String source); Scalar fromInt(int source); "
+                + "Scalar fromCharacter(Character source); Scalar fromChoice(Choice source); }");
+        sources.put("fixture/Lenient.java",
+                "package fixture; import org.sjf4j.annotation.mapping.*; "
+                + "@CompiledMapper public interface Lenient extends Extensions { "
+                + "@MappingOptions(raws=RawPolicy.LENIENT) Integer integer(Scalar source); "
+                + "@MappingOptions(raws=RawPolicy.LENIENT) String text(Scalar source); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String strictSource = result.generatedSource("fixture/Strict_Impl.java");
+        assertTrue(strictSource.contains("Extensions.ADAPTER.toString("), strictSource);
+        assertTrue(strictSource.contains("Extensions.ADAPTER.toNumber("), strictSource);
+        assertTrue(strictSource.contains("Extensions.ADAPTER.toBoolean("), strictSource);
+        assertTrue(strictSource.contains("Extensions.ADAPTER.createValueNode("), strictSource);
+        assertFalse(strictSource.contains("ADAPTER.jsonType("), strictSource);
+        String lenientSource = result.generatedSource("fixture/Lenient_Impl.java");
+        assertTrue(lenientSource.contains("Extensions.ADAPTER.jsonType("), lenientSource);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> scalar = loader.loadClass("fixture.Scalar");
+            Class<?> choice = loader.loadClass("fixture.Choice");
+            Class<?> strict = loader.loadClass("fixture.Strict_Impl");
+            Class<?> lenient = loader.loadClass("fixture.Lenient_Impl");
+            Object mapper = strict.getConstructor().newInstance();
+            Object coercer = lenient.getConstructor().newInstance();
+            java.lang.reflect.Constructor<?> constructor = scalar.getConstructor(Object.class);
+            Object text = constructor.newInstance("ONE");
+            Object letter = constructor.newInstance("A");
+            Object number = constructor.newInstance(42);
+            Object bool = constructor.newInstance(true);
+            Object nil = constructor.newInstance((Object) null);
+            Object one = choice.getEnumConstants()[0];
+            assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(scalar));
+            assertEquals("ONE", strict.getMethod("text", scalar).invoke(mapper, text));
+            assertEquals(42, strict.getMethod("integer", scalar).invoke(mapper, number));
+            assertEquals(true, strict.getMethod("bool", scalar).invoke(mapper, bool));
+            assertEquals('A', strict.getMethod("character", scalar).invoke(mapper, letter));
+            assertEquals(one, strict.getMethod("choice", scalar).invoke(mapper, text));
+            assertEquals(null, strict.getMethod("text", scalar).invoke(mapper, nil));
+            assertEquals(0, strict.getMethod("integer", scalar).invoke(mapper, nil));
+            assertEquals(0, strict.getMethod("integer", scalar).invoke(mapper, (Object) null));
+            assertEquals(null, strict.getMethod("bool", scalar).invoke(mapper, nil));
+            assertEquals(null, strict.getMethod("fromString", String.class).invoke(mapper, (Object) null));
+            java.lang.reflect.Field raw = scalar.getField("raw");
+            assertEquals("x", raw.get(strict.getMethod("fromString", String.class).invoke(mapper, "x")));
+            assertEquals(42, raw.get(strict.getMethod("fromInt", int.class).invoke(mapper, 42)));
+            assertEquals("A", raw.get(strict.getMethod("fromCharacter", Character.class).invoke(mapper, 'A')));
+            assertEquals("ONE", raw.get(strict.getMethod("fromChoice", choice).invoke(mapper, one)));
+            java.lang.reflect.InvocationTargetException mismatch = org.junit.jupiter.api.Assertions.assertThrows(
+                    java.lang.reflect.InvocationTargetException.class,
+                    () -> strict.getMethod("text", scalar).invoke(mapper, number));
+            assertTrue(mismatch.getCause() instanceof org.sjf4j.exception.NodeException);
+            assertEquals(42, lenient.getMethod("integer", scalar).invoke(coercer, constructor.newInstance("42")));
+            assertEquals("42", lenient.getMethod("text", scalar).invoke(coercer, number));
+            assertEquals(null, lenient.getMethod("integer", scalar).invoke(coercer, nil));
+        }
+    }
+
+    @Test
+    void localExternalArrayUsesTypedScalarElements() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Tree.java",
+                "package fixture; import java.util.List; public final class Tree { public final Object raw; "
+                + "public Tree(Object raw) { this.raw = raw; } }");
+        sources.put("fixture/Mapper.java",
+                "package fixture; import java.util.List; import org.sjf4j.JsonType; "
+                + "import org.sjf4j.external.ExternalNode; import org.sjf4j.annotation.mapping.*; "
+                + "@CompiledMapper public interface Mapper { "
+                + "ExternalNode<Tree,Tree> ADAPTER = new ExternalNode<Tree,Tree>() { "
+                + "public Class<Tree> nodeType() { return Tree.class; } "
+                + "public Class<Tree> childType() { return Tree.class; } "
+                + "public JsonType jsonType(Tree node) { return JsonType.of(node.raw); } "
+                + "public int sizeInArray(Tree node) { return ((List<?>) node.raw).size(); } "
+                + "public Tree getInArray(Tree node,int idx) { return (Tree) ((List<?>) node.raw).get(idx); } "
+                + "public String toString(Tree node) { return (String) node.raw; } }; "
+                + "List<String> map(Tree source); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertTrue(generated.contains("Mapper.ADAPTER.getInArray("), generated);
+        assertTrue(generated.contains("Mapper.ADAPTER.toString("), generated);
+        assertFalse(generated.contains("NodeMapper.toString("), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> tree = loader.loadClass("fixture.Tree");
+            Class<?> mapper = loader.loadClass("fixture.Mapper_Impl");
+            java.lang.reflect.Constructor<?> constructor = tree.getConstructor(Object.class);
+            Object first = constructor.newInstance("first");
+            Object nil = constructor.newInstance((Object) null);
+            Object root = constructor.newInstance(java.util.Arrays.asList(first, nil, null));
+            assertEquals(java.util.Arrays.asList("first", null, null), mapper.getMethod("map", tree)
+                    .invoke(mapper.getConstructor().newInstance(), root));
+        }
+    }
+
 }

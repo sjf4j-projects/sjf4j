@@ -326,10 +326,11 @@ public final class ConversionEmitter
                 return emitRawCast(out, names, conversion.sourceType(), conversion.targetType(), source);
 
             case SCALAR:
-                return emitScalar(out, names, conversion, source);
+                return emitScalar(out, names, conversion, source, sourceKnownNonNull);
 
             case LENIENT_SCALAR:
-                return emitNodeMapperAs(out, names, conversion.targetType(), source);
+                return emitNodeMapperAs(out, names, conversion.targetType(),
+                        emitExternalRaw(out, names, conversion.sourceType(), source, sourceKnownNonNull));
 
             case ENUM:
                 return emitEnum(out, names, conversion, source);
@@ -470,11 +471,33 @@ public final class ConversionEmitter
 
 
     private String emitScalar(JavaWriter out, NameAllocator names,
-                              ConversionCompiler.CompiledConversion conversion, String source) {
+                              ConversionCompiler.CompiledConversion conversion, String source, boolean sourceKnownNonNull) {
         TypeMirror sourceType = types.boxed(conversion.sourceType());
         TypeMirror targetType = types.boxed(conversion.targetType());
         String sourceName = JavaExpressions.boxedRawType(types, context.typeUtils, sourceType);
         String targetName = JavaExpressions.boxedRawType(types, context.typeUtils, targetType);
+
+        String targetAdapter = types.nodeKind(targetType) == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.externalNodeReference(targetType) : null;
+        if (targetAdapter != null) {
+            String raw = isEnum(sourceType) ? source + ".name()"
+                    : "java.lang.Character".equals(sourceName) ? "String.valueOf(" + source + ")" : source;
+            String expression = targetAdapter + ".createValueNode(" + raw + ")";
+            TypeMirror root = ((DeclaredType) context.externalNode(targetType).asType()).getTypeArguments().get(0);
+            if (!types.isAssignableBoxedGeneric(root, targetType)) expression = cast(targetType, expression);
+            String result = names.newName("converted");
+            out.line(JavaExpressions.boxedType(types, targetType) + " " + result + " = "
+                    + (sourceKnownNonNull || conversion.sourceType().getKind().isPrimitive()
+                    ? expression : source + " == null ? null : " + expression) + ";");
+            return result;
+        }
+
+        String sourceAdapter = types.nodeKind(sourceType) == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.externalNodeReference(sourceType) : null;
+        NodeKind targetKind = types.plainOf(targetType);
+        if (sourceAdapter != null && (targetKind.isString() || targetKind.isNumber() || targetKind.isBoolean())) {
+            return emitExternalScalar(out, names, sourceAdapter, source, targetType, sourceKnownNonNull);
+        }
 
         /*
          * A value declared as Object has no compile-time NodeKind. Keep the
@@ -549,6 +572,49 @@ public final class ConversionEmitter
          * @NodeValue / registered scalar codecs.
          */
         return emitNodeMapperTo(out, names, conversion.targetType(), source, "converted");
+    }
+
+    /** Strict extraction uses the target scalar family, not runtime shape dispatch. */
+    private String emitExternalScalar(JavaWriter out, NameAllocator names, String adapter,
+                                      String source, TypeMirror targetType, boolean sourceKnownNonNull) {
+        NodeKind kind = types.plainOf(targetType);
+        String target = JavaExpressions.boxedRawType(types, context.typeUtils, targetType);
+        String rawType = kind.isNumber() ? "java.lang.Number"
+                : kind.isBoolean() ? "java.lang.Boolean" : "java.lang.String";
+        String method = kind.isNumber() ? "toNumber" : kind.isBoolean() ? "toBoolean" : "toString";
+        String raw = names.newName("externalRaw");
+        String expression = adapter + "." + method + "(" + source + ")";
+        out.line(rawType + " " + raw + " = "
+                + (sourceKnownNonNull ? expression : source + " == null ? null : " + expression) + ";");
+        if (rawType.equals(target)) return raw;
+        if (kind.isNumber()) {
+            String result = names.newName("converted");
+            out.line(JavaExpressions.boxedType(types, targetType) + " " + result + " = " + raw
+                    + " == null ? null : org.sjf4j.util.Numbers.to(" + raw + ", "
+                    + JavaExpressions.boxedClassLiteral(types, context.typeUtils, targetType) + ");");
+            return result;
+        }
+        // Character length and enum name validation stay with the ordinary scalar converter.
+        return emitNodeMapperTo(out, names, targetType, raw, "converted");
+    }
+
+    /** Only lenient conversion needs the source's runtime scalar family. */
+    private String emitExternalRaw(JavaWriter out, NameAllocator names, TypeMirror type,
+                                   String source, boolean sourceKnownNonNull) {
+        String adapter = context.externalNodeReference(type);
+        if (adapter == null) return source;
+        String raw = names.newName("externalRaw");
+        out.line("Object " + raw + (sourceKnownNonNull ? ";" : " = null;"));
+        if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
+        out.beginBlock("switch (" + adapter + ".jsonType(" + source + "))");
+        out.line("case NULL: " + raw + " = null; break;");
+        out.line("case STRING: " + raw + " = " + adapter + ".toString(" + source + "); break;");
+        out.line("case NUMBER: " + raw + " = " + adapter + ".toNumber(" + source + "); break;");
+        out.line("case BOOLEAN: " + raw + " = " + adapter + ".toBoolean(" + source + "); break;");
+        out.line("default: throw new org.sjf4j.exception.NodeException(\"expected scalar node\");");
+        out.endBlock();
+        if (!sourceKnownNonNull) out.endBlock();
+        return raw;
     }
 
     /*
@@ -1101,8 +1167,10 @@ public final class ConversionEmitter
 
             case COMPILE_TIME_UNKNOWN:
                 String adapter = context.externalNodeReference(sourceType);
-                return cast(elementType, (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
-                        + ".getInArray(" + source + ", " + index + ")");
+                if (adapter != null) {
+                    return NodeReadEmitter.rawIndex(context.access.resolveIndex(sourceType), source, index);
+                }
+                return cast(elementType, "org.sjf4j.node.NodeWalker.getInArray(" + source + ", " + index + ")");
 
             default:
                 throw new IllegalStateException("unsupported indexed source container " + kind);

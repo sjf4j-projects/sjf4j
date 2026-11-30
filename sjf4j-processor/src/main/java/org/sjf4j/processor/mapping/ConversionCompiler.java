@@ -315,7 +315,7 @@ public final class ConversionCompiler {
         }
 
         TypeMirror sourceElement = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
-                ? types.objectType() : types.readElementType(sourceType);
+                ? context.access.resolveIndex(sourceType).readType() : types.readElementType(sourceType);
 
         if (sourceElement == null) {
             error(plan.method(), generated, "source container element type is not readable: " + sourceType);
