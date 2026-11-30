@@ -8,8 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Reuse lazily compiled global schema plans in a fixed global planning environment.
+
 ### Breaking Changes
 - Removed `ExternalNode.convertContainer()`; mapping cannot construct immutable external containers.
+- Removed `SchemaRegistry.contains()`; global schemas resolve their static references exclusively against global resources.
 
 
 
