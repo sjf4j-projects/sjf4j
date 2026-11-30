@@ -45,6 +45,10 @@ final class BindingHelperEmitter {
     }
 
     private void emitOneOfRead(BindingValue value, GeneratedClass generated) {
+        if (value.oneOfByJsonType()) {
+            generated.addHelper(names.primaryHelper(value), out -> reads.emitOneOfJsonTypeRead(out, value));
+            return;
+        }
         String source = value.oneOfCreatorIndex() >= 0
                 ? "org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
                         + value.oneOfOwner() + ".class).creatorInfo.argOneOfInfos["
