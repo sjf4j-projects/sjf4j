@@ -204,16 +204,18 @@ final class SchemaEmitter {
 
     List<String> emit(SchemaCheck.ObjectCheck check, String variable, SchemaFallbackEmitter.Plan plan,
                       String strictFormat, String onFailure) {
-        return emit(check, variable, plan, strictFormat, "", onFailure);
+        return emit(check, variable, null, plan, strictFormat, "", onFailure);
     }
 
-    private List<String> emit(SchemaCheck.ObjectCheck check, String variable,
+    private List<String> emit(SchemaCheck.ObjectCheck check, String variable, SchemaValue owner,
                               SchemaFallbackEmitter.Plan plan, String strictFormat,
                               String prefix, String onFailure) {
         List<String> statements = new ArrayList<String>();
+        String adapter = owner == null ? null : owner.externalAdapter;
         if ((check.minProperties != null && check.minProperties > 0)
                 || check.maxProperties != null) {
-            String count = check.jsonObject ? variable + ".size()"
+            String count = adapter != null ? adapter + ".sizeInObject(" + variable + ")"
+                    : check.jsonObject ? variable + ".size()"
                     : check.dynamic
                     ? "org.sjf4j.node.NodeWalker.sizeInObject(" + variable + ")"
                     : Integer.toString(check.staticPropertyCount);
@@ -227,7 +229,8 @@ final class SchemaEmitter {
         if (check.dynamic) {
             // propertyNames is an independent assertion over each key string.
             // No property value is read, and no name is marked as covered.
-            String keySet = check.jsonObject ? variable + ".keySet()"
+            String keySet = adapter != null ? adapter + ".keySetInObject(" + variable + ")"
+                    : check.jsonObject ? variable + ".keySet()"
                     : "org.sjf4j.Nodes.keySetInObject(" + variable + ")";
             if (check.propertyNamesCheck != null
                     && check.propertyNamesCheck.kind != SchemaCheck.Kind.PASS) {
@@ -248,7 +251,7 @@ final class SchemaEmitter {
                 } else {
                     String key = locals.newName("propertyName");
                     String validName = branchPredicate(plan, check.propertyNamesCheck,
-                            check.elementValue, key, strictFormat);
+                            SchemaValue.dynamic(), key, strictFormat);
                     if (!"true".equals(validName)) {
                         statements.add("for (String " + key + " : " + keySet + ") {");
                         InstancePath previousPath = instancePath;
@@ -268,7 +271,8 @@ final class SchemaEmitter {
                 int branch = 0;
                 for (SchemaCheck.DependentSchema dependency : check.dependentSchemas) {
                     List<String> nested = new ArrayList<String>();
-                    emitValue(nested, plan, dependency.check, check.elementValue.nonNull(), variable,
+                    emitValue(nested, plan, dependency.check,
+                            (adapter == null ? check.elementValue : owner).nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
                     branches.add("if (" + names + ".contains(" + literal(dependency.trigger) + ")) {");
@@ -281,7 +285,9 @@ final class SchemaEmitter {
                 }
             }
             for (SchemaCheck.Required required : check.required) {
-                String contains = check.jsonObject
+                String contains = adapter != null
+                        ? adapter + ".containsInObject(" + variable + ", " + literal(required.name) + ")"
+                        : check.jsonObject
                         ? variable + ".containsKey(" + literal(required.name) + ")"
                         : "org.sjf4j.Nodes.keySetInObject(" + variable
                                 + ").contains(" + literal(required.name) + ")";
@@ -289,9 +295,7 @@ final class SchemaEmitter {
             }
             if (!check.dependentRequired.isEmpty()) {
                 String keys = locals.newName("keys");
-                statements.add("java.util.Set<String> " + keys + " = "
-                        + (check.jsonObject ? variable + ".keySet()"
-                        : "org.sjf4j.Nodes.keySetInObject(" + variable + ")") + ";");
+                statements.add("java.util.Set<String> " + keys + " = " + keySet + ";");
                 for (SchemaCheck.DependentRequired dependency : check.dependentRequired) {
                     StringBuilder missing = new StringBuilder();
                     for (String name : dependency.dependencies) {
@@ -309,8 +313,7 @@ final class SchemaEmitter {
                     || !check.patternProperties.isEmpty()) {
                 String key = locals.newName("key");
                 String covered = locals.newName("covered");
-                statements.add("for (String " + key + " : " + (check.jsonObject ? variable + ".keySet()"
-                        : "org.sjf4j.Nodes.keySetInObject(" + variable + ")") + ") {");
+                statements.add("for (String " + key + " : " + keySet + ") {");
                 StringBuilder named = new StringBuilder();
                 for (String allowed : check.allowedNames) {
                     if (named.length() != 0) named.append(" || ");
@@ -328,7 +331,8 @@ final class SchemaEmitter {
                     statements.add("        " + covered + " = true;");
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
                         String element = locals.newName("element");
-                        statements.add("        Object " + element + " = " + "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + key + ", " + DEFAULT_CONFIG + ")" + ";");
+                        statements.add("        " + (adapter == null ? "Object" : owner.childType.toString())
+                                + " " + element + " = " + objectRead(adapter, variable, key) + ";");
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         List<String> children = new ArrayList<String>();
@@ -346,7 +350,8 @@ final class SchemaEmitter {
                         && check.additionalPropertiesCheck.kind != SchemaCheck.Kind.PASS) {
                     String element = locals.newName("additional");
                     statements.add("    if (!" + covered + ") {");
-                    statements.add("        Object " + element + " = " + "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + key + ", " + DEFAULT_CONFIG + ")" + ";");
+                    statements.add("        " + (adapter == null ? "Object" : owner.childType.toString())
+                                + " " + element + " = " + objectRead(adapter, variable, key) + ";");
                     InstancePath previousPath = instancePath;
                     instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                     List<String> children = new ArrayList<String>();
@@ -373,18 +378,22 @@ final class SchemaEmitter {
             // Type-known checks may fold to no assertions. Do not read a
             // property (or convert its codec) merely to discard the result.
             if (lines.isEmpty()) continue;
+            if (adapter != null) {
+                statements.add("if (" + adapter + ".containsInObject(" + variable + ", "
+                        + literal(property.name) + ")) {");
+            }
             if (property.check.kind != SchemaCheck.Kind.REJECT) {
                 String access = check.dynamic
-                        ? "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + literal(property.name) + ", " + DEFAULT_CONFIG + ")"
+                        ? objectRead(adapter, variable, literal(property.name))
                         : check.jsonObject
                         ? variable + ".getNode(" + literal(property.name) + ")"
                         : variable + "." + property.staticAccess;
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
-                        : property.value.localType();
-                statements.add(localType + " " + local + " = " + access + ";");
+                        : adapter != null ? owner.childType.toString() : property.value.localType();
+                statements.add((adapter != null ? "    " : "") + localType + " " + local + " = " + access + ";");
             }
-            if (check.dynamic) {
+            if (check.dynamic && adapter == null) {
                 String contains = check.jsonObject
                         ? variable + ".containsKey(" + literal(property.name) + ")"
                         : "org.sjf4j.Nodes.keySetInObject(" + variable
@@ -397,6 +406,12 @@ final class SchemaEmitter {
             if (check.dynamic) statements.add("}");
         }
         return statements;
+    }
+
+    private static String objectRead(String adapter, String variable, String key) {
+        return adapter == null
+                ? "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + key + ", " + DEFAULT_CONFIG + ")"
+                : adapter + ".getInObject(" + variable + ", " + key + ")";
     }
 
     private final Map<String, String> codecFields = new LinkedHashMap<>();
@@ -460,15 +475,14 @@ final class SchemaEmitter {
                 if (!knownShape && value.type != null && value.type.getKind().isPrimitive()) return;
                 String condition = knownShape
                         ? (value.nullable ? expression + " != null" : "true")
-                        : "org.sjf4j.JsonType.of(" + expression
-                          + ") == org.sjf4j.JsonType." + guard.jsonType;
+                        : jsonShape(value, expression) + " == org.sjf4j.JsonType." + guard.jsonType;
                 List<String> guarded = new ArrayList<String>();
                 // A successful shape guard proves non-null even for dynamic
                 // values. Object and array checks can also reuse this exact
                 // applicability test; scalar raw-shape checks remain separate.
                 SchemaValue subject = guard.value.nonNull();
                 if (guard.child.kind == SchemaCheck.Kind.OBJECT) {
-                    guarded.addAll(emit((SchemaCheck.ObjectCheck) guard.child, expression,
+                    guarded.addAll(emit((SchemaCheck.ObjectCheck) guard.child, expression, subject,
                             plan, strictFormat, planName + "__", onFailure));
                 } else if (guard.child.kind == SchemaCheck.Kind.ARRAY) {
                     emitArray(guarded, plan, (SchemaCheck.ArrayCheck) guard.child, subject,
@@ -571,22 +585,22 @@ final class SchemaEmitter {
                         && value.shape != SchemaValue.Shape.OBJECT;
                 if (object.typeRequired) {
                     if (unknownShape) {
-                        lines.add("if (org.sjf4j.JsonType.of(" + expression
-                                + ") != org.sjf4j.JsonType.OBJECT) " + fail(onFailure, object.typeDiagnostic));
+                        lines.add("if (" + jsonShape(value, expression)
+                                + " != org.sjf4j.JsonType.OBJECT) " + fail(onFailure, object.typeDiagnostic));
                     } else if (value.nullable) {
                         lines.add("if (" + expression + " == null) " + fail(onFailure, object.typeDiagnostic));
                     }
-                    lines.addAll(emit(object, expression, plan, strictFormat, planName + "_", onFailure));
+                    lines.addAll(emit(object, expression, value, plan, strictFormat, planName + "_", onFailure));
                 } else if (unknownShape || value.nullable) {
                     String applies = unknownShape
-                            ? "org.sjf4j.JsonType.of(" + expression + ") == org.sjf4j.JsonType.OBJECT"
+                            ? jsonShape(value, expression) + " == org.sjf4j.JsonType.OBJECT"
                             : expression + " != null";
                     lines.add("if (" + applies + ") {");
-                    for (String statement : emit(object, expression, plan, strictFormat,
+                    for (String statement : emit(object, expression, value, plan, strictFormat,
                             planName + "_", onFailure)) lines.add("    " + statement);
                     lines.add("}");
                 } else {
-                    lines.addAll(emit(object, expression, plan, strictFormat, planName + "_", onFailure));
+                    lines.addAll(emit(object, expression, value, plan, strictFormat, planName + "_", onFailure));
                 }
                 return;
             case REJECT:
@@ -724,6 +738,18 @@ final class SchemaEmitter {
         return helper + "(" + expression + ", " + strictFormat + ")";
     }
 
+    /** Native JSON null and Java null have the same schema shape; never pass Java null to an adapter. */
+    private static String jsonShape(SchemaValue value, String expression) {
+        if (value.externalAdapter == null) return "org.sjf4j.JsonType.of(" + expression + ")";
+        String shape = value.externalAdapter + ".jsonType(" + expression + ")";
+        return value.nullable ? "(" + expression + " == null ? org.sjf4j.JsonType.NULL : " + shape + ")" : shape;
+    }
+
+    private static String scalarRead(SchemaValue value, String operation, String expression) {
+        return (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
+                + "." + operation + "(" + expression + ")";
+    }
+
     /** Fold Java-known JSON kinds without emitting redundant true/false terms. */
     private void emitType(List<String> lines, SchemaCheck.TypeCheck check,
                           SchemaValue value, String expression, String onFailure) {
@@ -741,17 +767,17 @@ final class SchemaEmitter {
                 if (value.shape == SchemaValue.Shape.DYNAMIC || value.shape == SchemaValue.Shape.OTHER) {
                     // The logical type resolver handles Java null as well as
                     // external JSON null values.
-                    branch = "org.sjf4j.JsonType.of(" + expression + ") == org.sjf4j.JsonType.NULL";
+                    branch = jsonShape(value, expression) + " == org.sjf4j.JsonType.NULL";
                 }
             } else {
                 String name = "integer".equals(type) ? "NUMBER" : type.toUpperCase(Locale.ROOT);
                 String shape = known == null
-                        ? "org.sjf4j.JsonType.of(" + expression + ") == org.sjf4j.JsonType." + name
+                        ? jsonShape(value, expression) + " == org.sjf4j.JsonType." + name
                         : known.equals(name) ? "true" : "false";
                 if ("integer".equals(type) && !"false".equals(shape) && !isNativeInteger(value)) {
                     String integral = "org.sjf4j.util.Numbers.isSemanticInteger("
                             + (value.shape == SchemaValue.Shape.NUMBER ? expression
-                            : "org.sjf4j.Nodes.toNumber(" + expression + ")") + ")";
+                            : scalarRead(value, "toNumber", expression)) + ")";
                     branch = "true".equals(shape) ? integral : "(" + shape + " && " + integral + ")";
                 } else {
                     branch = shape;
@@ -780,6 +806,27 @@ final class SchemaEmitter {
         if (check.values.isEmpty()) {
             lines.add(fail(onFailure, check.diagnostic));
             return;
+        }
+        if (value.externalAdapter != null) {
+            // Only scalar literals reach this emitter for local adapters. Extract
+            // the actual scalar once; do not call a conversion for another shape.
+            String raw = locals.newName("scalar");
+            lines.add("Object " + raw + ";");
+            lines.add("switch (" + jsonShape(value, expression) + ") {");
+            boolean nil = false, string = false, number = false, bool = false;
+            for (Object literal : check.values) {
+                if (literal == null) nil = true;
+                else if (literal instanceof String) string = true;
+                else if (literal instanceof Number) number = true;
+                else if (literal instanceof Boolean) bool = true;
+            }
+            if (nil) lines.add("case NULL: " + raw + " = null; break;");
+            if (string) lines.add("case STRING: " + raw + " = " + scalarRead(value, "toString", expression) + "; break;");
+            if (number) lines.add("case NUMBER: " + raw + " = " + scalarRead(value, "toNumber", expression) + "; break;");
+            if (bool) lines.add("case BOOLEAN: " + raw + " = " + scalarRead(value, "toBoolean", expression) + "; break;");
+            lines.add("default: " + fail(onFailure, check.diagnostic));
+            lines.add("}");
+            expression = raw;
         }
         StringBuilder disjunction = new StringBuilder();
         for (Object literal : check.values) {
@@ -887,7 +934,13 @@ final class SchemaEmitter {
                 || check.maxLength != null
                 || check.choices != null || check.pattern != null
                 || (check.format != null && !uuidFormat && !uriFormat);
-        if (value.shape == SchemaValue.Shape.STRING) {
+        if (value.externalAdapter != null) {
+            // External scalar checks are emitted under the corresponding ShapeGuard.
+            if (stringRequired) {
+                text = locals.newName("text");
+                lines.add("String " + text + " = " + scalarRead(value, "toString", expression) + ";");
+            }
+        } else if (value.shape == SchemaValue.Shape.STRING) {
             if (value.nullable) lines.add("if (" + expression + " == null) " + fail(onFailure, check.typeDiagnostic));
             if (!"java.lang.String".equals(value.type.toString())
                     && stringRequired) {
@@ -948,7 +1001,10 @@ final class SchemaEmitter {
     private void emitNumber(List<String> lines, SchemaCheck.NumberCheck check,
                             SchemaValue value, String expression, String planName, int depth, String onFailure) {
         String number = expression;
-        if (value.shape == SchemaValue.Shape.NUMBER) {
+        if (value.externalAdapter != null) {
+            number = locals.newName("number");
+            lines.add("Number " + number + " = " + scalarRead(value, "toNumber", expression) + ";");
+        } else if (value.shape == SchemaValue.Shape.NUMBER) {
             if (value.nullable) lines.add("if (" + expression + " == null) " + fail(onFailure, check.typeDiagnostic));
         } else {
             lines.add("if (" + (value.nullable ? expression + " == null || " : "")
@@ -1035,14 +1091,15 @@ final class SchemaEmitter {
         boolean knownArray = value.shape == SchemaValue.Shape.ARRAY;
         String subject = expression;
         if (value.shape == SchemaValue.Shape.DYNAMIC && !shapeGuarded) {
-            lines.add("if (org.sjf4j.JsonType.of(" + subject
-                    + ") != org.sjf4j.JsonType.ARRAY) " + fail(onFailure, check.typeDiagnostic));
+            lines.add("if (" + jsonShape(value, subject)
+                    + " != org.sjf4j.JsonType.ARRAY) " + fail(onFailure, check.typeDiagnostic));
         } else if (value.nullable) {
             lines.add("if (" + subject + " == null) " + fail(onFailure, check.typeDiagnostic));
         }
         String size = knownCollection ? subject + ".size()"
                 : knownArray ? subject + ".length"
-                : "org.sjf4j.Nodes.sizeInArray(" + subject + ")";
+                : (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
+                        + ".sizeInArray(" + subject + ")";
         if (check.minItems != null && check.minItems > 0) lines.add("if (" + size + " < " + check.minItems + ") " + fail(onFailure, check.minItemsDiagnostic));
         if (check.maxItems != null) lines.add("if (" + size + " > " + check.maxItems + ") " + fail(onFailure, check.maxItemsDiagnostic));
         if (check.uniqueItems) {
@@ -1086,10 +1143,12 @@ final class SchemaEmitter {
                         lines.add("}");
                     } else {
                         String iterator = locals.newName("containsIterator");
-                        lines.add("java.util.Iterator<Object> " + iterator
-                                + " = org.sjf4j.Nodes.iteratorInArray(" + subject + ");");
+                        String javaType = value.externalAdapter == null ? "Object" : value.childType.toString();
+                        lines.add("java.util.Iterator<" + javaType + "> " + iterator
+                                + " = " + (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
+                                + ".iteratorInArray(" + subject + ");");
                         lines.add("while (" + iterator + ".hasNext()) {");
-                        lines.add("    Object " + candidate + " = " + iterator + ".next();");
+                        lines.add("    " + javaType + " " + candidate + " = " + iterator + ".next();");
                         lines.add("    if (" + test + ") " + matches + "++;");
                         lines.add("}");
                     }
@@ -1172,10 +1231,12 @@ final class SchemaEmitter {
             lines.add("for (" + itemJavaType + " " + itemVar + " : " + subject + ") {");
         } else {
             String iterator = locals.newName("iterator");
-            lines.add("java.util.Iterator<Object> " + iterator
-                    + " = org.sjf4j.Nodes.iteratorInArray(" + subject + ");");
+            String javaType = value.externalAdapter == null ? "Object" : value.childType.toString();
+            lines.add("java.util.Iterator<" + javaType + "> " + iterator
+                    + " = " + (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
+                    + ".iteratorInArray(" + subject + ");");
             lines.add("while (" + iterator + ".hasNext()) {");
-            lines.add("    Object " + itemVar + " = " + iterator + ".next();");
+            lines.add("    " + javaType + " " + itemVar + " = " + iterator + ".next();");
         }
         lines.addAll(body);
         lines.add("    " + indexVar + "++;");

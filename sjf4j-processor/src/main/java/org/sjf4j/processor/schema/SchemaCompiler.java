@@ -91,6 +91,10 @@ final class SchemaCompiler {
         return fallbackReason == null ? "unsupported schema construct or Java value projection" : fallbackReason;
     }
 
+    // Prevent a failed statically known external projection from silently
+    // becoming a generic Nodes projection during POJO access optimization.
+    private int externalFallbacks;
+
     private void unsupported(String reason) {
         if (fallbackReason == null) fallbackReason = reason;
     }
@@ -152,6 +156,9 @@ final class SchemaCompiler {
             SchemaCheck compiled = codec == null || value.uuidType || value.uriType
                     ? compileSchema(snapshot, rawSchema, value, schemaUri, depth)
                     : compileEncoded(snapshot, rawSchema, codec, schemaUri, depth);
+            if (value.externalAdapter != null && (compiled == null || compiled.hasFallback())) {
+                externalFallbacks++;
+            }
             if (compiled == null && fallbackReason == null) {
                 unsupported(explainFailure(snapshot, rawSchema, schemaUri));
             }
@@ -457,6 +464,11 @@ final class SchemaCompiler {
             checks.add(typeCheck);
         }
         if (!literals.isEmpty()) {
+            if (value.externalAdapter != null && hasStructuralLiteral(literals)) {
+                unsupported("container const/enum on a local ExternalNode at " + uri
+                        + " requires runtime JSON equality");
+                return null;
+            }
             Object enumValue = literals.getNode("enum");
             if (literals.containsKey("enum") && JsonType.of(enumValue) == JsonType.ARRAY
                     && Nodes.sizeInArray(enumValue) == 0) {
@@ -479,12 +491,21 @@ final class SchemaCompiler {
             checks.add(new SchemaCheck.ShapeGuard("NUMBER", numberValue, check));
         }
         if (!array.isEmpty()) {
+            if (value.externalAdapter != null && Boolean.TRUE.equals(array.getNode("uniqueItems"))) {
+                unsupported("uniqueItems on a local ExternalNode at " + keywordUri(uri, "uniqueItems")
+                        + " requires runtime JSON equality");
+                return null;
+            }
             SchemaValue arrayValue = conditionalValue(value, "ARRAY");
             SchemaCheck check = arrays.compile(snapshot, array, arrayValue, uri, depth);
             if (check == null) return null;
             checks.add(new SchemaCheck.ShapeGuard("ARRAY", arrayValue, check));
         }
-        if (!object.isEmpty()) {
+        if (!object.isEmpty() && value.externalAdapter != null) {
+            SchemaCheck check = objects.compileNested(value.type, snapshot, object, uri, depth);
+            if (check == null) return null;
+            checks.add(new SchemaCheck.ShapeGuard("OBJECT", value, check));
+        } else if (!object.isEmpty()) {
             // Analyze the entire object-keyword scope with a representation-
             // neutral value first. A final POJO's missing or constant property
             // must not hide a schema feature that the compiler cannot handle.
@@ -494,7 +515,9 @@ final class SchemaCompiler {
             if (value.type != null && value.shape == SchemaValue.Shape.OBJECT) {
                 // Only after schema coverage succeeds may we select faster
                 // static POJO access. If it is unsafe, retain Nodes traversal.
+                int previousExternalFallbacks = externalFallbacks;
                 SchemaCheck optimized = objects.compileNested(value.type, snapshot, object, uri, depth);
+                if (externalFallbacks != previousExternalFallbacks) return null;
                 // A localized fallback is still a compiled semantic check.
                 // Keep it when selecting direct POJO getters; never erase
                 // unsupported child constraints because of representation.
@@ -514,10 +537,24 @@ final class SchemaCompiler {
      * be the target shape, generate the generic expression behind the guard.
      */
     private SchemaValue conditionalValue(SchemaValue value, String jsonType) {
+        if (value.externalAdapter != null) return value;
         boolean matching = ("STRING".equals(jsonType) && value.shape == SchemaValue.Shape.STRING)
                 || ("NUMBER".equals(jsonType) && value.shape == SchemaValue.Shape.NUMBER)
                 || ("ARRAY".equals(jsonType) && value.isArrayLike());
         return matching ? value : schemaValue(null);
+    }
+
+    private static boolean hasStructuralLiteral(JsonObject literals) {
+        JsonType type = JsonType.of(literals.getNode("const"));
+        if (type.isObject() || type.isArray()) return true;
+        Object enumeration = literals.getNode("enum");
+        if (JsonType.of(enumeration) == JsonType.ARRAY) {
+            for (int i = 0, size = Nodes.sizeInArray(enumeration); i < size; i++) {
+                type = JsonType.of(Nodes.getInArray(enumeration, i));
+                if (type.isObject() || type.isArray()) return true;
+            }
+        }
+        return false;
     }
 
     /** Compile only the type keyword; every other assertion is independent. */
