@@ -39,8 +39,8 @@ class GlobalSchemasTest {
         assertFalse(a.isValid(true));
         assertTrue(first.resolve(leaf).isValid("value"));
         assertTrue(second.resolve(leaf).isValid(true));
-        assertNull(first.resolveBuilt(canonical));
-        assertNull(second.resolveBuilt(alias));
+        assertNull(first.findBuiltPlan(canonical));
+        assertNull(second.findBuiltPlan(alias));
 
         JsonSchema ref = JsonSchema.fromJson("{\"$ref\":\"" + alias + "\"}");
         assertSame(a, ((Evaluator.RefEvaluator) ref.formulate(first).evaluators[0]).plan);
@@ -137,8 +137,8 @@ class GlobalSchemasTest {
 
         SchemaRegistry first = new SchemaRegistry();
         SchemaRegistry second = new SchemaRegistry();
-        assertNull(first.resolveBuilt(uri));
-        assertNull(second.resolveBuilt(uri));
+        assertNull(first.findBuiltPlan(uri));
+        assertNull(second.findBuiltPlan(uri));
         SchemaPlan a = first.resolve(uri);
         assertNotNull(a);
         assertFalse(a.isValid("value"));
@@ -158,7 +158,7 @@ class GlobalSchemasTest {
     }
 
     @Test
-    void conflictingAliasesDoNotPublishNewResources() {
+    void conflictingAliasesDoNotReplaceExistingResources() {
         URI alias = URI.create("https://example.test/global-schemas/conflict-alias");
         URI canonical = alias.resolve("conflict-canonical");
         JsonSchema original = JsonSchema.fromJson("{\"type\":\"string\"}");
@@ -166,8 +166,8 @@ class GlobalSchemasTest {
         JsonSchema conflict = JsonSchema.fromJson("{\"$id\":\"" + canonical + "\",\"type\":\"integer\"}");
 
         assertThrows(SchemaException.class, () -> GlobalSchemas.index(alias, conflict));
-        assertNull(GlobalSchemas.REGISTRY.findLocalResource(canonical.toString()));
-        assertSame(original, GlobalSchemas.REGISTRY.findLocalResource(alias.toString()).schema);
+        assertSame(conflict, GlobalSchemas.REGISTRY.findResource(canonical.toString()).schema);
+        assertSame(original, GlobalSchemas.REGISTRY.findResource(alias.toString()).schema);
         assertThrows(SchemaException.class, () -> GlobalSchemas.index(JsonSchema.fromJson("{}")));
         assertThrows(SchemaException.class, () -> GlobalSchemas.index(BooleanSchema.TRUE));
         assertThrows(SchemaException.class,
