@@ -74,7 +74,7 @@ public final class SchemaPlanner {
         SchemaPlan plan = SchemaRegistry.resolveFragmentOrThrow(root, fragment);
         if (plan == null) return null;
         context.register();
-        SchemaPlan published = registry.findLocalPlan(id);
+        SchemaPlan published = registry.findPlan(id);
         return published != null ? SchemaRegistry.resolveFragmentOrThrow(published, fragment) : plan;
     }
 
@@ -82,10 +82,10 @@ public final class SchemaPlanner {
         SchemaPlan plan = context.findPlan(id);
         if (plan != null) return plan;
         SchemaRegistry registry = context.registry;
-        plan = registry.findLocalPlan(id);
+        plan = registry.findPlan(id);
         if (plan != null) return plan;
 
-        SchemaResource resource = registry.findLocalResource(id);
+        SchemaResource resource = registry.findResource(id);
         if (resource == null) {
             return registry == GlobalSchemas.REGISTRY
                     ? null : GlobalSchemas.REGISTRY.resolve(id, null);
@@ -100,7 +100,7 @@ public final class SchemaPlanner {
         String canonical = SchemaUtil.normalizeUriKey(resource.canonicalUri);
         plan = context.findPlan(canonical);
         if (plan == null) {
-            plan = registry.findLocalPlan(canonical);
+            plan = registry.findPlan(canonical);
         }
         if (plan != null && !resource.sameResource(plan.resource)) {
             throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_CONFLICT,
@@ -750,9 +750,9 @@ public final class SchemaPlanner {
         String schemaUri = schema.getString("$schema");
         if (schemaUri != null) {
             String id = SchemaUtil.normalizeUriKey(URI.create(schemaUri));
-            SchemaResource resource = registry.findLocalResource(id);
-            if (resource == null && registry.findLocalPlan(id) == null) {
-                resource = GlobalSchemas.REGISTRY.findLocalResource(id);
+            SchemaResource resource = registry.findResource(id);
+            if (resource == null && registry.findPlan(id) == null) {
+                resource = GlobalSchemas.REGISTRY.findResource(id);
             }
             ObjectSchema metaSchema = resource != null && resource.schema instanceof ObjectSchema
                     ? (ObjectSchema) resource.schema : null;
