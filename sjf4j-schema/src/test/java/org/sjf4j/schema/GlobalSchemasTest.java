@@ -166,8 +166,8 @@ class GlobalSchemasTest {
         JsonSchema conflict = JsonSchema.fromJson("{\"$id\":\"" + canonical + "\",\"type\":\"integer\"}");
 
         assertThrows(SchemaException.class, () -> GlobalSchemas.index(alias, conflict));
-        assertNull(GlobalSchemas.find(canonical.toString()));
-        assertSame(original, GlobalSchemas.find(alias.toString()).schema);
+        assertNull(GlobalSchemas.REGISTRY.findLocalResource(canonical.toString()));
+        assertSame(original, GlobalSchemas.REGISTRY.findLocalResource(alias.toString()).schema);
         assertThrows(SchemaException.class, () -> GlobalSchemas.index(JsonSchema.fromJson("{}")));
         assertThrows(SchemaException.class, () -> GlobalSchemas.index(BooleanSchema.TRUE));
         assertThrows(SchemaException.class,
