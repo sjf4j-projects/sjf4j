@@ -229,11 +229,6 @@ final class Fastjson2WriteEmitter {
         }
 
         @Override
-        public void writeMapName(JavaWriter out, String expression) {
-            writeDynamicName(out, expression);
-        }
-
-        @Override
         public void writeValue(JavaWriter out, BindingValue value, String expression) {
             emitNativeValue(out, value, expression, mode);
         }
