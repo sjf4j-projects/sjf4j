@@ -60,7 +60,7 @@ for the Order, collection, JSON and other POJO cases.
 
 ### Results — v1.5.1-SNAPSHOT (2026-11-12)
 
-**Full JMH · 3 independent forks · Best 2 Mean.** [GitHub Actions run #43163182761](https://github.com/sjf4j-projects/sjf4j/actions/runs/43163182761) completed 70 suite-3 measurements; the **59 currently retained measurements** are reported below (filtered historical results, not a new suite-5 run).
+**Full JMH · 3 independent forks · Best 2 Mean.** [GitHub Actions run #43163182761](https://github.com/sjf4j-projects/sjf4j/actions/runs/43163182761) completed 70 suite-3 measurements; the **59 currently retained measurements** are reported below (filtered historical results, not a new suite-6 run).
 
 **Comparison:** MapStruct 1.6.3 versus SJF4J CompiledMapper. Both map equivalent, preconstructed objects. A **MapStruct / Compiled** ratio above **1×** means SJF4J is faster.
 
@@ -215,7 +215,7 @@ Only `sku`, `name` and `count` are projected to `JsonTarget`; extra unmapped fie
 
 ## Baseline policy
 
-- **Current suite version: 5** (59 measurements). Suite 5 removes the nine JsonObject projection measurements from suite 4: MapStruct requires handwritten access to SJF4J JsonObject rather than native mapping support. Changing the workload, fixture, semantics or case matrix requires a new suite version. The published 2026-11-12 suite-3 run is filtered to the current cases, not a suite-5 rerun.
+- **Current suite version: 6** (59 measurements). Suite 6 uses `RawPolicy.CAST` for Extended Order to match MapStruct's explicit cast of the raw `salesChannel` value. Suite 5 removed nine JsonObject projection measurements from suite 4. Changing the workload, fixture, semantics or case matrix requires a new suite version. The published 2026-11-12 suite-3 run is filtered to the current cases; its Extended Order results still use STRICT and are not a suite-6 baseline.
 
 - Only **MapStruct 1.6.3** and **SJF4J CompiledMapper** are measured. Each pair
   has its own JMH method, with the same prebuilt source and equivalent output.
