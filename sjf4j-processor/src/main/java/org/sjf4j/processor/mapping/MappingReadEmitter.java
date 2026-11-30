@@ -22,10 +22,16 @@ final class MappingReadEmitter {
 
     private final TypeSystem types;
     private final NodeReadEmitter reads;
+    private String knownObjectRoot;
 
     MappingReadEmitter(CompilationContext context) {
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
+    }
+
+    /** Generation-time root proven to have object shape by the method entry guard. */
+    void knownObjectRoot(String root) {
+        this.knownObjectRoot = root;
     }
 
     boolean emitAutomaticPresenceGuard(
@@ -83,8 +89,10 @@ final class MappingReadEmitter {
 
             case EXTERNAL:
                 String adapter = access.externalAdapter();
-                present = adapter + ".jsonType(" + source + ").isObject() && "
-                        + adapter + ".containsInObject(" + source + ", " + key + ")";
+                present = adapter + ".containsInObject(" + source + ", " + key + ")";
+                if (!source.equals(knownObjectRoot)) {
+                    present = adapter + ".jsonType(" + source + ").isObject() && " + present;
+                }
                 break;
 
             case DYNAMIC:
@@ -499,6 +507,7 @@ final class MappingReadEmitter {
             String expression = index
                     ? reads.index(access, owner, Integer.toString(((PathSegment.Index) segment).index))
                     : reads.name(access, owner, JavaWriter.stringLiteral(((PathSegment.Name) segment).name));
+            if (!index && owner.equals(knownObjectRoot)) return expression;
             return "(" + access.externalAdapter() + ".jsonType(" + owner + ")."
                     + (index ? "isArray()" : "isObject()") + " ? " + expression + " : null)";
         }

@@ -55,6 +55,7 @@ public final class MappingEmitter {
         out.line("@Override");
         out.beginBlock(MethodSignature.override(plan.method(), plan.methodType(), true));
         emitNullRootGuard(out, plan);
+        sourceReads.knownObjectRoot(null);
 
         if (compiled.kind() == MappingCompiler.CompiledMethod.Kind.ROOT) {
             emitRoot(out, names, compiled, generated);
@@ -62,6 +63,21 @@ public final class MappingEmitter {
             return;
         }
 
+        // Automatic single-source object projection has one known root shape.
+        // Explicit paths and multi-source mappings keep their existing guards.
+        if (plan.sources().size() == 1 && plan.rules().isEmpty()
+                && types.nodeKind(plan.primarySourceType()) == NodeKind.COMPILE_TIME_UNKNOWN) {
+            String adapter = context.externalNodeReference(plan.primarySourceType());
+            if (adapter != null) {
+                String source = plan.primarySource().getSimpleName().toString();
+                String shape = names.newName("shape");
+                out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + source + ");");
+                out.line("if (" + shape + " == org.sjf4j.JsonType.NULL) "
+                        + (plan.create() ? "return null;" : "return;"));
+                out.line("if (!" + shape + ".isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+                sourceReads.knownObjectRoot(source);
+            }
+        }
         emitObject(out, names, compiled, generated);
         out.endBlock();
     }
@@ -103,6 +119,7 @@ public final class MappingEmitter {
                                 sourceKnownNonNull,
                                 generated);
 
+                if (context.externalNode(source.type()) != null) out.line("if (" + value + " == null) return;");
                 updates.emitArrayContentsUpdate(
                         out,
                         names,

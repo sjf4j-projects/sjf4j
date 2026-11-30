@@ -172,29 +172,25 @@ final class MappingDynamicEmitter {
             String source,
             String target) {
 
-        String entry =
-                names.newName(
-                        "entry");
-
         String adapter = context.externalNodeReference(dynamic.source().asType());
         if (adapter != null) {
-            out.line("if (!" + adapter + ".jsonType(" + source
-                    + ").isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+            String shape = names.newName("shape");
+            out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + source + ");");
+            out.beginBlock("if (" + shape + " != org.sjf4j.JsonType.NULL)");
+            out.line("if (!" + shape + ".isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+            String key = names.newName("memberName");
+            String value = names.newName("memberValue");
+            out.beginBlock(adapter + ".forEachObject(" + source + ", (" + key + ", " + value + ") ->");
+            emitDynamicPut(out, names, dynamic, target, key, value, true);
+            out.endBlock(");");
+            out.endBlock();
+            return;
         }
+        String entry = names.newName("entry");
         out.line("for (java.util.Map.Entry<String, Object> " + entry + " : "
-                + (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
-                + ".entrySetInObject(" + source + ")) {");
-
+                + "org.sjf4j.node.NodeWalker.entrySetInObject(" + source + ")) {");
         out.indent();
-
-        emitDynamicPut(
-                out,
-                names,
-                dynamic,
-                target,
-                entry + ".getKey()",
-                entry + ".getValue()");
-
+        emitDynamicPut(out, names, dynamic, target, entry + ".getKey()", entry + ".getValue()");
         out.dedent();
         out.line("}");
     }
@@ -206,7 +202,12 @@ final class MappingDynamicEmitter {
             String target,
             String keyExpression,
             String valueExpression) {
+        emitDynamicPut(out, names, dynamic, target, keyExpression, valueExpression, false);
+    }
 
+    private static void emitDynamicPut(JavaWriter out, NameAllocator names,
+                                       MappingCompiler.DynamicSource dynamic, String target,
+                                       String keyExpression, String valueExpression, boolean callback) {
         String key =
                 names.newName(
                         "key");
@@ -242,7 +243,7 @@ final class MappingDynamicEmitter {
             out.line(
                     "if (" +
                             condition +
-                            ") continue;");
+                            ") " + (callback ? "return;" : "continue;"));
         }
 
         out.line(
