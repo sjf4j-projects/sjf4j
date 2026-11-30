@@ -13,7 +13,7 @@ import java.net.URI;
  */
 public final class GlobalSchemas {
 
-    private static final SchemaRegistry REGISTRY = new SchemaRegistry();
+    static final SchemaRegistry REGISTRY = new SchemaRegistry();
 
     private GlobalSchemas() {}
 
@@ -36,19 +36,6 @@ public final class GlobalSchemas {
     /** Resolves and caches a global plan; returns null for an unknown resource. */
     public static SchemaPlan resolve(URI uri) {
         return REGISTRY.resolve(uri);
-    }
-
-    /** Resolves a global root without falling back from the global registry itself. */
-    static SchemaPlan resolve(String id, SchemaRegistry requester) {
-        if (requester == REGISTRY) return null;
-        SchemaPlan plan = REGISTRY.findLocalPlan(id);
-        if (plan != null) return plan;
-        return REGISTRY.findLocalResource(id) == null ? null : REGISTRY.resolve(id, null);
-    }
-
-    /** Finds an indexed global resource without triggering planning. */
-    static SchemaResource find(String id) {
-        return REGISTRY.findLocalResource(id);
     }
 
     private static final SchemaLoader.Local BUILTIN_SCHEMA_LOADER =
