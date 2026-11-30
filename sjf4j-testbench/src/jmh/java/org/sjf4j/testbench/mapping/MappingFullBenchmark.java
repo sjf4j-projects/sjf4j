@@ -303,6 +303,7 @@ public class MappingFullBenchmark {
 
         ClassicProductDto classicProduct(ClassicProduct source);
 
+        @MappingOptions(raws = RawPolicy.CAST)
         @Mapping(target = "customerName", source = "$.customer.name")
         @Mapping(target = "billingCity", source = "$.customer.billingAddress.city")
         @Mapping(target = "shippingCity", source = "$.customer.shippingAddress.city")
