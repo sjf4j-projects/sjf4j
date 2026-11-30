@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+- Removed `ExternalNode.convertContainer()`; mapping cannot construct immutable external containers.
+
+
+
+## [1.5.3] - 2026.11.30
+
 ### Added
 - Added `exactNumbers` support for Runtime and Compiled binding.
 - Added `JsonSchema.formulate()` and `fromJson(Reader)`; deprecated `createPlan()`.
@@ -26,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed nullable numeric mappings and temporal codec initialization.
 
 ### Breaking Changes
-- `ExternalNode<N, C>` distinguishes node and child types; structural access and storage preserve native representations. Overlapping adapter roots are rejected. Removed `convertContainer()`; mapping cannot construct immutable external containers.
+- `ExternalNode<N, C>` distinguishes node and child types; structural access and storage preserve native representations. Overlapping adapter roots are rejected.
 - Value codecs and scalar external-node conversions operate on non-null values; the framework handles null.
 - Replaced `@NodeRegistry` and `registries` with Compiled interface extension fields; Runtime codecs use explicit `ValueRegistry.register()`.
 - Removed Compiled `NodeConfig` injection and `@Write.includeNulls`; binding options are fixed by `@CompiledBinder`.

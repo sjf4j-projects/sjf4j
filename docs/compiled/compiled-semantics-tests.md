@@ -1,0 +1,78 @@
+# Compiled Semantics Test Inventory
+
+Companion to [Compiled Semantics](compiled-semantics.md). This inventory links
+matrix rows to representative existing and new tests. It is not a claim of
+exhaustive cross-product coverage or a substitute for running the tests.
+
+Use the processor's existing NavigatorTestCompiler for generated-source
+assertions and execution with the generated implementation. Use testbench for
+existing multi-backend, JDBC-driver, Runtime comparison and official Schema
+fixtures. Do not duplicate a specialized test merely to place it in a common
+directory.
+
+## Shared baseline
+
+[SemanticsModels][models] and [CompiledSemanticsTest][baseline] share a Row
+model across Binder, Mapper, JdbcMapper, Navigator and Validator. Envelope
+composes a typed POJO, typed List, Object, JSON Type OneOf and path-based OneOf.
+The test asserts generated direct access, dynamic access and explicit
+delegation, then executes the same model through each operation. It also checks
+that invalid static navigation and unsupported JDBC row shapes are rejected.
+
+[CompiledSemanticsCodecTest][codec] probes multiple raw shapes and explicit
+property codec format across Binder, Mapper, Navigator and Validator.
+The expected operation-specific behavior is asserted in both source and
+execution. Local registration is not installed globally.
+
+## Coverage index
+
+P = processor generated-code / diagnostic tests (some also execute the generated
+implementation); T = testbench semantic tests. Names refer to test classes in
+the respective module. Existing targeted tests retain their current location.
+
+| Matrix rows | P | T | Remaining scope |
+| --- | --- | --- | --- |
+| N01-N02 | CompiledSemanticsTest, CompiledMapperEnumCodegenTest | JdbcTypedGetterTest | Additional per-operation scalar edges use existing suites |
+| N03, M03 | CompiledBinderRecordTest, CompiledBinderNodeCreatorTest, CompiledMapperSharedHelperTest | JdbcMappingCreatorTest | Creator contract differences remain operation-specific |
+| N04-N07 | CompiledBinderObntTest, CompiledValidatorContractProcessorTest | MapperJojoPathTest, MapperArrayTest, CompiledObntCodecTest | Verify all representation/operation cells, not only successful projections |
+| N08 | CompiledBinderObntTest (adjacent representations) | MapperArrayTest, MixedModelCompiledComparisonTest | Dedicated Binder JAJO error and Validator behavior still to audit |
+| N09-N12 | CompiledSemanticsTest, CompiledBinderArrayWriteTest, CompiledFindBoundaryTest, CompiledMapperRawPolicyTest | MapperArrayTest, JdbcResultMappingTest | Generic read/write and unsupported implementation constraints are not exhaustively enumerated |
+| N13 | CompiledSemanticsTest, NavigatorOperationsIntegrationTest, CompiledMapperRawPolicyTest, CompiledValidatorNullPolicyTest | DynamicCompiledComparisonTest | Unknown typed external case also N15 |
+| N14-N15, M09, X01-X03, X08-X09 | CompiledBinderExternalReadTest, CompiledExternalTargetGenerationTest, CompiledExternalNodeGenerationTest, CompiledValidatorExternalNodeProcessorTest | MapperExternalNodeTest, ExternalNodeCompiledComparisonTest | Audit explicit local write fallback and heterogeneous descendant error separately |
+| N16, M04-M06, X04-X05, X16-X17 | CompiledSemanticsCodecTest, CompiledValueCodecDiscoveryTest, CompiledValueCodecReviewTest, CompiledMapperValueCodecTest, CompiledRegistryConsumersTest, CompiledFilterExtensionsGenerationTest | JdbcDirectCodecTest, JdbcTemporalCodecTest | New codec projection probes need CI confirmation; container raw projections and all explicit patterns not exhaustively covered |
+| M01-M02 | CompiledBinderNamingTest, CompiledBinderPropertyStrategyTest, CompiledValidatorOneOfProcessorTest | JdbcColumnNamingTest, CompiledFilterPojoAccessTest | Cross-operation property visibility differences require audit |
+| M07-M08, X06-X07 | CompiledSemanticsTest, CompiledOneOfDiagnosticsTest, CompiledOneOfJsonTypeTest | MapperOneOfTest, CompiledCreatorOneOfTest | X07 member override and JDBC polymorphic target need dedicated boundary probes |
+| M10, X02, X18 | CompiledValueCodecDiscoveryTest, CompiledMapperValueCodecTest, RegistryDiscoveryTest | — | X18 runtime-only concrete types not recognized by APT require separate classification probes |
+| M11 | CompiledFilterExtensionsGenerationTest, CompiledValidatorRegexEngineProcessorTest | CompiledRegexEngineTest, CompiledValidatorRegexEngineTest | Engine selection and fallback tested separately from node metadata |
+| B01 | CompiledOneOfJsonTypeTest, CompiledSemanticsTest | CompiledCreatorOneOfTest | Existing seven-backend test remains authoritative for backend realization |
+| B02 | CompiledOneOfDiagnosticsTest (known invalid shapes) | CompiledOneOfFallbackTest (adjacent fallback cases) | Unknown raw-shape fallback needs dedicated source and runtime test |
+| B03-B05 | CompiledOneOfComplexPrefixTest, CompiledOneOfDiagnosticsTest | CompiledOneOfOrderedReadTest, CompiledOneOfBoundaryTest | Prefix vs suffix local metadata and duplicate handling remain specific cases |
+| B06-B08 | CompiledSemanticsTest (path), CompiledOneOfDiagnosticsTest | CompiledOneOfBoundaryTest, CompiledOneOfFallbackTest | Explicit generated-source assertions for remaining B06/B08 boundaries |
+| B09-B10 | CompiledOneOfWriteTest | CompiledOneOfWriteTest | Compare generated, cached PojoInfo and unmapped Runtime branches |
+| X10 | CompiledValidatorOneOfProcessorTest | CompiledValidatorOneOfTest, CompiledValidatorOneOfGetterTest | Schema exactly-one-match is independent of binding OneOf |
+| X11-X14 | CompiledValidatorRemainingKeywordsProcessorTest, CompiledValidatorContractProcessorTest, CompiledValidatorApplicatorProcessorTest | OfficialCompiledTest | Official fallback allowlist remains the exact schema group inventory |
+| X15 | CompiledSemanticsTest, CompiledOneOfComplexPrefixTest, CompiledMapperSharedHelperTest | MapperNestedAutoTest, CompiledOneOfFallbackTest | Extend shared models for other operation-specific recursive boundaries |
+
+The remaining scope column is an audit backlog, not a list of optimizations.
+A test of an adjacent representation is not evidence for the untested cell.
+The current source-level assertions are deliberately tied to semantic execution
+boundaries (direct access, dynamic primitive, semantic delegation) rather than
+generated helper names wherever possible.
+
+## Running
+
+```shell
+./gradlew :sjf4j-processor:test --tests '*CompiledSemantics*'
+./gradlew :sjf4j-processor:test :sjf4j-testbench:test
+```
+
+Run the official compiled schema suite for schema-specific matrix changes.
+The baseline does not alter production code, introduce a new test framework,
+or enforce a machine-readable matrix. The remaining work before closing
+phase two is to confirm the new probes in CI, resolve the listed unverified
+interactions, and fill missing execution-mode assertions. Future plan-based
+reports and CI enforcement remain separate work.
+
+[models]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/SemanticsModels.java
+[baseline]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java
+[codec]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsCodecTest.java

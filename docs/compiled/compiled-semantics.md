@@ -364,6 +364,9 @@ execution; their absence is not a semantic gap.
 
 ## 7. Change and verification contract
 
+See [Compiled Semantics Test Inventory](compiled-semantics-tests.md) for
+representative test coverage and remaining audit gaps.
+
 For each processor change affecting shared concepts or execution modes:
 
 1. Identify the relevant N/M/B/X rows and operation. Specify the old and
@@ -372,7 +375,7 @@ For each processor change affecting shared concepts or execution modes:
    suffices or a new interaction row is necessary.
 2. Update the matrix in the same PR as a changed boundary. A D -> Y/F,
    Y -> F, or accepted -> E change must be explicitly justified; potential
-   performance regressions require approval under [AGENTS.md](../AGENTS.md).
+   performance regressions require approval under [AGENTS.md](../../AGENTS.md).
    Do not upgrade a cell merely because a generator now emits some code.
 3. Test the declared behavior and the execution boundary. For D, assert
    the typed/direct path; for Y, assert generated control flow and the
@@ -425,33 +428,33 @@ mode and defined composition boundary, not that every cell becomes D.
 | Navigating | [NavigatorMethodAnalyzer][navanalyzer], [PathCompiler][pathcompiler], [FindCompiler][find], [FilterCompiler][filter], [FindEmitter][findemitter] |
 | Validating | [SchemaCompiler][schema], [SchemaMethodGenerator][schemamethod], [SchemaCheck][schemacheck], [SchemaEmitter][schemaemitter] |
 
-[context]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/CompilationContext.java
-[types]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/type/TypeSystem.java
-[metadata]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/discovery/CompiledMetadata.java
-[properties]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/property/PropertyResolver.java
-[access]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/access/NodeAccessResolver.java
-[binding]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingCompiler.java
-[read]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/ReadEmitter.java
-[bindinghelper]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingHelperEmitter.java
-[write]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/WriteEmitter.java
-[streamwrite]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/StreamingWriteEmitter.java
-[fastwrite]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/Fastjson2WriteEmitter.java
-[backends]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BackendCatalog.java
-[converter]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConverterResolver.java
-[conversion]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConversionCompiler.java
-[conversionemitter]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConversionEmitter.java
-[mapping]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/MappingCompiler.java
-[mapperannotation]: ../sjf4j-core/src/main/java/org/sjf4j/annotation/mapping/CompiledMapper.java
-[jdbc]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/jdbc/JdbcCompiler.java
-[jdbcemitter]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/jdbc/JdbcEmitter.java
-[jdbcannotation]: ../sjf4j-core/src/main/java/org/sjf4j/annotation/mapping/jdbc/CompiledJdbcMapper.java
-[navanalyzer]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/path/NavigatorMethodAnalyzer.java
-[pathcompiler]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/path/PathCompiler.java
-[find]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/path/FindCompiler.java
-[filter]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/path/FilterCompiler.java
-[findemitter]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/path/FindEmitter.java
-[navannotation]: ../sjf4j-core/src/main/java/org/sjf4j/annotation/path/CompiledNavigator.java
-[schema]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaCompiler.java
-[schemamethod]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaMethodGenerator.java
-[schemacheck]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaCheck.java
-[schemaemitter]: ../sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaEmitter.java
+[context]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/CompilationContext.java
+[types]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/type/TypeSystem.java
+[metadata]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/discovery/CompiledMetadata.java
+[properties]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/property/PropertyResolver.java
+[access]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/access/NodeAccessResolver.java
+[binding]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingCompiler.java
+[read]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/ReadEmitter.java
+[bindinghelper]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingHelperEmitter.java
+[write]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/WriteEmitter.java
+[streamwrite]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/StreamingWriteEmitter.java
+[fastwrite]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/Fastjson2WriteEmitter.java
+[backends]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BackendCatalog.java
+[converter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConverterResolver.java
+[conversion]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConversionCompiler.java
+[conversionemitter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConversionEmitter.java
+[mapping]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/MappingCompiler.java
+[mapperannotation]: ../../sjf4j-core/src/main/java/org/sjf4j/annotation/mapping/CompiledMapper.java
+[jdbc]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/jdbc/JdbcCompiler.java
+[jdbcemitter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/jdbc/JdbcEmitter.java
+[jdbcannotation]: ../../sjf4j-core/src/main/java/org/sjf4j/annotation/mapping/jdbc/CompiledJdbcMapper.java
+[navanalyzer]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/path/NavigatorMethodAnalyzer.java
+[pathcompiler]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/path/PathCompiler.java
+[find]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/path/FindCompiler.java
+[filter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/path/FilterCompiler.java
+[findemitter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/path/FindEmitter.java
+[navannotation]: ../../sjf4j-core/src/main/java/org/sjf4j/annotation/path/CompiledNavigator.java
+[schema]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaCompiler.java
+[schemamethod]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaMethodGenerator.java
+[schemacheck]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaCheck.java
+[schemaemitter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaEmitter.java
