@@ -154,7 +154,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N11 | Java array | D typed elements | D; streaming backend override | D typed mapping / bounded update | E structural row/column except byte[] column D | D | D/Y |
 | N12 | Raw Map/List/Set | D/Y according to declared container | D traversal, dynamic children | D reuse / Y untyped members | Map<String,Object> row only; E other structural targets | D/Y | Y children |
 | N13 | Object / unknown representation | Y raw Object; F typed unknown | F value | Y scalar or supported dynamic structural source; F selected conversions | Y column; E row | Y | Y |
-| N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported create; E automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
+| N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
 | N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
 | N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
 
@@ -176,7 +176,7 @@ writes are errors rather than dynamic assumptions.
 | M06 | Explicit property codec format/pattern | D/Y selected codec; Runtime lookup when needed | — binding codec selection not an independent Mapping rule | D/F selected format; E known unsupported format | ? property codec projection | D/Y supported projection; F/E unsupported |
 | M07 | Type-level OneOf | See B01-B08 | F target conversion when selected; D reuse/explicit conversion may precede it | — no dedicated polymorphic row/column dispatch | — no subtype dispatch; access follows declared type / dynamic boundary | D optional specialization of schema oneOf, otherwise D/Y generic predicate |
 | M08 | Member/Creator OneOf override | See B01-B08 | — no dedicated member-level OneOf strategy; target type strategy still applies | — no dedicated member-level dispatch | — no member-level dispatch | — no dedicated member-level subtype specialization |
-| M09 | Local ExternalNode adapter | See N14, X01-X03 | D/Y supported source/target operations | — | D/Y | D/Y |
+| M09 | Local ExternalNode adapter | See N14, X01-X03 | D/Y supported source/target operations; E immutable container creation | — | D/Y | D/Y |
 | M10 | Runtime-only extension registration | Y/F only where runtime resolution is selected | Y/F at Runtime conversion | F Runtime codec column | Y dynamic node access | Y dynamic projection or F method |
 | M11 | RegexEngine | — | — | — | D/Y generated predicates, F cached predicate if enabled | D/Y predicates, F method if enabled |
 

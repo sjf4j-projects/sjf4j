@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import jakarta.json.Json;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeConfig;
+import org.sjf4j.exception.BindingException;
 import org.sjf4j.node.NodeMapper;
 
 import java.math.BigDecimal;
@@ -38,7 +39,7 @@ class NodeMapperExternalInteroperabilityTest {
     }
 
     @Test
-    void convertsJsonpBidirectionallyAcrossJacksonAndGson() {
+    void convertsFromJsonpAcrossJacksonAndGsonButRejectsContainerCreation() {
         jakarta.json.JsonObject jsonp = Json.createObjectBuilder()
                 .add("amount", new BigDecimal("0.00120"))
                 .add("items", Json.createArrayBuilder().add("x").addNull())
@@ -52,25 +53,13 @@ class NodeMapperExternalInteroperabilityTest {
 
         Map<?, ?> raw = (Map<?, ?>) NodeMapper.convertToRaw(jsonp, NodeConfig.DEFAULT);
         assertEquals(Arrays.asList("x", null), raw.get("items"));
-        jakarta.json.JsonObject back = (jakarta.json.JsonObject)
-                NodeMapper.convert(j2, jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT);
-        assertEquals(0, back.getJsonNumber("amount").bigDecimalValue()
-                .compareTo(new BigDecimal("0.00120")));
-        assertEquals("x", back.getJsonArray("items").getString(0));
-        assertSame(jakarta.json.JsonValue.NULL, back.getJsonArray("items").get(1));
+        assertThrows(BindingException.class, () ->
+                NodeMapper.convert(j2, jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT));
 
-        JsonElement gson = com.google.gson.JsonParser.parseString(
-                "{\"flag\":true,\"items\":[1,null,2]}");
-        jakarta.json.JsonObject fromGson = (jakarta.json.JsonObject)
-                NodeMapper.convert(gson, jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT);
-        assertTrue(fromGson.getBoolean("flag"));
-        assertEquals(2, fromGson.getJsonArray("items").getInt(2));
-        assertSame(jakarta.json.JsonValue.NULL, fromGson.getJsonArray("items").get(1));
-
-        com.fasterxml.jackson.databind.JsonNode jacksonAgain = (com.fasterxml.jackson.databind.JsonNode)
-                NodeMapper.convert(fromGson, com.fasterxml.jackson.databind.JsonNode.class,
-                        false, NodeConfig.DEFAULT);
-        assertTrue(jacksonAgain.get("flag").booleanValue());
-        assertTrue(jacksonAgain.get("items").get(1).isNull());
+        JsonElement gson = (JsonElement) NodeMapper.convert(jsonp, JsonElement.class, false, NodeConfig.DEFAULT);
+        assertEquals("x", gson.getAsJsonObject().getAsJsonArray("items").get(0).getAsString());
+        assertTrue(gson.getAsJsonObject().getAsJsonArray("items").get(1).isJsonNull());
+        assertThrows(BindingException.class, () ->
+                NodeMapper.convert(gson, jakarta.json.JsonValue.class, false, NodeConfig.DEFAULT));
     }
 }

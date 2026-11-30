@@ -96,8 +96,8 @@ class ExternalRegistryTest {
         assertFalse(access.present);
         assertNull(access.node);
 
-        TestExternalNode array = adapter.convertContainer(TestExternalNode.class,
-                java.util.Arrays.asList(1, null), NodeConfig.DEFAULT);
+        TestExternalNode array = (TestExternalNode) NodeMapper.convert(
+                java.util.Arrays.asList(1, null), TestExternalNode.class, false, NodeConfig.DEFAULT);
         adapter.getAccessInArray(array, -1, access);
         assertTrue(access.present);
         assertNull(access.node);
@@ -186,7 +186,21 @@ class ExternalRegistryTest {
 
     @Test
     void convertsChildrenToIndependentConcreteType() {
-        ExternalNode<StringDocument, String> adapter = new ExternalNode<StringDocument, String>() {
+        ExternalNode<StringDocument, String> adapter = stringDocumentAdapter();
+        Map<String, Object> source = new LinkedHashMap<>();
+        source.put("letter", 'A');
+        source.put("nil", null);
+        StringDocument result = (StringDocument) NodeMapper.convert(
+                source, StringDocument.class, false, NodeConfig.DEFAULT);
+        assertEquals("A", adapter.getInObject(result, "letter"));
+        NodeWalker.Access access = new NodeWalker.Access();
+        adapter.getAccessInObject(result, "nil", access);
+        assertTrue(access.present);
+        assertNull(access.node);
+    }
+
+    static ExternalNode<StringDocument, String> stringDocumentAdapter() {
+        return new ExternalNode<StringDocument, String>() {
             @Override public Class<StringDocument> nodeType() { return StringDocument.class; }
             @Override public Class<String> childType() { return String.class; }
             @Override public JsonType jsonType(StringDocument node) { return JsonType.OBJECT; }
@@ -201,18 +215,9 @@ class ExternalRegistryTest {
                 return node.values.containsKey(key);
             }
         };
-        Map<String, Object> source = new LinkedHashMap<>();
-        source.put("letter", 'A');
-        source.put("nil", null);
-        StringDocument result = adapter.convertContainer(StringDocument.class, source, NodeConfig.DEFAULT);
-        assertEquals("A", adapter.getInObject(result, "letter"));
-        NodeWalker.Access access = new NodeWalker.Access();
-        adapter.getAccessInObject(result, "nil", access);
-        assertTrue(access.present);
-        assertNull(access.node);
     }
 
-    private static final class StringDocument {
+    static final class StringDocument {
         final Map<String, String> values = new LinkedHashMap<>();
     }
 

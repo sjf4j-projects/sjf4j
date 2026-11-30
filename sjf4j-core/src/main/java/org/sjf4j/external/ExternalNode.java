@@ -3,13 +3,10 @@ package org.sjf4j.external;
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
 import org.sjf4j.Nodes;
-import org.sjf4j.NodeConfig;
-import org.sjf4j.node.NodeMapper;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
-import org.sjf4j.util.Types;
 
 import java.util.Iterator;
 import java.util.Map;
@@ -295,46 +292,12 @@ public interface ExternalNode<N, C> {
         throw unsupported("createValueNode");
     }
 
-    /** Creates a native object container. */
+    /** Creates a mutable native object container for subsequent member writes. */
     default N createObjectNode(Class<?> clazz) {
         throw unsupported("createObjectNode");
     }
 
-    /**
-     * Constructs a complete native object or array from an OBNT source.
-     *
-     * <p>Mutable adapters use this default implementation to populate their
-     * native containers; immutable adapters may override it to build the same
-     * shape atomically. The source is not modified. Nested values are converted
-     * to {@link #childType()} using the supplied runtime config. Adapters with
-     * member-specific constraints may override this method.
-     *
-     * <p>This is a mapping capability, not a streaming binding constructor.
-     * StreamingIO does not route native targets through readRaw(NodeConfig) and this
-     * method to create immutable trees.</p>
-     */
-    default N convertContainer(Class<?> clazz, Object source, NodeConfig config) {
-        Class<C> childType = childType();
-        switch (JsonType.of(source)) {
-            case OBJECT: {
-                N target = createObjectNode(clazz);
-                NodeWalker.forEachObject(source, (name, value) ->
-                        putInObject(target, name, NodeMapper.convert(value, childType, false, config)));
-                return target;
-            }
-            case ARRAY: {
-                N target = createArrayNode(clazz);
-                NodeWalker.forEachArray(source, (index, value) ->
-                        addInArray(target, NodeMapper.convert(value, childType, false, config)));
-                return target;
-            }
-            default:
-                throw new NodeException("expected object or array node, but was " + Types.name(source));
-        }
-    }
-
-
-    /** Creates a native array container. */
+    /** Creates a mutable native array container for subsequent element writes. */
     default N createArrayNode(Class<?> clazz) {
         throw unsupported("createArrayNode");
     }
