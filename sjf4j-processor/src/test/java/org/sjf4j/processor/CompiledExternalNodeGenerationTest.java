@@ -522,7 +522,7 @@ class CompiledExternalNodeGenerationTest {
     void localExternalContainersUseTypedReadOnlyEnumerationAndNormalizeNull() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Tree.java",
-                "package fixture; public final class Tree { public final Object raw; "
+                "package fixture; public final class Tree { public final Object raw; public int shapeReads; "
                 + "public Tree(Object raw) { this.raw = raw; } }");
         sources.put("fixture/Extensions.java",
                 "package fixture; import java.util.*; import org.sjf4j.JsonType; "
@@ -530,7 +530,7 @@ class CompiledExternalNodeGenerationTest {
                 + "public interface Extensions { ExternalNode<Tree,Tree> ADAPTER = new ExternalNode<Tree,Tree>() { "
                 + "public Class<Tree> nodeType() { return Tree.class; } "
                 + "public Class<Tree> childType() { return Tree.class; } "
-                + "public JsonType jsonType(Tree node) { return JsonType.of(node.raw); } "
+                + "public JsonType jsonType(Tree node) { node.shapeReads++; return JsonType.of(node.raw); } "
                 + "public Tree getInObject(Tree node,String key) { return (Tree) ((Map<?,?>) node.raw).get(key); } "
                 + "public boolean containsInObject(Tree node,String key) { return ((Map<?,?>) node.raw).containsKey(key); } "
                 + "public void forEachObject(Tree node,java.util.function.BiConsumer<String,? super Tree> consumer) { "
@@ -543,9 +543,13 @@ class CompiledExternalNodeGenerationTest {
         sources.put("fixture/Dto.java",
                 "package fixture; public final class Dto { public String name; public Detail detail; "
                 + "public static final class Detail { public String text; } }");
+        sources.put("fixture/Jojo.java",
+                "package fixture; public final class Jojo extends org.sjf4j.JsonObject { public String name; }");
+        sources.put("fixture/GenericMapper.java",
+                "package fixture; public interface GenericMapper<T> { Jojo jojo(T source); }");
         sources.put("fixture/Mapper.java",
                 "package fixture; import java.util.*; import org.sjf4j.annotation.mapping.*; "
-                + "@CompiledMapper public interface Mapper extends Extensions { "
+                + "@CompiledMapper public interface Mapper extends Extensions, GenericMapper<Tree> { "
                 + "Map<String,String> map(Tree source); List<String> list(Tree source); "
                 + "Dto dto(Tree source); void update(List<String> target, Tree source); }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
@@ -592,7 +596,16 @@ class CompiledExternalNodeGenerationTest {
             Object detail = dto.getClass().getField("detail").get(dto);
             assertEquals("name", detail.getClass().getField("text").get(detail));
             assertEquals(null, mapper.getMethod("dto", tree).invoke(instance, nil));
-            for (String method : new String[]{"map", "list", "dto"}) {
+
+            java.lang.reflect.Field shapeReads = tree.getField("shapeReads");
+            shapeReads.setInt(object, 0);
+            org.sjf4j.JsonObject jojo = (org.sjf4j.JsonObject) mapper.getMethod("jojo", tree).invoke(instance, object);
+            assertEquals("name", jojo.getString("name"));
+            assertTrue(jojo.getNode("detail") == entries.get("detail"));
+            assertEquals(1, shapeReads.getInt(object));
+            assertEquals(null, mapper.getMethod("jojo", tree).invoke(instance, nil));
+
+            for (String method : new String[]{"map", "list", "dto", "jojo"}) {
                 java.lang.reflect.InvocationTargetException mismatch = org.junit.jupiter.api.Assertions.assertThrows(
                         java.lang.reflect.InvocationTargetException.class,
                         () -> mapper.getMethod(method, tree).invoke(instance, name));

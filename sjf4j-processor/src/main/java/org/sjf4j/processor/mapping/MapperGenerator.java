@@ -85,10 +85,8 @@ public final class MapperGenerator {
          */
         ConversionEmitter conversionEmitter = new ConversionEmitter(context, conversions);
         conversionEmitter.registerMembers(generated);
-        MappingEmitter emitter = new MappingEmitter(context, conversionEmitter);
-
         for (MappingCompiler.CompiledMethod method : methods) {
-            emitter.emit(method, generated);
+            new MappingEmitter(context, conversionEmitter, method).emit(method, generated);
         }
 
         /*

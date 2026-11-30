@@ -22,16 +22,12 @@ final class MappingReadEmitter {
 
     private final TypeSystem types;
     private final NodeReadEmitter reads;
-    private String knownObjectRoot;
+    private final String knownObjectRoot;
 
-    MappingReadEmitter(CompilationContext context) {
+    MappingReadEmitter(CompilationContext context, String knownObjectRoot) {
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
-    }
-
-    /** Generation-time root proven to have object shape by the method entry guard. */
-    void knownObjectRoot(String root) {
-        this.knownObjectRoot = root;
+        this.knownObjectRoot = knownObjectRoot;
     }
 
     boolean emitAutomaticPresenceGuard(

@@ -5,6 +5,7 @@ import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
 
 import java.util.Map;
+import javax.lang.model.type.TypeMirror;
 
 /** Emits dynamic source enumeration and destination writes. */
 final class MappingDynamicEmitter {
@@ -17,7 +18,8 @@ final class MappingDynamicEmitter {
             JavaWriter out,
             NameAllocator names,
             MappingCompiler.CompiledMethod compiled,
-            String target) {
+            String target,
+            String knownObjectRoot) {
 
         for (MappingCompiler.DynamicSource dynamic :
                 compiled.dynamicSources()) {
@@ -61,13 +63,9 @@ final class MappingDynamicEmitter {
                     break;
 
                 case COMPILE_TIME_UNKNOWN:
-                    emitRuntimeDynamicSource(
-                            context,
-                            out,
-                            names,
-                            dynamic,
-                            source,
-                            target);
+                    emitRuntimeDynamicSource(context, out, names, dynamic,
+                            compiled.plan().sourceType(dynamic.source()), source, target,
+                            source.equals(knownObjectRoot));
                     break;
 
                 default:
@@ -169,21 +167,25 @@ final class MappingDynamicEmitter {
             JavaWriter out,
             NameAllocator names,
             MappingCompiler.DynamicSource dynamic,
+            TypeMirror sourceType,
             String source,
-            String target) {
+            String target,
+            boolean objectKnown) {
 
-        String adapter = context.externalNodeReference(dynamic.source().asType());
+        String adapter = context.externalNodeReference(sourceType);
         if (adapter != null) {
-            String shape = names.newName("shape");
-            out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + source + ");");
-            out.beginBlock("if (" + shape + " != org.sjf4j.JsonType.NULL)");
-            out.line("if (!" + shape + ".isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+            if (!objectKnown) {
+                String shape = names.newName("shape");
+                out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + source + ");");
+                out.beginBlock("if (" + shape + " != org.sjf4j.JsonType.NULL)");
+                out.line("if (!" + shape + ".isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+            }
             String key = names.newName("memberName");
             String value = names.newName("memberValue");
             out.beginBlock(adapter + ".forEachObject(" + source + ", (" + key + ", " + value + ") ->");
             emitDynamicPut(out, names, dynamic, target, key, value, true);
             out.endBlock(");");
-            out.endBlock();
+            if (!objectKnown) out.endBlock();
             return;
         }
         String entry = names.newName("entry");
