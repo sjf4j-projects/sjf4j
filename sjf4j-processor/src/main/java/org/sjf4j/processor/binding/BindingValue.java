@@ -134,8 +134,9 @@ final class BindingValue {
         return oneOfProperty;
     }
 
-    void oneOfKey(String key) {
+    void oneOfKey(String key, boolean fallbackNull) {
         this.oneOfKey = key;
+        this.oneOfFallbackNull = fallbackNull;
     }
 
     String oneOfKey() {
