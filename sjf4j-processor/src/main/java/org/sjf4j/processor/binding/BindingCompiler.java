@@ -555,16 +555,17 @@ final class BindingCompiler {
     }
 
     /**
-     * Compile only the inexpensive, statically safe CURRENT/key case. Other
-     * cases retain OneOfIO, including PARENT/path/shape discriminators,
-     * recursive graphs, and subtypes with discriminator-bound fields.
+     * JSON-type dispatch is independent of backend. Key dispatch currently
+     * supports the inexpensive Jackson2 subset; other cases retain OneOfIO.
      */
     private boolean compileOneOfRead(BindingValue value, OneOf annotation,
                                      ExecutableElement method, GeneratedClass generated) {
-        if (backend != Backend.JACKSON2 || annotation == null
-                || annotation.scope() != OneOf.Scope.CURRENT
-                || annotation.discriminatorKey().isEmpty() || !annotation.discriminatorPath().isEmpty()
-                || annotation.cases().length == 0) return true;
+        if (annotation == null || annotation.scope() != OneOf.Scope.CURRENT
+                || !annotation.discriminatorPath().isEmpty()) return true;
+        if (annotation.discriminatorKey().isEmpty()) {
+            return compileOneOfJsonTypeRead(value, annotation, method, generated);
+        }
+        if (backend != Backend.JACKSON2) return true;
 
         List<TypeMirror> types = new ArrayList<>();
         Set<String> keys = new HashSet<>();
@@ -590,6 +591,33 @@ final class BindingCompiler {
                     annotation.cases()[i].when()));
         }
         value.oneOfKey(annotation.discriminatorKey());
+        value.oneOfSubtypes(subtypes);
+        return true;
+    }
+
+    private boolean compileOneOfJsonTypeRead(BindingValue value, OneOf annotation,
+                                             ExecutableElement method, GeneratedClass generated) {
+        List<TypeMirror> types = new ArrayList<>();
+        List<JsonType> shapes = new ArrayList<>();
+        for (OneOfCase candidate : annotation.cases()) {
+            TypeMirror subtype = oneOfCaseType(candidate);
+            JsonType shape = staticOneOfRawShape(subtype);
+            // A dynamic shape cannot participate in static dispatch. Keep the
+            // complete Runtime mapping rather than guess the remaining cases.
+            if (shape == JsonType.UNKNOWN) return true;
+            if (shape == JsonType.NULL) continue; // JSON null always returns null.
+            types.add(subtype);
+            shapes.add(shape);
+        }
+
+        List<BindingValue.OneOfSubtype> subtypes = new ArrayList<>();
+        for (int i = 0; i < types.size(); i++) {
+            TypeMirror subtype = types.get(i);
+            BindingValue child = compileValue(BindingPlan.Direction.READ_FROM, subtype, method, generated);
+            if (child == null) return false;
+            subtypes.add(new BindingValue.OneOfSubtype(subtype, child, shapes.get(i)));
+        }
+        value.oneOfByJsonType(annotation.onNoMatch() == OneOf.OnNoMatch.RETURN_NULL);
         value.oneOfSubtypes(subtypes);
         return true;
     }

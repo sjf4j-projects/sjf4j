@@ -1,5 +1,6 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.JsonType;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.processor.creator.CreatorPlan;
 
@@ -25,7 +26,7 @@ final class BindingValue {
         BIG_DECIMAL,
         ENUM,
         VALUE_CODEC,
-        /** Read uses an optional compiled discriminator fast path; write dispatches by class. */
+        /** Read dispatches by JSON type or discriminator; write dispatches by class. */
         ONE_OF,
         POJO,
         JOJO,
@@ -53,6 +54,8 @@ final class BindingValue {
     private String oneOfProperty;
     private int oneOfCreatorIndex = -1;
     private String oneOfKey;
+    private boolean oneOfByJsonType;
+    private boolean oneOfFallbackNull;
     private List<OneOfSubtype> oneOfSubtypes = Collections.emptyList();
     private CreatorPlan creator;
     private List<BindingProperty> properties = Collections.emptyList();
@@ -139,21 +142,45 @@ final class BindingValue {
         return oneOfKey;
     }
 
+    void oneOfByJsonType(boolean fallbackNull) {
+        oneOfByJsonType = true;
+        oneOfFallbackNull = fallbackNull;
+    }
+
+    boolean oneOfByJsonType() {
+        return oneOfByJsonType;
+    }
+
+    boolean oneOfFallbackNull() {
+        return oneOfFallbackNull;
+    }
+
     static final class OneOfSubtype {
         final TypeMirror type;
         final BindingValue compiled;
         final boolean cachedPojo;
         final String[] when;
+        final JsonType jsonType;
 
         OneOfSubtype(TypeMirror type, BindingValue compiled, boolean cachedPojo) {
             this(type, compiled, cachedPojo, new String[0]);
         }
 
         OneOfSubtype(TypeMirror type, BindingValue compiled, boolean cachedPojo, String[] when) {
+            this(type, compiled, cachedPojo, when, null);
+        }
+
+        OneOfSubtype(TypeMirror type, BindingValue compiled, JsonType jsonType) {
+            this(type, compiled, false, new String[0], jsonType);
+        }
+
+        private OneOfSubtype(TypeMirror type, BindingValue compiled, boolean cachedPojo,
+                             String[] when, JsonType jsonType) {
             this.type = type;
             this.compiled = compiled;
             this.cachedPojo = cachedPojo;
             this.when = when.clone();
+            this.jsonType = jsonType;
         }
     }
 
