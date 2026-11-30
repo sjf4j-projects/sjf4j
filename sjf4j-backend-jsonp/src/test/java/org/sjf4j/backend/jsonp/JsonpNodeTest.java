@@ -106,7 +106,7 @@ class JsonpNodeTest {
         assertThrows(UnsupportedOperationException.class,
                 () -> Nodes.addInArray(array, JsonValue.TRUE));
 
-        // Mapping/copy may use JSON-P builders without changing Map/List
+        // Copy may use JSON-P builders without changing Map/List
         // classification. Shallow copies share their nested JSON values.
         JsonObject objectCopy = Nodes.copy(object);
         JsonArray arrayCopy = Nodes.copy(array);
@@ -117,21 +117,18 @@ class JsonpNodeTest {
         assertSame(object.get("value"), objectCopy.get("value"));
         assertSame(array.get(0), arrayCopy.get(0));
 
-        JsonObject mappedObject = (JsonObject) NodeMapper.convert(
-                java.util.Collections.singletonMap("value", 7), JsonObject.class, false, NodeConfig.DEFAULT);
-        JsonArray mappedArray = (JsonArray) NodeMapper.convert(
-                Arrays.asList(1, 2), JsonArray.class, false, NodeConfig.DEFAULT);
-        assertEquals(7, mappedObject.getInt("value"));
-        assertEquals(2, mappedArray.getInt(1));
+        assertThrows(BindingException.class, () -> NodeMapper.convert(
+                java.util.Collections.singletonMap("value", 7), JsonObject.class, false, NodeConfig.DEFAULT));
+        assertThrows(BindingException.class, () -> NodeMapper.convert(
+                Arrays.asList(1, 2), JsonArray.class, false, NodeConfig.DEFAULT));
 
-        // Node factories still require directly mutable containers; builder
-        // conversion is a mapping capability, not an empty-node factory.
+        // Node factories also require directly mutable containers.
         assertThrows(BindingException.class, () -> Nodes.createObjectNode(JsonObject.class));
         assertThrows(BindingException.class, () -> Nodes.createArrayNode(JsonArray.class));
     }
 
     @Test
-    void registryPreservesJavaContainerClassificationWithMappingAdapter() {
+    void registryPreservesJavaContainerClassificationWithCopyAdapter() {
         JsonObject object = value("{\"n\":1}").asJsonObject();
         JsonArray array = value("[1]").asJsonArray();
         assertNotNull(TypeRegistry.registerTypeInfo(object.getClass()).containerInfo);
