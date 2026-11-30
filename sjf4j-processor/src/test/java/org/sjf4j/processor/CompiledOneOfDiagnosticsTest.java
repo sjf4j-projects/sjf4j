@@ -84,6 +84,24 @@ class CompiledOneOfDiagnosticsTest {
     }
 
     @Test
+    void rejectsConflictingCreatorAndFieldOneOf() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Model.java",
+                "package fixture; import org.sjf4j.annotation.node.*; public class Model { "
+                        + "@OneOf(cases=@OneOfCase(type=String.class)) public final Object value; "
+                        + "@NodeCreator public Model(@NodeProperty(\"value\") "
+                        + "@OneOf(cases=@OneOfCase(type=Integer.class)) Object value) { this.value=value; } }");
+        sources.put("fixture/Binder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                        + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                        + "@Read Model read(String json); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(result.success);
+        assertTrue(result.diagnostics().contains("conflicting @OneOf on creator parameter and field"),
+                result.diagnostics());
+    }
+
+    @Test
     void nonFinalSubtypeWithSeveralConstructorsUsesNormalCreatorRules() throws Exception {
         String annotation = "@OneOf(discriminatorKey=\"kind\",cases=@OneOfCase(type=Choice.class,when=\"c\"))";
         NavigatorTestCompiler.Result result = compile("JACKSON2", annotation, "Object",
