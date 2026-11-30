@@ -146,9 +146,9 @@ class SchemaRegistryTest {
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(URI.create("file:///schemas/root.json"), schema);
 
-        SchemaResource canonical = registry.findLocalResource("file:///schemas/defs/user.json");
+        SchemaResource canonical = registry.findLocalResource(SchemaUtil.normalizeUriKey("file:///schemas/defs/user.json"));
         assertNotNull(canonical);
-        assertSame(canonical, registry.findLocalResource("file:///schemas/root.json"));
+        assertSame(canonical, registry.findLocalResource(SchemaUtil.normalizeUriKey("file:///schemas/root.json")));
     }
 
     @Test
