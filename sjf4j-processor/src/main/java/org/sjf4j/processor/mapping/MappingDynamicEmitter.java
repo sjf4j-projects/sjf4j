@@ -5,6 +5,7 @@ import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
 
 import java.util.Map;
+import javax.lang.model.type.TypeMirror;
 
 /** Emits dynamic source enumeration and destination writes. */
 final class MappingDynamicEmitter {
@@ -17,7 +18,8 @@ final class MappingDynamicEmitter {
             JavaWriter out,
             NameAllocator names,
             MappingCompiler.CompiledMethod compiled,
-            String target) {
+            String target,
+            String knownObjectRoot) {
 
         for (MappingCompiler.DynamicSource dynamic :
                 compiled.dynamicSources()) {
@@ -61,13 +63,9 @@ final class MappingDynamicEmitter {
                     break;
 
                 case COMPILE_TIME_UNKNOWN:
-                    emitRuntimeDynamicSource(
-                            context,
-                            out,
-                            names,
-                            dynamic,
-                            source,
-                            target);
+                    emitRuntimeDynamicSource(context, out, names, dynamic,
+                            compiled.plan().sourceType(dynamic.source()), source, target,
+                            source.equals(knownObjectRoot));
                     break;
 
                 default:
@@ -169,32 +167,32 @@ final class MappingDynamicEmitter {
             JavaWriter out,
             NameAllocator names,
             MappingCompiler.DynamicSource dynamic,
+            TypeMirror sourceType,
             String source,
-            String target) {
+            String target,
+            boolean objectKnown) {
 
-        String entry =
-                names.newName(
-                        "entry");
-
-        String adapter = context.externalNodeReference(dynamic.source().asType());
+        String adapter = context.externalNodeReference(sourceType);
         if (adapter != null) {
-            out.line("if (!" + adapter + ".jsonType(" + source
-                    + ").isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+            if (!objectKnown) {
+                String shape = names.newName("shape");
+                out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + source + ");");
+                out.beginBlock("if (" + shape + " != org.sjf4j.JsonType.NULL)");
+                out.line("if (!" + shape + ".isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+            }
+            String key = names.newName("memberName");
+            String value = names.newName("memberValue");
+            out.beginBlock(adapter + ".forEachObject(" + source + ", (" + key + ", " + value + ") ->");
+            emitDynamicPut(out, names, dynamic, target, key, value, true);
+            out.endBlock(");");
+            if (!objectKnown) out.endBlock();
+            return;
         }
+        String entry = names.newName("entry");
         out.line("for (java.util.Map.Entry<String, Object> " + entry + " : "
-                + (adapter == null ? "org.sjf4j.node.NodeWalker" : adapter)
-                + ".entrySetInObject(" + source + ")) {");
-
+                + "org.sjf4j.node.NodeWalker.entrySetInObject(" + source + ")) {");
         out.indent();
-
-        emitDynamicPut(
-                out,
-                names,
-                dynamic,
-                target,
-                entry + ".getKey()",
-                entry + ".getValue()");
-
+        emitDynamicPut(out, names, dynamic, target, entry + ".getKey()", entry + ".getValue()");
         out.dedent();
         out.line("}");
     }
@@ -206,7 +204,12 @@ final class MappingDynamicEmitter {
             String target,
             String keyExpression,
             String valueExpression) {
+        emitDynamicPut(out, names, dynamic, target, keyExpression, valueExpression, false);
+    }
 
+    private static void emitDynamicPut(JavaWriter out, NameAllocator names,
+                                       MappingCompiler.DynamicSource dynamic, String target,
+                                       String keyExpression, String valueExpression, boolean callback) {
         String key =
                 names.newName(
                         "key");
@@ -242,7 +245,7 @@ final class MappingDynamicEmitter {
             out.line(
                     "if (" +
                             condition +
-                            ") continue;");
+                            ") " + (callback ? "return;" : "continue;"));
         }
 
         out.line(

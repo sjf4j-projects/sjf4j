@@ -654,8 +654,10 @@ public final class ConversionCompiler {
 
             case OBJECT_JSON_OBJECT:
             case OBJECT_JOJO:
-            case COMPILE_TIME_UNKNOWN:
                 return types.objectType();
+
+            case COMPILE_TIME_UNKNOWN:
+                return context.access.resolveDynamicName(type).readType();
 
             default:
                 return null;

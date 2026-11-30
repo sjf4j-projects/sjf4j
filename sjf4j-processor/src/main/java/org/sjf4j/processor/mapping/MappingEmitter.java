@@ -27,12 +27,21 @@ public final class MappingEmitter {
     private final MappingReadEmitter sourceReads;
     private final MappingValueEmitter valueEmitter;
     private final MappingUpdateEmitter updates;
+    private final String objectRootAdapter;
+    private final String knownObjectRoot;
 
-    public MappingEmitter(CompilationContext context, ConversionWriter conversions) {
+    MappingEmitter(CompilationContext context, ConversionWriter conversions,
+                   MappingCompiler.CompiledMethod compiled) {
         this.context = context;
         this.types = context.types;
         this.conversions = conversions;
-        this.sourceReads = new MappingReadEmitter(context);
+        MappingPlan plan = compiled.plan();
+        this.objectRootAdapter = compiled.kind() != MappingCompiler.CompiledMethod.Kind.ROOT
+                && plan.sources().size() == 1 && plan.rules().isEmpty()
+                && types.nodeKind(plan.primarySourceType()) == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.externalNodeReference(plan.primarySourceType()) : null;
+        this.knownObjectRoot = objectRootAdapter == null ? null : plan.primarySource().getSimpleName().toString();
+        this.sourceReads = new MappingReadEmitter(context, knownObjectRoot);
         MappingWriteEmitter writes = new MappingWriteEmitter(context.types);
         this.valueEmitter = new MappingValueEmitter(context.types, sourceReads, conversions);
         this.updates = new MappingUpdateEmitter(types, sourceReads, writes, conversions);
@@ -62,6 +71,15 @@ public final class MappingEmitter {
             return;
         }
 
+        // Automatic single-source object projection has one known root shape.
+        // Explicit paths and multi-source mappings keep their existing guards.
+        if (objectRootAdapter != null) {
+            String shape = names.newName("shape");
+            out.line("org.sjf4j.JsonType " + shape + " = " + objectRootAdapter + ".jsonType(" + knownObjectRoot + ");");
+            out.line("if (" + shape + " == org.sjf4j.JsonType.NULL) "
+                    + (plan.create() ? "return null;" : "return;"));
+            out.line("if (!" + shape + ".isObject()) throw new org.sjf4j.exception.NodeException(\"expected object node\");");
+        }
         emitObject(out, names, compiled, generated);
         out.endBlock();
     }
@@ -103,16 +121,15 @@ public final class MappingEmitter {
                                 sourceKnownNonNull,
                                 generated);
 
+                String materialized = updates.materialize(out, names, compiled.plan().targetType(), value);
+                if (context.externalNode(source.type()) != null) {
+                    out.line("if (" + materialized + " == null) return;");
+                }
                 updates.emitArrayContentsUpdate(
                         out,
                         names,
                         target,
-                        updates.materialize(
-                                out,
-                                names,
-                                compiled.plan()
-                                        .targetType(),
-                                value),
+                        materialized,
                         targetKind,
                         compiled.plan().policy().arrays);
 
@@ -215,7 +232,8 @@ public final class MappingEmitter {
                 out,
                 names,
                 compiled,
-                target);
+                target,
+                knownObjectRoot);
 
         if (plan.create()) {
             out.line(
