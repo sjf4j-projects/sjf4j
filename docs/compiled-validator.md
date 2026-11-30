@@ -82,7 +82,7 @@ public interface UserDiagnosticValidator {
 }
 ```
 
-Supported assertions compile into Java predicates. A partially supported schema can delegate an unsupported subtree to `SchemaPlan`; keywords that need shared evaluation state (notably `unevaluated*`) fall back at the appropriate scope. `ValidationResult` methods always use the runtime engine for complete diagnostics.
+Supported assertions compile into Java predicates. If any schema binding cannot be fully compiled, the entire validator method uses the runtime `SchemaPlan`; generated predicates are not mixed with runtime validation of individual subtrees. `ValidationResult` methods always use the runtime engine for complete diagnostics.
 
 When a validator needs fallback, annotation processing reports the **first unsupported construct at its schema location**. Where evaluation-location propagation crosses a keyword boundary, the diagnostic names the actual combination, e.g. `allOf + unevaluatedProperties requires runtime fallback: cross-schema evaluated-location tracking is not supported by CompiledValidator`. The error also advises `@CompiledValidator(fallback=true)`. Remaining limitations such as cross-schema evaluated-location tracking, `$vocabulary` interpretation, and `ValidationResult` aggregation are diagnosed explicitly; a second keyword is never invented. With `fallback=false` this is a compilation error; `fallback=true` permits runtime fallback without a compiler warning. Non-semantic projection failures report the specific schema keyword and location where possible, not a fabricated combination. For inherited Java types with multiple `@ValidJsonSchema` annotations, boolean and `void` validator methods compile each binding independently, applying parent bindings before child bindings. If any binding cannot compile directly, the entire method uses runtime fallback with a diagnostic naming the failing binding. `ValidationResult` methods continue using runtime aggregation. `CompiledInstances.create(Validator.class, NodeConfig)` is supported, but validation options currently come from method arguments rather than `NodeConfig`.
 
@@ -103,7 +103,28 @@ When a validator needs fallback, annotation processing reports the **first unsup
 
 The generator uses direct Java member access for statically known types and strict `Nodes` access for dynamic values; **Nodes access is still compiled execution**, not a `SchemaPlan` fallback. `@NodeValue` and ValueCodec objects are atomic leaves, even when their raw encoding is a Map/List. `oneOf` may prune impossible branches when known discriminator constants prove them disjoint.
 
-Direct compilation eligibility depends on the **schema semantics**, never on whether the Java instance is a POJO or OBNT. Each keyword, including `type`, compiles independently; related object keywords share only their required local evaluation scope. The table does not imply that every keyword combination or dialect compiles directly.
+Direct compilation primarily depends on **schema semantics**. The Java projection can also limit direct compilation, especially for local extensions. Each keyword, including `type`, compiles independently; related object keywords share only their required local evaluation scope. The table does not imply that every keyword combination or dialect compiles directly.
+
+### Fallback boundaries
+
+The following are the current categories that require `fallback = true`:
+
+| Boundary | Runtime-only cases |
+| --- | --- |
+| Diagnostics | `ValidationResult` return type (aggregated errors) |
+| Evaluated locations | Nested `unevaluatedProperties` / `unevaluatedItems`, or cross-schema coverage from applicators, references, schema dependencies, and `contains` that cannot be resolved statically; both unevaluated keywords together |
+| References | Adjacent `$ref` and dynamic/recursive reference assertions; incomplete dynamic scope, unresolved dynamic targets, or more than 256 specialized dynamic-reference contexts |
+| Dialects and keywords | Custom meta-schema / vocabulary interpretation; unsupported keywords, including active Draft-07 content assertions |
+| Java projection | A schema whose complete semantics cannot be emitted for the available Java projection, including unsupported property-codec structural checks |
+| Local ExternalNode | `uniqueItems: true` and object/array `const` or `enum` on a statically known external node; these need runtime deep JSON equality |
+
+A failure in a child schema or any inherited schema binding makes the entire method fall back. Without fallback permission, annotation processing fails. Invalid method signatures, missing schema bindings, and schema resource/analysis errors are compilation errors regardless of the fallback flag.
+
+**Dynamic access is not fallback.** For example, a final POJO with `patternProperties`, `propertyNames`, `dependentSchemas`, legacy `dependencies`, or schema-valued `additionalProperties` currently uses a dynamic object projection instead of direct getters. Other Java projections may also use dynamic access. This code still evaluates compiled predicates, without a runtime `SchemaPlan`.
+
+**Local ExternalNode:** the processor uses the interface-scoped adapter directly when the input type or child type is statically known, preserving its native JSON null semantics. Type assertions, scalar constraints and literals, object traversal, and array traversal use the existing adapter operations. Dynamic values (including children declared as `Object` and POJO properties reached through a dynamic projection) use ordinary runtime registration. A local adapter is not automatically available there or in a runtime fallback. Unsupported adapter operations throw as specified by the SPI; no adapter is registered globally by the processor.
+
+For the exact official test-suite groups currently requiring fallback, see [`OfficialCompiledTest.fallbackGroups()`](../sjf4j-testbench/src/test/java/org/sjf4j/testbench/schema/official/OfficialCompiledTest.java). The test suite rejects stale fallback allowances and unexpected direct-compilation failures.
 
 ## Official JSON Schema tests
 

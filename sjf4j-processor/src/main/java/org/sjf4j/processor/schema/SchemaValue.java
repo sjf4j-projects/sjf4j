@@ -2,6 +2,7 @@ package org.sjf4j.processor.schema;
 
 import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 
 import javax.lang.model.element.ElementKind;
@@ -26,18 +27,31 @@ final class SchemaValue {
     final boolean enumType;
     final boolean uuidType;
     final boolean uriType;
+    final String externalAdapter;
+    final TypeMirror childType;
 
     private SchemaValue(TypeMirror type, Shape shape, boolean enumType) {
         this(type, shape, enumType, type == null || !type.getKind().isPrimitive());
     }
 
     private SchemaValue(TypeMirror type, Shape shape, boolean enumType, boolean nullable) {
+        this(type, shape, enumType, nullable, null, null);
+    }
+
+    private SchemaValue(TypeMirror type, Shape shape, boolean enumType, boolean nullable,
+                        String externalAdapter, TypeMirror childType) {
         this.type = type;
         this.shape = shape;
         this.enumType = enumType;
         this.uuidType = type != null && "java.util.UUID".equals(type.toString());
         this.uriType = type != null && "java.net.URI".equals(type.toString());
         this.nullable = nullable;
+        this.externalAdapter = externalAdapter;
+        this.childType = childType;
+    }
+
+    static SchemaValue dynamic() {
+        return new SchemaValue(null, Shape.DYNAMIC, false);
     }
 
     static SchemaValue of(CompilationContext context, TypeMirror type, CompiledMetadata metadata) {
@@ -78,6 +92,13 @@ final class SchemaValue {
             return new SchemaValue(type, Shape.STRING, true);
         }
         NodeKind kind = context.types.nodeKind(type);
+        if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+            NodeAccess access = context.access.resolveDynamicName(type);
+            if (access.kind() == NodeAccess.Kind.EXTERNAL) {
+                return new SchemaValue(type, Shape.DYNAMIC, false, true,
+                        access.externalAdapter(), access.readType());
+            }
+        }
         if (kind.isObject()) {
             // The JSON shape is statically fixed for structural Map/JOJO and
             // final POJO types. Non-final POJOs or codec-backed domain objects
@@ -109,13 +130,13 @@ final class SchemaValue {
 
     /** Refines only this expression, not its Java type or its children. */
     SchemaValue nonNull() {
-        return nullable ? new SchemaValue(type, shape, enumType, false) : this;
+        return nullable ? new SchemaValue(type, shape, enumType, false, externalAdapter, childType) : this;
     }
 
     /** Shared reference helpers must accept callers with different null facts. */
     SchemaValue declaredNullability() {
         return !nullable && (type == null || !type.getKind().isPrimitive())
-                ? new SchemaValue(type, shape, enumType, true) : this;
+                ? new SchemaValue(type, shape, enumType, true, externalAdapter, childType) : this;
     }
 
     boolean isArrayLike() {
@@ -123,6 +144,7 @@ final class SchemaValue {
     }
 
     TypeMirror itemType() {
+        if (externalAdapter != null) return childType;
         if (shape == Shape.ARRAY) return ((ArrayType) type).getComponentType();
         if (shape == Shape.COLLECTION) {
             List<? extends TypeMirror> arguments = ((DeclaredType) type).getTypeArguments();
@@ -132,7 +154,8 @@ final class SchemaValue {
     }
 
     String localType() {
-        return shape == Shape.STRING || shape == Shape.NUMBER || shape == Shape.BOOLEAN || isArrayLike()
+        return externalAdapter != null || shape == Shape.STRING || shape == Shape.NUMBER
+                || shape == Shape.BOOLEAN || isArrayLike()
                 ? type.toString() : "Object";
     }
 }

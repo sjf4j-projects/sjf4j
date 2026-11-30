@@ -50,6 +50,10 @@ final class ObjectCompiler {
                     SchemaResourceResolver.Snapshot snapshot, JsonObject root,
                     String rootUri, int depth) {
         boolean dynamic = useDynamicAccess(type);
+        SchemaValue owner = schemaCompiler.schemaValue(type);
+        TypeMirror childType = owner.childType;
+        SchemaValue elementValue = schemaCompiler.schemaValue(childType);
+        SchemaValue dependentValue = owner.externalAdapter == null ? schemaCompiler.schemaValue(null) : owner;
         // In an isolated schema, successful properties/patternProperties mark
         // exactly the same keys that additionalProperties excludes. For a
         // failing child the entire validation fails already.
@@ -94,7 +98,7 @@ final class ObjectCompiler {
         List<SchemaCheck.PatternProperty> patternChecks = new ArrayList<SchemaCheck.PatternProperty>();
         for (String expression : patternMap.keySet()) {
             SchemaCheck patternCheck = schemaCompiler.compileValue(snapshot, patternMap.getNode(expression),
-                    schemaCompiler.schemaValue(null), childPointer(rootUri, "patternProperties", expression), depth + 1);
+                    elementValue, childPointer(rootUri, "patternProperties", expression), depth + 1);
             if (patternCheck == null || patternCheck.hasFallback()) return null;
             patternChecks.add(new SchemaCheck.PatternProperty(expression, patternCheck));
         }
@@ -119,7 +123,7 @@ final class ObjectCompiler {
             JsonObject schemaMap = Nodes.toJsonObject(rawSchemaMap);
             for (String trigger : schemaMap.keySet()) {
                 SchemaCheck child = schemaCompiler.compileValue(snapshot, schemaMap.getNode(trigger),
-                        schemaCompiler.schemaValue(null),
+                        dependentValue,
                         childPointer(rootUri, "dependentSchemas", trigger), depth + 1);
                 if (child == null || child.hasFallback()) return null;
                 if (child.kind != SchemaCheck.Kind.PASS) {
@@ -138,7 +142,7 @@ final class ObjectCompiler {
                 if (shape == JsonType.OBJECT || shape == JsonType.BOOLEAN) {
                     String childUri = childPointer(rootUri, "dependencies", trigger);
                     SchemaCheck child = schemaCompiler.compileValue(snapshot, dependency,
-                            schemaCompiler.schemaValue(null), childUri, depth + 1);
+                            dependentValue, childUri, depth + 1);
                     if (child == null || child.hasFallback()) return null;
                     if (child.kind != SchemaCheck.Kind.PASS)
                         dependentSchemaChecks.add(new SchemaCheck.DependentSchema(trigger, child));
@@ -231,7 +235,7 @@ final class ObjectCompiler {
                 }
             } else if (JsonType.of(additional) == JsonType.OBJECT) {
                 additionalCheck = schemaCompiler.compileValue(snapshot, additional,
-                        schemaCompiler.schemaValue(null),
+                        elementValue,
                         SchemaCompiler.keywordUri(rootUri, additionalKeyword), depth + 1);
                 if (additionalCheck == null || additionalCheck.hasFallback()) return null;
             } else {
@@ -275,7 +279,7 @@ final class ObjectCompiler {
         for (String name : propertyMap.keySet()) {
             Property property = dynamic ? null : javaProperties.get(name);
             if (!dynamic && property == null) continue;
-            TypeMirror declared = property == null ? null : property.read().type();
+            TypeMirror declared = property == null ? childType : property.read().type();
             String access = property == null ? null
                     : property.read().memberName() + (property.read().isMethod() ? "()" : "");
             String uri = childPointer(rootUri, "properties", name);
@@ -317,7 +321,7 @@ final class ObjectCompiler {
         return new SchemaCheck.ObjectCheck(dynamic, jsonObject, typeRequired,
                 Boolean.FALSE.equals(additional), additionalCheck, patternChecks,
                 propertyNamesCheck, dependentSchemaChecks,
-                schemaCompiler.schemaValue(null), minProperties, maxProperties, dynamic ? -1 : javaProperties.size(),
+                elementValue, minProperties, maxProperties, dynamic ? -1 : javaProperties.size(),
                 new ArrayList<String>(propertyMap.keySet()), requiredChecks, dependencies, properties,
                 typeRequired ? SchemaCompiler.diagnostic(rootUri, "type") : null,
                 minProperties == null ? null : SchemaCompiler.diagnostic(rootUri, "minProperties"),
