@@ -72,7 +72,7 @@ final class OneOfCompiler {
     private SchemaCheck compileSpecialized(SchemaResourceResolver.Snapshot snapshot, JsonObject schema,
                         SchemaValue value, String uri, int depth,
                         SchemaCheck.GenericOneOfCheck generic) {
-        if (value.type == null || generic == null) return null;
+        if (value.type == null || generic == null || !context.types.isOneOfType(value.type)) return null;
         TypeElement parent = context.types.typeElement(value.type);
         if (parent == null) return null;
         OneOf oneOf = parent.getAnnotation(OneOf.class);
