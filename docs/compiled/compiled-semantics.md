@@ -76,6 +76,15 @@ hint; an invalid hint does not invalidate the independent Schema oneOf
 and cannot be used to specialize it. Schema branch counting and proof of
 disjointness remain Validator responsibilities.
 
+PropertyResolver owns resolved property-family metadata (name, selected
+accessors, aliases, codec format and pattern). Its ordinary and Binder
+discovery policies remain distinct; both use the same metadata merge.
+OneOf key preflight and Binder read plans use the same resolved aliases.
+Codec option conflicts are diagnosed at the property-family merge, not
+again by individual compilers. Creator parameter metadata is normalized
+through NodeAnnotations; parameter selection and access eligibility remain
+operation-specific.
+
 No Runtime registry is consulted by these queries.
 
 ## 2. Execution contract

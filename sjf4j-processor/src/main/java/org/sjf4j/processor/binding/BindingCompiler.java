@@ -539,16 +539,8 @@ final class BindingCompiler {
             PropertyAccess writable = property.write();
             if (writable == null) continue;
             if (key.equals(property.name())) return false;
-            // Mirror the POJO/Creator property alias precedence before creating
-            // compiled subtype helpers. An alias overlapping the discriminator
-            // must select the ordinary runtime OneOf path.
-            NodeProperty writerAnnotation = writable.member().getAnnotation(NodeProperty.class);
-            NodeProperty readerAnnotation = property.read() == null ? null
-                    : property.read().member().getAnnotation(NodeProperty.class);
-            String[] aliases = writerAnnotation != null && writerAnnotation.aliases().length != 0
-                    ? writerAnnotation.aliases()
-                    : readerAnnotation == null ? new String[0] : readerAnnotation.aliases();
-            if (Arrays.asList(aliases).contains(key)) return false;
+            // Use the same resolved property-family aliases as the read plan.
+            if (Arrays.asList(property.aliases()).contains(key)) return false;
         }
         return true;
     }
@@ -709,8 +701,8 @@ final class BindingCompiler {
     private boolean isInlineStringConstant(VariableElement field) {
         NodeProperty property = field.getAnnotation(NodeProperty.class);
         return property != null && !property.value().isEmpty()
-                && NodeProperty.VALUE_FORMAT_UNSET.equals(property.valueFormat())
-                && property.valuePattern().isEmpty()
+                && context.annotations.valueFormat(field) == null
+                && context.annotations.valuePattern(field) == null
                 && field.getModifiers().contains(Modifier.FINAL)
                 && !field.getModifiers().contains(Modifier.TRANSIENT)
                 && context.types.isSameErasure(field.asType(), stringType)
@@ -800,11 +792,7 @@ final class BindingCompiler {
                 if (value.kind() == BindingValue.Kind.JOJO
                         && value.direction() == BindingPlan.Direction.READ_FROM) {
                     ignored.add(property.name());
-                    PropertyAccess readable = property.read();
-                    if (readable != null) {
-                        NodeProperty ann = readable.member().getAnnotation(NodeProperty.class);
-                        if (ann != null) Collections.addAll(ignored, ann.aliases());
-                    }
+                    Collections.addAll(ignored, property.aliases());
                 }
                 continue;
             }
@@ -823,11 +811,6 @@ final class BindingCompiler {
             }
             if (!checkBindingAccess(property, access, value.type(), value.direction(),
                     method, generated)) return false;
-
-            NodeProperty readAnnotation = property.read() == null ? null
-                    : property.read().member().getAnnotation(NodeProperty.class);
-            NodeProperty writeAnnotation = property.write() == null ? null
-                    : property.write().member().getAnnotation(NodeProperty.class);
 
             boolean memberOneOf = hasMemberOneOf(property.read()) || hasMemberOneOf(property.write());
 
@@ -854,11 +837,6 @@ final class BindingCompiler {
                 }
             }
 
-            if (conflictingCodecOptions(readAnnotation, writeAnnotation)) {
-                error(method, generated, "Conflicting @NodeProperty valueFormat/valuePattern on "
-                        + value.type() + "." + property.name());
-                return false;
-            }
             BindingValue propertyValue = memberOneOf
                     ? compileMemberOneOf(value, property.name(), access.type(),
                             memberOneOf(property.read()) != null ? memberOneOf(property.read())
@@ -903,7 +881,6 @@ final class BindingCompiler {
 
         for (int i = 0; i < args.size(); i++) {
             VariableElement arg = args.get(i);
-            NodeProperty annotation = arg.getAnnotation(NodeProperty.class);
             String name = context.annotations.propertyName(arg, arg.getSimpleName().toString());
             String[] aliases = context.annotations.propertyAliases(arg);
             if (name.isEmpty()) {
@@ -928,10 +905,7 @@ final class BindingCompiler {
             BindingValue child = override == null
                     ? compileValue(value.direction(), creator.parameterTypes().get(i),
                             method, generated,
-                            annotation == null || NodeProperty.VALUE_FORMAT_UNSET.equals(annotation.valueFormat())
-                                    ? null : annotation.valueFormat(),
-                            annotation == null || annotation.valuePattern().isEmpty()
-                                    ? null : annotation.valuePattern())
+                            context.annotations.valueFormat(arg), context.annotations.valuePattern(arg))
                     : compileCreatorOneOf(value, creator.parameterTypes().get(i), override,
                             i, method, generated);
             if (child == null) return false;
@@ -977,9 +951,8 @@ final class BindingCompiler {
             oneOfError(method, generated, owner, "conflicting @OneOf on creator parameter and field '" + name + "'");
             return null;
         }
-        NodeProperty annotation = parameter.getAnnotation(NodeProperty.class);
-        if (annotation != null && (!NodeProperty.VALUE_FORMAT_UNSET.equals(annotation.valueFormat())
-                || !annotation.valuePattern().isEmpty())) {
+        if (context.annotations.valueFormat(parameter) != null
+                || context.annotations.valuePattern(parameter) != null) {
             oneOfError(method, generated, owner, "creator @OneOf cannot be combined with a value codec: " + name);
             return null;
         }
@@ -1011,7 +984,6 @@ final class BindingCompiler {
 
         for (int i = 0; i < args.size(); i++) {
             VariableElement arg = args.get(i);
-            NodeProperty annotation = arg.getAnnotation(NodeProperty.class);
             String name = context.annotations.propertyName(arg, arg.getSimpleName().toString());
             String[] aliases = context.annotations.propertyAliases(arg);
             if (name.isEmpty() || name.matches("arg[0-9]+")
@@ -1027,10 +999,7 @@ final class BindingCompiler {
             BindingValue child = override == null
                     ? compileValue(value.direction(), creator.parameterTypes().get(i),
                             method, generated,
-                            annotation == null || NodeProperty.VALUE_FORMAT_UNSET.equals(annotation.valueFormat())
-                                    ? null : annotation.valueFormat(),
-                            annotation == null || annotation.valuePattern().isEmpty()
-                                    ? null : annotation.valuePattern())
+                            context.annotations.valueFormat(arg), context.annotations.valuePattern(arg))
                     : compileCreatorOneOf(value, creator.parameterTypes().get(i), override,
                             i, method, generated);
             if (child == null) return false;
@@ -1043,17 +1012,9 @@ final class BindingCompiler {
             if (consumed.containsKey(property.name()) || property.write() == null) continue;
             if (!checkBindingAccess(property, property.write(), value.type(),
                     value.direction(), method, generated)) return false;
-            NodeProperty getter = property.read() == null ? null
-                    : property.read().member().getAnnotation(NodeProperty.class);
-            NodeProperty setter = property.write().member().getAnnotation(NodeProperty.class);
             boolean memberOneOf = hasMemberOneOf(property.read()) || hasMemberOneOf(property.write());
             String[] aliases = property.aliases();
             if (!claimCreatorNames(value, method, generated, claimed, property.name(), aliases)) return false;
-            if (conflictingCodecOptions(getter, setter)) {
-                error(method, generated, "Conflicting @NodeProperty valueFormat/valuePattern on "
-                        + value.type() + "." + property.name());
-                return false;
-            }
             BindingValue child = memberOneOf
                     ? compileMemberOneOf(value, property.name(), property.write().type(),
                             memberOneOf(property.read()) != null ? memberOneOf(property.read())
@@ -1094,18 +1055,6 @@ final class BindingCompiler {
         names[0] = name;
         System.arraycopy(aliases, 0, names, 1, aliases.length);
         return names;
-    }
-
-    private static boolean conflictingCodecOptions(NodeProperty getter, NodeProperty setter) {
-        if (getter == null || setter == null) return false;
-        String leftName = NodeProperty.VALUE_FORMAT_UNSET.equals(getter.valueFormat())
-                ? null : getter.valueFormat();
-        String rightName = NodeProperty.VALUE_FORMAT_UNSET.equals(setter.valueFormat())
-                ? null : setter.valueFormat();
-        if (leftName != null && rightName != null && !leftName.equals(rightName)) return true;
-        String leftPattern = getter.valuePattern().isEmpty() ? null : getter.valuePattern();
-        String rightPattern = setter.valuePattern().isEmpty() ? null : setter.valuePattern();
-        return leftPattern != null && rightPattern != null && !leftPattern.equals(rightPattern);
     }
 
     private boolean hasMemberOneOf(PropertyAccess access) {
