@@ -36,10 +36,7 @@ public final class MappingEmitter {
         this.types = context.types;
         this.conversions = conversions;
         MappingPlan plan = compiled.plan();
-        this.objectRootAdapter = compiled.kind() != MappingCompiler.CompiledMethod.Kind.ROOT
-                && plan.sources().size() == 1 && plan.rules().isEmpty()
-                && types.nodeKind(plan.primarySourceType()) == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.metadata.externalNodeReference(plan.primarySourceType()) : null;
+        this.objectRootAdapter = compiled.objectRootAdapter;
         this.knownObjectRoot = objectRootAdapter == null ? null : plan.primarySource().getSimpleName().toString();
         this.sourceReads = new MappingReadEmitter(context, knownObjectRoot);
         MappingWriteEmitter writes = new MappingWriteEmitter(context.types);
@@ -90,13 +87,11 @@ public final class MappingEmitter {
         String sourceValue = sourceReads.emitRead(out, names, source, MappingEmissionSupport.rootKnownNonNull(compiled.plan()));
         boolean sourceKnownNonNull = sourceReads.readKnownNonNull(compiled.plan(), source);
 
-        if (compiled.plan().create()) {
+        if (compiled.rootKind == MappingCompiler.CompiledMethod.RootKind.CREATE) {
 
             String value = conversions.emit(out, names, compiled.plan(), compiled.rootConversion(),
                     sourceValue, source.type(), compiled.plan().targetType(), sourceKnownNonNull, generated);
-            if (compiled.plan().targetType().getKind().isPrimitive()
-                    && compiled.rootConversion().kind() == ConverterResolver.Conversion.Kind.SCALAR
-                    && context.metadata.externalNode(compiled.rootConversion().sourceType()) != null) {
+            if (compiled.guardRootConversionNull) {
                 out.line("if (" + value + " == null) return "
                         + MappingEmissionSupport.primitiveDefault(compiled.plan().targetType().getKind()) + ";");
             }
@@ -105,9 +100,9 @@ public final class MappingEmitter {
         } else {
             String target = compiled.plan().targetParameter().getSimpleName().toString();
 
-            NodeKind targetKind = types.nodeKind(compiled.plan().targetType());
+            NodeKind targetKind = compiled.rootTargetKind;
 
-            if (types.isArrayNode(targetKind)) {
+            if (compiled.rootKind == MappingCompiler.CompiledMethod.RootKind.ARRAY_UPDATE) {
                 String value =
                         conversions.emit(
                                 out,
@@ -122,7 +117,7 @@ public final class MappingEmitter {
                                 generated);
 
                 String materialized = updates.materialize(out, names, compiled.plan().targetType(), value);
-                if (context.metadata.externalNode(source.type()) != null) {
+                if (compiled.guardRootConversionNull) {
                     out.line("if (" + materialized + " == null) return;");
                 }
                 updates.emitArrayContentsUpdate(
@@ -133,8 +128,7 @@ public final class MappingEmitter {
                         targetKind,
                         compiled.plan().policy().arrays);
 
-            } else if (targetKind ==
-                    NodeKind.OBJECT_MAP) {
+            } else if (compiled.rootKind == MappingCompiler.CompiledMethod.RootKind.MAP_UPDATE) {
 
                 conversions.emitMapUpdate(
                         out,
