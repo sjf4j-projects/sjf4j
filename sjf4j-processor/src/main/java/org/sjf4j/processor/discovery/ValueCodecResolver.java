@@ -28,6 +28,7 @@ public final class ValueCodecResolver {
     private final List<TypeElement> interfaces;
     private final TypeMirror codecType;
     private final Map<String, Map<String, ValueCodecMetadata>> byType = new LinkedHashMap<>();
+    private final Map<String, Map<String, ValueCodecMetadata>> resolved = new LinkedHashMap<>();
 
     public ValueCodecResolver(CompilationContext context, List<TypeElement> interfaces) {
         this.context = context;
@@ -96,6 +97,14 @@ public final class ValueCodecResolver {
      */
     private Map<String, ValueCodecMetadata> registrations(TypeMirror valueType) {
         if (!(valueType instanceof DeclaredType)) return null;
+        String name = context.typeUtils.erasure(valueType).toString();
+        if (resolved.containsKey(name)) return resolved.get(name);
+        Map<String, ValueCodecMetadata> result = findRegistrations(valueType);
+        resolved.put(name, result);
+        return result;
+    }
+
+    private Map<String, ValueCodecMetadata> findRegistrations(TypeMirror valueType) {
         Map<String, ValueCodecMetadata> exact = byType.get(context.typeUtils.erasure(valueType).toString());
         if (exact != null) return exact;
         // A concrete annotated value binding takes precedence over ancestor codecs.
