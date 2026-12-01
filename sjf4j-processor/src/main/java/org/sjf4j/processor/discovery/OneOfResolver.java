@@ -6,6 +6,7 @@ import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.annotation.NodeAnnotations;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -58,7 +59,7 @@ final class OneOfResolver {
                     || !context.types.isAssignableBoxed(subtype, declared)) {
                 throw invalid(declared, "case type is not assignable: " + subtype);
             }
-            if (context.annotations.hasOneOf(subtype)) {
+            if (NodeAnnotations.oneOf(subtype) != null) {
                 throw invalid(declared, "case type declares @OneOf: " + subtype);
             }
             if (hasDirectParentOneOfField(subtype)) {
