@@ -1,13 +1,13 @@
 package org.sjf4j.processor.mapping;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.code.NameHints;
-import org.sjf4j.processor.discovery.ValueCodecMetadata;
+import org.sjf4j.processor.mapping.ConversionCompiler.Codec;
+import org.sjf4j.processor.mapping.ConversionCompiler.CodecPlan;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.type.TypeMirror;
@@ -42,8 +42,8 @@ final class MapperCodecEmitter {
         switch (conversion.kind()) {
             case VALUE_CODEC:
             case CODEC_ENCODE:
-                prepareAnnotated(conversion.sourceType(), generated);
-                prepareAnnotated(conversion.targetType(), generated);
+                prepareAnnotated(conversion.codec.source, generated);
+                prepareAnnotated(conversion.codec.target, generated);
                 break;
             case CONTAINER:
                 prepare(conversion.elementConversion(), generated, visited);
@@ -72,9 +72,9 @@ final class MapperCodecEmitter {
         }
     }
 
-    private void prepareAnnotated(TypeMirror type, GeneratedClass generated) {
-        if (!context.annotations.hasNodeValue(type) || !types.nodeKind(type).isValueCodec()
-                || context.metadata.hasFieldCodec(type) || context.metadata.codecRawType(type, null) == null) return;
+    private void prepareAnnotated(Codec codec, GeneratedClass generated) {
+        if (codec == null || codec.declaration != null) return;
+        TypeMirror type = codec.domain;
         String key = context.typeUtils.erasure(type).toString();
         if (annotatedFields.containsKey(key)) return;
         String field = generated.names().field(NameHints.type(type) + "ValueInfo");
@@ -83,28 +83,20 @@ final class MapperCodecEmitter {
                 + " = org.sjf4j.value.ValueRegistry.analyzeByAnnotation(" + key + ".class);"));
     }
 
-    /** Null return means the existing Runtime conversion owns this dynamic boundary. */
+    /** Emits a resolved local codec conversion. Runtime delegation is selected by the compiler. */
     String emit(JavaWriter out, NameAllocator names, ConversionCompiler.CompiledConversion conversion,
                 String source, boolean sourceKnownNonNull) {
         TypeMirror sourceType = conversion.sourceType();
         TypeMirror targetType = conversion.targetType();
-        Codec sourceCodec = codec(sourceType);
-        Codec targetCodec = codec(targetType);
-        if (sourceCodec == null && targetCodec == null) return null;
-
-        TypeMirror rawType = sourceCodec == null ? types.boxed(sourceType) : sourceCodec.rawType;
-        NodeKind rawKind = types.nodeKind(rawType);
-        if (!rawKind.isRaw()) return null;
-
-        Codec selected = targetCodec == null ? null : select(targetType, targetCodec, rawKind);
-        // The target's JSON shape is not statically available.
-        if (targetCodec != null && selected == null) return null;
+        CodecPlan plan = conversion.codec;
+        Codec sourceCodec = plan.source;
+        TypeMirror rawType = plan.rawType;
 
         String raw = source;
         boolean rawKnownNonNull = sourceKnownNonNull || sourceType.getKind().isPrimitive();
         if (sourceCodec != null) {
             raw = names.newName("raw");
-            String encode = sourceCodec.reference + ".valueToRaw(" + source + ")";
+            String encode = reference(sourceCodec) + ".valueToRaw(" + source + ")";
             if (sourceCodec.declaration == null) {
                 encode = cast(rawType, encode);
             }
@@ -114,76 +106,48 @@ final class MapperCodecEmitter {
 
         String result = names.newName("converted");
         String expression;
-        if (selected != null) {
-            expression = decode(selected, targetType, rawType, raw);
+        if (plan.kind == CodecPlan.Kind.DECODE) {
+            expression = decode(plan.target, targetType, rawType, raw);
             if (!rawKnownNonNull) {
                 expression = raw + " == null ? null : " + expression;
             }
-        } else if (types.isAssignable(rawType, types.boxed(targetType))) {
+        } else if (plan.kind == CodecPlan.Kind.REUSE_RAW) {
             expression = raw;
-        } else if (rawKind == NodeKind.VALUE_NUMBER && types.nodeKind(targetType) == NodeKind.VALUE_NUMBER) {
+        } else if (plan.kind == CodecPlan.Kind.NUMBER) {
             expression = (rawKnownNonNull ? "" : raw + " == null ? null : ")
                     + "org.sjf4j.util.Numbers.to(" + raw + ", "
                     + JavaExpressions.boxedClassLiteral(types, context.typeUtils, targetType) + ")";
-        } else if (conversion.kind() == ConversionCompiler.CompiledConversion.Kind.CODEC_ENCODE) {
+        } else if (plan.kind == CodecPlan.Kind.CAST_RAW) {
             expression = cast(targetType, "(Object) " + raw);
-        } else {
+        } else if (plan.kind == CodecPlan.Kind.ADAPT_RAW) {
             // Strict adaptation of an already encoded raw value, not a lookup
             // of the domain value's Runtime codec.
             expression = "org.sjf4j.node.NodeMapper.to(" + raw + ", "
                     + JavaExpressions.boxedClassLiteral(types, context.typeUtils, targetType)
                     + ", org.sjf4j.NodeConfig.DEFAULT)";
+        } else {
+            throw new AssertionError(plan.kind);
         }
 
         out.line(JavaExpressions.boxedType(types, targetType) + " " + result + " = " + expression + ";");
         return result;
     }
 
-    private Codec codec(TypeMirror type) {
-        if (!types.nodeKind(type).isValueCodec()) return null;
-        ValueCodecMetadata declaration = context.metadata.valueCodec(type, null);
-        if (declaration != null) return declared(declaration);
-        String field = annotatedFields.get(context.typeUtils.erasure(type).toString());
-        if (field == null) return null;
-        return new Codec(context.metadata.codecRawType(type, null), null, field);
-    }
-
-    private Codec select(TypeMirror targetType, Codec defaultCodec, NodeKind shape) {
-        if (defaultCodec.declaration == null) {
-            return types.nodeKind(defaultCodec.rawType) == shape ? defaultCodec : null;
-        }
-        ValueCodecMetadata selected = context.metadata.valueCodecForRead(targetType,
-                org.sjf4j.JsonType.of(shape));
-        return selected == null ? null : declared(selected);
-    }
-
-    private Codec declared(ValueCodecMetadata declaration) {
-        return new Codec(declaration.rawType, declaration,
-                declaration.reference());
+    private String reference(Codec codec) {
+        return codec.declaration != null ? codec.declaration.reference()
+                : annotatedFields.get(context.typeUtils.erasure(codec.domain).toString());
     }
 
     private String decode(Codec codec, TypeMirror targetType, TypeMirror rawType, String raw) {
-        if (codec.declaration == null) return cast(targetType, codec.reference + ".rawToValue(" + raw + ")");
+        if (codec.declaration == null) return cast(targetType, reference(codec) + ".rawToValue(" + raw + ")");
         String input = raw;
         if (rawType != null && !types.isAssignable(rawType, codec.rawType)) {
             input = cast(codec.rawType, "(Object) " + raw);
         }
-        return codec.reference + ".rawToValue(" + input + ")";
+        return reference(codec) + ".rawToValue(" + input + ")";
     }
 
     private String cast(TypeMirror type, String expression) {
         return JavaExpressions.cast(JavaExpressions.boxedType(types, type), expression);
-    }
-
-    private static final class Codec {
-        final TypeMirror rawType;
-        final ValueCodecMetadata declaration;
-        final String reference;
-
-        Codec(TypeMirror rawType, ValueCodecMetadata declaration, String reference) {
-            this.rawType = rawType;
-            this.declaration = declaration;
-            this.reference = reference;
-        }
     }
 }

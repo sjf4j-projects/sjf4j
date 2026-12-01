@@ -6,6 +6,8 @@ import org.sjf4j.annotation.mapping.RawPolicy;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.processor.code.JavaExpressions;
+import org.sjf4j.processor.discovery.ValueCodecMetadata;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.type.TypeSystem;
@@ -193,15 +195,19 @@ public final class ConversionCompiler {
                 // coercion; known Java types keep their compiled conversions.
                 if (types.nodeKind(conversion.sourceType()) == NodeKind.COMPILE_TIME_UNKNOWN
                         && plan.policy().raws == RawPolicy.LENIENT) {
-                    return CompiledConversion.lenientScalar(conversion.sourceType(), conversion.targetType());
+                    return CompiledConversion.scalar(CompiledConversion.Kind.LENIENT_SCALAR,
+                            conversion.sourceType(), conversion.targetType(),
+                            new ScalarPlan(ScalarPlan.Kind.LENIENT, context.metadata.externalNode(conversion.sourceType())));
                 }
-                return CompiledConversion.scalar(conversion.sourceType(), conversion.targetType());
+                return CompiledConversion.scalar(CompiledConversion.Kind.SCALAR,
+                        conversion.sourceType(), conversion.targetType(),
+                        compileScalar(conversion.sourceType(), conversion.targetType()));
 
             case VALUE_CODEC:
-                return CompiledConversion.valueCodec(conversion.sourceType(), conversion.targetType());
+                return compileCodec(conversion.sourceType(), conversion.targetType(), false);
 
             case CODEC_ENCODE:
-                return CompiledConversion.codecEncode(conversion.sourceType(), conversion.targetType());
+                return compileCodec(conversion.sourceType(), conversion.targetType(), true);
 
             case ONE_OF:
                 /*
@@ -220,6 +226,99 @@ public final class ConversionCompiler {
             default:
                 throw new AssertionError(conversion.kind());
         }
+    }
+
+    /** Select the existing scalar fast path before emitting Java. */
+    private ScalarPlan compileScalar(TypeMirror source, TypeMirror target) {
+        TypeMirror boxedSource = types.boxed(source);
+        TypeMirror boxedTarget = types.boxed(target);
+        String sourceName = JavaExpressions.boxedRawType(types, context.typeUtils, boxedSource);
+        String targetName = JavaExpressions.boxedRawType(types, context.typeUtils, boxedTarget);
+        NodeKind sourceKind = types.nodeKind(boxedSource);
+        NodeKind targetKind = types.nodeKind(boxedTarget);
+        ExternalNodeMetadata targetAdapter = targetKind == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.metadata.externalNode(boxedTarget) : null;
+        if (targetAdapter != null && sourceKind != NodeKind.COMPILE_TIME_UNKNOWN) {
+            ScalarPlan.Kind kind = isEnum(types.concrete(boxedSource)) ? ScalarPlan.Kind.EXTERNAL_CREATE_ENUM
+                    : "java.lang.Character".equals(sourceName) ? ScalarPlan.Kind.EXTERNAL_CREATE_CHAR
+                    : ScalarPlan.Kind.EXTERNAL_CREATE;
+            return new ScalarPlan(kind, targetAdapter);
+        }
+        ExternalNodeMetadata sourceAdapter = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.metadata.externalNode(boxedSource) : null;
+        if (sourceAdapter != null && !targetKind.isValueCodec()) {
+            if (targetKind.isNumber()) return new ScalarPlan(ScalarPlan.Kind.EXTERNAL_NUMBER, sourceAdapter);
+            if (targetKind.isBoolean()) return new ScalarPlan(ScalarPlan.Kind.EXTERNAL_BOOLEAN, sourceAdapter);
+            if (targetKind.isString()) return new ScalarPlan(ScalarPlan.Kind.EXTERNAL_STRING, sourceAdapter);
+        }
+        if (types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN) return new ScalarPlan(ScalarPlan.Kind.RUNTIME);
+        if (isNumber(sourceName) && isNumber(targetName)) return new ScalarPlan(ScalarPlan.Kind.NUMBER);
+        if ("java.lang.String".equals(targetName) && "java.lang.Character".equals(sourceName))
+            return new ScalarPlan(ScalarPlan.Kind.CHAR_TO_STRING);
+        if ("java.lang.String".equals(targetName) && isEnum(types.concrete(boxedSource)))
+            return new ScalarPlan(ScalarPlan.Kind.ENUM_TO_STRING);
+        if ("java.lang.String".equals(sourceName) && "java.lang.Character".equals(targetName))
+            return new ScalarPlan(ScalarPlan.Kind.STRING_TO_CHAR);
+        if ("java.lang.String".equals(sourceName) && isEnum(types.concrete(boxedTarget)))
+            return new ScalarPlan(ScalarPlan.Kind.STRING_TO_ENUM);
+        if ("java.lang.Boolean".equals(sourceName) && "java.lang.Boolean".equals(targetName))
+            return new ScalarPlan(ScalarPlan.Kind.REUSE);
+        return new ScalarPlan(ScalarPlan.Kind.RUNTIME);
+    }
+
+    private boolean isNumber(String name) {
+        return "java.lang.Byte".equals(name) ||
+                "java.lang.Short".equals(name) ||
+                "java.lang.Integer".equals(name) ||
+                "java.lang.Long".equals(name) ||
+                "java.lang.Float".equals(name) ||
+                "java.lang.Double".equals(name) ||
+                "java.math.BigInteger".equals(name) ||
+                "java.math.BigDecimal".equals(name) ||
+                "java.lang.Number".equals(name);
+    }
+
+    /** Resolve the local codecs and raw adaptation or the precise Runtime delegation. */
+    private CompiledConversion compileCodec(TypeMirror source, TypeMirror target, boolean encode) {
+        Codec sourceCodec = codec(source);
+        Codec targetCodec = codec(target);
+        TypeMirror rawType = sourceCodec == null ? types.boxed(source) : sourceCodec.rawType;
+        NodeKind rawKind = types.nodeKind(rawType);
+        Codec selected = targetCodec == null || !rawKind.isRaw() ? null : selectCodec(target, targetCodec, rawKind);
+        CodecPlan.Kind strategy;
+        if ((sourceCodec == null && targetCodec == null) || !rawKind.isRaw()
+                || (targetCodec != null && selected == null)) {
+            strategy = encode ? CodecPlan.Kind.RUNTIME_RAW : CodecPlan.Kind.RUNTIME_VALUE;
+        } else if (selected != null) {
+            strategy = CodecPlan.Kind.DECODE;
+        } else if (types.isAssignable(rawType, types.boxed(target))) {
+            strategy = CodecPlan.Kind.REUSE_RAW;
+        } else if (rawKind == NodeKind.VALUE_NUMBER && types.nodeKind(target) == NodeKind.VALUE_NUMBER) {
+            strategy = CodecPlan.Kind.NUMBER;
+        } else {
+            strategy = encode ? CodecPlan.Kind.CAST_RAW : CodecPlan.Kind.ADAPT_RAW;
+        }
+        // Preserve annotation metadata preparation even when conversion delegates.
+        CodecPlan codec = new CodecPlan(strategy, sourceCodec, selected == null ? targetCodec : selected, rawType);
+        return CompiledConversion.codec(encode ? CompiledConversion.Kind.CODEC_ENCODE
+                : CompiledConversion.Kind.VALUE_CODEC, source, target, codec);
+    }
+
+    private Codec codec(TypeMirror type) {
+        if (!types.nodeKind(type).isValueCodec()) return null;
+        ValueCodecMetadata declaration = context.metadata.valueCodec(type, null);
+        if (declaration != null) return new Codec(type, declaration.rawType, declaration);
+        if (!context.annotations.hasNodeValue(type) || context.metadata.hasFieldCodec(type)) return null;
+        TypeMirror rawType = context.metadata.codecRawType(type, null);
+        return rawType == null ? null : new Codec(type, rawType, null);
+    }
+
+    private Codec selectCodec(TypeMirror type, Codec preferred, NodeKind shape) {
+        if (preferred.declaration == null) {
+            return types.nodeKind(preferred.rawType) == shape ? preferred : null;
+        }
+        ValueCodecMetadata selected = context.metadata.valueCodecForRead(type, org.sjf4j.JsonType.of(shape));
+        return selected == null ? null : new Codec(type, selected.rawType, selected);
     }
 
     /*
@@ -757,6 +856,54 @@ public final class ConversionCompiler {
      * --------------------------------------------------------------
      */
 
+    static final class ScalarPlan {
+        enum Kind {
+            EXTERNAL_CREATE, EXTERNAL_CREATE_ENUM, EXTERNAL_CREATE_CHAR,
+            EXTERNAL_NUMBER, EXTERNAL_BOOLEAN, EXTERNAL_STRING, LENIENT,
+            NUMBER, CHAR_TO_STRING, ENUM_TO_STRING, STRING_TO_CHAR, STRING_TO_ENUM, REUSE, RUNTIME
+        }
+
+        final Kind kind;
+        final ExternalNodeMetadata adapter;
+
+        ScalarPlan(Kind kind) {
+            this(kind, null);
+        }
+
+        ScalarPlan(Kind kind, ExternalNodeMetadata adapter) {
+            this.kind = kind;
+            this.adapter = adapter;
+        }
+    }
+
+    static final class Codec {
+        final TypeMirror domain;
+        final TypeMirror rawType;
+        final ValueCodecMetadata declaration;
+
+        Codec(TypeMirror domain, TypeMirror rawType, ValueCodecMetadata declaration) {
+            this.domain = domain;
+            this.rawType = rawType;
+            this.declaration = declaration;
+        }
+    }
+
+    static final class CodecPlan {
+        enum Kind { DECODE, REUSE_RAW, NUMBER, CAST_RAW, ADAPT_RAW, RUNTIME_VALUE, RUNTIME_RAW }
+
+        final Kind kind;
+        final Codec source;
+        final Codec target;
+        final TypeMirror rawType;
+
+        CodecPlan(Kind kind, Codec source, Codec target, TypeMirror rawType) {
+            this.kind = kind;
+            this.source = source;
+            this.target = target;
+            this.rawType = rawType;
+        }
+    }
+
     static final class CompiledConversion {
 
         enum Kind {
@@ -775,6 +922,8 @@ public final class ConversionCompiler {
         }
 
         private final Kind kind;
+        final ScalarPlan scalar;
+        final CodecPlan codec;
 
         private final TypeMirror sourceType;
         private final TypeMirror targetType;
@@ -826,13 +975,15 @@ public final class ConversionCompiler {
                                    CompiledConversion valueConversion, TypeMirror workingTargetType,
                                    CreatorResolver.Creation creation, List<StructuralArgument> arguments,
                                    List<StructuralProperty> properties, DynamicObjectPlan dynamicObject,
-                                   List<String> enumNames) {
+                                   List<String> enumNames, ScalarPlan scalar, CodecPlan codec) {
 
             this.kind = kind;
 
             this.sourceType = sourceType;
             this.targetType = targetType;
             this.enumNames = immutable(enumNames);
+            this.scalar = scalar;
+            this.codec = codec;
 
             this.method = method;
             this.mapperType = mapperType;
@@ -865,12 +1016,8 @@ public final class ConversionCompiler {
             return simple(Kind.RAW_CAST, source, target);
         }
 
-        static CompiledConversion lenientScalar(TypeMirror source, TypeMirror target) {
-            return simple(Kind.LENIENT_SCALAR, source, target);
-        }
-
-        static CompiledConversion scalar(TypeMirror source, TypeMirror target) {
-            return simple(Kind.SCALAR, source, target);
+        static CompiledConversion scalar(Kind kind, TypeMirror source, TypeMirror target, ScalarPlan scalar) {
+            return simple(kind, source, target, scalar, null);
         }
 
         static CompiledConversion enumMapping(TypeMirror source, TypeMirror target, List<String> names) {
@@ -879,15 +1026,11 @@ public final class ConversionCompiler {
                     null, null, null, null, null,
                     null, null, null, null, null, null,
                     null, null, null, null, null,
-                    names);
+                    names, null, null);
         }
 
-        static CompiledConversion valueCodec(TypeMirror source, TypeMirror target) {
-            return simple(Kind.VALUE_CODEC, source, target);
-        }
-
-        static CompiledConversion codecEncode(TypeMirror source, TypeMirror target) {
-            return simple(Kind.CODEC_ENCODE, source, target);
+        static CompiledConversion codec(Kind kind, TypeMirror source, TypeMirror target, CodecPlan codec) {
+            return simple(kind, source, target, null, codec);
         }
 
         static CompiledConversion oneOf(TypeMirror source, TypeMirror target) {
@@ -917,7 +1060,7 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
-                    null);
+                    null, null, null);
         }
 
         static CompiledConversion container(TypeMirror source, TypeMirror target, TypeMirror sourceElement,
@@ -943,7 +1086,7 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
-                    null);
+                    null, null, null);
         }
 
         static CompiledConversion map(TypeMirror source, TypeMirror target, TypeMirror sourceKey,
@@ -970,7 +1113,7 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
-                    null);
+                    null, null, null);
         }
 
         static CompiledConversion structural(TypeMirror source, TypeMirror target, TypeMirror workingTarget,
@@ -997,10 +1140,15 @@ public final class ConversionCompiler {
                     arguments,
                     properties,
                     dynamicObject,
-                    null);
+                    null, null, null);
         }
 
         private static CompiledConversion simple(Kind kind, TypeMirror source, TypeMirror target) {
+            return simple(kind, source, target, null, null);
+        }
+
+        private static CompiledConversion simple(Kind kind, TypeMirror source, TypeMirror target,
+                                                 ScalarPlan scalar, CodecPlan codec) {
 
             return new CompiledConversion(
                     kind,
@@ -1022,7 +1170,7 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
-                    null);
+                    null, scalar, codec);
         }
 
         Kind kind() {

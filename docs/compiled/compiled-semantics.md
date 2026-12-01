@@ -277,7 +277,10 @@ This is not arbitrary Runtime POJO/container projection.
 A dynamic strict scalar conversion is Y; a structural NodeMapper
 conversion (including selected target OneOf) is F at that conversion.
 A raw cast is a Java operation, not Runtime semantic conversion.
-Ordinary mapper leaf helpers use NodeConfig.DEFAULT. Automatic root
+Scalar and codec leaf strategies (including selected codec declarations,
+raw adaptation and Runtime delegation) are resolved by ConversionCompiler.
+Emitters consume the leaf plans without selecting a codec or changing the
+conversion boundary. Ordinary mapper leaf helpers use NodeConfig.DEFAULT. Automatic root
 ExternalNode/ValueCodec updates, unsafe target generics, incompatible or
 ambiguous converters, inaccessible members and unsupported structural plans
 are E. No general whole-method mapper fallback exists.
