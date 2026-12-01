@@ -48,7 +48,7 @@ dependencies {
 }
 ```
 
-For Maven and other modules, see the [Installation](https://sjf4j.org/docs/installation).
+For YAML examples, also add `sjf4j-backend-snake`. For Maven and other modules, see the [Installation](https://sjf4j.org/docs/installation).
 
 **Start with an ordinary Java class:**
 ```java
@@ -121,7 +121,7 @@ interface UserJsonBinder {
 
 SJF4J's open streaming architecture supports custom data formats and backends.  
 Its rich binding capabilities include `@OneOf` polymorphism, multi-format `ValueCodec` support,
-and fully managed `ExternalNode` integration.
+and `ExternalNode` integration.
 
 Learn more → [Binding](https://sjf4j.org/docs/binding)
 
@@ -151,7 +151,7 @@ interface UserNavigator {
 }
 ```
 
-SJF4J combines standards-compliant JSONPath querying with powerful structural navigation and mutation, operating directly on Java objects without intermediate JSON trees.
+SJF4J combines RFC 9535-based JSONPath querying with powerful structural navigation and mutation, operating directly on Java objects without intermediate JSON trees.
 
 Learn more → [Navigating](https://sjf4j.org/docs/navigating)
 
@@ -207,7 +207,7 @@ public class AnotherUser {
   public int age;
 }
 
-AnotherUser user = sjf4j.convert(user, AnotherUser.class);
+AnotherUser another = sjf4j.convert(user, AnotherUser.class);
 ```
 
 **Compiled**
@@ -238,7 +238,7 @@ Learn more → [JDBC ResultSet Mapping](https://sjf4j.org/docs/jdbc-mapping)
 ### Patching
 
 Apply [JSON Patch (RFC 6902)](https://www.rfc-editor.org/info/rfc6902/)
-and [JSON Merge Patch (RFC 7386)](https://www.rfc-editor.org/info/rfc7386/) directly to Java object graphs.
+and [JSON Merge Patch (RFC 7396)](https://www.rfc-editor.org/info/rfc7396/) directly to Java object graphs.
 ```java
 JsonPatch patch = JsonPatch.fromJson("""
         [{"op": "replace", "path": "/name", "value": "Alice Zhang"}]
