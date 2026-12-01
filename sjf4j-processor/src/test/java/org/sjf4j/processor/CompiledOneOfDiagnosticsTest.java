@@ -191,6 +191,42 @@ class CompiledOneOfDiagnosticsTest {
     }
 
     @Test
+    void keyDispatchPreflightUsesAllResolvedPropertyAliases() throws Exception {
+        String annotation = "@OneOf(discriminatorKey=\"kind\",cases=@OneOfCase(type=Choice.class,when=\"c\"))";
+        // The setter has a different alias. The getter's alias still belongs
+        // to the input property family and conflicts with the discriminator.
+        String subtype = "public static class Choice { private String label; "
+                + "@NodeProperty(aliases=\"kind\") public String getLabel() { return label; } "
+                + "@NodeProperty(aliases=\"other\") public void setLabel(String v) { label=v; } }";
+        NavigatorTestCompiler.Result conflict = compile("JACKSON2", annotation, "Object", subtype, false);
+        assertTrue(conflict.success, conflict.diagnostics());
+        String fallback = conflict.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(fallback.contains("OneOfIO.readOneOf"), fallback);
+        assertFalse(fallback.contains("ChoiceContent"), fallback);
+
+        NavigatorTestCompiler.Result ordinary = compile("JACKSON2", annotation, "Object",
+                subtype.replace("aliases=\"kind\"", "aliases=\"labelAlias\""), false);
+        assertTrue(ordinary.success, ordinary.diagnostics());
+        String direct = ordinary.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(direct.contains("ChoiceContent"), direct);
+        assertFalse(direct.contains("OneOfIO.readOneOf"), direct);
+    }
+
+    @Test
+    void propertyResolverRejectsConflictingCodecOptions() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Bean.java", "package fixture; import org.sjf4j.annotation.node.*; "
+                + "public class Bean { private java.time.Instant when; "
+                + "@NodeProperty(valueFormat=\"epochMillis\") public java.time.Instant getWhen() { return when; } "
+                + "@NodeProperty(valueFormat=\"\") public void setWhen(java.time.Instant v) { when=v; } }");
+        sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { @Read Bean read(String json); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("conflicting valueFormat for property 'when'"), result.diagnostics());
+    }
+
+    @Test
     void compilesNestedCurrentAndComplexProperties() throws Exception {
         String annotation = "@OneOf(discriminatorKey=\"kind\",cases=@OneOfCase(type=Choice.class,when=\"c\"))";
         NavigatorTestCompiler.Result result = compile("JACKSON2", annotation, "Object",
