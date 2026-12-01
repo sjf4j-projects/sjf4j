@@ -11,12 +11,12 @@ import org.sjf4j.annotation.node.NamingStrategy;
 import org.sjf4j.annotation.node.PropertyStrategy;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.OneOf;
-import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.creator.StandardCreatorResolver;
 import org.sjf4j.processor.discovery.CompiledMetadata;
+import org.sjf4j.processor.discovery.OneOfMetadata;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
@@ -26,7 +26,6 @@ import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.Modifier;
-import javax.lang.model.type.MirroredTypeException;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeKind;
@@ -193,11 +192,12 @@ final class BindingCompiler {
                 TypeElement oneOfElement = context.types.typeElement(type);
                 OneOf oneOfAnnotation = oneOfElement == null ? null
                         : oneOfElement.getAnnotation(OneOf.class);
-                if (!validateOneOf(type, oneOfAnnotation, false, method, generated)) return null;
+                OneOfMetadata oneOf = resolveOneOf(type, oneOfAnnotation, false, method, generated);
+                if (oneOf == null) return null;
                 if (direction == BindingPlan.Direction.WRITE_TO) {
-                    if (!compileOneOfWrite(value, oneOfAnnotation, method, generated)) return null;
+                    if (!compileOneOfWrite(value, oneOf, method, generated)) return null;
                 } else {
-                    if (!compileOneOfRead(value, oneOfAnnotation, method, generated)) return null;
+                    if (!compileOneOfRead(value, oneOf, method, generated)) return null;
                 }
                 break;
 
@@ -442,106 +442,19 @@ final class BindingCompiler {
         return access == null ? null : access.member().getAnnotation(OneOf.class);
     }
 
-    /** Validate the OneOf declaration independently of backend and read/write eligibility. */
+    private OneOfMetadata resolveOneOf(TypeMirror declared, OneOf annotation, boolean parentAllowed,
+                                       ExecutableElement method, GeneratedClass generated) {
+        try {
+            return metadata.oneOf(declared, annotation, parentAllowed);
+        } catch (IllegalArgumentException e) {
+            error(method, generated, e.getMessage());
+            return null;
+        }
+    }
+
     private boolean validateOneOf(TypeMirror declared, OneOf annotation, boolean parentAllowed,
                                   ExecutableElement method, GeneratedClass generated) {
-        if (annotation == null) return true;
-        boolean key = !annotation.discriminatorKey().isEmpty();
-        boolean path = !annotation.discriminatorPath().isEmpty();
-        if (annotation.cases().length == 0) {
-            return oneOfError(method, generated, declared, "empty cases");
-        }
-        if (key && path) {
-            return oneOfError(method, generated, declared, "discriminatorKey and discriminatorPath are mutually exclusive");
-        }
-        if (annotation.scope() == OneOf.Scope.ROOT
-                || (annotation.scope() == OneOf.Scope.PARENT && (!parentAllowed || !key))) {
-            return oneOfError(method, generated, declared, "PARENT requires a property with discriminatorKey; ROOT is unsupported");
-        }
-        Set<String> whenValues = new HashSet<>();
-        Set<JsonType> shapes = new HashSet<>();
-        for (OneOfCase candidate : annotation.cases()) {
-            TypeMirror subtype = oneOfCaseType(candidate);
-            if (subtype == null) {
-                return oneOfError(method, generated, declared, "cannot resolve case type");
-            }
-            if (context.types.isSameErasure(subtype, declared)) {
-                return oneOfError(method, generated, declared, "case type must differ from declared type: " + subtype);
-            }
-            if (subtype.getKind().isPrimitive() || subtype.getKind() == TypeKind.VOID
-                    || !context.types.isAssignableBoxed(subtype, declared)) {
-                return oneOfError(method, generated, declared, "case type is not assignable: " + subtype);
-            }
-            if (context.annotations.hasOneOf(subtype)) {
-                return oneOfError(method, generated, declared, "case type declares @OneOf: " + subtype);
-            }
-            if (hasDirectParentOneOfField(subtype)) {
-                return oneOfError(method, generated, declared, "case type contains a PARENT @OneOf property: " + subtype);
-            }
-            if (key) {
-                NodeKind kind = context.types.nodeKind(subtype);
-                TypeElement element = context.types.typeElement(subtype);
-                if (element == null || element.getKind() == ElementKind.INTERFACE
-                        || (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO)) {
-                    return oneOfError(method, generated, declared, "key discriminator requires a POJO case: " + subtype);
-                }
-            }
-            if (key || path) {
-                if (candidate.when().length == 0) {
-                    return oneOfError(method, generated, declared, "empty when for case " + subtype);
-                }
-                for (String when : candidate.when()) {
-                    if (!whenValues.add(when)) {
-                        return oneOfError(method, generated, declared, "duplicate discriminator value '" + when + "'");
-                    }
-                }
-            } else {
-                JsonType shape = staticOneOfRawShape(subtype);
-                if (shape != JsonType.UNKNOWN && !shapes.add(shape)) {
-                    return oneOfError(method, generated, declared, "duplicate raw JsonType " + shape);
-                }
-            }
-        }
-        return true;
-    }
-
-    private TypeMirror oneOfCaseType(OneOfCase candidate) {
-        try {
-            Class<?> mapped = candidate.type();
-            TypeElement element = context.elements.getTypeElement(mapped.getCanonicalName());
-            return element == null ? null : element.asType();
-        } catch (MirroredTypeException e) {
-            return e.getTypeMirror();
-        }
-    }
-
-    private JsonType staticOneOfRawShape(TypeMirror type) {
-        NodeKind kind = context.types.nodeKind(type);
-        if (kind.isValueCodec()) {
-            TypeMirror raw = metadata.stableCodecRawType(type, null);
-            return raw == null ? JsonType.UNKNOWN : context.types.jsonType(raw);
-        }
-        TypeElement element = context.types.typeElement(type);
-        if (kind == NodeKind.OBJECT_POJO && element != null
-                && element.getKind() == ElementKind.INTERFACE) return JsonType.UNKNOWN;
-        return JsonType.of(kind);
-    }
-
-    /** Mirror Runtime's restriction, including non-public and inherited fields. */
-    private boolean hasDirectParentOneOfField(TypeMirror subtype) {
-        TypeElement current = context.types.typeElement(subtype);
-        while (current != null) {
-            for (Element member : current.getEnclosedElements()) {
-                if (member.getKind() != ElementKind.FIELD
-                        || member.getModifiers().contains(Modifier.STATIC)
-                        || member.getModifiers().contains(Modifier.TRANSIENT)
-                        || member.getAnnotation(NodeIgnore.class) != null) continue;
-                OneOf nested = member.getAnnotation(OneOf.class);
-                if (nested != null && nested.scope() == OneOf.Scope.PARENT) return true;
-            }
-            current = context.types.typeElement(current.getSuperclass());
-        }
-        return false;
+        return annotation == null || resolveOneOf(declared, annotation, parentAllowed, method, generated) != null;
     }
 
     private boolean oneOfError(ExecutableElement method, GeneratedClass generated, TypeMirror declared, String message) {
@@ -553,66 +466,49 @@ final class BindingCompiler {
      * JSON-type dispatch is independent of backend. Key dispatch currently
      * supports Jackson2 POJO subtypes; other cases retain OneOfIO.
      */
-    private boolean compileOneOfRead(BindingValue value, OneOf annotation,
+    private boolean compileOneOfRead(BindingValue value, OneOfMetadata oneOf,
                                      ExecutableElement method, GeneratedClass generated) {
-        if (annotation == null || annotation.scope() != OneOf.Scope.CURRENT
-                || !annotation.discriminatorPath().isEmpty()) return true;
-        if (annotation.discriminatorKey().isEmpty()) {
-            return compileOneOfJsonTypeRead(value, annotation, method, generated);
+        if (oneOf.scope != OneOf.Scope.CURRENT || !oneOf.discriminatorPath.isEmpty()) return true;
+        if (oneOf.discriminatorKey.isEmpty()) {
+            return compileOneOfJsonTypeRead(value, oneOf, method, generated);
         }
         if (backend != Backend.JACKSON2) return true;
 
-        List<TypeMirror> types = new ArrayList<>();
-        Set<String> keys = new HashSet<>();
         // Preflight the complete set before compiling children: a fallback
         // must not accidentally introduce compiler diagnostics.
-        for (OneOfCase candidate : annotation.cases()) {
-            TypeMirror subtype = oneOfCaseType(candidate);
-            if (!canCompileOneOfReadSubtype(subtype, annotation.discriminatorKey(), method)
-                    || candidate.when().length == 0) return true;
-            for (String when : candidate.when()) {
-                if (!keys.add(when)) return true;
-            }
-            types.add(subtype);
+        for (OneOfMetadata.Case candidate : oneOf.cases) {
+            if (!canCompileOneOfReadSubtype(candidate.type, oneOf.discriminatorKey, method)) return true;
         }
 
         List<BindingValue.OneOfSubtype> subtypes = new ArrayList<>();
-        for (int i = 0; i < types.size(); i++) {
-            TypeMirror subtype = types.get(i);
+        for (OneOfMetadata.Case candidate : oneOf.cases) {
             BindingValue child = compileValue(BindingPlan.Direction.READ_FROM,
-                    subtype, method, generated);
+                    candidate.type, method, generated);
             if (child == null) return false;
-            subtypes.add(new BindingValue.OneOfSubtype(subtype, child, false,
-                    annotation.cases()[i].when()));
+            subtypes.add(new BindingValue.OneOfSubtype(candidate.type, child, false, candidate.when));
         }
-        value.oneOfKey(annotation.discriminatorKey(), annotation.onNoMatch() == OneOf.OnNoMatch.RETURN_NULL);
+        value.oneOfKey(oneOf.discriminatorKey, oneOf.onNoMatch == OneOf.OnNoMatch.RETURN_NULL);
         value.oneOfSubtypes(subtypes);
         return true;
     }
 
-    private boolean compileOneOfJsonTypeRead(BindingValue value, OneOf annotation,
+    private boolean compileOneOfJsonTypeRead(BindingValue value, OneOfMetadata oneOf,
                                              ExecutableElement method, GeneratedClass generated) {
-        List<TypeMirror> types = new ArrayList<>();
-        List<JsonType> shapes = new ArrayList<>();
-        for (OneOfCase candidate : annotation.cases()) {
-            TypeMirror subtype = oneOfCaseType(candidate);
-            JsonType shape = staticOneOfRawShape(subtype);
-            // A dynamic shape cannot participate in static dispatch. Keep the
-            // complete Runtime mapping rather than guess the remaining cases.
-            if (shape == JsonType.UNKNOWN) return true;
-            if (shape == JsonType.NULL) continue; // JSON null always returns null.
-            types.add(subtype);
-            shapes.add(shape);
+        // A dynamic shape cannot participate in static dispatch. Keep the
+        // complete Runtime mapping rather than guess the remaining cases.
+        for (OneOfMetadata.Case candidate : oneOf.cases) {
+            if (candidate.rawShape == JsonType.UNKNOWN) return true;
         }
 
         List<BindingValue.OneOfSubtype> subtypes = new ArrayList<>();
-        for (int i = 0; i < types.size(); i++) {
-            TypeMirror subtype = types.get(i);
-            BindingValue child = compileValue(BindingPlan.Direction.READ_FROM, subtype, method, generated);
+        for (OneOfMetadata.Case candidate : oneOf.cases) {
+            if (candidate.rawShape == JsonType.NULL) continue; // JSON null always returns null.
+            BindingValue child = compileValue(BindingPlan.Direction.READ_FROM,
+                    candidate.type, method, generated);
             if (child == null) return false;
-            subtypes.add(new BindingValue.OneOfSubtype(subtype, child, shapes.get(i)));
+            subtypes.add(new BindingValue.OneOfSubtype(candidate.type, child, candidate.rawShape));
         }
-        value.oneOfByJsonType(annotation.onNoMatch() == OneOf.OnNoMatch.RETURN_NULL);
+        value.oneOfByJsonType(oneOf.onNoMatch == OneOf.OnNoMatch.RETURN_NULL);
         value.oneOfSubtypes(subtypes);
         return true;
     }
@@ -665,20 +561,11 @@ final class BindingCompiler {
         return true;
     }
 
-    private boolean compileOneOfWrite(BindingValue value, OneOf annotation,
+    private boolean compileOneOfWrite(BindingValue value, OneOfMetadata oneOf,
                                       ExecutableElement method, GeneratedClass generated) {
-        if (annotation == null) return true;
         List<BindingValue.OneOfSubtype> subtypes = new ArrayList<>();
-        for (OneOfCase candidate : annotation.cases()) {
-            TypeMirror subtype;
-            try {
-                Class<?> target = candidate.type();
-                TypeElement element = context.elements.getTypeElement(target.getCanonicalName());
-                if (element == null) continue;
-                subtype = element.asType();
-            } catch (MirroredTypeException e) {
-                subtype = e.getTypeMirror();
-            }
+        for (OneOfMetadata.Case candidate : oneOf.cases) {
+            TypeMirror subtype = candidate.type;
             boolean visible = isVisibleOneOfSubtype(subtype);
             BindingValue compiled = null;
             if (visible && canCompileOneOfSubtype(subtype)) {
@@ -848,14 +735,15 @@ final class BindingCompiler {
                                             TypeMirror propertyType, OneOf annotation,
                                             ExecutableElement method, GeneratedClass generated) {
         TypeMirror type = context.types.concrete(propertyType);
-        if (!validateOneOf(type, annotation, true, method, generated)) return null;
+        OneOfMetadata oneOf = resolveOneOf(type, annotation, true, method, generated);
+        if (oneOf == null) return null;
         BindingValue result = new BindingValue(owner.direction(), type, BindingValue.Kind.ONE_OF,
                 false);
         names.primaryHelper(result, helperSuggestion(owner.direction(), type));
         if (owner.direction() == BindingPlan.Direction.READ_FROM) {
             result.oneOfMember(context.typeUtils.erasure(owner.type()).toString(), property);
-            if (!compileOneOfRead(result, annotation, method, generated)) return null;
-        } else if (!compileOneOfWrite(result, annotation, method, generated)) {
+            if (!compileOneOfRead(result, oneOf, method, generated)) return null;
+        } else if (!compileOneOfWrite(result, oneOf, method, generated)) {
             return null;
         }
         helpers.add(result);
@@ -1098,7 +986,7 @@ final class BindingCompiler {
                 || (onMember != null && onMember.scope() != OneOf.Scope.CURRENT)) {
             return oneOfError(method, generated, owner, "creator @OneOf supports only scope=CURRENT: " + name);
         }
-        if (onParameter != null && onMember != null && !sameOneOf(onParameter, onMember)) {
+        if (onParameter != null && onMember != null && !metadata.sameOneOf(onParameter, onMember)) {
             return oneOfError(method, generated, owner, "conflicting @OneOf on creator parameter and field '" + name + "'");
         }
         NodeProperty annotation = parameter.getAnnotation(NodeProperty.class);
@@ -1109,33 +997,18 @@ final class BindingCompiler {
         return validateOneOf(argType, onParameter != null ? onParameter : onMember, false, method, generated);
     }
 
-    private boolean sameOneOf(OneOf left, OneOf right) {
-        if (left.scope() != right.scope() || left.onNoMatch() != right.onNoMatch()
-                || !left.discriminatorKey().equals(right.discriminatorKey())
-                || !left.discriminatorPath().equals(right.discriminatorPath())
-                || left.cases().length != right.cases().length) return false;
-        for (int i = 0; i < left.cases().length; i++) {
-            OneOfCase a = left.cases()[i];
-            OneOfCase b = right.cases()[i];
-            TypeMirror aType = oneOfCaseType(a);
-            TypeMirror bType = oneOfCaseType(b);
-            if (aType == null || bType == null || !context.types.isSameErasure(aType, bType)
-                    || !Arrays.equals(a.when(), b.when())) return false;
-        }
-        return true;
-    }
-
     /** Runtime metadata resolves and validates the effective annotation for this argument. */
     private BindingValue compileCreatorOneOf(BindingValue owner, TypeMirror argType,
                                               OneOf annotation, int index,
                                               ExecutableElement method, GeneratedClass generated) {
         TypeMirror type = context.types.concrete(argType);
-        if (!validateOneOf(type, annotation, false, method, generated)) return null;
+        OneOfMetadata oneOf = resolveOneOf(type, annotation, false, method, generated);
+        if (oneOf == null) return null;
         BindingValue result = new BindingValue(owner.direction(), type, BindingValue.Kind.ONE_OF,
                 false);
         names.primaryHelper(result, helperSuggestion(owner.direction(), type));
         result.oneOfCreator(context.typeUtils.erasure(owner.type()).toString(), index);
-        if (!compileOneOfRead(result, annotation, method, generated)) return null;
+        if (!compileOneOfRead(result, oneOf, method, generated)) return null;
         helpers.add(result);
         return result;
     }
