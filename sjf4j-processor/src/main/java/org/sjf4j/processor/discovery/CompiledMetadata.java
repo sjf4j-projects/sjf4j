@@ -1,5 +1,6 @@
 package org.sjf4j.processor.discovery;
 
+import org.sjf4j.JsonType;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.processor.CompilationContext;
@@ -110,7 +111,7 @@ public final class CompiledMetadata {
     }
 
     /** Selects the default matching input shape, then the first matching format. */
-    public ValueCodecMetadata valueCodecForRead(TypeMirror type, org.sjf4j.JsonType shape) {
+    public ValueCodecMetadata valueCodecForRead(TypeMirror type, JsonType shape) {
         ValueCodecMetadata preferred = valueCodec(type, null);
         if (preferred == null) return null;
         if (context.types.jsonType(preferred.rawType) == shape) return preferred;
