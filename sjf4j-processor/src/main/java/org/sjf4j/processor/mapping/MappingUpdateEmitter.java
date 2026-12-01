@@ -219,7 +219,7 @@ final class MappingUpdateEmitter {
             ArrayPolicy arrayPolicy = plan.arrayPolicy(rule);
 
             emitArrayUpdate(out, names, destination, target, value,
-                    arrayPolicy, ignoreNull);
+                    assignment.arrayTargetKind, arrayPolicy, ignoreNull);
 
             return;
         }
@@ -247,10 +247,8 @@ final class MappingUpdateEmitter {
     }
 
     private void emitArrayUpdate(JavaWriter out, NameAllocator names, TargetPlan destination,
-                                 String target, String value, ArrayPolicy policy, boolean ignoreNull) {
+                                 String target, String value, NodeKind existingKind, ArrayPolicy policy, boolean ignoreNull) {
         NodeAccess access = destination.propertyAccess();
-
-        NodeKind existingKind = types.nodeKind(access.readType());
 
         value = materialize(
                 out,

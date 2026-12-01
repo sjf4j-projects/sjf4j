@@ -210,7 +210,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N03 | Record / creator-constructed POJO | D | D | D create; E unavailable writes | D row | D read; E immutable writes | D/Y projection |
 | N04 | JOJO declared members | D | D | D | D row | D | D/Y projection |
 | N05 | JOJO dynamic extras | Y raw read | F value writes within generated object | Y shallow entries | Y raw extra columns | Y | Y |
-| N06 | Plain JsonObject | Y structural read | D/Y or F per writer | D/Y shallow projection/update | E row/structural column | Y member access | Y |
+| N06 | Plain JsonObject | Y structural read | D/Y or F per writer | D/Y shallow create/property update; E automatic root update | E row/structural column | Y member access | Y |
 | N07 | Plain JsonArray | Y structural read | D/Y or F per writer | D/Y shallow projection/update | E row/structural column | Y element access | Y |
 | N08 | JAJO (JsonArray subtype) | E current Binder kind | E current Binder kind | D/Y shallow projection/update | E row/structural column | D/Y element access | D/Y |
 | N09 | Map<String,T> | D typed values; Y raw Map | D typed values | D typed mapping; Y dynamic source entries | D/Y only Map<String,Object> row; E other structural column | D/Y keys/values | D/Y |
@@ -283,7 +283,7 @@ Emitters consume the leaf plans without selecting a codec or changing the
 conversion boundary. Collection and structural plans also retain resolved
 node kinds, local adapters, index access and target allocation choices.
 MappingCompiler selects the root operation and ExternalNode null/shape guards. Ordinary mapper leaf helpers use NodeConfig.DEFAULT. Automatic root
-ExternalNode/ValueCodec updates, unsafe target generics, incompatible or
+ExternalNode/ValueCodec/JsonObject/OneOf updates, unsafe target generics, incompatible or
 ambiguous converters, inaccessible members and unsupported structural plans
 are E. No general whole-method mapper fallback exists.
 See [CompiledMapper][mapperannotation] for reuse, create/update and shallow
