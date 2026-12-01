@@ -103,6 +103,47 @@ class RegistryDiscoveryTest {
     }
 
     @Test
+    void nativeExternalCodecAndOneOfUseOneClassification() throws Exception {
+        Map<String, String> input = sources(
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder public interface Binder extends Extensions {}");
+        input.put("fixture/Encoded.java",
+                "package fixture; import org.sjf4j.annotation.node.*; "
+                + "@NodeValue public final class Encoded { "
+                + "@ValueToRaw public String raw() { return \"text\"; } "
+                + "@RawToValue public Encoded(String text) {} }");
+        input.put("fixture/Choice.java",
+                "package fixture; import org.sjf4j.annotation.node.*; "
+                + "@OneOf(cases=@OneOfCase(type=Choice.Text.class)) public interface Choice { "
+                + "@NodeValue final class Text implements Choice { "
+                + "@RawToValue public Text(String text) {} "
+                + "@ValueToRaw public String raw() { return \"text\"; } } }");
+        input.put("fixture/Tree.java",
+                "package fixture; import org.sjf4j.annotation.node.*; "
+                + "@NodeValue public final class Tree { "
+                + "@ValueToRaw public String raw() { return \"text\"; } "
+                + "@RawToValue public Tree(String text) {} }");
+        input.put("fixture/Extensions.java",
+                "package fixture; import org.sjf4j.external.ExternalNode; import org.sjf4j.value.ValueCodec; "
+                + "public interface Extensions { "
+                + "ExternalNode<Tree,Object> TREE = null; "
+                + "ValueCodec<String,Long> STRING = null; }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                input, RegistryDiscoveryProbeProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND java.lang.String -> VALUE_STRING"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND fixture.Encoded -> VALUE_CODEC_STRING"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("STABLE fixture.Encoded -> java.lang.String"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND fixture.Tree -> COMPILE_TIME_UNKNOWN"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND fixture.Choice -> COMPILE_TIME_UNKNOWN"),
+                result.diagnostics());
+    }
+
+    @Test
     void importsMultipleExplicitClasspathRegistries() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources(
                 "package fixture; "
