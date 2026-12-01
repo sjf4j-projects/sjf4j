@@ -494,8 +494,9 @@ public final class ConversionEmitter
 
         String sourceAdapter = types.nodeKind(sourceType) == NodeKind.COMPILE_TIME_UNKNOWN
                 ? context.externalNodeReference(sourceType) : null;
-        NodeKind targetKind = types.plainOf(targetType);
-        if (sourceAdapter != null && (targetKind.isString() || targetKind.isNumber() || targetKind.isBoolean())) {
+        NodeKind targetKind = types.nodeKind(targetType);
+        if (sourceAdapter != null && !targetKind.isValueCodec()
+                && (targetKind.isString() || targetKind.isNumber() || targetKind.isBoolean())) {
             return emitExternalScalar(out, names, sourceAdapter, source, targetType, sourceKnownNonNull);
         }
 
@@ -577,7 +578,7 @@ public final class ConversionEmitter
     /** Strict extraction uses the target scalar family, not runtime shape dispatch. */
     private String emitExternalScalar(JavaWriter out, NameAllocator names, String adapter,
                                       String source, TypeMirror targetType, boolean sourceKnownNonNull) {
-        NodeKind kind = types.plainOf(targetType);
+        NodeKind kind = types.nodeKind(targetType);
         String target = JavaExpressions.boxedRawType(types, context.typeUtils, targetType);
         String rawType = kind.isNumber() ? "java.lang.Number"
                 : kind.isBoolean() ? "java.lang.Boolean" : "java.lang.String";

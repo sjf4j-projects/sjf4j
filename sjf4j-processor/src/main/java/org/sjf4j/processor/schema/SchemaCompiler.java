@@ -108,13 +108,8 @@ final class SchemaCompiler {
         this.oneOf = new OneOfCompiler(context, this);
     }
 
-    /** The codec view belongs to the enclosing compiled validator interface. */
-    CompiledMetadata codecMetadata() {
-        return metadata;
-    }
-
     SchemaValue schemaValue(TypeMirror type) {
-        return SchemaValue.of(context, type, metadata);
+        return SchemaValue.of(context, type);
     }
 
     /** Compiles a non-object root, including a root oneOf or selected JSON Pointer fragment. */

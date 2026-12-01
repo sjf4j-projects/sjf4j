@@ -201,7 +201,7 @@ public final class ConverterResolver {
          * Type-level @OneOf is a structural dispatch strategy rather than an
          * ordinary mapper method.
          */
-        if (context.annotations.hasOneOf(types.concrete(targetType))) return Conversion.oneOf(sourceType, targetType);
+        if (types.isOneOfType(targetType)) return Conversion.oneOf(sourceType, targetType);
 
         /*
          * Local mapper methods.
@@ -651,7 +651,7 @@ public final class ConverterResolver {
 
     /** A logical value must not be compiled as an ordinary structural POJO. */
     boolean isCodecConversion(TypeMirror source, TypeMirror target) {
-        return isCodecType(source) || isCodecType(target);
+        return types.nodeKind(source).isValueCodec() || types.nodeKind(target).isValueCodec();
     }
 
     /**
@@ -663,10 +663,10 @@ public final class ConverterResolver {
     Conversion resolveCodecConversion(MappingPlan plan, TypeMirror source, TypeMirror target,
                                       GeneratedClass generated) {
 
-        boolean sourceCodec = isCodecType(source);
-        boolean targetCodec = isCodecType(target);
-        TypeMirror sourceRaw = sourceCodec ? codecRawType(source) : source;
-        TypeMirror targetRaw = targetCodec ? codecRawType(target) : target;
+        boolean sourceCodec = types.nodeKind(source).isValueCodec();
+        boolean targetCodec = types.nodeKind(target).isValueCodec();
+        TypeMirror sourceRaw = sourceCodec ? metadata.codecRawType(source, null) : source;
+        TypeMirror targetRaw = targetCodec ? metadata.codecRawType(target, null) : target;
         List<ValueCodecMetadata> targetFormats = targetCodec
                 ? metadata.valueCodecs(target) : Collections.emptyList();
 
@@ -734,22 +734,6 @@ public final class ConverterResolver {
         return Conversion.valueCodec(source, target);
     }
 
-    private TypeMirror codecRawType(TypeMirror type) {
-        ValueCodecMetadata codec = metadata.valueCodec(type, null);
-        if (codec != null) return codec.rawType;
-        return types.isNodeValue(type) ? types.nodeValueRawType(type) : null;
-    }
-
-    private boolean isCodecType(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
-        // Built-in scalars and native containers win over inherited registrations.
-        // @NodeValue-declared classes can expose a scalar raw shape without
-        // becoming String/Number/Boolean Java representations themselves.
-        if (kind == NodeKind.OBJECT_POJO) return types.isNodeValue(type) || metadata.hasValueCodec(type);
-        return types.isNodeValue(type)
-                && (kind.isValueCodec() || kind == NodeKind.UNKNOWN);
-    }
-
     private boolean isScalarConversion(TypeMirror source, TypeMirror target) {
         source = types.concrete(source);
         target = types.concrete(target);
@@ -778,7 +762,7 @@ public final class ConverterResolver {
         /*
          * @NodeValue participates according to its compile-time raw JSON kind.
          */
-        if (types.isNodeValue(source) || types.isNodeValue(target)) return sameScalarFamily(sourceKind, targetKind);
+        if (sourceKind.isValueCodec() || targetKind.isValueCodec()) return sameScalarFamily(sourceKind, targetKind);
 
         return false;
     }
@@ -804,8 +788,8 @@ public final class ConverterResolver {
     }
 
     private boolean isPlainScalar(TypeMirror type) {
-        NodeKind kind = types.plainOf(type);
-        return kind.isString() || kind.isNumber() || kind.isBoolean();
+        NodeKind kind = types.nodeKind(type);
+        return !kind.isValueCodec() && (kind.isString() || kind.isNumber() || kind.isBoolean());
     }
 
     private boolean isScalar(TypeMirror type) {
@@ -895,9 +879,6 @@ public final class ConverterResolver {
     }
 
     private boolean isStructuralConversion(TypeMirror source, TypeMirror target) {
-
-        // Do not silently expose a logical ValueCodec as a POJO.
-        if (isCodecType(source) || isCodecType(target)) return false;
 
         NodeKind sourceKind = types.nodeKind(source);
         NodeKind targetKind = types.nodeKind(target);

@@ -123,7 +123,7 @@ final class FindCompiler {
     private FindPlan.Step compileSelection(TypeMirror owner, PathSegment segment,
                                            PathSegment[] segments, int index,
                                            TypeMirror resultType, boolean optional) {
-        NodeKind ownerKind = NavigatorCodec.kind(context, owner);
+        NodeKind ownerKind = context.types.nodeKind(owner);
         if (ownerKind.isValueCodec() && !(segment instanceof PathSegment.Filter)) {
             if (optional || segment instanceof PathSegment.Wildcard
                     || segment instanceof PathSegment.Slice || segment instanceof PathSegment.Descendant) {
@@ -256,7 +256,7 @@ final class FindCompiler {
 
     private TypeMirror elementType(TypeMirror type, boolean allowObject, boolean allowScalarFilter) {
         type = types.concrete(type);
-        NodeKind kind = NavigatorCodec.kind(context, type);
+        NodeKind kind = context.types.nodeKind(type);
         if (allowObject && (kind == NodeKind.OBJECT_MAP
                 || kind == NodeKind.OBJECT_JSON_OBJECT || kind == NodeKind.OBJECT_JOJO
                 || kind == NodeKind.OBJECT_POJO)) {

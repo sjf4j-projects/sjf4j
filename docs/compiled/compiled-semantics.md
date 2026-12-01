@@ -32,6 +32,31 @@ and [NodeAccessResolver][access]. Creator selection remains operation-specific
 when the public construction contracts differ. The table specifies ownership,
 not a requirement to merge all plans into a universal IR.
 
+### Compile-time type and codec queries
+
+`TypeSystem.nodeKind` is the sole compile-time node classification. It
+always uses the current compiled interface's metadata. Native OBNT types
+take precedence, followed by external nodes, logical codec values, OneOf
+and ordinary POJOs. Native representation classification is an internal
+implementation detail, not a second public classification.
+
+Object, external and OneOf declared types have an unknown concrete
+representation at compilation time. OneOf dispatch remains a distinct
+operation strategy, selected only when its declaration is not shadowed
+by an earlier representation. JOJO and JAJO keep their native representation
+kind while subclass OneOf metadata can select a polymorphic construction
+strategy, as in Runtime TypeRegistry. A known codec with an unresolved raw type
+is UNKNOWN, not an ordinary POJO.
+
+`CompiledMetadata` provides field and class-level codec information;
+`codecRawType(type, format)` describes one selected encoding, while
+`stableCodecRawType` describes a uniform raw type across selectable
+formats. `hasFieldCodec` queries field declarations, not logical node kind.
+Operation-specific choices (e.g. JDBC typed getters and Binder's
+token-dependent format selection) do not redefine the classification.
+
+No Runtime registry is consulted by these queries.
+
 ## 2. Execution contract
 
 ### 2.1 Modes
@@ -174,7 +199,7 @@ writes are errors rather than dynamic assumptions.
 | M04 | Known local codec, stable raw type | D selected metadata/raw operation | D compatible conversion, otherwise F/E | D compatible JDBC raw read; otherwise F/E | D/Y scalar projection | D/Y encoded projection |
 | M05 | Multiple codec raw shapes / runtime-only codec selection | Y selected codec; Runtime metadata where needed | Y/F codec conversion; E known incompatible raw types | D if compatible codec selected, otherwise F/E | D selected default projection for supported scalar codec; no input-shape dispatch | D/Y default encoded projection; unsupported projection F/E |
 | M06 | Explicit property codec format/pattern | D/Y selected codec; Runtime lookup when needed | — binding format not a Mapping rule; default codec conversion | D/F selected format; E known unsupported format | D/Y ordinary access or default codec projection; not the property binding format | D/Y supported property projection; F/E unsupported |
-| M07 | Type-level OneOf | See B01-B08 | F target conversion when selected; D reuse/explicit conversion may precede it | — no dedicated polymorphic row/column dispatch | — no subtype dispatch; access follows declared type / dynamic boundary | D optional specialization of schema oneOf, otherwise D/Y generic predicate |
+| M07 | Type-level OneOf | See B01-B08 | F target conversion when selected; D reuse/explicit conversion may precede it | — no dedicated polymorphic row/column dispatch | Y dynamic declared OneOf access; no subtype dispatch | D optional specialization of schema oneOf, otherwise D/Y generic predicate |
 | M08 | Member/Creator OneOf override | See B01-B08 | — no dedicated member-level OneOf strategy; target type strategy still applies | — no dedicated member-level dispatch | — no member-level dispatch | — no dedicated member-level subtype specialization |
 | M09 | Local ExternalNode adapter | See N14, X01-X03 | D/Y supported source/target operations; E immutable container creation | — | D/Y | D/Y |
 | M10 | Runtime-only extension registration | Y/F only where runtime resolution is selected | Y/F at Runtime conversion | F Runtime codec column | Y dynamic node access | Y dynamic projection or F method |
