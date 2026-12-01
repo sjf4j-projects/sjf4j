@@ -5,7 +5,6 @@ import org.sjf4j.util.Asserts;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.type.TypeMirror;
-import java.util.Objects;
 
 /**
  * A resolved Java member used to read or write a node member.
