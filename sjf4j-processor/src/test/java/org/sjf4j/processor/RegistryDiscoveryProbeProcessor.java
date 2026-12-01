@@ -43,9 +43,13 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
         TypeElement owner = context.elements.getTypeElement("fixture.Binder");
         CompilationContext binder = context.forInterface(owner);
         CompiledMetadata metadata = binder.metadata;
-        for (String name : new String[]{"fixture.Money", "fixture.Amount", UUID.class.getName(), Instant.class.getName()}) {
+        for (String name : new String[]{"fixture.Money", "fixture.Amount", UUID.class.getName(), Instant.class.getName(), String.class.getName()}) {
             TypeElement value = context.elements.getTypeElement(name);
             if (value == null) continue;
+            processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
+                    "KIND " + name + " -> " + metadata.nodeKind(value.asType()));
+            processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
+                    "STABLE " + name + " -> " + metadata.stableCodecRawType(value.asType(), null));
             ValueCodecMetadata defaultInfo = metadata.valueCodec(value.asType(), null);
             if (defaultInfo != null) {
                 processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
@@ -75,6 +79,11 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
         TypeElement otherOwner = context.elements.getTypeElement("fixture.OtherBinder");
         if (otherOwner != null) {
             CompiledMetadata other = context.forInterface(otherOwner).metadata;
+            TypeElement money = context.elements.getTypeElement("fixture.Money");
+            if (money != null) {
+                processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
+                        "OTHER KIND fixture.Money -> " + other.nodeKind(money.asType()));
+            }
             TypeElement instant = context.elements.getTypeElement(Instant.class.getName());
             for (String format : new String[]{"alpha", "beta"}) {
                 ValueCodecMetadata info = other.valueCodec(instant.asType(), format);
