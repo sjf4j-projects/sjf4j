@@ -15,6 +15,7 @@ import org.sjf4j.processor.type.TypeSystem;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeMirror;
@@ -411,7 +412,9 @@ public final class ConversionCompiler {
             if (value == null) return null;
 
             return CompiledConversion.map(sourceType, targetType, sourceKey, sourceValue,
-                    targetKey, targetValue, key, value);
+                    targetKey, targetValue, key, value,
+                    collectionPlan(sourceType, targetType, sourceKind, targetKind,
+                            types.isCompileTimeUnknown(sourceKey) && types.isCompileTimeUnknown(sourceValue)));
         }
 
         TypeMirror sourceElement = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
@@ -440,7 +443,8 @@ public final class ConversionCompiler {
 
         if (element == null) return null;
 
-        return CompiledConversion.container(sourceType, targetType, sourceElement, targetElement, element);
+        return CompiledConversion.container(sourceType, targetType, sourceElement, targetElement, element,
+                collectionPlan(sourceType, targetType, sourceKind, targetKind, false));
     }
 
     /*
@@ -598,7 +602,8 @@ public final class ConversionCompiler {
                 : null;
 
         return CompiledConversion.structural(sourceType, targetType, workingTarget, creation,
-                arguments, properties, dynamicObject);
+                arguments, properties, dynamicObject,
+                objectPlan(sourceType, workingTarget, true));
     }
 
     /*
@@ -642,7 +647,8 @@ public final class ConversionCompiler {
 
         return CompiledConversion.structural(sourceType, targetType, targetType, null, null, null,
                 new DynamicObjectPlan(DynamicObjectPlan.Kind.STATIC_PROPERTIES, types.nodeKind(sourceType),
-                        targetValue, properties, null, Collections.<String>emptySet()));
+                        targetValue, properties, null, Collections.<String>emptySet()),
+                objectPlan(sourceType, targetType, false));
     }
 
     /*
@@ -678,7 +684,8 @@ public final class ConversionCompiler {
 
         return CompiledConversion.structural(sourceType, targetType, targetType, null, null, null,
                 new DynamicObjectPlan(dynamicKind(sourceType, false), types.nodeKind(sourceType),
-                        targetValue, null, valueConversion, Collections.<String>emptySet()));
+                        targetValue, null, valueConversion, Collections.<String>emptySet()),
+                objectPlan(sourceType, targetType, false));
     }
 
     /*
@@ -816,6 +823,50 @@ public final class ConversionCompiler {
      * --------------------------------------------------------------
      */
 
+    private ShapePlan collectionPlan(TypeMirror source, TypeMirror target, NodeKind sourceKind,
+                                     NodeKind targetKind, boolean rawMapEntries) {
+        ExternalNodeMetadata sourceAdapter = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.metadata.externalNode(source) : null;
+        ExternalNodeMetadata targetAdapter = context.metadata.externalNode(target);
+        NodeAccess index = sourceAdapter == null ? null : context.access.resolveIndex(source);
+        return new ShapePlan(sourceKind, targetKind, sourceAdapter, targetAdapter, index,
+                allocation(target, targetKind), rawMapEntries);
+    }
+
+    private ShapePlan objectPlan(TypeMirror source, TypeMirror workingTarget, boolean typed) {
+        NodeKind sourceKind = types.nodeKind(source);
+        NodeKind targetKind = types.nodeKind(workingTarget);
+        return new ShapePlan(sourceKind, targetKind,
+                sourceKind == NodeKind.COMPILE_TIME_UNKNOWN ? context.metadata.externalNode(source) : null,
+                context.metadata.externalNode(workingTarget), null,
+                typed ? ShapePlan.Allocation.CREATOR : allocation(workingTarget, targetKind), false);
+    }
+
+    private ShapePlan.Allocation allocation(TypeMirror target, NodeKind kind) {
+        switch (kind) {
+            case ARRAY_ARRAY: return ShapePlan.Allocation.ARRAY;
+            case ARRAY_LIST:
+                return types.isSameErasure(target, types.listType()) || isInterfaceOrAbstract(target)
+                        ? ShapePlan.Allocation.ARRAY_LIST : ShapePlan.Allocation.CONCRETE;
+            case ARRAY_SET:
+                return isInterfaceOrAbstract(target) ? ShapePlan.Allocation.LINKED_SET : ShapePlan.Allocation.CONCRETE;
+            case ARRAY_JSON_ARRAY: return ShapePlan.Allocation.JSON_ARRAY;
+            case ARRAY_JAJO: return ShapePlan.Allocation.CONCRETE;
+            case OBJECT_MAP:
+                return types.isSameErasure(target, types.mapType()) || isInterfaceOrAbstract(target)
+                        ? ShapePlan.Allocation.LINKED_MAP : ShapePlan.Allocation.CONCRETE;
+            case OBJECT_JSON_OBJECT: return ShapePlan.Allocation.JSON_OBJECT;
+            case COMPILE_TIME_UNKNOWN: return ShapePlan.Allocation.EXTERNAL;
+            default: throw new AssertionError(kind);
+        }
+    }
+
+    private boolean isInterfaceOrAbstract(TypeMirror type) {
+        TypeElement element = types.typeElement(types.concrete(type));
+        return element == null || element.getKind().isInterface()
+                || element.getModifiers().contains(Modifier.ABSTRACT);
+    }
+
     private boolean isPojoLike(NodeKind kind) {
         return kind == NodeKind.OBJECT_POJO;
     }
@@ -904,6 +955,38 @@ public final class ConversionCompiler {
         }
     }
 
+    /** Resolved collection/object shape and construction; never emitted as a runtime object. */
+    static final class ShapePlan {
+        enum Allocation { CREATOR, ARRAY, ARRAY_LIST, LINKED_SET, LINKED_MAP, JSON_ARRAY, JSON_OBJECT, CONCRETE, EXTERNAL }
+
+        final NodeKind sourceKind;
+        final NodeKind targetKind;
+        final ExternalNodeMetadata sourceAdapter;
+        final ExternalNodeMetadata targetAdapter;
+        final NodeAccess index;
+        final Allocation allocation;
+        final boolean rawMapEntries;
+
+        ShapePlan(NodeKind sourceKind, NodeKind targetKind, ExternalNodeMetadata sourceAdapter,
+                  ExternalNodeMetadata targetAdapter, NodeAccess index, Allocation allocation, boolean rawMapEntries) {
+            this.sourceKind = sourceKind;
+            this.targetKind = targetKind;
+            this.sourceAdapter = sourceAdapter;
+            this.targetAdapter = targetAdapter;
+            this.index = index;
+            this.allocation = allocation;
+            this.rawMapEntries = rawMapEntries;
+        }
+
+        String sourceReference() {
+            return sourceAdapter == null ? null : sourceAdapter.reference();
+        }
+
+        String targetReference() {
+            return targetAdapter == null ? null : targetAdapter.reference();
+        }
+    }
+
     static final class CompiledConversion {
 
         enum Kind {
@@ -924,6 +1007,7 @@ public final class ConversionCompiler {
         private final Kind kind;
         final ScalarPlan scalar;
         final CodecPlan codec;
+        final ShapePlan shape;
 
         private final TypeMirror sourceType;
         private final TypeMirror targetType;
@@ -975,7 +1059,7 @@ public final class ConversionCompiler {
                                    CompiledConversion valueConversion, TypeMirror workingTargetType,
                                    CreatorResolver.Creation creation, List<StructuralArgument> arguments,
                                    List<StructuralProperty> properties, DynamicObjectPlan dynamicObject,
-                                   List<String> enumNames, ScalarPlan scalar, CodecPlan codec) {
+                                   List<String> enumNames, ScalarPlan scalar, CodecPlan codec, ShapePlan shape) {
 
             this.kind = kind;
 
@@ -984,6 +1068,7 @@ public final class ConversionCompiler {
             this.enumNames = immutable(enumNames);
             this.scalar = scalar;
             this.codec = codec;
+            this.shape = shape;
 
             this.method = method;
             this.mapperType = mapperType;
@@ -1026,7 +1111,7 @@ public final class ConversionCompiler {
                     null, null, null, null, null,
                     null, null, null, null, null, null,
                     null, null, null, null, null,
-                    names, null, null);
+                    names, null, null, null);
         }
 
         static CompiledConversion codec(Kind kind, TypeMirror source, TypeMirror target, CodecPlan codec) {
@@ -1060,11 +1145,11 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
-                    null, null, null);
+                    null, null, null, null);
         }
 
         static CompiledConversion container(TypeMirror source, TypeMirror target, TypeMirror sourceElement,
-                                            TypeMirror targetElement, CompiledConversion elementConversion) {
+                                            TypeMirror targetElement, CompiledConversion elementConversion, ShapePlan shape) {
 
             return new CompiledConversion(
                     Kind.CONTAINER,
@@ -1086,12 +1171,12 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
-                    null, null, null);
+                    null, null, null, shape);
         }
 
         static CompiledConversion map(TypeMirror source, TypeMirror target, TypeMirror sourceKey,
                                       TypeMirror sourceValue, TypeMirror targetKey, TypeMirror targetValue,
-                                      CompiledConversion keyConversion, CompiledConversion valueConversion) {
+                                      CompiledConversion keyConversion, CompiledConversion valueConversion, ShapePlan shape) {
 
             return new CompiledConversion(
                     Kind.MAP,
@@ -1113,12 +1198,12 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
-                    null, null, null);
+                    null, null, null, shape);
         }
 
         static CompiledConversion structural(TypeMirror source, TypeMirror target, TypeMirror workingTarget,
                                              CreatorResolver.Creation creation, List<StructuralArgument> arguments,
-                                             List<StructuralProperty> properties, DynamicObjectPlan dynamicObject) {
+                                             List<StructuralProperty> properties, DynamicObjectPlan dynamicObject, ShapePlan shape) {
 
             return new CompiledConversion(
                     Kind.STRUCTURAL,
@@ -1140,7 +1225,7 @@ public final class ConversionCompiler {
                     arguments,
                     properties,
                     dynamicObject,
-                    null, null, null);
+                    null, null, null, shape);
         }
 
         private static CompiledConversion simple(Kind kind, TypeMirror source, TypeMirror target) {
@@ -1170,7 +1255,7 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
-                    null, scalar, codec);
+                    null, scalar, codec, null);
         }
 
         Kind kind() {

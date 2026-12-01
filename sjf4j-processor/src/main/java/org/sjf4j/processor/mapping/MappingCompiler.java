@@ -204,7 +204,11 @@ public final class MappingCompiler {
         List<DynamicSource> dynamicSources =
                 compileDynamicSources(plan, targetType, constructorArguments, assignments);
 
-        return CompiledMethod.object(plan, targetType, creation, constructorArguments, assignments, dynamicSources);
+        String objectRootAdapter = plan.sources().size() == 1 && plan.rules().isEmpty()
+                && types.nodeKind(plan.primarySourceType()) == NodeKind.COMPILE_TIME_UNKNOWN
+                ? context.metadata.externalNodeReference(plan.primarySourceType()) : null;
+        return CompiledMethod.object(plan, targetType, creation, constructorArguments, assignments, dynamicSources,
+                objectRootAdapter);
     }
 
     /** Select and validate the assignment strategy before any source is emitted. */
@@ -466,9 +470,10 @@ public final class MappingCompiler {
             }
         }
 
+        NodeKind targetKind = types.nodeKind(plan.targetType());
+        boolean arrayUpdate = plan.update() && types.isArrayNode(targetKind);
         if (plan.update()) {
-            NodeKind targetKind = types.nodeKind(plan.targetType());
-            if (types.isArrayNode(targetKind)) {
+            if (arrayUpdate) {
                 if (types.writeElementType(plan.targetType()) == null) {
                     error(plan.method(), generated, "root array update target element type is not writable");
                     return null;
@@ -477,8 +482,18 @@ public final class MappingCompiler {
             }
         }
 
+        CompiledMethod.RootKind rootKind = plan.create() ? CompiledMethod.RootKind.CREATE
+                : arrayUpdate ? CompiledMethod.RootKind.ARRAY_UPDATE
+                : targetKind == NodeKind.OBJECT_MAP ? CompiledMethod.RootKind.MAP_UPDATE
+                : CompiledMethod.RootKind.NO_UPDATE;
+        boolean guardNull = arrayUpdate
+                ? context.metadata.externalNode(sourceType) != null
+                : plan.create() && plan.targetType().getKind().isPrimitive()
+                && conversion.kind() == ConverterResolver.Conversion.Kind.SCALAR
+                && context.metadata.externalNode(conversion.sourceType()) != null;
         return CompiledMethod.root(plan,
-                new Read(source, new ResolvedPath(sourceType, Collections.emptyList(), sourceType)), conversion);
+                new Read(source, new ResolvedPath(sourceType, Collections.emptyList(), sourceType)), conversion,
+                rootKind, targetKind, guardNull);
     }
 
     private ConverterResolver.Conversion rootFallbackConversion(MappingPlan plan, TypeMirror source,
@@ -1021,7 +1036,13 @@ public final class MappingCompiler {
             ROOT
         }
 
+        enum RootKind { CREATE, ARRAY_UPDATE, MAP_UPDATE, NO_UPDATE }
+
         private final Kind kind;
+        final RootKind rootKind;
+        final NodeKind rootTargetKind;
+        final boolean guardRootConversionNull;
+        final String objectRootAdapter;
 
         private final MappingPlan plan;
 
@@ -1043,7 +1064,8 @@ public final class MappingCompiler {
                                CreatorResolver.Creation creation,
                                List<ConstructorArgument> constructorArguments, List<Assignment> assignments,
                                List<DynamicSource> dynamicSources, Read rootSource,
-                               ConverterResolver.Conversion rootConversion) {
+                               ConverterResolver.Conversion rootConversion, RootKind rootKind,
+                               NodeKind rootTargetKind, boolean guardRootConversionNull, String objectRootAdapter) {
             this.kind = kind;
             this.plan = plan;
             this.targetType = targetType;
@@ -1061,19 +1083,24 @@ public final class MappingCompiler {
 
             this.rootSource = rootSource;
             this.rootConversion = rootConversion;
+            this.rootKind = rootKind;
+            this.rootTargetKind = rootTargetKind;
+            this.guardRootConversionNull = guardRootConversionNull;
+            this.objectRootAdapter = objectRootAdapter;
         }
 
         static CompiledMethod object(MappingPlan plan, TypeMirror targetType,
                                      CreatorResolver.Creation creation,
                                      List<ConstructorArgument> constructorArguments, List<Assignment> assignments,
-                                     List<DynamicSource> dynamicSources) {
+                                     List<DynamicSource> dynamicSources, String objectRootAdapter) {
             return new CompiledMethod(Kind.OBJECT, plan, targetType, creation,
-                    constructorArguments, assignments, dynamicSources, null, null);
+                    constructorArguments, assignments, dynamicSources, null, null, null, null, false, objectRootAdapter);
         }
 
-        static CompiledMethod root(MappingPlan plan, Read source, ConverterResolver.Conversion conversion) {
+        static CompiledMethod root(MappingPlan plan, Read source, ConverterResolver.Conversion conversion,
+                                   RootKind rootKind, NodeKind targetKind, boolean guardNull) {
             return new CompiledMethod(Kind.ROOT, plan, plan.targetType(), null,
-                    null, null, null, source, conversion);
+                    null, null, null, source, conversion, rootKind, targetKind, guardNull, null);
         }
 
         Kind kind() {

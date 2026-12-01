@@ -7,6 +7,7 @@ import java.lang.reflect.Method;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,12 +23,16 @@ class CompiledMapperMapCapacityTest {
         sources.put("fixture/ItemDto.java",
                 "package fixture; public record ItemDto(int quantity, String name) {}");
         sources.put("fixture/Mapper.java",
-                "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
-                + "import java.util.Map; import java.util.LinkedHashMap; "
+                "package fixture; import org.sjf4j.annotation.mapping.*; "
+                + "import java.util.Map; import java.util.List; import java.util.LinkedHashMap; "
                 + "@CompiledMapper public interface Mapper { "
                 + "ItemDto item(Item source); "
                 + "Map<String,ItemDto> map(Map<String,Item> source); "
-                + "LinkedHashMap<String,ItemDto> concrete(LinkedHashMap<String,Item> source); }");
+                + "LinkedHashMap<String,ItemDto> concrete(LinkedHashMap<String,Item> source); "
+                + "@MappingOptions(objects=ObjectPolicy.PUT) "
+                + "void updateMap(Map<String,ItemDto> target, Map<String,Item> source); "
+                + "@MappingOptions(arrays=ArrayPolicy.ADD) "
+                + "void updateList(List<ItemDto> target, List<Item> source); }");
 
         NavigatorTestCompiler.Result compilation =
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
@@ -39,6 +44,7 @@ class CompiledMapperMapCapacityTest {
         assertTrue(generated.contains("1073741824L"), generated);
         assertTrue(generated.contains(".size() * 4L + 2L) / 3L"), generated);
         assertFalse(generated.contains("java.lang.Math.max(16"), generated);
+        assertFalse(generated.contains("ShapePlan"), generated);
         // Exact load-factor thresholds (12, 24, 48) must not force an extra
         // power-of-two bucket-array allocation.
         // Concrete-map semantics are exercised below; constructor spelling
@@ -92,6 +98,20 @@ class CompiledMapperMapCapacityTest {
             assertEquals(0, empty.size());
             assertNull(mapMethod.invoke(mapper, new Object[] {null}));
             assertNull(concreteMethod.invoke(mapper, new Object[] {null}));
+
+            Map<String, Object> updated = new LinkedHashMap<>();
+            Object old = dtoConstructor.newInstance(-1, "old");
+            updated.put("old", old);
+            mapperClass.getMethod("updateMap", Map.class, Map.class).invoke(mapper, updated, source);
+            assertSame(old, updated.remove("old"));
+            assertEquals(expected, updated);
+
+            List<Object> updatedList = new ArrayList<>();
+            updatedList.add(old);
+            mapperClass.getMethod("updateList", List.class, List.class).invoke(mapper, updatedList,
+                    new ArrayList<>(source.values()));
+            assertSame(old, updatedList.remove(0));
+            assertEquals(new ArrayList<>(expected.values()), updatedList);
         }
     }
 }

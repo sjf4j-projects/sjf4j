@@ -2,6 +2,7 @@ package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.code.NameHints;
 import org.sjf4j.processor.mapping.ConversionCompiler.ScalarPlan;
+import org.sjf4j.processor.mapping.ConversionCompiler.ShapePlan;
 
 import org.sjf4j.processor.mapping.target.TargetCreationEmitter;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
@@ -17,7 +18,6 @@ import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
@@ -242,8 +242,7 @@ public final class ConversionEmitter
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
         String entry = names.newName("entry");
 
-        if (types.isCompileTimeUnknown(resolved.sourceKeyType()) &&
-                types.isCompileTimeUnknown(resolved.sourceValueType())) {
+        if (resolved.shape.rawMapEntries) {
             String entryObject = names.newName("entryObject");
             out.line("for (Object " + entryObject + " : " + source + ".entrySet()) {");
 
@@ -619,15 +618,14 @@ public final class ConversionEmitter
     private String emitContainer(JavaWriter out, NameAllocator names,
                                  ConversionCompiler.CompiledConversion conversion, String source,
                                  boolean sourceKnownNonNull) {
-        TypeMirror sourceType = conversion.sourceType();
         TypeMirror targetType = conversion.targetType();
-        NodeKind sourceKind = types.nodeKind(sourceType);
-        NodeKind targetKind = types.nodeKind(targetType);
+        ShapePlan shape = conversion.shape;
+        NodeKind sourceKind = shape.sourceKind;
+        NodeKind targetKind = shape.targetKind;
         String result = names.newName("converted");
         String targetLocalType = JavaExpressions.boxedType(types, targetType);
 
-        String adapter = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.metadata.externalNodeReference(sourceType) : null;
+        String adapter = shape.sourceReference();
         boolean nullable = !sourceKnownNonNull || adapter != null;
         if (nullable) out.line(targetLocalType + " " + result + " = null;");
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
@@ -642,22 +640,22 @@ public final class ConversionEmitter
             out.line(assignment + "new " + component + "[" + size + "];");
 
         } else {
-            out.line(assignment + newContainerExpression(targetType, targetKind, size) + ";");
+            out.line(assignment + newContainerExpression(targetType, shape, size) + ";");
         }
 
         if (sourceKind == NodeKind.ARRAY_SET) {
-            emitSetLoop(out, names, conversion, source, result, targetKind);
+            emitSetLoop(out, names, conversion, source, result);
 
         } else if (sourceKind == NodeKind.ARRAY_LIST) {
             // RandomAccess supports efficient get(i); sequential Lists must use an Iterator.
             out.beginBlock("if (((java.util.List<?>) " + source + ") instanceof java.util.RandomAccess)");
-            emitIndexedContainerLoop(out, names, conversion, source, result, sourceKind, targetKind, size);
+            emitIndexedContainerLoop(out, names, conversion, source, result, size);
             out.endBlock(" else {");
             out.indent();
-            emitSetLoop(out, names, conversion, source, result, targetKind);
+            emitSetLoop(out, names, conversion, source, result);
             out.endBlock();
         } else {
-            emitIndexedContainerLoop(out, names, conversion, source, result, sourceKind, targetKind, size);
+            emitIndexedContainerLoop(out, names, conversion, source, result, size);
         }
 
         if (adapter != null) out.endBlock();
@@ -678,8 +676,7 @@ public final class ConversionEmitter
 
     private void emitIndexedContainerLoop(JavaWriter out, NameAllocator names,
                                           ConversionCompiler.CompiledConversion conversion,
-                                          String source, String result, NodeKind sourceKind,
-                                          NodeKind targetKind, String size) {
+                                          String source, String result, String size) {
         String index = names.newName("i");
         out.line("for (int " + index + " = 0; " + index + " < " + size + "; " + index + "++) {");
 
@@ -688,11 +685,10 @@ public final class ConversionEmitter
         String item = names.newName("item");
 
         out.line(JavaExpressions.boxedType(types, conversion.sourceElementType()) + " " + item + " = " +
-                sourceElementExpression(source, index, sourceKind, conversion.sourceElementType(),
-                        conversion.sourceType()) + ";");
+                sourceElementExpression(source, index, conversion.shape, conversion.sourceElementType()) + ";");
 
         String converted = emit(out, names, conversion.elementConversion(), item);
-        emitContainerAdd(out, result, conversion.targetType(), targetKind, index, converted);
+        emitContainerAdd(out, result, conversion.shape, index, converted);
 
         out.dedent();
         out.line("}");
@@ -700,7 +696,7 @@ public final class ConversionEmitter
 
     private void emitSetLoop(JavaWriter out, NameAllocator names,
                              ConversionCompiler.CompiledConversion conversion, String source,
-                             String result, NodeKind targetKind) {
+                             String result) {
         String item = names.newName("item");
         String index = names.newName("i");
 
@@ -711,17 +707,18 @@ public final class ConversionEmitter
         out.indent();
 
         String converted = emit(out, names, conversion.elementConversion(), item);
-        emitContainerAdd(out, result, conversion.targetType(), targetKind, index, converted);
+        emitContainerAdd(out, result, conversion.shape, index, converted);
         out.line(index + "++;");
 
         out.dedent();
         out.line("}");
     }
 
-    private void emitContainerAdd(JavaWriter out, String result, TypeMirror targetType, NodeKind targetKind,
+    private void emitContainerAdd(JavaWriter out, String result, ShapePlan shape,
                                   String index, String value) {
+        NodeKind targetKind = shape.targetKind;
         if (targetKind == NodeKind.COMPILE_TIME_UNKNOWN) {
-            out.line(context.metadata.externalNodeReference(targetType) + ".addInArray(" + result + ", " + value + ");");
+            out.line(shape.targetReference() + ".addInArray(" + result + ", " + value + ");");
             return;
         }
         if (targetKind == NodeKind.ARRAY_ARRAY) {
@@ -761,11 +758,10 @@ public final class ConversionEmitter
         }
         // Unlike an unsized LinkedHashMap, this avoids repeated table growth for large maps.
         // Keep user-supplied concrete Map implementations on their existing constructor path.
-        out.line((sourceKnownNonNull ? targetType + " " : "") + result + " = " + newMapExpression(conversion.targetType(), source) + ";");
+        out.line((sourceKnownNonNull ? targetType + " " : "") + result + " = " + newMapExpression(conversion.targetType(), conversion.shape, source) + ";");
 
         String entry = names.newName("entry");
-        if (types.isCompileTimeUnknown(conversion.sourceKeyType()) &&
-                types.isCompileTimeUnknown(conversion.sourceValueType())) {
+        if (conversion.shape.rawMapEntries) {
             String entryObject = names.newName("entryObject");
             out.line("for (Object " + entryObject + " : " + source + ".entrySet()) {");
 
@@ -829,8 +825,8 @@ public final class ConversionEmitter
         String result = names.newName("converted");
         TypeMirror workingType = conversion.workingTargetType();
 
-        boolean runtimeSource = types.nodeKind(conversion.sourceType()) == NodeKind.COMPILE_TIME_UNKNOWN;
-        String adapter = runtimeSource ? context.metadata.externalNodeReference(conversion.sourceType()) : null;
+        boolean runtimeSource = conversion.shape.sourceKind == NodeKind.COMPILE_TIME_UNKNOWN;
+        String adapter = conversion.shape.sourceReference();
         boolean nullable = !sourceKnownNonNull || adapter != null;
         out.line(JavaExpressions.boxedType(types, workingType) + " " + result + (nullable ? " = null;" : ";"));
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
@@ -873,7 +869,7 @@ public final class ConversionEmitter
 
         if (conversion.dynamicObject() != null) {
             emitDynamicMembers(out, names, conversion.dynamicObject(), source, result,
-                    conversion.sourceType(), workingType);
+                    conversion.shape, workingType);
         }
 
         if (runtimeSource) out.endBlock();
@@ -910,25 +906,24 @@ public final class ConversionEmitter
                                      boolean sourceKnownNonNull) {
         String result = names.newName("converted");
         String targetType = JavaExpressions.boxedType(types, conversion.targetType());
-        String adapter = dynamic.sourceKind() == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.metadata.externalNodeReference(conversion.sourceType()) : null;
+        String adapter = conversion.shape.sourceReference();
         boolean nullable = !sourceKnownNonNull || adapter != null;
         if (nullable) out.line(targetType + " " + result + " = null;");
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
         if (adapter != null) beginExternalContainer(out, names, adapter, source, false);
         out.line((nullable ? "" : targetType + " ") + result
-                + " = " + newObjectExpression(conversion.targetType()) + ";");
+                + " = " + newObjectExpression(conversion.targetType(), conversion.shape) + ";");
 
         if (dynamic.kind() == ConversionCompiler.DynamicObjectPlan.Kind.STATIC_PROPERTIES) {
             for (ConversionCompiler.DynamicProperty property : dynamic.properties()) {
                 String raw = emitAccessRead(out, names, source, property.name(),
                         property.source(), property.conversion());
                 String value = emit(out, names, property.conversion(), raw);
-                emitDynamicPut(out, result, conversion.targetType(), JavaWriter.stringLiteral(property.name()), value);
+                emitDynamicPut(out, result, conversion.shape, JavaWriter.stringLiteral(property.name()), value);
             }
 
         } else {
-            emitDynamicMembers(out, names, dynamic, source, result, conversion.sourceType(), conversion.targetType());
+            emitDynamicMembers(out, names, dynamic, source, result, conversion.shape, conversion.targetType());
         }
 
         if (adapter != null) out.endBlock();
@@ -939,18 +934,18 @@ public final class ConversionEmitter
 
     private void emitDynamicMembers(JavaWriter out, NameAllocator names,
                                     ConversionCompiler.DynamicObjectPlan dynamic, String source, String result,
-                                    TypeMirror sourceType, TypeMirror targetType) {
+                                    ShapePlan shape, TypeMirror targetType) {
         switch (dynamic.kind()) {
             case ENTRIES:
-                emitDirectDynamicMembers(out, names, dynamic, source, result, targetType);
+                emitDirectDynamicMembers(out, names, dynamic, source, result, shape);
                 return;
 
             case DYNAMIC_MEMBERS:
-                emitJojoDynamicMembers(out, names, dynamic, source, result, targetType);
+                emitJojoDynamicMembers(out, names, dynamic, source, result, shape);
                 return;
 
             case RUNTIME_ENTRIES:
-                emitRuntimeDynamicMembers(out, names, dynamic, source, result, sourceType, targetType);
+                emitRuntimeDynamicMembers(out, names, dynamic, source, result, shape, targetType);
                 return;
 
             default:
@@ -960,7 +955,7 @@ public final class ConversionEmitter
 
     private void emitDirectDynamicMembers(JavaWriter out, NameAllocator names,
                                           ConversionCompiler.DynamicObjectPlan dynamic,
-                                          String source, String result, TypeMirror targetType) {
+                                          String source, String result, ShapePlan shape) {
         String entry = names.newName("entry");
         if (dynamic.sourceKind() == NodeKind.OBJECT_MAP) {
             out.line("for (java.util.Map.Entry<?, ?> " + entry + " : " + source + ".entrySet()) {");
@@ -976,7 +971,7 @@ public final class ConversionEmitter
                         ? "(String) " + entry + ".getKey()" : entry + ".getKey()",
                 dynamic.sourceKind() == NodeKind.OBJECT_MAP
                         ? cast(dynamic.valueConversion().sourceType(), entry + ".getValue()")
-                        : entry + ".getValue()", result, targetType);
+                        : entry + ".getValue()", result, shape);
 
         out.dedent();
         out.line("}");
@@ -984,7 +979,7 @@ public final class ConversionEmitter
 
     private void emitJojoDynamicMembers(JavaWriter out, NameAllocator names,
                                         ConversionCompiler.DynamicObjectPlan dynamic,
-                                        String source, String result, TypeMirror targetType) {
+                                        String source, String result, ShapePlan shape) {
         out.beginBlock("if (" + "org.sjf4j.InternalAccess.dynamicMembers(" + source + ") != null)");
         String entry = names.newName("entry");
         out.line("for (java.util.Map.Entry<String, Object> " + entry + " : " +
@@ -992,7 +987,7 @@ public final class ConversionEmitter
 
         out.indent();
 
-        emitDynamicMember(out, names, dynamic, entry + ".getKey()", entry + ".getValue()", result, targetType);
+        emitDynamicMember(out, names, dynamic, entry + ".getKey()", entry + ".getValue()", result, shape);
 
         out.dedent();
         out.line("}");
@@ -1002,15 +997,15 @@ public final class ConversionEmitter
 
     private void emitRuntimeDynamicMembers(JavaWriter out, NameAllocator names,
                                            ConversionCompiler.DynamicObjectPlan dynamic,
-                                           String source, String result, TypeMirror sourceType, TypeMirror targetType) {
-        String adapter = context.metadata.externalNodeReference(sourceType);
+                                           String source, String result, ShapePlan shape, TypeMirror targetType) {
+        String adapter = shape.sourceReference();
         if (adapter != null) {
             String target = names.newName("destination");
             out.line(JavaExpressions.boxedType(types, targetType) + " " + target + " = " + result + ";");
             String key = names.newName("memberName");
             String child = names.newName("memberValue");
             out.beginBlock(adapter + ".forEachObject(" + source + ", (" + key + ", " + child + ") ->");
-            emitDynamicMember(out, names, dynamic, key, child, target, targetType, true);
+            emitDynamicMember(out, names, dynamic, key, child, target, shape, true);
             out.endBlock(");");
             return;
         }
@@ -1018,21 +1013,21 @@ public final class ConversionEmitter
         out.line("for (java.util.Map.Entry<String, Object> " + entry + " : "
                 + "org.sjf4j.node.NodeWalker.entrySetInObject(" + source + ")) {");
         out.indent();
-        emitDynamicMember(out, names, dynamic, entry + ".getKey()", entry + ".getValue()", result, targetType);
+        emitDynamicMember(out, names, dynamic, entry + ".getKey()", entry + ".getValue()", result, shape);
         out.dedent();
         out.line("}");
     }
 
     private void emitDynamicMember(JavaWriter out, NameAllocator names,
                                    ConversionCompiler.DynamicObjectPlan dynamic,
-                                   String keyExpression, String valueExpression, String result, TypeMirror targetType) {
-        emitDynamicMember(out, names, dynamic, keyExpression, valueExpression, result, targetType, false);
+                                   String keyExpression, String valueExpression, String result, ShapePlan shape) {
+        emitDynamicMember(out, names, dynamic, keyExpression, valueExpression, result, shape, false);
     }
 
     private void emitDynamicMember(JavaWriter out, NameAllocator names,
                                    ConversionCompiler.DynamicObjectPlan dynamic,
                                    String keyExpression, String valueExpression, String result,
-                                    TypeMirror targetType, boolean callback) {
+                                    ShapePlan shape, boolean callback) {
         String key = names.newName("key");
         out.line("String " + key + " = " + keyExpression + ";");
 
@@ -1053,18 +1048,18 @@ public final class ConversionEmitter
             out.line("if (" + condition + ") " + (callback ? "return;" : "continue;"));
         }
 
-        if (context.metadata.externalNode(targetType) != null && dynamic.sourceKind() == NodeKind.OBJECT_MAP) {
+        if (shape.targetAdapter != null && dynamic.sourceKind() == NodeKind.OBJECT_MAP) {
             String child = names.newName("memberValue");
             out.line(JavaExpressions.boxedType(types, dynamic.valueConversion().sourceType())
                     + " " + child + " = " + valueExpression + ";");
             valueExpression = child;
         }
         String value = emit(out, names, dynamic.valueConversion(), valueExpression);
-        emitDynamicPut(out, result, targetType, key, value);
+        emitDynamicPut(out, result, shape, key, value);
     }
 
-    private void emitDynamicPut(JavaWriter out, String target, TypeMirror targetType, String key, String value) {
-        String adapter = context.metadata.externalNodeReference(targetType);
+    private void emitDynamicPut(JavaWriter out, String target, ShapePlan shape, String key, String value) {
+        String adapter = shape.targetReference();
         out.line(adapter == null ? target + ".put(" + key + ", " + value + ");"
                 : adapter + ".putInObject(" + target + ", " + key + ", " + value + ");");
     }
@@ -1178,9 +1173,8 @@ public final class ConversionEmitter
      * --------------------------------------------------------------
      */
 
-    private String sourceElementExpression(String source, String index, NodeKind kind, TypeMirror elementType,
-                                           TypeMirror sourceType) {
-
+    private String sourceElementExpression(String source, String index, ShapePlan shape, TypeMirror elementType) {
+        NodeKind kind = shape.sourceKind;
         switch (kind) {
             case ARRAY_ARRAY:
                 return source + "[" + index + "]";
@@ -1193,9 +1187,8 @@ public final class ConversionEmitter
                 return cast(elementType, source + ".getNode(" + index + ")");
 
             case COMPILE_TIME_UNKNOWN:
-                String adapter = context.metadata.externalNodeReference(sourceType);
-                if (adapter != null) {
-                    return NodeReadEmitter.rawIndex(context.access.resolveIndex(sourceType), source, index);
+                if (shape.sourceAdapter != null) {
+                    return NodeReadEmitter.rawIndex(shape.index, source, index);
                 }
                 return cast(elementType, "org.sjf4j.node.NodeWalker.getInArray(" + source + ", " + index + ")");
 
@@ -1224,37 +1217,19 @@ public final class ConversionEmitter
         }
     }
 
-    private String newContainerExpression(TypeMirror type, NodeKind kind, String size) {
-
-        switch (kind) {
-            case ARRAY_LIST:
-                if (types.isSameErasure(type, types.listType())) return "new java.util.ArrayList<>(" + size + ")";
-
-                if (isInterfaceOrAbstract(type)) return "new java.util.ArrayList<>(" + size + ")";
-
-                return JavaExpressions.newInstance(type.toString(), false);
-
-            case ARRAY_SET:
-                if (isInterfaceOrAbstract(type)) return "new java.util.LinkedHashSet<>(" + size + ")";
-
-                return JavaExpressions.newInstance(type.toString(), false);
-
-            case ARRAY_JSON_ARRAY:
-                return "new org.sjf4j.JsonArray()";
-
-            case ARRAY_JAJO:
-                return JavaExpressions.newInstance(type.toString(), false);
-
-            case COMPILE_TIME_UNKNOWN:
-                return externalFactory(type, "createArrayNode");
-
-            default:
-                throw new IllegalStateException("unsupported target container " + kind);
+    private String newContainerExpression(TypeMirror type, ShapePlan shape, String size) {
+        switch (shape.allocation) {
+            case ARRAY_LIST: return "new java.util.ArrayList<>(" + size + ")";
+            case LINKED_SET: return "new java.util.LinkedHashSet<>(" + size + ")";
+            case JSON_ARRAY: return "new org.sjf4j.JsonArray()";
+            case CONCRETE: return JavaExpressions.newInstance(type.toString(), false);
+            case EXTERNAL: return externalFactory(type, shape, "createArrayNode");
+            default: throw new AssertionError(shape.allocation);
         }
     }
 
-    private String newMapExpression(TypeMirror type, String source) {
-        if (types.isSameErasure(type, types.mapType()) || isInterfaceOrAbstract(type)) {
+    private String newMapExpression(TypeMirror type, ShapePlan shape, String source) {
+        if (shape.allocation == ShapePlan.Allocation.LINKED_MAP) {
             // ceil(size / 0.75) == (4 * size + 2) / 3, without floats or a
             // redundant +1 on exact thresholds (12, 24, 48, ... entries).
             // Use long arithmetic to avoid overflow; HashMap caps table capacity
@@ -1264,38 +1239,23 @@ public final class ConversionEmitter
                     "java.lang.Math.min(1073741824L, (((long) " + source +
                     ".size() * 4L + 2L) / 3L)))";
         }
-        return newMapExpression(type);
-    }
-
-    private String newMapExpression(TypeMirror type) {
-        if (types.isSameErasure(type, types.mapType()) || isInterfaceOrAbstract(type)) return "new java.util.LinkedHashMap<>()";
         return JavaExpressions.newInstance(type.toString(), false);
     }
 
-    private String newObjectExpression(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
-
-        switch (kind) {
-            case OBJECT_MAP:
-                return newMapExpression(type);
-
-            case OBJECT_JSON_OBJECT:
-                return "new org.sjf4j.JsonObject()";
-
-            case COMPILE_TIME_UNKNOWN:
-                return externalFactory(type, "createObjectNode");
-
-            default:
-                throw new IllegalStateException("unsupported dynamic object target " + type);
+    private String newObjectExpression(TypeMirror type, ShapePlan shape) {
+        switch (shape.allocation) {
+            case LINKED_MAP: return "new java.util.LinkedHashMap<>()";
+            case CONCRETE: return JavaExpressions.newInstance(type.toString(), false);
+            case JSON_OBJECT: return "new org.sjf4j.JsonObject()";
+            case EXTERNAL: return externalFactory(type, shape, "createObjectNode");
+            default: throw new AssertionError(shape.allocation);
         }
     }
 
-    private String externalFactory(TypeMirror type, String method) {
-        String adapter = context.metadata.externalNodeReference(type);
-        TypeMirror root = context.metadata.externalNode(type).nodeType;
-        String expression = adapter + "." + method + "("
+    private String externalFactory(TypeMirror type, ShapePlan shape, String method) {
+        String expression = shape.targetReference() + "." + method + "("
                 + JavaExpressions.boxedClassLiteral(types, context.typeUtils, type) + ")";
-        return types.isAssignableBoxedGeneric(root, type) ? expression : cast(type, expression);
+        return types.isAssignableBoxedGeneric(shape.targetAdapter.nodeType, type) ? expression : cast(type, expression);
     }
 
     private String cast(TypeMirror type, String expression) {
@@ -1307,11 +1267,5 @@ public final class ConversionEmitter
     private boolean isEnum(TypeMirror type) {
         TypeElement element = types.typeElement(types.concrete(type));
         return element != null && "ENUM".equals(element.getKind().name());
-    }
-
-    private boolean isInterfaceOrAbstract(TypeMirror type) {
-        TypeElement element = types.typeElement(types.concrete(type));
-        return element == null || element.getKind().isInterface() ||
-                element.getModifiers().contains(Modifier.ABSTRACT);
     }
 }
