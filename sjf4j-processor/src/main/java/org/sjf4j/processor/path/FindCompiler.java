@@ -174,13 +174,12 @@ final class FindCompiler {
             }
             TypeMirror value = elementType(owner, !slice, segment instanceof PathSegment.Filter);
             if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
-                NodeAccess access = context.access.resolveIndex(owner);
+                ExternalNodeMetadata adapter = context.metadata.externalNode(owner);
                 // A filter also accepts the scalar owner. Only share its typed
                 // continuation when owner and child have the same static type.
-                if (access != null && access.kind() == NodeAccess.Kind.EXTERNAL
-                        && (!(segment instanceof PathSegment.Filter)
-                        || types.isSameErasure(owner, access.readType()))) {
-                    value = access.readType();
+                if (adapter != null && (!(segment instanceof PathSegment.Filter)
+                        || types.isSameErasure(owner, adapter.childType))) {
+                    value = adapter.childType;
                 }
             }
 
