@@ -794,9 +794,12 @@ public final class TypeSystem {
 
         if (rawType == null || isSameErasure(rawType, type)) return NodeKind.UNKNOWN;
 
-        NodeKind kind = nodeKind(rawType);
+        return codecKind(rawType);
+    }
 
-        switch (kind) {
+    /** Logical value kind of an encoded raw type, independent of domain metadata. */
+    public NodeKind codecKind(TypeMirror rawType) {
+        switch (plainOf(rawType)) {
             case VALUE_STRING:
                 return NodeKind.VALUE_CODEC_STRING;
             case VALUE_NUMBER:
