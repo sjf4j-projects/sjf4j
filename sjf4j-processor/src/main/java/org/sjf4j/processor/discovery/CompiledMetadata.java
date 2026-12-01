@@ -1,6 +1,5 @@
 package org.sjf4j.processor.discovery;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.processor.CompilationContext;
@@ -40,8 +39,7 @@ public final class CompiledMetadata {
     public void validateExtensions() {
         valueCodecs.validateDeclarations();
         for (ExternalNodeMetadata node : externalNodes) {
-            if (context.types.isObject(node.nodeType)
-                    || context.types.nodeKind(node.nodeType) != NodeKind.COMPILE_TIME_UNKNOWN) {
+            if (!context.types.canUseExternalNode(node.nodeType)) {
                 context.error(node.declaration, "external node type must not be a native OBNT type: '"
                         + node.nodeType + "'");
             }
@@ -52,7 +50,7 @@ public final class CompiledMetadata {
     public ExternalNodeMetadata externalNode(TypeMirror type) {
         if (externalNodes.isEmpty() || type == null) return null;
         TypeMirror actual = context.types.concrete(type);
-        if (!(actual instanceof DeclaredType)) return null;
+        if (!(actual instanceof DeclaredType) || !context.types.canUseExternalNode(actual)) return null;
         String key = context.typeUtils.erasure(actual).toString();
         if (resolvedExternalNodes.containsKey(key)) return resolvedExternalNodes.get(key);
         ExternalNodeMetadata selected = null;
