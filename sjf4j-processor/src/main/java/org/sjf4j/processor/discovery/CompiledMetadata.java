@@ -1,8 +1,10 @@
 package org.sjf4j.processor.discovery;
 
 import org.sjf4j.NodeKind;
+import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.annotation.NodeAnnotations;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -22,6 +24,7 @@ import java.util.Map;
 public final class CompiledMetadata {
     private final CompilationContext context;
     private final ValueCodecResolver valueCodecs;
+    private final OneOfResolver oneOfResolver;
     private final List<ExternalNodeMetadata> externalNodes;
     private final Map<String, ExternalNodeMetadata> resolvedExternalNodes = new HashMap<>();
 
@@ -29,6 +32,7 @@ public final class CompiledMetadata {
                             List<ExternalNodeMetadata> externalNodes) {
         this.context = context;
         this.valueCodecs = new ValueCodecResolver(context, interfaces);
+        this.oneOfResolver = new OneOfResolver(context);
         this.externalNodes = Collections.unmodifiableList(new ArrayList<>(externalNodes));
     }
 
@@ -69,6 +73,22 @@ public final class CompiledMetadata {
     public String externalNodeReference(TypeMirror type) {
         ExternalNodeMetadata node = externalNode(type);
         return node == null ? null : node.reference();
+    }
+
+    /** Resolves a type-level OneOf declaration when an operation consumes it. */
+    public OneOfMetadata oneOf(TypeMirror type) {
+        TypeMirror declared = context.types.concrete(type);
+        return oneOf(declared, NodeAnnotations.oneOf(declared), false);
+    }
+
+    /** Resolves a member or creator override; null means no declaration. */
+    public OneOfMetadata oneOf(TypeMirror type, OneOf annotation, boolean parentAllowed) {
+        return oneOfResolver.resolve(context.types.concrete(type), annotation, parentAllowed);
+    }
+
+    /** Compares declarations without accessing their class-valued annotation members directly. */
+    public boolean sameOneOf(OneOf left, OneOf right) {
+        return oneOfResolver.same(left, right);
     }
 
     /** Raw type of the default (null format) or explicitly selected codec. */

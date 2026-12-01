@@ -72,9 +72,9 @@ public final class NodeAnnotations {
     }
 
     /** Class-level OneOf declaration, independent of dispatch eligibility. */
-    public boolean hasOneOf(TypeMirror type) {
+    public static OneOf oneOf(TypeMirror type) {
         return type instanceof DeclaredType
-                && ((DeclaredType) type).asElement().getAnnotation(OneOf.class) != null;
+                ? ((DeclaredType) type).asElement().getAnnotation(OneOf.class) : null;
     }
 
     private String[] stringArrayValue(Element element, String annotationName, String memberName) {

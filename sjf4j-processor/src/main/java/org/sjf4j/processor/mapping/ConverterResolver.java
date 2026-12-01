@@ -201,7 +201,15 @@ public final class ConverterResolver {
          * Type-level @OneOf is a structural dispatch strategy rather than an
          * ordinary mapper method.
          */
-        if (types.isOneOfType(targetType)) return Conversion.oneOf(sourceType, targetType);
+        if (types.isOneOfType(targetType)) {
+            try {
+                metadata.oneOf(targetType);
+            } catch (IllegalArgumentException e) {
+                error(plan.method(), generated, e.getMessage());
+                return null;
+            }
+            return Conversion.oneOf(sourceType, targetType);
+        }
 
         /*
          * Local mapper methods.
