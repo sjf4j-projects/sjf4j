@@ -116,7 +116,8 @@ public final class JdbcCompiler {
 
         if (kind == NodeKind.OBJECT_MAP) return compileMap(plan, generated);
 
-        if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO) {
+        if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO
+                && !types.isOneOfType(plan.rowType())) {
             error(plan.method(), generated, "Unsupported JDBC row target: " + plan.rowType());
             return null;
         }
@@ -678,7 +679,7 @@ public final class JdbcCompiler {
          * A built-in codec describes JSON serialization, not conversion
          * from the untyped JDBC value supplied by a driver.
          */
-        if (types.isNodeValue(boxed)) {
+        if (context.annotations.hasNodeValue(boxed)) {
             return read(column, ReadKind.NODE_VALUE, targetType);
         }
         ValueCodecMetadata codec = directCodec(boxed, format);
