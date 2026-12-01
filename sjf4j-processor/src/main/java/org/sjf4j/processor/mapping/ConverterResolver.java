@@ -770,18 +770,18 @@ public final class ConverterResolver {
     /** Native Java scalar <-> a statically selected external representation. */
     boolean isExternalScalarConversion(TypeMirror source, TypeMirror target) {
         return types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN
-                && isPlainScalar(target) && context.externalNode(source) != null
+                && isPlainScalar(target) && context.metadata.externalNode(source) != null
                 || types.nodeKind(target) == NodeKind.COMPILE_TIME_UNKNOWN
-                && isPlainScalar(source) && context.externalNode(target) != null;
+                && isPlainScalar(source) && context.metadata.externalNode(target) != null;
     }
 
     /** Native containers have a known shape; an unknown source without a local adapter stays runtime. */
     Conversion externalTargetConversion(TypeMirror source, TypeMirror target) {
-        if (context.externalNode(target) == null) return null;
+        if (context.metadata.externalNode(target) == null) return null;
         NodeKind sourceKind = types.nodeKind(source);
         if (types.isArrayNode(sourceKind)) return Conversion.container(source, target);
         if (types.isObjectNode(sourceKind)) return Conversion.structural(source, target);
-        if (sourceKind == NodeKind.COMPILE_TIME_UNKNOWN && context.externalNode(source) == null) {
+        if (sourceKind == NodeKind.COMPILE_TIME_UNKNOWN && context.metadata.externalNode(source) == null) {
             return Conversion.scalar(source, target);
         }
         return null;
