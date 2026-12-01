@@ -220,7 +220,7 @@ writes are errors rather than dynamic assumptions.
 | M04 | Known local codec, stable raw type | D selected metadata/raw operation | D compatible conversion, otherwise F/E | D compatible JDBC raw read; otherwise F/E | D/Y scalar projection | D/Y encoded projection |
 | M05 | Multiple codec raw shapes / runtime-only codec selection | Y selected codec; Runtime metadata where needed | Y/F codec conversion; E known incompatible raw types | D if compatible codec selected, otherwise F/E | D selected default projection for supported scalar codec; no input-shape dispatch | D/Y default encoded projection; unsupported projection F/E |
 | M06 | Explicit property codec format/pattern | D/Y selected codec; Runtime lookup when needed | — binding format not a Mapping rule; default codec conversion | D/F selected format; E known unsupported format | D/Y ordinary access or default codec projection; not the property binding format | D/Y supported property projection; F/E unsupported |
-| M07 | Type-level OneOf | See B01-B08 | F target conversion when selected; D reuse/explicit conversion may precede it | — no dedicated polymorphic row/column dispatch | Y dynamic declared OneOf access; no subtype dispatch | D optional specialization of schema oneOf, otherwise D/Y generic predicate |
+| M07 | Type-level OneOf | See B01-B08 | F target conversion when selected, E invalid declaration; D reuse/explicit conversion may precede it | — no dedicated polymorphic row/column dispatch | Y dynamic declared OneOf access; no subtype dispatch | D optional specialization of schema oneOf, otherwise D/Y generic predicate |
 | M08 | Member/Creator OneOf override | See B01-B08 | — no dedicated member-level OneOf strategy; target type strategy still applies | — no dedicated member-level dispatch | — no member-level dispatch | — no dedicated member-level subtype specialization |
 | M09 | Local ExternalNode adapter | See N14, X01-X03 | D/Y supported source/target operations; E immutable container creation | — | D/Y | D/Y |
 | M10 | Runtime-only extension registration | Y/F only where runtime resolution is selected | Y/F at Runtime conversion | F Runtime codec column | Y dynamic node access | Y dynamic projection or F method |
@@ -366,7 +366,7 @@ cached Runtime writer.
 | X03 | ExternalNode + Binder write | F Runtime serialization, even if local adapter was sufficient for read |
 | X04 | Known logical codec + container encoding + ordinary path traversal | E direct traversal into logical value; inapplicable find selections can be empty |
 | X05 | Known logical codec + schema constraints on raw representation | D/Y supported projection; unsupported projection F/E whole method |
-| X06 | OneOf target + Mapper create/nested conversion | F value conversion when OneOf strategy selected; explicit mapper/reuse precedence may bypass it |
+| X06 | OneOf target + Mapper create/nested conversion | F value conversion when valid OneOf strategy selected, E invalid declaration; explicit mapper/reuse precedence may bypass it |
 | X07 | OneOf + Mapper member override / JDBC polymorphic target | Mapper uses ordinary declared-type conversion (D reuse for assignable Object); JDBC column uses driver typed getObject (Y), interface row without creator E. No dedicated member or JDBC subtype dispatch. |
 | X08 | ExternalNode + descendant find | D/Y homogeneous local child type; E heterogeneous local traversal |
 | X09 | ExternalNode + deep JSON equality in Validator (container const/enum, uniqueItems) | F/E whole method |
