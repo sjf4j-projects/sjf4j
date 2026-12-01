@@ -210,4 +210,33 @@ class CompiledValidatorArchitectureTest {
         assertFalse(result.generatedSource("fixture/Check_Impl.java").contains(".isValid("));
     }
 
+    @Test
+    void incompleteInheritedBindingDelegatesEntireMethod() throws Exception {
+        String parent = "{\"type\":\"object\",\"properties\":{\"name\":{\"minLength\":2}}}";
+        String child = "{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\","
+                + "\"items\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
+                + "\"allOf\":[{\"properties\":{\"name\":{\"type\":\"string\"}}}],"
+                + "\"unevaluatedProperties\":false}}}}";
+        String base = "package fixture; import org.sjf4j.annotation.schema.ValidJsonSchema; "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(parent) + ") public class Base { "
+                + "public String getName() { return \"good\"; } }";
+        String model = "package fixture; import java.util.List; "
+                + "import org.sjf4j.annotation.schema.ValidJsonSchema; "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(child) + ") "
+                + "public final class Model extends Base { "
+                + "public List<Object> getItems() { return List.of(); } }";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=true) public interface Check { "
+                + "boolean valid(Model value); void requireValid(Model value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Base.java", base, "fixture/Model.java", model, "fixture/Check.java", validator),
+                CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertEquals(2, occurrences(generated, ".ROOT.isValid("), generated);
+        assertEquals(2, occurrences(generated, ".ROOT.requireValid("), generated);
+        assertFalse(generated.contains("codePointCount("), generated);
+        assertFalse(generated.contains("SUBSCHEMA"), generated);
+    }
+
 }
