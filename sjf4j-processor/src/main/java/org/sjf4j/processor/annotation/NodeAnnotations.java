@@ -2,11 +2,10 @@ package org.sjf4j.processor.annotation;
 
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.annotation.node.NodeValue;
+import org.sjf4j.annotation.node.OneOf;
 
-import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.Element;
-import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 import java.util.List;
@@ -72,34 +71,10 @@ public final class NodeAnnotations {
                 && ((DeclaredType) type).asElement().getAnnotation(NodeValue.class) != null;
     }
 
-    /**
-     * Returns whether the declared type uses SJF4J's OneOf node semantics.
-     *
-     * <p>The annotation has moved between node annotation packages before, so
-     * recognition deliberately follows the SJF4J annotation namespace and
-     * simple name instead of importing one concrete annotation class.</p>
-     */
+    /** Class-level OneOf declaration, independent of dispatch eligibility. */
     public boolean hasOneOf(TypeMirror type) {
-        if (!(type instanceof DeclaredType)) return false;
-
-        Element element = ((DeclaredType) type).asElement();
-
-        if (!(element instanceof TypeElement)) return false;
-
-        for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
-            Element annotationType = annotation.getAnnotationType().asElement();
-
-            if (!(annotationType instanceof TypeElement)) continue;
-
-            String name = ((TypeElement) annotationType).getQualifiedName().toString();
-
-            if (name.startsWith("org.sjf4j.annotation.") &&
-                    name.endsWith(".OneOf")) {
-                return true;
-            }
-        }
-
-        return false;
+        return type instanceof DeclaredType
+                && ((DeclaredType) type).asElement().getAnnotation(OneOf.class) != null;
     }
 
     private String[] stringArrayValue(Element element, String annotationName, String memberName) {
