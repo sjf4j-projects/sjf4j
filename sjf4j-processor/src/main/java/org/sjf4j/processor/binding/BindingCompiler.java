@@ -1057,7 +1057,6 @@ final class BindingCompiler {
         return names;
     }
 
-
     private boolean hasMemberOneOf(PropertyAccess access) {
         return memberOneOf(access) != null;
     }
