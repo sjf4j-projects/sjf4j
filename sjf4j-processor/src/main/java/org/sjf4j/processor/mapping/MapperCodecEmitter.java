@@ -74,7 +74,7 @@ final class MapperCodecEmitter {
 
     private void prepareAnnotated(TypeMirror type, GeneratedClass generated) {
         if (!context.annotations.hasNodeValue(type) || !types.nodeKind(type).isValueCodec()
-                || context.metadata.hasValueCodec(type) || context.metadata.annotatedRawType(type) == null) return;
+                || context.metadata.hasFieldCodec(type) || context.metadata.codecRawType(type, null) == null) return;
         String key = context.typeUtils.erasure(type).toString();
         if (annotatedFields.containsKey(key)) return;
         String field = generated.names().field(NameHints.type(type) + "ValueInfo");
@@ -145,7 +145,7 @@ final class MapperCodecEmitter {
         if (declaration != null) return declared(declaration);
         String field = annotatedFields.get(context.typeUtils.erasure(type).toString());
         if (field == null) return null;
-        return new Codec(context.metadata.annotatedRawType(type), null, field);
+        return new Codec(context.metadata.codecRawType(type, null), null, field);
     }
 
     private Codec select(TypeMirror targetType, Codec defaultCodec, NodeKind shape) {
