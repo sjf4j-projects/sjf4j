@@ -109,6 +109,17 @@ public final class CompiledMetadata {
         return valueCodecs.resolve(type, format);
     }
 
+    /** Selects the default matching input shape, then the first matching format. */
+    public ValueCodecMetadata valueCodecForRead(TypeMirror type, org.sjf4j.JsonType shape) {
+        ValueCodecMetadata preferred = valueCodec(type, null);
+        if (preferred == null) return null;
+        if (context.types.jsonType(preferred.rawType) == shape) return preferred;
+        for (ValueCodecMetadata codec : valueCodecs(type)) {
+            if (context.types.jsonType(codec.rawType) == shape) return codec;
+        }
+        return null;
+    }
+
     public List<ValueCodecMetadata> valueCodecs(TypeMirror type) {
         return valueCodecs.all(type);
     }
