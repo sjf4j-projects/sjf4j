@@ -13,7 +13,7 @@ import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.processor.CompilationContext;
-import org.sjf4j.processor.access.NodeAccess;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.creator.StandardCreatorResolver;
 import org.sjf4j.processor.discovery.CompiledMetadata;
@@ -173,9 +173,9 @@ final class BindingCompiler {
 
         switch (kind) {
             case EXTERNAL:
-                NodeAccess access = context.access.resolveDynamicName(type);
-                value.externalAdapter(access.externalAdapter());
-                value.elementValue(compileValue(direction, access.readType(), method, generated));
+                ExternalNodeMetadata adapter = metadata.externalNode(type);
+                value.externalAdapter(adapter.reference());
+                value.elementValue(compileValue(direction, adapter.childType, method, generated));
                 if (value.elementValue() == null) return null;
                 break;
 
@@ -329,7 +329,7 @@ final class BindingCompiler {
 
         switch (nodeKind) {
             case COMPILE_TIME_UNKNOWN:
-                return direction == BindingPlan.Direction.READ_FROM && context.externalNode(type) != null
+                return direction == BindingPlan.Direction.READ_FROM && context.metadata.externalNode(type) != null
                         ? BindingValue.Kind.EXTERNAL : BindingValue.Kind.RUNTIME;
 
             case OBJECT_JSON_OBJECT:
