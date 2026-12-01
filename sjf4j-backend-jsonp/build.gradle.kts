@@ -19,7 +19,7 @@ dependencies {
     api(project.findProject(":sjf4j-core")?.let { project(":sjf4j-core") } ?: "org.sjf4j:sjf4j-core:$version")
     // Expose the JSON-P API; supply a default provider at runtime.
     api("jakarta.json:jakarta.json-api:2.1.3")
-    runtimeOnly("org.eclipse.parsson:parsson:1.1.7")
+    runtimeOnly("org.eclipse.parsson:parsson:1.1.8")
 
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -27,7 +27,7 @@ dependencies {
 
     // JMH
     jmhImplementation("jakarta.json:jakarta.json-api:2.1.3")
-    jmhImplementation("org.eclipse.parsson:parsson:1.1.7")
+    jmhImplementation("org.eclipse.parsson:parsson:1.1.8")
     jmhImplementation("org.openjdk.jmh:jmh-core:1.37")
     jmhAnnotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.36")
 }

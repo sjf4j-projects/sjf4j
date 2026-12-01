@@ -20,26 +20,19 @@ configurations {
 }
 
 dependencies {
-    compileOnly("tools.jackson.core:jackson-databind:3.1.8")
-    compileOnly("com.fasterxml.jackson.core:jackson-databind:2.22.3")
-    compileOnly("com.google.code.gson:gson:2.13.1")
-    compileOnly("com.alibaba.fastjson2:fastjson2:2.0.66")
-    compileOnly("jakarta.json:jakarta.json-api:2.1.3")
-    compileOnly("org.eclipse.parsson:parsson:1.1.7")
-    compileOnly("org.yaml:snakeyaml:2.7")
-    compileOnly("com.ibm.icu:icu4j:77.1")
+
 
     // test
-    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.22.3")
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.22.4")
     testImplementation("com.google.code.gson:gson:2.13.1")
     testImplementation("com.alibaba.fastjson2:fastjson2:2.0.66")
     testImplementation("jakarta.json:jakarta.json-api:2.1.3")
-    testImplementation("org.eclipse.parsson:parsson:1.1.7")
+    testImplementation("org.eclipse.parsson:parsson:1.1.8")
     testImplementation("org.yaml:snakeyaml:2.7")
 
     testCompileOnly("org.projectlombok:lombok:1.18.38")
     testAnnotationProcessor("org.projectlombok:lombok:1.18.38")
-    testImplementation("ch.qos.logback:logback-classic:1.5.34")
+    testImplementation("ch.qos.logback:logback-classic:1.6.6")
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
