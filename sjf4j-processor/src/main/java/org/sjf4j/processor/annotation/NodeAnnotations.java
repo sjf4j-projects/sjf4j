@@ -1,6 +1,7 @@
 package org.sjf4j.processor.annotation;
 
 import org.sjf4j.annotation.node.NodeProperty;
+import org.sjf4j.annotation.node.NodeValue;
 
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
@@ -63,6 +64,12 @@ public final class NodeAnnotations {
         NodeProperty property = element.getAnnotation(NodeProperty.class);
         if (property != null && property.aliases().length > 0) return property.aliases();
         return stringArrayValue(element, JACKSON2_ALIAS, "value");
+    }
+
+    /** Class-level codec declaration, not a resolved node classification. */
+    public boolean hasNodeValue(TypeMirror type) {
+        return type instanceof DeclaredType
+                && ((DeclaredType) type).asElement().getAnnotation(NodeValue.class) != null;
     }
 
     /**
