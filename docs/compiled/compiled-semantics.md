@@ -52,6 +52,12 @@ is UNKNOWN, not an ordinary POJO.
 `codecRawType(type, format)` describes one selected encoding, while
 `stableCodecRawType` describes a uniform raw type across selectable
 formats. `hasFieldCodec` queries field declarations, not logical node kind.
+Field codec declarations reject native domains and unsupported raw types
+at discovery. Encoded raw Map/List types must erase to Map/List themselves,
+not concrete collection implementations. Adapter matching cannot override a
+native representation even through a registered supertype. Automatic Mapper
+codec decoding checks the actual shape-selected format, not any compatible
+format within that shape.
 Operation-specific choices (e.g. JDBC typed getters and Binder's
 token-dependent format selection) do not redefine the classification.
 
@@ -83,7 +89,10 @@ OneOf key preflight and Binder read plans use the same resolved aliases.
 Codec option conflicts are diagnosed at the property-family merge, not
 again by individual compilers. Creator parameter metadata is normalized
 through NodeAnnotations; parameter selection and access eligibility remain
-operation-specific.
+operation-specific. Both property discovery policies exclude ignored member
+sources and ignored property types. The ordinary public structural view is
+not a promise of complete Runtime property strategy or alias-lookup parity;
+Binder retains its distinct Runtime-oriented discovery policy.
 
 No Runtime registry is consulted by these queries.
 
