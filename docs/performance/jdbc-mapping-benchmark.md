@@ -87,12 +87,8 @@ List<AccountBean> result = (List<AccountBean>) handler.handleResultSets(select);
 interface AccountMapper {
     AccountMapper INSTANCE = CompiledInstances.create(AccountMapper.class);
 
-    JdbcRowMapper<AccountBean> prepare(ResultSetMetaData metadata);
     List<AccountBean> beans(ResultSet rs);
 }
-
-JdbcRowMapper<AccountBean> rowMapper = AccountMapper.INSTANCE.prepare(rs.getMetaData());
-AccountBean account = rowMapper.map(rs);
 
 List<AccountBean> result = AccountMapper.INSTANCE.beans(rs);
 ```
