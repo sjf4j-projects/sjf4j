@@ -274,6 +274,7 @@ public final class TypeSystem {
      * JsonNode may have any shape even though its precise NodeKind is unknown.</p>
      */
     public boolean isExternalNode(TypeMirror type) {
+        if (!canUseExternalNode(type)) return false;
         if (isAssignableErasure(type, jackson3NodeType)
                 || isAssignableErasure(type, jackson2NodeType)
                 || isAssignableErasure(type, gsonNodeType)
@@ -796,6 +797,11 @@ public final class TypeSystem {
      * Value Nodes
      * --------------------------------------------------------------
      */
+
+    /** External adapters may not replace native representations or Object. */
+    public boolean canUseExternalNode(TypeMirror type) {
+        return type != null && !isObject(type) && nativeKind(type) == NodeKind.UNKNOWN;
+    }
 
     /** Validate a codec declaration, not a second public node classification. */
     public void validateCodecDeclaration(TypeMirror valueType, TypeMirror rawType) {
