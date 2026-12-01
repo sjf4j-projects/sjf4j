@@ -61,6 +61,21 @@ child type and adapter field reference. TypeSystem uses the same local match
 for classification; recognized backend representations without a local adapter
 remain dynamic. Access plans consume adapter metadata, not the reverse.
 
+`CompiledMetadata.oneOf` resolves and validates a consumed Java OneOf
+declaration. Its cases carry the resolved subtype, discriminator values,
+and statically known raw JSON shape for shape-based dispatch. The shared
+resolver checks declaration legality, not backend eligibility. An unknown
+raw shape remains eligible for the existing Runtime delegation.
+
+Binder consumes the resolved declaration for read/write plans, including
+member and creator overrides; member/creator source selection remains
+operation-specific. Mapper validates a type-level declaration only when
+it selects OneOf conversion, after assignable reuse and explicit converter
+selection. Validator uses valid Java OneOf metadata only as a specialization
+hint; an invalid hint does not invalidate the independent Schema oneOf
+and cannot be used to specialize it. Schema branch counting and proof of
+disjointness remain Validator responsibilities.
+
 No Runtime registry is consulted by these queries.
 
 ## 2. Execution contract
