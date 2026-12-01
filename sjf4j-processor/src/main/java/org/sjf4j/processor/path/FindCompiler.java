@@ -89,7 +89,7 @@ final class FindCompiler {
         this.rootType = root.asType();
         try {
             FindPlan.Step traversal = compilePath(root.asType(), segments, 1, elementType);
-            return new FindPlan(method, root, expression, elementType, traversal);
+            return new FindPlan(method, root, expression, elementType, traversal, needsAccess(traversal));
         } catch (CompileFailure e) {
             fail(method, generated, "@FindByPath path '" + expression + "': " + e.getMessage());
             return null;
@@ -223,7 +223,8 @@ final class FindCompiler {
                     ? FindPlan.Kind.WILDCARD
                     : segment instanceof PathSegment.Filter ? FindPlan.Kind.FILTER
                     : FindPlan.Kind.SLICE;
-            return new FindPlan.Step(selection, segment, index, owner, value, iteration, next, null, filter);
+            FindPlan.Traversal traversal = traversal(owner, kind, selection);
+            return new FindPlan.Step(selection, segment, index, owner, value, iteration, next, null, filter, traversal);
         }
 
         if (segment instanceof PathSegment.Descendant) {
@@ -251,6 +252,38 @@ final class FindCompiler {
                     owner, recursiveType, recursion, next, null);
         }
         throw unsupported("unsupported path segment " + segment);
+    }
+
+    private FindPlan.Traversal traversal(TypeMirror owner, NodeKind kind, FindPlan.Kind selection) {
+        boolean slice = selection == FindPlan.Kind.SLICE;
+        if (!slice) {
+            switch (kind) {
+                case OBJECT_MAP: return FindPlan.Traversal.MAP_VALUES;
+                case ARRAY_LIST:
+                case ARRAY_SET: return FindPlan.Traversal.ITERABLE;
+                case OBJECT_JSON_OBJECT:
+                case OBJECT_JOJO: return FindPlan.Traversal.OBJECT_FOREACH;
+                case OBJECT_POJO: return FindPlan.Traversal.OBJECT_WALKER;
+                default: break;
+            }
+        }
+        if (kind == NodeKind.COMPILE_TIME_UNKNOWN) return FindPlan.Traversal.DYNAMIC;
+        if (selection == FindPlan.Kind.FILTER && kind.isValue()) return FindPlan.Traversal.SCALAR;
+        if (owner.getKind() == TypeKind.ARRAY) return FindPlan.Traversal.ARRAY_INDEXED;
+        if (kind == NodeKind.ARRAY_LIST) return FindPlan.Traversal.LIST_INDEXED;
+        return FindPlan.Traversal.INDEXED;
+    }
+
+    // A query-local Access is also reused by filter path predicates.
+    private boolean needsAccess(FindPlan.Step step) {
+        if (step == null) return false;
+        if (step.kind == FindPlan.Kind.FILTER
+                || (step.kind == FindPlan.Kind.READ && step.access != null
+                && (step.access.kind() == NodeAccess.Kind.DYNAMIC || step.access.kind() == NodeAccess.Kind.EXTERNAL))) return true;
+        for (FindPlan.Step alternative : step.alternatives) {
+            if (needsAccess(alternative)) return true;
+        }
+        return needsAccess(step.next);
     }
 
     private TypeMirror elementType(TypeMirror type, boolean allowObject, boolean allowScalarFilter) {

@@ -2,7 +2,6 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.processor.code.MethodSignature;
 import org.sjf4j.processor.code.JavaExpressions;
-import org.sjf4j.NodeKind;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
@@ -65,7 +64,7 @@ final class FindEmitter {
                     " = new java.util.ArrayList<>();");
 
             String access = "null";
-            if (needsAccess(plan.traversal)) {
+            if (plan.needsAccess) {
                 access = names.newName("access");
                 out.line("org.sjf4j.node.NodeWalker.Access " + access +
                         " = new org.sjf4j.node.NodeWalker.Access();");
@@ -87,18 +86,6 @@ final class FindEmitter {
             collectDescendants(alternative, generated, descendants);
         }
         collectDescendants(step.next, generated, descendants);
-    }
-
-    // A query-local Access is also reused by filter path predicates.
-    private boolean needsAccess(FindPlan.Step step) {
-        if (step == null) return false;
-        if (step.kind == FindPlan.Kind.FILTER
-                || (step.kind == FindPlan.Kind.READ && step.access != null
-                && (step.access.kind() == NodeAccess.Kind.DYNAMIC || step.access.kind() == NodeAccess.Kind.EXTERNAL))) return true;
-        for (FindPlan.Step alternative : step.alternatives) {
-            if (needsAccess(alternative)) return true;
-        }
-        return needsAccess(step.next);
     }
 
     private void emitDescendantHelper(JavaWriter out, FindPlan plan,
@@ -348,14 +335,13 @@ final class FindEmitter {
                                Map<FindPlan.Step, String> filters,
                                Map<FindPlan.Step, String> descendants, String accessVar,
                                String knownShape) {
-        NodeKind kind = context.types.nodeKind(step.ownerType);
+        FindPlan.Traversal traversal = step.traversal;
         boolean slice = step.kind == FindPlan.Kind.SLICE;
         String item = names.newName("item");
 
         // Direct enhanced-for paths for known collection types.
-        if (!slice && (kind == NodeKind.OBJECT_MAP || kind == NodeKind.ARRAY_LIST
-                || kind == NodeKind.ARRAY_SET)) {
-            String iterable = kind == NodeKind.OBJECT_MAP ? owner + ".values()" : owner;
+        if (traversal == FindPlan.Traversal.MAP_VALUES || traversal == FindPlan.Traversal.ITERABLE) {
+            String iterable = traversal == FindPlan.Traversal.MAP_VALUES ? owner + ".values()" : owner;
             out.beginBlock("for (" + JavaExpressions.boxedType(types, step.valueType) + " " + item +
                     " : " + iterable + ")");
             emitSelectionChild(out, names, step, item, root, result,
@@ -366,8 +352,7 @@ final class FindEmitter {
 
         // JsonObject/JOJO can visit declared and dynamic members directly,
         // without allocating entry snapshots for declared JOJO properties.
-        if (!slice && (kind == NodeKind.OBJECT_JSON_OBJECT
-                || kind == NodeKind.OBJECT_JOJO)) {
+        if (traversal == FindPlan.Traversal.OBJECT_FOREACH) {
             String key = names.newName("key");
             out.beginBlock(owner + ".forEach((" + key + ", " + item + ") ->");
             emitSelectionChild(out, names, step, item, root, result,
@@ -377,14 +362,14 @@ final class FindEmitter {
         }
 
         // POJO wildcard/filter are object-property enumeration, not Java array access.
-        if (!slice && kind == NodeKind.OBJECT_POJO) {
+        if (traversal == FindPlan.Traversal.OBJECT_WALKER) {
             emitObjectCallback(out, names, step, owner, root, result,
                     filters, descendants, accessVar, item);
             return;
         }
 
         // An Object or external tree can represent either an array or an object.
-        if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+        if (traversal == FindPlan.Traversal.DYNAMIC) {
             String adapter = step.access == null ? null : step.access.externalAdapter();
             String shape = knownShape != null ? knownShape : names.newName("shape");
             if (knownShape == null) {
@@ -420,7 +405,7 @@ final class FindEmitter {
             return;
         }
 
-        if (step.kind == FindPlan.Kind.FILTER && kind.isValue()) {
+        if (traversal == FindPlan.Traversal.SCALAR) {
             out.beginBlock("if (" + filters.get(step) +
                     "(" + root + ", " + owner + ", " + accessVar + "))");
             emitStep(out, names, step.next, owner, root, result,
@@ -484,8 +469,8 @@ final class FindEmitter {
                                       String item, boolean dynamic) {
         String adapter = dynamic && step.access != null ? step.access.externalAdapter() : null;
         String accessOwner = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
-        boolean array = step.ownerType.getKind() == TypeKind.ARRAY;
-        boolean list = types.nodeKind(step.ownerType) == NodeKind.ARRAY_LIST;
+        boolean array = step.traversal == FindPlan.Traversal.ARRAY_INDEXED;
+        boolean list = step.traversal == FindPlan.Traversal.LIST_INDEXED;
         String size = names.newName("size");
         out.line("int " + size + " = " +
                 (dynamic ? accessOwner + ".sizeInArray(" + owner + ")"

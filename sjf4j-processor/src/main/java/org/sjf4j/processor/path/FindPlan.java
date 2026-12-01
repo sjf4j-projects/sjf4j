@@ -16,19 +16,26 @@ final class FindPlan {
         COLLECT, READ, WILDCARD, SLICE, FILTER, UNION, DESCENDANT, EMPTY
     }
 
+    enum Traversal {
+        MAP_VALUES, ITERABLE, OBJECT_FOREACH, OBJECT_WALKER,
+        DYNAMIC, SCALAR, ARRAY_INDEXED, LIST_INDEXED, INDEXED
+    }
+
     final ExecutableElement method;
     final VariableElement root;
     final String expression;
     final TypeMirror elementType;
     final Step traversal;
+    final boolean needsAccess;
 
     FindPlan(ExecutableElement method, VariableElement root, String expression,
-             TypeMirror elementType, Step traversal) {
+             TypeMirror elementType, Step traversal, boolean needsAccess) {
         this.method = method;
         this.root = root;
         this.expression = expression;
         this.elementType = elementType;
         this.traversal = traversal;
+        this.needsAccess = needsAccess;
     }
 
     static final class Step {
@@ -41,15 +48,16 @@ final class FindPlan {
         final Step next;
         final List<Step> alternatives;
         final FilterPlan filter;
+        final Traversal traversal;
 
         Step(Kind kind, PathSegment segment, int segmentIndex, TypeMirror ownerType,
              TypeMirror valueType, NodeAccess access, Step next, List<Step> alternatives) {
-            this(kind, segment, segmentIndex, ownerType, valueType, access, next, alternatives, null);
+            this(kind, segment, segmentIndex, ownerType, valueType, access, next, alternatives, null, null);
         }
 
         Step(Kind kind, PathSegment segment, int segmentIndex, TypeMirror ownerType,
              TypeMirror valueType, NodeAccess access, Step next,
-             List<Step> alternatives, FilterPlan filter) {
+             List<Step> alternatives, FilterPlan filter, Traversal traversal) {
             this.kind = kind;
             this.segment = segment;
             this.segmentIndex = segmentIndex;
@@ -58,6 +66,7 @@ final class FindPlan {
             this.access = access;
             this.next = next;
             this.filter = filter;
+            this.traversal = traversal;
             this.alternatives = alternatives == null ? Collections.<Step>emptyList()
                     : Collections.unmodifiableList(alternatives);
         }

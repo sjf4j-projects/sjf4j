@@ -309,6 +309,11 @@ fallback. Unsupported static access, invalid path/signature, impossible
 write/ensure allocation and unsafe Map keys are E when detected. A find
 selector inapplicable to a known shape can correctly select nothing.
 
+Find traversal strategy and query-local Access requirements are selected in
+FindCompiler. FilterCompiler selects exact-class guards and typed regex
+specialization; emitters render those decisions without reclassifying nodes.
+These are compile-time plans, not generated runtime plan objects.
+
 Unsupported filter predicate: F cached FilterExpr only with fallback=true
 (default false). The enclosing traversal remains generated. Get/put and
 unsupported traversal steps do not gain a fallback from the flag.

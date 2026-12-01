@@ -7,7 +7,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Generated-source regression for the Get/Put compiler and emitter boundary. */
+/** Generated-source regression for Navigator compiler and emitter boundaries. */
 class CompiledNavigatorArchitectureTest {
 
     @Test
@@ -43,4 +43,40 @@ class CompiledNavigatorArchitectureTest {
         assertFalse(source.contains("PathPlan"), source);
         assertFalse(source.contains("NodeWalker"), source);
     }
+
+    @Test
+    void preservesFindTraversalAndRegexSpecializations() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Item.java",
+                "package fixture; public record Item(String name, String pattern) {}",
+                "fixture/OpenItem.java",
+                "package fixture; public class OpenItem { public String name; }",
+                "fixture/Paths.java",
+                "package fixture; import java.util.*; import org.sjf4j.annotation.path.*; "
+                        + "@CompiledNavigator public interface Paths { "
+                        + "@FindByPath(\"$.*\") List<String> values(Map<String,String> root); "
+                        + "@FindByPath(\"$[::-1]\") List<String> reverse(List<String> root); "
+                        + "@FindByPath(\"$.*\") List<String> array(String[] root); "
+                        + "@FindByPath(\"$[?(match(@.name, @.pattern))]\") List<Item> typed(List<Item> root); "
+                        + "@FindByPath(\"$[?(match(@.name, 'a'))]\") List<OpenItem> guarded(List<OpenItem> root); "
+                        + "@FindByPath(\"$.*\") List<Object> dynamic(Object root); "
+                        + "}"), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+
+        String source = result.generatedSource("fixture/Paths_Impl.java");
+        assertTrue(source.contains("root.values()"), source);
+        assertTrue(source.contains(".listIterator("), source);
+        assertTrue(source.contains("root.length"), source);
+        assertTrue(source.contains("PathSupport.compileRegex("), source);
+        assertTrue(source.contains(".matches(text)"), source);
+        assertTrue(source.contains(".getClass() != OpenItem.class")
+                || source.contains(".getClass() != fixture.OpenItem.class"), source);
+        assertTrue(source.contains("PathSupport.match("), source);
+        assertTrue(source.contains("NodeWalker.forEachObject("), source);
+        assertTrue(source.contains("NodeWalker.forEachArray("), source);
+        assertFalse(source.contains(".evalTruth("), source);
+        assertFalse(source.contains("FindPlan"), source);
+        assertFalse(source.contains("FilterPlan"), source);
+    }
+
 }
