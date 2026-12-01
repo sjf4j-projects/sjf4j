@@ -320,8 +320,8 @@ final class BindingCompiler {
                 for (int i = 0; i < parameters.size(); i++) {
                     VariableElement arg = parameters.get(i);
                     String name = context.annotations.propertyName(arg, arg.getSimpleName().toString());
-                    if (!validateCreatorOneOf(type, arg, name, creator.parameterTypes().get(i),
-                            method, generated)) return null;
+                    resolveCreatorOneOf(type, arg, name, creator.parameterTypes().get(i), method, generated);
+                    if (!generated.isValid()) return null;
                 }
             }
             return BindingValue.Kind.RUNTIME;
@@ -457,9 +457,8 @@ final class BindingCompiler {
         return annotation == null || resolveOneOf(declared, annotation, parentAllowed, method, generated) != null;
     }
 
-    private boolean oneOfError(ExecutableElement method, GeneratedClass generated, TypeMirror declared, String message) {
+    private void oneOfError(ExecutableElement method, GeneratedClass generated, TypeMirror declared, String message) {
         error(method, generated, "Invalid @OneOf on " + declared + ": " + message);
-        return false;
     }
 
     /**
@@ -930,9 +929,9 @@ final class BindingCompiler {
                     return false;
                 }
             }
-            if (!validateCreatorOneOf(value.type(), arg, name, creator.parameterTypes().get(i),
-                    method, generated)) return false;
-            OneOf override = creatorOneOf(value.type(), arg, name);
+            OneOfMetadata override = resolveCreatorOneOf(value.type(), arg, name, creator.parameterTypes().get(i),
+                    method, generated);
+            if (!generated.isValid()) return false;
             BindingValue child = override == null
                     ? compileValue(value.direction(), creator.parameterTypes().get(i),
                             method, generated,
@@ -949,12 +948,6 @@ final class BindingCompiler {
         value.creator(creator);
         value.properties(compiled);
         return true;
-    }
-
-    /** Resolve Creator OneOf from parameter or bound member, including inherited fields. */
-    private OneOf creatorOneOf(TypeMirror ownerType, VariableElement parameter, String name) {
-        OneOf onParameter = parameter.getAnnotation(OneOf.class);
-        return onParameter != null ? onParameter : creatorMemberOneOf(ownerType, name);
     }
 
     private OneOf creatorMemberOneOf(TypeMirror ownerType, String name) {
@@ -977,33 +970,34 @@ final class BindingCompiler {
         return null;
     }
 
-    private boolean validateCreatorOneOf(TypeMirror owner, VariableElement parameter, String name,
+    private OneOfMetadata resolveCreatorOneOf(TypeMirror owner, VariableElement parameter, String name,
                                          TypeMirror argType, ExecutableElement method, GeneratedClass generated) {
         OneOf onParameter = parameter.getAnnotation(OneOf.class);
         OneOf onMember = creatorMemberOneOf(owner, name);
-        if (onParameter == null && onMember == null) return true;
+        if (onParameter == null && onMember == null) return null;
         if ((onParameter != null && onParameter.scope() != OneOf.Scope.CURRENT)
                 || (onMember != null && onMember.scope() != OneOf.Scope.CURRENT)) {
-            return oneOfError(method, generated, owner, "creator @OneOf supports only scope=CURRENT: " + name);
+            oneOfError(method, generated, owner, "creator @OneOf supports only scope=CURRENT: " + name);
+            return null;
         }
         if (onParameter != null && onMember != null && !metadata.sameOneOf(onParameter, onMember)) {
-            return oneOfError(method, generated, owner, "conflicting @OneOf on creator parameter and field '" + name + "'");
+            oneOfError(method, generated, owner, "conflicting @OneOf on creator parameter and field '" + name + "'");
+            return null;
         }
         NodeProperty annotation = parameter.getAnnotation(NodeProperty.class);
         if (annotation != null && (!NodeProperty.VALUE_FORMAT_UNSET.equals(annotation.valueFormat())
                 || !annotation.valuePattern().isEmpty())) {
-            return oneOfError(method, generated, owner, "creator @OneOf cannot be combined with a value codec: " + name);
+            oneOfError(method, generated, owner, "creator @OneOf cannot be combined with a value codec: " + name);
+            return null;
         }
-        return validateOneOf(argType, onParameter != null ? onParameter : onMember, false, method, generated);
+        return resolveOneOf(argType, onParameter != null ? onParameter : onMember, false, method, generated);
     }
 
     /** Runtime metadata resolves and validates the effective annotation for this argument. */
     private BindingValue compileCreatorOneOf(BindingValue owner, TypeMirror argType,
-                                              OneOf annotation, int index,
+                                              OneOfMetadata oneOf, int index,
                                               ExecutableElement method, GeneratedClass generated) {
         TypeMirror type = context.types.concrete(argType);
-        OneOfMetadata oneOf = resolveOneOf(type, annotation, false, method, generated);
-        if (oneOf == null) return null;
         BindingValue result = new BindingValue(owner.direction(), type, BindingValue.Kind.ONE_OF,
                 false);
         names.primaryHelper(result, helperSuggestion(owner.direction(), type));
@@ -1034,9 +1028,9 @@ final class BindingCompiler {
                 return false;
             }
             if (!claimCreatorNames(value, method, generated, claimed, name, aliases)) return false;
-            if (!validateCreatorOneOf(value.type(), arg, name, creator.parameterTypes().get(i),
-                    method, generated)) return false;
-            OneOf override = creatorOneOf(value.type(), arg, name);
+            OneOfMetadata override = resolveCreatorOneOf(value.type(), arg, name, creator.parameterTypes().get(i),
+                    method, generated);
+            if (!generated.isValid()) return false;
             BindingValue child = override == null
                     ? compileValue(value.direction(), creator.parameterTypes().get(i),
                             method, generated,
