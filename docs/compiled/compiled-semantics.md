@@ -295,7 +295,10 @@ Compiled unit: a row and its column reads. A prepared mapper resolves the
 column layout from ResultSetMetaData once. Cursor methods consume rows;
 prepared row mappers do not. Typed JDBC getters, enum String conversion,
 raw getObject and driver typed getObject(Class) are planned column
-strategies. Runtime codec conversion via NodeMapper is F at the column.
+strategies. Direct codec column reads also retain the resolved wire getter
+strategy (including exact BigInteger conversion). The emitter only renders
+that strategy and the selected codec invocation. Runtime codec conversion
+via NodeMapper is F at the column.
 
 Supported row targets are POJO/JOJO, record, supported Creator and
 Map<String,Object>. Map rows use dynamic result metadata; Map mapping
