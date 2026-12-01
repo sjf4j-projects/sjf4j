@@ -47,7 +47,7 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
             TypeElement value = context.elements.getTypeElement(name);
             if (value == null) continue;
             processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
-                    "KIND " + name + " -> " + metadata.nodeKind(value.asType()));
+                    "KIND " + name + " -> " + binder.types.nodeKind(value.asType()));
             processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
                     "STABLE " + name + " -> " + metadata.stableCodecRawType(value.asType(), null));
             ValueCodecMetadata defaultInfo = metadata.valueCodec(value.asType(), null);
@@ -78,11 +78,12 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
 
         TypeElement otherOwner = context.elements.getTypeElement("fixture.OtherBinder");
         if (otherOwner != null) {
-            CompiledMetadata other = context.forInterface(otherOwner).metadata;
+            CompilationContext otherContext = context.forInterface(otherOwner);
+            CompiledMetadata other = otherContext.metadata;
             TypeElement money = context.elements.getTypeElement("fixture.Money");
             if (money != null) {
                 processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
-                        "OTHER KIND fixture.Money -> " + other.nodeKind(money.asType()));
+                        "OTHER KIND fixture.Money -> " + otherContext.types.nodeKind(money.asType()));
             }
             TypeElement instant = context.elements.getTypeElement(Instant.class.getName());
             for (String format : new String[]{"alpha", "beta"}) {
