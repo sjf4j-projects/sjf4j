@@ -1385,25 +1385,27 @@ public final class JdbcEmitter {
         // String.class) is optional. JDBC 4.1 typed getObject handles boxed
         // scalar conversions; Map/List remain driver-owned raw values.
         String expression;
-        if ("java.lang.String".equals(rawType)) {
-            expression = resultSet + ".getString(" + column + ")";
-        } else if ("java.math.BigDecimal".equals(rawType)) {
-            expression = resultSet + ".getBigDecimal(" + column + ")";
-        } else if ("java.math.BigInteger".equals(rawType)) {
-            String decimal = names.newName(columnHint(read.column()) + "Decimal");
-            out.line("java.math.BigDecimal " + decimal + " = "
-                    + resultSet + ".getBigDecimal(" + column + ");");
-            expression = decimal + " == null ? null : " + decimal + ".toBigIntegerExact()";
-        } else if ("java.lang.Boolean".equals(rawType)
-                || "java.lang.Byte".equals(rawType)
-                || "java.lang.Short".equals(rawType)
-                || "java.lang.Integer".equals(rawType)
-                || "java.lang.Long".equals(rawType)
-                || "java.lang.Float".equals(rawType)
-                || "java.lang.Double".equals(rawType)) {
-            expression = resultSet + ".getObject(" + column + ", " + rawType + ".class)";
-        } else {
-            expression = "(" + rawType + ") " + resultSet + ".getObject(" + column + ")";
+        switch (read.codecReadKind()) {
+            case STRING:
+                expression = resultSet + ".getString(" + column + ")";
+                break;
+            case BIG_DECIMAL:
+                expression = resultSet + ".getBigDecimal(" + column + ")";
+                break;
+            case BIG_INTEGER:
+                String decimal = names.newName(columnHint(read.column()) + "Decimal");
+                out.line("java.math.BigDecimal " + decimal + " = "
+                        + resultSet + ".getBigDecimal(" + column + ");");
+                expression = decimal + " == null ? null : " + decimal + ".toBigIntegerExact()";
+                break;
+            case TYPED_OBJECT:
+                expression = resultSet + ".getObject(" + column + ", " + rawType + ".class)";
+                break;
+            case RAW_OBJECT:
+                expression = "(" + rawType + ") " + resultSet + ".getObject(" + column + ")";
+                break;
+            default:
+                throw new AssertionError(read.codecReadKind());
         }
         out.line(rawType + " " + raw + " = " + expression + ";");
         out.line(read.targetType() + " " + value + " = " + raw + " == null ? null : "

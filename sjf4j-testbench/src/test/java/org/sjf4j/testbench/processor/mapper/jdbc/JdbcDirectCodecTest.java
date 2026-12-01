@@ -9,6 +9,7 @@ import org.sjf4j.mapping.JdbcRowMapper;
 import org.sjf4j.value.ValueCodec;
 import org.sjf4j.value.ValueRegistry;
 
+import java.lang.reflect.Proxy;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.math.BigDecimal;
@@ -161,6 +162,30 @@ class JdbcDirectCodecTest {
         Row current = prepared.map(currentRowResult(COLUMNS, nextCalls, data()));
         assertRow(current);
         assertEquals(0, nextCalls[0], "prepared mapper must not advance ResultSet");
+    }
+
+    @Test
+    void preparedMapperUsesDeclaredWireGetters() {
+        Object[] values = data();
+        String[] getters = {"getString", "getString", "getObject", "getObject",
+                "getObject", "getObject", "getBigDecimal", "getBigDecimal"};
+        Class<?>[] typed = {null, null, Long.class, Boolean.class, null, null, null, null};
+        boolean[] read = new boolean[COLUMNS.length];
+        ResultSet rs = (ResultSet) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ResultSet.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("getMetaData")) return JdbcTestSupport.metadata(COLUMNS);
+                    if (method.getName().equals("next")) throw new AssertionError("prepared mapper advanced the cursor");
+                    assertNotNull(args, method.getName());
+                    assertInstanceOf(Integer.class, args[0], method.getName());
+                    int index = (Integer) args[0] - 1;
+                    assertEquals(getters[index], method.getName(), COLUMNS[index]);
+                    assertEquals(typed[index] == null ? 1 : 2, args.length, COLUMNS[index]);
+                    if (typed[index] != null) assertSame(typed[index], args[1], COLUMNS[index]);
+                    read[index] = true;
+                    return values[index];
+                });
+        assertRow(mapper.prepare(JdbcTestSupport.metadata(COLUMNS)).map(rs));
+        for (int i = 0; i < read.length; i++) assertTrue(read[i], COLUMNS[i]);
     }
 
     @Test

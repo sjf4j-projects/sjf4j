@@ -685,7 +685,7 @@ public final class JdbcCompiler {
         }
         ValueCodecMetadata codec = directCodec(boxed, format);
         if (codec != null) {
-            return new ColumnRead(column, ReadKind.DIRECT_CODEC, targetType, codec);
+            return new ColumnRead(column, ReadKind.DIRECT_CODEC, targetType, codec, codecReadKind(codec));
         }
         if (kind.isValueCodec() && format != null && metadata.hasFieldCodec(boxed)
                 && !hasBuiltinCodec(boxed)) {
@@ -725,6 +725,28 @@ public final class JdbcCompiler {
                  * type fallback, e.g. UUID, LocalDate and driver-specific types.
                  */
                 return read(column, ReadKind.TYPED_OBJECT, targetType);
+        }
+    }
+
+    /** Select the JDBC wire read independently of the domain codec invocation. */
+    private CodecReadKind codecReadKind(ValueCodecMetadata codec) {
+        switch (codec.rawType.toString()) {
+            case "java.lang.String":
+                return CodecReadKind.STRING;
+            case "java.math.BigDecimal":
+                return CodecReadKind.BIG_DECIMAL;
+            case "java.math.BigInteger":
+                return CodecReadKind.BIG_INTEGER;
+            case "java.lang.Boolean":
+            case "java.lang.Byte":
+            case "java.lang.Short":
+            case "java.lang.Integer":
+            case "java.lang.Long":
+            case "java.lang.Float":
+            case "java.lang.Double":
+                return CodecReadKind.TYPED_OBJECT;
+            default:
+                return CodecReadKind.RAW_OBJECT;
         }
     }
 
@@ -1126,22 +1148,33 @@ public final class JdbcCompiler {
         DIRECT_CODEC
     }
 
+    enum CodecReadKind {
+        STRING, BIG_DECIMAL, BIG_INTEGER, TYPED_OBJECT, RAW_OBJECT
+    }
+
     public static final class ColumnRead {
 
         private final String column;
         private final ReadKind kind;
         private final TypeMirror targetType;
         private final ValueCodecMetadata codec;
+        private final CodecReadKind codecReadKind;
 
         ColumnRead(String column, ReadKind kind, TypeMirror targetType) {
-            this(column, kind, targetType, null);
+            this(column, kind, targetType, null, null);
         }
 
-        ColumnRead(String column, ReadKind kind, TypeMirror targetType, ValueCodecMetadata codec) {
+        ColumnRead(String column, ReadKind kind, TypeMirror targetType, ValueCodecMetadata codec,
+                   CodecReadKind codecReadKind) {
             this.column = column;
             this.kind = kind;
             this.targetType = targetType;
             this.codec = codec;
+            this.codecReadKind = codecReadKind;
+        }
+
+        CodecReadKind codecReadKind() {
+            return codecReadKind;
         }
 
         public ValueCodecMetadata codec() {
