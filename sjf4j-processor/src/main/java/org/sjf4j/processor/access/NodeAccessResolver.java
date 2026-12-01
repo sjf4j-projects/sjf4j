@@ -2,15 +2,14 @@ package org.sjf4j.processor.access;
 
 import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
 import org.sjf4j.processor.property.PropertyResolver;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.util.Asserts;
 
-import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
-import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 
 /**
@@ -279,14 +278,13 @@ public final class NodeAccessResolver {
      */
 
     private NodeAccess resolveUnknownShape(TypeMirror owner) {
-        VariableElement adapter = context.externalNode(owner);
+        ExternalNodeMetadata adapter = context.metadata.externalNode(owner);
         return adapter == null ? dynamic(owner) : external(owner, adapter);
     }
 
-    private NodeAccess external(TypeMirror owner, VariableElement adapter) {
-        TypeMirror child = ((DeclaredType) adapter.asType()).getTypeArguments().get(1);
-        return new NodeAccess(NodeAccess.Kind.EXTERNAL, owner, child, child, null,
-                adapter.getEnclosingElement() + "." + adapter.getSimpleName());
+    private NodeAccess external(TypeMirror owner, ExternalNodeMetadata adapter) {
+        return new NodeAccess(NodeAccess.Kind.EXTERNAL, owner, adapter.childType, adapter.childType,
+                null, adapter.reference());
     }
 
     private NodeAccess dynamic(TypeMirror owner) {

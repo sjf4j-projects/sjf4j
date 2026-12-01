@@ -51,10 +51,10 @@ public final class ExtensionDiscovery {
     }
 
     /** External adapter fields visible to the compiled interface; no field is evaluated. */
-    public Map<TypeMirror, VariableElement> externalNodes(List<TypeElement> interfaces) {
+    public List<ExternalNodeMetadata> externalNodes(List<TypeElement> interfaces) {
         TypeMirror adapterType = context.typeUtils.erasure(
                 context.elements.getTypeElement(ExternalNode.class.getName()).asType());
-        Map<TypeMirror, VariableElement> nodes = new LinkedHashMap<>();
+        List<ExternalNodeMetadata> nodes = new ArrayList<>();
 
         for (TypeElement holder : interfaces) {
             for (Element member : holder.getEnclosedElements()) {
@@ -73,7 +73,8 @@ public final class ExtensionDiscovery {
                 }
                 TypeMirror root = args.get(0);
                 boolean conflict = false;
-                for (TypeMirror existing : nodes.keySet()) {
+                for (ExternalNodeMetadata node : nodes) {
+                    TypeMirror existing = node.nodeType;
                     if (context.typeUtils.isSameType(root, existing)) {
                         context.error(member, "duplicate ExternalNode root type '" + root + "'");
                         conflict = true;
@@ -86,7 +87,7 @@ public final class ExtensionDiscovery {
                         break;
                     }
                 }
-                if (!conflict) nodes.put(root, (VariableElement) member);
+                if (!conflict) nodes.add(new ExternalNodeMetadata(root, args.get(1), (VariableElement) member));
             }
         }
         return nodes;

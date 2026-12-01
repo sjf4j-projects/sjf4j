@@ -1,6 +1,5 @@
 package org.sjf4j.processor;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.access.NodeAccessResolver;
 import org.sjf4j.processor.access.StaticPathResolver;
 import org.sjf4j.processor.annotation.NodeAnnotations;
@@ -13,13 +12,9 @@ import javax.annotation.processing.Filer;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Compiler services for exactly one compiled interface.
@@ -42,7 +37,6 @@ public final class CompilationContext {
     public final InterfaceMethodResolver methods;
     public final CompiledMetadata metadata;
     public final List<TypeElement> extensionInterfaces;
-    private final Map<TypeMirror, VariableElement> externalNodes;
 
     CompilationContext(ProcessorContext processor, TypeElement owner) {
         this.processor = processor;
@@ -53,42 +47,15 @@ public final class CompilationContext {
         this.processingEnvironment = processor.processingEnvironment;
 
         this.extensionInterfaces = processor.discovery.interfaces(owner);
-        this.externalNodes = processor.discovery.externalNodes(extensionInterfaces);
         this.annotations = new NodeAnnotations();
-        this.metadata = new CompiledMetadata(this, processor.discovery.codecInterfaces(extensionInterfaces));
-        this.types = new TypeSystem(typeUtils, elements, new ArrayList<>(externalNodes.keySet()), metadata);
-        for (Map.Entry<TypeMirror, VariableElement> entry : externalNodes.entrySet()) {
-            TypeMirror root = entry.getKey();
-            if (types.isObject(root) || types.nodeKind(root) != NodeKind.COMPILE_TIME_UNKNOWN) {
-                error(entry.getValue(), "external node type must not be a native OBNT type: '" + root + "'");
-            }
-        }
+        this.metadata = new CompiledMetadata(this, processor.discovery.codecInterfaces(extensionInterfaces),
+                processor.discovery.externalNodes(extensionInterfaces));
+        this.types = new TypeSystem(typeUtils, elements, metadata);
+        metadata.validateExternalNodes();
         this.properties = new PropertyResolver(typeUtils, elements, processor.messager, types, annotations);
         this.access = new NodeAccessResolver(this);
         this.paths = new StaticPathResolver(access);
         this.methods = new InterfaceMethodResolver(typeUtils, elements, types);
-    }
-
-    /** Selects the unique local adapter for a statically known type. */
-    public VariableElement externalNode(TypeMirror type) {
-        if (externalNodes.isEmpty()) return null;
-        TypeMirror actual = types.concrete(type);
-        TypeMirror selected = null;
-        for (TypeMirror root : externalNodes.keySet()) {
-            if (!types.isAssignableErasure(actual, root)) continue;
-            if (selected != null) {
-                error(owner, "ambiguous ExternalNode roots for '" + type + "': '" + selected + "' and '" + root + "'");
-                return null;
-            }
-            selected = root;
-        }
-        return externalNodes.get(selected);
-    }
-
-    /** Java reference to a local adapter field, or null at a dynamic boundary. */
-    public String externalNodeReference(TypeMirror type) {
-        VariableElement field = externalNode(type);
-        return field == null ? null : field.getEnclosingElement() + "." + field.getSimpleName();
     }
 
     public void error(Element element, String message) {

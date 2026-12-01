@@ -1,6 +1,7 @@
 package org.sjf4j.processor.path;
 
 import org.sjf4j.NodeKind;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.path.PathSegment;
@@ -173,13 +174,12 @@ final class FindCompiler {
             }
             TypeMirror value = elementType(owner, !slice, segment instanceof PathSegment.Filter);
             if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
-                NodeAccess access = context.access.resolveIndex(owner);
+                ExternalNodeMetadata adapter = context.metadata.externalNode(owner);
                 // A filter also accepts the scalar owner. Only share its typed
                 // continuation when owner and child have the same static type.
-                if (access != null && access.kind() == NodeAccess.Kind.EXTERNAL
-                        && (!(segment instanceof PathSegment.Filter)
-                        || types.isSameErasure(owner, access.readType()))) {
-                    value = access.readType();
+                if (adapter != null && (!(segment instanceof PathSegment.Filter)
+                        || types.isSameErasure(owner, adapter.childType))) {
+                    value = adapter.childType;
                 }
             }
 
@@ -235,11 +235,10 @@ final class FindCompiler {
             TypeMirror recursiveType = types.objectType();
             NodeAccess recursion = null;
             if (ownerKind == NodeKind.COMPILE_TIME_UNKNOWN) {
-                NodeAccess access = context.access.resolveIndex(owner);
-                if (access != null && access.kind() == NodeAccess.Kind.EXTERNAL) {
-                    TypeMirror root = ((javax.lang.model.type.DeclaredType)
-                            context.externalNode(owner).asType()).getTypeArguments().get(0);
-                    if (types.isSameErasure(root, access.readType())) {
+                ExternalNodeMetadata adapter = context.metadata.externalNode(owner);
+                if (adapter != null) {
+                    TypeMirror root = adapter.nodeType;
+                    if (types.isSameErasure(root, adapter.childType)) {
                         recursiveType = root;
                         recursion = context.access.resolveIndex(root);
                     } else {

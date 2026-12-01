@@ -25,8 +25,6 @@ import javax.lang.model.type.TypeVariable;
 import javax.lang.model.type.WildcardType;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,13 +62,10 @@ public final class TypeSystem {
     private final TypeMirror jackson3NodeType;
     private final TypeMirror gsonNodeType;
     private final TypeMirror jsonpNodeType;
-    private final List<? extends TypeMirror> registeredExternalRoots;
     private final CompiledMetadata metadata;
 
-    public TypeSystem(Types typeUtils, Elements elements, List<? extends TypeMirror> registeredExternalRoots,
-                      CompiledMetadata metadata) {
+    public TypeSystem(Types typeUtils, Elements elements, CompiledMetadata metadata) {
         this.metadata = Asserts.notNull(metadata, "metadata");
-        this.registeredExternalRoots = Collections.unmodifiableList(new ArrayList<>(registeredExternalRoots));
 
         this.typeUtils = Asserts.notNull(typeUtils, "typeUtils");
         this.elements = Asserts.notNull(elements, "elements");
@@ -283,10 +278,7 @@ public final class TypeSystem {
                 || isAssignableErasure(type, jackson2NodeType)
                 || isAssignableErasure(type, gsonNodeType)
                 || isAssignableErasure(type, jsonpNodeType)) return true;
-        for (TypeMirror root : registeredExternalRoots) {
-            if (isAssignableErasure(type, root)) return true;
-        }
-        return false;
+        return metadata.externalNode(type) != null;
     }
 
     /*

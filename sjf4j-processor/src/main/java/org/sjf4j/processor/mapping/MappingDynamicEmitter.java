@@ -172,7 +172,7 @@ final class MappingDynamicEmitter {
             String target,
             boolean objectKnown) {
 
-        String adapter = context.externalNodeReference(sourceType);
+        String adapter = context.metadata.externalNodeReference(sourceType);
         if (adapter != null) {
             if (!objectKnown) {
                 String shape = names.newName("shape");

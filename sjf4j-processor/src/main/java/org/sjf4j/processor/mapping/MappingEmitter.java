@@ -39,7 +39,7 @@ public final class MappingEmitter {
         this.objectRootAdapter = compiled.kind() != MappingCompiler.CompiledMethod.Kind.ROOT
                 && plan.sources().size() == 1 && plan.rules().isEmpty()
                 && types.nodeKind(plan.primarySourceType()) == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.externalNodeReference(plan.primarySourceType()) : null;
+                ? context.metadata.externalNodeReference(plan.primarySourceType()) : null;
         this.knownObjectRoot = objectRootAdapter == null ? null : plan.primarySource().getSimpleName().toString();
         this.sourceReads = new MappingReadEmitter(context, knownObjectRoot);
         MappingWriteEmitter writes = new MappingWriteEmitter(context.types);
@@ -96,7 +96,7 @@ public final class MappingEmitter {
                     sourceValue, source.type(), compiled.plan().targetType(), sourceKnownNonNull, generated);
             if (compiled.plan().targetType().getKind().isPrimitive()
                     && compiled.rootConversion().kind() == ConverterResolver.Conversion.Kind.SCALAR
-                    && context.externalNode(compiled.rootConversion().sourceType()) != null) {
+                    && context.metadata.externalNode(compiled.rootConversion().sourceType()) != null) {
                 out.line("if (" + value + " == null) return "
                         + MappingEmissionSupport.primitiveDefault(compiled.plan().targetType().getKind()) + ";");
             }
@@ -122,7 +122,7 @@ public final class MappingEmitter {
                                 generated);
 
                 String materialized = updates.materialize(out, names, compiled.plan().targetType(), value);
-                if (context.externalNode(source.type()) != null) {
+                if (context.metadata.externalNode(source.type()) != null) {
                     out.line("if (" + materialized + " == null) return;");
                 }
                 updates.emitArrayContentsUpdate(

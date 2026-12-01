@@ -2,7 +2,7 @@ package org.sjf4j.processor.schema;
 
 import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
-import org.sjf4j.processor.access.NodeAccess;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
@@ -92,10 +92,10 @@ final class SchemaValue {
         }
         NodeKind kind = context.types.nodeKind(type);
         if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
-            NodeAccess access = context.access.resolveDynamicName(type);
-            if (access.kind() == NodeAccess.Kind.EXTERNAL) {
+            ExternalNodeMetadata adapter = context.metadata.externalNode(type);
+            if (adapter != null) {
                 return new SchemaValue(type, Shape.DYNAMIC, false, true,
-                        access.externalAdapter(), access.readType());
+                        adapter.reference(), adapter.childType);
             }
         }
         if (kind.isObject()) {
