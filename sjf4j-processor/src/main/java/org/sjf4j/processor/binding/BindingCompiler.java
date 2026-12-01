@@ -12,6 +12,7 @@ import org.sjf4j.annotation.node.PropertyStrategy;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.annotation.NodeAnnotations;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.creator.StandardCreatorResolver;
@@ -189,10 +190,7 @@ final class BindingCompiler {
                 break;
 
             case ONE_OF:
-                TypeElement oneOfElement = context.types.typeElement(type);
-                OneOf oneOfAnnotation = oneOfElement == null ? null
-                        : oneOfElement.getAnnotation(OneOf.class);
-                OneOfMetadata oneOf = resolveOneOf(type, oneOfAnnotation, false, method, generated);
+                OneOfMetadata oneOf = resolveOneOf(type, NodeAnnotations.oneOf(type), false, method, generated);
                 if (oneOf == null) return null;
                 if (direction == BindingPlan.Direction.WRITE_TO) {
                     if (!compileOneOfWrite(value, oneOf, method, generated)) return null;
@@ -310,7 +308,7 @@ final class BindingCompiler {
                     access = property.write();
                     annotation = memberOneOf(access);
                 }
-                if (annotation != null && !validateOneOf(access.type(), annotation, true, method, generated)) {
+                if (annotation != null && resolveOneOf(access.type(), annotation, true, method, generated) == null) {
                     return null;
                 }
             }
@@ -452,11 +450,6 @@ final class BindingCompiler {
         }
     }
 
-    private boolean validateOneOf(TypeMirror declared, OneOf annotation, boolean parentAllowed,
-                                  ExecutableElement method, GeneratedClass generated) {
-        return annotation == null || resolveOneOf(declared, annotation, parentAllowed, method, generated) != null;
-    }
-
     private void oneOfError(ExecutableElement method, GeneratedClass generated, TypeMirror declared, String message) {
         error(method, generated, "Invalid @OneOf on " + declared + ": " + message);
     }
@@ -520,7 +513,7 @@ final class BindingCompiler {
                 && !"RECORD".equals(type.getKind().name()))
                 || !creators.isTypeAccessible(type, context.elements.getPackageOf(origin))
                 || context.types.nodeKind(subtype) != NodeKind.OBJECT_POJO
-                || context.annotations.hasOneOf(subtype) || hasParentOneOf(subtype)) return false;
+                || hasParentOneOf(subtype)) return false;
 
         // Resolve exactly the constructor or annotated factory that compilePojo
         // will use. Checking only constructors misses @NodeCreator factory aliases
