@@ -36,8 +36,9 @@ public final class CompiledMetadata {
         this.externalNodes = Collections.unmodifiableList(new ArrayList<>(externalNodes));
     }
 
-    /** Validate native-node exclusion after the interface's TypeSystem is constructed. */
-    public void validateExternalNodes() {
+    /** Validate extension declarations after the interface's TypeSystem is constructed. */
+    public void validateExtensions() {
+        valueCodecs.validateDeclarations();
         for (ExternalNodeMetadata node : externalNodes) {
             if (context.types.isObject(node.nodeType)
                     || context.types.nodeKind(node.nodeType) != NodeKind.COMPILE_TIME_UNKNOWN) {
@@ -132,7 +133,14 @@ public final class CompiledMetadata {
                     || !method.getParameters().isEmpty()) continue;
             ExecutableType resolved = (ExecutableType) context.typeUtils.asMemberOf(
                     (DeclaredType) owner, method);
-            return resolved.getReturnType();
+            TypeMirror raw = resolved.getReturnType();
+            try {
+                context.types.validateCodecDeclaration(owner, raw);
+            } catch (IllegalArgumentException e) {
+                context.error(method, e.getMessage());
+                return null;
+            }
+            return raw;
         }
         return null;
     }
