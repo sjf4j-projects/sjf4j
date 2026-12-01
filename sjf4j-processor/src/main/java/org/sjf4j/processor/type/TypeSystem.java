@@ -119,7 +119,7 @@ public final class TypeSystem {
 
         TypeMirror raw = metadata.codecRawType(type, null);
         if (raw != null) return codecKind(raw);
-        if (element.getAnnotation(NodeValue.class) != null || metadata.hasValueCodec(type)) {
+        if (element.getAnnotation(NodeValue.class) != null || metadata.hasFieldCodec(type)) {
             return NodeKind.UNKNOWN;
         }
         if (element.getAnnotation(OneOf.class) != null) return NodeKind.COMPILE_TIME_UNKNOWN;
