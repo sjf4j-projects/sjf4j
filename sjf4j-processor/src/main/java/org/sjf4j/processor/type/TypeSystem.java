@@ -257,12 +257,19 @@ public final class TypeSystem {
         return nodeKind(type) == NodeKind.COMPILE_TIME_UNKNOWN;
     }
 
-    /** A OneOf declaration whose dispatch is not shadowed by an earlier representation. */
+    /**
+     * Whether a declared OneOf supplies the construction/dispatch strategy.
+     * JOJO and JAJO retain their native node representation, but their subclass
+     * metadata can define OneOf, just as Runtime TypeRegistry allows.
+     */
     public boolean isOneOfType(TypeMirror type) {
         type = concrete(type);
         TypeElement element = typeElement(type);
-        return element != null && element.getAnnotation(OneOf.class) != null
-                && nodeKind(type) == NodeKind.COMPILE_TIME_UNKNOWN && !isExternalNode(type);
+        if (element == null || element.getAnnotation(OneOf.class) == null) return false;
+        NodeKind kind = nodeKind(type);
+        return (kind == NodeKind.COMPILE_TIME_UNKNOWN
+                || kind == NodeKind.OBJECT_JOJO || kind == NodeKind.ARRAY_JAJO)
+                && !isExternalNode(type);
     }
 
     /**
