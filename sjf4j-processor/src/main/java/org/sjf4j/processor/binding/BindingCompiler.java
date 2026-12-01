@@ -135,7 +135,7 @@ final class BindingCompiler {
         // A valuePattern overrides valueFormat and is validated by the codec
         // instance when the generated binder initializes.
         if (kind == BindingValue.Kind.VALUE_CODEC && valueFormat != null
-                && valuePattern == null && metadata.hasValueCodec(type)
+                && valuePattern == null && metadata.hasFieldCodec(type)
                 && metadata.valueCodec(type, valueFormat) == null) {
             error(method, generated, "Unknown @NodeProperty valueFormat '"
                     + valueFormat + "' for type " + type);
