@@ -109,7 +109,7 @@ final class BindingHelperEmitter {
             emitDeclaredCodecMetadata(value, selected, generated);
             return;
         }
-        if (context.types.isNodeValue(value.type()) && value.valuePattern() == null
+        if (context.annotations.hasNodeValue(value.type()) && value.valuePattern() == null
                 && (value.valueFormat() == null || value.valueFormat().isEmpty())) {
             emitAnnotatedCodecMetadata(value, generated);
             return;
