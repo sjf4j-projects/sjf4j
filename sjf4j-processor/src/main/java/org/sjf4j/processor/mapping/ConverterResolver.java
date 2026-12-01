@@ -201,7 +201,7 @@ public final class ConverterResolver {
          * Type-level @OneOf is a structural dispatch strategy rather than an
          * ordinary mapper method.
          */
-        if (context.annotations.hasOneOf(types.concrete(targetType))) return Conversion.oneOf(sourceType, targetType);
+        if (types.isOneOfType(targetType)) return Conversion.oneOf(sourceType, targetType);
 
         /*
          * Local mapper methods.
@@ -651,7 +651,7 @@ public final class ConverterResolver {
 
     /** A logical value must not be compiled as an ordinary structural POJO. */
     boolean isCodecConversion(TypeMirror source, TypeMirror target) {
-        return metadata.isCodecType(source) || metadata.isCodecType(target);
+        return types.nodeKind(source).isValueCodec() || types.nodeKind(target).isValueCodec();
     }
 
     /**
@@ -663,8 +663,8 @@ public final class ConverterResolver {
     Conversion resolveCodecConversion(MappingPlan plan, TypeMirror source, TypeMirror target,
                                       GeneratedClass generated) {
 
-        boolean sourceCodec = metadata.isCodecType(source);
-        boolean targetCodec = metadata.isCodecType(target);
+        boolean sourceCodec = types.nodeKind(source).isValueCodec();
+        boolean targetCodec = types.nodeKind(target).isValueCodec();
         TypeMirror sourceRaw = sourceCodec ? metadata.codecRawType(source, null) : source;
         TypeMirror targetRaw = targetCodec ? metadata.codecRawType(target, null) : target;
         List<ValueCodecMetadata> targetFormats = targetCodec
@@ -762,7 +762,7 @@ public final class ConverterResolver {
         /*
          * @NodeValue participates according to its compile-time raw JSON kind.
          */
-        if (types.isNodeValue(source) || types.isNodeValue(target)) return sameScalarFamily(sourceKind, targetKind);
+        if (sourceKind.isValueCodec() || targetKind.isValueCodec()) return sameScalarFamily(sourceKind, targetKind);
 
         return false;
     }
@@ -788,8 +788,8 @@ public final class ConverterResolver {
     }
 
     private boolean isPlainScalar(TypeMirror type) {
-        NodeKind kind = types.plainOf(type);
-        return kind.isString() || kind.isNumber() || kind.isBoolean();
+        NodeKind kind = types.nodeKind(type);
+        return !kind.isValueCodec() && (kind.isString() || kind.isNumber() || kind.isBoolean());
     }
 
     private boolean isScalar(TypeMirror type) {
@@ -881,7 +881,7 @@ public final class ConverterResolver {
     private boolean isStructuralConversion(TypeMirror source, TypeMirror target) {
 
         // Do not silently expose a logical ValueCodec as a POJO.
-        if (metadata.isCodecType(source) || metadata.isCodecType(target)) return false;
+        if (types.nodeKind(source).isValueCodec() || types.nodeKind(target).isValueCodec()) return false;
 
         NodeKind sourceKind = types.nodeKind(source);
         NodeKind targetKind = types.nodeKind(target);
