@@ -1,0 +1,88 @@
+name: Phase 4 generated-code audit (temporary)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/phase4-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6a80667479c5ce1d0c7ef4fd3fd483e242c1f294
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: 6c5568bf75b6c1ac7992d9816b1dd5002986bda0
+          path: candidate
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build baseline and candidate on the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          for revision in baseline candidate; do
+            (cd "$revision" && ./gradlew --no-build-cache :sjf4j-core:jar :sjf4j-processor:jar :sjf4j-testbench:compileTestJava :sjf4j-testbench:compileJmhJava)
+          done
+      - name: Compare generated implementations and jar sizes
+        shell: bash
+        run: |
+          mkdir -p audit-results
+          python3 - <<'PY' | tee audit-results/report.md
+          import pathlib, hashlib, difflib
+          roots = [pathlib.Path('baseline'), pathlib.Path('candidate')]
+          def inventory(root, directory, pattern):
+              base = root / 'sjf4j-testbench/build' / directory
+              return {str(p.relative_to(base)): p for p in base.rglob(pattern) if p.is_file()}
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          print('# Phase 4 generated-code audit')
+          print('Baseline: 6a80667; Candidate: 6c5568b')
+          print()
+          print('| Scope | Baseline files | Candidate files | Identical common | Changed common | Added | Removed |')
+          print('|---|---:|---:|---:|---:|---:|---:|')
+          diffs = []
+          for source_set in ['test', 'jmh']:
+              for kind, directory, pattern in [
+                  ('source', f'generated/sources/annotationProcessor/java/{source_set}', '*_Impl.java'),
+                  ('class', f'classes/java/{source_set}', '*_Impl*.class')]:
+                  a, b = [inventory(root, directory, pattern) for root in roots]
+                  common = a.keys() & b.keys()
+                  if not common:
+                      raise RuntimeError(f'No shared generated {source_set}/{kind} implementations found')
+                  changed = sorted(k for k in common if digest(a[k]) != digest(b[k]))
+                  print(f'| {source_set}/{kind} | {len(a)} | {len(b)} | {len(common)-len(changed)} | {len(changed)} | {len(b.keys()-a.keys())} | {len(a.keys()-b.keys())} |')
+                  diffs.append(f'## {source_set}/{kind}\nchanged: {changed}\nadded: {sorted(b.keys()-a.keys())}\nremoved: {sorted(a.keys()-b.keys())}\n')
+                  if kind == 'source':
+                      for k in changed:
+                          diffs.extend(difflib.unified_diff(a[k].read_text().splitlines(True), b[k].read_text().splitlines(True), 'baseline/'+k, 'candidate/'+k))
+          pathlib.Path('audit-results/generated-differences.txt').write_text(''.join(diffs))
+          print()
+          print('| Artifact | Baseline bytes | Candidate bytes | Change |')
+          print('|---|---:|---:|---:|')
+          for module in ['sjf4j-core', 'sjf4j-processor']:
+              jars = []
+              for root in roots:
+                  matches = [p for p in (root / module / 'build/libs').glob('*.jar') if not p.name.endswith(('-sources.jar', '-javadoc.jar'))]
+                  if len(matches) != 1:
+                      raise RuntimeError(f'Unexpected {module} artifacts: {matches}')
+                  jars.append(matches[0].stat().st_size)
+              print(f'| {module} | {jars[0]} | {jars[1]} | {(jars[1]/jars[0]-1)*100:+.2f}% |')
+          PY
+          cat audit-results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase4-generated-code-audit
+          path: audit-results/
+          if-no-files-found: warn
+          retention-days: 7
