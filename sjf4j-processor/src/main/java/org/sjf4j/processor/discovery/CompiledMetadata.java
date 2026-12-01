@@ -27,14 +27,14 @@ public final class CompiledMetadata {
     public TypeMirror codecRawType(TypeMirror type, String format) {
         ValueCodecMetadata selected = valueCodec(type, format);
         if (selected != null) return selected.rawType;
-        if (!hasValueCodec(type) && (format == null || format.isEmpty())) {
+        if (!hasFieldCodec(type) && (format == null || format.isEmpty())) {
             return annotatedRawType(type);
         }
         return null;
     }
 
     /** Whether a field-based codec is visible (including built-in declarations). */
-    public boolean hasValueCodec(TypeMirror type) {
+    public boolean hasFieldCodec(TypeMirror type) {
         return valueCodecs.contains(type);
     }
 
@@ -48,12 +48,12 @@ public final class CompiledMetadata {
 
     /** Uniform raw type across selectable formats, or null if not known. */
     public TypeMirror stableCodecRawType(TypeMirror type, String format) {
-        if (hasValueCodec(type)) return valueCodecs.stableRawType(type, format);
+        if (hasFieldCodec(type)) return valueCodecs.stableRawType(type, format);
         return format == null || format.isEmpty() ? annotatedRawType(type) : null;
     }
 
     /** Raw type declared by a class-level @NodeValue binding. */
-    public TypeMirror annotatedRawType(TypeMirror owner) {
+    private TypeMirror annotatedRawType(TypeMirror owner) {
         if (!context.annotations.hasNodeValue(owner)) return null;
         TypeElement element = (TypeElement) ((DeclaredType) owner).asElement();
         for (Element member : context.elements.getAllMembers(element)) {
