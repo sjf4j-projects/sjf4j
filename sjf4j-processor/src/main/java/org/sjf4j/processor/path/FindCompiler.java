@@ -1,6 +1,7 @@
 package org.sjf4j.processor.path;
 
 import org.sjf4j.NodeKind;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.path.PathSegment;
@@ -235,11 +236,10 @@ final class FindCompiler {
             TypeMirror recursiveType = types.objectType();
             NodeAccess recursion = null;
             if (ownerKind == NodeKind.COMPILE_TIME_UNKNOWN) {
-                NodeAccess access = context.access.resolveIndex(owner);
-                if (access != null && access.kind() == NodeAccess.Kind.EXTERNAL) {
-                    TypeMirror root = ((javax.lang.model.type.DeclaredType)
-                            context.externalNode(owner).asType()).getTypeArguments().get(0);
-                    if (types.isSameErasure(root, access.readType())) {
+                ExternalNodeMetadata adapter = context.metadata.externalNode(owner);
+                if (adapter != null) {
+                    TypeMirror root = adapter.nodeType;
+                    if (types.isSameErasure(root, adapter.childType)) {
                         recursiveType = root;
                         recursion = context.access.resolveIndex(root);
                     } else {
