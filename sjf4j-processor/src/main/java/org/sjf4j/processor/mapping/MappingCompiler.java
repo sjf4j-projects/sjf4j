@@ -83,7 +83,7 @@ public final class MappingCompiler {
          * to assignable POJO create mappings without explicit property rules:
          * reuse at the root must agree with nested-value reuse.
          */
-        if (context.externalNode(plan.targetType()) != null) {
+        if (context.metadata.externalNode(plan.targetType()) != null) {
             if (plan.update() && plan.rules().isEmpty()) {
                 error(plan.method(), generated, "automatic root ExternalNode update is not supported; use a create mapper");
                 return null;
@@ -538,7 +538,7 @@ public final class MappingCompiler {
         }
 
         if (plan.create() && plan.sources().size() == 1 &&
-                (context.externalNode(plan.targetType()) != null
+                (context.metadata.externalNode(plan.targetType()) != null
                         || converters.isExternalScalarConversion(plan.primarySourceType(), plan.targetType()))) {
             return true;
         }
