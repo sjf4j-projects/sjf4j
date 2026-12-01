@@ -295,9 +295,7 @@ final class BindingCompiler {
         // Native containers and external trees precede codecs in the runtime
         // classification contract. Never override their structural semantics.
         NodeKind nodeKind = context.types.nodeKind(type);
-        if ((nodeKind == NodeKind.OBJECT_POJO || nodeKind == NodeKind.UNKNOWN
-                || nodeKind.isValue())
-                && (context.types.isNodeValue(type) || metadata.hasValueCodec(type))) {
+        if (metadata.isCodecType(type)) {
             return BindingValue.Kind.VALUE_CODEC;
         }
 
@@ -527,9 +525,9 @@ final class BindingCompiler {
         NodeKind plain = context.types.plainOf(type);
         if (plain != NodeKind.UNKNOWN) return JsonType.of(plain);
         if (context.types.isExternalNode(type)) return JsonType.UNKNOWN;
-        if (context.types.isNodeValue(type) || metadata.hasValueCodec(type)) {
+        if (metadata.isCodecType(type)) {
             TypeMirror raw = metadata.stableCodecRawType(type, null);
-            if (raw == null && !metadata.hasValueCodec(type)) raw = context.types.nodeValueRawType(type);
+            if (raw == null && !metadata.hasValueCodec(type)) raw = metadata.codecRawType(type, null);
             return raw == null ? JsonType.UNKNOWN : JsonType.of(context.types.plainOf(raw));
         }
         // Ordinary POJOs have object shape; unknown representations keep Runtime resolution.
@@ -757,7 +755,7 @@ final class BindingCompiler {
         TypeElement element = context.types.typeElement(type);
         if (element != null && element.getKind() == ElementKind.ENUM) return true;
         NodeKind kind = context.types.nodeKind(type);
-        if (context.types.isNodeValue(type) || metadata.hasValueCodec(type)) return true;
+        if (metadata.isCodecType(type)) return true;
         // The nested OneOf writer performs its own branch eligibility checks.
         if (context.annotations.hasOneOf(type)) return true;
 
