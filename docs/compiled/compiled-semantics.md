@@ -55,6 +55,12 @@ formats. `hasFieldCodec` queries field declarations, not logical node kind.
 Operation-specific choices (e.g. JDBC typed getters and Binder's
 token-dependent format selection) do not redefine the classification.
 
+Local ExternalNode declarations are resolved once through
+`CompiledMetadata.externalNode(type)`, which supplies the declared node type,
+child type and adapter field reference. TypeSystem uses the same local match
+for classification; recognized backend representations without a local adapter
+remain dynamic. Access plans consume adapter metadata, not the reverse.
+
 No Runtime registry is consulted by these queries.
 
 ## 2. Execution contract
