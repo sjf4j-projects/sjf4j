@@ -880,9 +880,6 @@ public final class ConverterResolver {
 
     private boolean isStructuralConversion(TypeMirror source, TypeMirror target) {
 
-        // Do not silently expose a logical ValueCodec as a POJO.
-        if (types.nodeKind(source).isValueCodec() || types.nodeKind(target).isValueCodec()) return false;
-
         NodeKind sourceKind = types.nodeKind(source);
         NodeKind targetKind = types.nodeKind(target);
 
