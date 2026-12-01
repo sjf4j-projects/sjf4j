@@ -75,6 +75,31 @@ class RegistryDiscoveryTest {
         assertTrue(result.success, result.diagnostics());
         assertTrue(result.diagnostics().contains("DEFAULT fixture.Amount -> java.lang.String"),
                 result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND fixture.Amount -> VALUE_CODEC_STRING"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("STABLE fixture.Amount -> null"),
+                result.diagnostics());
+    }
+
+    @Test
+    void logicalKindIsScopedAndSeparateFromStableRawType() throws Exception {
+        Map<String, String> input = sources(
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder public interface Binder extends Codecs {}");
+        input.put("fixture/OtherBinder.java",
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder public interface OtherBinder {}");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                input, RegistryDiscoveryProbeProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND fixture.Money -> VALUE_CODEC_STRING"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("STABLE fixture.Money -> java.lang.String"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("OTHER KIND fixture.Money -> OBJECT_POJO"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND java.lang.String -> VALUE_STRING"),
+                result.diagnostics());
     }
 
     @Test
