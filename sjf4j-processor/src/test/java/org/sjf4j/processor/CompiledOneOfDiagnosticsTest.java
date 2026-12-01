@@ -1,6 +1,9 @@
 package org.sjf4j.processor;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.processor.code.JavaWriter;
+
+import java.net.URLClassLoader;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -101,6 +104,81 @@ class CompiledOneOfDiagnosticsTest {
                 result.diagnostics());
     }
 
+    private static Map<String, String> choice(String annotation) {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Choice.java",
+                "package fixture; import org.sjf4j.annotation.node.*; "
+                        + annotation + " public interface Choice { "
+                        + "final class A implements Choice { public String name; } "
+                        + "final class B implements Choice { public int count; } }");
+        return sources;
+    }
+
+    @Test
+    void mapperRejectsInvalidDispatchDeclarationsBeforeRuntimeFallback() throws Exception {
+        for (String[] invalid : new String[][]{
+                {"@OneOf(cases={})", "empty cases"},
+                {"@OneOf(cases={@OneOfCase(type=A.class),@OneOfCase(type=B.class)})",
+                        "duplicate raw JsonType OBJECT"},
+                {"@OneOf(discriminatorKey=\"kind\",cases={@OneOfCase(type=A.class,when=\"a\"),"
+                        + "@OneOfCase(type=B.class,when=\"a\")})", "duplicate discriminator value"}
+        }) {
+            // Qualify nested class names in the type annotation.
+            Map<String, String> sources = choice(invalid[0].replace("type=A.class", "type=Choice.A.class")
+                    .replace("type=B.class", "type=Choice.B.class"));
+            sources.put("fixture/Mapper.java",
+                    "package fixture; import org.sjf4j.annotation.mapping.*; "
+                            + "@CompiledMapper public interface Mapper { Choice map(java.util.Map<String,Object> raw); }");
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+            assertFalse(result.success, result.diagnostics());
+            assertTrue(result.diagnostics().contains(invalid[1]), result.diagnostics());
+        }
+    }
+
+    @Test
+    void mapperReuseDoesNotConsumeOneOfDeclaration() throws Exception {
+        Map<String, String> sources = choice("@OneOf(cases={})");
+        sources.put("fixture/Mapper.java",
+                "package fixture; import org.sjf4j.annotation.mapping.*; "
+                        + "@CompiledMapper public interface Mapper { Choice copy(Choice value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertFalse(generated.contains("NodeMapper.to("), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> choice = loader.loadClass("fixture.Choice");
+            Object value = loader.loadClass("fixture.Choice$A").getConstructor().newInstance();
+            Object mapper = loader.loadClass("fixture.Mapper_Impl").getConstructor().newInstance();
+            assertSame(value, mapper.getClass().getMethod("copy", choice).invoke(mapper, value));
+        }
+    }
+
+    @Test
+    void validatorDoesNotSpecializeFromInvalidJavaDispatchMetadata() throws Exception {
+        Map<String, String> sources = choice("@OneOf(discriminatorKey=\"kind\","
+                + "cases={@OneOfCase(type=Choice.A.class,when=\"a\"),"
+                + "@OneOfCase(type=Choice.B.class,when=\"a\")})");
+        String schema = "{\"oneOf\":[{\"type\":\"object\",\"required\":[\"name\"]},"
+                + "{\"type\":\"object\",\"required\":[\"count\"]}]}";
+        sources.put("fixture/Validator.java",
+                "package fixture; import org.sjf4j.annotation.schema.*; "
+                        + "@CompiledValidator public interface Validator { @ValidJsonSchema("
+                        + JavaWriter.stringLiteral(schema) + ") boolean valid(Choice value); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Validator_Impl.java");
+        assertFalse(generated.contains("getClass() =="), generated);
+        assertTrue(generated.contains("matchCount"), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> choice = loader.loadClass("fixture.Choice");
+            Class<?> subtype = loader.loadClass("fixture.Choice$A");
+            Object value = subtype.getConstructor().newInstance();
+            subtype.getField("name").set(value, "valid");
+            Object validator = loader.loadClass("fixture.Validator_Impl").getConstructor().newInstance();
+            assertEquals(true, validator.getClass().getMethod("valid", choice).invoke(validator, value));
+        }
+    }
+
     @Test
     void nonFinalSubtypeWithSeveralConstructorsUsesNormalCreatorRules() throws Exception {
         String annotation = "@OneOf(discriminatorKey=\"kind\",cases=@OneOfCase(type=Choice.class,when=\"c\"))";
@@ -110,6 +188,42 @@ class CompiledOneOfDiagnosticsTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
         assertTrue(generated.contains("ChoiceContent"), generated);
+    }
+
+    @Test
+    void keyDispatchPreflightUsesAllResolvedPropertyAliases() throws Exception {
+        String annotation = "@OneOf(discriminatorKey=\"kind\",cases=@OneOfCase(type=Choice.class,when=\"c\"))";
+        // The setter has a different alias. The getter's alias still belongs
+        // to the input property family and conflicts with the discriminator.
+        String subtype = "public static class Choice { private String label; "
+                + "@NodeProperty(aliases=\"kind\") public String getLabel() { return label; } "
+                + "@NodeProperty(aliases=\"other\") public void setLabel(String v) { label=v; } }";
+        NavigatorTestCompiler.Result conflict = compile("JACKSON2", annotation, "Object", subtype, false);
+        assertTrue(conflict.success, conflict.diagnostics());
+        String fallback = conflict.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(fallback.contains("OneOfIO.readOneOf"), fallback);
+        assertFalse(fallback.contains("ChoiceContent"), fallback);
+
+        NavigatorTestCompiler.Result ordinary = compile("JACKSON2", annotation, "Object",
+                subtype.replace("aliases=\"kind\"", "aliases=\"labelAlias\""), false);
+        assertTrue(ordinary.success, ordinary.diagnostics());
+        String direct = ordinary.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(direct.contains("ChoiceContent"), direct);
+        assertFalse(direct.contains("OneOfIO.readOneOf"), direct);
+    }
+
+    @Test
+    void propertyResolverRejectsConflictingCodecOptions() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Bean.java", "package fixture; import org.sjf4j.annotation.node.*; "
+                + "public class Bean { private java.time.Instant when; "
+                + "@NodeProperty(valueFormat=\"epochMillis\") public java.time.Instant getWhen() { return when; } "
+                + "@NodeProperty(valueFormat=\"\") public void setWhen(java.time.Instant v) { when=v; } }");
+        sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { @Read Bean read(String json); }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("conflicting valueFormat for property 'when'"), result.diagnostics());
     }
 
     @Test

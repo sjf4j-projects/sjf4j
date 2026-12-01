@@ -288,6 +288,33 @@ class RegistryDiscoveryTest {
         assertTrue(result.diagnostics().contains("EXTERNAL fixture.Binder true"), result.diagnostics());
         assertTrue(result.diagnostics().contains("EXTERNAL fixture.OtherBinder false"), result.diagnostics());
         assertTrue(result.diagnostics().contains("EXTERNAL fixture.Mapper true"), result.diagnostics());
+        assertTrue(result.diagnostics().contains("EXTERNAL METADATA fixture.Binder java.lang.Object "
+                + "org.sjf4j.processor.ClasspathRegistries.ExternalNodes.ROOT"), result.diagnostics());
+        assertTrue(result.diagnostics().contains("EXTERNAL METADATA fixture.OtherBinder none"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("EXTERNAL METADATA fixture.Mapper java.lang.Object "
+                + "org.sjf4j.processor.ClasspathRegistries.ExternalNodes.ROOT"), result.diagnostics());
+    }
+
+    @Test
+    void externalMetadataMatchesRootAndSubtype() throws Exception {
+        Map<String, String> input = sources(
+                "package fixture; import org.sjf4j.annotation.binding.CompiledBinder; "
+                + "import org.sjf4j.external.ExternalNode; "
+                + "@CompiledBinder public interface Binder { ExternalNode<Tree,String> ADAPTER = null; }");
+        input.put("fixture/Tree.java", "package fixture; public class Tree {}");
+        input.put("fixture/TreeChild.java", "package fixture; public final class TreeChild extends Tree {}");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                input, RegistryDiscoveryProbeProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND fixture.Tree -> COMPILE_TIME_UNKNOWN"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND fixture.TreeChild -> COMPILE_TIME_UNKNOWN"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("ADAPTER fixture.Tree -> fixture.Tree, java.lang.String, fixture.Binder.ADAPTER"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("ADAPTER fixture.TreeChild -> fixture.Tree, java.lang.String, fixture.Binder.ADAPTER"),
+                result.diagnostics());
     }
 
     @Test

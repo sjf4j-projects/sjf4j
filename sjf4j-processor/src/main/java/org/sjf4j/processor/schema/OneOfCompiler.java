@@ -5,8 +5,8 @@ import org.sjf4j.JsonType;
 import org.sjf4j.Nodes;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.OneOf;
-import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.discovery.OneOfMetadata;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
 
@@ -14,7 +14,6 @@ import javax.lang.model.element.Element;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.MirroredTypeException;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -73,18 +72,23 @@ final class OneOfCompiler {
                         SchemaValue value, String uri, int depth,
                         SchemaCheck.GenericOneOfCheck generic) {
         if (value.type == null || generic == null || !context.types.isOneOfType(value.type)) return null;
-        TypeElement parent = context.types.typeElement(value.type);
-        if (parent == null) return null;
-        OneOf oneOf = parent.getAnnotation(OneOf.class);
-        if (oneOf == null || oneOf.scope() != OneOf.Scope.CURRENT
-                || oneOf.discriminatorKey().isEmpty() || !oneOf.discriminatorPath().isEmpty()) return null;
+        OneOfMetadata oneOf;
+        try {
+            oneOf = context.metadata.oneOf(value.type);
+        } catch (IllegalArgumentException e) {
+            // Java dispatch metadata is only an optimization hint here.
+            // The generic schema plan does not consume the declaration.
+            return null;
+        }
+        if (oneOf == null || oneOf.scope != OneOf.Scope.CURRENT
+                || oneOf.discriminatorKey.isEmpty() || !oneOf.discriminatorPath.isEmpty()) return null;
 
         Object candidates = schema.getNode("oneOf");
         if (JsonType.of(candidates) != JsonType.ARRAY) return null;
         int count = Nodes.sizeInArray(candidates);
-        if (count < 2 || oneOf.cases().length == 0) return null;
+        if (count < 2) return null;
 
-        String discriminator = oneOf.discriminatorKey();
+        String discriminator = oneOf.discriminatorKey;
         // The schema itself (not @OneOfCase) must prove that exactly one
         // branch can match any given discriminator. Any unknown/overlapping
         // branch disables guarded dispatch, not generic oneOf compilation.
@@ -103,9 +107,9 @@ final class OneOfCompiler {
         }
         List<SchemaCheck.OneOfCheck.Subtype> compiled = new ArrayList<>();
         Set<String> seenTypes = new HashSet<>();
-        for (OneOfCase candidate : oneOf.cases()) {
-            TypeMirror subtype = mappedType(candidate);
-            if (subtype == null || !seenTypes.add(subtype.toString())) return null;
+        for (OneOfMetadata.Case candidate : oneOf.cases) {
+            TypeMirror subtype = candidate.type;
+            if (!seenTypes.add(subtype.toString())) return null;
             TypeElement owner = context.types.typeElement(subtype);
             // Generated code has to reference and cast the exact concrete type.
             if (owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
@@ -138,8 +142,8 @@ final class OneOfCompiler {
             String guardAccess = null;
             String guardValue = null;
             int guardIndex = -1;
-            if (disjoint && candidate.when().length == 1) {
-                String expected = candidate.when()[0];
+            if (disjoint && candidate.when.length == 1) {
+                String expected = candidate.when[0];
                 for (int i = 0; i < count; i++) {
                     if (!expected.equals(schemaValues[i])) continue;
                     Property property = context.properties.resolve(subtype).get(discriminator);
@@ -165,16 +169,6 @@ final class OneOfCompiler {
         }
         return new SchemaCheck.OneOfCheck(uri,
                 SchemaCompiler.diagnostic(uri, "oneOf"), compiled, generic);
-    }
-
-    private TypeMirror mappedType(OneOfCase candidate) {
-        try {
-            Class<?> clazz = candidate.type();
-            TypeElement type = context.elements.getTypeElement(clazz.getCanonicalName());
-            return type == null ? null : type.asType();
-        } catch (MirroredTypeException ex) {
-            return ex.getTypeMirror();
-        }
     }
 
     private String publicConstant(TypeMirror subtype, String name) {

@@ -107,7 +107,7 @@ final class FilterCompiler {
                 throw unsupported("scalar operation on container-encoded logical value " + leaf);
             }
             String externalScalar = scalar && prefix.length == names.size()
-                    ? context.externalNodeReference(leaf) : null;
+                    ? context.metadata.externalNodeReference(leaf) : null;
             return FilterPlan.path(rooted, names.toArray(new String[0]),
                     indexed ? selectors.toArray(new Object[0]) : null, prefix,
                     codec, missingSuffix, externalScalar, leaf);

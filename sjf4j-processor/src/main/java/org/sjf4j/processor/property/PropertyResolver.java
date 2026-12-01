@@ -122,7 +122,7 @@ public final class PropertyResolver {
             result.put(entry.getKey(), new Property(entry.getKey(),
                     builder.read == null ? null : builder.read.access,
                     builder.write == null ? null : builder.write.access,
-                    builder.valueFormat, builder.valuePattern));
+                    builder.valueFormat, builder.valuePattern, builder.aliases.toArray(new String[0])));
         }
 
         Map<String, Property> resolved = Collections.unmodifiableMap(result);
@@ -249,8 +249,7 @@ public final class PropertyResolver {
                     fieldTypeMirror = field.asType();
                 }
                 PropertyAccess access = new PropertyAccess(field, fieldTypeMirror);
-                family.builder.recordCodec(field);
-                Collections.addAll(family.aliases, annotations.propertyAliases(field));
+                family.builder.recordMetadata(field);
                 family.builder.offerRead(access, fieldPriority);
                 if (!modifiers.contains(Modifier.FINAL)) {
                     family.builder.offerWrite(access, fieldPriority);
@@ -299,8 +298,7 @@ public final class PropertyResolver {
                         }
                         family.beanExplicitName = renamed;
                     }
-                    family.builder.recordCodec(method);
-                    Collections.addAll(family.aliases, annotations.propertyAliases(method));
+                    family.builder.recordMetadata(method);
                     PropertyAccess access = new PropertyAccess(method,
                             getter ? resolved.getReturnType() : resolved.getParameterTypes().get(0));
                     if (getter) family.builder.offerRead(access, beanPriority);
@@ -330,7 +328,7 @@ public final class PropertyResolver {
                     builder.read == null ? null : builder.read.access,
                     builder.write == null ? null : builder.write.access,
                     builder.valueFormat, builder.valuePattern,
-                    family.aliases.toArray(new String[0]));
+                    builder.aliases.toArray(new String[0]));
             if (result.putIfAbsent(name, property) != null) {
                 messager.printMessage(Diagnostic.Kind.ERROR,
                         "duplicate compiled property name '" + name + "'", type);
@@ -360,7 +358,6 @@ public final class PropertyResolver {
 
     private static final class BindingFamily {
         final Builder builder;
-        final Set<String> aliases = new LinkedHashSet<>();
         String beanExplicitName;
         String fieldExplicitName;
 
@@ -392,7 +389,7 @@ public final class PropertyResolver {
         PropertyAccess access = new PropertyAccess(field, fieldType);
 
         Builder property = builder(builders, propertyName, type);
-        property.recordCodec(field);
+        property.recordMetadata(field);
         property.offerRead(access, priority);
 
         if (!field.getModifiers().contains(Modifier.FINAL)) {
@@ -433,8 +430,8 @@ public final class PropertyResolver {
                 int priority = priority(explicitName != null || backing != null, true);
 
                 Builder property = builder(builders, propertyName, type);
-                if (backing != null) property.recordCodec(backing);
-                property.recordCodec(method);
+                if (backing != null) property.recordMetadata(backing);
+                property.recordMetadata(method);
                 property.offerRead(new PropertyAccess(method, resolved.getReturnType()), priority);
             }
         }
@@ -458,7 +455,7 @@ public final class PropertyResolver {
                 int priority = priority(explicitName != null, true);
 
                 Builder property = builder(builders, propertyName, type);
-                property.recordCodec(method);
+                property.recordMetadata(method);
                 property.offerWrite(new PropertyAccess(method, resolved.getParameterTypes().get(0)),
                         priority);
             }
@@ -591,19 +588,22 @@ public final class PropertyResolver {
         String valueFormat;
         String valuePattern;
 
-        void recordCodec(Element member) {
-            NodeProperty annotation = member.getAnnotation(NodeProperty.class);
-            if (annotation == null) return;
-            if (!NodeProperty.VALUE_FORMAT_UNSET.equals(annotation.valueFormat())) {
-                if (valueFormat == null) valueFormat = annotation.valueFormat();
-                else if (!valueFormat.equals(annotation.valueFormat())) {
+        final Set<String> aliases = new LinkedHashSet<>();
+
+        void recordMetadata(Element member) {
+            Collections.addAll(aliases, annotations.propertyAliases(member));
+            String format = annotations.valueFormat(member);
+            if (format != null) {
+                if (valueFormat == null) valueFormat = format;
+                else if (!valueFormat.equals(format)) {
                     messager.printMessage(Diagnostic.Kind.ERROR,
                             "conflicting valueFormat for property '" + name + "'", member);
                 }
             }
-            if (!annotation.valuePattern().isEmpty()) {
-                if (valuePattern == null) valuePattern = annotation.valuePattern();
-                else if (!valuePattern.equals(annotation.valuePattern())) {
+            String pattern = annotations.valuePattern(member);
+            if (pattern != null) {
+                if (valuePattern == null) valuePattern = pattern;
+                else if (!valuePattern.equals(pattern)) {
                     messager.printMessage(Diagnostic.Kind.ERROR,
                             "conflicting valuePattern for property '" + name + "'", member);
                 }

@@ -1,7 +1,10 @@
 package org.sjf4j.processor.discovery;
 
+import org.sjf4j.NodeKind;
+import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.annotation.NodeAnnotations;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -12,15 +15,80 @@ import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.ExecutableType;
 import javax.lang.model.type.TypeMirror;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Metadata visible to one generated interface, independent of runtime registries. */
 public final class CompiledMetadata {
     private final CompilationContext context;
     private final ValueCodecResolver valueCodecs;
+    private final OneOfResolver oneOfResolver;
+    private final List<ExternalNodeMetadata> externalNodes;
+    private final Map<String, ExternalNodeMetadata> resolvedExternalNodes = new HashMap<>();
 
-    public CompiledMetadata(CompilationContext context, List<TypeElement> interfaces) {
+    public CompiledMetadata(CompilationContext context, List<TypeElement> interfaces,
+                            List<ExternalNodeMetadata> externalNodes) {
         this.context = context;
         this.valueCodecs = new ValueCodecResolver(context, interfaces);
+        this.oneOfResolver = new OneOfResolver(context);
+        this.externalNodes = Collections.unmodifiableList(new ArrayList<>(externalNodes));
+    }
+
+    /** Validate native-node exclusion after the interface's TypeSystem is constructed. */
+    public void validateExternalNodes() {
+        for (ExternalNodeMetadata node : externalNodes) {
+            if (context.types.isObject(node.nodeType)
+                    || context.types.nodeKind(node.nodeType) != NodeKind.COMPILE_TIME_UNKNOWN) {
+                context.error(node.declaration, "external node type must not be a native OBNT type: '"
+                        + node.nodeType + "'");
+            }
+        }
+    }
+
+    /** Selects the unique local adapter for a statically known type. */
+    public ExternalNodeMetadata externalNode(TypeMirror type) {
+        if (externalNodes.isEmpty() || type == null) return null;
+        TypeMirror actual = context.types.concrete(type);
+        if (!(actual instanceof DeclaredType)) return null;
+        String key = context.typeUtils.erasure(actual).toString();
+        if (resolvedExternalNodes.containsKey(key)) return resolvedExternalNodes.get(key);
+        ExternalNodeMetadata selected = null;
+        for (ExternalNodeMetadata node : externalNodes) {
+            if (!context.types.isAssignableErasure(actual, node.nodeType)) continue;
+            if (selected != null) {
+                context.error(context.owner, "ambiguous ExternalNode roots for '" + type
+                        + "': '" + selected.nodeType + "' and '" + node.nodeType + "'");
+                selected = null;
+                break;
+            }
+            selected = node;
+        }
+        resolvedExternalNodes.put(key, selected);
+        return selected;
+    }
+
+    /** Java reference to a local adapter field, or null at a dynamic boundary. */
+    public String externalNodeReference(TypeMirror type) {
+        ExternalNodeMetadata node = externalNode(type);
+        return node == null ? null : node.reference();
+    }
+
+    /** Resolves a type-level OneOf declaration when an operation consumes it. */
+    public OneOfMetadata oneOf(TypeMirror type) {
+        TypeMirror declared = context.types.concrete(type);
+        return oneOf(declared, NodeAnnotations.oneOf(declared), false);
+    }
+
+    /** Resolves a member or creator override; null means no declaration. */
+    public OneOfMetadata oneOf(TypeMirror type, OneOf annotation, boolean parentAllowed) {
+        return oneOfResolver.resolve(context.types.concrete(type), annotation, parentAllowed);
+    }
+
+    /** Compares declarations without accessing their class-valued annotation members directly. */
+    public boolean sameOneOf(OneOf left, OneOf right) {
+        return oneOfResolver.same(left, right);
     }
 
     /** Raw type of the default (null format) or explicitly selected codec. */

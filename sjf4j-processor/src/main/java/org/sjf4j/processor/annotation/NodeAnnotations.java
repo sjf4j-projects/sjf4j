@@ -58,11 +58,24 @@ public final class NodeAnnotations {
         return AnnotationValues.find(element, JACKSON2_CREATOR) != null;
     }
 
-    /** Returns creator parameter aliases, following Runtime's annotation precedence. */
+    /** Returns aliases declared on one member or creator parameter. */
     public String[] propertyAliases(Element element) {
         NodeProperty property = element.getAnnotation(NodeProperty.class);
         if (property != null && property.aliases().length > 0) return property.aliases();
         return stringArrayValue(element, JACKSON2_ALIAS, "value");
+    }
+
+    /** Null means unset; the empty format name is an explicit selection. */
+    public String valueFormat(Element element) {
+        NodeProperty property = element.getAnnotation(NodeProperty.class);
+        return property == null || NodeProperty.VALUE_FORMAT_UNSET.equals(property.valueFormat())
+                ? null : property.valueFormat();
+    }
+
+    /** Null means no pattern was declared. */
+    public String valuePattern(Element element) {
+        NodeProperty property = element.getAnnotation(NodeProperty.class);
+        return property == null || property.valuePattern().isEmpty() ? null : property.valuePattern();
     }
 
     /** Class-level codec declaration, not a resolved node classification. */
@@ -72,9 +85,9 @@ public final class NodeAnnotations {
     }
 
     /** Class-level OneOf declaration, independent of dispatch eligibility. */
-    public boolean hasOneOf(TypeMirror type) {
+    public static OneOf oneOf(TypeMirror type) {
         return type instanceof DeclaredType
-                && ((DeclaredType) type).asElement().getAnnotation(OneOf.class) != null;
+                ? ((DeclaredType) type).asElement().getAnnotation(OneOf.class) : null;
     }
 
     private String[] stringArrayValue(Element element, String annotationName, String memberName) {

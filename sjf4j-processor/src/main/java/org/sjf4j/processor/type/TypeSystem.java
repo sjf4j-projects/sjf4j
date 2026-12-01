@@ -5,7 +5,7 @@ import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeValue;
-import org.sjf4j.annotation.node.OneOf;
+import org.sjf4j.processor.annotation.NodeAnnotations;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.util.Asserts;
 
@@ -25,8 +25,6 @@ import javax.lang.model.type.TypeVariable;
 import javax.lang.model.type.WildcardType;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,13 +62,10 @@ public final class TypeSystem {
     private final TypeMirror jackson3NodeType;
     private final TypeMirror gsonNodeType;
     private final TypeMirror jsonpNodeType;
-    private final List<? extends TypeMirror> registeredExternalRoots;
     private final CompiledMetadata metadata;
 
-    public TypeSystem(Types typeUtils, Elements elements, List<? extends TypeMirror> registeredExternalRoots,
-                      CompiledMetadata metadata) {
+    public TypeSystem(Types typeUtils, Elements elements, CompiledMetadata metadata) {
         this.metadata = Asserts.notNull(metadata, "metadata");
-        this.registeredExternalRoots = Collections.unmodifiableList(new ArrayList<>(registeredExternalRoots));
 
         this.typeUtils = Asserts.notNull(typeUtils, "typeUtils");
         this.elements = Asserts.notNull(elements, "elements");
@@ -122,7 +117,7 @@ public final class TypeSystem {
         if (element.getAnnotation(NodeValue.class) != null || metadata.hasFieldCodec(type)) {
             return NodeKind.UNKNOWN;
         }
-        if (element.getAnnotation(OneOf.class) != null) return NodeKind.COMPILE_TIME_UNKNOWN;
+        if (NodeAnnotations.oneOf(type) != null) return NodeKind.COMPILE_TIME_UNKNOWN;
         return NodeKind.OBJECT_POJO;
     }
 
@@ -265,7 +260,7 @@ public final class TypeSystem {
     public boolean isOneOfType(TypeMirror type) {
         type = concrete(type);
         TypeElement element = typeElement(type);
-        if (element == null || element.getAnnotation(OneOf.class) == null) return false;
+        if (element == null || NodeAnnotations.oneOf(type) == null) return false;
         NodeKind kind = nodeKind(type);
         return (kind == NodeKind.COMPILE_TIME_UNKNOWN
                 || kind == NodeKind.OBJECT_JOJO || kind == NodeKind.ARRAY_JAJO)
@@ -283,10 +278,7 @@ public final class TypeSystem {
                 || isAssignableErasure(type, jackson2NodeType)
                 || isAssignableErasure(type, gsonNodeType)
                 || isAssignableErasure(type, jsonpNodeType)) return true;
-        for (TypeMirror root : registeredExternalRoots) {
-            if (isAssignableErasure(type, root)) return true;
-        }
-        return false;
+        return metadata.externalNode(type) != null;
     }
 
     /*

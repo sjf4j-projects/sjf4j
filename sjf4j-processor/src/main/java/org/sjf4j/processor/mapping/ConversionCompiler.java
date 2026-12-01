@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.NodeKind;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.annotation.mapping.RawPolicy;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
@@ -315,15 +316,16 @@ public final class ConversionCompiler {
         }
 
         TypeMirror sourceElement = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.access.resolveIndex(sourceType).readType() : types.readElementType(sourceType);
+                ? dynamicChildType(sourceType) : types.readElementType(sourceType);
 
         if (sourceElement == null) {
             error(plan.method(), generated, "source container element type is not readable: " + sourceType);
             return null;
         }
 
-        TypeMirror targetElement = context.externalNode(targetType) == null
-                ? types.writeElementType(targetType) : context.access.resolveIndex(targetType).writeType();
+        ExternalNodeMetadata targetAdapter = context.metadata.externalNode(targetType);
+        TypeMirror targetElement = targetAdapter == null
+                ? types.writeElementType(targetType) : targetAdapter.childType;
 
         if (targetElement == null) {
             error(plan.method(), generated, "target container element type is not writable: " + targetType);
@@ -383,7 +385,7 @@ public final class ConversionCompiler {
              * included deliberately; only that source kind needs runtime OBNT
              * dispatch through Nodes.
              */
-            boolean dynamicTarget = isDynamicObjectTarget(targetKind) || context.externalNode(targetType) != null;
+            boolean dynamicTarget = isDynamicObjectTarget(targetKind) || context.metadata.externalNode(targetType) != null;
             if (isDynamicObjectSource(sourceKind) && dynamicTarget) return compileDynamicObject(parentPlan, sourceType, targetType, generated, stack);
 
             /*
@@ -553,7 +555,7 @@ public final class ConversionCompiler {
     private CompiledConversion compileDynamicObject(MappingPlan plan, TypeMirror sourceType,
                                                     TypeMirror targetType, GeneratedClass generated,
                                                     Set<String> stack) {
-        if (context.externalNode(targetType) != null && types.nodeKind(sourceType) == NodeKind.OBJECT_MAP) {
+        if (context.metadata.externalNode(targetType) != null && types.nodeKind(sourceType) == NodeKind.OBJECT_MAP) {
             TypeMirror key = types.mapReadKeyType(sourceType);
             if (key == null || !types.isObject(key) && !types.isAssignableBoxedGeneric(key,
                     context.elements.getTypeElement("java.lang.String").asType())) {
@@ -667,15 +669,21 @@ public final class ConversionCompiler {
                 return types.objectType();
 
             case COMPILE_TIME_UNKNOWN:
-                return context.access.resolveDynamicName(type).readType();
+                return dynamicChildType(type);
 
             default:
                 return null;
         }
     }
 
+    private TypeMirror dynamicChildType(TypeMirror type) {
+        ExternalNodeMetadata adapter = context.metadata.externalNode(type);
+        return adapter == null ? types.objectType() : adapter.childType;
+    }
+
     private TypeMirror dynamicObjectWriteType(TypeMirror type) {
-        if (context.externalNode(type) != null) return context.access.resolveDynamicName(type).writeType();
+        ExternalNodeMetadata adapter = context.metadata.externalNode(type);
+        if (adapter != null) return adapter.childType;
         NodeKind kind = types.nodeKind(type);
 
         switch (kind) {

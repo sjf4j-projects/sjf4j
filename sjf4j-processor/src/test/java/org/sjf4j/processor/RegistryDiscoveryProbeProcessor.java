@@ -3,6 +3,7 @@ package org.sjf4j.processor;
 import org.sjf4j.annotation.binding.CompiledBinder;
 import org.sjf4j.annotation.mapping.CompiledMapper;
 import org.sjf4j.processor.discovery.CompiledMetadata;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
 
 import javax.annotation.processing.AbstractProcessor;
@@ -43,13 +44,19 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
         TypeElement owner = context.elements.getTypeElement("fixture.Binder");
         CompilationContext binder = context.forInterface(owner);
         CompiledMetadata metadata = binder.metadata;
-        for (String name : new String[]{"fixture.Money", "fixture.Amount", "fixture.Encoded", "fixture.Choice", "fixture.Tree", UUID.class.getName(), Instant.class.getName(), String.class.getName()}) {
+        for (String name : new String[]{"fixture.Money", "fixture.Amount", "fixture.Encoded", "fixture.Choice", "fixture.Tree", "fixture.TreeChild", UUID.class.getName(), Instant.class.getName(), String.class.getName()}) {
             TypeElement value = context.elements.getTypeElement(name);
             if (value == null) continue;
             processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
                     "KIND " + name + " -> " + binder.types.nodeKind(value.asType()));
             processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
                     "STABLE " + name + " -> " + metadata.stableCodecRawType(value.asType(), null));
+            ExternalNodeMetadata adapter = metadata.externalNode(value.asType());
+            if (adapter != null) {
+                processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
+                        "ADAPTER " + name + " -> " + adapter.nodeType + ", "
+                                + adapter.childType + ", " + adapter.reference());
+            }
             ValueCodecMetadata defaultInfo = metadata.valueCodec(value.asType(), null);
             if (defaultInfo != null) {
                 processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
@@ -73,6 +80,10 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
                 CompilationContext scope = context.forInterface(compiled);
                 processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
                         "EXTERNAL " + name + " " + scope.types.isExternalNode(externalRoot.asType()));
+                ExternalNodeMetadata adapter = scope.metadata.externalNode(externalRoot.asType());
+                processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,
+                        "EXTERNAL METADATA " + name + " " + (adapter == null ? "none"
+                                : adapter.childType + " " + adapter.reference()));
             }
         }
 
