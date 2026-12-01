@@ -402,7 +402,7 @@ final class ObjectCompiler {
         if ("java.lang.Object".equals(type.toString())) return true;
         NodeKind kind = context.types.nodeKind(type);
         // Logical values are atomic, including container-encoded codecs.
-        if (schemaCompiler.codecMetadata().isCodecType(type)) return true;
+        if (kind.isValueCodec()) return true;
         // Scalar and array expressions may be primitive values.
         if (kind.isValue() || kind.isArray()) return false;
         if (kind != NodeKind.OBJECT_POJO) return true;
