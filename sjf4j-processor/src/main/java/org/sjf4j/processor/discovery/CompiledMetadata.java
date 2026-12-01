@@ -1,61 +1,39 @@
 package org.sjf4j.processor.discovery;
 
-import org.sjf4j.NodeKind;
+import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.processor.CompilationContext;
-import org.sjf4j.processor.type.TypeSystem;
 
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
+import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.ExecutableType;
 import javax.lang.model.type.TypeMirror;
 import java.util.List;
 
 /** Metadata visible to one generated interface, independent of runtime registries. */
 public final class CompiledMetadata {
-    private final TypeSystem types;
+    private final CompilationContext context;
     private final ValueCodecResolver valueCodecs;
 
     public CompiledMetadata(CompilationContext context, List<TypeElement> interfaces) {
-        this.types = context.types;
+        this.context = context;
         this.valueCodecs = new ValueCodecResolver(context, interfaces);
     }
 
-    /**
-     * Whether the declared type is a logical codec value in this interface.
-     * Native scalars and containers keep their own semantics. This is not a
-     * claim that any particular operation can encode or decode the value.
-     */
-    public boolean isCodecType(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
-        if (kind == NodeKind.OBJECT_POJO) {
-            return types.isNodeValue(type) || hasValueCodec(type);
-        }
-        return kind.isValueCodec() || (kind == NodeKind.UNKNOWN && types.isNodeValue(type));
-    }
-
-    /**
-     * Default (null format) or explicitly selected raw type. Unlike the
-     * stable raw type query, this describes one selected codec.
-     */
+    /** Raw type of the default (null format) or explicitly selected codec. */
     public TypeMirror codecRawType(TypeMirror type, String format) {
         ValueCodecMetadata selected = valueCodec(type, format);
         if (selected != null) return selected.rawType;
-        if (types.isNodeValue(type) && (format == null || format.isEmpty())) {
-            return types.nodeValueRawType(type);
+        if (!hasValueCodec(type) && (format == null || format.isEmpty())) {
+            return annotatedRawType(type);
         }
         return null;
     }
 
-    /**
-     * Logical kind using this interface's default codec, when known.
-     * TypeSystem.nodeKind remains the declaration-only classification;
-     * callers reasoning about Java representation should keep using it.
-     */
-    public NodeKind nodeKind(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
-        if (!isCodecType(type)) return kind;
-        NodeKind logical = types.codecKind(codecRawType(type, null));
-        return logical == NodeKind.UNKNOWN ? kind : logical;
-    }
-
+    /** Whether a field-based codec is visible (including built-in declarations). */
     public boolean hasValueCodec(TypeMirror type) {
         return valueCodecs.contains(type);
     }
@@ -68,11 +46,26 @@ public final class CompiledMetadata {
         return valueCodecs.all(type);
     }
 
-    /** Uniform raw type of visible registry formats, or null if not known.
-     * Class-level annotation analysis and operation-specific Runtime formats
-     * are deliberately not inferred by this query.
-     */
+    /** Uniform raw type across selectable formats, or null if not known. */
     public TypeMirror stableCodecRawType(TypeMirror type, String format) {
-        return valueCodecs.stableRawType(type, format);
+        if (hasValueCodec(type)) return valueCodecs.stableRawType(type, format);
+        return format == null || format.isEmpty() ? annotatedRawType(type) : null;
+    }
+
+    /** Raw type declared by a class-level @NodeValue binding. */
+    public TypeMirror annotatedRawType(TypeMirror owner) {
+        if (!context.annotations.hasNodeValue(owner)) return null;
+        TypeElement element = (TypeElement) ((DeclaredType) owner).asElement();
+        for (Element member : context.elements.getAllMembers(element)) {
+            if (member.getKind() != ElementKind.METHOD) continue;
+            ExecutableElement method = (ExecutableElement) member;
+            if (method.getAnnotation(ValueToRaw.class) == null
+                    || method.getModifiers().contains(Modifier.STATIC)
+                    || !method.getParameters().isEmpty()) continue;
+            ExecutableType resolved = (ExecutableType) context.typeUtils.asMemberOf(
+                    (DeclaredType) owner, method);
+            return resolved.getReturnType();
+        }
+        return null;
     }
 }
