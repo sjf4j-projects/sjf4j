@@ -32,6 +32,23 @@ and [NodeAccessResolver][access]. Creator selection remains operation-specific
 when the public construction contracts differ. The table specifies ownership,
 not a requirement to merge all plans into a universal IR.
 
+### Compile-time type and codec queries
+
+- `TypeSystem.plainOf` classifies native Java representations.
+- `TypeSystem.nodeKind` includes declared annotations and known external
+  representations, but does not resolve interface-local codecs.
+- `CompiledMetadata.isCodecType` and `nodeKind` resolve logical codec
+  classification in the current compiled interface. A default codec's raw
+  shape does not imply that all selectable formats have that shape.
+- `CompiledMetadata.codecRawType(type, format)` describes one selected
+  encoding; `stableCodecRawType` describes the uniform raw type of discovered
+  registry formats. Class-level annotation analysis and runtime-only format
+  selection retain their own constraints. Operation compilers choose the
+  appropriate query, not a second classification of the domain type.
+
+No Runtime registry is consulted by these queries. Java representation,
+logical kind and operation eligibility remain distinct.
+
 ## 2. Execution contract
 
 ### 2.1 Modes
