@@ -4,6 +4,7 @@ import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.annotation.NodeAnnotations;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -77,8 +78,7 @@ public final class CompiledMetadata {
     /** Resolves a type-level OneOf declaration when an operation consumes it. */
     public OneOfMetadata oneOf(TypeMirror type) {
         TypeMirror declared = context.types.concrete(type);
-        TypeElement element = context.types.typeElement(declared);
-        return oneOf(declared, element == null ? null : element.getAnnotation(OneOf.class), false);
+        return oneOf(declared, NodeAnnotations.oneOf(declared), false);
     }
 
     /** Resolves a member or creator override; null means no declaration. */
