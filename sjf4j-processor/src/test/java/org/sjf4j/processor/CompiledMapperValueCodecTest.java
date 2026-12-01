@@ -555,7 +555,7 @@ class CompiledMapperValueCodecTest {
         assertTrue(generated.contains("ValueCodec.UUID_CODEC.valueToRaw("), generated);
         assertTrue(generated.contains("NodeMapper.to("), generated);
         assertTrue(generated.contains("Numbers.to("), generated);
-        assertTrue(generated.contains("java.lang.String.valueOf("), generated);
+        assertTrue(generated.contains("String.valueOf("), generated);
         assertFalse(generated.contains("CodecPlan"), generated);
         assertFalse(generated.contains("ScalarPlan"), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
