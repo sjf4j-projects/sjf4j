@@ -285,7 +285,7 @@ OBNT supports extensible object models:
 - Extend `JsonArray` to create a **JAJO (JSON Array Java Object)**, a typed, extensible array node.
 - Use `@NodeValue` to model a Java type as a logical value node.
 - Use `@OneOf` to model polymorphic node types.
-- Implement an `ExternalNode<N, C>` to integrate external nodes into OBNT, including homogeneous native ASTs, heterogeneous containers and scalar-only types.
+- Implement an `ExternalNode<N, C>` to integrate your own structural types into OBNT.
 
 Learn more → [Modeling (OBNT)](https://sjf4j.org/docs/modeling)
 
