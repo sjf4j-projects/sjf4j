@@ -124,7 +124,7 @@ def render(out, results):
                 compiled = rows.get("compiled")
                 jayway_text = f"{best2(jayway):.1f}" if jayway else "—"
                 runtime_text = describe(runtime, jayway) if jayway else describe(runtime)
-                compiled_text = describe(compiled, runtime) if compiled else "—"
+                compiled_text = describe(compiled, jayway if jayway else runtime) if compiled else "—"
                 lines.append(f"| {shape} | {size}KB | {query} | "
                              f"{jayway_text} | {runtime_text} | {compiled_text} |")
     lines += [
@@ -169,7 +169,7 @@ def render(out, results):
         "",
         "## Interpretation",
         "",
-        "- Map and JsonNode Jayway/Runtime comparisons share the **same pre-parsed input**.",
+        "- Map and JsonNode Runtime and Compiled speedups use Jayway as the common baseline on the **same pre-parsed input**.",
         "- POJO comparisons are SJF4J Runtime vs Compiled; do not imply Jayway POJO performance.",
         "- All Map, JsonNode, and POJO query cases include their own Compiled implementation.",
         "- Compiled Filter uses direct predicates for supported expressions; Descendant uses generated OBNT recursion.",
