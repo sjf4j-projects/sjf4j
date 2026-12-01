@@ -478,12 +478,12 @@ public final class ConversionEmitter
         String targetName = JavaExpressions.boxedRawType(types, context.typeUtils, targetType);
 
         String targetAdapter = types.nodeKind(targetType) == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.externalNodeReference(targetType) : null;
+                ? context.metadata.externalNodeReference(targetType) : null;
         if (targetAdapter != null && types.nodeKind(sourceType) != NodeKind.COMPILE_TIME_UNKNOWN) {
             String raw = isEnum(sourceType) ? source + ".name()"
                     : "java.lang.Character".equals(sourceName) ? "String.valueOf(" + source + ")" : source;
             String expression = targetAdapter + ".createValueNode(" + raw + ")";
-            TypeMirror root = ((DeclaredType) context.externalNode(targetType).asType()).getTypeArguments().get(0);
+            TypeMirror root = context.metadata.externalNode(targetType).nodeType;
             if (!types.isAssignableBoxedGeneric(root, targetType)) expression = cast(targetType, expression);
             String result = names.newName("converted");
             out.line(JavaExpressions.boxedType(types, targetType) + " " + result + " = "
@@ -493,7 +493,7 @@ public final class ConversionEmitter
         }
 
         String sourceAdapter = types.nodeKind(sourceType) == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.externalNodeReference(sourceType) : null;
+                ? context.metadata.externalNodeReference(sourceType) : null;
         NodeKind targetKind = types.nodeKind(targetType);
         if (sourceAdapter != null && !targetKind.isValueCodec()
                 && (targetKind.isString() || targetKind.isNumber() || targetKind.isBoolean())) {
@@ -602,7 +602,7 @@ public final class ConversionEmitter
     /** Only lenient conversion needs the source's runtime scalar family. */
     private String emitExternalRaw(JavaWriter out, NameAllocator names, TypeMirror type,
                                    String source, boolean sourceKnownNonNull) {
-        String adapter = context.externalNodeReference(type);
+        String adapter = context.metadata.externalNodeReference(type);
         if (adapter == null) return source;
         String raw = names.newName("externalRaw");
         out.line("Object " + raw + (sourceKnownNonNull ? ";" : " = null;"));
@@ -635,7 +635,7 @@ public final class ConversionEmitter
         String targetLocalType = JavaExpressions.boxedType(types, targetType);
 
         String adapter = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.externalNodeReference(sourceType) : null;
+                ? context.metadata.externalNodeReference(sourceType) : null;
         boolean nullable = !sourceKnownNonNull || adapter != null;
         if (nullable) out.line(targetLocalType + " " + result + " = null;");
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
@@ -729,7 +729,7 @@ public final class ConversionEmitter
     private void emitContainerAdd(JavaWriter out, String result, TypeMirror targetType, NodeKind targetKind,
                                   String index, String value) {
         if (targetKind == NodeKind.COMPILE_TIME_UNKNOWN) {
-            out.line(context.externalNodeReference(targetType) + ".addInArray(" + result + ", " + value + ");");
+            out.line(context.metadata.externalNodeReference(targetType) + ".addInArray(" + result + ", " + value + ");");
             return;
         }
         if (targetKind == NodeKind.ARRAY_ARRAY) {
@@ -838,7 +838,7 @@ public final class ConversionEmitter
         TypeMirror workingType = conversion.workingTargetType();
 
         boolean runtimeSource = types.nodeKind(conversion.sourceType()) == NodeKind.COMPILE_TIME_UNKNOWN;
-        String adapter = runtimeSource ? context.externalNodeReference(conversion.sourceType()) : null;
+        String adapter = runtimeSource ? context.metadata.externalNodeReference(conversion.sourceType()) : null;
         boolean nullable = !sourceKnownNonNull || adapter != null;
         out.line(JavaExpressions.boxedType(types, workingType) + " " + result + (nullable ? " = null;" : ";"));
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
@@ -919,7 +919,7 @@ public final class ConversionEmitter
         String result = names.newName("converted");
         String targetType = JavaExpressions.boxedType(types, conversion.targetType());
         String adapter = dynamic.sourceKind() == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.externalNodeReference(conversion.sourceType()) : null;
+                ? context.metadata.externalNodeReference(conversion.sourceType()) : null;
         boolean nullable = !sourceKnownNonNull || adapter != null;
         if (nullable) out.line(targetType + " " + result + " = null;");
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
@@ -1011,7 +1011,7 @@ public final class ConversionEmitter
     private void emitRuntimeDynamicMembers(JavaWriter out, NameAllocator names,
                                            ConversionCompiler.DynamicObjectPlan dynamic,
                                            String source, String result, TypeMirror sourceType, TypeMirror targetType) {
-        String adapter = context.externalNodeReference(sourceType);
+        String adapter = context.metadata.externalNodeReference(sourceType);
         if (adapter != null) {
             String target = names.newName("destination");
             out.line(JavaExpressions.boxedType(types, targetType) + " " + target + " = " + result + ";");
@@ -1061,7 +1061,7 @@ public final class ConversionEmitter
             out.line("if (" + condition + ") " + (callback ? "return;" : "continue;"));
         }
 
-        if (context.externalNode(targetType) != null && dynamic.sourceKind() == NodeKind.OBJECT_MAP) {
+        if (context.metadata.externalNode(targetType) != null && dynamic.sourceKind() == NodeKind.OBJECT_MAP) {
             String child = names.newName("memberValue");
             out.line(JavaExpressions.boxedType(types, dynamic.valueConversion().sourceType())
                     + " " + child + " = " + valueExpression + ";");
@@ -1072,7 +1072,7 @@ public final class ConversionEmitter
     }
 
     private void emitDynamicPut(JavaWriter out, String target, TypeMirror targetType, String key, String value) {
-        String adapter = context.externalNodeReference(targetType);
+        String adapter = context.metadata.externalNodeReference(targetType);
         out.line(adapter == null ? target + ".put(" + key + ", " + value + ");"
                 : adapter + ".putInObject(" + target + ", " + key + ", " + value + ");");
     }
@@ -1201,7 +1201,7 @@ public final class ConversionEmitter
                 return cast(elementType, source + ".getNode(" + index + ")");
 
             case COMPILE_TIME_UNKNOWN:
-                String adapter = context.externalNodeReference(sourceType);
+                String adapter = context.metadata.externalNodeReference(sourceType);
                 if (adapter != null) {
                     return NodeReadEmitter.rawIndex(context.access.resolveIndex(sourceType), source, index);
                 }
@@ -1299,8 +1299,8 @@ public final class ConversionEmitter
     }
 
     private String externalFactory(TypeMirror type, String method) {
-        String adapter = context.externalNodeReference(type);
-        TypeMirror root = ((DeclaredType) context.externalNode(type).asType()).getTypeArguments().get(0);
+        String adapter = context.metadata.externalNodeReference(type);
+        TypeMirror root = context.metadata.externalNode(type).nodeType;
         String expression = adapter + "." + method + "("
                 + JavaExpressions.boxedClassLiteral(types, context.typeUtils, type) + ")";
         return types.isAssignableBoxedGeneric(root, type) ? expression : cast(type, expression);
