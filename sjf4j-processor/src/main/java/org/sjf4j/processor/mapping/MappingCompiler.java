@@ -215,6 +215,7 @@ public final class MappingCompiler {
     private Assignment compileAssignment(MappingPlan plan, TargetPlan target, Value value,
                                          MappingPlan.Rule rule, GeneratedClass generated) {
         Assignment.Kind strategy = Assignment.Kind.REPLACE;
+        NodeKind arrayTargetKind = null;
         if (target.kind() == TargetPlan.Kind.PATH) {
             // Explicit paths are writes, not implicit in-place container updates.
             strategy = Assignment.Kind.PATH;
@@ -244,6 +245,7 @@ public final class MappingCompiler {
                 }
                 if (!validateArrayContents(plan, existingKind, policy, generated)) return null;
                 strategy = Assignment.Kind.ARRAY_UPDATE;
+                arrayTargetKind = existingKind;
             } else if (kind == NodeKind.OBJECT_MAP || kind == NodeKind.OBJECT_JSON_OBJECT
                     || kind == NodeKind.OBJECT_JOJO) {
                 ObjectPolicy policy = plan.objectPolicy(rule);
@@ -261,7 +263,7 @@ public final class MappingCompiler {
                         ? Assignment.Kind.DIRECT_MAP_UPDATE : Assignment.Kind.OBJECT_UPDATE;
             }
         }
-        return new Assignment(strategy, target, value, rule);
+        return new Assignment(strategy, target, value, rule, arrayTargetKind);
     }
 
     private boolean validateArrayContents(MappingPlan plan, NodeKind kind,
@@ -424,6 +426,7 @@ public final class MappingCompiler {
 
         VariableElement source = plan.primarySource();
         TypeMirror sourceType = plan.primarySourceType();
+        NodeKind targetKind = types.nodeKind(plan.targetType());
 
         if (plan.update() && converters.isCodecConversion(
                 sourceType, plan.targetType())) {
@@ -434,17 +437,23 @@ public final class MappingCompiler {
             return null;
         }
 
-        if (plan.update() && types.nodeKind(plan.targetType()) == NodeKind.OBJECT_MAP &&
+        if (plan.update() && targetKind == NodeKind.OBJECT_MAP &&
                 types.nodeKind(sourceType) != NodeKind.OBJECT_MAP) {
             error(plan.method(), generated, "root Map update requires a declared Map source");
 
             return null;
         }
 
+        if (plan.update() && !types.isArrayNode(targetKind) && targetKind != NodeKind.OBJECT_MAP) {
+            error(plan.method(), generated, "automatic root update requires an array-like or Map target: "
+                    + plan.targetType());
+            return null;
+        }
+
         ConverterResolver.Conversion conversion;
 
         if (plan.update() && types.nodeKind(sourceType) == NodeKind.OBJECT_MAP &&
-                types.nodeKind(plan.targetType()) == NodeKind.OBJECT_MAP) {
+                targetKind == NodeKind.OBJECT_MAP) {
             conversion = ConverterResolver.Conversion.container(sourceType, plan.targetType());
 
         } else {
@@ -470,22 +479,17 @@ public final class MappingCompiler {
             }
         }
 
-        NodeKind targetKind = types.nodeKind(plan.targetType());
         boolean arrayUpdate = plan.update() && types.isArrayNode(targetKind);
-        if (plan.update()) {
-            if (arrayUpdate) {
-                if (types.writeElementType(plan.targetType()) == null) {
-                    error(plan.method(), generated, "root array update target element type is not writable");
-                    return null;
-                }
-                if (!validateArrayContents(plan, targetKind, plan.policy().arrays, generated)) return null;
+        if (arrayUpdate) {
+            if (types.writeElementType(plan.targetType()) == null) {
+                error(plan.method(), generated, "root array update target element type is not writable");
+                return null;
             }
+            if (!validateArrayContents(plan, targetKind, plan.policy().arrays, generated)) return null;
         }
 
         CompiledMethod.RootKind rootKind = plan.create() ? CompiledMethod.RootKind.CREATE
-                : arrayUpdate ? CompiledMethod.RootKind.ARRAY_UPDATE
-                : targetKind == NodeKind.OBJECT_MAP ? CompiledMethod.RootKind.MAP_UPDATE
-                : CompiledMethod.RootKind.NO_UPDATE;
+                : arrayUpdate ? CompiledMethod.RootKind.ARRAY_UPDATE : CompiledMethod.RootKind.MAP_UPDATE;
         boolean guardNull = arrayUpdate
                 ? context.metadata.externalNode(sourceType) != null
                 : plan.create() && plan.targetType().getKind().isPrimitive()
@@ -1036,7 +1040,7 @@ public final class MappingCompiler {
             ROOT
         }
 
-        enum RootKind { CREATE, ARRAY_UPDATE, MAP_UPDATE, NO_UPDATE }
+        enum RootKind { CREATE, ARRAY_UPDATE, MAP_UPDATE }
 
         private final Kind kind;
         final RootKind rootKind;
@@ -1176,12 +1180,14 @@ public final class MappingCompiler {
         private final Value value;
 
         private final MappingPlan.Rule rule;
+        final NodeKind arrayTargetKind;
 
-        Assignment(Kind kind, TargetPlan target, Value value, MappingPlan.Rule rule) {
+        Assignment(Kind kind, TargetPlan target, Value value, MappingPlan.Rule rule, NodeKind arrayTargetKind) {
             this.kind = kind;
             this.target = target;
             this.value = value;
             this.rule = rule;
+            this.arrayTargetKind = arrayTargetKind;
         }
 
         Kind kind() {

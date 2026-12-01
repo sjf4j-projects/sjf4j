@@ -11,6 +11,20 @@ import static org.junit.jupiter.api.Assertions.*;
 class CompiledMapperUpdateValidationTest {
 
     @Test
+    void rejectsUnsupportedAutomaticRootUpdatesBeforeSourceEmission() throws Exception {
+        rejectsRoot("org.sjf4j.JsonObject", "", "automatic root update requires an array-like or Map target");
+
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", "package fixture; import org.sjf4j.annotation.mapping.*; "
+                        + "import org.sjf4j.annotation.node.*; "
+                        + "@CompiledMapper public interface Mapper { "
+                        + "@OneOf(cases={@OneOfCase(type=Cat.class)}) interface Animal {} "
+                        + "final class Cat implements Animal {} "
+                        + "void update(Animal target, Animal source); }"), CodegenProcessor.class);
+        assertRejected(result, "automatic root update requires an array-like or Map target");
+    }
+
+    @Test
     void rejectsInvalidRootArrayPoliciesBeforeSourceEmission() throws Exception {
         rejectsRoot("Set<String>", "", "ArrayPolicy.SET requires an indexed target");
         rejectsRoot("String[]", "@MappingOptions(arrays=ArrayPolicy.ADD)",

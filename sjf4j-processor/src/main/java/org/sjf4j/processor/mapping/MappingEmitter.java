@@ -128,7 +128,7 @@ public final class MappingEmitter {
                         targetKind,
                         compiled.plan().policy().arrays);
 
-            } else if (compiled.rootKind == MappingCompiler.CompiledMethod.RootKind.MAP_UPDATE) {
+            } else {
 
                 conversions.emitMapUpdate(
                         out,
