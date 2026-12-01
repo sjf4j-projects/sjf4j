@@ -1,6 +1,5 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.discovery.CompiledMetadata;
@@ -27,21 +26,10 @@ final class SchemaCodec {
     static SchemaCodec resolve(CompilationContext context, CompiledMetadata metadata,
                                TypeMirror domain, String format, String pattern) {
         if (domain == null || metadata == null || domain.getKind() != TypeKind.DECLARED) return null;
-        NodeKind kind = context.types.nodeKind(domain);
-        if (kind != NodeKind.OBJECT_POJO
-                && !(context.types.isNodeValue(domain) && (kind.isValueCodec() || kind == NodeKind.UNKNOWN))) {
-            return null;
-        }
+        if (!context.types.nodeKind(domain).isValueCodec()) return null;
         ValueCodecMetadata declaration = metadata.valueCodec(domain, pattern == null ? format : null);
-        TypeMirror raw;
-        if (declaration != null) {
-            raw = declaration.rawType;
-        } else if (context.types.isNodeValue(domain) && pattern == null
-                && (format == null || format.isEmpty())) {
-            raw = context.types.nodeValueRawType(domain);
-        } else {
-            return null;
-        }
+        TypeMirror raw = declaration != null ? declaration.rawType
+                : pattern == null ? metadata.codecRawType(domain, format) : null;
         if (raw == null) return null;
         SchemaValue value = SchemaValue.encoded(context, raw);
         return value == null ? null : new SchemaCodec(context.typeUtils.erasure(domain), value,

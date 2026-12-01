@@ -100,7 +100,7 @@ final class FilterCompiler {
             NodeAccess[] prefix = accessPrefix(owner, names);
             TypeMirror leaf = prefix.length == 0 ? owner : prefix[prefix.length - 1].readType();
             boolean missingSuffix = prefix.length < names.size()
-                    && NavigatorCodec.kind(context, leaf).isValueCodec();
+                    && context.types.nodeKind(leaf).isValueCodec();
             NavigatorCodec codec = scalar && prefix.length == names.size()
                     ? NavigatorCodec.resolve(context, leaf) : null;
             if (codec != null && !codec.scalar()) {
@@ -149,7 +149,7 @@ final class FilterCompiler {
     private NodeAccess[] accessPrefix(TypeMirror owner, List<String> members) {
         List<NodeAccess> resolved = new ArrayList<>();
         for (int i = 0; i < members.size(); i++) {
-            if (NavigatorCodec.kind(context, owner).isValueCodec()) break;
+            if (context.types.nodeKind(owner).isValueCodec()) break;
             String member = members.get(i);
             NodeAccess access = member == null ? context.access.resolveIndex(owner)
                     : context.access.resolveName(owner, member);

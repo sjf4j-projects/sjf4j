@@ -54,7 +54,8 @@ Keep experimental, failed, partial and redundant runs in Actions artifacts. Reco
 **Relative performance is the primary metric.** Always compute ratios within each run first, then compare those ratios with the latest accepted same-CPU baseline for every matching case.
 
 - Compare equivalent third-party implementations against SJF4J Runtime and Compiled separately (e.g. Native / Runtime, Native / Compiled, Blackbird / Runtime, Blackbird / Compiled, MapStruct / Compiled).
-- Compare Runtime / Compiled wherever both are available, even if third-party controls exist. Use comparable semantics, representations and measured operations; distinguish CAST and STRICT, or binding-only and binding-plus-validation, explicitly.
+- When Runtime and Compiled share an equivalent third-party reference for the same case, use that reference for both ratios. Omit the redundant Runtime / Compiled ratio from summary tables; it can be derived from the two unrounded reference ratios. When no common equivalent third-party reference exists, report Runtime / Compiled where both are available. Compute it separately when useful for diagnostics.
+- Use comparable semantics, representations and measured operations; distinguish CAST and STRICT, or binding-only and binding-plus-validation, explicitly.
 - For latency, ratio = reference latency / SJF4J latency; for throughput, ratio = SJF4J throughput / reference throughput. Higher is better. Relative change = (candidate ratio / baseline ratio - 1) × 100%. Report old ratio, new ratio and relative change for matching cases; do not rank changes by absolute latency or average unrelated workloads.
 - Report B/op independently (including relative allocation ratios where meaningful); retain absolute latency, raw fork/process data and allocation for diagnosis and reproducibility. Absolute cross-run latency changes are not the primary review metric.
 

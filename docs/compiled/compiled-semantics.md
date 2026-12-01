@@ -32,6 +32,31 @@ and [NodeAccessResolver][access]. Creator selection remains operation-specific
 when the public construction contracts differ. The table specifies ownership,
 not a requirement to merge all plans into a universal IR.
 
+### Compile-time type and codec queries
+
+`TypeSystem.nodeKind` is the sole compile-time node classification. It
+always uses the current compiled interface's metadata. Native OBNT types
+take precedence, followed by external nodes, logical codec values, OneOf
+and ordinary POJOs. Native representation classification is an internal
+implementation detail, not a second public classification.
+
+Object, external and OneOf declared types have an unknown concrete
+representation at compilation time. OneOf dispatch remains a distinct
+operation strategy, selected only when its declaration is not shadowed
+by an earlier representation. JOJO and JAJO keep their native representation
+kind while subclass OneOf metadata can select a polymorphic construction
+strategy, as in Runtime TypeRegistry. A known codec with an unresolved raw type
+is UNKNOWN, not an ordinary POJO.
+
+`CompiledMetadata` provides field and class-level codec information;
+`codecRawType(type, format)` describes one selected encoding, while
+`stableCodecRawType` describes a uniform raw type across selectable
+formats. `hasFieldCodec` queries field declarations, not logical node kind.
+Operation-specific choices (e.g. JDBC typed getters and Binder's
+token-dependent format selection) do not redefine the classification.
+
+No Runtime registry is consulted by these queries.
+
 ## 2. Execution contract
 
 ### 2.1 Modes
@@ -172,9 +197,9 @@ writes are errors rather than dynamic assumptions.
 | M02 | NodeIgnore | D exclusion | D property resolution | D property resolution | D/Y resolved visibility | D/Y JSON projection |
 | M03 | Creator | D read; — write | D mapping creator; — update | D row creator | — constructor selection outside ensure's own allocation rules | — |
 | M04 | Known local codec, stable raw type | D selected metadata/raw operation | D compatible conversion, otherwise F/E | D compatible JDBC raw read; otherwise F/E | D/Y scalar projection | D/Y encoded projection |
-| M05 | Multiple codec raw shapes / runtime-only codec selection | Y selected codec; Runtime metadata where needed | Y/F codec conversion; E known incompatible raw types | D if compatible codec selected, otherwise F/E | ? multi-shape projection contract | ? multi-shape projection contract |
-| M06 | Explicit property codec format/pattern | D/Y selected codec; Runtime lookup when needed | — binding codec selection not an independent Mapping rule | D/F selected format; E known unsupported format | ? property codec projection | D/Y supported projection; F/E unsupported |
-| M07 | Type-level OneOf | See B01-B08 | F target conversion when selected; D reuse/explicit conversion may precede it | — no dedicated polymorphic row/column dispatch | — no subtype dispatch; access follows declared type / dynamic boundary | D optional specialization of schema oneOf, otherwise D/Y generic predicate |
+| M05 | Multiple codec raw shapes / runtime-only codec selection | Y selected codec; Runtime metadata where needed | Y/F codec conversion; E known incompatible raw types | D if compatible codec selected, otherwise F/E | D selected default projection for supported scalar codec; no input-shape dispatch | D/Y default encoded projection; unsupported projection F/E |
+| M06 | Explicit property codec format/pattern | D/Y selected codec; Runtime lookup when needed | — binding format not a Mapping rule; default codec conversion | D/F selected format; E known unsupported format | D/Y ordinary access or default codec projection; not the property binding format | D/Y supported property projection; F/E unsupported |
+| M07 | Type-level OneOf | See B01-B08 | F target conversion when selected; D reuse/explicit conversion may precede it | — no dedicated polymorphic row/column dispatch | Y dynamic declared OneOf access; no subtype dispatch | D optional specialization of schema oneOf, otherwise D/Y generic predicate |
 | M08 | Member/Creator OneOf override | See B01-B08 | — no dedicated member-level OneOf strategy; target type strategy still applies | — no dedicated member-level dispatch | — no member-level dispatch | — no dedicated member-level subtype specialization |
 | M09 | Local ExternalNode adapter | See N14, X01-X03 | D/Y supported source/target operations; E immutable container creation | — | D/Y | D/Y |
 | M10 | Runtime-only extension registration | Y/F only where runtime resolution is selected | Y/F at Runtime conversion | F Runtime codec column | Y dynamic node access | Y dynamic projection or F method |
@@ -321,7 +346,7 @@ cached Runtime writer.
 | X04 | Known logical codec + container encoding + ordinary path traversal | E direct traversal into logical value; inapplicable find selections can be empty |
 | X05 | Known logical codec + schema constraints on raw representation | D/Y supported projection; unsupported projection F/E whole method |
 | X06 | OneOf target + Mapper create/nested conversion | F value conversion when OneOf strategy selected; explicit mapper/reuse precedence may bypass it |
-| X07 | OneOf + Mapper member override / JDBC polymorphic target | — dedicated strategy absent; ? exact diagnostics and behavior for all such declarations |
+| X07 | OneOf + Mapper member override / JDBC polymorphic target | Mapper uses ordinary declared-type conversion (D reuse for assignable Object); JDBC column uses driver typed getObject (Y), interface row without creator E. No dedicated member or JDBC subtype dispatch. |
 | X08 | ExternalNode + descendant find | D/Y homogeneous local child type; E heterogeneous local traversal |
 | X09 | ExternalNode + deep JSON equality in Validator (container const/enum, uniqueItems) | F/E whole method |
 | X10 | Schema oneOf + known Java CURRENT key candidates | D typed specialization if available; D/Y generic branch count; F/E if complete predicate cannot compile |
@@ -330,14 +355,14 @@ cached Runtime writer.
 | X13 | Schema custom vocabularies / unsupported active dialect assertions | F/E whole method |
 | X14 | Inherited schema bindings + unsupported child check | F/E whole method |
 | X15 | Supported parent + recursive typed child (POJO, containers, Creator, CURRENT OneOf) | Compose ordinary child plan; no special compiler per permutation. Explicit B/X boundaries override this rule. |
-| X16 | Local codecs with multiple raw shapes + Navigator/Validator projection | ? confirm selection/shape semantics rather than assume Binder behavior |
-| X17 | Explicit property codec + Navigator/Mapper property access | ? audit projection vs ordinary logical-value treatment; no implicit promise of binding-format equivalence |
-| X18 | Runtime-only registered concrete class not statically recognized as an extension | ? verify classification/diagnostic per operation; not automatically a known external/codec plan |
+| X16 | Local codecs with multiple raw shapes + Navigator/Validator projection | Navigator supported scalar predicate uses selected default codec (D); Validator projects selected default raw shape (D/Y). Neither selects an input format by JSON token. |
+| X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns logical value; predicates and ordinary Mapper conversion use default codec (D/Y), not property binding format. Validator supports explicit property format. |
+| X18 | Runtime-only registered concrete class not statically recognized as an extension | Typed Binder/Mapper/Navigator continue ordinary declared POJO plans (D); Object/runtime boundaries see registered codec (Y/F). JDBC custom typed column uses driver (Y). Validator dynamic projection uses Runtime metadata (Y); typed static projection follows compile-time facts. Runtime-only ExternalNode follows the same visibility rule (dedicated test pending). |
 
 For X15, support is operation-specific: e.g. JDBC is not a recursive
 JSON mapping engine; an immutable target cannot be updated; a Validator
 child F promotes to method F. The rule is not permission to ignore these
-constraints. Unknown rows are audit work, not feature work.
+constraints. Unknown rows are audit work, not feature work. X07/X18 have explicit boundary probes in CompiledSemanticsBoundaryTest; their new test results must be confirmed in CI. X16/X17 scalar format behavior is covered by the merged CompiledSemanticsCodecTest. Other raw shapes and patterns retain their operation-specific constraints.
 
 ## 6. Binder backend realization (separate axis)
 

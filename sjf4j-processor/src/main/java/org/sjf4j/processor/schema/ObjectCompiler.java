@@ -401,19 +401,10 @@ final class ObjectCompiler {
         if (type == null) return true;
         if ("java.lang.Object".equals(type.toString())) return true;
         NodeKind kind = context.types.nodeKind(type);
-        // Scalar and array declarations cannot be treated as dynamic objects;
-        // in particular their generated expressions may be primitive values.
-        // A codec-backed value is never a traversable object, even when its
-        // raw encoding is Map/List. Generate a JsonType.of guard for these
-        // declarations instead of treating them as static POJOs.
+        // Logical values are atomic, including container-encoded codecs.
         if (kind.isValueCodec()) return true;
+        // Scalar and array expressions may be primitive values.
         if (kind.isValue() || kind.isArray()) return false;
-        // Compile-time NodeKind detects annotated @NodeValue methods; also
-        // check known @NodeValue codec registry declarations (e.g. Instant).
-        // Otherwise a final codec-backed Java class might be compiled as a POJO.
-        TypeElement registered = context.types.typeElement(type);
-        if (kind == NodeKind.OBJECT_POJO && registered != null
-                && schemaCompiler.codecMetadata().hasValueCodec(type)) return true;
         if (kind != NodeKind.OBJECT_POJO) return true;
         TypeElement owner = context.types.typeElement(type);
         return owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
