@@ -1,0 +1,178 @@
+name: Phase 3 paired performance verification (temporary)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/phase3-performance-verification.yml'
+permissions:
+  contents: read
+env:
+  BASE_PROCESSOR: ffcad62737616ed45ee629e3ded8fda96c863c22
+  CANDIDATE: a238e3d8d4a9d40c5eefb756e5616b263ed72151
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a238e3d8d4a9d40c5eefb756e5616b263ed72151
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build candidate and isolated pre-phase-3 processor baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/paired"
+          ./gradlew :sjf4j-testbench:jmhJar
+          cp "$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)" "$RUNNER_TEMP/paired/candidate.jar"
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$CANDIDATE"
+          cd "$RUNNER_TEMP/baseline"
+          git restore --source "$BASE_PROCESSOR" --staged --worktree -- sjf4j-processor/src/main/java
+          ./gradlew :sjf4j-testbench:jmhJar
+          cp "$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)" "$RUNNER_TEMP/paired/baseline.jar"
+          {
+            echo "Candidate: $CANDIDATE"
+            echo "Baseline: $CANDIDATE with only processor main Java sources restored from $BASE_PROCESSOR"
+            echo "Both builds use identical JMH workloads and dependency versions."
+            java -version 2>&1
+          } > "$RUNNER_TEMP/paired/build.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-jmh
+          path: ${{ runner.temp }}/paired/
+          if-no-files-found: error
+          retention-days: 7
+  benchmark:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        suite: [binding-jackson2, binding-jackson3, binding-fastjson2, binding-gson, binding-jsonp, binding-simple, binding-snake, mapping, path, schema, jdbc]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v8
+        with:
+          name: paired-jmh
+          path: paired
+      - name: Run paired representative JMH cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          lscpu > results/runner.txt
+          java -version 2>> results/runner.txt
+          cat paired/build.txt >> results/runner.txt
+          args=(-f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -prof gc -rf json -foe true)
+          case "$SUITE" in
+            binding-*)
+              backend="${SUITE#binding-}"
+              case "$backend" in
+                jackson2|jackson3) modes=runtime,compiled,native,blackbird ;;
+                jsonp|simple) modes=runtime,compiled ;;
+                *) modes=runtime,compiled,native ;;
+              esac
+              selector='org.sjf4j.testbench.binding.fabien.Fabien(ReadBenchmark.read|WriteBenchmark.write)$'
+              args+=(-p "backend=$backend" -p "implementation=$modes" -p model=users -p shape=pojo,map -p sizeKb=100 -p seed=12345,324)
+              ;;
+            mapping)
+              selector='MappingFullBenchmark\.((order_(classic|extended)|pojo_(direct|flat|nested|update)|collection_(item|list|map))_(mapstruct|compiled)|json_map_(mapstruct|cast|strict))$'
+              args+=(-p sizeKb=100)
+              ;;
+            path)
+              selector='PathFullBenchmark\.(map|jsonnode|pojo)_(direct|wildcard|filter|descendant|slice)_(jayway|runtime|compiled)$'
+              args+=(-p sizeKb=100)
+              ;;
+            schema)
+              selector='CreekSchemaBenchmark\.(pojo_isValid_runtime|pojo_isValid_compiled|map_isValid_runtime|map_isValid_compiled|jsonNode_isValid_runtime|jsonNode_isValid_networknt|roundtrip_jackson|roundtrip_compiled|roundtrip_isValid_runtime|roundtrip_isValid_compiled)$'
+              ;;
+            jdbc)
+              selector='JdbcFullBenchmark\.(pojo|record|map)_(list|row)_(compiled|spring|mybatisAuto|mybatisExplicit|mybatisCursor)$'
+              args+=(-p rows=1000)
+              ;;
+            *) exit 1 ;;
+          esac
+          for revision in baseline candidate; do
+            java -jar "paired/$revision.jar" "$selector" "${args[@]}" -rff "results/$revision.json" 2>&1 | tee "results/$revision.log"
+          done
+      - name: Compare paired ratios (Best 2 Mean)
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee results/ratios.md >> "$GITHUB_STEP_SUMMARY"
+          import json, math, os
+          from collections import defaultdict
+          from pathlib import Path
+          from statistics import mean
+
+          suite = os.environ["SUITE"]
+          def load(revision):
+              groups = defaultdict(dict)
+              rows = json.loads(Path(f"results/{revision}.json").read_text())
+              if not rows:
+                  raise SystemExit("No JMH cases")
+              for row in rows:
+                  method = row["benchmark"].rsplit(".", 1)[-1]
+                  params = dict(row.get("params", {}))
+                  if suite.startswith("binding-"):
+                      impl = params.pop("implementation")
+                      group = method
+                  else:
+                      group, impl = method.rsplit("_", 1)
+                  key = (group, tuple(sorted(params.items())))
+                  metric = row["primaryMetric"]
+                  forks = metric["rawData"]
+                  assert row["mode"] == "avgt", row["benchmark"]
+                  assert len(forks) == 3 and all(len(fork) == 5 for fork in forks), row["benchmark"]
+                  score = mean(sorted(mean(fork) for fork in forks)[:2])
+                  assert math.isfinite(score) and score > 0 and impl not in groups[key]
+                  groups[key][impl] = (score, metric["scoreUnit"])
+              return groups
+
+          base, head = load("baseline"), load("candidate")
+          assert base.keys() == head.keys(), "Workload mismatch"
+          def ratio(group, competitor, sjf4j):
+              x, xu = group[competitor]
+              y, yu = group[sjf4j]
+              assert xu == yu, (xu, yu)
+              return x / y
+          print(f"## {suite} — paired ratios")
+          print("JDK 25, same runner, 3 forks × 5 warmup/5 measurement iterations, 1s each; independent Best 2 Mean. Higher ratio is better. Shared-runner diagnostic, not a publication baseline.")
+          print()
+          print("| Case / params | Comparison | Before | After | Change |")
+          print("|---|---|---:|---:|---:|")
+          count = 0
+          for key in sorted(base):
+              b, h = base[key], head[key]
+              assert b.keys() == h.keys(), key
+              internal = [i for i in b if i in {"runtime", "compiled", "cast", "strict"}]
+              third = [i for i in b if i not in internal]
+              pairs = [(c, s) for c in third for s in internal]
+              if not pairs and "runtime" in b and "compiled" in b:
+                  pairs = [("runtime", "compiled")]
+              assert pairs, key
+              label = key[0] + (" / " + ", ".join(f"{k}={v}" for k,v in key[1]) if key[1] else "")
+              for c,s in pairs:
+                  before, after = ratio(b,c,s), ratio(h,c,s)
+                  delta = (after / before - 1) * 100
+                  print(f"| {label} | {c}/{s} | {before:.3f}× | {after:.3f}× | {delta:+.1f}% |")
+                  count += 1
+          print(f"\n{count} comparable ratios.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase3-${{ matrix.suite }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 30
