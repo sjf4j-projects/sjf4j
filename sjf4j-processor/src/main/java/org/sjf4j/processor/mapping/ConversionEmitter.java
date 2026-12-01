@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.code.NameHints;
+import org.sjf4j.processor.mapping.ConversionCompiler.ScalarPlan;
 
 import org.sjf4j.processor.mapping.target.TargetCreationEmitter;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
@@ -330,18 +331,21 @@ public final class ConversionEmitter
 
             case LENIENT_SCALAR:
                 return emitNodeMapperAs(out, names, conversion.targetType(),
-                        emitExternalRaw(out, names, conversion.sourceType(), source, sourceKnownNonNull));
+                        emitExternalRaw(out, names, conversion.scalar, source, sourceKnownNonNull));
 
             case ENUM:
                 return emitEnum(out, names, conversion, source);
 
             case VALUE_CODEC:
             case CODEC_ENCODE:
-                String local = codecs.emit(out, names, conversion, source, sourceKnownNonNull);
-                if (local != null) return local;
-                return conversion.kind() == ConversionCompiler.CompiledConversion.Kind.CODEC_ENCODE
-                        ? emitCodecRaw(out, names, conversion.targetType(), source)
-                        : emitNodeMapperTo(out, names, conversion.targetType(), source, "codec");
+                switch (conversion.codec.kind) {
+                    case RUNTIME_RAW:
+                        return emitCodecRaw(out, names, conversion.targetType(), source);
+                    case RUNTIME_VALUE:
+                        return emitNodeMapperTo(out, names, conversion.targetType(), source, "codec");
+                    default:
+                        return codecs.emit(out, names, conversion, source, sourceKnownNonNull);
+                }
 
             case ONE_OF:
                 return emitNodeMapperTo(out, names, conversion.targetType(), source, "oneOf");
@@ -472,18 +476,16 @@ public final class ConversionEmitter
 
     private String emitScalar(JavaWriter out, NameAllocator names,
                               ConversionCompiler.CompiledConversion conversion, String source, boolean sourceKnownNonNull) {
-        TypeMirror sourceType = types.boxed(conversion.sourceType());
         TypeMirror targetType = types.boxed(conversion.targetType());
-        String sourceName = JavaExpressions.boxedRawType(types, context.typeUtils, sourceType);
-        String targetName = JavaExpressions.boxedRawType(types, context.typeUtils, targetType);
-
-        String targetAdapter = types.nodeKind(targetType) == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.metadata.externalNodeReference(targetType) : null;
-        if (targetAdapter != null && types.nodeKind(sourceType) != NodeKind.COMPILE_TIME_UNKNOWN) {
-            String raw = isEnum(sourceType) ? source + ".name()"
-                    : "java.lang.Character".equals(sourceName) ? "String.valueOf(" + source + ")" : source;
+        ScalarPlan scalar = conversion.scalar;
+        if (scalar.kind == ScalarPlan.Kind.EXTERNAL_CREATE
+                || scalar.kind == ScalarPlan.Kind.EXTERNAL_CREATE_ENUM
+                || scalar.kind == ScalarPlan.Kind.EXTERNAL_CREATE_CHAR) {
+            String targetAdapter = scalar.adapter.reference();
+            String raw = scalar.kind == ScalarPlan.Kind.EXTERNAL_CREATE_ENUM ? source + ".name()"
+                    : scalar.kind == ScalarPlan.Kind.EXTERNAL_CREATE_CHAR ? "String.valueOf(" + source + ")" : source;
             String expression = targetAdapter + ".createValueNode(" + raw + ")";
-            TypeMirror root = context.metadata.externalNode(targetType).nodeType;
+            TypeMirror root = scalar.adapter.nodeType;
             if (!types.isAssignableBoxedGeneric(root, targetType)) expression = cast(targetType, expression);
             String result = names.newName("converted");
             out.line(JavaExpressions.boxedType(types, targetType) + " " + result + " = "
@@ -492,27 +494,16 @@ public final class ConversionEmitter
             return result;
         }
 
-        String sourceAdapter = types.nodeKind(sourceType) == NodeKind.COMPILE_TIME_UNKNOWN
-                ? context.metadata.externalNodeReference(sourceType) : null;
-        NodeKind targetKind = types.nodeKind(targetType);
-        if (sourceAdapter != null && !targetKind.isValueCodec()
-                && (targetKind.isString() || targetKind.isNumber() || targetKind.isBoolean())) {
-            return emitExternalScalar(out, names, sourceAdapter, source, targetType, sourceKnownNonNull);
-        }
-
-        /*
-         * A value declared as Object has no compile-time NodeKind. Keep the
-         * generated fallback inside the OBNT layer instead of routing through
-         * a binder: NodeMapper performs strict runtime value-kind conversion.
-         */
-        if (types.nodeKind(conversion.sourceType()) == NodeKind.COMPILE_TIME_UNKNOWN) {
-            return emitNodeMapperTo(out, names, conversion.targetType(), source, "converted");
+        if (scalar.kind == ScalarPlan.Kind.EXTERNAL_NUMBER
+                || scalar.kind == ScalarPlan.Kind.EXTERNAL_BOOLEAN
+                || scalar.kind == ScalarPlan.Kind.EXTERNAL_STRING) {
+            return emitExternalScalar(out, names, scalar, source, targetType, sourceKnownNonNull);
         }
 
         /*
          * Number -> Number
          */
-        if (isNumber(sourceName) && isNumber(targetName)) {
+        if (scalar.kind == ScalarPlan.Kind.NUMBER) {
             String value = names.newName("converted");
             out.line(JavaExpressions.boxedType(types, targetType) + " " + value + " = " + source
                     + " == null ? null : org.sjf4j.util.Numbers.to(" + source
@@ -524,7 +515,7 @@ public final class ConversionEmitter
         /*
          * char / Character -> String
          */
-        if ("java.lang.String".equals(targetName) && "java.lang.Character".equals(sourceName)) {
+        if (scalar.kind == ScalarPlan.Kind.CHAR_TO_STRING) {
             String value = names.newName("converted");
             out.line("java.lang.String " + value + " = " + source +
                     " == null ? null : java.lang.String.valueOf(" + source + ");");
@@ -535,7 +526,7 @@ public final class ConversionEmitter
         /*
          * enum -> String
          */
-        if ("java.lang.String".equals(targetName) && isEnum(sourceType)) {
+        if (scalar.kind == ScalarPlan.Kind.ENUM_TO_STRING) {
             String value = names.newName("converted");
             out.line("java.lang.String " + value + " = " + source + " == null ? null : " + source + ".name();");
 
@@ -545,7 +536,7 @@ public final class ConversionEmitter
         /*
          * String -> Character
          */
-        if ("java.lang.String".equals(sourceName) && "java.lang.Character".equals(targetName)) {
+        if (scalar.kind == ScalarPlan.Kind.STRING_TO_CHAR) {
             String value = names.newName("converted");
             out.line("java.lang.Character " + value + " = " + source +
                     " == null ? null : " + source + ".charAt(0);");
@@ -556,7 +547,7 @@ public final class ConversionEmitter
         /*
          * String -> enum
          */
-        if ("java.lang.String".equals(sourceName) && isEnum(targetType)) {
+        if (scalar.kind == ScalarPlan.Kind.STRING_TO_ENUM) {
             String value = names.newName("converted");
             out.line(JavaExpressions.boxedType(types, targetType) + " " + value + " = " + source + " == null ? null : " +
                     JavaExpressions.boxedType(types, targetType) + ".valueOf(" + source + ");");
@@ -567,28 +558,29 @@ public final class ConversionEmitter
         /*
          * Boolean -> Boolean should normally have resolved as DIRECT.
          */
-        if ("java.lang.Boolean".equals(sourceName) && "java.lang.Boolean".equals(targetName)) return source;
+        if (scalar.kind == ScalarPlan.Kind.REUSE) return source;
 
-        /*
-         * @NodeValue / registered scalar codecs.
-         */
-        return emitNodeMapperTo(out, names, conversion.targetType(), source, "converted");
+        if (scalar.kind == ScalarPlan.Kind.RUNTIME)
+            return emitNodeMapperTo(out, names, conversion.targetType(), source, "converted");
+        throw new AssertionError(scalar.kind);
     }
 
     /** Strict extraction uses the target scalar family, not runtime shape dispatch. */
-    private String emitExternalScalar(JavaWriter out, NameAllocator names, String adapter,
+    private String emitExternalScalar(JavaWriter out, NameAllocator names, ScalarPlan scalar,
                                       String source, TypeMirror targetType, boolean sourceKnownNonNull) {
-        NodeKind kind = types.nodeKind(targetType);
+        String adapter = scalar.adapter.reference();
+        boolean numeric = scalar.kind == ScalarPlan.Kind.EXTERNAL_NUMBER;
+        boolean bool = scalar.kind == ScalarPlan.Kind.EXTERNAL_BOOLEAN;
         String target = JavaExpressions.boxedRawType(types, context.typeUtils, targetType);
-        String rawType = kind.isNumber() ? "java.lang.Number"
-                : kind.isBoolean() ? "java.lang.Boolean" : "java.lang.String";
-        String method = kind.isNumber() ? "toNumber" : kind.isBoolean() ? "toBoolean" : "toString";
+        String rawType = numeric ? "java.lang.Number"
+                : bool ? "java.lang.Boolean" : "java.lang.String";
+        String method = numeric ? "toNumber" : bool ? "toBoolean" : "toString";
         String raw = names.newName("externalRaw");
         String expression = adapter + "." + method + "(" + source + ")";
         out.line(rawType + " " + raw + " = "
                 + (sourceKnownNonNull ? expression : source + " == null ? null : " + expression) + ";");
         if (rawType.equals(target)) return raw;
-        if (kind.isNumber()) {
+        if (numeric) {
             String result = names.newName("converted");
             out.line(JavaExpressions.boxedType(types, targetType) + " " + result + " = " + raw
                     + " == null ? null : org.sjf4j.util.Numbers.to(" + raw + ", "
@@ -600,10 +592,10 @@ public final class ConversionEmitter
     }
 
     /** Only lenient conversion needs the source's runtime scalar family. */
-    private String emitExternalRaw(JavaWriter out, NameAllocator names, TypeMirror type,
+    private String emitExternalRaw(JavaWriter out, NameAllocator names, ScalarPlan scalar,
                                    String source, boolean sourceKnownNonNull) {
-        String adapter = context.metadata.externalNodeReference(type);
-        if (adapter == null) return source;
+        if (scalar.adapter == null) return source;
+        String adapter = scalar.adapter.reference();
         String raw = names.newName("externalRaw");
         out.line("Object " + raw + (sourceKnownNonNull ? ";" : " = null;"));
         if (!sourceKnownNonNull) out.beginBlock("if (" + source + " != null)");
@@ -1315,18 +1307,6 @@ public final class ConversionEmitter
     private boolean isEnum(TypeMirror type) {
         TypeElement element = types.typeElement(types.concrete(type));
         return element != null && "ENUM".equals(element.getKind().name());
-    }
-
-    private boolean isNumber(String name) {
-        return "java.lang.Byte".equals(name) ||
-                "java.lang.Short".equals(name) ||
-                "java.lang.Integer".equals(name) ||
-                "java.lang.Long".equals(name) ||
-                "java.lang.Float".equals(name) ||
-                "java.lang.Double".equals(name) ||
-                "java.math.BigInteger".equals(name) ||
-                "java.math.BigDecimal".equals(name) ||
-                "java.lang.Number".equals(name);
     }
 
     private boolean isInterfaceOrAbstract(TypeMirror type) {
