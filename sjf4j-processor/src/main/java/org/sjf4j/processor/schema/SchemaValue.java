@@ -106,8 +106,7 @@ final class SchemaValue {
             if (kind != NodeKind.OBJECT_POJO) {
                 return new SchemaValue(type, Shape.OBJECT, false);
             }
-            if (element != null && element.getModifiers().contains(Modifier.FINAL)
-                    && (metadata == null || !metadata.isCodecType(type))) {
+            if (element != null && element.getModifiers().contains(Modifier.FINAL)) {
                 return new SchemaValue(type, Shape.OBJECT, false);
             }
         }
