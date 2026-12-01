@@ -92,7 +92,9 @@ public final class PropertyResolver {
         for (Element member : elements.getAllMembers(type)) {
             if (member.getKind() == ElementKind.FIELD
                     && member.getAnnotation(NodeProperty.class) != null
-                    && !member.getModifiers().contains(Modifier.STATIC)) {
+                    && !member.getModifiers().contains(Modifier.STATIC)
+                    && !member.getModifiers().contains(Modifier.TRANSIENT)
+                    && !ignored(member, member.asType())) {
                 annotatedFields.putIfAbsent(member.getSimpleName().toString(), (VariableElement) member);
             }
         }
@@ -108,7 +110,9 @@ public final class PropertyResolver {
             }
 
             if (member.getKind() == ElementKind.FIELD) {
-                addField(builders, type, declaredOwner, (VariableElement) member);
+                if (!modifiers.contains(Modifier.TRANSIENT) && !ignored(member, member.asType())) {
+                    addField(builders, type, declaredOwner, (VariableElement) member);
+                }
             } else if (member.getKind() == ElementKind.METHOD) {
                 addMethod(builders, type, declaredOwner, (ExecutableElement) member, annotatedFields);
             }
@@ -218,10 +222,8 @@ public final class PropertyResolver {
                     transientFields.add(name);
                 }
                 if (modifiers.contains(Modifier.TRANSIENT)) continue;
-                if (!fields || member.getAnnotation(NodeIgnore.class) != null) continue;
+                if (!fields || ignored(member, member.asType())) continue;
                 VariableElement field = (VariableElement) member;
-                TypeElement fieldType = types.typeElement(field.asType());
-                if (fieldType != null && fieldType.getAnnotation(NodeIgnore.class) != null) continue;
 
                 boolean explicit = member.getAnnotation(NodeProperty.class) != null
                         || annotations.explicitPropertyName(member) != null
@@ -287,7 +289,8 @@ public final class PropertyResolver {
                     String name = getter
                             ? getterPropertyName(type, method, resolved.getReturnType())
                             : setter ? setterPropertyName(method) : null;
-                    if (name == null) continue;
+                    if (name == null || ignored(member, getter ? method.getReturnType()
+                            : method.getParameters().get(0).asType())) continue;
                     BindingFamily family = families.computeIfAbsent(name,
                             key -> new BindingFamily(new Builder(type, key)));
                     String renamed = annotations.explicitPropertyName(method);
@@ -405,6 +408,7 @@ public final class PropertyResolver {
             ExecutableElement method,
             Map<String, VariableElement> annotatedFields) {
 
+        if (method.getAnnotation(NodeIgnore.class) != null) return;
         ExecutableType resolved = (ExecutableType) typeUtils.asMemberOf(owner, method);
         String explicitName = annotations.explicitPropertyName(method);
 
@@ -418,7 +422,7 @@ public final class PropertyResolver {
          */
         if (method.getParameters().isEmpty()
                 && resolved.getReturnType().getKind()
-                != TypeKind.VOID) {
+                != TypeKind.VOID && !ignored(method, method.getReturnType())) {
 
             String baseName = getterPropertyName(type, method, resolved.getReturnType());
 
@@ -446,7 +450,7 @@ public final class PropertyResolver {
          */
         if (method.getParameters().size() == 1
                 && resolved.getReturnType().getKind()
-                == TypeKind.VOID) {
+                == TypeKind.VOID && !ignored(method, method.getParameters().get(0).asType())) {
 
             String baseName = setterPropertyName(method);
 
@@ -460,6 +464,13 @@ public final class PropertyResolver {
                         priority);
             }
         }
+    }
+
+    /** Exclude a property source, not the other sources of its family. */
+    private boolean ignored(Element member, TypeMirror valueType) {
+        if (member.getAnnotation(NodeIgnore.class) != null) return true;
+        TypeElement type = types.typeElement(valueType);
+        return type != null && type.getAnnotation(NodeIgnore.class) != null;
     }
 
     private String getterPropertyName(

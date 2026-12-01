@@ -692,22 +692,14 @@ public final class ConverterResolver {
 
             boolean compatible;
             if (targetCodec) {
-                // Automatic decoding considers every JSON shape, not just the
-                // default output format. The selected codec enforces its own
-                // raw Class at runtime (including same-shape format choices).
+                // Validate the actual selected format, not any format in the
+                // shape group. This must agree with generated read selection.
                 if (!targetFormats.isEmpty()) {
-                    compatible = false;
-                    for (ValueCodecMetadata format : targetFormats) {
-                        if (types.isAssignableErasure(
-                                types.boxed(sourceRaw), types.boxed(format.rawType))) {
-                            compatible = true;
-                            break;
-                        }
-                    }
-                } else {
-                    compatible = types.isAssignableErasure(
-                            types.boxed(sourceRaw), types.boxed(targetRaw));
+                    ValueCodecMetadata selected = metadata.valueCodecForRead(target, types.jsonType(sourceRaw));
+                    targetRaw = selected == null ? null : selected.rawType;
                 }
+                compatible = targetRaw != null && types.isAssignableErasure(
+                        types.boxed(sourceRaw), types.boxed(targetRaw));
             } else {
                 NodeKind sourceKind = types.nodeKind(sourceRaw);
                 NodeKind targetKind = types.nodeKind(targetRaw);

@@ -518,4 +518,23 @@ class CompiledMapperValueCodecTest {
         assertTrue(invalid.diagnostics().contains("cannot decode a ValueCodec into subtype"), invalid.diagnostics());
     }
 
+    @Test
+    void rejectsRawClassIncompatibleWithSelectedSameShapeCodec() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Token.java", "package fixture; public final class Token {}");
+        sources.put("fixture/Mapper.java", "package fixture; import org.sjf4j.annotation.mapping.*; "
+                + "import org.sjf4j.annotation.node.*; import org.sjf4j.value.ValueCodec; "
+                + "@CompiledMapper public interface Mapper { "
+                + "@NodeValue(format=\"long\",defaultCodec=true) ValueCodec<Token,Long> LONG = null; "
+                + "@NodeValue(format=\"int\") ValueCodec<Token,Integer> INT = null; "
+                + "Token decode(Integer raw); }");
+        NavigatorTestCompiler.Result invalid = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(invalid.success, invalid.diagnostics());
+        assertTrue(invalid.diagnostics().contains("incompatible ValueCodec raw types"), invalid.diagnostics());
+        sources.put("fixture/Mapper.java", sources.get("fixture/Mapper.java").replace("decode(Integer raw)", "decode(Long raw)"));
+        NavigatorTestCompiler.Result valid = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(valid.success, valid.diagnostics());
+        assertTrue(valid.generatedSource("fixture/Mapper_Impl.java").contains("Mapper.LONG.rawToValue("));
+    }
+
 }

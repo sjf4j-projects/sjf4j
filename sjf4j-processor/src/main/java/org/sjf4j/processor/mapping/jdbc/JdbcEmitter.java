@@ -1407,8 +1407,7 @@ public final class JdbcEmitter {
         }
         out.line(rawType + " " + raw + " = " + expression + ";");
         out.line(read.targetType() + " " + value + " = " + raw + " == null ? null : "
-                + codec.declaration.getEnclosingElement() + "."
-                + codec.declaration.getSimpleName() + ".rawToValue(" + raw + ");");
+                + codec.reference() + ".rawToValue(" + raw + ");");
         return value;
     }
 

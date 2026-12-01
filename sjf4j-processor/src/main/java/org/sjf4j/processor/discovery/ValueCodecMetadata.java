@@ -10,6 +10,10 @@ public final class ValueCodecMetadata {
     public final String format;
     public final Element declaration;
 
+    public String reference() {
+        return declaration.getEnclosingElement() + "." + declaration.getSimpleName();
+    }
+
     ValueCodecMetadata(TypeMirror valueType, TypeMirror rawType,
             String format, Element declaration) {
         this.valueType = valueType;

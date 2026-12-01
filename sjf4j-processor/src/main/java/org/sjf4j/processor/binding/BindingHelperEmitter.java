@@ -198,7 +198,7 @@ final class BindingHelperEmitter {
     private String codecInfo(BindingValue value, ValueCodecMetadata codec, String pattern) {
         String expression = "org.sjf4j.value.ValueInfo.ofCodec(" + JavaWriter.stringLiteral(codec.format)
                 + ", " + codec.valueType + ".class, " + codec.rawType + ".class, "
-                + codec.declaration.getEnclosingElement() + "." + codec.declaration.getSimpleName() + ")";
+                + codec.reference() + ")";
         if (pattern != null) expression += ".withPattern(" + JavaWriter.stringLiteral(pattern) + ")";
         if (!context.typeUtils.isSameType(context.typeUtils.erasure(value.type()),
                 context.typeUtils.erasure(codec.valueType))) {

@@ -154,10 +154,10 @@ public final class TypeSystem {
         // Match NodeKind.plainOf precedence for overlapping container types.
 
         if (isAssignableErasure(type, mapType)) return NodeKind.OBJECT_MAP;
+        if (isAssignableErasure(type, listType)) return NodeKind.ARRAY_LIST;
         if (isSameErasure(type, jsonObjectType)) return NodeKind.OBJECT_JSON_OBJECT;
         if (isAssignableErasure(type, jsonObjectType)) return NodeKind.OBJECT_JOJO;
 
-        if (isAssignableErasure(type, listType)) return NodeKind.ARRAY_LIST;
         if (isSameErasure(type, jsonArrayType)) return NodeKind.ARRAY_JSON_ARRAY;
         if (isAssignableErasure(type, jsonArrayType)) return NodeKind.ARRAY_JAJO;
 
@@ -274,6 +274,7 @@ public final class TypeSystem {
      * JsonNode may have any shape even though its precise NodeKind is unknown.</p>
      */
     public boolean isExternalNode(TypeMirror type) {
+        if (!canUseExternalNode(type)) return false;
         if (isAssignableErasure(type, jackson3NodeType)
                 || isAssignableErasure(type, jackson2NodeType)
                 || isAssignableErasure(type, gsonNodeType)
@@ -797,11 +798,24 @@ public final class TypeSystem {
      * --------------------------------------------------------------
      */
 
-    /**
-     * Determines the JSON value kind represented by an @NodeValue type from
-     * its @ValueToRaw method.
-     */
-    /** Logical value kind of an encoded raw type, independent of domain metadata. */
+    /** External adapters may not replace native representations or Object. */
+    public boolean canUseExternalNode(TypeMirror type) {
+        return type != null && !isObject(type) && nativeKind(type) == NodeKind.UNKNOWN;
+    }
+
+    /** Validate a codec declaration, not a second public node classification. */
+    public void validateCodecDeclaration(TypeMirror valueType, TypeMirror rawType) {
+        if (nativeKind(valueType) != NodeKind.UNKNOWN) {
+            throw new IllegalArgumentException("cannot register ValueCodec for native OBNT type '"
+                    + valueType + "'");
+        }
+        if (codecKind(rawType) == NodeKind.UNKNOWN) {
+            throw new IllegalArgumentException("invalid ValueCodec raw type '" + rawType
+                    + "': expected String, Number, Boolean, Map or List");
+        }
+    }
+
+    /** Logical value kind of a permitted codec raw type. */
     private NodeKind codecKind(TypeMirror rawType) {
         switch (nativeKind(rawType)) {
             case VALUE_STRING:
@@ -811,12 +825,10 @@ public final class TypeSystem {
             case VALUE_BOOLEAN:
                 return NodeKind.VALUE_CODEC_BOOLEAN;
             case OBJECT_MAP:
-                return NodeKind.VALUE_CODEC_MAP;
+                return isSameErasure(rawType, mapType) ? NodeKind.VALUE_CODEC_MAP : NodeKind.UNKNOWN;
             case ARRAY_LIST:
-                return NodeKind.VALUE_CODEC_LIST;
+                return isSameErasure(rawType, listType) ? NodeKind.VALUE_CODEC_LIST : NodeKind.UNKNOWN;
             default:
-                // Unsupported @ValueToRaw declarations are rejected by the
-                // runtime registry; preserve UNKNOWN for unresolved annotations.
                 return NodeKind.UNKNOWN;
         }
     }

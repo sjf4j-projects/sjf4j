@@ -37,6 +37,19 @@ public final class ValueCodecResolver {
         scan();
     }
 
+    /** Check every visible declaration once TypeSystem is available. */
+    void validateDeclarations() {
+        for (Map<String, ValueCodecMetadata> formats : byType.values()) {
+            for (ValueCodecMetadata codec : formats.values()) {
+                try {
+                    context.types.validateCodecDeclaration(codec.valueType, codec.rawType);
+                } catch (IllegalArgumentException e) {
+                    context.error(codec.declaration, e.getMessage());
+                }
+            }
+        }
+    }
+
     /** True if a codec is registered for this type or its nearest ancestor. */
     public boolean contains(TypeMirror valueType) {
         return registrations(valueType) != null;

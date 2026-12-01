@@ -100,6 +100,7 @@ class RegistryDiscoveryTest {
                 result.diagnostics());
         assertTrue(result.diagnostics().contains("KIND java.lang.String -> VALUE_STRING"),
                 result.diagnostics());
+        assertFalse(result.diagnostics().contains("ADAPTER java.lang.String ->"), result.diagnostics());
     }
 
     @Test
@@ -127,7 +128,8 @@ class RegistryDiscoveryTest {
                 "package fixture; import org.sjf4j.external.ExternalNode; import org.sjf4j.value.ValueCodec; "
                 + "public interface Extensions { "
                 + "ExternalNode<Tree,Object> TREE = null; "
-                + "ValueCodec<String,Long> STRING = null; }");
+                + "ExternalNode<java.io.Serializable,Object> SERIALIZABLE = null; "
+                + "ValueCodec<CharSequence,Long> CHAR_SEQUENCE = null; }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
                 input, RegistryDiscoveryProbeProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -141,6 +143,41 @@ class RegistryDiscoveryTest {
                 result.diagnostics());
         assertTrue(result.diagnostics().contains("KIND fixture.Choice -> COMPILE_TIME_UNKNOWN"),
                 result.diagnostics());
+    }
+
+    @Test
+    void rejectsInvalidCodecDeclarationsEvenWhenUnused() throws Exception {
+        for (String raw : new String[]{"Character", "Void", "Object", "java.util.HashMap", "java.util.ArrayList"}) {
+            Map<String, String> input = sources(
+                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    + "import org.sjf4j.value.ValueCodec; "
+                    + "@CompiledBinder public interface Binder { ValueCodec<Money," + raw + "> BAD = null; }");
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(input, CodegenProcessor.class);
+            assertFalse(result.success, result.diagnostics());
+            assertTrue(result.diagnostics().contains("invalid ValueCodec raw type"), result.diagnostics());
+        }
+        Map<String, String> input = sources(
+                "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.value.ValueCodec; "
+                + "@CompiledBinder public interface Binder { ValueCodec<String,Long> BAD = null; }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(input, CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("cannot register ValueCodec for native OBNT type"), result.diagnostics());
+    }
+
+    @Test
+    void invalidAnnotatedRawTypeIsRejectedWhenConsumed() throws Exception {
+        Map<String, String> input = sources(
+                "package fixture; import org.sjf4j.annotation.mapping.*; "
+                + "@CompiledMapper public interface Binder { java.util.HashMap encode(Money value); }");
+        input.put("fixture/Money.java",
+                "package fixture; import org.sjf4j.annotation.node.*; "
+                + "@NodeValue public final class Money { "
+                + "@ValueToRaw public java.util.HashMap raw() { return new java.util.HashMap(); } "
+                + "@RawToValue public Money(java.util.HashMap raw) {} }");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(input, CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("invalid ValueCodec raw type"), result.diagnostics());
     }
 
     @Test

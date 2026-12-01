@@ -149,16 +149,17 @@ final class MapperCodecEmitter {
     }
 
     private Codec select(TypeMirror targetType, Codec defaultCodec, NodeKind shape) {
-        if (types.nodeKind(defaultCodec.rawType) == shape) return defaultCodec;
-        for (ValueCodecMetadata declaration : context.metadata.valueCodecs(targetType)) {
-            if (types.nodeKind(declaration.rawType) == shape) return declared(declaration);
+        if (defaultCodec.declaration == null) {
+            return types.nodeKind(defaultCodec.rawType) == shape ? defaultCodec : null;
         }
-        return null;
+        ValueCodecMetadata selected = context.metadata.valueCodecForRead(targetType,
+                org.sjf4j.JsonType.of(shape));
+        return selected == null ? null : declared(selected);
     }
 
     private Codec declared(ValueCodecMetadata declaration) {
         return new Codec(declaration.rawType, declaration,
-                declaration.declaration.getEnclosingElement() + "." + declaration.declaration.getSimpleName());
+                declaration.reference());
     }
 
     private String decode(Codec codec, TypeMirror targetType, TypeMirror rawType, String raw) {

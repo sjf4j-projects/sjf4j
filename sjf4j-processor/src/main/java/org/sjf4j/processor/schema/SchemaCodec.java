@@ -37,7 +37,7 @@ final class SchemaCodec {
     }
 
     String reference() {
-        return declaration.declaration.getEnclosingElement() + "." + declaration.declaration.getSimpleName();
+        return declaration.reference();
     }
 
     String initializer() {
