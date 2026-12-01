@@ -5,7 +5,8 @@ import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeValue;
-import org.sjf4j.annotation.node.ValueToRaw;
+import org.sjf4j.annotation.node.OneOf;
+import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.util.Asserts;
 
 import javax.lang.model.element.Element;
@@ -64,8 +65,11 @@ public final class TypeSystem {
     private final TypeMirror gsonNodeType;
     private final TypeMirror jsonpNodeType;
     private final List<? extends TypeMirror> registeredExternalRoots;
+    private final CompiledMetadata metadata;
 
-    public TypeSystem(Types typeUtils, Elements elements, List<? extends TypeMirror> registeredExternalRoots) {
+    public TypeSystem(Types typeUtils, Elements elements, List<? extends TypeMirror> registeredExternalRoots,
+                      CompiledMetadata metadata) {
+        this.metadata = Asserts.notNull(metadata, "metadata");
         this.registeredExternalRoots = Collections.unmodifiableList(new ArrayList<>(registeredExternalRoots));
 
         this.typeUtils = Asserts.notNull(typeUtils, "typeUtils");
@@ -96,27 +100,34 @@ public final class TypeSystem {
      */
 
     /**
-     * Resolves the compile-time OBNT kind of a Java type.
+     * Resolves the OBNT kind in this compiled interface, including local extensions.
      *
      * <p>{@link Object} and supported external JSON representation root types are
      * classified as {@link NodeKind#COMPILE_TIME_UNKNOWN}: they may hold any
      * OBNT node at runtime, but their concrete node kind is not known statically.
+     * OneOf declarations also have an unknown concrete representation.
      * {@link NodeKind#UNKNOWN} is reserved for types that cannot be classified
      * by the compile-time type system.</p>
      */
     public NodeKind nodeKind(TypeMirror type) {
-        NodeKind plain = plainOf(type);
-        if (plain != NodeKind.UNKNOWN) return plain;
-        if (type == null) return NodeKind.UNKNOWN;
+        NodeKind nativeKind = nativeKind(type);
+        if (nativeKind != NodeKind.UNKNOWN) return nativeKind;
         type = concrete(type);
-        if (typeElement(type) == null) return NodeKind.UNKNOWN;
-        if (isNodeValue(type)) return nodeValueKind(type);
-        if (isCompileTimeUnknown(type)) return NodeKind.COMPILE_TIME_UNKNOWN;
+        TypeElement element = typeElement(type);
+        if (element == null) return NodeKind.UNKNOWN;
+        if (isObject(type) || isExternalNode(type)) return NodeKind.COMPILE_TIME_UNKNOWN;
+
+        TypeMirror raw = metadata.codecRawType(type, null);
+        if (raw != null) return codecKind(raw);
+        if (element.getAnnotation(NodeValue.class) != null || metadata.hasValueCodec(type)) {
+            return NodeKind.UNKNOWN;
+        }
+        if (element.getAnnotation(OneOf.class) != null) return NodeKind.COMPILE_TIME_UNKNOWN;
         return NodeKind.OBJECT_POJO;
     }
 
     /** Compile-time counterpart of {@link NodeKind#plainOf(Class)}. */
-    public NodeKind plainOf(TypeMirror type) {
+    private NodeKind nativeKind(TypeMirror type) {
         if (type == null) return NodeKind.UNKNOWN;
 
         type = concrete(type);
@@ -242,14 +253,16 @@ public final class TypeSystem {
                 (type.getKind() == TypeKind.BOOLEAN || isSameErasure(type, booleanType));
     }
 
-    public boolean isNodeValue(TypeMirror type) {
-        TypeElement element = typeElement(type);
-        return element != null
-                && element.getAnnotation(NodeValue.class) != null;
+    public boolean isCompileTimeUnknown(TypeMirror type) {
+        return nodeKind(type) == NodeKind.COMPILE_TIME_UNKNOWN;
     }
 
-    public boolean isCompileTimeUnknown(TypeMirror type) {
-        return isObject(type) || isExternalNode(type);
+    /** A OneOf declaration whose dispatch is not shadowed by an earlier representation. */
+    public boolean isOneOfType(TypeMirror type) {
+        type = concrete(type);
+        TypeElement element = typeElement(type);
+        return element != null && element.getAnnotation(OneOf.class) != null
+                && nodeKind(type) == NodeKind.COMPILE_TIME_UNKNOWN && !isExternalNode(type);
     }
 
     /**
@@ -789,17 +802,9 @@ public final class TypeSystem {
      * Determines the JSON value kind represented by an @NodeValue type from
      * its @ValueToRaw method.
      */
-    private NodeKind nodeValueKind(TypeMirror type) {
-        TypeMirror rawType = nodeValueRawType(type);
-
-        if (rawType == null || isSameErasure(rawType, type)) return NodeKind.UNKNOWN;
-
-        return codecKind(rawType);
-    }
-
     /** Logical value kind of an encoded raw type, independent of domain metadata. */
-    public NodeKind codecKind(TypeMirror rawType) {
-        switch (plainOf(rawType)) {
+    private NodeKind codecKind(TypeMirror rawType) {
+        switch (nativeKind(rawType)) {
             case VALUE_STRING:
                 return NodeKind.VALUE_CODEC_STRING;
             case VALUE_NUMBER:
@@ -815,37 +820,6 @@ public final class TypeSystem {
                 // runtime registry; preserve UNKNOWN for unresolved annotations.
                 return NodeKind.UNKNOWN;
         }
-    }
-
-    /** Declared raw type of an @NodeValue conversion, if statically available. */
-    public TypeMirror nodeValueRawType(TypeMirror owner) {
-        TypeElement element = typeElement(owner);
-
-        if (element == null) return null;
-
-        for (Element member : elements.getAllMembers(element)) {
-            if (member.getKind() != ElementKind.METHOD) continue;
-
-            ExecutableElement method = (ExecutableElement) member;
-
-            if (method.getAnnotation(ValueToRaw.class) == null) continue;
-
-            if (method.getModifiers().contains(Modifier.STATIC) || !method.getParameters().isEmpty()) continue;
-
-            /*
-             * Resolve inherited generic return types through the actual owner.
-             */
-            if (owner instanceof DeclaredType) {
-                ExecutableType resolved =
-                        (ExecutableType) typeUtils.asMemberOf((DeclaredType) owner, method);
-
-                return resolved.getReturnType();
-            }
-
-            return method.getReturnType();
-        }
-
-        return null;
     }
 
     /*
