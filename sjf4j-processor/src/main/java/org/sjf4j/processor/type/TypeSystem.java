@@ -5,7 +5,7 @@ import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeValue;
-import org.sjf4j.annotation.node.OneOf;
+import org.sjf4j.processor.annotation.NodeAnnotations;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.util.Asserts;
 
@@ -117,7 +117,7 @@ public final class TypeSystem {
         if (element.getAnnotation(NodeValue.class) != null || metadata.hasFieldCodec(type)) {
             return NodeKind.UNKNOWN;
         }
-        if (element.getAnnotation(OneOf.class) != null) return NodeKind.COMPILE_TIME_UNKNOWN;
+        if (NodeAnnotations.oneOf(type) != null) return NodeKind.COMPILE_TIME_UNKNOWN;
         return NodeKind.OBJECT_POJO;
     }
 
@@ -260,7 +260,7 @@ public final class TypeSystem {
     public boolean isOneOfType(TypeMirror type) {
         type = concrete(type);
         TypeElement element = typeElement(type);
-        if (element == null || element.getAnnotation(OneOf.class) == null) return false;
+        if (element == null || NodeAnnotations.oneOf(type) == null) return false;
         NodeKind kind = nodeKind(type);
         return (kind == NodeKind.COMPILE_TIME_UNKNOWN
                 || kind == NodeKind.OBJECT_JOJO || kind == NodeKind.ARRAY_JAJO)
