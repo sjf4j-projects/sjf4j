@@ -569,7 +569,7 @@ public final class JdbcCompiler {
     }
 
     private ValueCodecMetadata directCodec(TypeMirror type, String format) {
-        if (hasBuiltinCodec(type)) return null;
+        if (!types.nodeKind(type).isValueCodec() || hasBuiltinCodec(type)) return null;
         ValueCodecMetadata selected = metadata.valueCodec(type, format);
         if (selected == null || selected.declaration.getKind() != ElementKind.FIELD
                 || !types.isSameErasure(type, selected.valueType)) return null;
@@ -679,20 +679,21 @@ public final class JdbcCompiler {
          * A built-in codec describes JSON serialization, not conversion
          * from the untyped JDBC value supplied by a driver.
          */
-        if (context.annotations.hasNodeValue(boxed)) {
+        NodeKind kind = types.nodeKind(boxed);
+        if (kind.isValueCodec() && context.annotations.hasNodeValue(boxed)) {
             return read(column, ReadKind.NODE_VALUE, targetType);
         }
         ValueCodecMetadata codec = directCodec(boxed, format);
         if (codec != null) {
             return new ColumnRead(column, ReadKind.DIRECT_CODEC, targetType, codec);
         }
-        if (format != null && metadata.hasValueCodec(boxed)
+        if (kind.isValueCodec() && format != null && metadata.hasFieldCodec(boxed)
                 && !hasBuiltinCodec(boxed)) {
             error(method, generated, "Unknown JDBC ValueCodec format '" + format
                     + "' for " + targetType);
             return null;
         }
-        if (metadata.hasValueCodec(boxed) && !hasBuiltinCodec(boxed)) {
+        if (kind.isValueCodec() && metadata.hasFieldCodec(boxed) && !hasBuiltinCodec(boxed)) {
             // An inherited codec may produce a supertype that cannot be
             // assigned directly. Preserve the old runtime conversion path.
             return read(column, ReadKind.NODE_VALUE, targetType);
@@ -702,8 +703,6 @@ public final class JdbcCompiler {
          * Containers are structural targets and are not synthesized from one
          * JDBC column.
          */
-        NodeKind kind = types.nodeKind(boxed);
-
         switch (kind) {
             case ARRAY_ARRAY:
             case ARRAY_LIST:
