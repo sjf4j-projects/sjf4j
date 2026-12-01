@@ -26,7 +26,7 @@ final class SchemaCodec {
     static SchemaCodec resolve(CompilationContext context, CompiledMetadata metadata,
                                TypeMirror domain, String format, String pattern) {
         if (domain == null || metadata == null || domain.getKind() != TypeKind.DECLARED) return null;
-        if (!metadata.isCodecType(domain)) return null;
+        if (!context.types.nodeKind(domain).isValueCodec()) return null;
         ValueCodecMetadata declaration = metadata.valueCodec(domain, pattern == null ? format : null);
         TypeMirror raw = declaration != null ? declaration.rawType
                 : pattern == null ? metadata.codecRawType(domain, format) : null;
