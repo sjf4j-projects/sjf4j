@@ -64,43 +64,43 @@ The figures below are measured query latency on pre-parsed data and precompiled 
 
 #### Map / List
 
-| Query | JSONPath | Size | Jayway | Runtime | Compiled | Jayway / Runtime | Jayway / Compiled | Runtime / Compiled |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Direct | `$.store.book[1].price` | 1KB | 191.46 | 39.20 | 8.10 | 4.88× | 23.64× | 4.84× |
-| Direct | `$.store.book[1].price` | 10KB | 197.71 | 39.87 | 8.85 | 4.96× | 22.33× | 4.50× |
-| Direct | `$.store.book[1].price` | 100KB | 205.48 | 41.39 | 8.87 | 4.96× | 23.17× | 4.67× |
-| Wildcard | `$.store.book[*].author` | 1KB | 1,175.63 | 249.01 | 117.52 | 4.72× | 10.00× | 2.12× |
-| Wildcard | `$.store.book[*].author` | 10KB | 12,302.10 | 2,448.00 | 1,051.13 | 5.03× | 11.70× | 2.33× |
-| Wildcard | `$.store.book[*].author` | 100KB | 127,529.18 | 22,910.99 | 14,964.74 | 5.57× | 8.52× | 1.53× |
-| Filter | `$.store.book[?(@.price > 10)].title` | 1KB | 2,300.54 | 391.46 | 175.28 | 5.88× | 13.13× | 2.23× |
-| Filter | `$.store.book[?(@.price > 10)].title` | 10KB | 22,188.07 | 4,200.12 | 2,508.56 | 5.28× | 8.84× | 1.67× |
-| Filter | `$.store.book[?(@.price > 10)].title` | 100KB | 221,703.44 | 43,095.69 | 28,660.73 | 5.14× | 7.74× | 1.50× |
-| Descendant | `$..price` | 1KB | 1,777.59 | 564.48 | 255.44 | 3.15× | 6.96× | 2.21× |
-| Descendant | `$..price` | 10KB | 18,577.76 | 5,942.79 | 3,141.63 | 3.13× | 5.91× | 1.89× |
-| Descendant | `$..price` | 100KB | 194,268.93 | 59,564.58 | 32,316.16 | 3.26× | 6.01× | 1.84× |
-| Slice | `$.store.book[1:4].title` | 1KB | 441.69 | 96.56 | 40.05 | 4.57× | 11.03× | 2.41× |
-| Slice | `$.store.book[1:4].title` | 10KB | 451.16 | 99.34 | 48.00 | 4.54× | 9.40× | 2.07× |
-| Slice | `$.store.book[1:4].title` | 100KB | 470.46 | 103.40 | 46.43 | 4.55× | 10.13× | 2.23× |
+| Query | JSONPath | Size | Jayway | Runtime | Compiled | Jayway / Runtime | Jayway / Compiled |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | `$.store.book[1].price` | 1KB | 191.46 | 39.20 | 8.10 | 4.88× | 23.64× |
+| Direct | `$.store.book[1].price` | 10KB | 197.71 | 39.87 | 8.85 | 4.96× | 22.33× |
+| Direct | `$.store.book[1].price` | 100KB | 205.48 | 41.39 | 8.87 | 4.96× | 23.17× |
+| Wildcard | `$.store.book[*].author` | 1KB | 1,175.63 | 249.01 | 117.52 | 4.72× | 10.00× |
+| Wildcard | `$.store.book[*].author` | 10KB | 12,302.10 | 2,448.00 | 1,051.13 | 5.03× | 11.70× |
+| Wildcard | `$.store.book[*].author` | 100KB | 127,529.18 | 22,910.99 | 14,964.74 | 5.57× | 8.52× |
+| Filter | `$.store.book[?(@.price > 10)].title` | 1KB | 2,300.54 | 391.46 | 175.28 | 5.88× | 13.13× |
+| Filter | `$.store.book[?(@.price > 10)].title` | 10KB | 22,188.07 | 4,200.12 | 2,508.56 | 5.28× | 8.84× |
+| Filter | `$.store.book[?(@.price > 10)].title` | 100KB | 221,703.44 | 43,095.69 | 28,660.73 | 5.14× | 7.74× |
+| Descendant | `$..price` | 1KB | 1,777.59 | 564.48 | 255.44 | 3.15× | 6.96× |
+| Descendant | `$..price` | 10KB | 18,577.76 | 5,942.79 | 3,141.63 | 3.13× | 5.91× |
+| Descendant | `$..price` | 100KB | 194,268.93 | 59,564.58 | 32,316.16 | 3.26× | 6.01× |
+| Slice | `$.store.book[1:4].title` | 1KB | 441.69 | 96.56 | 40.05 | 4.57× | 11.03× |
+| Slice | `$.store.book[1:4].title` | 10KB | 451.16 | 99.34 | 48.00 | 4.54× | 9.40× |
+| Slice | `$.store.book[1:4].title` | 100KB | 470.46 | 103.40 | 46.43 | 4.55× | 10.13× |
 
 #### Jackson2 JsonNode
 
-| Query | JSONPath | Size | Jayway | Runtime | Compiled | Jayway / Runtime | Jayway / Compiled | Runtime / Compiled |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Direct | `$.store.book[1].price` | 1KB | 238.90 | 105.49 | 25.65 | 2.26× | 9.31× | 4.11× |
-| Direct | `$.store.book[1].price` | 10KB | 247.14 | 127.36 | 28.72 | 1.94× | 8.61× | 4.43× |
-| Direct | `$.store.book[1].price` | 100KB | 266.49 | 134.68 | 29.06 | 1.98× | 9.17× | 4.63× |
-| Wildcard | `$.store.book[*].author` | 1KB | 1,709.13 | 520.31 | 289.96 | 3.28× | 5.89× | 1.79× |
-| Wildcard | `$.store.book[*].author` | 10KB | 18,402.11 | 4,739.04 | 3,699.90 | 3.88× | 4.97× | 1.28× |
-| Wildcard | `$.store.book[*].author` | 100KB | 190,322.40 | 53,467.58 | 41,766.36 | 3.56× | 4.56× | 1.28× |
-| Filter | `$.store.book[?(@.price > 10)].title` | 1KB | 2,944.95 | 1,075.47 | 667.96 | 2.74× | 4.41× | 1.61× |
-| Filter | `$.store.book[?(@.price > 10)].title` | 10KB | 31,445.18 | 10,645.11 | 8,842.48 | 2.95× | 3.56× | 1.20× |
-| Filter | `$.store.book[?(@.price > 10)].title` | 100KB | 330,910.36 | 103,481.53 | 88,930.16 | 3.20× | 3.72× | 1.16× |
-| Descendant | `$..price` | 1KB | 2,445.45 | 1,621.66 | 1,298.56 | 1.51× | 1.88× | 1.25× |
-| Descendant | `$..price` | 10KB | 28,796.47 | 17,065.37 | 13,209.54 | 1.69× | 2.18× | 1.29× |
-| Descendant | `$..price` | 100KB | 299,105.93 | 170,982.23 | 139,516.61 | 1.75× | 2.14× | 1.23× |
-| Slice | `$.store.book[1:4].title` | 1KB | 603.25 | 206.03 | 125.37 | 2.93× | 4.81× | 1.64× |
-| Slice | `$.store.book[1:4].title` | 10KB | 602.00 | 251.09 | 172.11 | 2.40× | 3.50× | 1.46× |
-| Slice | `$.store.book[1:4].title` | 100KB | 630.86 | 260.22 | 165.04 | 2.42× | 3.82× | 1.58× |
+| Query | JSONPath | Size | Jayway | Runtime | Compiled | Jayway / Runtime | Jayway / Compiled |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | `$.store.book[1].price` | 1KB | 238.90 | 105.49 | 25.65 | 2.26× | 9.31× |
+| Direct | `$.store.book[1].price` | 10KB | 247.14 | 127.36 | 28.72 | 1.94× | 8.61× |
+| Direct | `$.store.book[1].price` | 100KB | 266.49 | 134.68 | 29.06 | 1.98× | 9.17× |
+| Wildcard | `$.store.book[*].author` | 1KB | 1,709.13 | 520.31 | 289.96 | 3.28× | 5.89× |
+| Wildcard | `$.store.book[*].author` | 10KB | 18,402.11 | 4,739.04 | 3,699.90 | 3.88× | 4.97× |
+| Wildcard | `$.store.book[*].author` | 100KB | 190,322.40 | 53,467.58 | 41,766.36 | 3.56× | 4.56× |
+| Filter | `$.store.book[?(@.price > 10)].title` | 1KB | 2,944.95 | 1,075.47 | 667.96 | 2.74× | 4.41× |
+| Filter | `$.store.book[?(@.price > 10)].title` | 10KB | 31,445.18 | 10,645.11 | 8,842.48 | 2.95× | 3.56× |
+| Filter | `$.store.book[?(@.price > 10)].title` | 100KB | 330,910.36 | 103,481.53 | 88,930.16 | 3.20× | 3.72× |
+| Descendant | `$..price` | 1KB | 2,445.45 | 1,621.66 | 1,298.56 | 1.51× | 1.88× |
+| Descendant | `$..price` | 10KB | 28,796.47 | 17,065.37 | 13,209.54 | 1.69× | 2.18× |
+| Descendant | `$..price` | 100KB | 299,105.93 | 170,982.23 | 139,516.61 | 1.75× | 2.14× |
+| Slice | `$.store.book[1:4].title` | 1KB | 603.25 | 206.03 | 125.37 | 2.93× | 4.81× |
+| Slice | `$.store.book[1:4].title` | 10KB | 602.00 | 251.09 | 172.11 | 2.40× | 3.50× |
+| Slice | `$.store.book[1:4].title` | 100KB | 630.86 | 260.22 | 165.04 | 2.42× | 3.82× |
 
 #### POJO
 
@@ -140,17 +140,22 @@ Measures parsing JSONPath expressions into reusable query objects: `JsonPath.par
 
 **B/op**, from the original, untrimmed JMH `gc.alloc.rate.norm` metric (lower is better). Each ratio is baseline allocation divided by candidate allocation (>1× means less allocation for the candidate).
 
-| Input | Query | Jayway | Runtime | Compiled | Jayway / Runtime | Jayway / Compiled | Runtime / Compiled |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Map / List | Wildcard | 579,465 | 15,104 | 15,072 | 38.36× | 38.45× | 1.00× |
-| Map / List | Filter | 1,000,346 | 6,848 | 6,808 | 146.07× | 146.93× | 1.01× |
-| Map / List | Descendant | 951,361 | 64,406 | 44,616 | 14.77× | 21.32× | 1.44× |
-| Jackson2 JsonNode | Wildcard | 1,189,097 | 15,107 | 15,072 | 78.71× | 78.89× | 1.00× |
-| Jackson2 JsonNode | Filter | 1,843,170 | 6,860 | 6,809 | 268.69× | 270.71× | 1.01× |
-| Jackson2 JsonNode | Descendant | 1,757,954 | 64,401 | 44,617 | 27.30× | 39.40× | 1.44× |
-| POJO | Wildcard | — | 15,112 | 15,024 | — | — | 1.01× |
-| POJO | Filter | — | 6,859 | 6,760 | — | — | 1.01× |
-| POJO | Descendant | — | 64,401 | 44,617 | — | — | 1.44× |
+| Input | Query | Jayway | Runtime | Compiled | Jayway / Runtime | Jayway / Compiled |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Map / List | Wildcard | 579,465 | 15,104 | 15,072 | 38.36× | 38.45× |
+| Map / List | Filter | 1,000,346 | 6,848 | 6,808 | 146.07× | 146.93× |
+| Map / List | Descendant | 951,361 | 64,406 | 44,616 | 14.77× | 21.32× |
+| Jackson2 JsonNode | Wildcard | 1,189,097 | 15,107 | 15,072 | 78.71× | 78.89× |
+| Jackson2 JsonNode | Filter | 1,843,170 | 6,860 | 6,809 | 268.69× | 270.71× |
+| Jackson2 JsonNode | Descendant | 1,757,954 | 64,401 | 44,617 | 27.30× | 39.40× |
+
+POJO (Jayway does not support this input):
+
+| Query | Runtime | Compiled | Runtime / Compiled |
+| --- | ---: | ---: | ---: |
+| Wildcard | 15,112 | 15,024 | 1.01× |
+| Filter | 6,859 | 6,760 | 1.01× |
+| Descendant | 64,401 | 44,617 | 1.44× |
 
 #### Summary
 
@@ -170,7 +175,7 @@ These are exploratory hosted-runner measurements. Map, JsonNode and Parse used I
 - Source commit: [`857c5872ddfc`](https://github.com/sjf4j-projects/sjf4j/commit/857c5872ddfc56679a3cf3f635202ac2b90e7b46) (PR #480).
 
 - **Measured boundary:** query execution uses pre-parsed data and precompiled paths; the Parse group measures expression compilation only.
-- **Comparable inputs:** Jayway comparisons cover Map / List and Jackson2 JsonNode, not POJO. Runtime / Compiled comparisons also cover POJO.
+- **Comparable inputs:** Use Jayway as the common baseline for Map / List and Jackson2 JsonNode; use Runtime as the baseline for POJO, where Jayway is unavailable.
 - Smoke validates setup and equivalence, Quick is diagnostic, and Full is the benchmark profile. Neither Smoke nor GitHub-hosted timings constitute a controlled release baseline.
 
 ## Execute
@@ -237,7 +242,7 @@ See the CPU baseline index for matching group/CPU results. Shared runner schedul
 - **Best 2 Mean**: average five iterations within each fork; discard each case's slowest fork independently and average the remaining two. The original JMH score/error and B/op are untrimmed; JMH error is not a Best 2 Mean confidence interval.
 
 - Report latency in **ns/op** (lower is better); each table cell contains an absolute score. Compute speedup from unrounded baseline / candidate latency, so **above 1×** means the candidate is faster.
-- Present Jayway, Runtime and Compiled as distinct values when supported; never fill an unsupported POJO/Jayway combination with a made-up score.
+- Present Jayway, Runtime and Compiled as distinct values when supported. Use Jayway / Runtime and Jayway / Compiled when Jayway is available, and Runtime / Compiled otherwise.
 - Preserve the original three-fork JMH score, error and B/op; do not attach the original JMH error to Best 2 Mean.
 
 ## Interpreting changes
