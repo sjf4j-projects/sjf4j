@@ -17,12 +17,11 @@ import java.util.Map;
 
 /**
  * Emits the existing native fail-fast predicates from structured SchemaCheck
- * trees. Fallback references are allocated by SchemaFallbackEmitter.
+ * trees. Only fully compiled method plans reach this emitter.
  */
 final class SchemaEmitter {
     static final String DIAGNOSTIC_FAILURE = "__SJF4J_VALIDATION_FAILURE__";
-    private InstancePath instancePath = new InstancePath(
-            "org.sjf4j.path.PathSegment.Root.INSTANCE", "\"\"", "");
+    private InstancePath instancePath = new InstancePath("\"\"", "");
     private String pointerEscaper;
     private final GeneratedClass generated;
     private final String helperPrefix;
@@ -42,46 +41,38 @@ final class SchemaEmitter {
         this.locals = locals;
     }
 
-    /** Segments are retained for runtime fallback; pointer source is for diagnostics. */
+    /** Pointer source is retained for diagnostics, not runtime validation. */
     private static final class InstancePath {
-        final String segments;
         final String pointer;
         final String constantPointer;
 
-        InstancePath(String segments, String pointer, String constantPointer) {
-            this.segments = segments;
+        InstancePath(String pointer, String constantPointer) {
             this.pointer = pointer;
             this.constantPointer = constantPointer;
         }
     }
 
     private InstancePath namePath(String expression, String constantName, boolean diagnostic) {
-        String segments = "new org.sjf4j.path.PathSegment.Name("
-                + instancePath.segments + ", " + expression + ")";
-        if (!diagnostic) {
-            return new InstancePath(segments, instancePath.pointer, instancePath.constantPointer);
-        }
+        if (!diagnostic) return instancePath;
         if (constantName != null) {
             String suffix = "/" + constantName.replace("~", "~0").replace("/", "~1");
             String constant = instancePath.constantPointer == null
                     ? null : instancePath.constantPointer + suffix;
             String pointer = constant != null
                     ? literal(constant) : instancePath.pointer + " + " + literal(suffix);
-            return new InstancePath(segments, pointer, constant);
+            return new InstancePath(pointer, constant);
         }
         String prefix = instancePath.constantPointer == null
                 ? instancePath.pointer + " + \"/\" + "
                 : literal(instancePath.constantPointer + "/") + " + ";
-        return new InstancePath(segments, prefix + pointerEscaper() + "(" + expression + ")", null);
+        return new InstancePath(prefix + pointerEscaper() + "(" + expression + ")", null);
     }
 
     private InstancePath indexPath(String index) {
-        String segments = "new org.sjf4j.path.PathSegment.Index("
-                + instancePath.segments + ", " + index + ")";
         String pointer = instancePath.constantPointer == null
                 ? instancePath.pointer + " + \"/\" + " + index
                 : literal(instancePath.constantPointer + "/") + " + " + index;
-        return new InstancePath(segments, pointer, null);
+        return new InstancePath(pointer, null);
     }
 
     private String pointerEscaper() {
@@ -192,23 +183,22 @@ final class SchemaEmitter {
     }
 
     List<String> emitRoot(SchemaCheck check, SchemaValue value, String variable,
-                          SchemaFallbackEmitter.Plan plan, String strictFormat,
+                          String strictFormat,
                           String onFailure) {
         // Root and nested checks share the same null/type applicability rules.
         // Static POJOs must reject null for type:object and skip object-only
         // keywords on null when no object type is required.
         List<String> lines = new ArrayList<String>();
-        emitValue(lines, plan, check, value, variable, helperPrefix, strictFormat, 0, onFailure);
+        emitValue(lines, check, value, variable, helperPrefix, strictFormat, 0, onFailure);
         return DIAGNOSTIC_FAILURE.equals(onFailure) ? formatDiagnosticLines(lines) : lines;
     }
 
-    List<String> emit(SchemaCheck.ObjectCheck check, String variable, SchemaFallbackEmitter.Plan plan,
-                      String strictFormat, String onFailure) {
-        return emit(check, variable, null, plan, strictFormat, "", onFailure);
+    List<String> emit(SchemaCheck.ObjectCheck check, String variable, String strictFormat, String onFailure) {
+        return emit(check, variable, null, strictFormat, "", onFailure);
     }
 
     private List<String> emit(SchemaCheck.ObjectCheck check, String variable, SchemaValue owner,
-                              SchemaFallbackEmitter.Plan plan, String strictFormat,
+                              String strictFormat,
                               String prefix, String onFailure) {
         List<String> statements = new ArrayList<String>();
         String adapter = owner == null ? null : owner.externalAdapter;
@@ -250,7 +240,7 @@ final class SchemaEmitter {
                     }
                 } else {
                     String key = locals.newName("propertyName");
-                    String validName = branchPredicate(plan, check.propertyNamesCheck,
+                    String validName = branchPredicate(check.propertyNamesCheck,
                             SchemaValue.dynamic(), key, strictFormat);
                     if (!"true".equals(validName)) {
                         statements.add("for (String " + key + " : " + keySet + ") {");
@@ -271,7 +261,7 @@ final class SchemaEmitter {
                 int branch = 0;
                 for (SchemaCheck.DependentSchema dependency : check.dependentSchemas) {
                     List<String> nested = new ArrayList<String>();
-                    emitValue(nested, plan, dependency.check,
+                    emitValue(nested, dependency.check,
                             (adapter == null ? check.elementValue : owner).nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
@@ -336,7 +326,7 @@ final class SchemaEmitter {
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         List<String> children = new ArrayList<String>();
-                        emitValue(children, plan, pattern.check, check.elementValue, element,
+                        emitValue(children, pattern.check, check.elementValue, element,
                                 prefix + "PATTERN_" + patternIndex, strictFormat, 0, onFailure);
                         instancePath = previousPath;
                         for (String statement : children) statements.add("        " + statement);
@@ -355,7 +345,7 @@ final class SchemaEmitter {
                     InstancePath previousPath = instancePath;
                     instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                     List<String> children = new ArrayList<String>();
-                    emitValue(children, plan, check.additionalPropertiesCheck, check.elementValue,
+                    emitValue(children, check.additionalPropertiesCheck, check.elementValue,
                             element, prefix + "ADDITIONAL", strictFormat, 0, onFailure);
                     instancePath = previousPath;
                     for (String statement : children) statements.add("        " + statement);
@@ -372,7 +362,7 @@ final class SchemaEmitter {
             InstancePath parentPath = instancePath;
             instancePath = namePath(literal(property.name), property.name,
                     DIAGNOSTIC_FAILURE.equals(onFailure));
-            emitValue(lines, plan, property.check, property.value, local,
+            emitValue(lines, property.check, property.value, local,
                     prefix + "SUB_" + index++, strictFormat, 0, onFailure);
             instancePath = parentPath;
             // Type-known checks may fold to no assertions. Do not read a
@@ -416,13 +406,12 @@ final class SchemaEmitter {
 
     private final Map<String, String> codecFields = new LinkedHashMap<>();
 
-    private void emitEncoded(List<String> lines, SchemaFallbackEmitter.Plan plan,
-                             SchemaCheck.Encoded check, String expression, String planName,
+    private void emitEncoded(List<String> lines, SchemaCheck.Encoded check, String expression, String planName,
                              String strictFormat, int depth, String onFailure) {
         SchemaCodec codec = check.codec;
         String raw = locals.newName("rawValue");
         List<String> body = new ArrayList<>();
-        emitValue(body, plan, check.child, codec.rawValue, raw, planName,
+        emitValue(body, check.child, codec.rawValue, raw, planName,
                 strictFormat, depth, onFailure);
         if (body.isEmpty()) return;
 
@@ -446,13 +435,12 @@ final class SchemaEmitter {
         lines.addAll(body);
     }
 
-    private void emitValue(List<String> lines, SchemaFallbackEmitter.Plan plan,
-                           SchemaCheck check, SchemaValue value, String expression,
+    private void emitValue(List<String> lines, SchemaCheck check, SchemaValue value, String expression,
                            String planName, String strictFormat, int depth,
                            String onFailure) {
         switch (check.kind) {
             case ENCODED:
-                emitEncoded(lines, plan, (SchemaCheck.Encoded) check, expression,
+                emitEncoded(lines, (SchemaCheck.Encoded) check, expression,
                         planName, strictFormat, depth, onFailure);
                 return;
             case PASS:
@@ -483,12 +471,12 @@ final class SchemaEmitter {
                 SchemaValue subject = guard.value.nonNull();
                 if (guard.child.kind == SchemaCheck.Kind.OBJECT) {
                     guarded.addAll(emit((SchemaCheck.ObjectCheck) guard.child, expression, subject,
-                            plan, strictFormat, planName + "__", onFailure));
+                            strictFormat, planName + "__", onFailure));
                 } else if (guard.child.kind == SchemaCheck.Kind.ARRAY) {
-                    emitArray(guarded, plan, (SchemaCheck.ArrayCheck) guard.child, subject,
+                    emitArray(guarded, (SchemaCheck.ArrayCheck) guard.child, subject,
                             expression, planName + "_", strictFormat, depth, onFailure, true);
                 } else {
-                    emitValue(guarded, plan, guard.child, subject, expression,
+                    emitValue(guarded, guard.child, subject, expression,
                             planName + "_", strictFormat, depth, onFailure);
                 }
                 if (guarded.isEmpty()) return;
@@ -513,7 +501,7 @@ final class SchemaEmitter {
                     NameAllocator parentLocals = locals;
             locals = generated.names().helperLocals("value", "strictFormat");
                     try {
-                        emitValue(body, plan, reference.target, value.declaredNullability(), "value", method,
+                        emitValue(body, reference.target, value.declaredNullability(), "value", method,
                                 "strictFormat", 0, "return false;");
                     } finally {
                         locals = parentLocals;
@@ -532,18 +520,7 @@ final class SchemaEmitter {
                         + ")) " + fail(onFailure, reference.diagnostic));
                 return;
             case FALLBACK:
-                SchemaFallbackEmitter.Subplan sub = plan.subplan(
-                        ((SchemaCheck.Fallback) check).uri, planName);
-                if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
-                    // The runtime evaluator receives the full enclosing instance path.
-                    lines.add("org.sjf4j.schema.SchemaSupport.requireValid("
-                            + sub.reference() + ", " + expression + ", " + instancePath.segments
-                            + ", " + strictFormat + ");");
-                } else {
-                    lines.add("if (!" + sub.reference() + ".isValid("
-                            + expression + ", " + strictFormat + ")) " + onFailure);
-                }
-                return;
+                throw new IllegalStateException("Incomplete schema check reached direct emission");
             case STRING:
                 emitString(lines, (SchemaCheck.StringCheck) check, value, expression, planName, depth,
                         strictFormat, onFailure);
@@ -552,25 +529,25 @@ final class SchemaEmitter {
                 emitNumber(lines, (SchemaCheck.NumberCheck) check, value, expression, planName, depth, onFailure);
                 return;
             case ARRAY:
-                emitArray(lines, plan, (SchemaCheck.ArrayCheck) check, value, expression,
+                emitArray(lines, (SchemaCheck.ArrayCheck) check, value, expression,
                         planName, strictFormat, depth, onFailure, false);
                 return;
             case ONE_OF:
-                emitOneOf(lines, plan, (SchemaCheck.OneOfCheck) check, value, expression,
+                emitOneOf(lines, (SchemaCheck.OneOfCheck) check, value, expression,
                         planName, strictFormat, depth, onFailure);
                 return;
             case GENERIC_ONE_OF:
-                emitGenericOneOf(lines, plan, (SchemaCheck.GenericOneOfCheck) check,
+                emitGenericOneOf(lines, (SchemaCheck.GenericOneOfCheck) check,
                         value, expression, planName, strictFormat, onFailure);
                 return;
             case IF_THEN_ELSE:
-                emitConditional(lines, plan, (SchemaCheck.ConditionalCheck) check,
+                emitConditional(lines, (SchemaCheck.ConditionalCheck) check,
                         value, expression, strictFormat, onFailure);
                 return;
             case ALL_OF:
             case ANY_OF:
             case NOT:
-                emitApplicator(lines, plan, (SchemaCheck.ApplicatorCheck) check,
+                emitApplicator(lines, (SchemaCheck.ApplicatorCheck) check,
                         value, expression, strictFormat, onFailure);
                 return;
             case OBJECT:
@@ -590,17 +567,17 @@ final class SchemaEmitter {
                     } else if (value.nullable) {
                         lines.add("if (" + expression + " == null) " + fail(onFailure, object.typeDiagnostic));
                     }
-                    lines.addAll(emit(object, expression, value, plan, strictFormat, planName + "_", onFailure));
+                    lines.addAll(emit(object, expression, value, strictFormat, planName + "_", onFailure));
                 } else if (unknownShape || value.nullable) {
                     String applies = unknownShape
                             ? jsonShape(value, expression) + " == org.sjf4j.JsonType.OBJECT"
                             : expression + " != null";
                     lines.add("if (" + applies + ") {");
-                    for (String statement : emit(object, expression, value, plan, strictFormat,
+                    for (String statement : emit(object, expression, value, strictFormat,
                             planName + "_", onFailure)) lines.add("    " + statement);
                     lines.add("}");
                 } else {
-                    lines.addAll(emit(object, expression, value, plan, strictFormat, planName + "_", onFailure));
+                    lines.addAll(emit(object, expression, value, strictFormat, planName + "_", onFailure));
                 }
                 return;
             case REJECT:
@@ -613,7 +590,7 @@ final class SchemaEmitter {
             case ALL: {
                 SchemaValue currentValue = value;
                 for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks) {
-                    emitValue(lines, plan, child, currentValue, expression, planName, strictFormat, depth, onFailure);
+                    emitValue(lines, child, currentValue, expression, planName, strictFormat, depth, onFailure);
                     if (child.rejectsNull()) currentValue = currentValue.nonNull();
                 }
                 return;
@@ -624,33 +601,31 @@ final class SchemaEmitter {
     }
 
     /** Each branch is a normal static predicate; the caller counts successes. */
-    private void emitGenericOneOf(List<String> lines, SchemaFallbackEmitter.Plan plan,
-                                  SchemaCheck.GenericOneOfCheck check, SchemaValue value,
+    private void emitGenericOneOf(List<String> lines, SchemaCheck.GenericOneOfCheck check, SchemaValue value,
                                   String expression, String planName, String strictFormat, String onFailure) {
         String matches = locals.newName("matchCount");
         lines.add("int " + matches + " = 0;");
         for (SchemaCheck branch : check.branches) {
             if (branch.kind == SchemaCheck.Kind.REJECT) continue;
-            String predicate = branchPredicate(plan, branch, value, expression, strictFormat);
+            String predicate = branchPredicate(branch, value, expression, strictFormat);
             lines.add("if (" + predicate + " && ++" + matches + " > 1) " + fail(onFailure, check.diagnostic));
         }
         lines.add("if (" + matches + " != 1) " + fail(onFailure, check.diagnostic));
     }
 
     /** Evaluate the if predicate once; only the selected branch is an assertion. */
-    private void emitConditional(List<String> lines, SchemaFallbackEmitter.Plan plan,
-                                 SchemaCheck.ConditionalCheck check, SchemaValue value,
+    private void emitConditional(List<String> lines, SchemaCheck.ConditionalCheck check, SchemaValue value,
                                  String expression, String strictFormat, String onFailure) {
-        String condition = branchPredicate(plan, check.condition, value, expression, strictFormat);
+        String condition = branchPredicate(check.condition, value, expression, strictFormat);
         lines.add("if (" + condition + ") {");
         if (check.thenCheck != null && check.thenCheck.kind != SchemaCheck.Kind.PASS) {
             if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
                 List<String> direct = new ArrayList<String>();
-                emitValue(direct, plan, check.thenCheck, value, expression,
+                emitValue(direct, check.thenCheck, value, expression,
                         helperPrefix + "_then_" + helperCount++, strictFormat, 0, onFailure);
                 for (String line : direct) lines.add("    " + line);
             } else {
-                lines.add("    if (!(" + branchPredicate(plan, check.thenCheck, value, expression,
+                lines.add("    if (!(" + branchPredicate(check.thenCheck, value, expression,
                         strictFormat) + ")) " + onFailure);
             }
         }
@@ -658,11 +633,11 @@ final class SchemaEmitter {
         if (check.elseCheck != null && check.elseCheck.kind != SchemaCheck.Kind.PASS) {
             if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
                 List<String> direct = new ArrayList<String>();
-                emitValue(direct, plan, check.elseCheck, value, expression,
+                emitValue(direct, check.elseCheck, value, expression,
                         helperPrefix + "_else_" + helperCount++, strictFormat, 0, onFailure);
                 for (String line : direct) lines.add("    " + line);
             } else {
-                lines.add("    if (!(" + branchPredicate(plan, check.elseCheck, value, expression,
+                lines.add("    if (!(" + branchPredicate(check.elseCheck, value, expression,
                         strictFormat) + ")) " + onFailure);
             }
         }
@@ -670,8 +645,7 @@ final class SchemaEmitter {
     }
 
     /** allOf uses AND, anyOf short-circuits on the first success, not inverts. */
-    private void emitApplicator(List<String> lines, SchemaFallbackEmitter.Plan plan,
-                                SchemaCheck.ApplicatorCheck check, SchemaValue value,
+    private void emitApplicator(List<String> lines, SchemaCheck.ApplicatorCheck check, SchemaValue value,
                                 String expression, String strictFormat, String onFailure) {
         if (check.kind == SchemaCheck.Kind.ALL_OF) {
             SchemaValue currentValue = value;
@@ -682,23 +656,23 @@ final class SchemaEmitter {
                     // remain reachable to javac; the JIT folds this fail-fast path.
                     lines.add("if (java.lang.Boolean.TRUE) " + fail(onFailure, check.diagnostic));
                 } else if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
-                    emitValue(lines, plan, branch, currentValue, expression,
+                    emitValue(lines, branch, currentValue, expression,
                             helperPrefix + "_all_" + helperCount++, strictFormat, 0, onFailure);
                 } else {
-                    String predicate = branchPredicate(plan, branch, currentValue, expression, strictFormat);
+                    String predicate = branchPredicate(branch, currentValue, expression, strictFormat);
                     if (!"true".equals(predicate)) lines.add("if (!(" + predicate + ")) " + onFailure);
                 }
                 if (branch.rejectsNull()) currentValue = currentValue.nonNull();
             }
         } else if (check.kind == SchemaCheck.Kind.NOT) {
-            lines.add("if (" + branchPredicate(plan, check.branches.get(0), value,
+            lines.add("if (" + branchPredicate(check.branches.get(0), value,
                     expression, strictFormat) + ") " + fail(onFailure, check.diagnostic));
         } else {
             List<String> predicates = new ArrayList<String>();
             for (SchemaCheck branch : check.branches) {
                 if (branch.kind == SchemaCheck.Kind.PASS) return;
                 if (branch.kind != SchemaCheck.Kind.REJECT) {
-                    predicates.add(branchPredicate(plan, branch, value, expression, strictFormat));
+                    predicates.add(branchPredicate(branch, value, expression, strictFormat));
                 }
             }
             if (predicates.isEmpty()) {
@@ -710,7 +684,7 @@ final class SchemaEmitter {
     }
 
     /** Reusable, statically dispatched boolean predicate for nested applicators. */
-    private String branchPredicate(SchemaFallbackEmitter.Plan plan, SchemaCheck branch,
+    private String branchPredicate(SchemaCheck branch,
                                    SchemaValue value, String expression, String strictFormat) {
         if (branch.kind == SchemaCheck.Kind.PASS) return "true";
         if (branch.kind == SchemaCheck.Kind.REJECT) return "false";
@@ -720,7 +694,7 @@ final class SchemaEmitter {
         NameAllocator parentLocals = locals;
         locals = generated.names().helperLocals("value", "strictFormat");
         try {
-            emitValue(body, plan, branch, value, "value", helper, "strictFormat", 0,
+            emitValue(body, branch, value, "value", helper, "strictFormat", 0,
                     "return false;");
         } finally {
             locals = parentLocals;
@@ -852,8 +826,7 @@ final class SchemaEmitter {
         lines.add("if (!(" + disjunction + ")) " + fail(onFailure, check.diagnostic));
     }
 
-    private void emitOneOf(List<String> lines, SchemaFallbackEmitter.Plan plan,
-                           SchemaCheck.OneOfCheck check, SchemaValue value, String expression, String name,
+    private void emitOneOf(List<String> lines, SchemaCheck.OneOfCheck check, SchemaValue value, String expression, String name,
                            String strictFormat, int depth, String onFailure) {
         // A mapping is only a hint. When the schema proves the discriminator
         // branches mutually exclusive, check the actual JSON-visible property
@@ -875,7 +848,7 @@ final class SchemaEmitter {
                 lines.add("    if (" + literal(subtype.discriminatorValue)
                         + ".equals(" + accessor + ")) {");
                 SchemaCheck branch = subtype.check.branches.get(subtype.guardedBranch);
-                String matches = branchPredicate(plan, branch, subtype.value.nonNull(), typed, strictFormat);
+                String matches = branchPredicate(branch, subtype.value.nonNull(), typed, strictFormat);
                 lines.add("        if (!(" + matches + ")) " + fail(onFailure, check.diagnostic));
                 lines.add("    } else {");
             }
@@ -883,11 +856,11 @@ final class SchemaEmitter {
                 // The discriminator matched path remains direct. Only its
                 // exceptional mismatch path uses a boolean helper, keeping
                 // repeated oneOf counters out of the diagnostic method.
-                String matches = branchPredicate(plan, subtype.check, subtype.value.nonNull(), typed, strictFormat);
+                String matches = branchPredicate(subtype.check, subtype.value.nonNull(), typed, strictFormat);
                 lines.add("        if (!" + matches + ") " + fail(onFailure, check.diagnostic));
             } else {
                 List<String> candidateLines = new ArrayList<String>();
-                emitGenericOneOf(candidateLines, plan, subtype.check, subtype.value.nonNull(), typed,
+                emitGenericOneOf(candidateLines, subtype.check, subtype.value.nonNull(), typed,
                         name + "_subtype", strictFormat, onFailure);
                 for (String source : candidateLines) {
                     lines.add((subtype.guardedBranch >= 0 ? "        " : "    ") + source);
@@ -898,26 +871,15 @@ final class SchemaEmitter {
             n++;
         }
         lines.add("else {");
-        if (check.generic != null) {
-            if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
-                String matches = branchPredicate(plan, check.generic, value, expression, strictFormat);
-                lines.add("    if (!" + matches + ") " + fail(onFailure, check.diagnostic));
-            } else {
-                List<String> genericLines = new ArrayList<String>();
-                emitGenericOneOf(genericLines, plan, check.generic, value, expression,
-                        name + "_generic", strictFormat, onFailure);
-                for (String source : genericLines) lines.add("    " + source);
-            }
+        if (check.generic == null) throw new IllegalStateException("Incomplete oneOf reached direct emission");
+        if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
+            String matches = branchPredicate(check.generic, value, expression, strictFormat);
+            lines.add("    if (!" + matches + ") " + fail(onFailure, check.diagnostic));
         } else {
-            SchemaFallbackEmitter.Subplan full = plan.subplan(check.uri, name);
-            if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
-                lines.add("    org.sjf4j.schema.SchemaSupport.requireValid("
-                        + full.reference() + ", " + expression + ", " + instancePath.segments
-                        + ", " + strictFormat + ");");
-            } else {
-                lines.add("    if (!" + full.reference()
-                        + ".isValid(" + expression + ", " + strictFormat + ")) " + onFailure);
-            }
+            List<String> genericLines = new ArrayList<String>();
+            emitGenericOneOf(genericLines, check.generic, value, expression,
+                    name + "_generic", strictFormat, onFailure);
+            for (String source : genericLines) lines.add("    " + source);
         }
         lines.add("}");
     }
@@ -1083,8 +1045,7 @@ final class SchemaEmitter {
         return field;
     }
 
-    private void emitArray(List<String> lines, SchemaFallbackEmitter.Plan plan,
-                           SchemaCheck.ArrayCheck check, SchemaValue value, String expression,
+    private void emitArray(List<String> lines, SchemaCheck.ArrayCheck check, SchemaValue value, String expression,
                            String planName, String strictFormat, int depth,
                            String onFailure, boolean shapeGuarded) {
         boolean knownCollection = value.shape == SchemaValue.Shape.COLLECTION;
@@ -1122,7 +1083,7 @@ final class SchemaEmitter {
                 matches = "0";
             } else {
                 String candidate = locals.newName("candidate");
-                String test = branchPredicate(plan, check.contains, check.itemValue,
+                String test = branchPredicate(check.contains, check.itemValue,
                         candidate, strictFormat);
                 if ("true".equals(test)) {
                     matches = size;
@@ -1181,7 +1142,7 @@ final class SchemaEmitter {
         for (int i = 0; i < check.prefixItems.size(); i++) {
             SchemaCheck prefix = check.prefixItems.get(i);
             List<String> child = new ArrayList<String>();
-            emitValue(child, plan, prefix, check.itemValue, itemVar,
+            emitValue(child, prefix, check.itemValue, itemVar,
                     planName + "_PREFIX_" + i, strictFormat, depth + 1, onFailure);
             if (child.isEmpty()) continue;
             if (prefix.kind != SchemaCheck.Kind.REJECT) {
@@ -1196,7 +1157,7 @@ final class SchemaEmitter {
         }
         if (check.items != null) {
             List<String> child = new ArrayList<String>();
-            emitValue(child, plan, check.items, check.itemValue, itemVar,
+            emitValue(child, check.items, check.itemValue, itemVar,
                     planName + "_ITEM", strictFormat, depth + 1, onFailure);
             if (!child.isEmpty()) {
                 if (check.items.kind != SchemaCheck.Kind.REJECT) {

@@ -53,11 +53,6 @@ final class SchemaFallbackEmitter {
                         + " = new org.sjf4j.schema.SchemaRegistry(org.sjf4j.schema.PlanningOptions.builder()"
                         + ".regexEngine(" + engine + ").build());");
                 out.line("static final org.sjf4j.schema.SchemaPlan ROOT = _load();");
-                for (Subplan sub : plan.subplans.values()) {
-                    out.line("static final org.sjf4j.schema.SchemaPlan " + sub.name
-                            + " = " + registry + ".resolve(java.net.URI.create("
-                            + SchemaEmitter.javaLiteral(sub.uri) + "));");
-                }
                 out.beginBlock("private static org.sjf4j.schema.SchemaPlan _load()");
                 out.beginBlock("try");
                 boolean externalMappings = !plan.annotation.externalSchemas().isEmpty()
@@ -106,12 +101,9 @@ final class SchemaFallbackEmitter {
     static final class Plan {
         private final String name;
         private final String fallbackType;
-        private final NameAllocator subplanNames = new NameAllocator()
-                .reserve("REGISTRY").reserve("ROOT").reserve("_load");
         final SchemaResourceResolver.Snapshot snapshot;
         private final ValidJsonSchema annotation;
         private final String annotationExpression;
-        private final Map<String, Subplan> subplans = new LinkedHashMap<String, Subplan>();
         private boolean rootUsed;
 
         private Plan(String fallbackType, String name, SchemaResourceResolver.Snapshot snapshot,
@@ -131,33 +123,8 @@ final class SchemaFallbackEmitter {
             rootUsed = true;
         }
 
-        Subplan subplan(String uri, String suggestedName) {
-            Subplan sub = subplans.get(uri);
-            if (sub == null) {
-                sub = new Subplan(this, subplanNames.newName("SUBSCHEMA"), uri);
-                subplans.put(uri, sub);
-            }
-            return sub;
-        }
-
         private boolean used() {
-            return rootUsed || !subplans.isEmpty();
-        }
-    }
-
-    static final class Subplan {
-        private final Plan owner;
-        private final String name;
-        private final String uri;
-
-        private Subplan(Plan owner, String name, String uri) {
-            this.owner = owner;
-            this.name = name;
-            this.uri = uri;
-        }
-
-        String reference() {
-            return owner.fallbackType + "." + owner.name + "." + name;
+            return rootUsed;
         }
     }
 

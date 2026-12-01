@@ -340,6 +340,9 @@ justifies it; otherwise evaluate the generic compiled branch count.
 If any child or inherited schema binding cannot compile completely,
 delegate the entire method to SchemaPlan with fallback=true; otherwise E.
 ValidationResult always delegates and requires fallback=true.
+SchemaMethodCompiler resolves CONSTANT, COMPILED or RUNTIME before emission.
+SchemaEmitter receives complete check trees only; no local SchemaPlan delegation
+or subplan field allocation occurs during predicate emission.
 Invalid signature, schema resource, binding or schema-analysis errors
 remain E. The original schema resources must be available for F.
 See [CompiledValidator reference](compiled-validator.md) for exact keyword
