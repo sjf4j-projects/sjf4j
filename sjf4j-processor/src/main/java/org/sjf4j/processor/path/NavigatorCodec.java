@@ -22,7 +22,7 @@ final class NavigatorCodec {
     static NavigatorCodec resolve(CompilationContext context, TypeMirror type) {
         type = context.types.concrete(type);
         if (type == null || type.getKind() != TypeKind.DECLARED) return null;
-        NodeKind kind = context.metadata.nodeKind(type);
+        NodeKind kind = context.types.nodeKind(type);
         if (!kind.isValueCodec()) return null;
         ValueCodecMetadata declaration = context.metadata.valueCodec(type, null);
         return new NavigatorCodec(context.typeUtils.erasure(type), declaration, kind);
