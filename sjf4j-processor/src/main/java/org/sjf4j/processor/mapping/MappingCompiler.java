@@ -563,7 +563,7 @@ public final class MappingCompiler {
                 return true;
 
             default:
-                return context.annotations.hasOneOf(types.concrete(plan.targetType()));
+                return types.isOneOfType(plan.targetType());
         }
     }
 
