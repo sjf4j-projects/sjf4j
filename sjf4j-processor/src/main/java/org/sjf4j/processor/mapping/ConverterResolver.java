@@ -651,7 +651,7 @@ public final class ConverterResolver {
 
     /** A logical value must not be compiled as an ordinary structural POJO. */
     boolean isCodecConversion(TypeMirror source, TypeMirror target) {
-        return isCodecType(source) || isCodecType(target);
+        return metadata.isCodecType(source) || metadata.isCodecType(target);
     }
 
     /**
@@ -663,10 +663,10 @@ public final class ConverterResolver {
     Conversion resolveCodecConversion(MappingPlan plan, TypeMirror source, TypeMirror target,
                                       GeneratedClass generated) {
 
-        boolean sourceCodec = isCodecType(source);
-        boolean targetCodec = isCodecType(target);
-        TypeMirror sourceRaw = sourceCodec ? codecRawType(source) : source;
-        TypeMirror targetRaw = targetCodec ? codecRawType(target) : target;
+        boolean sourceCodec = metadata.isCodecType(source);
+        boolean targetCodec = metadata.isCodecType(target);
+        TypeMirror sourceRaw = sourceCodec ? metadata.codecRawType(source, null) : source;
+        TypeMirror targetRaw = targetCodec ? metadata.codecRawType(target, null) : target;
         List<ValueCodecMetadata> targetFormats = targetCodec
                 ? metadata.valueCodecs(target) : Collections.emptyList();
 
@@ -732,22 +732,6 @@ public final class ConverterResolver {
             return Conversion.codecEncode(source, target);
         }
         return Conversion.valueCodec(source, target);
-    }
-
-    private TypeMirror codecRawType(TypeMirror type) {
-        ValueCodecMetadata codec = metadata.valueCodec(type, null);
-        if (codec != null) return codec.rawType;
-        return types.isNodeValue(type) ? types.nodeValueRawType(type) : null;
-    }
-
-    private boolean isCodecType(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
-        // Built-in scalars and native containers win over inherited registrations.
-        // @NodeValue-declared classes can expose a scalar raw shape without
-        // becoming String/Number/Boolean Java representations themselves.
-        if (kind == NodeKind.OBJECT_POJO) return types.isNodeValue(type) || metadata.hasValueCodec(type);
-        return types.isNodeValue(type)
-                && (kind.isValueCodec() || kind == NodeKind.UNKNOWN);
     }
 
     private boolean isScalarConversion(TypeMirror source, TypeMirror target) {
@@ -897,7 +881,7 @@ public final class ConverterResolver {
     private boolean isStructuralConversion(TypeMirror source, TypeMirror target) {
 
         // Do not silently expose a logical ValueCodec as a POJO.
-        if (isCodecType(source) || isCodecType(target)) return false;
+        if (metadata.isCodecType(source) || metadata.isCodecType(target)) return false;
 
         NodeKind sourceKind = types.nodeKind(source);
         NodeKind targetKind = types.nodeKind(target);
