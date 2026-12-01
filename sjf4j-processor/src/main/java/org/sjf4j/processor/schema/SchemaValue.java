@@ -3,7 +3,6 @@ package org.sjf4j.processor.schema;
 import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
-import org.sjf4j.processor.discovery.CompiledMetadata;
 
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
@@ -54,7 +53,7 @@ final class SchemaValue {
         return new SchemaValue(null, Shape.DYNAMIC, false);
     }
 
-    static SchemaValue of(CompilationContext context, TypeMirror type, CompiledMetadata metadata) {
+    static SchemaValue of(CompilationContext context, TypeMirror type) {
         if (type == null || "java.lang.Object".equals(type.toString())) {
             return new SchemaValue(type, Shape.DYNAMIC, false);
         }
