@@ -43,7 +43,9 @@ implementation detail, not a second public classification.
 Object, external and OneOf declared types have an unknown concrete
 representation at compilation time. OneOf dispatch remains a distinct
 operation strategy, selected only when its declaration is not shadowed
-by an earlier representation. A known codec with an unresolved raw type
+by an earlier representation. JOJO and JAJO keep their native representation
+kind while subclass OneOf metadata can select a polymorphic construction
+strategy, as in Runtime TypeRegistry. A known codec with an unresolved raw type
 is UNKNOWN, not an ordinary POJO.
 
 `CompiledMetadata` provides field and class-level codec information;
