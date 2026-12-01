@@ -107,7 +107,7 @@ final class SchemaValue {
                 return new SchemaValue(type, Shape.OBJECT, false);
             }
             if (element != null && element.getModifiers().contains(Modifier.FINAL)
-                    && (metadata == null || !metadata.hasValueCodec(type))) {
+                    && (metadata == null || !metadata.isCodecType(type))) {
                 return new SchemaValue(type, Shape.OBJECT, false);
             }
         }
