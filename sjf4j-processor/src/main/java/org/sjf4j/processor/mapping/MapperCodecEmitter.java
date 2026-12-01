@@ -73,7 +73,7 @@ final class MapperCodecEmitter {
     }
 
     private void prepareAnnotated(TypeMirror type, GeneratedClass generated) {
-        if (!types.isNodeValue(type) || !isCodecType(type)
+        if (!types.isNodeValue(type) || !context.metadata.isCodecType(type)
                 || context.metadata.hasValueCodec(type) || types.nodeValueRawType(type) == null) return;
         String key = context.typeUtils.erasure(type).toString();
         if (annotatedFields.containsKey(key)) return;
@@ -140,18 +140,12 @@ final class MapperCodecEmitter {
     }
 
     private Codec codec(TypeMirror type) {
-        if (!isCodecType(type)) return null;
+        if (!context.metadata.isCodecType(type)) return null;
         ValueCodecMetadata declaration = context.metadata.valueCodec(type, null);
         if (declaration != null) return declared(declaration);
         String field = annotatedFields.get(context.typeUtils.erasure(type).toString());
         if (field == null) return null;
         return new Codec(types.nodeValueRawType(type), null, field);
-    }
-
-    private boolean isCodecType(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
-        return kind == NodeKind.OBJECT_POJO
-                || (types.isNodeValue(type) && (kind.isValueCodec() || kind == NodeKind.UNKNOWN));
     }
 
     private Codec select(TypeMirror targetType, Codec defaultCodec, NodeKind shape) {
