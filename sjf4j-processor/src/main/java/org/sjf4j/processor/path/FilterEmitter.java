@@ -8,8 +8,6 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.type.TypeSystem;
 
-import javax.lang.model.element.Modifier;
-import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -144,25 +142,10 @@ final class FilterEmitter {
                 && plan.right.literal instanceof FilterExpr.RegexExpr;
     }
 
-    // Only exact, fully resolved String paths can collapse Nothing to null here.
-    // All other paths retain the existing OBNT and subclass fallback semantics.
-    private boolean stringOperand(FilterPlan plan) {
-        if (plan.kind == FilterPlan.Kind.LITERAL) return plan.literal instanceof String;
-        if (plan.kind != FilterPlan.Kind.PATH || plan.members.length == 0
-                || plan.selectors != null || plan.accessPrefix.length != plan.members.length) return false;
-        NodeAccess[] prefix = plan.accessPrefix;
-        if (!"java.lang.String".equals(prefix[prefix.length - 1].readType().toString())) return false;
-        for (NodeAccess member : prefix) {
-            TypeElement owner = types.typeElement(types.concrete(member.ownerType()));
-            if (owner == null || !owner.getModifiers().contains(Modifier.FINAL)) return false;
-        }
-        return true;
-    }
-
     private void prepareRegexHelper(FilterPlan plan, GeneratedClass generated) {
-        if (!stringOperand(plan.left)) return;
-        boolean constant = isRegexOperator(plan) || constants.containsKey(plan);
-        if (!constant && !stringOperand(plan.right)) return;
+        if (plan.regexMode != FilterPlan.RegexMode.STRING_CONSTANT
+                && plan.regexMode != FilterPlan.RegexMode.STRING_DYNAMIC) return;
+        boolean constant = plan.regexMode == FilterPlan.RegexMode.STRING_CONSTANT;
         if (plan.left.kind == FilterPlan.Kind.PATH) stringPaths.add(plan.left);
         if (!constant && plan.right.kind == FilterPlan.Kind.PATH) stringPaths.add(plan.right);
         String helper = generated.names().helperMethod("filterRegex");
@@ -247,8 +230,8 @@ final class FilterEmitter {
                 owner = value;
                 continue;
             }
-            TypeElement ownerElement = types.typeElement(types.concrete(member.ownerType()));
-            if (ownerElement != null && !ownerElement.getModifiers().contains(Modifier.FINAL)) {
+            String exactOwner = plan.exactOwners[i];
+            if (exactOwner != null) {
                 // A subclass may hide a field or change the node-facing property.
                 // Specialize only the exact compile-time type; otherwise use OBNT.
                 String actual = i == 0 ? "node" : owner;
@@ -258,7 +241,7 @@ final class FilterEmitter {
                         : "org.sjf4j.path.PathSupport.indexedValue(" + actual + ", " +
                             paths.get(plan) + ", " + i + ", access)";
                 out.line("if (" + actual + ".getClass() != " +
-                        ownerElement.getQualifiedName() + ".class) return " + fallback + ";");
+                        exactOwner + ".class) return " + fallback + ";");
             }
             String value = "filterValue" + i;
             String read = reads.name(member, owner, JavaWriter.stringLiteral(plan.members[i]));
