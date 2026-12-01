@@ -118,8 +118,7 @@ final class BindingCompiler {
         if (existing != null) return existing;
 
         boolean explicitCodec = valueFormat != null || valuePattern != null;
-        if (explicitCodec && !context.types.isNodeValue(type)
-                && cannotRegisterCodecFor(type)) {
+        if (explicitCodec && cannotRegisterCodecFor(type)) {
             unsupported(method, generated, type,
                     "@NodeProperty valueFormat/valuePattern cannot be applied to native OBNT types");
             return null;
@@ -157,9 +156,6 @@ final class BindingCompiler {
             // declared raw type only when the declared formats are uniform.
             TypeMirror rawType = metadata.stableCodecRawType(type,
                     valuePattern == null ? valueFormat : null);
-            if (rawType == null && context.types.isNodeValue(type)) {
-                rawType = context.types.nodeValueRawType(type);
-            }
             value.codecRawType(rawType);
         }
 
@@ -295,11 +291,11 @@ final class BindingCompiler {
         // Native containers and external trees precede codecs in the runtime
         // classification contract. Never override their structural semantics.
         NodeKind nodeKind = context.types.nodeKind(type);
-        if (metadata.isCodecType(type)) {
+        if (nodeKind.isValueCodec()) {
             return BindingValue.Kind.VALUE_CODEC;
         }
 
-        if (context.annotations.hasOneOf(type)) return BindingValue.Kind.ONE_OF;
+        if (context.types.isOneOfType(type)) return BindingValue.Kind.ONE_OF;
 
         // PARENT discriminators require the containing POJO's field order and
         // deferred state. Delegate only this POJO subtree, not its ancestors.
@@ -410,7 +406,7 @@ final class BindingCompiler {
     private boolean cannotRegisterCodecFor(TypeMirror type) {
         switch (context.types.nodeKind(type)) {
             case COMPILE_TIME_UNKNOWN:
-                return context.externalNode(type) != null;
+                return context.types.isExternalNode(type);
             case VALUE_STRING:
             case VALUE_STRING_CHARACTER:
             case VALUE_STRING_ENUM:
@@ -483,12 +479,10 @@ final class BindingCompiler {
                 return oneOfError(method, generated, declared, "case type contains a PARENT @OneOf property: " + subtype);
             }
             if (key) {
-                NodeKind plain = context.types.plainOf(subtype);
+                NodeKind kind = context.types.nodeKind(subtype);
                 TypeElement element = context.types.typeElement(subtype);
                 if (element == null || element.getKind() == ElementKind.INTERFACE
-                        || (plain != NodeKind.UNKNOWN && plain != NodeKind.OBJECT_JOJO)
-                        || context.types.isObject(subtype) || context.types.isNodeValue(subtype)
-                        || context.types.isExternalNode(subtype) || metadata.hasValueCodec(subtype)) {
+                        || (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO)) {
                     return oneOfError(method, generated, declared, "key discriminator requires a POJO case: " + subtype);
                 }
             }
@@ -522,18 +516,15 @@ final class BindingCompiler {
     }
 
     private JsonType staticOneOfRawShape(TypeMirror type) {
-        NodeKind plain = context.types.plainOf(type);
-        if (plain != NodeKind.UNKNOWN) return JsonType.of(plain);
-        if (context.types.isExternalNode(type)) return JsonType.UNKNOWN;
-        if (metadata.isCodecType(type)) {
+        NodeKind kind = context.types.nodeKind(type);
+        if (kind.isValueCodec()) {
             TypeMirror raw = metadata.stableCodecRawType(type, null);
-            if (raw == null && !metadata.hasValueCodec(type)) raw = metadata.codecRawType(type, null);
-            return raw == null ? JsonType.UNKNOWN : JsonType.of(context.types.plainOf(raw));
+            return raw == null ? JsonType.UNKNOWN : context.types.jsonType(raw);
         }
-        // Ordinary POJOs have object shape; unknown representations keep Runtime resolution.
         TypeElement element = context.types.typeElement(type);
-        return element != null && element.getKind() != ElementKind.INTERFACE
-                ? context.types.jsonType(type) : JsonType.UNKNOWN;
+        if (kind == NodeKind.OBJECT_POJO && element != null
+                && element.getKind() == ElementKind.INTERFACE) return JsonType.UNKNOWN;
+        return JsonType.of(kind);
     }
 
     /** Mirror Runtime's restriction, including non-public and inherited fields. */
@@ -755,9 +746,9 @@ final class BindingCompiler {
         TypeElement element = context.types.typeElement(type);
         if (element != null && element.getKind() == ElementKind.ENUM) return true;
         NodeKind kind = context.types.nodeKind(type);
-        if (metadata.isCodecType(type)) return true;
+        if (kind.isValueCodec()) return true;
         // The nested OneOf writer performs its own branch eligibility checks.
-        if (context.annotations.hasOneOf(type)) return true;
+        if (context.types.isOneOfType(type)) return true;
 
         switch (kind) {
             case COMPILE_TIME_UNKNOWN:
