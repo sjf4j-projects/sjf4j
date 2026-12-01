@@ -22,7 +22,12 @@ that invalid static navigation and unsupported JDBC row shapes are rejected.
 [CompiledSemanticsCodecTest][codec] probes multiple raw shapes and explicit
 property codec format across Binder, Mapper, Navigator and Validator.
 The expected operation-specific behavior is asserted in both source and
-execution. Local registration is not installed globally.
+execution. Local registration is not installed globally. The initial baseline passed Java CI in PR #518.
+
+[CompiledSemanticsBoundaryTest][boundary] adds probes for JAJO, unknown-shape
+OneOf, nearest-POJO PARENT delegation, member-level Mapper and JDBC polymorphic
+boundaries, and Runtime-only codec registration. These probes require CI
+confirmation in the follow-up PR.
 
 ## Coverage index
 
@@ -35,19 +40,19 @@ the respective module. Existing targeted tests retain their current location.
 | N01-N02 | CompiledSemanticsTest, CompiledMapperEnumCodegenTest | JdbcTypedGetterTest | Additional per-operation scalar edges use existing suites |
 | N03, M03 | CompiledBinderRecordTest, CompiledBinderNodeCreatorTest, CompiledMapperSharedHelperTest | JdbcMappingCreatorTest | Creator contract differences remain operation-specific |
 | N04-N07 | CompiledBinderObntTest, CompiledValidatorContractProcessorTest | MapperJojoPathTest, MapperArrayTest, CompiledObntCodecTest | Verify all representation/operation cells, not only successful projections |
-| N08 | CompiledBinderObntTest (adjacent representations) | MapperArrayTest, MixedModelCompiledComparisonTest | Dedicated Binder JAJO error and Validator behavior still to audit |
+| N08 | CompiledSemanticsBoundaryTest | MapperArrayTest, MixedModelCompiledComparisonTest | Binder error and Validator execution probe added |
 | N09-N12 | CompiledSemanticsTest, CompiledBinderArrayWriteTest, CompiledFindBoundaryTest, CompiledMapperRawPolicyTest | MapperArrayTest, JdbcResultMappingTest | Generic read/write and unsupported implementation constraints are not exhaustively enumerated |
 | N13 | CompiledSemanticsTest, NavigatorOperationsIntegrationTest, CompiledMapperRawPolicyTest, CompiledValidatorNullPolicyTest | DynamicCompiledComparisonTest | Unknown typed external case also N15 |
 | N14-N15, M09, X01-X03, X08-X09 | CompiledBinderExternalReadTest, CompiledExternalTargetGenerationTest, CompiledExternalNodeGenerationTest, CompiledValidatorExternalNodeProcessorTest | MapperExternalNodeTest, ExternalNodeCompiledComparisonTest | Audit explicit local write fallback and heterogeneous descendant error separately |
-| N16, M04-M06, X04-X05, X16-X17 | CompiledSemanticsCodecTest, CompiledValueCodecDiscoveryTest, CompiledValueCodecReviewTest, CompiledMapperValueCodecTest, CompiledRegistryConsumersTest, CompiledFilterExtensionsGenerationTest | JdbcDirectCodecTest, JdbcTemporalCodecTest | New codec projection probes need CI confirmation; container raw projections and all explicit patterns not exhaustively covered |
+| N16, M04-M06, X04-X05, X16-X17 | CompiledSemanticsCodecTest, CompiledValueCodecDiscoveryTest, CompiledValueCodecReviewTest, CompiledMapperValueCodecTest, CompiledRegistryConsumersTest, CompiledFilterExtensionsGenerationTest | JdbcDirectCodecTest, JdbcTemporalCodecTest | Scalar multi-format projection confirmed in #518; container raw projections and explicit patterns not exhaustively covered |
 | M01-M02 | CompiledBinderNamingTest, CompiledBinderPropertyStrategyTest, CompiledValidatorOneOfProcessorTest | JdbcColumnNamingTest, CompiledFilterPojoAccessTest | Cross-operation property visibility differences require audit |
-| M07-M08, X06-X07 | CompiledSemanticsTest, CompiledOneOfDiagnosticsTest, CompiledOneOfJsonTypeTest | MapperOneOfTest, CompiledCreatorOneOfTest | X07 member override and JDBC polymorphic target need dedicated boundary probes |
-| M10, X02, X18 | CompiledValueCodecDiscoveryTest, CompiledMapperValueCodecTest, RegistryDiscoveryTest | — | X18 runtime-only concrete types not recognized by APT require separate classification probes |
+| M07-M08, X06-X07 | CompiledSemanticsBoundaryTest, CompiledSemanticsTest, CompiledOneOfDiagnosticsTest, CompiledOneOfJsonTypeTest | MapperOneOfTest, CompiledCreatorOneOfTest | X07 member reuse, JDBC typed column and interface row diagnostic probes added |
+| M10, X02, X18 | CompiledSemanticsBoundaryTest, CompiledValueCodecDiscoveryTest, CompiledMapperValueCodecTest, RegistryDiscoveryTest | — | Runtime-only codec probe added; Runtime-only external registration still needs a dedicated probe |
 | M11 | CompiledFilterExtensionsGenerationTest, CompiledValidatorRegexEngineProcessorTest | CompiledRegexEngineTest, CompiledValidatorRegexEngineTest | Engine selection and fallback tested separately from node metadata |
 | B01 | CompiledOneOfJsonTypeTest, CompiledSemanticsTest | CompiledCreatorOneOfTest | Existing seven-backend test remains authoritative for backend realization |
-| B02 | CompiledOneOfDiagnosticsTest (known invalid shapes) | CompiledOneOfFallbackTest (adjacent fallback cases) | Unknown raw-shape fallback needs dedicated source and runtime test |
+| B02 | CompiledSemanticsBoundaryTest, CompiledOneOfDiagnosticsTest | CompiledOneOfFallbackTest (adjacent fallback cases) | Unknown local codec raw-shape delegation probe added |
 | B03-B05 | CompiledOneOfComplexPrefixTest, CompiledOneOfDiagnosticsTest | CompiledOneOfOrderedReadTest, CompiledOneOfBoundaryTest | Prefix vs suffix local metadata and duplicate handling remain specific cases |
-| B06-B08 | CompiledSemanticsTest (path), CompiledOneOfDiagnosticsTest | CompiledOneOfBoundaryTest, CompiledOneOfFallbackTest | Explicit generated-source assertions for remaining B06/B08 boundaries |
+| B06-B08 | CompiledSemanticsBoundaryTest, CompiledSemanticsTest (path), CompiledOneOfDiagnosticsTest | CompiledOneOfBoundaryTest, CompiledOneOfFallbackTest | Key writable-discriminator and PARENT subtree delegation probes added; other ineligible key shapes retain specialized tests |
 | B09-B10 | CompiledOneOfWriteTest | CompiledOneOfWriteTest | Compare generated, cached PojoInfo and unmapped Runtime branches |
 | X10 | CompiledValidatorOneOfProcessorTest | CompiledValidatorOneOfTest, CompiledValidatorOneOfGetterTest | Schema exactly-one-match is independent of binding OneOf |
 | X11-X14 | CompiledValidatorRemainingKeywordsProcessorTest, CompiledValidatorContractProcessorTest, CompiledValidatorApplicatorProcessorTest | OfficialCompiledTest | Official fallback allowlist remains the exact schema group inventory |
@@ -76,3 +81,4 @@ reports and CI enforcement remain separate work.
 [models]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/SemanticsModels.java
 [baseline]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java
 [codec]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsCodecTest.java
+[boundary]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsBoundaryTest.java
