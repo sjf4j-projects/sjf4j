@@ -65,10 +65,11 @@ dependencies {
     jmhImplementation("org.openjdk.jmh:jmh-core:1.37")
     jmhCompileOnly("org.projectlombok:lombok:1.18.38")
     jmhAnnotationProcessor("org.projectlombok:lombok:1.18.38")
-    // Benchmark-only comparisons; neither library is part of a production artifact.
+    // Benchmark-only comparisons; none of these libraries is part of a production artifact.
     jmhImplementation("com.h2database:h2:2.5.252")
     jmhImplementation("org.springframework:spring-jdbc:6.2.19")
     jmhImplementation("org.mybatis:mybatis:3.5.19")
+    jmhImplementation("org.jdbi:jdbi3-core:3.55.0")
     jmhAnnotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.37")
     jmhAnnotationProcessor(project(":sjf4j-processor"))
 
