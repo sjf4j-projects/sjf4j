@@ -37,7 +37,7 @@ if [[ "$GROUP" == "all" ]]; then
   for group in pojo record map; do
     JDBC_SKIP_BUILD=1 bash "$0" "$PROFILE" "$group" "$ROOT/$group"
   done
-  echo "JDBC $PROFILE: all 68 cases passed."
+  echo "JDBC $PROFILE: all 92 cases passed."
   exit 0
 fi
 
@@ -45,9 +45,9 @@ if [[ "${JDBC_SKIP_BUILD:-0}" != "1" ]]; then ./gradlew :sjf4j-testbench:jmhJar;
 JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -type f -name '*-jmh.jar' -print | sort | head -n 1)"
 if [[ -z "$JAR" ]]; then echo "JMH jar missing" >&2; exit 1; fi
 case "$GROUP" in
-  pojo) EXPECTED=28 ;;
-  record) EXPECTED=16 ;;
-  map) EXPECTED=24 ;;
+  pojo) EXPECTED=36 ;;
+  record) EXPECTED=24 ;;
+  map) EXPECTED=32 ;;
 esac
 case "$PROFILE" in
   smoke) ARGS=(-f 0 -wi 0 -i 1 -r 50ms) ;;
@@ -64,7 +64,7 @@ cat > "$META" <<EOF
 # JDBC Mapping Benchmark
 
 - Source: org.sjf4j.testbench.mapping.JdbcFullBenchmark
-- Suite version: 2 (explicit prepared JDBC row mapping)
+- Suite version: 3 (Jdbi List and specialized Row mapping)
 - Git SHA: $(git rev-parse HEAD)
 - UTC: $(date -u +'%Y-%m-%dT%H:%M:%SZ')
 - Java: $VERSION
@@ -106,10 +106,12 @@ path, group, profile, expected = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.
 prefix = "org.sjf4j.testbench.mapping.JdbcFullBenchmark."
 groups = {
     "pojo": ("list_compiled", "list_spring", "list_mybatisAuto",
-             "list_mybatisExplicit", "list_mybatisCursor", "row_compiled", "row_spring"),
-    "record": ("list_compiled", "list_spring", "row_compiled", "row_spring"),
+             "list_mybatisExplicit", "list_mybatisCursor", "list_jdbi",
+             "row_compiled", "row_spring", "row_jdbi"),
+    "record": ("list_compiled", "list_spring", "list_jdbi",
+               "row_compiled", "row_spring", "row_jdbi"),
     "map": ("list_compiled", "list_spring", "list_mybatisExplicit",
-            "list_mybatisCursor", "row_compiled", "row_spring"),
+            "list_mybatisCursor", "list_jdbi", "row_compiled", "row_spring", "row_jdbi"),
 }
 required = {(prefix + group + "_" + impl, size)
             for impl in groups[group] for size in ("1", "10", "1000", "100000")}

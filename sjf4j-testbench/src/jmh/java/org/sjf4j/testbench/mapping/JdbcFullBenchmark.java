@@ -9,6 +9,15 @@ import org.apache.ibatis.mapping.ResultMapping;
 import org.apache.ibatis.mapping.SqlCommandType;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.RowBounds;
+import org.jdbi.v3.core.Handle;
+import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.mapper.MapMapper;
+import org.jdbi.v3.core.mapper.RowMapper;
+import org.jdbi.v3.core.mapper.reflect.BeanMapper;
+import org.jdbi.v3.core.mapper.reflect.ConstructorMapper;
+import org.jdbi.v3.core.result.ResultIterable;
+import org.jdbi.v3.core.statement.Query;
+import org.jdbi.v3.core.statement.StatementContext;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -82,6 +91,10 @@ public class JdbcFullBenchmark {
         private RowMapperResultSetExtractor<AccountBean> beanExtractor;
         private RowMapperResultSetExtractor<AccountRecord> recordExtractor;
         private RowMapperResultSetExtractor<Map<String, Object>> mapExtractor;
+        private Handle jdbiHandle;
+        private RowMapper<AccountBean> jdbiBeanMapper;
+        private RowMapper<AccountRecord> jdbiRecordMapper;
+        private RowMapper<Map<String, Object>> jdbiMapMapper;
         private Configuration mybatisConfig;
         private MappedStatement beanAuto;
         private MappedStatement beanExplicit;
@@ -128,6 +141,14 @@ public class JdbcFullBenchmark {
             beanExtractor = new RowMapperResultSetExtractor<>(beanRowMapper);
             recordExtractor = new RowMapperResultSetExtractor<>(recordRowMapper);
             mapExtractor = new RowMapperResultSetExtractor<>(mapRowMapper);
+
+            jdbiHandle = Jdbi.create(connection).open();
+            jdbiBeanMapper = BeanMapper.of(AccountBean.class);
+            jdbiRecordMapper = ConstructorMapper.of(AccountRecord.class);
+            jdbiMapMapper = new MapMapper();
+            jdbiBeanMapper.init(jdbiHandle.getConfig());
+            jdbiRecordMapper.init(jdbiHandle.getConfig());
+            jdbiMapMapper.init(jdbiHandle.getConfig());
 
             mybatisConfig = new Configuration();
             mybatisConfig.setMapUnderscoreToCamelCase(true);
@@ -186,6 +207,7 @@ public class JdbcFullBenchmark {
         @TearDown(Level.Trial)
         public void finish() throws SQLException {
             if (select != null) select.close();
+            if (jdbiHandle != null) jdbiHandle.close();
             if (connection != null) connection.close();
         }
 
@@ -210,11 +232,19 @@ public class JdbcFullBenchmark {
             verifyMaps(invoke(bench, 14));
             verifyMaps(invoke(bench, 15));
             verifyMaps(invoke(bench, 16));
+            verifyBeans(invoke(bench, 17));
+            verifyBeans(invoke(bench, 18));
+            verifyRecords(invoke(bench, 19));
+            verifyRecords(invoke(bench, 20));
+            verifyMaps(invoke(bench, 21));
+            verifyMaps(invoke(bench, 22));
         }
 
         private List<?> invoke(JdbcFullBenchmark bench, int index) throws SQLException {
             open();
+            JdbiContext jdbi = new JdbiContext();
             try {
+                if (index >= 17) jdbi.open(this);
                 switch (index) {
                     case 0: return bench.pojo_list_compiled(this);
                     case 1: return bench.pojo_list_spring(this);
@@ -233,10 +263,20 @@ public class JdbcFullBenchmark {
                     case 14: return bench.map_list_mybatisCursor(this);
                     case 15: return bench.map_row_compiled(this);
                     case 16: return bench.map_row_spring(this);
+                    case 17: return bench.pojo_list_jdbi(this, jdbi);
+                    case 18: return bench.pojo_row_jdbi(this, jdbi);
+                    case 19: return bench.record_list_jdbi(this, jdbi);
+                    case 20: return bench.record_row_jdbi(this, jdbi);
+                    case 21: return bench.map_list_jdbi(this, jdbi);
+                    case 22: return bench.map_row_jdbi(this, jdbi);
                     default: throw new AssertionError(index);
                 }
             } finally {
-                close();
+                try {
+                    jdbi.close();
+                } finally {
+                    close();
+                }
             }
         }
 
@@ -434,6 +474,63 @@ public class JdbcFullBenchmark {
         int rowNum = 0;
         while (s.resultSet.next()) out.add(s.mapRowMapper.mapRow(s.resultSet, rowNum++));
         return out;
+    }
+
+    // Only Jdbi benchmarks need a fresh statement context. Keep its setup outside
+    // timing and out of the invocation setup of the existing competitors.
+    @State(Scope.Thread)
+    public static class JdbiContext {
+        private Query query;
+
+        @Setup(Level.Invocation)
+        public void open(Data s) {
+            query = s.jdbiHandle.createQuery(QUERY);
+        }
+
+        @TearDown(Level.Invocation)
+        public void close() {
+            if (query != null) query.close();
+            query = null;
+        }
+    }
+
+    private static <T> List<T> jdbiRows(Data s, JdbiContext jdbi, RowMapper<T> mapper)
+            throws SQLException {
+        StatementContext context = jdbi.query.getContext();
+        RowMapper<T> specialized = mapper.specialize(s.resultSet, context);
+        List<T> out = new ArrayList<>();
+        while (s.resultSet.next()) out.add(specialized.map(s.resultSet, context));
+        return out;
+    }
+
+    @Benchmark
+    public List<AccountBean> pojo_list_jdbi(Data s, JdbiContext jdbi) {
+        return ResultIterable.of(() -> s.resultSet, s.jdbiBeanMapper, jdbi.query.getContext()).list();
+    }
+
+    @Benchmark
+    public List<AccountBean> pojo_row_jdbi(Data s, JdbiContext jdbi) throws SQLException {
+        return jdbiRows(s, jdbi, s.jdbiBeanMapper);
+    }
+
+    @Benchmark
+    public List<AccountRecord> record_list_jdbi(Data s, JdbiContext jdbi) {
+        return ResultIterable.of(() -> s.resultSet, s.jdbiRecordMapper, jdbi.query.getContext()).list();
+    }
+
+    @Benchmark
+    public List<AccountRecord> record_row_jdbi(Data s, JdbiContext jdbi) throws SQLException {
+        return jdbiRows(s, jdbi, s.jdbiRecordMapper);
+    }
+
+    @Benchmark
+    public List<Map<String, Object>> map_list_jdbi(Data s, JdbiContext jdbi) {
+        return ResultIterable.of(() -> s.resultSet, s.jdbiMapMapper, jdbi.query.getContext()).list();
+    }
+
+    @Benchmark
+    public List<Map<String, Object>> map_row_jdbi(Data s, JdbiContext jdbi) throws SQLException {
+        return jdbiRows(s, jdbi, s.jdbiMapMapper);
     }
 
     @CompiledJdbcMapper

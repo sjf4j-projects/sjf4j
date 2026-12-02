@@ -1,6 +1,6 @@
 # JDBC Mapping performance baseline
 
-SJF4J **CompiledJdbcMapper** versus **Spring JDBC** and **MyBatis** for
+SJF4J **CompiledJdbcMapper** versus **Spring JDBC**, **MyBatis**, and **Jdbi** for
 `ResultSet`-to-Java-object mapping. The benchmark measures JDBC row traversal
 and object materialization, **not SQL execution, connection acquisition, or
 network I/O**. The workload is
@@ -45,6 +45,12 @@ equivalent fully materialized `List`:
 - **MyBatis:** Auto and Explicit map to Lists using `DefaultResultSetHandler`;
   Cursor iterates a MyBatis cursor into a List. There is no equivalent
   direct MyBatis RowMapper case or Record comparison.
+- **Jdbi:** POJO uses `BeanMapper`, Record uses `ConstructorMapper`, and Map
+  uses `MapMapper`. List consumes the existing ResultSet via
+  `ResultIterable.of(...).list()` (including its normal close lifecycle).
+  Row calls `specialize(rs, ctx)` once per ResultSet inside the timed method,
+  then `map(rs, ctx)` for every row. The statement context is created in
+  invocation setup only for Jdbi methods; no Jdbi SQL execution is timed.
 
 ## Comparison dependency versions
 
@@ -54,7 +60,8 @@ equivalent fully materialized `List`:
 | --- | --- | --- |
 | Spring JDBC | `6.2.19` | `BeanPropertyRowMapper`, `DataClassRowMapper`, `ColumnMapRowMapper`, `RowMapperResultSetExtractor` |
 | MyBatis | `3.5.19` | `DefaultResultSetHandler`, Auto/Explicit ResultMap and Cursor |
-| H2 | `2.3.232` | In-memory JDBC ResultSet provider |
+| Jdbi | `3.55.0` | `BeanMapper`, `ConstructorMapper`, `MapMapper`, `ResultIterable` |
+| H2 | `2.5.252` | In-memory JDBC ResultSet provider |
 | JMH | `1.37` | Benchmark harness |
 
 These are testbench dependencies in
@@ -78,6 +85,13 @@ List<AccountBean> result = new RowMapperResultSetExtractor<>(mapper).extractData
 ```java
 // A configured DefaultResultSetHandler with an Auto or Explicit ResultMap.
 List<AccountBean> result = (List<AccountBean>) handler.handleResultSets(select);
+```
+
+**Jdbi**
+
+```java
+RowMapper<AccountBean> mapper = BeanMapper.of(AccountBean.class);
+List<AccountBean> result = ResultIterable.of(() -> rs, mapper, ctx).list();
 ```
 
 **SJF4J Compiled**
@@ -111,6 +125,10 @@ they do not supersede the Xeon baseline.
 ## JVM — Temurin JDK 25
 
 ### Results — v1.5.3-SNAPSHOT (2026-11-27)
+
+This historical run predates Jdbi and uses the dependencies recorded in its
+[dated report](jdbc-mapping/2026-11-27-v1.5.3-snapshot.md). Jdbi ratios will be
+available after an accepted Full run of the expanded suite.
 
 **Full JMH · 68/68 benchmark entries · 3 independent forks · Best 2 Mean.**
 [GitHub Actions run #45914664049](https://github.com/sjf4j-projects/sjf4j/actions/runs/45914664049) ·
@@ -265,7 +283,8 @@ full fork means. Do not interpret cross-CPU ratio differences as regressions.
 ## Methodology and limitations
 
 - Full profile: **3 forks**, **5 × 1s warmup**, **5 × 1s measurement**,
-  one thread. The 68 entries cover all model, mode, implementation and row-count
+  one thread. The current 92 entries (68 in the historical suite above) cover
+  all model, mode, implementation and row-count
   combinations. Fork means are trimmed **independently for each latency case**;
   allocation is **not trimmed** or selected using latency forks.
 - H2 tables are populated before measurement. A fresh `ResultSet` is opened
@@ -303,7 +322,7 @@ JDBC_CPU_SET='1-2' ./scripts/benchmark-jdbc-mapping.sh quick map
 | Measurement | 1 × 50ms | 2 × 200ms | 5 × 1s |
 | Threads | 1 | 1 | 1 |
 | Allocation profiler | No | Yes | Yes |
-| Entries | 68 | 68 | 68 |
+| Entries | 92 | 92 | 92 |
 
 The launcher runs POJO, Record and Map groups sequentially, validating complete
 JMH method/row coverage and raw fork data. Smoke checks correctness/completeness
