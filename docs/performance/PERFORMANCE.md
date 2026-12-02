@@ -35,8 +35,10 @@ For Binding, start with [JVM](binding-benchmark.md#cpu-baseline-index) and [Nati
 | Suite/group | CPU | Report |
 | --- | --- | --- |
 | Mapping | AMD EPYC 9V74 | [2026-11-12](mapping/2026-11-12-v1.5.1-snapshot.md) |
-| JDBC Mapping | Intel Xeon 6975P-C | [2026-11-13](jdbc-mapping/2026-11-13-v1.5.1-snapshot.md) |
-| JDBC Mapping | AMD EPYC 7763 | [2026-11-27](jdbc-mapping/2026-11-27-v1.5.3-snapshot.md) |
+| JDBC Mapping — POJO/Record | Intel Xeon 6975P-C | [2026-11-13](jdbc-mapping/2026-11-13-v1.5.1-snapshot.md) |
+| JDBC Mapping — Map | Intel Xeon 6975P-C | [2026-12-02](jdbc-mapping/2026-12-02-v1.5.5-snapshot.md) |
+| JDBC Mapping — POJO/Record | AMD EPYC 7763 | [2026-12-02](jdbc-mapping/2026-12-02-v1.5.5-snapshot.md) |
+| JDBC Mapping — Map | AMD EPYC 7763 | [2026-11-27](jdbc-mapping/2026-11-27-v1.5.3-snapshot.md) |
 | Path — Map/Parse | AMD EPYC 7763 | [2026-11-11](path/2026-11-11-v1.5.0.md) |
 | Path — POJO | AMD EPYC 7763 | [2026-11-28](path/2026-11-28-v1.5.3-snapshot.md) |
 | Path — Map/JsonNode/Parse | Intel Xeon 6975P-C | [2026-11-28](path/2026-11-28-v1.5.3-snapshot.md) |
