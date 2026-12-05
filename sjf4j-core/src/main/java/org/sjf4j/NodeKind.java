@@ -173,15 +173,19 @@ public enum NodeKind {
     }
 
     public boolean isNumber() {
-        return jsonType == JsonType.NUMBER;
+        return this == VALUE_NUMBER || this == VALUE_NUMBER_EXTERNAL
+                || this == VALUE_CODEC_NUMBER;
     }
 
     public boolean isString() {
-        return jsonType == JsonType.STRING;
+        return this == VALUE_STRING || this == VALUE_STRING_CHARACTER
+                || this == VALUE_STRING_ENUM || this == VALUE_STRING_EXTERNAL
+                || this == VALUE_CODEC_STRING;
     }
 
     public boolean isBoolean() {
-        return jsonType == JsonType.BOOLEAN;
+        return this == VALUE_BOOLEAN || this == VALUE_BOOLEAN_EXTERNAL
+                || this == VALUE_CODEC_BOOLEAN;
     }
 
     public boolean isNull() {
@@ -195,19 +199,24 @@ public enum NodeKind {
     }
 
     public boolean isValue() {
-        return jsonType.isValue() || this == VALUE_CODEC_MAP || this == VALUE_CODEC_LIST;
+        return isNumber() || isString() || isBoolean() || isNull()
+                || this == VALUE_CODEC_MAP || this == VALUE_CODEC_LIST;
     }
 
     public boolean isObject() {
-        return jsonType == JsonType.OBJECT;
+        return this == OBJECT_MAP || this == OBJECT_JSON_OBJECT
+                || this == OBJECT_JOJO || this == OBJECT_POJO
+                || this == OBJECT_EXTERNAL;
     }
 
     public boolean isArray() {
-        return jsonType == JsonType.ARRAY;
+        return this == ARRAY_LIST || this == ARRAY_JSON_ARRAY
+                || this == ARRAY_JAJO || this == ARRAY_ARRAY
+                || this == ARRAY_SET || this == ARRAY_EXTERNAL;
     }
 
     public boolean isContainer() {
-        return jsonType == JsonType.OBJECT || jsonType == JsonType.ARRAY;
+        return isObject() || isArray();
     }
 
     /**
