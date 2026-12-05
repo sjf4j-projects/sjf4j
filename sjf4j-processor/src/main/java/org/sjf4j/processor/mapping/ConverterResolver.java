@@ -703,9 +703,9 @@ public final class ConverterResolver {
             } else {
                 CompiledNodeKind sourceKind = types.nodeKind(sourceRaw);
                 CompiledNodeKind targetKind = types.nodeKind(targetRaw);
-                if (isNumberKind(sourceKind) && isNumberKind(targetKind)) {
+                if (sourceKind.isNumber() && targetKind.isNumber()) {
                     compatible = true;
-                } else if (isStringKind(sourceKind) && isStringKind(targetKind)) {
+                } else if (sourceKind.isString() && targetKind.isString()) {
                     compatible = true;
                 } else {
                     compatible = types.isAssignableErasure(
@@ -746,18 +746,18 @@ public final class ConverterResolver {
         /*
          * Number -> Number
          */
-        if (isNumberKind(sourceKind) && isNumberKind(targetKind)) return true;
+        if (sourceKind.isNumber() && targetKind.isNumber()) return true;
 
         /*
          * String / char / enum / string-backed @NodeValue conversions.
          */
-        if (isStringKind(sourceKind) && isStringKind(targetKind)) return true;
+        if (sourceKind.isString() && targetKind.isString()) return true;
 
         /*
          * Boolean is intentionally strict. Non-boolean coercions are not
          * generated.
          */
-        if (isBooleanKind(sourceKind) && isBooleanKind(targetKind)) return true;
+        if (sourceKind.isBoolean() && targetKind.isBoolean()) return true;
 
         /*
          * @NodeValue participates according to its compile-time raw JSON kind.
@@ -779,8 +779,8 @@ public final class ConverterResolver {
     Conversion externalTargetConversion(TypeMirror source, TypeMirror target) {
         if (context.metadata.externalNode(target) == null) return null;
         CompiledNodeKind sourceKind = types.nodeKind(source);
-        if (types.isArrayNode(sourceKind)) return Conversion.container(source, target);
-        if (types.isObjectNode(sourceKind)) return Conversion.structural(source, target);
+        if (sourceKind.isArray()) return Conversion.container(source, target);
+        if (sourceKind.isObject()) return Conversion.structural(source, target);
         if (sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN && context.metadata.externalNode(source) == null) {
             return Conversion.scalar(source, target);
         }
@@ -795,42 +795,30 @@ public final class ConverterResolver {
     private boolean isScalar(TypeMirror type) {
         CompiledNodeKind kind = types.nodeKind(type);
 
-        return isStringKind(kind)
-                || isNumberKind(kind)
-                || isBooleanKind(kind)
+        return kind.isString()
+                || kind.isNumber()
+                || kind.isBoolean()
                 || kind == CompiledNodeKind.VALUE_NULL;
     }
 
     private boolean sameScalarFamily(CompiledNodeKind first, CompiledNodeKind second) {
-        return isStringKind(first) &&
-                isStringKind(second)
-                || isNumberKind(first) &&
-                isNumberKind(second)
-                || isBooleanKind(first) &&
-                isBooleanKind(second)
+        return first.isString() &&
+                second.isString()
+                || first.isNumber() &&
+                second.isNumber()
+                || first.isBoolean() &&
+                second.isBoolean()
                 || first == CompiledNodeKind.VALUE_NULL &&
                 second == CompiledNodeKind.VALUE_NULL;
-    }
-
-    private boolean isStringKind(CompiledNodeKind kind) {
-        return kind.isString();
-    }
-
-    private boolean isNumberKind(CompiledNodeKind kind) {
-        return kind.isNumber();
-    }
-
-    private boolean isBooleanKind(CompiledNodeKind kind) {
-        return kind.isBoolean();
     }
 
     private boolean isContainerConversion(TypeMirror source, TypeMirror target) {
         CompiledNodeKind sourceKind = types.nodeKind(source);
         CompiledNodeKind targetKind = types.nodeKind(target);
 
-        if ((types.isArrayNode(sourceKind) ||
+        if ((sourceKind.isArray() ||
                 sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) &&
-                types.isArrayNode(targetKind)) {
+                targetKind.isArray()) {
 
             return true;
         }
@@ -854,8 +842,8 @@ public final class ConverterResolver {
         CompiledNodeKind sourceKind = types.nodeKind(source);
         CompiledNodeKind targetKind = types.nodeKind(target);
 
-        if (types.isArrayNode(sourceKind) &&
-                types.isArrayNode(targetKind)) {
+        if (sourceKind.isArray() &&
+                targetKind.isArray()) {
 
             return requiresRuntimeMemberConversion(types.readElementType(source), types.writeElementType(target));
         }
@@ -883,9 +871,9 @@ public final class ConverterResolver {
         CompiledNodeKind sourceKind = types.nodeKind(source);
         CompiledNodeKind targetKind = types.nodeKind(target);
 
-        return (types.isObjectNode(sourceKind) ||
+        return (sourceKind.isObject() ||
                 sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN)
-                && types.isObjectNode(targetKind);
+                && targetKind.isObject();
     }
 
     /*

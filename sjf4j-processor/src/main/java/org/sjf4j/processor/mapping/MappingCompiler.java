@@ -222,7 +222,7 @@ public final class MappingCompiler {
         } else if (plan.update()) {
             CompiledNodeKind kind = types.nodeKind(target.type());
             NodeAccess access = target.propertyAccess();
-            if (types.isArrayNode(kind)) {
+            if (kind.isArray()) {
                 ArrayPolicy policy = plan.arrayPolicy(rule);
                 if (!access.readable()) {
                     error(plan.method(), generated,
@@ -444,7 +444,7 @@ public final class MappingCompiler {
             return null;
         }
 
-        if (plan.update() && !types.isArrayNode(targetKind) && targetKind != CompiledNodeKind.OBJECT_MAP) {
+        if (plan.update() && !targetKind.isArray() && targetKind != CompiledNodeKind.OBJECT_MAP) {
             error(plan.method(), generated, "automatic root update requires an array-like or Map target: "
                     + plan.targetType());
             return null;
@@ -479,7 +479,7 @@ public final class MappingCompiler {
             }
         }
 
-        boolean arrayUpdate = plan.update() && types.isArrayNode(targetKind);
+        boolean arrayUpdate = plan.update() && targetKind.isArray();
         if (arrayUpdate) {
             if (types.writeElementType(plan.targetType()) == null) {
                 error(plan.method(), generated, "root array update target element type is not writable");
@@ -518,9 +518,9 @@ public final class MappingCompiler {
         CompiledNodeKind sourceKind = types.nodeKind(source);
         CompiledNodeKind targetKind = types.nodeKind(target);
 
-        if ((types.isArrayNode(sourceKind) ||
+        if ((sourceKind.isArray() ||
                 sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) &&
-                types.isArrayNode(targetKind)) {
+                targetKind.isArray()) {
 
             return ConverterResolver.Conversion.container(source, target);
         }
@@ -531,9 +531,9 @@ public final class MappingCompiler {
             return ConverterResolver.Conversion.container(source, target);
         }
 
-        if ((types.isObjectNode(sourceKind) ||
+        if ((sourceKind.isObject() ||
                 sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) &&
-                types.isObjectNode(targetKind)) {
+                targetKind.isObject()) {
 
             return ConverterResolver.Conversion.structural(source, target);
         }

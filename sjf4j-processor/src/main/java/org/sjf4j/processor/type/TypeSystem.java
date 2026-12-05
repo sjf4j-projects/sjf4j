@@ -169,39 +169,6 @@ public final class TypeSystem {
         return nodeKind(type).jsonType();
     }
 
-    /**
-     * Returns whether kind is a statically known OBNT object shape.
-     */
-    public boolean isObjectNode(CompiledNodeKind kind) {
-        switch (kind) {
-            case OBJECT_POJO:
-            case OBJECT_MAP:
-            case OBJECT_JSON_OBJECT:
-            case OBJECT_JOJO:
-                return true;
-
-            default:
-                return false;
-        }
-    }
-
-    /**
-     * Returns whether kind is a statically known OBNT array shape.
-     */
-    public boolean isArrayNode(CompiledNodeKind kind) {
-        switch (kind) {
-            case ARRAY_ARRAY:
-            case ARRAY_LIST:
-            case ARRAY_SET:
-            case ARRAY_JSON_ARRAY:
-            case ARRAY_JAJO:
-                return true;
-
-            default:
-                return false;
-        }
-    }
-
     /*
      * --------------------------------------------------------------
      * Assignability
