@@ -1,6 +1,6 @@
 package org.sjf4j.processor.discovery;
 
-import org.sjf4j.NodeKind;
+import org.sjf4j.JsonType;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.processor.CompilationContext;
@@ -36,11 +36,11 @@ public final class CompiledMetadata {
         this.externalNodes = Collections.unmodifiableList(new ArrayList<>(externalNodes));
     }
 
-    /** Validate native-node exclusion after the interface's TypeSystem is constructed. */
-    public void validateExternalNodes() {
+    /** Validate extension declarations after the interface's TypeSystem is constructed. */
+    public void validateExtensions() {
+        valueCodecs.validateDeclarations();
         for (ExternalNodeMetadata node : externalNodes) {
-            if (context.types.isObject(node.nodeType)
-                    || context.types.nodeKind(node.nodeType) != NodeKind.COMPILE_TIME_UNKNOWN) {
+            if (!context.types.canUseExternalNode(node.nodeType)) {
                 context.error(node.declaration, "external node type must not be a native OBNT type: '"
                         + node.nodeType + "'");
             }
@@ -51,7 +51,7 @@ public final class CompiledMetadata {
     public ExternalNodeMetadata externalNode(TypeMirror type) {
         if (externalNodes.isEmpty() || type == null) return null;
         TypeMirror actual = context.types.concrete(type);
-        if (!(actual instanceof DeclaredType)) return null;
+        if (!(actual instanceof DeclaredType) || !context.types.canUseExternalNode(actual)) return null;
         String key = context.typeUtils.erasure(actual).toString();
         if (resolvedExternalNodes.containsKey(key)) return resolvedExternalNodes.get(key);
         ExternalNodeMetadata selected = null;
@@ -110,6 +110,17 @@ public final class CompiledMetadata {
         return valueCodecs.resolve(type, format);
     }
 
+    /** Selects the default matching input shape, then the first matching format. */
+    public ValueCodecMetadata valueCodecForRead(TypeMirror type, JsonType shape) {
+        ValueCodecMetadata preferred = valueCodec(type, null);
+        if (preferred == null) return null;
+        if (context.types.jsonType(preferred.rawType) == shape) return preferred;
+        for (ValueCodecMetadata codec : valueCodecs(type)) {
+            if (context.types.jsonType(codec.rawType) == shape) return codec;
+        }
+        return null;
+    }
+
     public List<ValueCodecMetadata> valueCodecs(TypeMirror type) {
         return valueCodecs.all(type);
     }
@@ -132,7 +143,14 @@ public final class CompiledMetadata {
                     || !method.getParameters().isEmpty()) continue;
             ExecutableType resolved = (ExecutableType) context.typeUtils.asMemberOf(
                     (DeclaredType) owner, method);
-            return resolved.getReturnType();
+            TypeMirror raw = resolved.getReturnType();
+            try {
+                context.types.validateCodecDeclaration(owner, raw);
+            } catch (IllegalArgumentException e) {
+                context.error(method, e.getMessage());
+                return null;
+            }
+            return raw;
         }
         return null;
     }

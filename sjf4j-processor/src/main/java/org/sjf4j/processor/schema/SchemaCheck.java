@@ -1,5 +1,6 @@
 package org.sjf4j.processor.schema;
 
+import org.sjf4j.processor.property.PropertyAccess;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -103,7 +104,14 @@ abstract class SchemaCheck {
             this.subtypes = Collections.unmodifiableList(new ArrayList<Subtype>(subtypes));
             this.generic = generic;
         }
-        @Override boolean hasFallback() { return generic == null; }
+        @Override boolean hasFallback() {
+            // Recursive references may have been unbound when a branch was
+            // first compiled. Check both the generic and specialized paths
+            // again before the method is admitted to direct emission.
+            if (generic == null || generic.hasFallback()) return true;
+            for (Subtype subtype : subtypes) if (subtype.check.hasFallback()) return true;
+            return false;
+        }
 
         static final class Subtype {
             final String type;
@@ -111,12 +119,12 @@ abstract class SchemaCheck {
             final GenericOneOfCheck check;
             // Present only if the schema proves mutually exclusive discriminator
             // values and a direct, JSON-visible accessor is available.
-            final String discriminatorAccess;
+            final PropertyAccess discriminatorAccess;
             final String discriminatorValue;
             final int guardedBranch;
 
             Subtype(String type, SchemaValue value, GenericOneOfCheck check,
-                    String discriminatorAccess, String discriminatorValue, int guardedBranch) {
+                    PropertyAccess discriminatorAccess, String discriminatorValue, int guardedBranch) {
                 this.type = type;
                 this.value = value;
                 this.check = check;
@@ -378,10 +386,10 @@ abstract class SchemaCheck {
 
     static final class PropertyCheck {
         final String name;
-        final String staticAccess;
+        final PropertyAccess staticAccess;
         final SchemaValue value;
         final SchemaCheck check;
-        PropertyCheck(String name, String staticAccess, SchemaValue value, SchemaCheck check) {
+        PropertyCheck(String name, PropertyAccess staticAccess, SchemaValue value, SchemaCheck check) {
             this.name = name;
             this.staticAccess = staticAccess;
             this.value = value;

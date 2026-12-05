@@ -30,21 +30,32 @@ public final class NodeReadEmitter {
     /** Named read without a cast; callers may apply their own type policy. */
     public static String rawName(NodeAccess access, String owner, String key) {
         switch (access.kind()) {
-            case PROPERTY: {
-                PropertyAccess read = access.property().read();
-                return owner + "." + read.memberName() + (read.isMethod() ? "()" : "");
-            }
+            case PROPERTY:
+                return property(access.property().read(), owner);
             case MAP:
                 return owner + ".get(" + key + ")";
             case JSON_OBJECT:
-                return owner + ".getNode(" + key + ")";
+                return jsonObjectName(owner, key);
             case EXTERNAL:
-                return access.externalAdapter() + ".getInObject(" + owner + ", " + key + ")";
+                return externalName(access.externalAdapter(), owner, key);
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.getInObject(" + owner + ", " + key + ")";
             default:
                 throw new IllegalArgumentException("Not a named node access: " + access.kind());
         }
+    }
+
+    public static String jsonObjectName(String owner, String key) {
+        return owner + ".getNode(" + key + ")";
+    }
+
+    public static String externalName(String adapter, String owner, String key) {
+        return adapter + ".getInObject(" + owner + ", " + key + ")";
+    }
+
+    /** Direct Java member read, independent of the property discovery strategy. */
+    public static String property(PropertyAccess read, String owner) {
+        return owner + "." + read.memberName() + (read.isMethod() ? "()" : "");
     }
 
     /** @param index a normalized index expression; caller owns bounds checks */

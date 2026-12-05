@@ -26,6 +26,35 @@ class CompiledValidatorArchitectureTest {
                     + "\"items\":{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"number\"}]}}}}";
 
     @Test
+    void staticProjectionEmitsFieldAndGetterReads() throws Exception {
+        String model = "package fixture; public final class Model { "
+                + "public String name = \"good\"; "
+                + "public String getCode() { return \"ok\"; } }";
+        String schema = "{\"type\":\"object\",\"properties\":{"
+                + "\"name\":{\"type\":\"string\",\"minLength\":2},"
+                + "\"code\":{\"type\":\"string\",\"minLength\":2}}}";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                + "boolean valid(Model value); }";
+        NavigatorTestCompiler.Result result = compile(model, validator);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(generated.contains(".name"), generated);
+        assertTrue(generated.contains(".getCode()"), generated);
+        assertFalse(generated.contains("SchemaPlan"), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> modelType = loader.loadClass("fixture.Model");
+            Class<?> checkType = loader.loadClass("fixture.Check_Impl");
+            Object value = modelType.getConstructor().newInstance();
+            Object check = checkType.getConstructor().newInstance();
+            assertEquals(true, checkType.getMethod("valid", modelType).invoke(check, value));
+            modelType.getField("name").set(value, "x");
+            assertEquals(false, checkType.getMethod("valid", modelType).invoke(check, value));
+        }
+    }
+
+    @Test
     void sharesOnePlanAndOneItemFragmentAcrossBooleanAndDiagnosticMethods() throws Exception {
         // A type annotation has the same binding expression for every method.
         String model = "package fixture; import java.util.List; "
@@ -208,6 +237,35 @@ class CompiledValidatorArchitectureTest {
         NavigatorTestCompiler.Result result = compile(MODEL, validator);
         assertTrue(result.success, result.diagnostics());
         assertFalse(result.generatedSource("fixture/Check_Impl.java").contains(".isValid("));
+    }
+
+    @Test
+    void incompleteInheritedBindingDelegatesEntireMethod() throws Exception {
+        String parent = "{\"type\":\"object\",\"properties\":{\"name\":{\"minLength\":2}}}";
+        String child = "{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\","
+                + "\"items\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
+                + "\"allOf\":[{\"properties\":{\"name\":{\"type\":\"string\"}}}],"
+                + "\"unevaluatedProperties\":false}}}}";
+        String base = "package fixture; import org.sjf4j.annotation.schema.ValidJsonSchema; "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(parent) + ") public class Base { "
+                + "public String getName() { return \"good\"; } }";
+        String model = "package fixture; import java.util.List; "
+                + "import org.sjf4j.annotation.schema.ValidJsonSchema; "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(child) + ") "
+                + "public final class Model extends Base { "
+                + "public List<Object> getItems() { return List.of(); } }";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=true) public interface Check { "
+                + "boolean valid(Model value); void requireValid(Model value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Base.java", base, "fixture/Model.java", model, "fixture/Check.java", validator),
+                CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertEquals(2, occurrences(generated, ".ROOT.isValid("), generated);
+        assertEquals(2, occurrences(generated, ".ROOT.requireValid("), generated);
+        assertFalse(generated.contains("codePointCount("), generated);
+        assertFalse(generated.contains("SUBSCHEMA"), generated);
     }
 
 }

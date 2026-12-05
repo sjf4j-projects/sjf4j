@@ -2,13 +2,13 @@ package org.sjf4j.processor.mapping;
 
 import org.sjf4j.annotation.mapping.ReusePolicy;
 import org.sjf4j.processor.annotation.AnnotationValues;
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.mapping.RawPolicy;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.AnnotationMirror;
@@ -245,7 +245,7 @@ public final class ConverterResolver {
          * Container keys and values are independently resolved, so a
          * statically known Map<String,Object> is still traversed normally.
          */
-        if (types.nodeKind(sourceType) == NodeKind.COMPILE_TIME_UNKNOWN
+        if (types.nodeKind(sourceType) == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 && !types.isObject(targetType)
                 && plan.policy().raws == RawPolicy.CAST) {
             return Conversion.rawCast(sourceType, targetType);
@@ -686,34 +686,26 @@ public final class ConverterResolver {
         }
 
         if (sourceRaw != null && (targetRaw != null || !targetFormats.isEmpty())
-                && types.nodeKind(sourceRaw) != NodeKind.COMPILE_TIME_UNKNOWN
+                && types.nodeKind(sourceRaw) != CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 && (targetRaw == null
-                || types.nodeKind(targetRaw) != NodeKind.COMPILE_TIME_UNKNOWN)) {
+                || types.nodeKind(targetRaw) != CompiledNodeKind.COMPILE_TIME_UNKNOWN)) {
 
             boolean compatible;
             if (targetCodec) {
-                // Automatic decoding considers every JSON shape, not just the
-                // default output format. The selected codec enforces its own
-                // raw Class at runtime (including same-shape format choices).
+                // Validate the actual selected format, not any format in the
+                // shape group. This must agree with generated read selection.
                 if (!targetFormats.isEmpty()) {
-                    compatible = false;
-                    for (ValueCodecMetadata format : targetFormats) {
-                        if (types.isAssignableErasure(
-                                types.boxed(sourceRaw), types.boxed(format.rawType))) {
-                            compatible = true;
-                            break;
-                        }
-                    }
-                } else {
-                    compatible = types.isAssignableErasure(
-                            types.boxed(sourceRaw), types.boxed(targetRaw));
+                    ValueCodecMetadata selected = metadata.valueCodecForRead(target, types.jsonType(sourceRaw));
+                    targetRaw = selected == null ? null : selected.rawType;
                 }
+                compatible = targetRaw != null && types.isAssignableErasure(
+                        types.boxed(sourceRaw), types.boxed(targetRaw));
             } else {
-                NodeKind sourceKind = types.nodeKind(sourceRaw);
-                NodeKind targetKind = types.nodeKind(targetRaw);
-                if (isNumberKind(sourceKind) && isNumberKind(targetKind)) {
+                CompiledNodeKind sourceKind = types.nodeKind(sourceRaw);
+                CompiledNodeKind targetKind = types.nodeKind(targetRaw);
+                if (sourceKind.isNumber() && targetKind.isNumber()) {
                     compatible = true;
-                } else if (isStringKind(sourceKind) && isStringKind(targetKind)) {
+                } else if (sourceKind.isString() && targetKind.isString()) {
                     compatible = true;
                 } else {
                     compatible = types.isAssignableErasure(
@@ -733,10 +725,10 @@ public final class ConverterResolver {
 
         // Nodes.to(Map/List.class) projects ordinary containers; it does not
         // encode a source ValueCodec. Use the value-to-raw path explicitly.
-        NodeKind targetKind = types.nodeKind(target);
+        CompiledNodeKind targetKind = types.nodeKind(target);
         if (sourceCodec && !targetCodec
-                && (targetKind == NodeKind.OBJECT_MAP
-                || targetKind == NodeKind.ARRAY_LIST)) {
+                && (targetKind == CompiledNodeKind.OBJECT_MAP
+                || targetKind == CompiledNodeKind.ARRAY_LIST)) {
             return Conversion.codecEncode(source, target);
         }
         return Conversion.valueCodec(source, target);
@@ -745,27 +737,27 @@ public final class ConverterResolver {
     private boolean isScalarConversion(TypeMirror source, TypeMirror target) {
         source = types.concrete(source);
         target = types.concrete(target);
-        NodeKind sourceKind = types.nodeKind(source);
+        CompiledNodeKind sourceKind = types.nodeKind(source);
 
-        if (sourceKind == NodeKind.COMPILE_TIME_UNKNOWN) return isScalar(target);
+        if (sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) return isScalar(target);
 
-        NodeKind targetKind = types.nodeKind(target);
+        CompiledNodeKind targetKind = types.nodeKind(target);
 
         /*
          * Number -> Number
          */
-        if (isNumberKind(sourceKind) && isNumberKind(targetKind)) return true;
+        if (sourceKind.isNumber() && targetKind.isNumber()) return true;
 
         /*
          * String / char / enum / string-backed @NodeValue conversions.
          */
-        if (isStringKind(sourceKind) && isStringKind(targetKind)) return true;
+        if (sourceKind.isString() && targetKind.isString()) return true;
 
         /*
          * Boolean is intentionally strict. Non-boolean coercions are not
          * generated.
          */
-        if (isBooleanKind(sourceKind) && isBooleanKind(targetKind)) return true;
+        if (sourceKind.isBoolean() && targetKind.isBoolean()) return true;
 
         /*
          * @NodeValue participates according to its compile-time raw JSON kind.
@@ -777,68 +769,56 @@ public final class ConverterResolver {
 
     /** Native Java scalar <-> a statically selected external representation. */
     boolean isExternalScalarConversion(TypeMirror source, TypeMirror target) {
-        return types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN
+        return types.nodeKind(source) == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 && isPlainScalar(target) && context.metadata.externalNode(source) != null
-                || types.nodeKind(target) == NodeKind.COMPILE_TIME_UNKNOWN
+                || types.nodeKind(target) == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 && isPlainScalar(source) && context.metadata.externalNode(target) != null;
     }
 
     /** Native containers have a known shape; an unknown source without a local adapter stays runtime. */
     Conversion externalTargetConversion(TypeMirror source, TypeMirror target) {
         if (context.metadata.externalNode(target) == null) return null;
-        NodeKind sourceKind = types.nodeKind(source);
-        if (types.isArrayNode(sourceKind)) return Conversion.container(source, target);
-        if (types.isObjectNode(sourceKind)) return Conversion.structural(source, target);
-        if (sourceKind == NodeKind.COMPILE_TIME_UNKNOWN && context.metadata.externalNode(source) == null) {
+        CompiledNodeKind sourceKind = types.nodeKind(source);
+        if (sourceKind.isArray()) return Conversion.container(source, target);
+        if (sourceKind.isObject()) return Conversion.structural(source, target);
+        if (sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN && context.metadata.externalNode(source) == null) {
             return Conversion.scalar(source, target);
         }
         return null;
     }
 
     private boolean isPlainScalar(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
+        CompiledNodeKind kind = types.nodeKind(type);
         return !kind.isValueCodec() && (kind.isString() || kind.isNumber() || kind.isBoolean());
     }
 
     private boolean isScalar(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
+        CompiledNodeKind kind = types.nodeKind(type);
 
-        return isStringKind(kind)
-                || isNumberKind(kind)
-                || isBooleanKind(kind)
-                || kind == NodeKind.VALUE_NULL;
+        return kind.isString()
+                || kind.isNumber()
+                || kind.isBoolean()
+                || kind == CompiledNodeKind.VALUE_NULL;
     }
 
-    private boolean sameScalarFamily(NodeKind first, NodeKind second) {
-        return isStringKind(first) &&
-                isStringKind(second)
-                || isNumberKind(first) &&
-                isNumberKind(second)
-                || isBooleanKind(first) &&
-                isBooleanKind(second)
-                || first == NodeKind.VALUE_NULL &&
-                second == NodeKind.VALUE_NULL;
-    }
-
-    private boolean isStringKind(NodeKind kind) {
-        return kind.isString();
-    }
-
-    private boolean isNumberKind(NodeKind kind) {
-        return kind.isNumber();
-    }
-
-    private boolean isBooleanKind(NodeKind kind) {
-        return kind.isBoolean();
+    private boolean sameScalarFamily(CompiledNodeKind first, CompiledNodeKind second) {
+        return first.isString() &&
+                second.isString()
+                || first.isNumber() &&
+                second.isNumber()
+                || first.isBoolean() &&
+                second.isBoolean()
+                || first == CompiledNodeKind.VALUE_NULL &&
+                second == CompiledNodeKind.VALUE_NULL;
     }
 
     private boolean isContainerConversion(TypeMirror source, TypeMirror target) {
-        NodeKind sourceKind = types.nodeKind(source);
-        NodeKind targetKind = types.nodeKind(target);
+        CompiledNodeKind sourceKind = types.nodeKind(source);
+        CompiledNodeKind targetKind = types.nodeKind(target);
 
-        if ((types.isArrayNode(sourceKind) ||
-                sourceKind == NodeKind.COMPILE_TIME_UNKNOWN) &&
-                types.isArrayNode(targetKind)) {
+        if ((sourceKind.isArray() ||
+                sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) &&
+                targetKind.isArray()) {
 
             return true;
         }
@@ -849,8 +829,8 @@ public final class ConverterResolver {
          * Map -> POJO, POJO -> Map, JsonObject -> Map, etc. belong to
          * structural mapping instead.
          */
-        return sourceKind == NodeKind.OBJECT_MAP &&
-                targetKind == NodeKind.OBJECT_MAP;
+        return sourceKind == CompiledNodeKind.OBJECT_MAP &&
+                targetKind == CompiledNodeKind.OBJECT_MAP;
     }
 
     /**
@@ -859,17 +839,17 @@ public final class ConverterResolver {
      * runtime member conversion when the target requires a concrete type.
      */
     private boolean requiresRuntimeContainerConversion(TypeMirror source, TypeMirror target) {
-        NodeKind sourceKind = types.nodeKind(source);
-        NodeKind targetKind = types.nodeKind(target);
+        CompiledNodeKind sourceKind = types.nodeKind(source);
+        CompiledNodeKind targetKind = types.nodeKind(target);
 
-        if (types.isArrayNode(sourceKind) &&
-                types.isArrayNode(targetKind)) {
+        if (sourceKind.isArray() &&
+                targetKind.isArray()) {
 
             return requiresRuntimeMemberConversion(types.readElementType(source), types.writeElementType(target));
         }
 
-        if (sourceKind == NodeKind.OBJECT_MAP &&
-                targetKind == NodeKind.OBJECT_MAP) {
+        if (sourceKind == CompiledNodeKind.OBJECT_MAP &&
+                targetKind == CompiledNodeKind.OBJECT_MAP) {
 
             return requiresRuntimeMemberConversion(types.mapReadKeyType(source), types.mapWriteKeyType(target)) ||
                     requiresRuntimeMemberConversion(types.mapReadValueType(source), types.mapWriteValueType(target));
@@ -888,12 +868,12 @@ public final class ConverterResolver {
 
     private boolean isStructuralConversion(TypeMirror source, TypeMirror target) {
 
-        NodeKind sourceKind = types.nodeKind(source);
-        NodeKind targetKind = types.nodeKind(target);
+        CompiledNodeKind sourceKind = types.nodeKind(source);
+        CompiledNodeKind targetKind = types.nodeKind(target);
 
-        return (types.isObjectNode(sourceKind) ||
-                sourceKind == NodeKind.COMPILE_TIME_UNKNOWN)
-                && types.isObjectNode(targetKind);
+        return (sourceKind.isObject() ||
+                sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN)
+                && targetKind.isObject();
     }
 
     /*

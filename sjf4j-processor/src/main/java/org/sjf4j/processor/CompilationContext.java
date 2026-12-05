@@ -51,7 +51,7 @@ public final class CompilationContext {
         this.metadata = new CompiledMetadata(this, processor.discovery.codecInterfaces(extensionInterfaces),
                 processor.discovery.externalNodes(extensionInterfaces));
         this.types = new TypeSystem(typeUtils, elements, metadata);
-        metadata.validateExternalNodes();
+        metadata.validateExtensions();
         this.properties = new PropertyResolver(typeUtils, elements, processor.messager, types, annotations);
         this.access = new NodeAccessResolver(this);
         this.paths = new StaticPathResolver(access);

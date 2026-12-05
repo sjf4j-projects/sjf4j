@@ -1,17 +1,16 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
+import org.sjf4j.processor.discovery.ValueCodecMetadata;
+import org.sjf4j.processor.type.CompiledNodeKind;
+import org.sjf4j.value.ValueCodec;
 
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.ArrayType;
-import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
-import java.util.List;
 
 /**
  * Compile-time representation of a Java input value. The compiler decides
@@ -34,16 +33,16 @@ final class SchemaValue {
     }
 
     private SchemaValue(TypeMirror type, Shape shape, boolean enumType, boolean nullable) {
-        this(type, shape, enumType, nullable, null, null);
+        this(type, shape, enumType, nullable, null, null, false);
     }
 
     private SchemaValue(TypeMirror type, Shape shape, boolean enumType, boolean nullable,
-                        String externalAdapter, TypeMirror childType) {
+                        String externalAdapter, TypeMirror childType, boolean builtinTextCodec) {
         this.type = type;
         this.shape = shape;
         this.enumType = enumType;
-        this.uuidType = type != null && "java.util.UUID".equals(type.toString());
-        this.uriType = type != null && "java.net.URI".equals(type.toString());
+        this.uuidType = builtinTextCodec && "java.util.UUID".equals(type.toString());
+        this.uriType = builtinTextCodec && "java.net.URI".equals(type.toString());
         this.nullable = nullable;
         this.externalAdapter = externalAdapter;
         this.childType = childType;
@@ -54,68 +53,106 @@ final class SchemaValue {
     }
 
     static SchemaValue of(CompilationContext context, TypeMirror type) {
-        if (type == null || "java.lang.Object".equals(type.toString())) {
+        type = context.types.concrete(type);
+        if (type == null || context.types.isObject(type)) {
             return new SchemaValue(type, Shape.DYNAMIC, false);
         }
-        String name = type.toString();
-        if ("java.util.UUID".equals(name)) return new SchemaValue(type, Shape.STRING, false);
-        if ("java.net.URI".equals(name)) return new SchemaValue(type, Shape.STRING, false);
-        if ("boolean".equals(name) || "java.lang.Boolean".equals(name)) return new SchemaValue(type, Shape.BOOLEAN, false);
-        if ("java.lang.String".equals(name) || "java.lang.Character".equals(name)
-                || "char".equals(name)) {
-            return new SchemaValue(type, Shape.STRING, false);
+
+        CompiledNodeKind kind = context.types.nodeKind(type);
+        switch (kind) {
+            case VALUE_STRING:
+            case VALUE_STRING_CHARACTER:
+                return new SchemaValue(type, Shape.STRING, false);
+            case VALUE_STRING_ENUM: {
+                TypeElement element = context.types.typeElement(type);
+                if (element != null && element.getKind() == ElementKind.ENUM) {
+                    return new SchemaValue(type, Shape.STRING, true);
+                }
+                break;
+            }
+            case VALUE_BOOLEAN:
+                return new SchemaValue(type, Shape.BOOLEAN, false);
+            case VALUE_NUMBER:
+                if (supportsDirectNumber(type)) return new SchemaValue(type, Shape.NUMBER, false);
+                break;
+            case VALUE_CODEC_STRING:
+                // The typed UUID/URI predicates are valid only for the selected
+                // standard encoding, not an arbitrary local codec.
+                if (isBuiltinTextCodec(context, type)) {
+                    return new SchemaValue(type, Shape.STRING, false, true, null, null, true);
+                }
+                break;
+            case ARRAY_ARRAY:
+                return arrayValue(type, Shape.ARRAY, context.types.readElementType(type));
+            case ARRAY_LIST:
+            case ARRAY_SET: {
+                // Keep the existing direct collection eligibility; classification
+                // alone does not prove the generated collection operations are safe.
+                String erased = context.typeUtils.erasure(type).toString();
+                if ("java.util.List".equals(erased) || "java.util.Set".equals(erased)) {
+                    return arrayValue(type, Shape.COLLECTION, context.types.readElementType(type));
+                }
+                break;
+            }
+            case COMPILE_TIME_UNKNOWN: {
+                ExternalNodeMetadata adapter = context.metadata.externalNode(type);
+                if (adapter != null) {
+                    return new SchemaValue(type, Shape.DYNAMIC, false, true,
+                            adapter.reference(), adapter.childType, false);
+                }
+                break;
+            }
+            case OBJECT_POJO: {
+                // Non-final POJOs may change shape at runtime.
+                TypeElement element = context.types.typeElement(type);
+                if (element != null && element.getModifiers().contains(Modifier.FINAL)) {
+                    return new SchemaValue(type, Shape.OBJECT, false);
+                }
+                break;
+            }
+            case OBJECT_MAP:
+            case OBJECT_JSON_OBJECT:
+            case OBJECT_JOJO:
+                return new SchemaValue(type, Shape.OBJECT, false);
+            default:
+                break;
         }
-        switch (name) {
+        return new SchemaValue(type, Shape.OTHER, false);
+    }
+
+    private static SchemaValue arrayValue(TypeMirror type, Shape shape, TypeMirror childType) {
+        return new SchemaValue(type, shape, false, true, null, childType, false);
+    }
+
+    /** Numeric eligibility for the existing direct Java predicates, not OBNT classification. */
+    private static boolean supportsDirectNumber(TypeMirror type) {
+        switch (type.toString()) {
             case "byte": case "short": case "int": case "long":
             case "float": case "double":
             case "java.lang.Byte": case "java.lang.Short":
             case "java.lang.Integer": case "java.lang.Long":
             case "java.lang.Float": case "java.lang.Double":
             case "java.math.BigDecimal": case "java.math.BigInteger":
-                return new SchemaValue(type, Shape.NUMBER, false);
+                return true;
             default:
-                break;
+                return false;
         }
-        if (type.getKind() == TypeKind.ARRAY) {
-            return new SchemaValue(type, Shape.ARRAY, false);
-        }
-        if (type instanceof DeclaredType) {
-            String erased = context.typeUtils.erasure(type).toString();
-            if ("java.util.List".equals(erased) || "java.util.Set".equals(erased)
-                    || "java.util.Collection".equals(erased)) {
-                return new SchemaValue(type, Shape.COLLECTION, false);
-            }
-        }
-        TypeElement element = context.types.typeElement(type);
-        if (element != null && element.getKind() == ElementKind.ENUM) {
-            return new SchemaValue(type, Shape.STRING, true);
-        }
-        NodeKind kind = context.types.nodeKind(type);
-        if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
-            ExternalNodeMetadata adapter = context.metadata.externalNode(type);
-            if (adapter != null) {
-                return new SchemaValue(type, Shape.DYNAMIC, false, true,
-                        adapter.reference(), adapter.childType);
-            }
-        }
-        if (kind.isObject()) {
-            // The JSON shape is statically fixed for structural Map/JOJO and
-            // final POJO types. Non-final POJOs or codec-backed domain objects
-            // may change shape at runtime, so keep them dynamic.
-            if (kind != NodeKind.OBJECT_POJO) {
-                return new SchemaValue(type, Shape.OBJECT, false);
-            }
-            if (element != null && element.getModifiers().contains(Modifier.FINAL)) {
-                return new SchemaValue(type, Shape.OBJECT, false);
-            }
-        }
-        return new SchemaValue(type, Shape.OTHER, false);
+    }
+
+    private static boolean isBuiltinTextCodec(CompilationContext context, TypeMirror type) {
+        String name = type.toString();
+        if (!"java.util.UUID".equals(name) && !"java.net.URI".equals(name)) return false;
+        ValueCodecMetadata selected = context.metadata.valueCodec(type, null);
+        return selected != null
+                && ValueCodec.class.getName().equals(selected.declaration.getEnclosingElement().toString())
+                && ("java.util.UUID".equals(name) ? "UUID_CODEC" : "URI_CODEC")
+                        .contentEquals(selected.declaration.getSimpleName());
     }
 
     /** A codec's Map/List encoding is a logical leaf, never a structural node. */
     static SchemaValue encoded(CompilationContext context, TypeMirror rawType) {
         TypeMirror boxed = context.types.boxed(rawType);
-        NodeKind kind = context.types.nodeKind(boxed);
+        CompiledNodeKind kind = context.types.nodeKind(boxed);
         switch (kind) {
             case VALUE_STRING: return new SchemaValue(boxed, Shape.STRING, false);
             case VALUE_NUMBER: return new SchemaValue(boxed, Shape.NUMBER, false);
@@ -128,13 +165,15 @@ final class SchemaValue {
 
     /** Refines only this expression, not its Java type or its children. */
     SchemaValue nonNull() {
-        return nullable ? new SchemaValue(type, shape, enumType, false, externalAdapter, childType) : this;
+        return nullable
+                ? new SchemaValue(type, shape, enumType, false, externalAdapter, childType, uuidType || uriType)
+                : this;
     }
 
     /** Shared reference helpers must accept callers with different null facts. */
     SchemaValue declaredNullability() {
         return !nullable && (type == null || !type.getKind().isPrimitive())
-                ? new SchemaValue(type, shape, enumType, true, externalAdapter, childType) : this;
+                ? new SchemaValue(type, shape, enumType, true, externalAdapter, childType, uuidType || uriType) : this;
     }
 
     boolean isArrayLike() {
@@ -142,13 +181,7 @@ final class SchemaValue {
     }
 
     TypeMirror itemType() {
-        if (externalAdapter != null) return childType;
-        if (shape == Shape.ARRAY) return ((ArrayType) type).getComponentType();
-        if (shape == Shape.COLLECTION) {
-            List<? extends TypeMirror> arguments = ((DeclaredType) type).getTypeArguments();
-            return arguments.size() == 1 ? arguments.get(0) : null;
-        }
-        return null;
+        return childType;
     }
 
     String localType() {

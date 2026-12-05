@@ -8,10 +8,12 @@ import org.sjf4j.NodeKind;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NodeKindTest {
 
@@ -56,6 +58,47 @@ class NodeKindTest {
         assertTrue(NodeKind.VALUE_STRING.isRaw());
         assertTrue(NodeKind.OBJECT_MAP.isRaw());
         assertFalse(NodeKind.OBJECT_POJO.isRaw());
+    }
+
+    @Test
+    void declaresAllJsonShapesAndPreservesKindPredicates() {
+        EnumSet<NodeKind> seen = EnumSet.noneOf(NodeKind.class);
+        assertKinds(seen, JsonType.NULL, NodeKind.VALUE_NULL);
+        assertKinds(seen, JsonType.STRING, NodeKind.VALUE_STRING, NodeKind.VALUE_STRING_CHARACTER,
+                NodeKind.VALUE_STRING_ENUM, NodeKind.VALUE_STRING_EXTERNAL, NodeKind.VALUE_CODEC_STRING);
+        assertKinds(seen, JsonType.NUMBER, NodeKind.VALUE_NUMBER, NodeKind.VALUE_NUMBER_EXTERNAL,
+                NodeKind.VALUE_CODEC_NUMBER);
+        assertKinds(seen, JsonType.BOOLEAN, NodeKind.VALUE_BOOLEAN, NodeKind.VALUE_BOOLEAN_EXTERNAL,
+                NodeKind.VALUE_CODEC_BOOLEAN);
+        assertKinds(seen, JsonType.OBJECT, NodeKind.OBJECT_MAP, NodeKind.OBJECT_JSON_OBJECT, NodeKind.OBJECT_JOJO,
+                NodeKind.OBJECT_POJO, NodeKind.OBJECT_EXTERNAL);
+        assertKinds(seen, JsonType.ARRAY, NodeKind.ARRAY_LIST, NodeKind.ARRAY_JSON_ARRAY, NodeKind.ARRAY_JAJO,
+                NodeKind.ARRAY_ARRAY, NodeKind.ARRAY_SET, NodeKind.ARRAY_EXTERNAL);
+        assertKinds(seen, JsonType.UNKNOWN, NodeKind.VALUE_CODEC_MAP, NodeKind.VALUE_CODEC_LIST, NodeKind.UNKNOWN);
+        assertEquals(EnumSet.allOf(NodeKind.class), seen);
+        assertThrows(NullPointerException.class, () -> JsonType.of((NodeKind) null));
+    }
+
+    private static void assertKinds(EnumSet<NodeKind> seen, JsonType shape, NodeKind... kinds) {
+        for (NodeKind kind : kinds) {
+            assertTrue(seen.add(kind), kind.name());
+            assertEquals(shape, kind.jsonType(), kind.name());
+            assertEquals(shape, JsonType.of(kind), kind.name());
+            assertEquals(shape == JsonType.STRING, kind.isString(), kind.name());
+            assertEquals(shape == JsonType.NUMBER, kind.isNumber(), kind.name());
+            assertEquals(shape == JsonType.BOOLEAN, kind.isBoolean(), kind.name());
+            assertEquals(shape == JsonType.NULL, kind.isNull(), kind.name());
+            assertEquals(shape == JsonType.OBJECT, kind.isObject(), kind.name());
+            assertEquals(shape == JsonType.ARRAY, kind.isArray(), kind.name());
+            assertEquals(shape == JsonType.OBJECT || shape == JsonType.ARRAY, kind.isContainer(), kind.name());
+            boolean codec = kind.name().startsWith("VALUE_CODEC_");
+            assertEquals(codec, kind.isValueCodec(), kind.name());
+            assertEquals(shape.isValue() || codec, kind.isValue(), kind.name());
+            assertEquals(kind == NodeKind.UNKNOWN, kind.isUnknown(), kind.name());
+            assertEquals(kind == NodeKind.VALUE_STRING || kind == NodeKind.VALUE_NUMBER
+                    || kind == NodeKind.VALUE_BOOLEAN || kind == NodeKind.VALUE_NULL
+                    || kind == NodeKind.OBJECT_MAP || kind == NodeKind.ARRAY_LIST, kind.isRaw(), kind.name());
+        }
     }
 
     @Test

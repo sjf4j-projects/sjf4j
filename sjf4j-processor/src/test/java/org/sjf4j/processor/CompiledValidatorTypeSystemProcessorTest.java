@@ -1,0 +1,99 @@
+package org.sjf4j.processor;
+
+import org.junit.jupiter.api.Test;
+import org.sjf4j.processor.code.JavaWriter;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CompiledValidatorTypeSystemProcessorTest {
+
+    private static String method(String name, String type, String schema) {
+        return "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                + "boolean " + name + "(" + type + " value); ";
+    }
+
+    @Test
+    void collectionChildrenUseSharedReadableTypes() throws Exception {
+        String strings = "{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":2}}";
+        String numbers = "{\"type\":\"array\",\"items\":{\"type\":\"integer\",\"minimum\":2}}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + method("upper", "java.util.List<? extends String>", strings)
+                + method("lower", "java.util.List<? super String>", strings)
+                + method("numbers", "java.util.Set<? extends Integer>", numbers)
+                + method("concrete", "java.util.ArrayList<String>", strings)
+                + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(code.contains("SchemaPlan"), code);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            assertEquals(true, impl.getMethod("upper", List.class).invoke(check, List.of("ok")));
+            assertEquals(false, impl.getMethod("upper", List.class).invoke(check, List.of("x")));
+            assertEquals(true, impl.getMethod("lower", List.class).invoke(check, List.of("ok")));
+            assertEquals(false, impl.getMethod("lower", List.class).invoke(check, List.of(3)));
+            assertEquals(true, impl.getMethod("numbers", Set.class).invoke(check, Set.of(3)));
+            assertEquals(false, impl.getMethod("numbers", Set.class).invoke(check, Set.of(1)));
+            assertEquals(true, impl.getMethod("concrete", java.util.ArrayList.class)
+                    .invoke(check, new java.util.ArrayList<>(List.of("ok"))));
+            assertEquals(false, impl.getMethod("concrete", java.util.ArrayList.class)
+                    .invoke(check, new java.util.ArrayList<>(List.of("x"))));
+        }
+    }
+
+    @Test
+    void collectionDeclarationUsesActualRuntimeShape() throws Exception {
+        String schema = "{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":2}}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + method("valid", "java.util.Collection<String>", schema) + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(generated.contains("SchemaPlan"), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", java.util.Collection.class);
+            assertEquals(true, valid.invoke(check, List.of("ok")));
+            assertEquals(false, valid.invoke(check, List.of("x")));
+            assertEquals(false, valid.invoke(check, new java.util.ArrayDeque<>(List.of("ok"))));
+        }
+    }
+
+    @Test
+    void localExternalAdapterTakesPrecedenceOverBuiltinUuidProjection() throws Exception {
+        String source = "package fixture; import java.util.UUID; "
+                + "import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "
+                + "import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "ExternalNode<UUID,Object> ADAPTER = new ExternalNode<UUID,Object>() { "
+                + "public Class<UUID> nodeType() { return UUID.class; } "
+                + "public Class<Object> childType() { return Object.class; } "
+                + "public JsonType jsonType(UUID node) { return JsonType.NUMBER; } "
+                + "public Number toNumber(UUID node) { return node.getLeastSignificantBits(); } }; "
+                + method("valid", "UUID", "{\"type\":\"integer\",\"minimum\":2}") + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(code.contains("ADAPTER.toNumber("), code);
+        assertFalse(code.contains("SchemaPlan"), code);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            assertEquals(true, impl.getMethod("valid", UUID.class).invoke(check, new UUID(0, 3)));
+            assertEquals(false, impl.getMethod("valid", UUID.class).invoke(check, new UUID(0, 1)));
+            assertEquals(false, impl.getMethod("valid", UUID.class).invoke(check, (Object) null));
+        }
+    }
+}

@@ -2,21 +2,18 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.creator.StandardCreatorResolver;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.type.TypeSystem;
 
 import org.sjf4j.processor.path.PathPlan.Step;
-import org.sjf4j.processor.path.PathPlan.Creation;
+import org.sjf4j.processor.creator.CreatorPlan;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
-import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.element.Modifier;
-import javax.lang.model.element.NestingKind;
-import javax.lang.model.element.PackageElement;
-import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -29,6 +26,7 @@ final class PathCompiler {
 
     private final CompilationContext context;
     private final TypeSystem types;
+    private final StandardCreatorResolver creators;
 
     private final TypeMirror stringType;
     private final TypeMirror mapType;
@@ -39,6 +37,7 @@ final class PathCompiler {
     PathCompiler(CompilationContext context) {
         this.context = context;
         this.types = context.types;
+        this.creators = new StandardCreatorResolver(context);
 
         this.stringType = type(String.class.getName());
         this.mapType = type("java.util.Map");
@@ -375,7 +374,7 @@ final class PathCompiler {
                             : target.resolved.segment();
 
             if (step.resolved.segment() instanceof PathSegment.Append) {
-                Creation creation = resolveContainerCreation(step.resultType, next,
+                CreatorPlan creation = resolveContainerCreation(step.resultType, next,
                         plan.pathParameters, plan.method, generated);
 
                 if (creation == null) return false;
@@ -394,7 +393,7 @@ final class PathCompiler {
 
             if (createType == null) return false;
 
-            Creation creation = resolveContainerCreation(createType, next,
+            CreatorPlan creation = resolveContainerCreation(createType, next,
                     plan.pathParameters, plan.method, generated);
 
             if (creation == null) return false;
@@ -546,7 +545,7 @@ final class PathCompiler {
      * --------------------------------------------------------------
      */
 
-    private Creation resolveContainerCreation(
+    private CreatorPlan resolveContainerCreation(
             TypeMirror type,
             PathSegment next,
             Map<String, VariableElement> parameters,
@@ -567,19 +566,19 @@ final class PathCompiler {
 
         if (types.isObject(type)) {
             return objectShape
-                    ? new Creation("java.util.LinkedHashMap", true)
-                    : new Creation("java.util.ArrayList", true);
+                    ? resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.OBJECT_MAP), method, generated)
+                    : resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.ARRAY_LIST), method, generated);
         }
 
         if (objectShape) {
             if (types.isSameErasure(type, mapType)) {
 
-                return new Creation("java.util.LinkedHashMap", true);
+                return resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.OBJECT_MAP), method, generated);
             }
 
             if (types.isSameErasure(type, jsonObjectType)) {
 
-                return new Creation("org.sjf4j.JsonObject", false);
+                return resolveDeclaredCreation(type, method, generated);
             }
 
             return resolveDeclaredCreation(type, method, generated);
@@ -587,12 +586,12 @@ final class PathCompiler {
 
         if (types.isSameErasure(type, listType)) {
 
-            return new Creation("java.util.ArrayList", true);
+            return resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.ARRAY_LIST), method, generated);
         }
 
         if (types.isSameErasure(type, jsonArrayType)) {
 
-            return new Creation("org.sjf4j.JsonArray", false);
+            return resolveDeclaredCreation(type, method, generated);
         }
 
         if (types.isAssignableErasure(
@@ -615,161 +614,20 @@ final class PathCompiler {
         return null;
     }
 
-    private Creation resolveDeclaredCreation(
+    private CreatorPlan resolveDeclaredCreation(
             TypeMirror type,
             ExecutableElement method,
             GeneratedClass generated) {
 
-        TypeElement element = types.typeElement(type);
-
-        if (element == null) {
-            error(
-                    method,
-                    generated,
-                    "Unsupported ensure intermediate container type " +
-                            type);
-
+        CreatorPlan plan = creators.resolveNoArgs(type,
+                problem -> error(method, generated, "Ensure intermediate type " + type + " " + problem));
+        if (plan == null) return null;
+        String problem = creators.invocationProblem(plan, java.util.Collections.emptyList());
+        if (problem != null) {
+            error(method, generated, problem);
             return null;
         }
-
-        if (element.getKind() == ElementKind.INTERFACE ||
-                element.getModifiers().contains(
-                        Modifier.ABSTRACT)) {
-
-            error(
-                    method,
-                    generated,
-                    "Ensure intermediate type " +
-                            type +
-                            " is abstract or an interface");
-
-            return null;
-        }
-
-        if (element.getNestingKind() ==
-                NestingKind.MEMBER &&
-                !element.getModifiers()
-                        .contains(Modifier.STATIC)) {
-
-            error(
-                    method,
-                    generated,
-                    "Ensure intermediate type " +
-                            type +
-                            " is a non-static inner class");
-
-            return null;
-        }
-
-        PackageElement generatedPackage = context.elements.getPackageOf(method);
-
-        if (!isTypeAccessible(
-                element,
-                generatedPackage)) {
-
-            error(
-                    method,
-                    generated,
-                    "Ensure intermediate type " +
-                            type +
-                            " is not accessible from generated code");
-
-            return null;
-        }
-
-        if (!hasAccessibleNoArgConstructor(
-                element,
-                generatedPackage)) {
-
-            error(
-                    method,
-                    generated,
-                    "Ensure intermediate type " +
-                            type +
-                            " must have an accessible no-arg constructor");
-
-            return null;
-        }
-
-        String erased = context.typeUtils.erasure(type).toString();
-
-        return new Creation(erased, !element.getTypeParameters().isEmpty());
-    }
-
-    private boolean isTypeAccessible(
-            TypeElement type,
-            PackageElement generatedPackage) {
-
-        Element current = type;
-
-        while (current instanceof TypeElement) {
-            TypeElement element = (TypeElement) current;
-
-            if (!element.getModifiers()
-                    .contains(Modifier.PUBLIC)) {
-
-                if (element.getModifiers()
-                        .contains(Modifier.PRIVATE)) {
-
-                    return false;
-                }
-
-                PackageElement ownerPackage = context.elements.getPackageOf(element);
-
-                if (!generatedPackage.equals(
-                        ownerPackage)) {
-
-                    return false;
-                }
-            }
-
-            current = element.getEnclosingElement();
-        }
-
-        return true;
-    }
-
-    private boolean hasAccessibleNoArgConstructor(
-            TypeElement type,
-            PackageElement generatedPackage) {
-
-        boolean foundConstructor = false;
-
-        PackageElement typePackage = context.elements.getPackageOf(type);
-        boolean samePackage = generatedPackage.equals(typePackage);
-
-        for (Element member : type.getEnclosedElements()) {
-            if (member.getKind() != ElementKind.CONSTRUCTOR) continue;
-
-            foundConstructor = true;
-
-            ExecutableElement constructor = (ExecutableElement) member;
-
-            if (!constructor.getParameters()
-                    .isEmpty()) {
-
-                continue;
-            }
-
-            if (constructor.getModifiers()
-                    .contains(Modifier.PUBLIC)) {
-
-                return true;
-            }
-
-            if (samePackage &&
-                    !constructor.getModifiers()
-                            .contains(Modifier.PRIVATE)) {
-
-                return true;
-            }
-        }
-
-        /*
-         * Defensive fallback for compiler models that do not expose the
-         * implicit default constructor as an enclosed element.
-         */
-        return !foundConstructor;
+        return plan;
     }
 
     private boolean isObjectSegment(

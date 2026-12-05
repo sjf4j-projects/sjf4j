@@ -518,4 +518,58 @@ class CompiledMapperValueCodecTest {
         assertTrue(invalid.diagnostics().contains("cannot decode a ValueCodec into subtype"), invalid.diagnostics());
     }
 
+    @Test
+    void rejectsRawClassIncompatibleWithSelectedSameShapeCodec() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Token.java", "package fixture; public final class Token {}");
+        sources.put("fixture/Mapper.java", "package fixture; import org.sjf4j.annotation.mapping.*; "
+                + "import org.sjf4j.annotation.node.*; import org.sjf4j.value.ValueCodec; "
+                + "@CompiledMapper public interface Mapper { "
+                + "@NodeValue(format=\"long\",defaultCodec=true) ValueCodec<Token,Long> LONG = null; "
+                + "@NodeValue(format=\"int\") ValueCodec<Token,Integer> INT = null; "
+                + "Token decode(Integer raw); }");
+        NavigatorTestCompiler.Result invalid = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(invalid.success, invalid.diagnostics());
+        assertTrue(invalid.diagnostics().contains("incompatible ValueCodec raw types"), invalid.diagnostics());
+        sources.put("fixture/Mapper.java", sources.get("fixture/Mapper.java").replace("decode(Integer raw)", "decode(Long raw)"));
+        NavigatorTestCompiler.Result valid = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(valid.success, valid.diagnostics());
+        assertTrue(valid.generatedSource("fixture/Mapper_Impl.java").contains("Mapper.LONG.rawToValue("));
+    }
+
+
+    @Test
+    void preservesDirectCodecAndDynamicConversionBoundaries() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java",
+                "package fixture; import org.sjf4j.annotation.mapping.CompiledMapper; "
+                        + "import java.util.UUID; @CompiledMapper public interface Mapper { "
+                        + "UUID decode(String raw); UUID dynamic(Object raw); "
+                        + "String encode(UUID value); "
+                        + "record Source(Integer number, Character character) {} "
+                        + "record Target(Long number, String character) {} "
+                        + "Target scalars(Source source); }"), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertTrue(generated.contains("ValueCodec.UUID_CODEC.rawToValue("), generated);
+        assertTrue(generated.contains("ValueCodec.UUID_CODEC.valueToRaw("), generated);
+        assertTrue(generated.contains("NodeMapper.to("), generated);
+        assertTrue(generated.contains("Numbers.to("), generated);
+        assertTrue(generated.contains("String.valueOf("), generated);
+        assertFalse(generated.contains("CodecPlan"), generated);
+        assertFalse(generated.contains("ScalarPlan"), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Mapper_Impl");
+            Object mapper = type.getConstructor().newInstance();
+            UUID uuid = UUID.fromString(UUID_TEXT);
+            assertEquals(uuid, type.getMethod("decode", String.class).invoke(mapper, UUID_TEXT));
+            assertEquals(uuid, type.getMethod("dynamic", Object.class).invoke(mapper, UUID_TEXT));
+            assertEquals(UUID_TEXT, type.getMethod("encode", UUID.class).invoke(mapper, uuid));
+            Class<?> source = loader.loadClass("fixture.Mapper$Source");
+            Class<?> target = loader.loadClass("fixture.Mapper$Target");
+            Object input = source.getConstructor(Integer.class, Character.class).newInstance(7, 'x');
+            Object expected = target.getConstructor(Long.class, String.class).newInstance(7L, "x");
+            assertEquals(expected, type.getMethod("scalars", source).invoke(mapper, input));
+        }
+    }
 }

@@ -1,11 +1,13 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
-import org.sjf4j.processor.property.PropertyAccess;
+import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
@@ -194,7 +196,7 @@ final class ReadEmitter {
             generated.addHelper(jackson3Native.helperName(value),
                     out -> jackson3Native.emitHelper(out, value, this));
         }
-        if (fastjson2 != null && value.creator() == null
+        if (fastjson2 != null && value.noArgsCreator()
                 && (value.kind() == BindingValue.Kind.POJO || value.kind() == BindingValue.Kind.JOJO)
                 && !value.properties().isEmpty()) {
             generated.addHelper(fastjson2.fallbackMethod(value),
@@ -426,7 +428,7 @@ final class ReadEmitter {
 
     private void emitPojo(JavaWriter out, BindingValue value, boolean insideObject,
                           String consumedDiscriminator) {
-        if (value.creator() != null) {
+        if (!value.noArgsCreator()) {
             emitCreator(out, value, insideObject, consumedDiscriminator);
             return;
         }
@@ -438,7 +440,8 @@ final class ReadEmitter {
             emitObjectStart(out);
         }
 
-        out.line(value.type() + " value = new " + value.type() + "();");
+        out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
+                java.util.Collections.emptyList(), false) + ";");
         if (consumedDiscriminator != null) emitOneOfPrefixReplay(out, value);
 
         if (fastjson2 != null && !value.properties().isEmpty()) {
@@ -543,23 +546,7 @@ final class ReadEmitter {
         }
         if (fastjson2 == null || size == 0) out.endBlock();
 
-        StringBuilder creation;
-        switch (value.creator().kind()) {
-            case CONSTRUCTOR:
-                creation = new StringBuilder("new ").append(value.type()).append('(');
-                break;
-            case STATIC_FACTORY:
-                creation = new StringBuilder(value.creator().executable().getEnclosingElement().toString())
-                        .append('.').append(value.creator().executable().getSimpleName()).append('(');
-                break;
-            default:
-                throw new AssertionError(value.creator().kind());
-        }
-        for (int i = 0; i < argCount; i++) {
-            if (i != 0) creation.append(", ");
-            creation.append(argumentNames[i]);
-        }
-        creation.append(')');
+        String creation = CreatorEmitter.expression(value.creator(), java.util.Arrays.asList(argumentNames), false);
         if (pendingCount == 0) {
             out.line("return " + creation + ";");
             return;
@@ -569,7 +556,7 @@ final class ReadEmitter {
         for (BindingProperty property : value.properties()) {
             if (property.pendingIndex() < 0) continue;
             out.beginBlock("if (" + names.pendingFlag(property) + ")");
-            out.line(assignment(property.access(), "value", names.creatorLocal(property)));
+            out.line(NodeWriteEmitter.property(property.access(), "value", names.creatorLocal(property)) + ";");
             out.endBlock();
         }
         out.line("return value;");
@@ -686,7 +673,7 @@ final class ReadEmitter {
     }
 
     void prepareHelperNames(BindingValue value) {
-        if (fastjson2 != null && value.creator() == null
+        if (fastjson2 != null && value.noArgsCreator()
                 && (value.kind() == BindingValue.Kind.POJO || value.kind() == BindingValue.Kind.JOJO)
                 && !value.properties().isEmpty()) {
             fastjson2.fallbackMethod(value);
@@ -711,7 +698,7 @@ final class ReadEmitter {
                 out.line(names.creatorLocal(property) + " = " + expression + ";");
                 out.line(names.pendingFlag(property) + " = true;");
             } else {
-                out.line(assignment(property.access(), owner, expression));
+                out.line(NodeWriteEmitter.property(property.access(), owner, expression) + ";");
             }
             return;
         }
@@ -788,7 +775,7 @@ final class ReadEmitter {
         if (nativeRead != null) nativeRead.emitArrayStart(out, false);
         else emitArrayStart(out);
 
-        out.line(value.type() + " value = new java.util.ArrayList<>();");
+        out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, "") + ";");
         emitArrayLoopStart(out, value.elementValue());
         out.line("value.add(" + arrayElementReadExpression(value.elementValue()) + ");");
 
@@ -800,7 +787,7 @@ final class ReadEmitter {
         if (nativeRead != null) nativeRead.emitArrayStart(out, false);
         else emitArrayStart(out);
 
-        out.line(value.type() + " value = new java.util.LinkedHashSet<>();");
+        out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_SET, "") + ";");
         emitArrayLoopStart(out, value.elementValue());
         out.line("value.add(" + arrayElementReadExpression(value.elementValue()) + ");");
 
@@ -811,7 +798,7 @@ final class ReadEmitter {
     private void emitMap(JavaWriter out, BindingValue value) {
         emitObjectStart(out);
 
-        out.line(value.type() + " value = new java.util.LinkedHashMap<>();");
+        out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.OBJECT_MAP, "") + ";");
 
         out.line("String name;");
         out.beginBlock("while ((name = parser.nextName()) != null)");
@@ -1010,12 +997,5 @@ final class ReadEmitter {
                 ? expression : "(" + value.type() + ") " + expression;
     }
 
-    private String assignment(PropertyAccess access, String owner, String expression) {
-        if (access.isMethod()) {
-            return owner + '.' + access.memberName() + '(' + expression + ");";
-        }
-
-        return owner + '.' + access.memberName() + " = " + expression + ";";
-    }
 
 }

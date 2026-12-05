@@ -17,6 +17,8 @@ public final class NodeAnnotations {
 
     private static final String JACKSON2_CREATOR =
             "com.fasterxml.jackson.annotation.JsonCreator";
+    private static final String JACKSON3_ALIAS =
+            "tools.jackson.annotation.JsonAlias";
     private static final String JACKSON2_ALIAS =
             "com.fasterxml.jackson.annotation.JsonAlias";
     private static final String JACKSON3_PROPERTY =
@@ -62,7 +64,11 @@ public final class NodeAnnotations {
     public String[] propertyAliases(Element element) {
         NodeProperty property = element.getAnnotation(NodeProperty.class);
         if (property != null && property.aliases().length > 0) return property.aliases();
-        return stringArrayValue(element, JACKSON2_ALIAS, "value");
+        String[] aliases = stringArrayValue(element, JACKSON3_ALIAS, "value");
+        if (aliases.length != 0) return aliases;
+        aliases = stringArrayValue(element, JACKSON2_ALIAS, "value");
+        if (aliases.length != 0) return aliases;
+        return stringArrayValue(element, FASTJSON2_PROPERTY, "alternateNames");
     }
 
     /** Null means unset; the empty format name is an explicit selection. */

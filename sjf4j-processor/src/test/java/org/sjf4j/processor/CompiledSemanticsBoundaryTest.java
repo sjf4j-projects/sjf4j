@@ -16,6 +16,38 @@ import static org.junit.jupiter.api.Assertions.*;
 class CompiledSemanticsBoundaryTest {
 
     @Test
+    void M02_ignoredPropertySourcesAreExcludedAcrossOperations() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/Bean.java", "package fixture; import org.sjf4j.annotation.node.*; "
+                + "public final class Bean { public String visible; "
+                + "@NodeIgnore public String secret; public transient String temporary; "
+                + "@NodeIgnore public static final class Hidden {} "
+                + "public Hidden getHidden() { return null; } public void setHidden(Hidden value) {} "
+                + "@NodeIgnore public String getPassword() { return \"secret\"; } "
+                + "@NodeIgnore public void setPassword(String value) {} }");
+        sources.put("fixture/Target.java", "package fixture; public class Target { public String visible, secret, temporary, password; }");
+        sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binder { "
+                + "@Read Bean read(String json); @Write String write(Bean value); }");
+        sources.put("fixture/Mapper.java", "package fixture; import org.sjf4j.annotation.mapping.*; "
+                + "@CompiledMapper public interface Mapper { Target map(Bean value); }");
+        sources.put("fixture/Jdbc.java", "package fixture; import org.sjf4j.annotation.mapping.jdbc.*; "
+                + "@CompiledJdbcMapper public interface Jdbc { Bean row(java.sql.ResultSet rs); }");
+        NavigatorTestCompiler.Result result = compile(sources);
+        for (String api : new String[]{"Binder", "Mapper", "Jdbc"}) {
+            String generated = result.generatedSource("fixture/" + api + "_Impl.java");
+            assertTrue(generated.contains("visible"), generated);
+            for (String ignored : new String[]{".secret", ".temporary", ".getPassword(", ".setPassword(", ".getHidden(", ".setHidden("}) {
+                assertFalse(generated.contains(ignored), generated);
+            }
+        }
+        sources.put("fixture/Paths.java", "package fixture; import org.sjf4j.annotation.path.*; "
+                + "@CompiledNavigator public interface Paths { @GetByPath(\"$.secret\") String secret(Bean value); }");
+        NavigatorTestCompiler.Result rejected = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertFalse(rejected.success, rejected.diagnostics());
+    }
+
+    @Test
     void N08_jajoBindingRejectedButValidationSupported() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Jajo.java",

@@ -2,16 +2,17 @@ package org.sjf4j.processor.mapping.jdbc;
 
 import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.processor.annotation.AnnotationValues;
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.mapping.jdbc.ColumnNamingPolicy;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.path.PathSyntax;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.ResolvedPath;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.mapping.CreatorResolver;
 import org.sjf4j.processor.property.Property;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
@@ -112,11 +113,11 @@ public final class JdbcCompiler {
             return null;
         }
 
-        NodeKind kind = types.nodeKind(plan.rowType());
+        CompiledNodeKind kind = types.nodeKind(plan.rowType());
 
-        if (kind == NodeKind.OBJECT_MAP) return compileMap(plan, generated);
+        if (kind == CompiledNodeKind.OBJECT_MAP) return compileMap(plan, generated);
 
-        if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO
+        if (kind != CompiledNodeKind.OBJECT_POJO && kind != CompiledNodeKind.OBJECT_JOJO
                 && !types.isOneOfType(plan.rowType())) {
             error(plan.method(), generated, "Unsupported JDBC row target: " + plan.rowType());
             return null;
@@ -179,9 +180,11 @@ public final class JdbcCompiler {
      */
 
     private CompiledMethod compileObject(JdbcPlan plan, GeneratedClass generated) {
-        CreatorResolver.Creation creation = creators.resolve(mapper, plan.method(), plan.rowType(), generated);
+        CreatorPlan creation = creators.resolve(mapper, plan.method(), plan.rowType(), generated);
 
-        if (creation == null) return null;
+        if (creation == null || !creators.validateInvocation(creation,
+                Collections.singletonList(context.elements.getTypeElement("java.sql.SQLException").asType()),
+                plan.method(), generated)) return null;
 
         TypeMirror targetType = creation.targetType();
 
@@ -197,7 +200,7 @@ public final class JdbcCompiler {
          * PRESENT_ONLY cannot satisfy required constructor arguments because
          * missing columns must be tolerated.
          */
-        if (presentOnly && creation.kind() == CreatorResolver.Creation.Kind.CONSTRUCTOR &&
+        if (presentOnly && creation.kind() == CreatorPlan.Kind.CONSTRUCTOR &&
                 !creation.parameterTypes().isEmpty()) {
             error(plan.method(), generated,
                     "PRESENT_ONLY column projection is not supported for constructor-based JDBC targets");
@@ -207,7 +210,7 @@ public final class JdbcCompiler {
 
         Map<String, JdbcPlan.Rule> rules = rulesByTarget(plan);
         Map<String, Property> properties = context.properties.resolve(targetType);
-        boolean jojo = types.nodeKind(targetType) == NodeKind.OBJECT_JOJO;
+        boolean jojo = types.nodeKind(targetType) == CompiledNodeKind.OBJECT_JOJO;
         List<ConstructorArgument> constructorArguments = new ArrayList<>();
         List<Assignment> assignments = new ArrayList<>();
         Set<String> constructorTargets = new HashSet<>();
@@ -336,12 +339,12 @@ public final class JdbcCompiler {
      * --------------------------------------------------------------
      */
 
-    private boolean compileConstructorArguments(JdbcPlan plan, CreatorResolver.Creation creation,
+    private boolean compileConstructorArguments(JdbcPlan plan, CreatorPlan creation,
                                                 Map<String, JdbcPlan.Rule> rules, Set<String> constructorTargets,
                                                 List<ConstructorArgument> result, GeneratedClass generated) {
-        if (creation.kind() != CreatorResolver.Creation.Kind.CONSTRUCTOR) return true;
+        if (creation.kind() != CreatorPlan.Kind.CONSTRUCTOR) return true;
 
-        ExecutableElement constructor = creation.constructor();
+        ExecutableElement constructor = creation.executable();
         List<? extends VariableElement> parameters = constructor.getParameters();
         List<? extends TypeMirror> parameterTypes = creation.parameterTypes();
 
@@ -679,13 +682,13 @@ public final class JdbcCompiler {
          * A built-in codec describes JSON serialization, not conversion
          * from the untyped JDBC value supplied by a driver.
          */
-        NodeKind kind = types.nodeKind(boxed);
+        CompiledNodeKind kind = types.nodeKind(boxed);
         if (kind.isValueCodec() && context.annotations.hasNodeValue(boxed)) {
             return read(column, ReadKind.NODE_VALUE, targetType);
         }
         ValueCodecMetadata codec = directCodec(boxed, format);
         if (codec != null) {
-            return new ColumnRead(column, ReadKind.DIRECT_CODEC, targetType, codec);
+            return new ColumnRead(column, ReadKind.DIRECT_CODEC, targetType, codec, codecReadKind(codec));
         }
         if (kind.isValueCodec() && format != null && metadata.hasFieldCodec(boxed)
                 && !hasBuiltinCodec(boxed)) {
@@ -725,6 +728,28 @@ public final class JdbcCompiler {
                  * type fallback, e.g. UUID, LocalDate and driver-specific types.
                  */
                 return read(column, ReadKind.TYPED_OBJECT, targetType);
+        }
+    }
+
+    /** Select the JDBC wire read independently of the domain codec invocation. */
+    private CodecReadKind codecReadKind(ValueCodecMetadata codec) {
+        switch (codec.rawType.toString()) {
+            case "java.lang.String":
+                return CodecReadKind.STRING;
+            case "java.math.BigDecimal":
+                return CodecReadKind.BIG_DECIMAL;
+            case "java.math.BigInteger":
+                return CodecReadKind.BIG_INTEGER;
+            case "java.lang.Boolean":
+            case "java.lang.Byte":
+            case "java.lang.Short":
+            case "java.lang.Integer":
+            case "java.lang.Long":
+            case "java.lang.Float":
+            case "java.lang.Double":
+                return CodecReadKind.TYPED_OBJECT;
+            default:
+                return CodecReadKind.RAW_OBJECT;
         }
     }
 
@@ -987,7 +1012,7 @@ public final class JdbcCompiler {
         private final JdbcPlan plan;
         private final Kind kind;
 
-        private final CreatorResolver.Creation creation;
+        private final CreatorPlan creation;
         private final TypeMirror targetType;
 
         private final List<ConstructorArgument> constructorArguments;
@@ -1001,7 +1026,7 @@ public final class JdbcCompiler {
         private final boolean firstResult;
         private final ColumnNamingPolicy columnNaming;
 
-        private CompiledMethod(JdbcPlan plan, Kind kind, CreatorResolver.Creation creation,
+        private CompiledMethod(JdbcPlan plan, Kind kind, CreatorPlan creation,
                                TypeMirror targetType, List<ConstructorArgument> constructorArguments,
                                List<Assignment> assignments, boolean jojo, List<String> readColumns,
                                List<String> consumedColumns, boolean presentOnly, boolean firstResult,
@@ -1040,7 +1065,7 @@ public final class JdbcCompiler {
                     ColumnNamingPolicy.INSENSITIVE_SNAKE);
         }
 
-        static CompiledMethod object(JdbcPlan plan, CreatorResolver.Creation creation, TypeMirror targetType,
+        static CompiledMethod object(JdbcPlan plan, CreatorPlan creation, TypeMirror targetType,
                                      List<ConstructorArgument> constructorArguments, List<Assignment> assignments,
                                      boolean jojo, List<String> readColumns, List<String> consumedColumns,
                                      boolean presentOnly, boolean firstResult, ColumnNamingPolicy columnNaming) {
@@ -1056,7 +1081,7 @@ public final class JdbcCompiler {
             return kind;
         }
 
-        public CreatorResolver.Creation creation() {
+        public CreatorPlan creation() {
             return creation;
         }
 
@@ -1126,22 +1151,33 @@ public final class JdbcCompiler {
         DIRECT_CODEC
     }
 
+    enum CodecReadKind {
+        STRING, BIG_DECIMAL, BIG_INTEGER, TYPED_OBJECT, RAW_OBJECT
+    }
+
     public static final class ColumnRead {
 
         private final String column;
         private final ReadKind kind;
         private final TypeMirror targetType;
         private final ValueCodecMetadata codec;
+        private final CodecReadKind codecReadKind;
 
         ColumnRead(String column, ReadKind kind, TypeMirror targetType) {
-            this(column, kind, targetType, null);
+            this(column, kind, targetType, null, null);
         }
 
-        ColumnRead(String column, ReadKind kind, TypeMirror targetType, ValueCodecMetadata codec) {
+        ColumnRead(String column, ReadKind kind, TypeMirror targetType, ValueCodecMetadata codec,
+                   CodecReadKind codecReadKind) {
             this.column = column;
             this.kind = kind;
             this.targetType = targetType;
             this.codec = codec;
+            this.codecReadKind = codecReadKind;
+        }
+
+        CodecReadKind codecReadKind() {
+            return codecReadKind;
         }
 
         public ValueCodecMetadata codec() {

@@ -32,16 +32,24 @@ and [NodeAccessResolver][access]. Creator selection remains operation-specific
 when the public construction contracts differ. The table specifies ownership,
 not a requirement to merge all plans into a universal IR.
 
+`NodeReadEmitter` and `NodeWriteEmitter` own direct Java member expressions
+for resolved `PropertyAccess`, including Binder-specific properties and Validator
+static projections. Schema check plans retain the resolved property metadata,
+not Java source fragments. Presence, null handling, bounds and conversion
+remain operation-specific.
+
 ### Compile-time type and codec queries
 
-`TypeSystem.nodeKind` is the sole compile-time node classification. It
-always uses the current compiled interface's metadata. Native OBNT types
+`TypeSystem.nodeKind` is the sole compile-time node classification. It returns
+`CompiledNodeKind`, a processor-owned representation independent of Runtime
+`NodeKind`. Both classifications map to the shared JSON-semantic `JsonType`.
+The compile-time classification always uses the current compiled interface's metadata. Native OBNT types
 take precedence, followed by external nodes, logical codec values, OneOf
 and ordinary POJOs. Native representation classification is an internal
 implementation detail, not a second public classification.
 
 Object, external and OneOf declared types have an unknown concrete
-representation at compilation time. OneOf dispatch remains a distinct
+representation at compilation time (`COMPILE_TIME_UNKNOWN`). OneOf dispatch remains a distinct
 operation strategy, selected only when its declaration is not shadowed
 by an earlier representation. JOJO and JAJO keep their native representation
 kind while subclass OneOf metadata can select a polymorphic construction
@@ -52,6 +60,12 @@ is UNKNOWN, not an ordinary POJO.
 `codecRawType(type, format)` describes one selected encoding, while
 `stableCodecRawType` describes a uniform raw type across selectable
 formats. `hasFieldCodec` queries field declarations, not logical node kind.
+Field codec declarations reject native domains and unsupported raw types
+at discovery. Encoded raw Map/List types must erase to Map/List themselves,
+not concrete collection implementations. Adapter matching cannot override a
+native representation even through a registered supertype. Automatic Mapper
+codec decoding checks the actual shape-selected format, not any compatible
+format within that shape.
 Operation-specific choices (e.g. JDBC typed getters and Binder's
 token-dependent format selection) do not redefine the classification.
 
@@ -60,6 +74,13 @@ Local ExternalNode declarations are resolved once through
 child type and adapter field reference. TypeSystem uses the same local match
 for classification; recognized backend representations without a local adapter
 remain dynamic. Access plans consume adapter metadata, not the reverse.
+
+`TypeSystem.readElementType` and `writeElementType` own native array element
+types (including inherited generic bindings). `NodeAccessResolver` consumes
+these queries for indexed and append access and supplies dynamic object and
+external child access types. Mapping and Navigator reuse those access types;
+Binder and Validator reuse native element queries. Selection, iteration,
+construction, and write eligibility remain operation-specific.
 
 `CompiledMetadata.oneOf` resolves and validates a consumed Java OneOf
 declaration. Its cases carry the resolved subtype, discriminator values,
@@ -83,7 +104,25 @@ OneOf key preflight and Binder read plans use the same resolved aliases.
 Codec option conflicts are diagnosed at the property-family merge, not
 again by individual compilers. Creator parameter metadata is normalized
 through NodeAnnotations; parameter selection and access eligibility remain
-operation-specific.
+operation-specific. `CreatorPlan` represents no-args construction, a constructor,
+or a factory for Mapper, JDBC, Binder and Navigator ensure (no-args only). `CreatorEmitter` generates the call
+from that resolved plan; a static factory is qualified by its actual declaring
+type, not by the interface declaring the selection rule.
+Direct no-args allocation checks type, enclosing instance and constructor
+accessibility through `StandardCreatorResolver`, from the actual generated
+interface's package. Mapper default collection implementations must be
+assignable to the declared target before source emission. A root Map update
+operates on the existing target and does not require an allocation strategy.
+Binder and Navigator retain their own narrower construction selection rules.
+The default List, Set and Map implementations have one shared declaration;
+operation eligibility and allocation sizing remain separate. Checked creator
+exceptions must fit the emitted invocation boundary: declared throws for direct
+Mapper construction, SQLException for JDBC row construction, IOException for
+Binder read helpers, and no checked exceptions for Navigator ensure or shared
+mapping conversion helpers. Both property discovery policies exclude ignored member
+sources and ignored property types. The ordinary public structural view is
+not a promise of complete Runtime property strategy or alias-lookup parity;
+Binder retains its distinct Runtime-oriented discovery policy.
 
 No Runtime registry is consulted by these queries.
 
@@ -201,7 +240,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N03 | Record / creator-constructed POJO | D | D | D create; E unavailable writes | D row | D read; E immutable writes | D/Y projection |
 | N04 | JOJO declared members | D | D | D | D row | D | D/Y projection |
 | N05 | JOJO dynamic extras | Y raw read | F value writes within generated object | Y shallow entries | Y raw extra columns | Y | Y |
-| N06 | Plain JsonObject | Y structural read | D/Y or F per writer | D/Y shallow projection/update | E row/structural column | Y member access | Y |
+| N06 | Plain JsonObject | Y structural read | D/Y or F per writer | D/Y shallow create/property update; E automatic root update | E row/structural column | Y member access | Y |
 | N07 | Plain JsonArray | Y structural read | D/Y or F per writer | D/Y shallow projection/update | E row/structural column | Y element access | Y |
 | N08 | JAJO (JsonArray subtype) | E current Binder kind | E current Binder kind | D/Y shallow projection/update | E row/structural column | D/Y element access | D/Y |
 | N09 | Map<String,T> | D typed values; Y raw Map | D typed values | D typed mapping; Y dynamic source entries | D/Y only Map<String,Object> row; E other structural column | D/Y keys/values | D/Y |
@@ -268,8 +307,13 @@ This is not arbitrary Runtime POJO/container projection.
 A dynamic strict scalar conversion is Y; a structural NodeMapper
 conversion (including selected target OneOf) is F at that conversion.
 A raw cast is a Java operation, not Runtime semantic conversion.
-Ordinary mapper leaf helpers use NodeConfig.DEFAULT. Automatic root
-ExternalNode/ValueCodec updates, unsafe target generics, incompatible or
+Scalar and codec leaf strategies (including selected codec declarations,
+raw adaptation and Runtime delegation) are resolved by ConversionCompiler.
+Emitters consume the leaf plans without selecting a codec or changing the
+conversion boundary. Collection and structural plans also retain resolved
+node kinds, local adapters, index access and target allocation choices.
+MappingCompiler selects the root operation and ExternalNode null/shape guards. Ordinary mapper leaf helpers use NodeConfig.DEFAULT. Automatic root
+ExternalNode/ValueCodec/JsonObject/OneOf updates, unsafe target generics, incompatible or
 ambiguous converters, inaccessible members and unsupported structural plans
 are E. No general whole-method mapper fallback exists.
 See [CompiledMapper][mapperannotation] for reuse, create/update and shallow
@@ -281,7 +325,10 @@ Compiled unit: a row and its column reads. A prepared mapper resolves the
 column layout from ResultSetMetaData once. Cursor methods consume rows;
 prepared row mappers do not. Typed JDBC getters, enum String conversion,
 raw getObject and driver typed getObject(Class) are planned column
-strategies. Runtime codec conversion via NodeMapper is F at the column.
+strategies. Direct codec column reads also retain the resolved wire getter
+strategy (including exact BigInteger conversion). The emitter only renders
+that strategy and the selected codec invocation. Runtime codec conversion
+via NodeMapper is F at the column.
 
 Supported row targets are POJO/JOJO, record, supported Creator and
 Map<String,Object>. Map rows use dynamic result metadata; Map mapping
@@ -300,6 +347,11 @@ fallback. Unsupported static access, invalid path/signature, impossible
 write/ensure allocation and unsafe Map keys are E when detected. A find
 selector inapplicable to a known shape can correctly select nothing.
 
+Find traversal strategy and query-local Access requirements are selected in
+FindCompiler. FilterCompiler selects exact-class guards and typed regex
+specialization; emitters render those decisions without reclassifying nodes.
+These are compile-time plans, not generated runtime plan objects.
+
 Unsupported filter predicate: F cached FilterExpr only with fallback=true
 (default false). The enclosing traversal remains generated. Get/put and
 unsupported traversal steps do not gain a fallback from the flag.
@@ -311,6 +363,13 @@ RegexEngine selection is explicitly shared with fallback predicates.
 
 Compiled unit: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.
+`SchemaValue` selects Java execution projections from `CompiledNodeKind`;
+its numeric and direct collection eligibility checks are not a second OBNT
+classification. `Collection` is not itself an OBNT array representation;
+its declared type does not guarantee the runtime value is an array node. Direct array,
+List and Set item types use `TypeSystem.readElementType`. Specialized UUID
+and URI format predicates require the selected built-in default codec, and
+must not bypass local external adapter selection.
 Schema oneOf is an exactly-one-match assertion, not Java @OneOf dispatch.
 A Java subtype mapping can optimize the predicate only if the schema
 justifies it; otherwise evaluate the generic compiled branch count.
@@ -318,6 +377,9 @@ justifies it; otherwise evaluate the generic compiled branch count.
 If any child or inherited schema binding cannot compile completely,
 delegate the entire method to SchemaPlan with fallback=true; otherwise E.
 ValidationResult always delegates and requires fallback=true.
+SchemaMethodCompiler resolves CONSTANT, COMPILED or RUNTIME before emission.
+SchemaEmitter receives complete check trees only; no local SchemaPlan delegation
+or subplan field allocation occurs during predicate emission.
 Invalid signature, schema resource, binding or schema-analysis errors
 remain E. The original schema resources must be available for F.
 See [CompiledValidator reference](compiled-validator.md) for exact keyword

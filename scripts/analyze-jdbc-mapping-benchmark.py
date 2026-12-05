@@ -9,18 +9,19 @@ PREFIX = "org.sjf4j.testbench.mapping.JdbcFullBenchmark."
 SIZES = ("1", "10", "1000", "100000")
 GROUPS = {
     "pojo": {
-        "list": ("spring", "mybatisAuto", "mybatisExplicit", "mybatisCursor", "compiled"),
-        "row": ("spring", "compiled"),
+        "list": ("spring", "mybatisAuto", "mybatisExplicit", "mybatisCursor", "jdbi", "compiled"),
+        "row": ("spring", "jdbi", "compiled"),
     },
-    "record": {"list": ("spring", "compiled"), "row": ("spring", "compiled")},
+    "record": {"list": ("spring", "jdbi", "compiled"), "row": ("spring", "jdbi", "compiled")},
     "map": {
-        "list": ("spring", "mybatisExplicit", "mybatisCursor", "compiled"),
-        "row": ("spring", "compiled"),
+        "list": ("spring", "mybatisExplicit", "mybatisCursor", "jdbi", "compiled"),
+        "row": ("spring", "jdbi", "compiled"),
     },
 }
 LABELS = {
     "compiled": "SJF4J Compiled",
     "spring": "Spring",
+    "jdbi": "Jdbi",
     "mybatisAuto": "MyBatis Auto",
     "mybatisExplicit": "MyBatis Explicit",
     "mybatisCursor": "MyBatis Cursor to List",
@@ -135,6 +136,20 @@ def render(found):
     ]
     render_comparison("MyBatis", mybatis_cases)
 
+    lines.extend((
+        "## Jdbi", "",
+        "POJO uses BeanMapper; Record uses ConstructorMapper; Map uses MapMapper. "
+        "List uses ResultIterable.list(); Row calls specialize once per result set "
+        "inside the timed operation. Statement context creation is outside timing.", "",
+    ))
+    jdbi_cases = [
+        (group.upper() + " / " + mode.capitalize(), group, mode, "jdbi", rows)
+        for group in ("pojo", "record", "map")
+        for mode in ("list", "row")
+        for rows in SIZES
+    ]
+    render_comparison("Jdbi", jdbi_cases)
+
     lines.extend(("## Fork stability", ""))
     unstable = [
         (group, mode, implementation, rows, fork_means)
@@ -158,7 +173,8 @@ def render(found):
         "- Each case independently discards the slowest of three fork means, then averages the other two.",
         "- Allocation uses the untrimmed JMH mean, not the latency-selected forks.",
         "- All methods produce equivalent full Lists, including Row mode's explicit cursor loop.",
-        "- Spring Map uses a case-insensitive Map; MyBatis and SJF4J use different Map implementations.",
+        "- Spring Map uses a case-insensitive Map; other implementations have different Map semantics.",
+        "- Jdbi List closes its result set through the normal iterator lifecycle; Row uses external teardown.",
         "- Invocation setup/teardown may reduce precision for very short (1-row) measurements.",
         "- This measures ResultSet processing, not database SQL/driver/network throughput.",
         "",

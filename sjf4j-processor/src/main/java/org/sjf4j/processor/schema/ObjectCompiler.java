@@ -2,13 +2,14 @@ package org.sjf4j.processor.schema;
 
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeKind;
 import org.sjf4j.Nodes;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.property.Property;
+import org.sjf4j.processor.property.PropertyAccess;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
@@ -41,7 +42,7 @@ final class ObjectCompiler {
     SchemaCheck compileNested(TypeMirror type, SchemaResourceResolver.Snapshot snapshot,
                                            JsonObject schema, String schemaUri,
                                            int depth) {
-        if (!useDynamicAccess(type) && context.types.nodeKind(type) != NodeKind.OBJECT_POJO)
+        if (!useDynamicAccess(type) && context.types.nodeKind(type) != CompiledNodeKind.OBJECT_POJO)
             return null;
         return compileResolved(type, snapshot, schema, schemaUri, depth);
     }
@@ -51,7 +52,7 @@ final class ObjectCompiler {
                     String rootUri, int depth) {
         boolean dynamic = useDynamicAccess(type);
         SchemaValue owner = schemaCompiler.schemaValue(type);
-        TypeMirror childType = owner.childType;
+        TypeMirror childType = owner.externalAdapter == null ? null : owner.childType;
         SchemaValue elementValue = schemaCompiler.schemaValue(childType);
         SchemaValue dependentValue = owner.externalAdapter == null ? schemaCompiler.schemaValue(null) : owner;
         // In an isolated schema, successful properties/patternProperties mark
@@ -280,8 +281,7 @@ final class ObjectCompiler {
             Property property = dynamic ? null : javaProperties.get(name);
             if (!dynamic && property == null) continue;
             TypeMirror declared = property == null ? childType : property.read().type();
-            String access = property == null ? null
-                    : property.read().memberName() + (property.read().isMethod() ? "()" : "");
+            PropertyAccess access = property == null ? null : property.read();
             String uri = childPointer(rootUri, "properties", name);
             boolean explicitCodec = property != null && property.explicitCodec();
             Object propertySchema = propertyMap.getNode(name);
@@ -316,8 +316,8 @@ final class ObjectCompiler {
         if (directCount == 0 && properties.isEmpty()) return new SchemaCheck.Pass();
         // JOJO inherits the public JsonObject operations, so generated code
         // can bypass generic Nodes dispatch while preserving dynamic keys.
-        boolean jsonObject = dynamic && type != null && (context.types.nodeKind(type) == NodeKind.OBJECT_JSON_OBJECT
-                || context.types.nodeKind(type) == NodeKind.OBJECT_JOJO);
+        boolean jsonObject = dynamic && type != null && (context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JSON_OBJECT
+                || context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO);
         return new SchemaCheck.ObjectCheck(dynamic, jsonObject, typeRequired,
                 Boolean.FALSE.equals(additional), additionalCheck, patternChecks,
                 propertyNamesCheck, dependentSchemaChecks,
@@ -400,12 +400,12 @@ final class ObjectCompiler {
     private boolean useDynamicAccess(TypeMirror type) {
         if (type == null) return true;
         if ("java.lang.Object".equals(type.toString())) return true;
-        NodeKind kind = context.types.nodeKind(type);
+        CompiledNodeKind kind = context.types.nodeKind(type);
         // Logical values are atomic, including container-encoded codecs.
         if (kind.isValueCodec()) return true;
         // Scalar and array expressions may be primitive values.
         if (kind.isValue() || kind.isArray()) return false;
-        if (kind != NodeKind.OBJECT_POJO) return true;
+        if (kind != CompiledNodeKind.OBJECT_POJO) return true;
         TypeElement owner = context.types.typeElement(type);
         return owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
                 || !owner.getModifiers().contains(Modifier.FINAL)

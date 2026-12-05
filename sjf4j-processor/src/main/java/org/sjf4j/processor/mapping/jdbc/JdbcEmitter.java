@@ -2,7 +2,8 @@ package org.sjf4j.processor.mapping.jdbc;
 
 import org.sjf4j.processor.code.NameHints;
 
-import org.sjf4j.processor.mapping.target.TargetCreationEmitter;
+import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.processor.mapping.target.TargetAccessEmitter;
 import org.sjf4j.processor.code.MethodSignature;
@@ -14,7 +15,6 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
-import org.sjf4j.processor.mapping.CreatorResolver;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.type.TypeMirror;
@@ -560,7 +560,7 @@ public final class JdbcEmitter {
             String labels,
             String consumed) {
 
-        CreatorResolver.Creation creation =
+        CreatorPlan creation =
                 method.creation();
 
         List<String> constructorValues =
@@ -584,26 +584,8 @@ public final class JdbcEmitter {
                 names.newName(
                         "row");
 
-        switch (creation.kind()) {
-            case NO_ARGS:
-                out.line(method.targetType() + " " + target + " = " +
-                        TargetCreationEmitter.constructor(method.targetType().toString(), Collections.emptyList()) + ";");
-                break;
-
-            case CONSTRUCTOR:
-                out.line(method.targetType() + " " + target + " = " +
-                        TargetCreationEmitter.constructor(method.targetType().toString(), constructorValues) + ";");
-                break;
-
-            case FACTORY:
-                out.line(method.targetType() + " " + target + " = " +
-                        TargetCreationEmitter.factory(creation, true) + ";");
-                break;
-
-            default:
-                throw new AssertionError(
-                        creation.kind());
-        }
+        out.line(method.targetType() + " " + target + " = " +
+                CreatorEmitter.expression(creation, constructorValues, true) + ";");
 
         for (JdbcCompiler.Assignment assignment :
                 method.assignments()) {
@@ -1385,30 +1367,31 @@ public final class JdbcEmitter {
         // String.class) is optional. JDBC 4.1 typed getObject handles boxed
         // scalar conversions; Map/List remain driver-owned raw values.
         String expression;
-        if ("java.lang.String".equals(rawType)) {
-            expression = resultSet + ".getString(" + column + ")";
-        } else if ("java.math.BigDecimal".equals(rawType)) {
-            expression = resultSet + ".getBigDecimal(" + column + ")";
-        } else if ("java.math.BigInteger".equals(rawType)) {
-            String decimal = names.newName(columnHint(read.column()) + "Decimal");
-            out.line("java.math.BigDecimal " + decimal + " = "
-                    + resultSet + ".getBigDecimal(" + column + ");");
-            expression = decimal + " == null ? null : " + decimal + ".toBigIntegerExact()";
-        } else if ("java.lang.Boolean".equals(rawType)
-                || "java.lang.Byte".equals(rawType)
-                || "java.lang.Short".equals(rawType)
-                || "java.lang.Integer".equals(rawType)
-                || "java.lang.Long".equals(rawType)
-                || "java.lang.Float".equals(rawType)
-                || "java.lang.Double".equals(rawType)) {
-            expression = resultSet + ".getObject(" + column + ", " + rawType + ".class)";
-        } else {
-            expression = "(" + rawType + ") " + resultSet + ".getObject(" + column + ")";
+        switch (read.codecReadKind()) {
+            case STRING:
+                expression = resultSet + ".getString(" + column + ")";
+                break;
+            case BIG_DECIMAL:
+                expression = resultSet + ".getBigDecimal(" + column + ")";
+                break;
+            case BIG_INTEGER:
+                String decimal = names.newName(columnHint(read.column()) + "Decimal");
+                out.line("java.math.BigDecimal " + decimal + " = "
+                        + resultSet + ".getBigDecimal(" + column + ");");
+                expression = decimal + " == null ? null : " + decimal + ".toBigIntegerExact()";
+                break;
+            case TYPED_OBJECT:
+                expression = resultSet + ".getObject(" + column + ", " + rawType + ".class)";
+                break;
+            case RAW_OBJECT:
+                expression = "(" + rawType + ") " + resultSet + ".getObject(" + column + ")";
+                break;
+            default:
+                throw new AssertionError(read.codecReadKind());
         }
         out.line(rawType + " " + raw + " = " + expression + ";");
         out.line(read.targetType() + " " + value + " = " + raw + " == null ? null : "
-                + codec.declaration.getEnclosingElement() + "."
-                + codec.declaration.getSimpleName() + ".rawToValue(" + raw + ");");
+                + codec.reference() + ".rawToValue(" + raw + ");");
         return value;
     }
 

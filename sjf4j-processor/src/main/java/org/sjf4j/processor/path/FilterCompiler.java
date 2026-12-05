@@ -6,6 +6,8 @@ import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.property.Property;
 
+import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 
 import java.util.ArrayList;
@@ -68,7 +70,9 @@ final class FilterCompiler {
             if (regex) {
                 if (compiled.length != 2) throw unsupported("function " + function.name() + " requires two arguments");
                 return FilterPlan.regexFunction("match".equals(function.name())
-                        ? FilterPlan.Kind.REGEX_MATCH : FilterPlan.Kind.REGEX_SEARCH, compiled[0], compiled[1]);
+                        ? FilterPlan.Kind.REGEX_MATCH : FilterPlan.Kind.REGEX_SEARCH, compiled[0], compiled[1],
+                        regexMode(compiled[0], compiled[1], compiled[1].kind == FilterPlan.Kind.LITERAL
+                                && compiled[1].literal instanceof String));
             }
             // Custom functions may be registered after code generation.
             return FilterPlan.function(function.name(), compiled);
@@ -110,7 +114,7 @@ final class FilterCompiler {
                     ? context.metadata.externalNodeReference(leaf) : null;
             return FilterPlan.path(rooted, names.toArray(new String[0]),
                     indexed ? selectors.toArray(new Object[0]) : null, prefix,
-                    codec, missingSuffix, externalScalar, leaf);
+                    codec, missingSuffix, externalScalar, leaf, exactOwners(prefix));
         }
         if (expression instanceof FilterExpr.UnaryExpr) {
             FilterExpr.UnaryExpr unary = (FilterExpr.UnaryExpr) expression;
@@ -134,9 +138,12 @@ final class FilterCompiler {
                 return FilterPlan.binary(kind, op, compile(binary.left(), rootType, currentType),
                         compile(binary.right(), rootType, currentType));
             }
-            return FilterPlan.binary(kind, op,
-                    compile(binary.left(), rootType, currentType, true),
-                    compile(binary.right(), rootType, currentType, true));
+            FilterPlan left = compile(binary.left(), rootType, currentType, true);
+            FilterPlan right = compile(binary.right(), rootType, currentType, true);
+            FilterPlan.RegexMode mode = op == FilterExpr.Op.MATCH
+                    && right.kind == FilterPlan.Kind.LITERAL && right.literal instanceof FilterExpr.RegexExpr
+                    ? regexMode(left, right, true) : FilterPlan.RegexMode.NONE;
+            return FilterPlan.binary(kind, op, left, right, mode);
         }
         throw unsupported("expression " + expression.getClass().getName());
     }
@@ -175,6 +182,39 @@ final class FilterCompiler {
             owner = access.readType();
         }
         return resolved.toArray(new NodeAccess[0]);
+    }
+
+    private String[] exactOwners(NodeAccess[] prefix) {
+        String[] owners = new String[prefix.length];
+        for (int i = 0; i < prefix.length; i++) {
+            NodeAccess member = prefix[i];
+            if (member.kind() == NodeAccess.Kind.EXTERNAL) continue;
+            TypeElement owner = context.types.typeElement(context.types.concrete(member.ownerType()));
+            if (owner != null && !owner.getModifiers().contains(Modifier.FINAL)) {
+                owners[i] = owner.getQualifiedName().toString();
+            }
+        }
+        return owners;
+    }
+
+    // Only exact, fully resolved String paths can collapse Nothing to null here.
+    // All other paths retain the existing OBNT and subclass fallback semantics.
+    private boolean stringOperand(FilterPlan plan) {
+        if (plan.kind == FilterPlan.Kind.LITERAL) return plan.literal instanceof String;
+        if (plan.kind != FilterPlan.Kind.PATH || plan.members.length == 0
+                || plan.selectors != null || plan.accessPrefix.length != plan.members.length) return false;
+        NodeAccess[] prefix = plan.accessPrefix;
+        if (!"java.lang.String".equals(prefix[prefix.length - 1].readType().toString())) return false;
+        for (NodeAccess member : prefix) {
+            TypeElement owner = context.types.typeElement(context.types.concrete(member.ownerType()));
+            if (owner == null || !owner.getModifiers().contains(Modifier.FINAL)) return false;
+        }
+        return true;
+    }
+
+    private FilterPlan.RegexMode regexMode(FilterPlan left, FilterPlan right, boolean constant) {
+        if (!stringOperand(left) || (!constant && !stringOperand(right))) return FilterPlan.RegexMode.GENERIC;
+        return constant ? FilterPlan.RegexMode.STRING_CONSTANT : FilterPlan.RegexMode.STRING_DYNAMIC;
     }
 
     private static UnsupportedOperationException unsupported(String message) {
