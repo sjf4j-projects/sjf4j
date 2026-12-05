@@ -8,6 +8,7 @@ import org.sjf4j.exception.NodeException;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.ResolvedPath;
 import org.sjf4j.processor.access.ResolvedStep;
@@ -95,7 +96,7 @@ public final class MappingCompiler {
         }
         if (isRootProjection(plan)) return compileRoot(plan, generated);
 
-        CreatorResolver.Creation creation = null;
+        CreatorPlan creation = null;
         TypeMirror targetType = plan.targetType();
 
         if (plan.create()) {
@@ -117,7 +118,7 @@ public final class MappingCompiler {
          * Constructor/record parameters must be resolved before ordinary
          * settable properties because they are required for object creation.
          */
-        if (creation != null && creation.kind() == CreatorResolver.Creation.Kind.CONSTRUCTOR) {
+        if (creation != null && creation.kind() == CreatorPlan.Kind.CONSTRUCTOR) {
             if (!compileConstructorArguments(plan, creation, explicit, ignored, consumed,
                     constructorArguments, generated)) return null;
         }
@@ -592,11 +593,11 @@ public final class MappingCompiler {
      * --------------------------------------------------------------
      */
 
-    private boolean compileConstructorArguments(MappingPlan plan, CreatorResolver.Creation creation,
+    private boolean compileConstructorArguments(MappingPlan plan, CreatorPlan creation,
                                                 Map<String, MappingPlan.Rule> explicit, Set<String> ignored,
                                                 Set<String> consumed, List<ConstructorArgument> result,
                                                 GeneratedClass generated) {
-        ExecutableElement constructor = creation.constructor();
+        ExecutableElement constructor = creation.executable();
         List<? extends VariableElement> parameters = constructor.getParameters();
         List<? extends TypeMirror> parameterTypes = creation.parameterTypes();
 
@@ -1052,7 +1053,7 @@ public final class MappingCompiler {
 
         private final TypeMirror targetType;
 
-        private final CreatorResolver.Creation creation;
+        private final CreatorPlan creation;
 
         private final List<ConstructorArgument> constructorArguments;
 
@@ -1065,7 +1066,7 @@ public final class MappingCompiler {
         private final ConverterResolver.Conversion rootConversion;
 
         private CompiledMethod(Kind kind, MappingPlan plan, TypeMirror targetType,
-                               CreatorResolver.Creation creation,
+                               CreatorPlan creation,
                                List<ConstructorArgument> constructorArguments, List<Assignment> assignments,
                                List<DynamicSource> dynamicSources, Read rootSource,
                                ConverterResolver.Conversion rootConversion, RootKind rootKind,
@@ -1094,7 +1095,7 @@ public final class MappingCompiler {
         }
 
         static CompiledMethod object(MappingPlan plan, TypeMirror targetType,
-                                     CreatorResolver.Creation creation,
+                                     CreatorPlan creation,
                                      List<ConstructorArgument> constructorArguments, List<Assignment> assignments,
                                      List<DynamicSource> dynamicSources, String objectRootAdapter) {
             return new CompiledMethod(Kind.OBJECT, plan, targetType, creation,
@@ -1119,7 +1120,7 @@ public final class MappingCompiler {
             return targetType;
         }
 
-        CreatorResolver.Creation creation() {
+        CreatorPlan creation() {
             return creation;
         }
 

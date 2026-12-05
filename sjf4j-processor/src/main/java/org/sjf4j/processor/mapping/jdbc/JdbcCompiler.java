@@ -6,6 +6,7 @@ import org.sjf4j.annotation.mapping.jdbc.ColumnNamingPolicy;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.path.PathSyntax;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.ResolvedPath;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -179,7 +180,7 @@ public final class JdbcCompiler {
      */
 
     private CompiledMethod compileObject(JdbcPlan plan, GeneratedClass generated) {
-        CreatorResolver.Creation creation = creators.resolve(mapper, plan.method(), plan.rowType(), generated);
+        CreatorPlan creation = creators.resolve(mapper, plan.method(), plan.rowType(), generated);
 
         if (creation == null) return null;
 
@@ -197,7 +198,7 @@ public final class JdbcCompiler {
          * PRESENT_ONLY cannot satisfy required constructor arguments because
          * missing columns must be tolerated.
          */
-        if (presentOnly && creation.kind() == CreatorResolver.Creation.Kind.CONSTRUCTOR &&
+        if (presentOnly && creation.kind() == CreatorPlan.Kind.CONSTRUCTOR &&
                 !creation.parameterTypes().isEmpty()) {
             error(plan.method(), generated,
                     "PRESENT_ONLY column projection is not supported for constructor-based JDBC targets");
@@ -336,12 +337,12 @@ public final class JdbcCompiler {
      * --------------------------------------------------------------
      */
 
-    private boolean compileConstructorArguments(JdbcPlan plan, CreatorResolver.Creation creation,
+    private boolean compileConstructorArguments(JdbcPlan plan, CreatorPlan creation,
                                                 Map<String, JdbcPlan.Rule> rules, Set<String> constructorTargets,
                                                 List<ConstructorArgument> result, GeneratedClass generated) {
-        if (creation.kind() != CreatorResolver.Creation.Kind.CONSTRUCTOR) return true;
+        if (creation.kind() != CreatorPlan.Kind.CONSTRUCTOR) return true;
 
-        ExecutableElement constructor = creation.constructor();
+        ExecutableElement constructor = creation.executable();
         List<? extends VariableElement> parameters = constructor.getParameters();
         List<? extends TypeMirror> parameterTypes = creation.parameterTypes();
 
@@ -1009,7 +1010,7 @@ public final class JdbcCompiler {
         private final JdbcPlan plan;
         private final Kind kind;
 
-        private final CreatorResolver.Creation creation;
+        private final CreatorPlan creation;
         private final TypeMirror targetType;
 
         private final List<ConstructorArgument> constructorArguments;
@@ -1023,7 +1024,7 @@ public final class JdbcCompiler {
         private final boolean firstResult;
         private final ColumnNamingPolicy columnNaming;
 
-        private CompiledMethod(JdbcPlan plan, Kind kind, CreatorResolver.Creation creation,
+        private CompiledMethod(JdbcPlan plan, Kind kind, CreatorPlan creation,
                                TypeMirror targetType, List<ConstructorArgument> constructorArguments,
                                List<Assignment> assignments, boolean jojo, List<String> readColumns,
                                List<String> consumedColumns, boolean presentOnly, boolean firstResult,
@@ -1062,7 +1063,7 @@ public final class JdbcCompiler {
                     ColumnNamingPolicy.INSENSITIVE_SNAKE);
         }
 
-        static CompiledMethod object(JdbcPlan plan, CreatorResolver.Creation creation, TypeMirror targetType,
+        static CompiledMethod object(JdbcPlan plan, CreatorPlan creation, TypeMirror targetType,
                                      List<ConstructorArgument> constructorArguments, List<Assignment> assignments,
                                      boolean jojo, List<String> readColumns, List<String> consumedColumns,
                                      boolean presentOnly, boolean firstResult, ColumnNamingPolicy columnNaming) {
@@ -1078,7 +1079,7 @@ public final class JdbcCompiler {
             return kind;
         }
 
-        public CreatorResolver.Creation creation() {
+        public CreatorPlan creation() {
             return creation;
         }
 

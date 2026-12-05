@@ -104,7 +104,10 @@ OneOf key preflight and Binder read plans use the same resolved aliases.
 Codec option conflicts are diagnosed at the property-family merge, not
 again by individual compilers. Creator parameter metadata is normalized
 through NodeAnnotations; parameter selection and access eligibility remain
-operation-specific. Both property discovery policies exclude ignored member
+operation-specific. `CreatorPlan` represents no-args construction, a constructor,
+or a factory for Mapper, JDBC and Binder. `CreatorEmitter` generates the call
+from that resolved plan; a static factory is qualified by its actual declaring
+type, not by the interface declaring the selection rule. Both property discovery policies exclude ignored member
 sources and ignored property types. The ordinary public structural view is
 not a promise of complete Runtime property strategy or alias-lookup parity;
 Binder retains its distinct Runtime-oriented discovery policy.

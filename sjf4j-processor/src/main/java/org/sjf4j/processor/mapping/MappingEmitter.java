@@ -2,7 +2,8 @@ package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.code.NameHints;
 
-import org.sjf4j.processor.mapping.target.TargetCreationEmitter;
+import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaExpressions;
@@ -290,7 +291,7 @@ public final class MappingEmitter {
             MappingCompiler.CompiledMethod compiled,
             GeneratedClass generated) {
 
-        CreatorResolver.Creation creation =
+        CreatorPlan creation =
                 compiled.creation();
 
         if (creation == null) {
@@ -308,15 +309,15 @@ public final class MappingEmitter {
         switch (creation.kind()) {
             case NO_ARGS:
                 out.line(targetType + " " + target + " = " +
-                        TargetCreationEmitter.constructor(targetType, java.util.Collections.emptyList()) + ";");
+                        CreatorEmitter.expression(creation, java.util.Collections.emptyList(), false) + ";");
 
                 return target;
 
             case FACTORY: {
                 ExecutableElement factory =
-                        creation.factory();
+                        creation.executable();
 
-                String call = TargetCreationEmitter.factory(creation, false);
+                String call = CreatorEmitter.expression(creation, java.util.Collections.emptyList(), false);
 
                 String cast = context.typeUtils.isAssignable(
                         factory.getReturnType(), creation.targetType())
@@ -373,7 +374,7 @@ public final class MappingEmitter {
                 }
 
                 out.line(targetType + " " + target + " = " +
-                        TargetCreationEmitter.constructor(targetType, java.util.Arrays.asList(values)) + ";");
+                        CreatorEmitter.expression(creation, java.util.Arrays.asList(values), false) + ";");
 
                 return target;
             }

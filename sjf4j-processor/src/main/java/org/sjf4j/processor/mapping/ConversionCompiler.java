@@ -3,6 +3,7 @@ package org.sjf4j.processor.mapping;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.annotation.mapping.RawPolicy;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaExpressions;
@@ -527,7 +528,7 @@ public final class ConversionCompiler {
                                                     TypeMirror targetType, GeneratedClass generated,
                                                     Set<String> stack) {
         MappingPlan nestedPlan = nestedPlan(parentPlan, targetType);
-        CreatorResolver.Creation creation = creators.resolve(mapper, nestedPlan, generated);
+        CreatorPlan creation = creators.resolve(mapper, nestedPlan, generated);
 
         if (creation == null) return null;
 
@@ -538,8 +539,8 @@ public final class ConversionCompiler {
         /*
          * Constructor / record arguments.
          */
-        if (creation.kind() == CreatorResolver.Creation.Kind.CONSTRUCTOR) {
-            ExecutableElement constructor = creation.constructor();
+        if (creation.kind() == CreatorPlan.Kind.CONSTRUCTOR) {
+            ExecutableElement constructor = creation.executable();
             List<? extends VariableElement> parameters = constructor.getParameters();
             List<? extends TypeMirror> parameterTypes = creation.parameterTypes();
 
@@ -1018,7 +1019,7 @@ public final class ConversionCompiler {
          * STRUCTURAL
          */
         private final TypeMirror workingTargetType;
-        private final CreatorResolver.Creation creation;
+        private final CreatorPlan creation;
 
         private final List<StructuralArgument> arguments;
         private final List<StructuralProperty> properties;
@@ -1032,7 +1033,7 @@ public final class ConversionCompiler {
                                    TypeMirror sourceValueType, TypeMirror targetKeyType,
                                    TypeMirror targetValueType, CompiledConversion keyConversion,
                                    CompiledConversion valueConversion, TypeMirror workingTargetType,
-                                   CreatorResolver.Creation creation, List<StructuralArgument> arguments,
+                                   CreatorPlan creation, List<StructuralArgument> arguments,
                                    List<StructuralProperty> properties, DynamicObjectPlan dynamicObject,
                                    List<String> enumNames, ScalarPlan scalar, CodecPlan codec, ShapePlan shape) {
 
@@ -1177,7 +1178,7 @@ public final class ConversionCompiler {
         }
 
         static CompiledConversion structural(TypeMirror source, TypeMirror target, TypeMirror workingTarget,
-                                             CreatorResolver.Creation creation, List<StructuralArgument> arguments,
+                                             CreatorPlan creation, List<StructuralArgument> arguments,
                                              List<StructuralProperty> properties, DynamicObjectPlan dynamicObject, ShapePlan shape) {
 
             return new CompiledConversion(
@@ -1297,7 +1298,7 @@ public final class ConversionCompiler {
             return workingTargetType;
         }
 
-        CreatorResolver.Creation creation() {
+        CreatorPlan creation() {
             return creation;
         }
 

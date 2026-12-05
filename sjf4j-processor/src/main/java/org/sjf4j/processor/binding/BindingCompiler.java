@@ -861,7 +861,7 @@ final class BindingCompiler {
         CreatorPlan creator = creators.resolveBinding(value.type(), method,
                 message -> error(method, generated, message));
         if (creator == null) return false;
-        if (creator.kind() == CreatorPlan.Kind.STATIC_FACTORY) return compileCreatorPojo(value, creator, method, generated);
+        if (creator.kind() == CreatorPlan.Kind.FACTORY) return compileCreatorPojo(value, creator, method, generated);
         if (creator.kind() != CreatorPlan.Kind.CONSTRUCTOR) {
             error(method, generated, "Record requires a constructor or @NodeCreator factory: " + value.type());
             return false;

@@ -4,7 +4,8 @@ import org.sjf4j.processor.code.NameHints;
 import org.sjf4j.processor.mapping.ConversionCompiler.ScalarPlan;
 import org.sjf4j.processor.mapping.ConversionCompiler.ShapePlan;
 
-import org.sjf4j.processor.mapping.target.TargetCreationEmitter;
+import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.CompilationContext;
@@ -840,17 +841,17 @@ public final class ConversionEmitter
             out.beginBlock("else");
         }
 
-        CreatorResolver.Creation creation = conversion.creation();
+        CreatorPlan creation = conversion.creation();
 
         if (creation == null) throw new IllegalStateException("typed structural conversion has no creator");
 
         switch (creation.kind()) {
             case NO_ARGS:
-                out.line(result + " = " + TargetCreationEmitter.constructor(workingType.toString(), java.util.Collections.emptyList()) + ";");
+                out.line(result + " = " + CreatorEmitter.expression(creation, java.util.Collections.emptyList(), false) + ";");
                 break;
 
             case FACTORY:
-                out.line(result + " = " + TargetCreationEmitter.factory(creation, false) + ";");
+                out.line(result + " = " + CreatorEmitter.expression(creation, java.util.Collections.emptyList(), false) + ";");
                 break;
 
             case CONSTRUCTOR:
@@ -891,7 +892,7 @@ public final class ConversionEmitter
         }
 
         out.line(result + " = " +
-                TargetCreationEmitter.constructor(conversion.workingTargetType().toString(), values) + ";");
+                CreatorEmitter.expression(conversion.creation(), values, false) + ";");
     }
 
     /*
