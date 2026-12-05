@@ -36,6 +36,7 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -67,7 +68,7 @@ public final class ReflectUtil {
                 || clazz == Boolean.class || clazz.isPrimitive()
                 || clazz == Integer.class || clazz == Long.class
                 || clazz == Double.class || clazz == Float.class || clazz == Short.class
-                || clazz == Byte.class || clazz == BigDecimal.class
+                || clazz == Byte.class || clazz == BigDecimal.class || clazz == BigInteger.class
                 || clazz == Map.class || clazz == List.class
                 || clazz == Set.class || clazz.isArray()
                 || clazz == JsonObject.class || clazz == JsonArray.class
@@ -78,8 +79,7 @@ public final class ReflectUtil {
         return clazz == Optional.class || clazz == OptionalInt.class
                 || clazz == OptionalLong.class || clazz == OptionalDouble.class
                 || Number.class.isAssignableFrom(clazz) || Enum.class.isAssignableFrom(clazz)
-                || clazz == Character.class || clazz == Void.class
-                || clazz.isAnnotation();
+                || clazz == Character.class || clazz == Void.class;
     }
 
 
@@ -103,7 +103,7 @@ public final class ReflectUtil {
         if (Map.class.isAssignableFrom(clazz) || Collection.class.isAssignableFrom(clazz)) {
             return false;
         }
-        if (clazz.isInterface() || clazz.isSynthetic() || clazz.isAnonymousClass()) {
+        if (clazz.isAnnotation() || clazz.isInterface() || clazz.isSynthetic()) {
             return false;
         }
 

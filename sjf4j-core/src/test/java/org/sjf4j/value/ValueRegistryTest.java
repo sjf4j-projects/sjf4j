@@ -10,10 +10,12 @@ import org.sjf4j.value.ValueInfo;
 import org.sjf4j.value.ValueRegistry;
 
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ValueRegistryTest {
@@ -71,12 +73,20 @@ class ValueRegistryTest {
     }
 
     @Test
-    void registersOptionalCodecAsANodeValue() {
-        ValueRegistry.register(new OptionalStringCodec(), null, false);
+    void rejectsOptionalCodecsForNativeWrappers() {
+        assertThrows(BindingException.class,
+                () -> ValueRegistry.register(new OptionalStringCodec(), null, false));
 
-        ValueInfo codec = ValueRegistry.resolve(Optional.class).defaultInfo;
-        assertEquals(Optional.of("value"), codec.rawToValue("value"));
-        assertNull(codec.rawToValue(null));
+        for (Class<?> type : new Class<?>[]{
+                Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class
+        }) {
+            ValueInfo valueInfo = new ValueInfo(null, type, String.class,
+                    null, null, null, null);
+            BindingException error = assertThrows(BindingException.class,
+                    () -> ValueRegistry.register(valueInfo, false));
+            assertEquals("cannot register ValueCodec for native OBNT type '" +
+                    type.getName() + "'", error.getMessage());
+        }
     }
 
     @Test

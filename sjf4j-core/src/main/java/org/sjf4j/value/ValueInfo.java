@@ -35,7 +35,7 @@ public final class ValueInfo {
         this.valueFormat = valueFormat == null ? "" : valueFormat;
         this.valueClazz = valueClazz;
         this.rawClazz = Types.box(rawClazz);
-        this.rawJsonType = JsonType.of(NodeKind.plainOf(rawClazz));
+        this.rawJsonType = NodeKind.plainOf(rawClazz).jsonType();
         this.codec = (ValueCodec<Object, Object>) codec;
         if (codec instanceof ValueCodec.StreamingValueCodec) {
             ValueCodec.StreamingValueCodec<Object, Object> streaming =

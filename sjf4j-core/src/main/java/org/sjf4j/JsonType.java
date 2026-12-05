@@ -5,6 +5,10 @@ import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.meta.TypeInfo;
 
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 /**
  * JSON-semantic shape of an OBNT value.
@@ -25,20 +29,31 @@ public enum JsonType {
     UNKNOWN;
 
     /**
-     * Resolves the logical JSON shape from a {@link NodeKind}.
-     * Codec-backed Map/List values are atomic leaves (UNKNOWN), not OBJECT/ARRAY.
-     */
-    public static JsonType of(NodeKind nodeKind) {
-        return nodeKind.jsonType();
-    }
-
-    /**
      * Resolves the default logical JSON shape of an OBNT value, without
-     * executing a codec or inspecting NodeConfig.
+     * executing a codec or inspecting NodeConfig. Optional wrappers are transparent;
+     * an empty wrapper has NULL shape.
      * Use {@link #rawOf(Class)} for the default raw encoding shape.
      */
     public static JsonType of(Object node) {
-        return of(NodeKind.of(node));
+        while (true) {
+            NodeKind kind = NodeKind.of(node);
+            JsonType shape = kind.jsonType();
+            if (shape != UNKNOWN) return shape;
+
+            switch (kind) {
+                case OPTIONAL:
+                    node = ((Optional<?>) node).orElse(null);
+                    break;
+                case OPTIONAL_INT:
+                    return ((OptionalInt) node).isPresent() ? NUMBER : NULL;
+                case OPTIONAL_LONG:
+                    return ((OptionalLong) node).isPresent() ? NUMBER : NULL;
+                case OPTIONAL_DOUBLE:
+                    return ((OptionalDouble) node).isPresent() ? NUMBER : NULL;
+                default:
+                    return UNKNOWN;
+            }
+        }
     }
 
     /**
@@ -46,15 +61,16 @@ public enum JsonType {
      * <p>
      * This method checks plain object, array, and value representations first,
      * then SJF4J-managed types. For {@code @NodeValue}, the configured value
-     * binding's raw OBNT representation determines the shape.
+     * binding's raw OBNT representation determines the shape. Optional classes
+     * alone cannot determine whether their encoding is null or a contained value.
      */
     public static JsonType rawOf(Class<?> clazz) {
         NodeKind kind = NodeKind.plainOf(clazz);
-        if (kind != NodeKind.UNKNOWN) return of(kind);
+        if (kind != NodeKind.UNKNOWN) return kind.jsonType();
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
         if (ti.valueSet != null) {
-            return of(NodeKind.plainOf(ti.valueSet.defaultInfo.rawClazz));
+            return NodeKind.plainOf(ti.valueSet.defaultInfo.rawClazz).jsonType();
         } else if (ti.oneOfInfo != null) {
             return JsonType.UNKNOWN;
         } else if (ti.externalNode != null) {

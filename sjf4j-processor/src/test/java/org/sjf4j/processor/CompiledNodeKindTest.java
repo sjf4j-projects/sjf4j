@@ -15,7 +15,7 @@ class CompiledNodeKindTest {
         for (CompiledNodeKind kind : CompiledNodeKind.values()) {
             if (kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) continue;
             NodeKind runtime = NodeKind.valueOf(kind.name());
-            assertEquals(JsonType.of(runtime), kind.jsonType(), kind.name());
+            assertEquals(runtime.jsonType(), kind.jsonType(), kind.name());
             assertEquals(runtime.isNumber(), kind.isNumber(), kind.name());
             assertEquals(runtime.isString(), kind.isString(), kind.name());
             assertEquals(runtime.isBoolean(), kind.isBoolean(), kind.name());
