@@ -102,7 +102,8 @@ public final class MappingCompiler {
         if (plan.create()) {
             creation = creators.resolve(mapper, plan, generated);
 
-            if (creation == null) return null;
+            if (creation == null || !creators.validateInvocation(creation,
+                    plan.methodType().getThrownTypes(), plan.method(), generated)) return null;
 
             targetType = creation.targetType();
         }

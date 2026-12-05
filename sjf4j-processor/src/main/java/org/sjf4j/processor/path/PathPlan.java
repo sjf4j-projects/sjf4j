@@ -1,6 +1,7 @@
 package org.sjf4j.processor.path;
 
 import org.sjf4j.processor.access.ResolvedStep;
+import org.sjf4j.processor.creator.CreatorPlan;
 
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeMirror;
@@ -42,10 +43,10 @@ abstract class PathPlan {
         final VariableElement parameter;
         final TypeMirror resultType;
         final TypeMirror oldType;
-        final Creation creation;
+        final CreatorPlan creation;
 
         Step(ResolvedStep resolved, VariableElement parameter, TypeMirror resultType,
-             TypeMirror oldType, Creation creation) {
+             TypeMirror oldType, CreatorPlan creation) {
             this.resolved = resolved;
             this.parameter = parameter;
             this.resultType = resultType;
@@ -53,19 +54,9 @@ abstract class PathPlan {
             this.creation = creation;
         }
 
-        Step withCreation(Creation creation) {
+        Step withCreation(CreatorPlan creation) {
             return new Step(resolved, parameter, resultType, oldType, creation);
         }
     }
 
-    /** A validated no-arg constructor and whether its Java type needs a diamond. */
-    static final class Creation {
-        final String typeName;
-        final boolean diamond;
-
-        Creation(String typeName, boolean diamond) {
-            this.typeName = typeName;
-            this.diamond = diamond;
-        }
-    }
 }

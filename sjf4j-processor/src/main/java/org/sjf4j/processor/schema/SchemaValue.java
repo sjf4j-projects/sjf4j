@@ -9,10 +9,8 @@ import org.sjf4j.value.ValueCodec;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
-import java.util.List;
 
 /**
  * Compile-time representation of a Java input value. The compiler decides
@@ -105,13 +103,6 @@ final class SchemaValue {
                 break;
             }
             case OBJECT_POJO: {
-                // Retain the historical exact Collection projection. Collection
-                // is not itself an OBNT array representation.
-                if (type instanceof DeclaredType
-                        && "java.util.Collection".equals(context.typeUtils.erasure(type).toString())) {
-                    List<? extends TypeMirror> arguments = ((DeclaredType) type).getTypeArguments();
-                    return arrayValue(type, Shape.COLLECTION, arguments.size() == 1 ? context.types.concrete(arguments.get(0)) : null);
-                }
                 // Non-final POJOs may change shape at runtime.
                 TypeElement element = context.types.typeElement(type);
                 if (element != null && element.getModifiers().contains(Modifier.FINAL)) {

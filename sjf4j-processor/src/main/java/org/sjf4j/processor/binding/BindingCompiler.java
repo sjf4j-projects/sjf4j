@@ -56,9 +56,6 @@ final class BindingCompiler {
     private final StandardCreatorResolver creators;
 
     private final TypeMirror stringType;
-    private final TypeMirror arrayListType;
-    private final TypeMirror linkedHashSetType;
-    private final TypeMirror linkedHashMapType;
 
     private final Map<BindingKey, BindingValue> cache = new LinkedHashMap<>();
     private final List<BindingValue> helpers = new ArrayList<>();
@@ -75,9 +72,6 @@ final class BindingCompiler {
         this.creators = new StandardCreatorResolver(context);
 
         this.stringType = requiredType("java.lang.String");
-        this.arrayListType = requiredType("java.util.ArrayList");
-        this.linkedHashSetType = requiredType("java.util.LinkedHashSet");
-        this.linkedHashMapType = requiredType("java.util.LinkedHashMap");
     }
 
     CompiledMethod compile(BindingPlan plan, GeneratedClass generated) {
@@ -759,6 +753,7 @@ final class BindingCompiler {
             CreatorPlan creator = creators.resolveBinding(value.type(),
                     message -> error(method, generated, message));
             if (creator == null) return false;
+            value.creator(creator);
             if (creator.kind() != CreatorPlan.Kind.NO_ARGS) {
                 if (value.kind() == BindingValue.Kind.JOJO) {
                     error(method, generated, "Compiled JOJO creators are not supported yet: " + value.type());
@@ -1082,7 +1077,7 @@ final class BindingCompiler {
     private boolean directList(BindingPlan.Direction direction, TypeMirror type) {
         if (direction == BindingPlan.Direction.READ_FROM) {
             TypeMirror elementType = context.types.listWriteElementType(type);
-            return elementType != null && context.types.isAssignableErasure(arrayListType, type);
+            return elementType != null && context.types.isAssignableErasure(creators.defaultContainerType(CompiledNodeKind.ARRAY_LIST), type);
         }
 
         return context.types.listReadElementType(type) != null;
@@ -1091,7 +1086,7 @@ final class BindingCompiler {
     private boolean directSet(BindingPlan.Direction direction, TypeMirror type) {
         if (direction == BindingPlan.Direction.READ_FROM) {
             TypeMirror elementType = context.types.setWriteElementType(type);
-            return elementType != null && context.types.isAssignableErasure(linkedHashSetType, type);
+            return elementType != null && context.types.isAssignableErasure(creators.defaultContainerType(CompiledNodeKind.ARRAY_SET), type);
         }
 
         return context.types.setReadElementType(type) != null;
@@ -1103,7 +1098,7 @@ final class BindingCompiler {
             TypeMirror valueType = context.types.mapWriteValueType(type);
             return keyType != null && valueType != null &&
                     context.typeUtils.isAssignable(stringType, keyType) &&
-                    context.types.isAssignableErasure(linkedHashMapType, type);
+                    context.types.isAssignableErasure(creators.defaultContainerType(CompiledNodeKind.OBJECT_MAP), type);
         }
 
         TypeMirror keyType = context.types.mapReadKeyType(type);

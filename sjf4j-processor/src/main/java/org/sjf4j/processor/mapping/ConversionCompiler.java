@@ -541,7 +541,8 @@ public final class ConversionCompiler {
         MappingPlan nestedPlan = nestedPlan(parentPlan, targetType);
         CreatorPlan creation = creators.resolve(mapper, nestedPlan, generated);
 
-        if (creation == null) return null;
+        if (creation == null || !creators.validateInvocation(creation, Collections.emptyList(),
+                parentPlan.method(), generated)) return null;
 
         TypeMirror workingTarget = creation.targetType();
         List<StructuralArgument> arguments = new ArrayList<>();
@@ -839,17 +840,17 @@ public final class ConversionCompiler {
             case ARRAY_ARRAY: return ShapePlan.Allocation.ARRAY;
             case ARRAY_LIST:
                 if (isInterfaceOrAbstract(target)) {
-                    return defaultAllocation(plan, target, "java.util.ArrayList", ShapePlan.Allocation.ARRAY_LIST, generated);
+                    return defaultAllocation(plan, target, kind, ShapePlan.Allocation.ARRAY_LIST, generated);
                 }
                 break;
             case ARRAY_SET:
                 if (isInterfaceOrAbstract(target)) {
-                    return defaultAllocation(plan, target, "java.util.LinkedHashSet", ShapePlan.Allocation.LINKED_SET, generated);
+                    return defaultAllocation(plan, target, kind, ShapePlan.Allocation.LINKED_SET, generated);
                 }
                 break;
             case OBJECT_MAP:
                 if (isInterfaceOrAbstract(target)) {
-                    return defaultAllocation(plan, target, "java.util.LinkedHashMap", ShapePlan.Allocation.LINKED_MAP, generated);
+                    return defaultAllocation(plan, target, kind, ShapePlan.Allocation.LINKED_MAP, generated);
                 }
                 break;
             case ARRAY_JSON_ARRAY: return ShapePlan.Allocation.JSON_ARRAY;
@@ -861,7 +862,10 @@ public final class ConversionCompiler {
                 return null;
             default: throw new AssertionError(kind);
         }
-        String problem = standardCreators.noArgsProblem(target);
+        CreatorPlan creator = standardCreators.resolveNoArgs(target,
+                problem -> error(plan.method(), generated, "target container type " + target + " " + problem));
+        if (creator == null) return null;
+        String problem = standardCreators.invocationProblem(creator, Collections.emptyList());
         if (problem != null) {
             error(plan.method(), generated, "target container type " + target + " " + problem);
             return null;
@@ -869,11 +873,11 @@ public final class ConversionCompiler {
         return ShapePlan.Allocation.CONCRETE;
     }
 
-    private ShapePlan.Allocation defaultAllocation(MappingPlan plan, TypeMirror target, String implementation,
+    private ShapePlan.Allocation defaultAllocation(MappingPlan plan, TypeMirror target, CompiledNodeKind kind,
                                                     ShapePlan.Allocation allocation, GeneratedClass generated) {
-        TypeMirror implementationType = context.elements.getTypeElement(implementation).asType();
+        TypeMirror implementationType = standardCreators.defaultContainerType(kind);
         if (!types.isAssignableErasure(implementationType, target)) {
-            error(plan.method(), generated, "default container implementation " + implementation
+            error(plan.method(), generated, "default container implementation " + context.typeUtils.erasure(implementationType)
                     + " is not assignable to target type " + target);
             return null;
         }

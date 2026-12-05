@@ -9,11 +9,11 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.type.TypeSystem;
 
 import org.sjf4j.processor.path.PathPlan.Step;
-import org.sjf4j.processor.path.PathPlan.Creation;
+import org.sjf4j.processor.creator.CreatorPlan;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -374,7 +374,7 @@ final class PathCompiler {
                             : target.resolved.segment();
 
             if (step.resolved.segment() instanceof PathSegment.Append) {
-                Creation creation = resolveContainerCreation(step.resultType, next,
+                CreatorPlan creation = resolveContainerCreation(step.resultType, next,
                         plan.pathParameters, plan.method, generated);
 
                 if (creation == null) return false;
@@ -393,7 +393,7 @@ final class PathCompiler {
 
             if (createType == null) return false;
 
-            Creation creation = resolveContainerCreation(createType, next,
+            CreatorPlan creation = resolveContainerCreation(createType, next,
                     plan.pathParameters, plan.method, generated);
 
             if (creation == null) return false;
@@ -545,7 +545,7 @@ final class PathCompiler {
      * --------------------------------------------------------------
      */
 
-    private Creation resolveContainerCreation(
+    private CreatorPlan resolveContainerCreation(
             TypeMirror type,
             PathSegment next,
             Map<String, VariableElement> parameters,
@@ -566,19 +566,19 @@ final class PathCompiler {
 
         if (types.isObject(type)) {
             return objectShape
-                    ? new Creation("java.util.LinkedHashMap", true)
-                    : new Creation("java.util.ArrayList", true);
+                    ? resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.OBJECT_MAP), method, generated)
+                    : resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.ARRAY_LIST), method, generated);
         }
 
         if (objectShape) {
             if (types.isSameErasure(type, mapType)) {
 
-                return new Creation("java.util.LinkedHashMap", true);
+                return resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.OBJECT_MAP), method, generated);
             }
 
             if (types.isSameErasure(type, jsonObjectType)) {
 
-                return new Creation("org.sjf4j.JsonObject", false);
+                return resolveDeclaredCreation(type, method, generated);
             }
 
             return resolveDeclaredCreation(type, method, generated);
@@ -586,12 +586,12 @@ final class PathCompiler {
 
         if (types.isSameErasure(type, listType)) {
 
-            return new Creation("java.util.ArrayList", true);
+            return resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.ARRAY_LIST), method, generated);
         }
 
         if (types.isSameErasure(type, jsonArrayType)) {
 
-            return new Creation("org.sjf4j.JsonArray", false);
+            return resolveDeclaredCreation(type, method, generated);
         }
 
         if (types.isAssignableErasure(
@@ -614,19 +614,20 @@ final class PathCompiler {
         return null;
     }
 
-    private Creation resolveDeclaredCreation(
+    private CreatorPlan resolveDeclaredCreation(
             TypeMirror type,
             ExecutableElement method,
             GeneratedClass generated) {
 
-        String problem = creators.noArgsProblem(type);
+        CreatorPlan plan = creators.resolveNoArgs(type,
+                problem -> error(method, generated, "Ensure intermediate type " + type + " " + problem));
+        if (plan == null) return null;
+        String problem = creators.invocationProblem(plan, java.util.Collections.emptyList());
         if (problem != null) {
-            error(method, generated, "Ensure intermediate type " + type + " " + problem);
+            error(method, generated, problem);
             return null;
         }
-        TypeElement element = types.typeElement(type);
-        String erased = context.typeUtils.erasure(type).toString();
-        return new Creation(erased, !element.getTypeParameters().isEmpty());
+        return plan;
     }
 
     private boolean isObjectSegment(

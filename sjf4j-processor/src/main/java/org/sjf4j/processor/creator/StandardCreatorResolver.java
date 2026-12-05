@@ -3,6 +3,7 @@ package org.sjf4j.processor.creator;
 import org.sjf4j.annotation.node.NodeCreator;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.type.TypeSystem;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -84,12 +85,12 @@ public final class StandardCreatorResolver {
         }
 
         // An implicit no-args constructor is available when none is declared.
-        if (constructors.isEmpty()) return CreatorPlan.noArgs(workingType);
+        if (constructors.isEmpty()) return CreatorPlan.noArgs(workingType, null);
 
         List<ExecutableElement> publicConstructors = new ArrayList<>();
         for (ExecutableElement constructor : constructors) {
             if (!constructor.getModifiers().contains(Modifier.PUBLIC)) continue;
-            if (constructor.getParameters().isEmpty()) return CreatorPlan.noArgs(workingType);
+            if (constructor.getParameters().isEmpty()) return CreatorPlan.noArgs(workingType, constructor);
             publicConstructors.add(constructor);
         }
         if (publicConstructors.size() == 1) return constructorPlan(workingType, publicConstructors.get(0));
@@ -137,7 +138,7 @@ public final class StandardCreatorResolver {
                 error.accept("read binding requires a public no-args constructor or explicit @NodeCreator or @JsonCreator: " + target);
                 return null;
             }
-            return standard;
+            return bindingInvocation(standard, error);
         }
 
         if (!isMemberAccessible(selected)) {
@@ -149,7 +150,7 @@ public final class StandardCreatorResolver {
                 error.accept("Creator target cannot be directly instantiated: " + target);
                 return null;
             }
-            return constructorPlan(target, selected);
+            return bindingInvocation(constructorPlan(target, selected), error);
         }
         if (!selected.getModifiers().contains(Modifier.STATIC)
                 || selected.getReturnType().getKind() == TypeKind.VOID
@@ -157,7 +158,16 @@ public final class StandardCreatorResolver {
             error.accept("Creator factory must be static and return " + target + ": " + selected);
             return null;
         }
-        return CreatorPlan.factory(target, selected, resolvedParameterTypes(target, selected));
+        return bindingInvocation(CreatorPlan.factory(target, selected,
+                resolvedParameterTypes(target, selected)), error);
+    }
+
+    private CreatorPlan bindingInvocation(CreatorPlan plan, Consumer<String> error) {
+        String problem = invocationProblem(plan, java.util.Collections.singletonList(
+                context.elements.getTypeElement("java.io.IOException").asType()));
+        if (problem == null) return plan;
+        error.accept(problem);
+        return null;
     }
 
     private CreatorPlan constructorPlan(TypeMirror workingType,
@@ -214,23 +224,72 @@ public final class StandardCreatorResolver {
         return null;
     }
 
-    /**
-     * Validates a direct no-arg allocation without changing the operation's
-     * constructor selection policy. Returns a diagnostic reason or null.
-     */
-    public String noArgsProblem(TypeMirror target) {
-        TypeElement type = types.typeElement(target);
-        if (type == null) return "is not a declared type";
-        if (type.getKind().isInterface() || type.getModifiers().contains(Modifier.ABSTRACT))
-            return "is abstract or an interface";
-        if (isNonStaticInner(type)) return "is a non-static inner class";
-        if (!isTypeAccessible(type)) return "is not accessible from generated code";
-        List<ExecutableElement> constructors = constructors(type);
-        if (constructors.isEmpty()) return null;
-        for (ExecutableElement constructor : constructors) {
-            if (constructor.getParameters().isEmpty() && isMemberAccessible(constructor)) return null;
+    /** The shared default implementation, independent of operation eligibility. */
+    public TypeMirror defaultContainerType(CompiledNodeKind kind) {
+        return context.elements.getTypeElement(defaultContainerName(kind)).asType();
+    }
+
+    static String defaultContainerName(CompiledNodeKind kind) {
+        switch (kind) {
+            case ARRAY_LIST: return "java.util.ArrayList";
+            case ARRAY_SET: return "java.util.LinkedHashSet";
+            case OBJECT_MAP: return "java.util.LinkedHashMap";
+            default: throw new IllegalArgumentException("not a default collection kind: " + kind);
         }
-        return "must have an accessible no-arg constructor";
+    }
+
+    /** Resolve an accessible direct no-arg constructor; no factory selection. */
+    public CreatorPlan resolveNoArgs(TypeMirror target, Consumer<String> error) {
+        TypeElement type = types.typeElement(target);
+        String problem = null;
+        if (type == null) problem = "is not a declared type";
+        else if (type.getKind().isInterface() || type.getModifiers().contains(Modifier.ABSTRACT))
+            problem = "is abstract or an interface";
+        else if (isNonStaticInner(type)) problem = "is a non-static inner class";
+        else if (!isTypeAccessible(type)) problem = "is not accessible from generated code";
+        else {
+            List<ExecutableElement> constructors = constructors(type);
+            if (constructors.isEmpty()) return CreatorPlan.noArgs(target, null);
+            for (ExecutableElement constructor : constructors) {
+                if (constructor.getParameters().isEmpty() && isMemberAccessible(constructor)) {
+                    return CreatorPlan.noArgs(target, constructor);
+                }
+            }
+            problem = "must have an accessible no-arg constructor";
+        }
+        error.accept(problem);
+        return null;
+    }
+
+    /** Reject checked exceptions that the generated invocation boundary cannot handle. */
+    public String invocationProblem(CreatorPlan plan, List<? extends TypeMirror> allowed) {
+        ExecutableElement executable = plan.executable();
+        if (executable == null) return null;
+        TypeMirror owner = plan.kind() == CreatorPlan.Kind.FACTORY
+                && !executable.getModifiers().contains(Modifier.STATIC)
+                ? context.owner.asType() : plan.targetType();
+        List<? extends TypeMirror> thrown = executable.getThrownTypes();
+        if (owner instanceof DeclaredType) {
+            try {
+                thrown = ((ExecutableType) context.typeUtils.asMemberOf((DeclaredType) owner, executable)).getThrownTypes();
+            } catch (IllegalArgumentException ignored) {
+                // Static factory owners may differ from the result type.
+            }
+        }
+        TypeMirror runtimeException = context.elements.getTypeElement("java.lang.RuntimeException").asType();
+        TypeMirror error = context.elements.getTypeElement("java.lang.Error").asType();
+        for (TypeMirror exception : thrown) {
+            if (types.isAssignable(exception, runtimeException) || types.isAssignable(exception, error)) continue;
+            boolean handled = false;
+            for (TypeMirror boundary : allowed) {
+                if (types.isAssignable(exception, boundary)) {
+                    handled = true;
+                    break;
+                }
+            }
+            if (!handled) return "creator declares unsupported checked exception " + exception + ": " + executable;
+        }
+        return null;
     }
 
     private static boolean isNonStaticInner(TypeElement type) {

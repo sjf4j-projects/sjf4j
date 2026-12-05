@@ -35,14 +35,22 @@ public final class NodeReadEmitter {
             case MAP:
                 return owner + ".get(" + key + ")";
             case JSON_OBJECT:
-                return owner + ".getNode(" + key + ")";
+                return jsonObjectName(owner, key);
             case EXTERNAL:
-                return access.externalAdapter() + ".getInObject(" + owner + ", " + key + ")";
+                return externalName(access.externalAdapter(), owner, key);
             case DYNAMIC:
                 return "org.sjf4j.node.NodeWalker.getInObject(" + owner + ", " + key + ")";
             default:
                 throw new IllegalArgumentException("Not a named node access: " + access.kind());
         }
+    }
+
+    public static String jsonObjectName(String owner, String key) {
+        return owner + ".getNode(" + key + ")";
+    }
+
+    public static String externalName(String adapter, String owner, String key) {
+        return adapter + ".getInObject(" + owner + ", " + key + ")";
     }
 
     /** Direct Java member read, independent of the property discovery strategy. */

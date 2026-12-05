@@ -50,6 +50,27 @@ class CompiledValidatorTypeSystemProcessorTest {
     }
 
     @Test
+    void collectionDeclarationUsesActualRuntimeShape() throws Exception {
+        String schema = "{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":2}}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + method("valid", "java.util.Collection<String>", schema) + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(generated.contains("SchemaPlan"), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", java.util.Collection.class);
+            assertEquals(true, valid.invoke(check, List.of("ok")));
+            assertEquals(false, valid.invoke(check, List.of("x")));
+            assertEquals(false, valid.invoke(check, new java.util.ArrayDeque<>(List.of("ok"))));
+        }
+    }
+
+    @Test
     void localExternalAdapterTakesPrecedenceOverBuiltinUuidProjection() throws Exception {
         String source = "package fixture; import java.util.UUID; "
                 + "import org.sjf4j.JsonType; import org.sjf4j.external.ExternalNode; "

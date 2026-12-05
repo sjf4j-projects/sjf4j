@@ -7,6 +7,7 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
@@ -195,7 +196,7 @@ final class ReadEmitter {
             generated.addHelper(jackson3Native.helperName(value),
                     out -> jackson3Native.emitHelper(out, value, this));
         }
-        if (fastjson2 != null && value.creator() == null
+        if (fastjson2 != null && value.noArgsCreator()
                 && (value.kind() == BindingValue.Kind.POJO || value.kind() == BindingValue.Kind.JOJO)
                 && !value.properties().isEmpty()) {
             generated.addHelper(fastjson2.fallbackMethod(value),
@@ -427,7 +428,7 @@ final class ReadEmitter {
 
     private void emitPojo(JavaWriter out, BindingValue value, boolean insideObject,
                           String consumedDiscriminator) {
-        if (value.creator() != null) {
+        if (!value.noArgsCreator()) {
             emitCreator(out, value, insideObject, consumedDiscriminator);
             return;
         }
@@ -439,7 +440,8 @@ final class ReadEmitter {
             emitObjectStart(out);
         }
 
-        out.line(value.type() + " value = new " + value.type() + "();");
+        out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
+                java.util.Collections.emptyList(), false) + ";");
         if (consumedDiscriminator != null) emitOneOfPrefixReplay(out, value);
 
         if (fastjson2 != null && !value.properties().isEmpty()) {
@@ -671,7 +673,7 @@ final class ReadEmitter {
     }
 
     void prepareHelperNames(BindingValue value) {
-        if (fastjson2 != null && value.creator() == null
+        if (fastjson2 != null && value.noArgsCreator()
                 && (value.kind() == BindingValue.Kind.POJO || value.kind() == BindingValue.Kind.JOJO)
                 && !value.properties().isEmpty()) {
             fastjson2.fallbackMethod(value);
@@ -773,7 +775,7 @@ final class ReadEmitter {
         if (nativeRead != null) nativeRead.emitArrayStart(out, false);
         else emitArrayStart(out);
 
-        out.line(value.type() + " value = new java.util.ArrayList<>();");
+        out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, "") + ";");
         emitArrayLoopStart(out, value.elementValue());
         out.line("value.add(" + arrayElementReadExpression(value.elementValue()) + ");");
 
@@ -785,7 +787,7 @@ final class ReadEmitter {
         if (nativeRead != null) nativeRead.emitArrayStart(out, false);
         else emitArrayStart(out);
 
-        out.line(value.type() + " value = new java.util.LinkedHashSet<>();");
+        out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_SET, "") + ";");
         emitArrayLoopStart(out, value.elementValue());
         out.line("value.add(" + arrayElementReadExpression(value.elementValue()) + ");");
 
@@ -796,7 +798,7 @@ final class ReadEmitter {
     private void emitMap(JavaWriter out, BindingValue value) {
         emitObjectStart(out);
 
-        out.line(value.type() + " value = new java.util.LinkedHashMap<>();");
+        out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.OBJECT_MAP, "") + ";");
 
         out.line("String name;");
         out.beginBlock("while ((name = parser.nextName()) != null)");
