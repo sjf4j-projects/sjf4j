@@ -9,7 +9,6 @@ import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.util.Asserts;
 
-import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeMirror;
 
 /**
@@ -62,9 +61,6 @@ public final class NodeAccessResolver {
             case COMPILE_TIME_UNKNOWN:
                 return resolveUnknownShape(owner);
 
-            case UNKNOWN:
-                return unknown(owner);
-
             default:
                 return null;
         }
@@ -93,9 +89,6 @@ public final class NodeAccessResolver {
             case COMPILE_TIME_UNKNOWN:
                 return resolveUnknownShape(owner);
 
-            case UNKNOWN:
-                return unknown(owner);
-
             default:
                 return null;
         }
@@ -114,20 +107,17 @@ public final class NodeAccessResolver {
 
         switch (kind) {
             case ARRAY_ARRAY:
-                return array(owner);
+                return element(owner, NodeAccess.Kind.ARRAY);
 
             case ARRAY_LIST:
-                return list(owner);
+                return element(owner, NodeAccess.Kind.LIST);
 
             case ARRAY_JSON_ARRAY:
             case ARRAY_JAJO:
-                return jsonArray(owner);
+                return element(owner, NodeAccess.Kind.JSON_ARRAY);
 
             case COMPILE_TIME_UNKNOWN:
                 return resolveUnknownShape(owner);
-
-            case UNKNOWN:
-                return unknown(owner);
 
             default:
                 return null;
@@ -147,17 +137,14 @@ public final class NodeAccessResolver {
 
         switch (kind) {
             case ARRAY_LIST:
-                return list(owner);
+                return element(owner, NodeAccess.Kind.LIST);
 
             case ARRAY_JSON_ARRAY:
             case ARRAY_JAJO:
-                return jsonArray(owner);
+                return element(owner, NodeAccess.Kind.JSON_ARRAY);
 
             case COMPILE_TIME_UNKNOWN:
                 return resolveUnknownShape(owner);
-
-            case UNKNOWN:
-                return unknown(owner);
 
             default:
                 return null;
@@ -224,51 +211,13 @@ public final class NodeAccessResolver {
 
     /*
      * --------------------------------------------------------------
-     * List
+     * Array Elements
      * --------------------------------------------------------------
      */
 
-    private NodeAccess list(TypeMirror owner) {
-        return new NodeAccess(
-                NodeAccess.Kind.LIST,
-                owner,
-                types.listReadElementType(owner),
-                types.listWriteElementType(owner),
-                null, null);
-    }
-
-    /*
-     * --------------------------------------------------------------
-     * Java Array
-     * --------------------------------------------------------------
-     */
-
-    private NodeAccess array(TypeMirror owner) {
-        TypeMirror elementType = ((ArrayType) owner).getComponentType();
-
-        return new NodeAccess(
-                NodeAccess.Kind.ARRAY,
-                owner,
-                elementType,
-                elementType,
-                null, null);
-    }
-
-    /*
-     * --------------------------------------------------------------
-     * JsonArray / JAJO
-     * --------------------------------------------------------------
-     */
-
-    private NodeAccess jsonArray(TypeMirror owner) {
-        TypeMirror valueType = types.objectType();
-
-        return new NodeAccess(
-                NodeAccess.Kind.JSON_ARRAY,
-                owner,
-                valueType,
-                valueType,
-                null, null);
+    private NodeAccess element(TypeMirror owner, NodeAccess.Kind kind) {
+        return new NodeAccess(kind, owner, types.readElementType(owner),
+                types.writeElementType(owner), null, null);
     }
 
     /*
@@ -298,13 +247,4 @@ public final class NodeAccessResolver {
                 null, null);
     }
 
-    /*
-     * --------------------------------------------------------------
-     * Unknown Static Shape
-     * --------------------------------------------------------------
-     */
-
-    private NodeAccess unknown(TypeMirror owner) {
-        return null;
-    }
 }

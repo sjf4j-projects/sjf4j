@@ -28,7 +28,6 @@ import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
@@ -200,11 +199,6 @@ final class BindingCompiler {
                 break;
 
             case ARRAY:
-                value.elementValue(compileValue(value.direction(),
-                        ((ArrayType) value.type()).getComponentType(), method, generated));
-                if (value.elementValue() == null) return null;
-                break;
-
             case LIST:
             case SET:
                 if (!compileElement(value, method, generated)) return null;
@@ -630,9 +624,7 @@ final class BindingCompiler {
             case ARRAY_SET:
                 if (kind == CompiledNodeKind.ARRAY_LIST ? !directList(BindingPlan.Direction.WRITE_TO, type)
                         : !directSet(BindingPlan.Direction.WRITE_TO, type)) return false;
-                return canCompileOneOfWriteGraph(kind == CompiledNodeKind.ARRAY_LIST
-                                ? context.types.listReadElementType(type)
-                                : context.types.setReadElementType(type), visited, false);
+                return canCompileOneOfWriteGraph(context.types.readElementType(type), visited, false);
             case OBJECT_MAP:
                 return directMap(BindingPlan.Direction.WRITE_TO, type)
                         && canCompileOneOfWriteGraph(context.types.mapReadValueType(type), visited, false);
@@ -1063,17 +1055,9 @@ final class BindingCompiler {
 
     private boolean compileElement(BindingValue value, ExecutableElement method,
                                    GeneratedClass generated) {
-        TypeMirror elementType;
-
-        if (value.kind() == BindingValue.Kind.LIST) {
-            elementType = value.direction() == BindingPlan.Direction.READ_FROM
-                    ? context.types.listWriteElementType(value.type())
-                    : context.types.listReadElementType(value.type());
-        } else {
-            elementType = value.direction() == BindingPlan.Direction.READ_FROM
-                    ? context.types.setWriteElementType(value.type())
-                    : context.types.setReadElementType(value.type());
-        }
+        TypeMirror elementType = value.direction() == BindingPlan.Direction.READ_FROM
+                ? context.types.writeElementType(value.type())
+                : context.types.readElementType(value.type());
 
         BindingValue elementValue = compileValue(value.direction(), elementType, method, generated);
 

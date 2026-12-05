@@ -442,24 +442,20 @@ public final class TypeSystem {
      */
     public TypeMirror readElementType(TypeMirror type) {
         type = concrete(type);
-
         if (type == null) return null;
-
-        if (type.getKind() == TypeKind.ARRAY) return concrete(((ArrayType) type).getComponentType());
-
-        if (isAssignableErasure(type, listType)) return listReadElementType(type);
-
-        if (isAssignableErasure(type, setType)) return setReadElementType(type);
-
-        CompiledNodeKind kind = nodeKind(type);
-
-        if (kind == CompiledNodeKind.ARRAY_JSON_ARRAY
-                || kind == CompiledNodeKind.ARRAY_JAJO) {
-
-            return objectType;
+        switch (nodeKind(type)) {
+            case ARRAY_ARRAY:
+                return concrete(((ArrayType) type).getComponentType());
+            case ARRAY_LIST:
+                return listReadElementType(type);
+            case ARRAY_SET:
+                return setReadElementType(type);
+            case ARRAY_JSON_ARRAY:
+            case ARRAY_JAJO:
+                return objectType;
+            default:
+                return null;
         }
-
-        return null;
     }
 
     /**
@@ -471,24 +467,20 @@ public final class TypeSystem {
      */
     public TypeMirror writeElementType(TypeMirror type) {
         type = concrete(type);
-
         if (type == null) return null;
-
-        if (type.getKind() == TypeKind.ARRAY) return ((ArrayType) type).getComponentType();
-
-        if (isAssignableErasure(type, listType)) return listWriteElementType(type);
-
-        if (isAssignableErasure(type, setType)) return setWriteElementType(type);
-
-        CompiledNodeKind kind = nodeKind(type);
-
-        if (kind == CompiledNodeKind.ARRAY_JSON_ARRAY
-                || kind == CompiledNodeKind.ARRAY_JAJO) {
-
-            return objectType;
+        switch (nodeKind(type)) {
+            case ARRAY_ARRAY:
+                return ((ArrayType) type).getComponentType();
+            case ARRAY_LIST:
+                return listWriteElementType(type);
+            case ARRAY_SET:
+                return setWriteElementType(type);
+            case ARRAY_JSON_ARRAY:
+            case ARRAY_JAJO:
+                return objectType;
+            default:
+                return null;
         }
-
-        return null;
     }
 
     public boolean isFullyResolved(TypeMirror type) {
