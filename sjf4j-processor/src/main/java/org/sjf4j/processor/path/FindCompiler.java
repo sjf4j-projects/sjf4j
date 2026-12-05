@@ -14,7 +14,6 @@ import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
@@ -172,16 +171,20 @@ final class FindCompiler {
             if (slice && kind == CompiledNodeKind.ARRAY_SET) {
                 throw invalid("Set does not support indexed slice selection");
             }
-            TypeMirror value = elementType(owner, !slice, segment instanceof PathSegment.Filter);
-            if (kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
-                ExternalNodeMetadata adapter = context.metadata.externalNode(owner);
-                // A filter also accepts the scalar owner. Only share its typed
-                // continuation when owner and child have the same static type.
-                if (adapter != null && (!(segment instanceof PathSegment.Filter)
-                        || types.isSameErasure(owner, adapter.childType))) {
-                    value = adapter.childType;
-                }
+            NodeAccess iteration;
+            if (kind == CompiledNodeKind.OBJECT_MAP || kind == CompiledNodeKind.OBJECT_JSON_OBJECT
+                    || kind == CompiledNodeKind.OBJECT_JOJO) {
+                iteration = context.access.resolveDynamicName(owner);
+            } else if (kind == CompiledNodeKind.ARRAY_LIST || kind == CompiledNodeKind.ARRAY_ARRAY
+                    || kind == CompiledNodeKind.ARRAY_JSON_ARRAY || kind == CompiledNodeKind.ARRAY_JAJO
+                    || kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
+                iteration = context.access.resolveIndex(owner);
+            } else {
+                // Set and POJO use their dedicated iterator / NodeWalker traversal.
+                iteration = null;
             }
+
+            TypeMirror value = elementType(owner, kind, iteration, slice, segment instanceof PathSegment.Filter);
 
             // An inapplicable selector on a known static shape selects nothing.
             if (value == null) {
@@ -203,19 +206,6 @@ final class FindCompiler {
                     }
                     filter = FilterPlan.fallback();
                 }
-            }
-
-            NodeAccess iteration;
-            if (kind == CompiledNodeKind.OBJECT_MAP || kind == CompiledNodeKind.OBJECT_JSON_OBJECT
-                    || kind == CompiledNodeKind.OBJECT_JOJO) {
-                iteration = context.access.resolveDynamicName(owner);
-            } else if (kind == CompiledNodeKind.ARRAY_LIST || kind == CompiledNodeKind.ARRAY_ARRAY
-                    || kind == CompiledNodeKind.ARRAY_JSON_ARRAY || kind == CompiledNodeKind.ARRAY_JAJO
-                    || kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
-                iteration = context.access.resolveIndex(owner);
-            } else {
-                // Set and POJO use their dedicated iterator / NodeWalker traversal.
-                iteration = null;
             }
 
             FindPlan.Step next = compilePath(value, segments, index + 1, resultType);
@@ -286,26 +276,22 @@ final class FindCompiler {
         return needsAccess(step.next);
     }
 
-    private TypeMirror elementType(TypeMirror type, boolean allowObject, boolean allowScalarFilter) {
-        type = types.concrete(type);
-        CompiledNodeKind kind = context.types.nodeKind(type);
-        if (allowObject && (kind == CompiledNodeKind.OBJECT_MAP
-                || kind == CompiledNodeKind.OBJECT_JSON_OBJECT || kind == CompiledNodeKind.OBJECT_JOJO
-                || kind == CompiledNodeKind.OBJECT_POJO)) {
-            return kind == CompiledNodeKind.OBJECT_MAP
-                    ? types.mapReadValueType(type) : types.objectType();
+    private TypeMirror elementType(TypeMirror type, CompiledNodeKind kind, NodeAccess access,
+                                   boolean slice, boolean filter) {
+        if (slice && kind.isObject()) return null;
+        if (access != null) {
+            // A filter can evaluate the scalar owner as well as its children.
+            // A heterogeneous adapter therefore needs an Object continuation.
+            if (filter && access.kind() == NodeAccess.Kind.EXTERNAL
+                    && !types.isSameErasure(type, access.readType())) {
+                return types.objectType();
+            }
+            return access.readType();
         }
-        if (type.getKind() == TypeKind.ARRAY) {
-            return types.concrete(((ArrayType) type).getComponentType());
-        }
-        if (kind == CompiledNodeKind.ARRAY_LIST) return types.listReadElementType(type);
-        if (kind == CompiledNodeKind.ARRAY_SET) return allowObject ? types.setReadElementType(type) : null;
-        if (kind == CompiledNodeKind.ARRAY_JSON_ARRAY || kind == CompiledNodeKind.ARRAY_JAJO
-                || kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
-            return types.objectType();
-        }
+        if (kind == CompiledNodeKind.ARRAY_SET) return slice ? null : types.readElementType(type);
+        if (kind == CompiledNodeKind.OBJECT_POJO && !slice) return types.objectType();
         // Filters can also evaluate one scalar/current node (runtime behavior).
-        if (allowObject && allowScalarFilter && kind.isValue()) return type;
+        if (filter && kind.isValue()) return types.concrete(type);
         return null;
     }
 

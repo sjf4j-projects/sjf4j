@@ -418,16 +418,21 @@ public final class ConversionCompiler {
         }
 
         TypeMirror sourceElement = sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN
-                ? dynamicChildType(sourceType) : types.readElementType(sourceType);
+                ? context.access.resolveIndex(sourceType).readType() : types.readElementType(sourceType);
 
         if (sourceElement == null) {
             error(plan.method(), generated, "source container element type is not readable: " + sourceType);
             return null;
         }
 
-        ExternalNodeMetadata targetAdapter = context.metadata.externalNode(targetType);
-        TypeMirror targetElement = targetAdapter == null
-                ? types.writeElementType(targetType) : targetAdapter.childType;
+        TypeMirror targetElement;
+        if (targetKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
+            NodeAccess access = context.access.resolveIndex(targetType);
+            targetElement = access != null && access.kind() == NodeAccess.Kind.EXTERNAL
+                    ? access.writeType() : null;
+        } else {
+            targetElement = types.writeElementType(targetType);
+        }
 
         if (targetElement == null) {
             error(plan.method(), generated, "target container element type is not writable: " + targetType);
@@ -764,45 +769,15 @@ public final class ConversionCompiler {
      */
 
     private TypeMirror dynamicObjectReadType(TypeMirror type) {
-        CompiledNodeKind kind = types.nodeKind(type);
-
-        switch (kind) {
-            case OBJECT_MAP:
-                return types.mapReadValueType(type);
-
-            case OBJECT_JSON_OBJECT:
-            case OBJECT_JOJO:
-                return types.objectType();
-
-            case COMPILE_TIME_UNKNOWN:
-                return dynamicChildType(type);
-
-            default:
-                return null;
-        }
-    }
-
-    private TypeMirror dynamicChildType(TypeMirror type) {
-        ExternalNodeMetadata adapter = context.metadata.externalNode(type);
-        return adapter == null ? types.objectType() : adapter.childType;
+        NodeAccess access = context.access.resolveDynamicName(type);
+        return access == null ? null : access.readType();
     }
 
     private TypeMirror dynamicObjectWriteType(TypeMirror type) {
-        ExternalNodeMetadata adapter = context.metadata.externalNode(type);
-        if (adapter != null) return adapter.childType;
-        CompiledNodeKind kind = types.nodeKind(type);
-
-        switch (kind) {
-            case OBJECT_MAP:
-                return types.mapWriteValueType(type);
-
-            case OBJECT_JSON_OBJECT:
-            case OBJECT_JOJO:
-                return types.objectType();
-
-            default:
-                return null;
-        }
+        NodeAccess access = context.access.resolveDynamicName(type);
+        // A dynamic runtime source can be traversed, but an unknown target
+        // cannot be constructed without a statically selected adapter.
+        return access == null || access.kind() == NodeAccess.Kind.DYNAMIC ? null : access.writeType();
     }
 
     /*

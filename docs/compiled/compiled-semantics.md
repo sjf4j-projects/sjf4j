@@ -69,6 +69,13 @@ child type and adapter field reference. TypeSystem uses the same local match
 for classification; recognized backend representations without a local adapter
 remain dynamic. Access plans consume adapter metadata, not the reverse.
 
+`TypeSystem.readElementType` and `writeElementType` own native array element
+types (including inherited generic bindings). `NodeAccessResolver` consumes
+these queries for indexed and append access and supplies dynamic object and
+external child access types. Mapping and Navigator reuse those access types;
+Binder and Validator reuse native element queries. Selection, iteration,
+construction, and write eligibility remain operation-specific.
+
 `CompiledMetadata.oneOf` resolves and validates a consumed Java OneOf
 declaration. Its cases carry the resolved subtype, discriminator values,
 and statically known raw JSON shape for shape-based dispatch. The shared

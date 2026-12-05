@@ -117,6 +117,52 @@ class CompiledFindBoundaryTest {
         }
     }
 
+    @Test
+    void wildcardAndIndexShareInheritedContainerChildTypes() throws Exception {
+        String root = "package fixture; import java.util.*;"
+                + "public class Root {"
+                + " public record Item(String name) {}"
+                + " public static class Items extends ArrayList<Item> {}"
+                + " public static class ByName extends LinkedHashMap<String,Item> {}"
+                + " public Items items = new Items();"
+                + " public ByName byName = new ByName();"
+                + " public Item[] array = {new Item(\"array\")};"
+                + " public Set<Item> members = new LinkedHashSet<>();"
+                + " public Root() { items.add(new Item(\"list\"));"
+                + " byName.put(\"key\", new Item(\"map\")); members.add(new Item(\"set\")); }"
+                + "}";
+        String paths = "package fixture; import java.util.List;"
+                + "import org.sjf4j.annotation.path.*;"
+                + "@CompiledNavigator(fallback=false) public interface Paths {"
+                + " @FindByPath(\"$.items[*].name\") List<String> list(Root root);"
+                + " @FindByPath(\"$.items[0].name\") List<String> index(Root root);"
+                + " @FindByPath(\"$.items[0:1].name\") List<String> slice(Root root);"
+                + " @FindByPath(\"$.byName[*].name\") List<String> map(Root root);"
+                + " @FindByPath(\"$.byName.key.name\") List<String> key(Root root);"
+                + " @FindByPath(\"$.array[*].name\") List<String> array(Root root);"
+                + " @FindByPath(\"$.members[*].name\") List<String> set(Root root);"
+                + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Root.java", root, "fixture/Paths.java", paths), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Paths_Impl.java");
+        assertFalse(generated.contains(".find("), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> model = loader.loadClass("fixture.Root");
+            Class<?> impl = loader.loadClass("fixture.Paths_Impl");
+            Object value = model.getConstructor().newInstance();
+            Object navigator = impl.getConstructor().newInstance();
+            for (String method : List.of("list", "index", "slice")) {
+                assertEquals(List.of("list"), impl.getMethod(method, model).invoke(navigator, value));
+            }
+            for (String method : List.of("map", "key")) {
+                assertEquals(List.of("map"), impl.getMethod(method, model).invoke(navigator, value));
+            }
+            assertEquals(List.of("array"), impl.getMethod("array", model).invoke(navigator, value));
+            assertEquals(List.of("set"), impl.getMethod("set", model).invoke(navigator, value));
+        }
+    }
+
     private static Map<String, String> setSources(String path, boolean fallback) {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Root.java",
