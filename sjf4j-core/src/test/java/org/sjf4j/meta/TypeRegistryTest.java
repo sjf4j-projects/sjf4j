@@ -11,6 +11,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.Sjf4j;
+import org.sjf4j.NodeKind;
 import org.sjf4j.TypeReference;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.JsonObject;
@@ -41,6 +42,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -99,10 +101,46 @@ public class TypeRegistryTest {
     }
 
     @Test
-    public void testOptionalTypesBypassRegistry() {
-        for (Class<?> type : new Class<?>[]{Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class}) {
+    public void testOptionalTypesHaveFixedMetadata() {
+        Class<?>[] types = {Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class};
+        NodeKind[] kinds = {NodeKind.OPTIONAL, NodeKind.OPTIONAL_INT, NodeKind.OPTIONAL_LONG, NodeKind.OPTIONAL_DOUBLE};
+        for (int i = 0; i < types.length; i++) {
+            Class<?> type = types[i];
             assertFalse(ReflectUtil.isFastNoneType(type));
-            assertTrue(ReflectUtil.isSlowNoneType(type));
+            assertFalse(ReflectUtil.isPojoCandidate(type));
+            TypeInfo ti = TypeRegistry.registerTypeInfo(type);
+            assertFalse(ti.isNone());
+            assertSame(type, ti.clazz);
+            assertSame(kinds[i], ti.optionalKind);
+            assertSame(ti, TypeRegistry.registerTypeInfo(type));
+            assertSame(ti, LazyTypeInfo.of(type).get());
+            assertNull(ti.pojoInfo);
+            assertNull(ti.valueSet);
+            assertNull(ti.externalNode);
+            assertNull(ti.containerInfo);
+            assertNull(ti.oneOfInfo);
+            assertThrows(BindingException.class, () -> TypeRegistry.requireRegisteredPojoInfo(type));
+        }
+        assertNull(TypeInfo.NONE.optionalKind);
+        assertNull(TypeRegistry.registerTypeInfo(ParentSameKey.class).optionalKind);
+    }
+
+    enum ScalarEnum {
+        A { @Override public String toString() { return "a"; } }
+    }
+
+    static class ScalarNumber extends Number {
+        @Override public int intValue() { return 0; }
+        @Override public long longValue() { return 0; }
+        @Override public float floatValue() { return 0; }
+        @Override public double doubleValue() { return 0; }
+    }
+
+    @Test
+    public void testUncommonScalarTypesRemainMetadataFree() {
+        for (Class<?> type : new Class<?>[]{Character.class, Void.class, Number.class,
+                ScalarNumber.class, Enum.class, ScalarEnum.A.getClass()}) {
+            assertFalse(ReflectUtil.isPojoCandidate(type));
             assertSame(TypeInfo.NONE, TypeRegistry.registerTypeInfo(type));
             assertThrows(BindingException.class, () -> TypeRegistry.requireRegisteredPojoInfo(type));
         }

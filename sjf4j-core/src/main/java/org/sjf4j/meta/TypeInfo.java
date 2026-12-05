@@ -1,6 +1,6 @@
 package org.sjf4j.meta;
 
-import org.sjf4j.NodeConfig;
+import org.sjf4j.NodeKind;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.external.ExternalNode;
 import org.sjf4j.value.ValueInfo;
@@ -10,10 +10,12 @@ import org.sjf4j.value.ValueSet;
  * Cached classification and metadata for a Java type.
  *
  * <p>Value codecs may have a default and named variants. At most one of the
- * polymorphic, container, and object-binding metadata fields is populated.</p>
+ * polymorphic, container, and object-binding metadata fields is populated.
+ * Native Optional wrappers carry only their fixed representation kind.</p>
  */
 public final class TypeInfo {
     public final Class<?> clazz;
+    public final NodeKind optionalKind;
     public final ValueSet valueSet;
     public final OneOfInfo oneOfInfo;
     public final ContainerInfo containerInfo;
@@ -27,11 +29,23 @@ public final class TypeInfo {
      * Creates type metadata for the supplied classification, including an
      * external node classifier when applicable.
      */
-    @SuppressWarnings("unchecked")
     public TypeInfo(Class<?> clazz, ValueSet valueSet,
                     OneOfInfo oneOfInfo, ContainerInfo containerInfo, PojoInfo pojoInfo,
                     ExternalNode<?, ?> externalNode) {
+        this(clazz, valueSet, oneOfInfo, containerInfo, pojoInfo, externalNode, null);
+    }
+
+    /** Fixed metadata for a native Optional wrapper. */
+    TypeInfo(Class<?> clazz, NodeKind optionalKind) {
+        this(clazz, null, null, null, null, null, optionalKind);
+    }
+
+    @SuppressWarnings("unchecked")
+    private TypeInfo(Class<?> clazz, ValueSet valueSet,
+                     OneOfInfo oneOfInfo, ContainerInfo containerInfo, PojoInfo pojoInfo,
+                     ExternalNode<?, ?> externalNode, NodeKind optionalKind) {
         this.clazz = clazz;
+        this.optionalKind = optionalKind;
         this.valueSet = valueSet;
         this.oneOfInfo = oneOfInfo;
         this.containerInfo = containerInfo;

@@ -14,6 +14,15 @@ import java.util.OptionalDouble;
 public final class OptionalSupport {
     private OptionalSupport() {}
 
+    /** Returns the native Optional kind, or UNKNOWN for any other class. */
+    public static NodeKind kindOf(Class<?> clazz) {
+        if (clazz == Optional.class) return NodeKind.OPTIONAL;
+        if (clazz == OptionalInt.class) return NodeKind.OPTIONAL_INT;
+        if (clazz == OptionalLong.class) return NodeKind.OPTIONAL_LONG;
+        if (clazz == OptionalDouble.class) return NodeKind.OPTIONAL_DOUBLE;
+        return NodeKind.UNKNOWN;
+    }
+
     /** Unwraps exactly one layer; empty wrappers produce Java null. */
     public static Object unwrap(Object node, NodeKind kind) {
         switch (kind) {

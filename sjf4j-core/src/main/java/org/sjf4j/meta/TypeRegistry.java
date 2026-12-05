@@ -20,6 +20,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -29,8 +33,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>
  * {@code TypeRegistry} analyzes Java classes once and caches the structural
  * {@link TypeInfo} later used by reads, writes, conversion, copying, and
- * traversal. It classifies a class as a value codec, {@code @OneOf} type,
- * supported container, or object binding.
+ * traversal. It classifies a class as a native Optional wrapper, value codec,
+ * {@code @OneOf} type, supported container, or object binding.
  * Cached metadata is not updated by later {@link ValueRegistry} registrations.
  *
  * <p>Most application code does not need to call this class directly, but its
@@ -43,6 +47,15 @@ public final class TypeRegistry {
      * later {@link ValueRegistry} registrations.
      */
     private static final Map<Class<?>, TypeInfo> TYPE_INFO_CACHE = new ConcurrentHashMap<>();
+
+    static {
+        TYPE_INFO_CACHE.put(Optional.class, new TypeInfo(Optional.class, NodeKind.OPTIONAL));
+        TYPE_INFO_CACHE.put(OptionalInt.class, new TypeInfo(OptionalInt.class, NodeKind.OPTIONAL_INT));
+        TYPE_INFO_CACHE.put(OptionalLong.class, new TypeInfo(OptionalLong.class, NodeKind.OPTIONAL_LONG));
+        TYPE_INFO_CACHE.put(OptionalDouble.class, new TypeInfo(OptionalDouble.class, NodeKind.OPTIONAL_DOUBLE));
+        TYPE_INFO_CACHE.put(Character.class, TypeInfo.NONE);
+        TYPE_INFO_CACHE.put(Void.class, TypeInfo.NONE);
+    }
 
 
     /**
@@ -81,7 +94,8 @@ public final class TypeRegistry {
             return ti;
         }
 
-        if (ReflectUtil.isSlowNoneType(clazz)) {
+        // Uncommon scalar subclasses cannot be enumerated in the static cache.
+        if (Number.class.isAssignableFrom(clazz) || Enum.class.isAssignableFrom(clazz)) {
             if (requirePojo) {
                 throw new BindingException("class '" + Types.name(clazz) + "' is not a POJO");
             }

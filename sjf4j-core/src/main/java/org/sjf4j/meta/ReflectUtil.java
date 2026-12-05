@@ -45,10 +45,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalDouble;
-import java.util.OptionalInt;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -75,14 +71,6 @@ public final class ReflectUtil {
                 || clazz.isEnum();
     }
 
-    public static boolean isSlowNoneType(Class<?> clazz) {
-        return clazz == Optional.class || clazz == OptionalInt.class
-                || clazz == OptionalLong.class || clazz == OptionalDouble.class
-                || Number.class.isAssignableFrom(clazz) || Enum.class.isAssignableFrom(clazz)
-                || clazz == Character.class || clazz == Void.class;
-    }
-
-
     /*
      * --------------------------------------------------------------
      * POJO
@@ -97,10 +85,11 @@ public final class ReflectUtil {
      * Returns true when class can be treated as a POJO node type.
      */
     public static boolean isPojoCandidate(Class<?> clazz) {
-        if (isFastNoneType(clazz) || isSlowNoneType(clazz)) {
+        if (isFastNoneType(clazz)) {
             return false;
         }
-        if (Map.class.isAssignableFrom(clazz) || Collection.class.isAssignableFrom(clazz)) {
+        if (Number.class.isAssignableFrom(clazz) || Enum.class.isAssignableFrom(clazz)
+                || Map.class.isAssignableFrom(clazz) || Collection.class.isAssignableFrom(clazz)) {
             return false;
         }
         if (clazz.isAnnotation() || clazz.isInterface() || clazz.isSynthetic()) {
