@@ -3,6 +3,7 @@ package org.sjf4j;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.meta.TypeInfo;
+import org.sjf4j.util.OptionalSupport;
 
 import java.util.Map;
 
@@ -27,6 +28,7 @@ public enum JsonType {
     /**
      * Resolves the logical JSON shape from a {@link NodeKind}.
      * Codec-backed Map/List values are atomic leaves (UNKNOWN), not OBJECT/ARRAY.
+     * Optional kinds have no fixed shape (UNKNOWN).
      */
     public static JsonType of(NodeKind nodeKind) {
         return nodeKind.jsonType();
@@ -34,11 +36,17 @@ public enum JsonType {
 
     /**
      * Resolves the default logical JSON shape of an OBNT value, without
-     * executing a codec or inspecting NodeConfig.
+     * executing a codec or inspecting NodeConfig. Optional wrappers are transparent;
+     * an empty wrapper has NULL shape.
      * Use {@link #rawOf(Class)} for the default raw encoding shape.
      */
     public static JsonType of(Object node) {
-        return of(NodeKind.of(node));
+        NodeKind kind = NodeKind.of(node);
+        while (kind.jsonType() == UNKNOWN && kind.isOptional()) {
+            node = OptionalSupport.unwrap(node, kind);
+            kind = NodeKind.of(node);
+        }
+        return kind.jsonType();
     }
 
     /**
@@ -46,7 +54,8 @@ public enum JsonType {
      * <p>
      * This method checks plain object, array, and value representations first,
      * then SJF4J-managed types. For {@code @NodeValue}, the configured value
-     * binding's raw OBNT representation determines the shape.
+     * binding's raw OBNT representation determines the shape. Optional classes
+     * alone cannot determine whether their encoding is null or a contained value.
      */
     public static JsonType rawOf(Class<?> clazz) {
         NodeKind kind = NodeKind.plainOf(clazz);

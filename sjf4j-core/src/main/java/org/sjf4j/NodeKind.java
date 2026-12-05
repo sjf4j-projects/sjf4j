@@ -7,6 +7,10 @@ import org.sjf4j.value.ValueCodec;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.OptionalDouble;
 import java.util.Set;
 
 /**
@@ -75,6 +79,12 @@ public enum NodeKind {
     /** Represents an external array node. */
     ARRAY_EXTERNAL(JsonType.ARRAY),
 
+    /** Transparent JDK Optional wrapper; the contained value determines its JSON shape. */
+    OPTIONAL(JsonType.UNKNOWN),
+    OPTIONAL_INT(JsonType.UNKNOWN),
+    OPTIONAL_LONG(JsonType.UNKNOWN),
+    OPTIONAL_DOUBLE(JsonType.UNKNOWN),
+
     /** Represents an unclassified runtime representation. */
     UNKNOWN(JsonType.UNKNOWN);
 
@@ -87,6 +97,7 @@ public enum NodeKind {
     /**
      * Returns the logical JSON shape of this representation.
      * Codec-backed Map/List values are atomic leaves with unknown shape.
+     * Optional wrappers have no fixed shape; use {@link JsonType#of(Object)} for a value.
      */
     public JsonType jsonType() {
         return jsonType;
@@ -168,6 +179,14 @@ public enum NodeKind {
             return VALUE_STRING;
         } else if (clazz == Void.class) {
             return VALUE_NULL;
+        } else if (clazz == Optional.class) {
+            return OPTIONAL;
+        } else if (clazz == OptionalInt.class) {
+            return OPTIONAL_INT;
+        } else if (clazz == OptionalLong.class) {
+            return OPTIONAL_LONG;
+        } else if (clazz == OptionalDouble.class) {
+            return OPTIONAL_DOUBLE;
         }
         return UNKNOWN;
     }
@@ -190,6 +209,11 @@ public enum NodeKind {
 
     public boolean isNull() {
         return this == VALUE_NULL;
+    }
+
+    /** Returns whether this is a transparent JDK Optional representation. */
+    public boolean isOptional() {
+        return this == OPTIONAL || this == OPTIONAL_INT || this == OPTIONAL_LONG || this == OPTIONAL_DOUBLE;
     }
 
     public boolean isValueCodec() {

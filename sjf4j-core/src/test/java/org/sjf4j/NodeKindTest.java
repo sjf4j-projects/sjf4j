@@ -9,6 +9,10 @@ import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.OptionalDouble;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -74,7 +78,8 @@ class NodeKindTest {
                 NodeKind.OBJECT_POJO, NodeKind.OBJECT_EXTERNAL);
         assertKinds(seen, JsonType.ARRAY, NodeKind.ARRAY_LIST, NodeKind.ARRAY_JSON_ARRAY, NodeKind.ARRAY_JAJO,
                 NodeKind.ARRAY_ARRAY, NodeKind.ARRAY_SET, NodeKind.ARRAY_EXTERNAL);
-        assertKinds(seen, JsonType.UNKNOWN, NodeKind.VALUE_CODEC_MAP, NodeKind.VALUE_CODEC_LIST, NodeKind.UNKNOWN);
+        assertKinds(seen, JsonType.UNKNOWN, NodeKind.VALUE_CODEC_MAP, NodeKind.VALUE_CODEC_LIST, NodeKind.UNKNOWN,
+                NodeKind.OPTIONAL, NodeKind.OPTIONAL_INT, NodeKind.OPTIONAL_LONG, NodeKind.OPTIONAL_DOUBLE);
         assertEquals(EnumSet.allOf(NodeKind.class), seen);
         assertThrows(NullPointerException.class, () -> JsonType.of((NodeKind) null));
     }
@@ -95,10 +100,27 @@ class NodeKindTest {
             assertEquals(codec, kind.isValueCodec(), kind.name());
             assertEquals(shape.isValue() || codec, kind.isValue(), kind.name());
             assertEquals(kind == NodeKind.UNKNOWN, kind.isUnknown(), kind.name());
+            assertEquals(kind.name().startsWith("OPTIONAL"), kind.isOptional(), kind.name());
             assertEquals(kind == NodeKind.VALUE_STRING || kind == NodeKind.VALUE_NUMBER
                     || kind == NodeKind.VALUE_BOOLEAN || kind == NodeKind.VALUE_NULL
                     || kind == NodeKind.OBJECT_MAP || kind == NodeKind.ARRAY_LIST, kind.isRaw(), kind.name());
         }
+    }
+
+    @Test
+    void classifiesOptionalRepresentationsIndependentlyOfPresence() {
+        assertEquals(NodeKind.OPTIONAL, NodeKind.plainOf(Optional.class));
+        assertEquals(NodeKind.OPTIONAL_INT, NodeKind.plainOf(OptionalInt.class));
+        assertEquals(NodeKind.OPTIONAL_LONG, NodeKind.plainOf(OptionalLong.class));
+        assertEquals(NodeKind.OPTIONAL_DOUBLE, NodeKind.plainOf(OptionalDouble.class));
+        assertEquals(NodeKind.OPTIONAL, NodeKind.of(Optional.of("x")));
+        assertEquals(NodeKind.OPTIONAL, NodeKind.of(Optional.empty()));
+        assertEquals(NodeKind.OPTIONAL_INT, NodeKind.of(OptionalInt.of(1)));
+        assertEquals(NodeKind.OPTIONAL_INT, NodeKind.of(OptionalInt.empty()));
+        assertEquals(NodeKind.OPTIONAL_LONG, NodeKind.of(OptionalLong.of(1L)));
+        assertEquals(NodeKind.OPTIONAL_LONG, NodeKind.of(OptionalLong.empty()));
+        assertEquals(NodeKind.OPTIONAL_DOUBLE, NodeKind.of(OptionalDouble.of(1.5)));
+        assertEquals(NodeKind.OPTIONAL_DOUBLE, NodeKind.of(OptionalDouble.empty()));
     }
 
     @Test

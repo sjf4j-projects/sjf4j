@@ -13,6 +13,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.OptionalDouble;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,6 +66,20 @@ class TypesTest {
     static class StringMap extends LinkedHashMap<String, Integer> {}
 
     static class StringList extends ArrayList<String> {}
+
+    @Test
+    void resolvesOptionalContentTypes() {
+        assertEquals(Object.class, Types.optionalContentType(Optional.class));
+        assertEquals(String.class, Types.optionalContentType(new TypeReference<Optional<String>>() {}.getType()));
+        assertEquals(new TypeReference<List<Integer>>() {}.getType(),
+                Types.optionalContentType(new TypeReference<Optional<List<Integer>>>() {}.getType()));
+        assertEquals(new TypeReference<Optional<String>>() {}.getType(),
+                Types.optionalContentType(new TypeReference<Optional<Optional<String>>>() {}.getType()));
+        assertEquals(Integer.class, Types.optionalContentType(OptionalInt.class));
+        assertEquals(Long.class, Types.optionalContentType(OptionalLong.class));
+        assertEquals(Double.class, Types.optionalContentType(OptionalDouble.class));
+        assertThrows(NodeException.class, () -> Types.optionalContentType(String.class));
+    }
 
     @Test
     void resolvesRawTypesAndBoxesPrimitives() throws NoSuchFieldException {

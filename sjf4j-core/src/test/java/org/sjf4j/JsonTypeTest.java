@@ -9,6 +9,10 @@ import org.sjf4j.annotation.node.RawToValue;
 
 import java.util.Map;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.OptionalDouble;
 
 import java.net.URI;
 import java.util.Arrays;
@@ -76,6 +80,28 @@ class JsonTypeTest {
         assertEquals(JsonType.UNKNOWN, JsonType.of(NodeKind.VALUE_CODEC_LIST));
         assertEquals(JsonType.OBJECT, JsonType.rawOf(MapValue.class));
         assertEquals(JsonType.ARRAY, JsonType.rawOf(ListValue.class));
+    }
+
+    @Test
+    void resolvesOptionalLogicalShapes() {
+        assertEquals(JsonType.NULL, JsonType.of(Optional.empty()));
+        assertEquals(JsonType.NULL, JsonType.of(Optional.of(Optional.empty())));
+        assertEquals(JsonType.STRING, JsonType.of(Optional.of("x")));
+        assertEquals(JsonType.OBJECT, JsonType.of(Optional.of(new PlainPojo())));
+        assertEquals(JsonType.ARRAY, JsonType.of(Optional.of(Arrays.asList(1, 2))));
+        assertEquals(JsonType.BOOLEAN, JsonType.of(Optional.of(true)));
+        assertEquals(JsonType.NUMBER, JsonType.of(Optional.of(OptionalInt.of(1))));
+        assertEquals(JsonType.NUMBER, JsonType.of(OptionalLong.of(1L)));
+        assertEquals(JsonType.NUMBER, JsonType.of(OptionalDouble.of(1.5)));
+        assertEquals(JsonType.NULL, JsonType.of(OptionalInt.empty()));
+        assertEquals(JsonType.NULL, JsonType.of(OptionalLong.empty()));
+        assertEquals(JsonType.NULL, JsonType.of(OptionalDouble.empty()));
+        assertEquals(JsonType.UNKNOWN, JsonType.of(Optional.of(new MapValue())));
+        assertEquals(JsonType.STRING, JsonType.of(Optional.of(new ScalarValue())));
+        assertEquals(JsonType.UNKNOWN, JsonType.rawOf(Optional.class));
+        assertEquals(JsonType.UNKNOWN, JsonType.rawOf(OptionalInt.class));
+        assertEquals(JsonType.UNKNOWN, JsonType.rawOf(OptionalLong.class));
+        assertEquals(JsonType.UNKNOWN, JsonType.rawOf(OptionalDouble.class));
     }
 
     @Test
