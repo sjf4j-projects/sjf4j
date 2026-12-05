@@ -75,11 +75,8 @@ public final class NodeMapper {
         if (node instanceof Enum) return ((Enum<?>) node).name();
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toString(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toString(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.valueSet != null) {
             ValueInfo vi = ti.requireValueInfo(config.valueFormat(node.getClass()));
@@ -113,11 +110,8 @@ public final class NodeMapper {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return asString(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return asString(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.valueSet != null) {
             ValueInfo vi = ti.requireValueInfo(config.valueFormat(node.getClass()));
@@ -196,11 +190,8 @@ public final class NodeMapper {
         if (!(value instanceof Number) && !(value instanceof String)
                 && !(value instanceof Character) && !(value instanceof Enum)) {
             TypeInfo ti = TypeRegistry.registerTypeInfo(value.getClass());
-            if (ti == TypeInfo.NONE) {
-                NodeKind optionalKind = OptionalSupport.kindOf(value.getClass());
-                if (optionalKind != NodeKind.UNKNOWN) {
-                    return asEnum(OptionalSupport.unwrap(value, optionalKind), enumClazz, config);
-                }
+            if (ti.optionalKind != null) {
+                return asEnum(OptionalSupport.unwrap(value, ti.optionalKind), enumClazz, config);
             }
             if (ti.valueSet != null) {
                 ValueInfo vi = ti.requireValueInfo(config.valueFormat(value.getClass()));
@@ -240,11 +231,8 @@ public final class NodeMapper {
         if (node instanceof Number) return (Number) node;
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toNumber(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toNumber(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.valueSet != null) {
             ValueInfo vi = ti.requireValueInfo(config.valueFormat(node.getClass()));
@@ -271,11 +259,8 @@ public final class NodeMapper {
         if (node instanceof Enum) return ((Enum<?>) node).ordinal();
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return asNumber(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return asNumber(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.valueSet != null) {
             ValueInfo vi = ti.requireValueInfo(config.valueFormat(node.getClass()));
@@ -303,11 +288,8 @@ public final class NodeMapper {
         if (node instanceof Boolean) return (Boolean) node;
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toBoolean(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toBoolean(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.valueSet != null) {
             ValueInfo vi = ti.requireValueInfo(config.valueFormat(node.getClass()));
@@ -345,11 +327,8 @@ public final class NodeMapper {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return asBoolean(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return asBoolean(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.valueSet != null) {
             ValueInfo vi = ti.requireValueInfo(config.valueFormat(node.getClass()));
@@ -380,11 +359,8 @@ public final class NodeMapper {
         if (node instanceof Map) return new JsonObject((Map<String, Object>) node);
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toJsonObject(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toJsonObject(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.externalNode != null) {
             switch (ti.externalNode.jsonType(node)) {
@@ -425,11 +401,8 @@ public final class NodeMapper {
         if (node instanceof JsonObject) return ((JsonObject) node).toMap();
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toMap(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toMap(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.externalNode != null) {
             switch (ti.externalNode.jsonType(node)) {
@@ -472,11 +445,8 @@ public final class NodeMapper {
 
         if (!(node instanceof Map) && !(node instanceof JsonObject)) {
             TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-            if (ti == TypeInfo.NONE) {
-                NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-                if (optionalKind != NodeKind.UNKNOWN) {
-                    return toMap(OptionalSupport.unwrap(node, optionalKind), valueClazz, config);
-                }
+            if (ti.optionalKind != null) {
+                return toMap(OptionalSupport.unwrap(node, ti.optionalKind), valueClazz, config);
             }
             if (ti.externalNode != null && ti.externalNode.jsonType(node) == JsonType.NULL) {
                 return null;
@@ -512,11 +482,8 @@ public final class NodeMapper {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toJsonArray(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toJsonArray(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.externalNode != null) {
             switch (ti.externalNode.jsonType(node)) {
@@ -553,11 +520,8 @@ public final class NodeMapper {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toList(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toList(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.externalNode != null) {
             switch (ti.externalNode.jsonType(node)) {
@@ -589,11 +553,8 @@ public final class NodeMapper {
         if (!(node instanceof List) && !(node instanceof JsonArray)
                 && !(node instanceof Set) && !node.getClass().isArray()) {
             TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-            if (ti == TypeInfo.NONE) {
-                NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-                if (optionalKind != NodeKind.UNKNOWN) {
-                    return toList(OptionalSupport.unwrap(node, optionalKind), elementClazz, config);
-                }
+            if (ti.optionalKind != null) {
+                return toList(OptionalSupport.unwrap(node, ti.optionalKind), elementClazz, config);
             }
             if (ti.externalNode != null && ti.externalNode.jsonType(node) == JsonType.NULL) {
                 return null;
@@ -630,11 +591,8 @@ public final class NodeMapper {
         if (node instanceof Set) return ((Set<Object>) node).toArray();
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toArray(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toArray(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.externalNode != null) {
             switch (ti.externalNode.jsonType(node)) {
@@ -672,11 +630,8 @@ public final class NodeMapper {
         if (!(node instanceof List) && !(node instanceof JsonArray)
                 && !(node instanceof Set) && !node.getClass().isArray()) {
             TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-            if (ti == TypeInfo.NONE) {
-                NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-                if (optionalKind != NodeKind.UNKNOWN) {
-                    return toArray(OptionalSupport.unwrap(node, optionalKind), componentClazz, config);
-                }
+            if (ti.optionalKind != null) {
+                return toArray(OptionalSupport.unwrap(node, ti.optionalKind), componentClazz, config);
             }
             if (ti.externalNode != null && ti.externalNode.jsonType(node) == JsonType.NULL) {
                 return null;
@@ -709,11 +664,8 @@ public final class NodeMapper {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti == TypeInfo.NONE) {
-            NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return toSet(OptionalSupport.unwrap(node, optionalKind), config);
-            }
+        if (ti.optionalKind != null) {
+            return toSet(OptionalSupport.unwrap(node, ti.optionalKind), config);
         }
         if (ti.externalNode != null) {
             switch (ti.externalNode.jsonType(node)) {
@@ -745,11 +697,8 @@ public final class NodeMapper {
         if (!(node instanceof List) && !(node instanceof JsonArray)
                 && !(node instanceof Set) && !node.getClass().isArray()) {
             TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-            if (ti == TypeInfo.NONE) {
-                NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-                if (optionalKind != NodeKind.UNKNOWN) {
-                    return toSet(OptionalSupport.unwrap(node, optionalKind), elementClazz, config);
-                }
+            if (ti.optionalKind != null) {
+                return toSet(OptionalSupport.unwrap(node, ti.optionalKind), elementClazz, config);
             }
             if (ti.externalNode != null && ti.externalNode.jsonType(node) == JsonType.NULL) {
                 return null;
@@ -811,11 +760,8 @@ public final class NodeMapper {
             if (!(node instanceof List) && !(node instanceof JsonArray)
                     && !(node instanceof Set) && !node.getClass().isArray()) {
                 TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-                if (ti == TypeInfo.NONE) {
-                    NodeKind optionalKind = OptionalSupport.kindOf(node.getClass());
-                    if (optionalKind != NodeKind.UNKNOWN) {
-                        return _adapt(OptionalSupport.unwrap(node, optionalKind), toClazz, lenient, config);
-                    }
+                if (ti.optionalKind != null) {
+                    return _adapt(OptionalSupport.unwrap(node, ti.optionalKind), toClazz, lenient, config);
                 }
                 if (ti.externalNode != null && ti.externalNode.jsonType(node) == JsonType.NULL) {
                     return null;
@@ -922,6 +868,9 @@ public final class NodeMapper {
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config) {
         try {
             if (node == null) {
+                if (ti != null) {
+                    return ti.optionalKind == null ? null : OptionalSupport.wrap(null, ti.optionalKind);
+                }
                 NodeKind optionalKind = OptionalSupport.kindOf(toBoxed);
                 return optionalKind == NodeKind.UNKNOWN ? null : OptionalSupport.wrap(null, optionalKind);
             }
@@ -944,11 +893,8 @@ public final class NodeMapper {
                 return deepCopy ? _deepCopy(node, toType, toBoxed, ps, config) : node;
             }
 
-            if (ti == TypeInfo.NONE) {
-                NodeKind targetKind = OptionalSupport.kindOf(toBoxed);
-                if (targetKind != NodeKind.UNKNOWN) {
-                    return _convertOptional(node, toType, targetKind, deepCopy, ps, config);
-                }
+            if (ti.optionalKind != null) {
+                return _convertOptional(node, toType, ti.optionalKind, deepCopy, ps, config);
             }
             if (ti.valueSet != null) {
                 return _convertValue(node, toBoxed, ti.valueSet, deepCopy, ps, config);
@@ -1025,12 +971,9 @@ public final class NodeMapper {
             }
 
             TypeInfo sourceTi = TypeRegistry.registerTypeInfo(node.getClass());
-            if (sourceTi == TypeInfo.NONE) {
-                NodeKind sourceKind = OptionalSupport.kindOf(node.getClass());
-                if (sourceKind != NodeKind.UNKNOWN) {
-                    return _convert(OptionalSupport.unwrap(node, sourceKind), toType, toBoxed,
-                            ti, deepCopy, ps, config);
-                }
+            if (sourceTi.optionalKind != null) {
+                return _convert(OptionalSupport.unwrap(node, sourceTi.optionalKind), toType, toBoxed,
+                        ti, deepCopy, ps, config);
             }
             if (sourceTi.externalNode != null) {
                 return _convertFromExternal(node, sourceTi.externalNode,
@@ -1101,11 +1044,8 @@ public final class NodeMapper {
         if (!(node instanceof String || node instanceof Number || node instanceof Boolean
                 || node instanceof Map || node instanceof List)) {
             TypeInfo sourceInfo = TypeRegistry.registerTypeInfo(node.getClass());
-            if (sourceInfo == TypeInfo.NONE) {
-                NodeKind sourceKind = OptionalSupport.kindOf(node.getClass());
-                if (sourceKind != NodeKind.UNKNOWN) {
-                    return _convertValue(OptionalSupport.unwrap(node, sourceKind), toBoxed, set, deepCopy, ps, config);
-                }
+            if (sourceInfo.optionalKind != null) {
+                return _convertValue(OptionalSupport.unwrap(node, sourceInfo.optionalKind), toBoxed, set, deepCopy, ps, config);
             }
             if (sourceInfo.valueSet != null) {
                 ValueInfo source = sourceInfo.requireValueInfo(
@@ -1134,11 +1074,8 @@ public final class NodeMapper {
         }
 
         TypeInfo sourceInfo = TypeRegistry.registerTypeInfo(node.getClass());
-        if (sourceInfo == TypeInfo.NONE) {
-            NodeKind sourceKind = OptionalSupport.kindOf(node.getClass());
-            if (sourceKind != NodeKind.UNKNOWN) {
-                return _convertValue(OptionalSupport.unwrap(node, sourceKind), toBoxed, target, deepCopy, ps, config);
-            }
+        if (sourceInfo.optionalKind != null) {
+            return _convertValue(OptionalSupport.unwrap(node, sourceInfo.optionalKind), toBoxed, target, deepCopy, ps, config);
         }
         Object raw = node;
         if (sourceInfo.valueSet != null) {
@@ -1201,11 +1138,8 @@ public final class NodeMapper {
                 result = _convertExternalContainer(node, toBoxed, target, deepCopy, ps, config);
             } else {
                 TypeInfo sourceInfo = TypeRegistry.registerTypeInfo(node.getClass());
-                if (sourceInfo == TypeInfo.NONE) {
-                    NodeKind sourceKind = OptionalSupport.kindOf(node.getClass());
-                    if (sourceKind != NodeKind.UNKNOWN) {
-                        return _convertExternal(OptionalSupport.unwrap(node, sourceKind), toBoxed, target, deepCopy, ps, config);
-                    }
+                if (sourceInfo.optionalKind != null) {
+                    return _convertExternal(OptionalSupport.unwrap(node, sourceInfo.optionalKind), toBoxed, target, deepCopy, ps, config);
                 }
                 if (sourceInfo.valueSet != null) {
                     ValueInfo info = sourceInfo.requireValueInfo(config.valueFormat(node.getClass()));
@@ -1529,14 +1463,14 @@ public final class NodeMapper {
                 return _deepCopyPojo(node, pojoType, nodeClazz, pojoInfo, ps, config);
             }
 
-            NodeKind optionalKind = OptionalSupport.kindOf(nodeClazz);
+            NodeKind optionalKind = ti.optionalKind;
             if (optionalKind == NodeKind.OPTIONAL) {
                 Object content = OptionalSupport.unwrap(node, optionalKind);
                 Type contentType = toBoxed == Optional.class ? _optionalContentType(toType, optionalKind) : Object.class;
                 return OptionalSupport.wrap(_deepCopy(content, contentType, Types.rawBox(contentType), ps, config),
                         optionalKind);
             }
-            if (optionalKind != NodeKind.UNKNOWN) return node;
+            if (optionalKind != null) return node;
 
             /*
              * Unknown immutable / unsupported value.
@@ -2267,9 +2201,8 @@ public final class NodeMapper {
                 return newMap;
             }
 
-            NodeKind optionalKind = OptionalSupport.kindOf(rawClazz);
-            if (optionalKind != NodeKind.UNKNOWN) {
-                return _convertToRaw(OptionalSupport.unwrap(node, optionalKind), ps, config);
+            if (ti.optionalKind != null) {
+                return _convertToRaw(OptionalSupport.unwrap(node, ti.optionalKind), ps, config);
             }
 
             throw new BindingException("unsupported node type '" + Types.name(node) + "'", ps);
