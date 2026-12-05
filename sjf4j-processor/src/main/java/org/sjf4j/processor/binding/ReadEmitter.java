@@ -6,6 +6,7 @@ import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
+import org.sjf4j.processor.creator.CreatorEmitter;
 
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
@@ -543,23 +544,7 @@ final class ReadEmitter {
         }
         if (fastjson2 == null || size == 0) out.endBlock();
 
-        StringBuilder creation;
-        switch (value.creator().kind()) {
-            case CONSTRUCTOR:
-                creation = new StringBuilder("new ").append(value.type()).append('(');
-                break;
-            case STATIC_FACTORY:
-                creation = new StringBuilder(value.creator().executable().getEnclosingElement().toString())
-                        .append('.').append(value.creator().executable().getSimpleName()).append('(');
-                break;
-            default:
-                throw new AssertionError(value.creator().kind());
-        }
-        for (int i = 0; i < argCount; i++) {
-            if (i != 0) creation.append(", ");
-            creation.append(argumentNames[i]);
-        }
-        creation.append(')');
+        String creation = CreatorEmitter.expression(value.creator(), java.util.Arrays.asList(argumentNames), false);
         if (pendingCount == 0) {
             out.line("return " + creation + ";");
             return;

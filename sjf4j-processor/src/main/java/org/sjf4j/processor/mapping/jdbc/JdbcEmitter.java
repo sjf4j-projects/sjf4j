@@ -2,7 +2,8 @@ package org.sjf4j.processor.mapping.jdbc;
 
 import org.sjf4j.processor.code.NameHints;
 
-import org.sjf4j.processor.mapping.target.TargetCreationEmitter;
+import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.processor.mapping.target.TargetAccessEmitter;
 import org.sjf4j.processor.code.MethodSignature;
@@ -14,7 +15,6 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
-import org.sjf4j.processor.mapping.CreatorResolver;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.type.TypeMirror;
@@ -560,7 +560,7 @@ public final class JdbcEmitter {
             String labels,
             String consumed) {
 
-        CreatorResolver.Creation creation =
+        CreatorPlan creation =
                 method.creation();
 
         List<String> constructorValues =
@@ -584,26 +584,8 @@ public final class JdbcEmitter {
                 names.newName(
                         "row");
 
-        switch (creation.kind()) {
-            case NO_ARGS:
-                out.line(method.targetType() + " " + target + " = " +
-                        TargetCreationEmitter.constructor(method.targetType().toString(), Collections.emptyList()) + ";");
-                break;
-
-            case CONSTRUCTOR:
-                out.line(method.targetType() + " " + target + " = " +
-                        TargetCreationEmitter.constructor(method.targetType().toString(), constructorValues) + ";");
-                break;
-
-            case FACTORY:
-                out.line(method.targetType() + " " + target + " = " +
-                        TargetCreationEmitter.factory(creation, true) + ";");
-                break;
-
-            default:
-                throw new AssertionError(
-                        creation.kind());
-        }
+        out.line(method.targetType() + " " + target + " = " +
+                CreatorEmitter.expression(creation, constructorValues, true) + ";");
 
         for (JdbcCompiler.Assignment assignment :
                 method.assignments()) {

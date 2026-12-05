@@ -41,7 +41,7 @@ public final class StandardCreatorResolver {
      * Resolves a standard construction strategy, reporting diagnostics through
      * the caller so that its generated class can be invalidated as appropriate.
      */
-    public CreatorPlan resolve(TypeMirror declaredTarget, TypeMirror workingType, Element origin,
+    public CreatorPlan resolve(TypeMirror workingType, Element origin,
                                String explicitCreatorHint, Consumer<String> error) {
         workingType = types.concrete(workingType);
         TypeElement type = types.typeElement(workingType);
@@ -70,19 +70,19 @@ public final class StandardCreatorResolver {
                 error.accept("cannot resolve canonical constructor for record " + workingType);
                 return null;
             }
-            return constructorPlan(declaredTarget, workingType, canonical);
+            return constructorPlan(workingType, canonical);
         }
 
         // An implicit no-args constructor is available when none is declared.
-        if (constructors.isEmpty()) return CreatorPlan.noArgs(declaredTarget, workingType);
+        if (constructors.isEmpty()) return CreatorPlan.noArgs(workingType);
 
         List<ExecutableElement> publicConstructors = new ArrayList<>();
         for (ExecutableElement constructor : constructors) {
             if (!constructor.getModifiers().contains(Modifier.PUBLIC)) continue;
-            if (constructor.getParameters().isEmpty()) return CreatorPlan.noArgs(declaredTarget, workingType);
+            if (constructor.getParameters().isEmpty()) return CreatorPlan.noArgs(workingType);
             publicConstructors.add(constructor);
         }
-        if (publicConstructors.size() == 1) return constructorPlan(declaredTarget, workingType, publicConstructors.get(0));
+        if (publicConstructors.size() == 1) return constructorPlan(workingType, publicConstructors.get(0));
 
         error.accept("target type " + workingType +
                 (publicConstructors.isEmpty()
@@ -120,7 +120,7 @@ public final class StandardCreatorResolver {
             selected = candidate;
         }
         if (selected == null) {
-            CreatorPlan standard = resolve(target, target, origin, "@NodeCreator or @JsonCreator", error);
+            CreatorPlan standard = resolve(target, origin, "@NodeCreator or @JsonCreator", error);
             if (standard == null) return null;
             if (standard.kind() != CreatorPlan.Kind.NO_ARGS
                     && !"RECORD".equals(type.getKind().name())) {
@@ -137,19 +137,19 @@ public final class StandardCreatorResolver {
             error.accept("Creator is not accessible from generated code: " + selected);
             return null;
         }
-        if (selected.getKind() == ElementKind.CONSTRUCTOR) return constructorPlan(target, target, selected);
+        if (selected.getKind() == ElementKind.CONSTRUCTOR) return constructorPlan(target, selected);
         if (!selected.getModifiers().contains(Modifier.STATIC)
                 || selected.getReturnType().getKind() == TypeKind.VOID
                 || !context.typeUtils.isAssignable(selected.getReturnType(), target)) {
             error.accept("Creator factory must be static and return " + target + ": " + selected);
             return null;
         }
-        return CreatorPlan.staticFactory(target, target, selected, resolvedParameterTypes(target, selected));
+        return CreatorPlan.factory(target, selected, resolvedParameterTypes(target, selected));
     }
 
-    private CreatorPlan constructorPlan(TypeMirror declaredType, TypeMirror workingType,
+    private CreatorPlan constructorPlan(TypeMirror workingType,
                                         ExecutableElement constructor) {
-        return CreatorPlan.constructor(declaredType, workingType, constructor,
+        return CreatorPlan.constructor(workingType, constructor,
                 resolvedParameterTypes(workingType, constructor));
     }
 

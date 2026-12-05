@@ -52,7 +52,7 @@ public final class CreatorResolver {
      *
      * @return creation model, or {@code null} after reporting a diagnostic
      */
-    public Creation resolve(TypeElement mapper, MappingPlan plan, GeneratedClass generated) {
+    public CreatorPlan resolve(TypeElement mapper, MappingPlan plan, GeneratedClass generated) {
         if (!plan.create()) throw new IllegalArgumentException("CreatorResolver supports create mappings only");
         return resolve(mapper, plan.method(), plan.targetType(), generated);
     }
@@ -60,7 +60,7 @@ public final class CreatorResolver {
     /**
      * Resolves target creation for a non-MappingPlan caller such as JDBC.
      */
-    public Creation resolve(TypeElement mapper, ExecutableElement method, TypeMirror targetType,
+    public CreatorPlan resolve(TypeElement mapper, ExecutableElement method, TypeMirror targetType,
                             GeneratedClass generated) {
         TypeMirror declaredTarget = types.concrete(targetType);
 
@@ -81,7 +81,7 @@ public final class CreatorResolver {
 
         if (rule != null) return resolveExplicit(mapper, method, rule, declaredTarget, generated);
 
-        return resolveStandard(declaredTarget, declaredTarget, method, generated);
+        return resolveStandard(declaredTarget, method, generated);
     }
 
     /*
@@ -90,7 +90,7 @@ public final class CreatorResolver {
      * --------------------------------------------------------------
      */
 
-    private Creation resolveExplicit(TypeElement mapper, ExecutableElement method, CreatorRule rule,
+    private CreatorPlan resolveExplicit(TypeElement mapper, ExecutableElement method, CreatorRule rule,
                                      TypeMirror declaredTarget, GeneratedClass generated) {
         boolean hasImplementation = rule.implementation != null;
         boolean hasCreator = rule.creator != null && !rule.creator.isEmpty();
@@ -123,7 +123,7 @@ public final class CreatorResolver {
              * An implementation is only a type substitution. It must satisfy
              * normal target construction rules itself.
              */
-            return resolveStandard(declaredTarget, implementation, method, generated);
+            return resolveStandard(implementation, method, generated);
         }
 
         return resolveFactory(
@@ -134,7 +134,7 @@ public final class CreatorResolver {
                 generated);
     }
 
-    private Creation resolveFactory(
+    private CreatorPlan resolveFactory(
             TypeElement mapper,
             ExecutableElement method,
             CreatorRule rule,
@@ -223,8 +223,7 @@ public final class CreatorResolver {
             return null;
         }
 
-        return Creation.factory(declaredTarget, workingType, factory,
-                factory.getModifiers().contains(Modifier.STATIC) ? rule.owner : null);
+        return CreatorPlan.factory(workingType, factory, Collections.emptyList());
     }
 
     /**
@@ -285,21 +284,10 @@ public final class CreatorResolver {
      * --------------------------------------------------------------
      */
 
-    private Creation resolveStandard(TypeMirror declaredTarget, TypeMirror workingType,
+    private CreatorPlan resolveStandard(TypeMirror workingType,
                                      ExecutableElement method, GeneratedClass generated) {
-        CreatorPlan plan = standardCreators.resolve(declaredTarget, workingType, method, "@MappingCreator",
+        return standardCreators.resolve(workingType, method, "@MappingCreator",
                 message -> error(method, generated, message));
-
-        if (plan == null) return null;
-        switch (plan.kind()) {
-            case NO_ARGS:
-                return Creation.noArgs(plan.declaredType(), plan.targetType());
-            case CONSTRUCTOR:
-                return Creation.constructor(plan.declaredType(), plan.targetType(),
-                        plan.executable(), plan.parameterTypes());
-            default:
-                throw new AssertionError(plan.kind());
-        }
     }
 
     /*
@@ -531,100 +519,6 @@ public final class CreatorResolver {
      * Models
      * --------------------------------------------------------------
      */
-
-    /**
-     * Fully resolved target creation strategy.
-     */
-    public static final class Creation {
-
-        public enum Kind {
-            NO_ARGS,
-            CONSTRUCTOR,
-            FACTORY
-        }
-
-        private final Kind kind;
-
-        /*
-         * Type declared by the mapper method.
-         */
-        private final TypeMirror declaredType;
-
-        /*
-         * Concrete/static type used by generated mapping code.
-         */
-        private final TypeMirror targetType;
-
-        private final ExecutableElement constructor;
-        private final List<? extends TypeMirror> parameterTypes;
-
-        private final ExecutableElement factory;
-
-        /*
-         * Non-null only for a static factory. It identifies the interface that
-         * owns the static method.
-         */
-        private final TypeElement factoryOwner;
-
-        private Creation(Kind kind, TypeMirror declaredType, TypeMirror targetType,
-                         ExecutableElement constructor, List<? extends TypeMirror> parameterTypes,
-                         ExecutableElement factory, TypeElement factoryOwner) {
-            this.kind = kind;
-            this.declaredType = declaredType;
-            this.targetType = targetType;
-            this.constructor = constructor;
-            this.parameterTypes = parameterTypes == null ? Collections.emptyList()
-                    : Collections.unmodifiableList(new ArrayList<TypeMirror>(parameterTypes));
-            this.factory = factory;
-            this.factoryOwner = factoryOwner;
-        }
-
-        static Creation noArgs(TypeMirror declaredType, TypeMirror targetType) {
-            return new Creation(Kind.NO_ARGS, declaredType, targetType, null, null, null, null);
-        }
-
-        static Creation constructor(TypeMirror declaredType, TypeMirror targetType,
-                                    ExecutableElement constructor, List<? extends TypeMirror> parameterTypes) {
-            return new Creation(Kind.CONSTRUCTOR, declaredType, targetType, constructor, parameterTypes, null, null);
-        }
-
-        static Creation factory(TypeMirror declaredType, TypeMirror targetType,
-                                ExecutableElement factory, TypeElement factoryOwner) {
-            return new Creation(Kind.FACTORY, declaredType, targetType, null, null, factory, factoryOwner);
-        }
-
-        public Kind kind() {
-            return kind;
-        }
-
-        public TypeMirror declaredType() {
-            return declaredType;
-        }
-
-        public TypeMirror targetType() {
-            return targetType;
-        }
-
-        public ExecutableElement constructor() {
-            return constructor;
-        }
-
-        public List<? extends TypeMirror> parameterTypes() {
-            return parameterTypes;
-        }
-
-        public ExecutableElement factory() {
-            return factory;
-        }
-
-        public TypeElement factoryOwner() {
-            return factoryOwner;
-        }
-
-        public boolean mutable() {
-            return kind == Kind.NO_ARGS || kind == Kind.FACTORY;
-        }
-    }
 
     private static final class CreatorRule {
 

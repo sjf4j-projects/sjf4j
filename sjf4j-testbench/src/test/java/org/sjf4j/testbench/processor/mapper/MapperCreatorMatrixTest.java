@@ -94,6 +94,14 @@ public class MapperCreatorMatrixTest {
         assertNull(mapper.create(null));
     }
 
+    @Test
+    public void staticFactoryUsesSelectedMethodOwnerRatherThanRuleOwner() {
+        StaticChildMapper mapper = CompiledInstances.create(StaticChildMapper.class);
+        DefaultView value = mapper.create(new Source("Ada", 36));
+        assertEquals("Ada", value.name);
+        assertEquals("child", value.origin);
+    }
+
     public record Source(String name, Integer age) {}
 
     public interface View {
@@ -166,6 +174,26 @@ public class MapperCreatorMatrixTest {
         default DefaultView newView() {
             DefaultView target = new DefaultView();
             target.origin = "factory";
+            return target;
+        }
+    }
+
+    @MappingCreator(targetType = DefaultView.class, creator = "this::newView")
+    public interface StaticParentCreator {
+        static DefaultView newView() {
+            DefaultView target = new DefaultView();
+            target.origin = "parent";
+            return target;
+        }
+    }
+
+    @CompiledMapper
+    public interface StaticChildMapper extends StaticParentCreator {
+        DefaultView create(Source source);
+
+        static DefaultView newView() {
+            DefaultView target = new DefaultView();
+            target.origin = "child";
             return target;
         }
     }
