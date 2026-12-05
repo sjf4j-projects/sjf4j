@@ -32,10 +32,15 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -90,6 +95,15 @@ public class TypeRegistryTest {
 
         ChildSameKey pojo = Sjf4j.global().fromJson("{\"key\":123}", ChildSameKey.class);
         assertEquals(123, pojo.key);
+    }
+
+    @Test
+    public void testOptionalTypesBypassRegistry() {
+        for (Class<?> type : new Class<?>[]{Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class}) {
+            assertTrue(TypeRegistry.isFastNoneType(type));
+            assertSame(TypeInfo.NONE, TypeRegistry.registerTypeInfo(type));
+            assertThrows(BindingException.class, () -> TypeRegistry.requireRegisteredPojoInfo(type));
+        }
     }
 
     @Test

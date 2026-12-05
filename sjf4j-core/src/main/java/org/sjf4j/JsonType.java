@@ -3,9 +3,12 @@ package org.sjf4j;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.meta.TypeInfo;
-import org.sjf4j.util.OptionalSupport;
 
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 /**
  * JSON-semantic shape of an OBNT value.
@@ -41,12 +44,25 @@ public enum JsonType {
      * Use {@link #rawOf(Class)} for the default raw encoding shape.
      */
     public static JsonType of(Object node) {
-        NodeKind kind = NodeKind.of(node);
-        while (kind.jsonType() == UNKNOWN && kind.isOptional()) {
-            node = OptionalSupport.unwrap(node, kind);
-            kind = NodeKind.of(node);
+        while (true) {
+            NodeKind kind = NodeKind.of(node);
+            JsonType shape = kind.jsonType();
+            if (shape != UNKNOWN) return shape;
+
+            switch (kind) {
+                case OPTIONAL:
+                    node = ((Optional<?>) node).orElse(null);
+                    break;
+                case OPTIONAL_INT:
+                    return ((OptionalInt) node).isPresent() ? NUMBER : NULL;
+                case OPTIONAL_LONG:
+                    return ((OptionalLong) node).isPresent() ? NUMBER : NULL;
+                case OPTIONAL_DOUBLE:
+                    return ((OptionalDouble) node).isPresent() ? NUMBER : NULL;
+                default:
+                    return UNKNOWN;
+            }
         }
-        return kind.jsonType();
     }
 
     /**

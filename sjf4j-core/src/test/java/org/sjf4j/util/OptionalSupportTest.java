@@ -2,8 +2,6 @@ package org.sjf4j.util;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeKind;
-import org.sjf4j.meta.TypeInfo;
-import org.sjf4j.meta.TypeRegistry;
 
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -13,7 +11,6 @@ import java.util.OptionalDouble;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class OptionalSupportTest {
@@ -35,21 +32,5 @@ class OptionalSupportTest {
         assertNull(OptionalSupport.unwrap(empty, kind));
         assertEquals(present, OptionalSupport.wrap(content, kind));
         assertEquals(empty, OptionalSupport.wrap(null, kind));
-    }
-
-    @Test
-    void cachesNativeMetadataWithoutBindingOrAdapters() {
-        for (Class<?> clazz : new Class<?>[]{Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class}) {
-            TypeInfo info = TypeRegistry.registerTypeInfo(clazz);
-            assertFalse(info.isNone());
-            assertSame(info, TypeRegistry.registerTypeInfo(clazz));
-            assertEquals(NodeKind.plainOf(clazz), info.optionalKind);
-            assertNull(info.pojoInfo);
-            assertNull(info.containerInfo);
-            assertNull(info.valueSet);
-            assertNull(info.oneOfInfo);
-            assertNull(info.externalNode);
-        }
-        assertNull(TypeRegistry.registerTypeInfo(String.class).optionalKind);
     }
 }

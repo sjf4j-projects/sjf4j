@@ -22,9 +22,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
-import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -49,14 +49,6 @@ public final class TypeRegistry {
      */
     private static final Map<Class<?>, TypeInfo> TYPE_INFO_CACHE = new ConcurrentHashMap<>();
 
-    // Native wrappers need no reflection, external adapter or codec discovery.
-    static {
-        TYPE_INFO_CACHE.put(Optional.class, new TypeInfo(Optional.class, NodeKind.OPTIONAL));
-        TYPE_INFO_CACHE.put(OptionalInt.class, new TypeInfo(OptionalInt.class, NodeKind.OPTIONAL_INT));
-        TYPE_INFO_CACHE.put(OptionalLong.class, new TypeInfo(OptionalLong.class, NodeKind.OPTIONAL_LONG));
-        TYPE_INFO_CACHE.put(OptionalDouble.class, new TypeInfo(OptionalDouble.class, NodeKind.OPTIONAL_DOUBLE));
-    }
-
 
     /**
      * Returns cached metadata for a class, registering it when necessary.
@@ -72,7 +64,7 @@ public final class TypeRegistry {
     /**
      * Returns type metadata and optionally requires an object binding.
      * <p>
-     * Resolution order is: cache hit (including native Optional wrappers), standard Java collections,
+     * Resolution order is: cache hit, standard Java collections,
      * ServiceLoader-discovered external node, {@code @NodeValue}/registered codec,
      * {@code @OneOf}, object analysis, then the none marker.
      *
@@ -163,7 +155,9 @@ public final class TypeRegistry {
                 || clazz.isPrimitive()
                 || Enum.class.isAssignableFrom(clazz)
                 || clazz == Character.class
-                || clazz == Void.class;
+                || clazz == Void.class
+                || clazz == Optional.class || clazz == OptionalInt.class
+                || clazz == OptionalLong.class || clazz == OptionalDouble.class;
     }
 
 
