@@ -1,6 +1,5 @@
 package org.sjf4j.processor.path;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.path.JsonPath;
@@ -10,6 +9,7 @@ import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.discovery.RegexEngineResolver;
 import org.sjf4j.regex.RegexEngine;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.ExecutableElement;
@@ -124,7 +124,7 @@ final class FindCompiler {
     private FindPlan.Step compileSelection(TypeMirror owner, PathSegment segment,
                                            PathSegment[] segments, int index,
                                            TypeMirror resultType, boolean optional) {
-        NodeKind ownerKind = context.types.nodeKind(owner);
+        CompiledNodeKind ownerKind = context.types.nodeKind(owner);
         if (ownerKind.isValueCodec() && !(segment instanceof PathSegment.Filter)) {
             if (optional || segment instanceof PathSegment.Wildcard
                     || segment instanceof PathSegment.Slice || segment instanceof PathSegment.Descendant) {
@@ -148,9 +148,9 @@ final class FindCompiler {
             if (access == null) {
                 // An inapplicable static union choice selects nothing. A normal
                 // unresolved member remains a compile-time model error.
-                NodeKind kind = ownerKind;
-                if (optional && kind != NodeKind.UNKNOWN
-                        && kind != NodeKind.COMPILE_TIME_UNKNOWN) {
+                CompiledNodeKind kind = ownerKind;
+                if (optional && kind != CompiledNodeKind.UNKNOWN
+                        && kind != CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
                     return FindPlan.Step.empty(owner);
                 }
                 throw unsupported("cannot compile " + segment + " on " + owner);
@@ -167,13 +167,13 @@ final class FindCompiler {
         if (segment instanceof PathSegment.Wildcard ||
                 segment instanceof PathSegment.Slice ||
                 segment instanceof PathSegment.Filter) {
-            NodeKind kind = ownerKind;
+            CompiledNodeKind kind = ownerKind;
             boolean slice = segment instanceof PathSegment.Slice;
-            if (slice && kind == NodeKind.ARRAY_SET) {
+            if (slice && kind == CompiledNodeKind.ARRAY_SET) {
                 throw invalid("Set does not support indexed slice selection");
             }
             TypeMirror value = elementType(owner, !slice, segment instanceof PathSegment.Filter);
-            if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+            if (kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
                 ExternalNodeMetadata adapter = context.metadata.externalNode(owner);
                 // A filter also accepts the scalar owner. Only share its typed
                 // continuation when owner and child have the same static type.
@@ -185,7 +185,7 @@ final class FindCompiler {
 
             // An inapplicable selector on a known static shape selects nothing.
             if (value == null) {
-                if (kind == NodeKind.UNKNOWN || kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+                if (kind == CompiledNodeKind.UNKNOWN || kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
                     throw unsupported("cannot enumerate " + segment + " on " + owner);
                 }
                 return FindPlan.Step.empty(owner);
@@ -206,12 +206,12 @@ final class FindCompiler {
             }
 
             NodeAccess iteration;
-            if (kind == NodeKind.OBJECT_MAP || kind == NodeKind.OBJECT_JSON_OBJECT
-                    || kind == NodeKind.OBJECT_JOJO) {
+            if (kind == CompiledNodeKind.OBJECT_MAP || kind == CompiledNodeKind.OBJECT_JSON_OBJECT
+                    || kind == CompiledNodeKind.OBJECT_JOJO) {
                 iteration = context.access.resolveDynamicName(owner);
-            } else if (kind == NodeKind.ARRAY_LIST || kind == NodeKind.ARRAY_ARRAY
-                    || kind == NodeKind.ARRAY_JSON_ARRAY || kind == NodeKind.ARRAY_JAJO
-                    || kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+            } else if (kind == CompiledNodeKind.ARRAY_LIST || kind == CompiledNodeKind.ARRAY_ARRAY
+                    || kind == CompiledNodeKind.ARRAY_JSON_ARRAY || kind == CompiledNodeKind.ARRAY_JAJO
+                    || kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
                 iteration = context.access.resolveIndex(owner);
             } else {
                 // Set and POJO use their dedicated iterator / NodeWalker traversal.
@@ -235,7 +235,7 @@ final class FindCompiler {
             // Other trees may cross arbitrary OBNT representations.
             TypeMirror recursiveType = types.objectType();
             NodeAccess recursion = null;
-            if (ownerKind == NodeKind.COMPILE_TIME_UNKNOWN) {
+            if (ownerKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
                 ExternalNodeMetadata adapter = context.metadata.externalNode(owner);
                 if (adapter != null) {
                     TypeMirror root = adapter.nodeType;
@@ -254,7 +254,7 @@ final class FindCompiler {
         throw unsupported("unsupported path segment " + segment);
     }
 
-    private FindPlan.Traversal traversal(TypeMirror owner, NodeKind kind, FindPlan.Kind selection) {
+    private FindPlan.Traversal traversal(TypeMirror owner, CompiledNodeKind kind, FindPlan.Kind selection) {
         boolean slice = selection == FindPlan.Kind.SLICE;
         if (!slice) {
             switch (kind) {
@@ -267,10 +267,10 @@ final class FindCompiler {
                 default: break;
             }
         }
-        if (kind == NodeKind.COMPILE_TIME_UNKNOWN) return FindPlan.Traversal.DYNAMIC;
+        if (kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) return FindPlan.Traversal.DYNAMIC;
         if (selection == FindPlan.Kind.FILTER && kind.isValue()) return FindPlan.Traversal.SCALAR;
         if (owner.getKind() == TypeKind.ARRAY) return FindPlan.Traversal.ARRAY_INDEXED;
-        if (kind == NodeKind.ARRAY_LIST) return FindPlan.Traversal.LIST_INDEXED;
+        if (kind == CompiledNodeKind.ARRAY_LIST) return FindPlan.Traversal.LIST_INDEXED;
         return FindPlan.Traversal.INDEXED;
     }
 
@@ -288,20 +288,20 @@ final class FindCompiler {
 
     private TypeMirror elementType(TypeMirror type, boolean allowObject, boolean allowScalarFilter) {
         type = types.concrete(type);
-        NodeKind kind = context.types.nodeKind(type);
-        if (allowObject && (kind == NodeKind.OBJECT_MAP
-                || kind == NodeKind.OBJECT_JSON_OBJECT || kind == NodeKind.OBJECT_JOJO
-                || kind == NodeKind.OBJECT_POJO)) {
-            return kind == NodeKind.OBJECT_MAP
+        CompiledNodeKind kind = context.types.nodeKind(type);
+        if (allowObject && (kind == CompiledNodeKind.OBJECT_MAP
+                || kind == CompiledNodeKind.OBJECT_JSON_OBJECT || kind == CompiledNodeKind.OBJECT_JOJO
+                || kind == CompiledNodeKind.OBJECT_POJO)) {
+            return kind == CompiledNodeKind.OBJECT_MAP
                     ? types.mapReadValueType(type) : types.objectType();
         }
         if (type.getKind() == TypeKind.ARRAY) {
             return types.concrete(((ArrayType) type).getComponentType());
         }
-        if (kind == NodeKind.ARRAY_LIST) return types.listReadElementType(type);
-        if (kind == NodeKind.ARRAY_SET) return allowObject ? types.setReadElementType(type) : null;
-        if (kind == NodeKind.ARRAY_JSON_ARRAY || kind == NodeKind.ARRAY_JAJO
-                || kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+        if (kind == CompiledNodeKind.ARRAY_LIST) return types.listReadElementType(type);
+        if (kind == CompiledNodeKind.ARRAY_SET) return allowObject ? types.setReadElementType(type) : null;
+        if (kind == CompiledNodeKind.ARRAY_JSON_ARRAY || kind == CompiledNodeKind.ARRAY_JAJO
+                || kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
             return types.objectType();
         }
         // Filters can also evaluate one scalar/current node (runtime behavior).

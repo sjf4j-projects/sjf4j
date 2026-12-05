@@ -1,6 +1,5 @@
 package org.sjf4j.processor.mapping;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.annotation.mapping.RawPolicy;
 import org.sjf4j.processor.CompilationContext;
@@ -10,6 +9,7 @@ import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.property.Property;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.Element;
@@ -194,7 +194,7 @@ public final class ConversionCompiler {
                 }
                 // Only runtime-unknown scalar leaves participate in lenient
                 // coercion; known Java types keep their compiled conversions.
-                if (types.nodeKind(conversion.sourceType()) == NodeKind.COMPILE_TIME_UNKNOWN
+                if (types.nodeKind(conversion.sourceType()) == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                         && plan.policy().raws == RawPolicy.LENIENT) {
                     return CompiledConversion.scalar(CompiledConversion.Kind.LENIENT_SCALAR,
                             conversion.sourceType(), conversion.targetType(),
@@ -235,24 +235,24 @@ public final class ConversionCompiler {
         TypeMirror boxedTarget = types.boxed(target);
         String sourceName = JavaExpressions.boxedRawType(types, context.typeUtils, boxedSource);
         String targetName = JavaExpressions.boxedRawType(types, context.typeUtils, boxedTarget);
-        NodeKind sourceKind = types.nodeKind(boxedSource);
-        NodeKind targetKind = types.nodeKind(boxedTarget);
-        ExternalNodeMetadata targetAdapter = targetKind == NodeKind.COMPILE_TIME_UNKNOWN
+        CompiledNodeKind sourceKind = types.nodeKind(boxedSource);
+        CompiledNodeKind targetKind = types.nodeKind(boxedTarget);
+        ExternalNodeMetadata targetAdapter = targetKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 ? context.metadata.externalNode(boxedTarget) : null;
-        if (targetAdapter != null && sourceKind != NodeKind.COMPILE_TIME_UNKNOWN) {
+        if (targetAdapter != null && sourceKind != CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
             ScalarPlan.Kind kind = isEnum(types.concrete(boxedSource)) ? ScalarPlan.Kind.EXTERNAL_CREATE_ENUM
                     : "java.lang.Character".equals(sourceName) ? ScalarPlan.Kind.EXTERNAL_CREATE_CHAR
                     : ScalarPlan.Kind.EXTERNAL_CREATE;
             return new ScalarPlan(kind, targetAdapter);
         }
-        ExternalNodeMetadata sourceAdapter = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
+        ExternalNodeMetadata sourceAdapter = sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 ? context.metadata.externalNode(boxedSource) : null;
         if (sourceAdapter != null && !targetKind.isValueCodec()) {
             if (targetKind.isNumber()) return new ScalarPlan(ScalarPlan.Kind.EXTERNAL_NUMBER, sourceAdapter);
             if (targetKind.isBoolean()) return new ScalarPlan(ScalarPlan.Kind.EXTERNAL_BOOLEAN, sourceAdapter);
             if (targetKind.isString()) return new ScalarPlan(ScalarPlan.Kind.EXTERNAL_STRING, sourceAdapter);
         }
-        if (types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN) return new ScalarPlan(ScalarPlan.Kind.RUNTIME);
+        if (types.nodeKind(source) == CompiledNodeKind.COMPILE_TIME_UNKNOWN) return new ScalarPlan(ScalarPlan.Kind.RUNTIME);
         if (isNumber(sourceName) && isNumber(targetName)) return new ScalarPlan(ScalarPlan.Kind.NUMBER);
         if ("java.lang.String".equals(targetName) && "java.lang.Character".equals(sourceName))
             return new ScalarPlan(ScalarPlan.Kind.CHAR_TO_STRING);
@@ -284,7 +284,7 @@ public final class ConversionCompiler {
         Codec sourceCodec = codec(source);
         Codec targetCodec = codec(target);
         TypeMirror rawType = sourceCodec == null ? types.boxed(source) : sourceCodec.rawType;
-        NodeKind rawKind = types.nodeKind(rawType);
+        CompiledNodeKind rawKind = types.nodeKind(rawType);
         Codec selected = targetCodec == null || !rawKind.isRaw() ? null : selectCodec(target, targetCodec, rawKind);
         CodecPlan.Kind strategy;
         if ((sourceCodec == null && targetCodec == null) || !rawKind.isRaw()
@@ -294,7 +294,7 @@ public final class ConversionCompiler {
             strategy = CodecPlan.Kind.DECODE;
         } else if (types.isAssignable(rawType, types.boxed(target))) {
             strategy = CodecPlan.Kind.REUSE_RAW;
-        } else if (rawKind == NodeKind.VALUE_NUMBER && types.nodeKind(target) == NodeKind.VALUE_NUMBER) {
+        } else if (rawKind == CompiledNodeKind.VALUE_NUMBER && types.nodeKind(target) == CompiledNodeKind.VALUE_NUMBER) {
             strategy = CodecPlan.Kind.NUMBER;
         } else {
             strategy = encode ? CodecPlan.Kind.CAST_RAW : CodecPlan.Kind.ADAPT_RAW;
@@ -314,11 +314,11 @@ public final class ConversionCompiler {
         return rawType == null ? null : new Codec(type, rawType, null);
     }
 
-    private Codec selectCodec(TypeMirror type, Codec preferred, NodeKind shape) {
+    private Codec selectCodec(TypeMirror type, Codec preferred, CompiledNodeKind shape) {
         if (preferred.declaration == null) {
             return types.nodeKind(preferred.rawType) == shape ? preferred : null;
         }
-        ValueCodecMetadata selected = context.metadata.valueCodecForRead(type, org.sjf4j.JsonType.of(shape));
+        ValueCodecMetadata selected = context.metadata.valueCodecForRead(type, shape.jsonType());
         return selected == null ? null : new Codec(type, selected.rawType, selected);
     }
 
@@ -371,13 +371,13 @@ public final class ConversionCompiler {
     private CompiledConversion compileContainer(MappingPlan plan, TypeMirror sourceType,
                                                 TypeMirror targetType, GeneratedClass generated,
                                                 Set<String> stack) {
-        NodeKind sourceKind = types.nodeKind(sourceType);
-        NodeKind targetKind = types.nodeKind(targetType);
+        CompiledNodeKind sourceKind = types.nodeKind(sourceType);
+        CompiledNodeKind targetKind = types.nodeKind(targetType);
 
         /*
          * Map -> Map is a key/value container conversion.
          */
-        if (sourceKind == NodeKind.OBJECT_MAP && targetKind == NodeKind.OBJECT_MAP) {
+        if (sourceKind == CompiledNodeKind.OBJECT_MAP && targetKind == CompiledNodeKind.OBJECT_MAP) {
             TypeMirror sourceKey = types.mapReadKeyType(sourceType);
             TypeMirror sourceValue = types.mapReadValueType(sourceType);
             TypeMirror targetKey = types.mapWriteKeyType(targetType);
@@ -417,7 +417,7 @@ public final class ConversionCompiler {
                             types.isCompileTimeUnknown(sourceKey) && types.isCompileTimeUnknown(sourceValue)));
         }
 
-        TypeMirror sourceElement = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
+        TypeMirror sourceElement = sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 ? dynamicChildType(sourceType) : types.readElementType(sourceType);
 
         if (sourceElement == null) {
@@ -473,15 +473,15 @@ public final class ConversionCompiler {
         }
 
         try {
-            NodeKind sourceKind = types.nodeKind(sourceType);
-            NodeKind targetKind = types.nodeKind(targetType);
+            CompiledNodeKind sourceKind = types.nodeKind(sourceType);
+            CompiledNodeKind targetKind = types.nodeKind(targetType);
 
             /*
              * JOJO is a hybrid target: declared properties are compiled like a
              * POJO and the unconsumed source object members are copied into its
              * dynamic namespace.
              */
-            if (targetKind == NodeKind.OBJECT_JOJO) return compileToTypedObject(parentPlan, sourceType, targetType, generated, stack);
+            if (targetKind == CompiledNodeKind.OBJECT_JOJO) return compileToTypedObject(parentPlan, sourceType, targetType, generated, stack);
 
             /*
              * Dynamic/open object source -> dynamic target. Runtime Object is
@@ -597,7 +597,7 @@ public final class ConversionCompiler {
             properties.add(new StructuralProperty(name, source, target, conversion));
         }
 
-        DynamicObjectPlan dynamicObject = types.nodeKind(workingTarget) == NodeKind.OBJECT_JOJO
+        DynamicObjectPlan dynamicObject = types.nodeKind(workingTarget) == CompiledNodeKind.OBJECT_JOJO
                 ? compileJojoRemainder(parentPlan, sourceType, targetProperties.keySet(), generated, stack)
                 : null;
 
@@ -660,7 +660,7 @@ public final class ConversionCompiler {
     private CompiledConversion compileDynamicObject(MappingPlan plan, TypeMirror sourceType,
                                                     TypeMirror targetType, GeneratedClass generated,
                                                     Set<String> stack) {
-        if (context.metadata.externalNode(targetType) != null && types.nodeKind(sourceType) == NodeKind.OBJECT_MAP) {
+        if (context.metadata.externalNode(targetType) != null && types.nodeKind(sourceType) == CompiledNodeKind.OBJECT_MAP) {
             TypeMirror key = types.mapReadKeyType(sourceType);
             if (key == null || !types.isObject(key) && !types.isAssignableBoxedGeneric(key,
                     context.elements.getTypeElement("java.lang.String").asType())) {
@@ -697,7 +697,7 @@ public final class ConversionCompiler {
     private DynamicObjectPlan compileJojoRemainder(MappingPlan plan, TypeMirror sourceType,
                                                    Set<String> excludedNames, GeneratedClass generated,
                                                    Set<String> stack) {
-        NodeKind sourceKind = types.nodeKind(sourceType);
+        CompiledNodeKind sourceKind = types.nodeKind(sourceType);
 
         switch (sourceKind) {
             case OBJECT_MAP:
@@ -724,8 +724,8 @@ public final class ConversionCompiler {
     }
 
     private DynamicObjectPlan.Kind dynamicKind(TypeMirror sourceType, boolean remainder) {
-        NodeKind kind = types.nodeKind(sourceType);
-        if (remainder && kind == NodeKind.OBJECT_JOJO) return DynamicObjectPlan.Kind.DYNAMIC_MEMBERS;
+        CompiledNodeKind kind = types.nodeKind(sourceType);
+        if (remainder && kind == CompiledNodeKind.OBJECT_JOJO) return DynamicObjectPlan.Kind.DYNAMIC_MEMBERS;
 
         switch (kind) {
             case OBJECT_MAP:
@@ -764,7 +764,7 @@ public final class ConversionCompiler {
      */
 
     private TypeMirror dynamicObjectReadType(TypeMirror type) {
-        NodeKind kind = types.nodeKind(type);
+        CompiledNodeKind kind = types.nodeKind(type);
 
         switch (kind) {
             case OBJECT_MAP:
@@ -790,7 +790,7 @@ public final class ConversionCompiler {
     private TypeMirror dynamicObjectWriteType(TypeMirror type) {
         ExternalNodeMetadata adapter = context.metadata.externalNode(type);
         if (adapter != null) return adapter.childType;
-        NodeKind kind = types.nodeKind(type);
+        CompiledNodeKind kind = types.nodeKind(type);
 
         switch (kind) {
             case OBJECT_MAP:
@@ -823,9 +823,9 @@ public final class ConversionCompiler {
      * --------------------------------------------------------------
      */
 
-    private ShapePlan collectionPlan(TypeMirror source, TypeMirror target, NodeKind sourceKind,
-                                     NodeKind targetKind, boolean rawMapEntries) {
-        ExternalNodeMetadata sourceAdapter = sourceKind == NodeKind.COMPILE_TIME_UNKNOWN
+    private ShapePlan collectionPlan(TypeMirror source, TypeMirror target, CompiledNodeKind sourceKind,
+                                     CompiledNodeKind targetKind, boolean rawMapEntries) {
+        ExternalNodeMetadata sourceAdapter = sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 ? context.metadata.externalNode(source) : null;
         ExternalNodeMetadata targetAdapter = context.metadata.externalNode(target);
         NodeAccess index = sourceAdapter == null ? null : context.access.resolveIndex(source);
@@ -834,15 +834,15 @@ public final class ConversionCompiler {
     }
 
     private ShapePlan objectPlan(TypeMirror source, TypeMirror workingTarget, boolean typed) {
-        NodeKind sourceKind = types.nodeKind(source);
-        NodeKind targetKind = types.nodeKind(workingTarget);
+        CompiledNodeKind sourceKind = types.nodeKind(source);
+        CompiledNodeKind targetKind = types.nodeKind(workingTarget);
         return new ShapePlan(sourceKind, targetKind,
-                sourceKind == NodeKind.COMPILE_TIME_UNKNOWN ? context.metadata.externalNode(source) : null,
+                sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN ? context.metadata.externalNode(source) : null,
                 context.metadata.externalNode(workingTarget), null,
                 typed ? ShapePlan.Allocation.CREATOR : allocation(workingTarget, targetKind), false);
     }
 
-    private ShapePlan.Allocation allocation(TypeMirror target, NodeKind kind) {
+    private ShapePlan.Allocation allocation(TypeMirror target, CompiledNodeKind kind) {
         switch (kind) {
             case ARRAY_ARRAY: return ShapePlan.Allocation.ARRAY;
             case ARRAY_LIST:
@@ -867,23 +867,23 @@ public final class ConversionCompiler {
                 || element.getModifiers().contains(Modifier.ABSTRACT);
     }
 
-    private boolean isPojoLike(NodeKind kind) {
-        return kind == NodeKind.OBJECT_POJO;
+    private boolean isPojoLike(CompiledNodeKind kind) {
+        return kind == CompiledNodeKind.OBJECT_POJO;
     }
 
-    private boolean isTypedObject(NodeKind kind) {
-        return kind == NodeKind.OBJECT_POJO || kind == NodeKind.OBJECT_JOJO;
+    private boolean isTypedObject(CompiledNodeKind kind) {
+        return kind == CompiledNodeKind.OBJECT_POJO || kind == CompiledNodeKind.OBJECT_JOJO;
     }
 
-    private boolean isDynamicObjectSource(NodeKind kind) {
-        return kind == NodeKind.OBJECT_MAP ||
-                kind == NodeKind.OBJECT_JSON_OBJECT ||
-                kind == NodeKind.OBJECT_JOJO ||
-                kind == NodeKind.COMPILE_TIME_UNKNOWN;
+    private boolean isDynamicObjectSource(CompiledNodeKind kind) {
+        return kind == CompiledNodeKind.OBJECT_MAP ||
+                kind == CompiledNodeKind.OBJECT_JSON_OBJECT ||
+                kind == CompiledNodeKind.OBJECT_JOJO ||
+                kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN;
     }
 
-    private boolean isDynamicObjectTarget(NodeKind kind) {
-        return kind == NodeKind.OBJECT_MAP || kind == NodeKind.OBJECT_JSON_OBJECT;
+    private boolean isDynamicObjectTarget(CompiledNodeKind kind) {
+        return kind == CompiledNodeKind.OBJECT_MAP || kind == CompiledNodeKind.OBJECT_JSON_OBJECT;
     }
 
     private String structuralKey(TypeMirror source, TypeMirror target) {
@@ -959,15 +959,15 @@ public final class ConversionCompiler {
     static final class ShapePlan {
         enum Allocation { CREATOR, ARRAY, ARRAY_LIST, LINKED_SET, LINKED_MAP, JSON_ARRAY, JSON_OBJECT, CONCRETE, EXTERNAL }
 
-        final NodeKind sourceKind;
-        final NodeKind targetKind;
+        final CompiledNodeKind sourceKind;
+        final CompiledNodeKind targetKind;
         final ExternalNodeMetadata sourceAdapter;
         final ExternalNodeMetadata targetAdapter;
         final NodeAccess index;
         final Allocation allocation;
         final boolean rawMapEntries;
 
-        ShapePlan(NodeKind sourceKind, NodeKind targetKind, ExternalNodeMetadata sourceAdapter,
+        ShapePlan(CompiledNodeKind sourceKind, CompiledNodeKind targetKind, ExternalNodeMetadata sourceAdapter,
                   ExternalNodeMetadata targetAdapter, NodeAccess index, Allocation allocation, boolean rawMapEntries) {
             this.sourceKind = sourceKind;
             this.targetKind = targetKind;
@@ -1454,7 +1454,7 @@ public final class ConversionCompiler {
         }
 
         private final Kind kind;
-        private final NodeKind sourceKind;
+        private final CompiledNodeKind sourceKind;
 
         private final TypeMirror targetValueType;
 
@@ -1464,7 +1464,7 @@ public final class ConversionCompiler {
 
         private final Set<String> excludedNames;
 
-        DynamicObjectPlan(Kind kind, NodeKind sourceKind, TypeMirror targetValueType,
+        DynamicObjectPlan(Kind kind, CompiledNodeKind sourceKind, TypeMirror targetValueType,
                           List<DynamicProperty> properties, CompiledConversion valueConversion,
                           Set<String> excludedNames) {
             this.kind = kind;
@@ -1481,7 +1481,7 @@ public final class ConversionCompiler {
             return kind;
         }
 
-        NodeKind sourceKind() {
+        CompiledNodeKind sourceKind() {
             return sourceKind;
         }
 

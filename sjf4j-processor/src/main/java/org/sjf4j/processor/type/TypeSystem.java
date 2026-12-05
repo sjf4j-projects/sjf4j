@@ -3,7 +3,6 @@ package org.sjf4j.processor.type;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.processor.annotation.NodeAnnotations;
 import org.sjf4j.processor.discovery.CompiledMetadata;
@@ -98,82 +97,82 @@ public final class TypeSystem {
      * Resolves the OBNT kind in this compiled interface, including local extensions.
      *
      * <p>{@link Object} and supported external JSON representation root types are
-     * classified as {@link NodeKind#COMPILE_TIME_UNKNOWN}: they may hold any
+     * classified as {@link CompiledNodeKind#COMPILE_TIME_UNKNOWN}: they may hold any
      * OBNT node at runtime, but their concrete node kind is not known statically.
      * OneOf declarations also have an unknown concrete representation.
-     * {@link NodeKind#UNKNOWN} is reserved for types that cannot be classified
+     * {@link CompiledNodeKind#UNKNOWN} is reserved for types that cannot be classified
      * by the compile-time type system.</p>
      */
-    public NodeKind nodeKind(TypeMirror type) {
-        NodeKind nativeKind = nativeKind(type);
-        if (nativeKind != NodeKind.UNKNOWN) return nativeKind;
+    public CompiledNodeKind nodeKind(TypeMirror type) {
+        CompiledNodeKind nativeKind = nativeKind(type);
+        if (nativeKind != CompiledNodeKind.UNKNOWN) return nativeKind;
         type = concrete(type);
         TypeElement element = typeElement(type);
-        if (element == null) return NodeKind.UNKNOWN;
-        if (isObject(type) || isExternalNode(type)) return NodeKind.COMPILE_TIME_UNKNOWN;
+        if (element == null) return CompiledNodeKind.UNKNOWN;
+        if (isObject(type) || isExternalNode(type)) return CompiledNodeKind.COMPILE_TIME_UNKNOWN;
 
         TypeMirror raw = metadata.codecRawType(type, null);
         if (raw != null) return codecKind(raw);
         if (element.getAnnotation(NodeValue.class) != null || metadata.hasFieldCodec(type)) {
-            return NodeKind.UNKNOWN;
+            return CompiledNodeKind.UNKNOWN;
         }
-        if (NodeAnnotations.oneOf(type) != null) return NodeKind.COMPILE_TIME_UNKNOWN;
-        return NodeKind.OBJECT_POJO;
+        if (NodeAnnotations.oneOf(type) != null) return CompiledNodeKind.COMPILE_TIME_UNKNOWN;
+        return CompiledNodeKind.OBJECT_POJO;
     }
 
-    /** Compile-time counterpart of {@link NodeKind#plainOf(Class)}. */
-    private NodeKind nativeKind(TypeMirror type) {
-        if (type == null) return NodeKind.UNKNOWN;
+    /** Classifies native representations without consulting extension metadata. */
+    private CompiledNodeKind nativeKind(TypeMirror type) {
+        if (type == null) return CompiledNodeKind.UNKNOWN;
 
         type = concrete(type);
         TypeKind kind = type.getKind();
 
-        if (kind == TypeKind.NULL) return NodeKind.VALUE_NULL;
+        if (kind == TypeKind.NULL) return CompiledNodeKind.VALUE_NULL;
 
-        if (kind == TypeKind.ARRAY) return NodeKind.ARRAY_ARRAY;
+        if (kind == TypeKind.ARRAY) return CompiledNodeKind.ARRAY_ARRAY;
 
         if (kind.isPrimitive()) {
-            if (kind == TypeKind.BOOLEAN) return NodeKind.VALUE_BOOLEAN;
-            if (kind == TypeKind.CHAR) return NodeKind.VALUE_STRING_CHARACTER;
-            if (kind == TypeKind.VOID) return NodeKind.UNKNOWN;
-            return NodeKind.VALUE_NUMBER;
+            if (kind == TypeKind.BOOLEAN) return CompiledNodeKind.VALUE_BOOLEAN;
+            if (kind == TypeKind.CHAR) return CompiledNodeKind.VALUE_STRING_CHARACTER;
+            if (kind == TypeKind.VOID) return CompiledNodeKind.UNKNOWN;
+            return CompiledNodeKind.VALUE_NUMBER;
         }
 
         TypeElement element = typeElement(type);
-        if (element == null) return NodeKind.UNKNOWN;
+        if (element == null) return CompiledNodeKind.UNKNOWN;
 
         // Java values
 
-        if (isSameErasure(type, stringType)) return NodeKind.VALUE_STRING;
-        if (isSameErasure(type, characterType)) return NodeKind.VALUE_STRING_CHARACTER;
-        if (isAssignableErasure(type, enumType)) return NodeKind.VALUE_STRING_ENUM;
-        if (isSameErasure(type, booleanType)) return NodeKind.VALUE_BOOLEAN;
-        if (isAssignableErasure(type, numberType)) return NodeKind.VALUE_NUMBER;
-        if (isSameErasure(type, voidType)) return NodeKind.VALUE_NULL;
+        if (isSameErasure(type, stringType)) return CompiledNodeKind.VALUE_STRING;
+        if (isSameErasure(type, characterType)) return CompiledNodeKind.VALUE_STRING_CHARACTER;
+        if (isAssignableErasure(type, enumType)) return CompiledNodeKind.VALUE_STRING_ENUM;
+        if (isSameErasure(type, booleanType)) return CompiledNodeKind.VALUE_BOOLEAN;
+        if (isAssignableErasure(type, numberType)) return CompiledNodeKind.VALUE_NUMBER;
+        if (isSameErasure(type, voidType)) return CompiledNodeKind.VALUE_NULL;
 
-        // Match NodeKind.plainOf precedence for overlapping container types.
+        // Match Runtime native classification precedence for overlapping container types.
 
-        if (isAssignableErasure(type, mapType)) return NodeKind.OBJECT_MAP;
-        if (isAssignableErasure(type, listType)) return NodeKind.ARRAY_LIST;
-        if (isSameErasure(type, jsonObjectType)) return NodeKind.OBJECT_JSON_OBJECT;
-        if (isAssignableErasure(type, jsonObjectType)) return NodeKind.OBJECT_JOJO;
+        if (isAssignableErasure(type, mapType)) return CompiledNodeKind.OBJECT_MAP;
+        if (isAssignableErasure(type, listType)) return CompiledNodeKind.ARRAY_LIST;
+        if (isSameErasure(type, jsonObjectType)) return CompiledNodeKind.OBJECT_JSON_OBJECT;
+        if (isAssignableErasure(type, jsonObjectType)) return CompiledNodeKind.OBJECT_JOJO;
 
-        if (isSameErasure(type, jsonArrayType)) return NodeKind.ARRAY_JSON_ARRAY;
-        if (isAssignableErasure(type, jsonArrayType)) return NodeKind.ARRAY_JAJO;
+        if (isSameErasure(type, jsonArrayType)) return CompiledNodeKind.ARRAY_JSON_ARRAY;
+        if (isAssignableErasure(type, jsonArrayType)) return CompiledNodeKind.ARRAY_JAJO;
 
-        if (isAssignableErasure(type, setType)) return NodeKind.ARRAY_SET;
+        if (isAssignableErasure(type, setType)) return CompiledNodeKind.ARRAY_SET;
 
-        return NodeKind.UNKNOWN;
+        return CompiledNodeKind.UNKNOWN;
     }
 
     public JsonType jsonType(TypeMirror type) {
-        return JsonType.of(nodeKind(type));
+        return nodeKind(type).jsonType();
     }
 
     /**
      * Returns whether kind is a statically known OBNT object shape.
      */
-    public boolean isObjectNode(NodeKind kind) {
+    public boolean isObjectNode(CompiledNodeKind kind) {
         switch (kind) {
             case OBJECT_POJO:
             case OBJECT_MAP:
@@ -189,7 +188,7 @@ public final class TypeSystem {
     /**
      * Returns whether kind is a statically known OBNT array shape.
      */
-    public boolean isArrayNode(NodeKind kind) {
+    public boolean isArrayNode(CompiledNodeKind kind) {
         switch (kind) {
             case ARRAY_ARRAY:
             case ARRAY_LIST:
@@ -249,7 +248,7 @@ public final class TypeSystem {
     }
 
     public boolean isCompileTimeUnknown(TypeMirror type) {
-        return nodeKind(type) == NodeKind.COMPILE_TIME_UNKNOWN;
+        return nodeKind(type) == CompiledNodeKind.COMPILE_TIME_UNKNOWN;
     }
 
     /**
@@ -261,9 +260,9 @@ public final class TypeSystem {
         type = concrete(type);
         TypeElement element = typeElement(type);
         if (element == null || NodeAnnotations.oneOf(type) == null) return false;
-        NodeKind kind = nodeKind(type);
-        return (kind == NodeKind.COMPILE_TIME_UNKNOWN
-                || kind == NodeKind.OBJECT_JOJO || kind == NodeKind.ARRAY_JAJO)
+        CompiledNodeKind kind = nodeKind(type);
+        return (kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN
+                || kind == CompiledNodeKind.OBJECT_JOJO || kind == CompiledNodeKind.ARRAY_JAJO)
                 && !isExternalNode(type);
     }
 
@@ -271,7 +270,7 @@ public final class TypeSystem {
      * Returns whether the type belongs to a supported external JSON representation.
      *
      * <p>This answers representation capability, not shape. For example, a
-     * JsonNode may have any shape even though its precise NodeKind is unknown.</p>
+     * JsonNode may have any shape even though its precise CompiledNodeKind is unknown.</p>
      */
     public boolean isExternalNode(TypeMirror type) {
         if (!canUseExternalNode(type)) return false;
@@ -485,10 +484,10 @@ public final class TypeSystem {
 
         if (isAssignableErasure(type, setType)) return setReadElementType(type);
 
-        NodeKind kind = nodeKind(type);
+        CompiledNodeKind kind = nodeKind(type);
 
-        if (kind == NodeKind.ARRAY_JSON_ARRAY
-                || kind == NodeKind.ARRAY_JAJO) {
+        if (kind == CompiledNodeKind.ARRAY_JSON_ARRAY
+                || kind == CompiledNodeKind.ARRAY_JAJO) {
 
             return objectType;
         }
@@ -514,10 +513,10 @@ public final class TypeSystem {
 
         if (isAssignableErasure(type, setType)) return setWriteElementType(type);
 
-        NodeKind kind = nodeKind(type);
+        CompiledNodeKind kind = nodeKind(type);
 
-        if (kind == NodeKind.ARRAY_JSON_ARRAY
-                || kind == NodeKind.ARRAY_JAJO) {
+        if (kind == CompiledNodeKind.ARRAY_JSON_ARRAY
+                || kind == CompiledNodeKind.ARRAY_JAJO) {
 
             return objectType;
         }
@@ -800,36 +799,36 @@ public final class TypeSystem {
 
     /** External adapters may not replace native representations or Object. */
     public boolean canUseExternalNode(TypeMirror type) {
-        return type != null && !isObject(type) && nativeKind(type) == NodeKind.UNKNOWN;
+        return type != null && !isObject(type) && nativeKind(type) == CompiledNodeKind.UNKNOWN;
     }
 
     /** Validate a codec declaration, not a second public node classification. */
     public void validateCodecDeclaration(TypeMirror valueType, TypeMirror rawType) {
-        if (nativeKind(valueType) != NodeKind.UNKNOWN) {
+        if (nativeKind(valueType) != CompiledNodeKind.UNKNOWN) {
             throw new IllegalArgumentException("cannot register ValueCodec for native OBNT type '"
                     + valueType + "'");
         }
-        if (codecKind(rawType) == NodeKind.UNKNOWN) {
+        if (codecKind(rawType) == CompiledNodeKind.UNKNOWN) {
             throw new IllegalArgumentException("invalid ValueCodec raw type '" + rawType
                     + "': expected String, Number, Boolean, Map or List");
         }
     }
 
     /** Logical value kind of a permitted codec raw type. */
-    private NodeKind codecKind(TypeMirror rawType) {
+    private CompiledNodeKind codecKind(TypeMirror rawType) {
         switch (nativeKind(rawType)) {
             case VALUE_STRING:
-                return NodeKind.VALUE_CODEC_STRING;
+                return CompiledNodeKind.VALUE_CODEC_STRING;
             case VALUE_NUMBER:
-                return NodeKind.VALUE_CODEC_NUMBER;
+                return CompiledNodeKind.VALUE_CODEC_NUMBER;
             case VALUE_BOOLEAN:
-                return NodeKind.VALUE_CODEC_BOOLEAN;
+                return CompiledNodeKind.VALUE_CODEC_BOOLEAN;
             case OBJECT_MAP:
-                return isSameErasure(rawType, mapType) ? NodeKind.VALUE_CODEC_MAP : NodeKind.UNKNOWN;
+                return isSameErasure(rawType, mapType) ? CompiledNodeKind.VALUE_CODEC_MAP : CompiledNodeKind.UNKNOWN;
             case ARRAY_LIST:
-                return isSameErasure(rawType, listType) ? NodeKind.VALUE_CODEC_LIST : NodeKind.UNKNOWN;
+                return isSameErasure(rawType, listType) ? CompiledNodeKind.VALUE_CODEC_LIST : CompiledNodeKind.UNKNOWN;
             default:
-                return NodeKind.UNKNOWN;
+                return CompiledNodeKind.UNKNOWN;
         }
     }
 

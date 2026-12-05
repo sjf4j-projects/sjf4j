@@ -1,7 +1,6 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.mapping.target.TargetPlan;
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.mapping.ArrayPolicy;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
 import org.sjf4j.annotation.mapping.RawPolicy;
@@ -15,6 +14,7 @@ import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.property.Property;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.Element;
@@ -205,7 +205,7 @@ public final class MappingCompiler {
                 compileDynamicSources(plan, targetType, constructorArguments, assignments);
 
         String objectRootAdapter = plan.sources().size() == 1 && plan.rules().isEmpty()
-                && types.nodeKind(plan.primarySourceType()) == NodeKind.COMPILE_TIME_UNKNOWN
+                && types.nodeKind(plan.primarySourceType()) == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 ? context.metadata.externalNodeReference(plan.primarySourceType()) : null;
         return CompiledMethod.object(plan, targetType, creation, constructorArguments, assignments, dynamicSources,
                 objectRootAdapter);
@@ -215,12 +215,12 @@ public final class MappingCompiler {
     private Assignment compileAssignment(MappingPlan plan, TargetPlan target, Value value,
                                          MappingPlan.Rule rule, GeneratedClass generated) {
         Assignment.Kind strategy = Assignment.Kind.REPLACE;
-        NodeKind arrayTargetKind = null;
+        CompiledNodeKind arrayTargetKind = null;
         if (target.kind() == TargetPlan.Kind.PATH) {
             // Explicit paths are writes, not implicit in-place container updates.
             strategy = Assignment.Kind.PATH;
         } else if (plan.update()) {
-            NodeKind kind = types.nodeKind(target.type());
+            CompiledNodeKind kind = types.nodeKind(target.type());
             NodeAccess access = target.propertyAccess();
             if (types.isArrayNode(kind)) {
                 ArrayPolicy policy = plan.arrayPolicy(rule);
@@ -229,8 +229,8 @@ public final class MappingCompiler {
                             "array update target '" + target.expression() + "' must be readable");
                     return null;
                 }
-                NodeKind existingKind = types.nodeKind(access.readType());
-                if (existingKind == NodeKind.ARRAY_SET && policy == ArrayPolicy.SET) {
+                CompiledNodeKind existingKind = types.nodeKind(access.readType());
+                if (existingKind == CompiledNodeKind.ARRAY_SET && policy == ArrayPolicy.SET) {
                     error(plan.method(), generated, "ArrayPolicy.SET requires an indexed target");
                     return null;
                 }
@@ -246,10 +246,10 @@ public final class MappingCompiler {
                 if (!validateArrayContents(plan, existingKind, policy, generated)) return null;
                 strategy = Assignment.Kind.ARRAY_UPDATE;
                 arrayTargetKind = existingKind;
-            } else if (kind == NodeKind.OBJECT_MAP || kind == NodeKind.OBJECT_JSON_OBJECT
-                    || kind == NodeKind.OBJECT_JOJO) {
+            } else if (kind == CompiledNodeKind.OBJECT_MAP || kind == CompiledNodeKind.OBJECT_JSON_OBJECT
+                    || kind == CompiledNodeKind.OBJECT_JOJO) {
                 ObjectPolicy policy = plan.objectPolicy(rule);
-                if (kind != NodeKind.OBJECT_MAP && policy != ObjectPolicy.PUT) {
+                if (kind != CompiledNodeKind.OBJECT_MAP && policy != ObjectPolicy.PUT) {
                     error(plan.method(), generated, "ObjectPolicy." + policy + " requires a Map target");
                     return null;
                 }
@@ -258,7 +258,7 @@ public final class MappingCompiler {
                             "object update target '" + target.expression() + "' must be readable");
                     return null;
                 }
-                strategy = kind == NodeKind.OBJECT_MAP && value.kind() == Value.Kind.READ
+                strategy = kind == CompiledNodeKind.OBJECT_MAP && value.kind() == Value.Kind.READ
                         && value.conversion().kind() == ConverterResolver.Conversion.Kind.CONTAINER
                         ? Assignment.Kind.DIRECT_MAP_UPDATE : Assignment.Kind.OBJECT_UPDATE;
             }
@@ -266,13 +266,13 @@ public final class MappingCompiler {
         return new Assignment(strategy, target, value, rule, arrayTargetKind);
     }
 
-    private boolean validateArrayContents(MappingPlan plan, NodeKind kind,
+    private boolean validateArrayContents(MappingPlan plan, CompiledNodeKind kind,
                                           ArrayPolicy policy, GeneratedClass generated) {
-        if (kind == NodeKind.ARRAY_SET && policy == ArrayPolicy.SET) {
+        if (kind == CompiledNodeKind.ARRAY_SET && policy == ArrayPolicy.SET) {
             error(plan.method(), generated, "ArrayPolicy.SET requires an indexed target");
             return false;
         }
-        if (kind == NodeKind.ARRAY_ARRAY && policy == ArrayPolicy.ADD) {
+        if (kind == CompiledNodeKind.ARRAY_ARRAY && policy == ArrayPolicy.ADD) {
             error(plan.method(), generated, "ArrayPolicy.ADD cannot grow a Java array");
             return false;
         }
@@ -288,7 +288,7 @@ public final class MappingCompiler {
     private List<DynamicSource> compileDynamicSources(MappingPlan plan, TypeMirror targetType,
                                                       List<ConstructorArgument> constructorArguments,
                                                       List<Assignment> assignments) {
-        if (types.nodeKind(targetType) != NodeKind.OBJECT_JOJO) return Collections.emptyList();
+        if (types.nodeKind(targetType) != CompiledNodeKind.OBJECT_JOJO) return Collections.emptyList();
 
         Map<VariableElement, Set<String>> excluded = new LinkedHashMap<>();
         Set<String> declaredTargets = context.properties.resolve(targetType).keySet();
@@ -322,7 +322,7 @@ public final class MappingCompiler {
         List<DynamicSource> result = new ArrayList<>();
 
         for (VariableElement source : plan.sources()) {
-            NodeKind kind = types.nodeKind(plan.sourceType(source));
+            CompiledNodeKind kind = types.nodeKind(plan.sourceType(source));
 
             switch (kind) {
             case OBJECT_MAP:
@@ -426,7 +426,7 @@ public final class MappingCompiler {
 
         VariableElement source = plan.primarySource();
         TypeMirror sourceType = plan.primarySourceType();
-        NodeKind targetKind = types.nodeKind(plan.targetType());
+        CompiledNodeKind targetKind = types.nodeKind(plan.targetType());
 
         if (plan.update() && converters.isCodecConversion(
                 sourceType, plan.targetType())) {
@@ -437,14 +437,14 @@ public final class MappingCompiler {
             return null;
         }
 
-        if (plan.update() && targetKind == NodeKind.OBJECT_MAP &&
-                types.nodeKind(sourceType) != NodeKind.OBJECT_MAP) {
+        if (plan.update() && targetKind == CompiledNodeKind.OBJECT_MAP &&
+                types.nodeKind(sourceType) != CompiledNodeKind.OBJECT_MAP) {
             error(plan.method(), generated, "root Map update requires a declared Map source");
 
             return null;
         }
 
-        if (plan.update() && !types.isArrayNode(targetKind) && targetKind != NodeKind.OBJECT_MAP) {
+        if (plan.update() && !types.isArrayNode(targetKind) && targetKind != CompiledNodeKind.OBJECT_MAP) {
             error(plan.method(), generated, "automatic root update requires an array-like or Map target: "
                     + plan.targetType());
             return null;
@@ -452,8 +452,8 @@ public final class MappingCompiler {
 
         ConverterResolver.Conversion conversion;
 
-        if (plan.update() && types.nodeKind(sourceType) == NodeKind.OBJECT_MAP &&
-                targetKind == NodeKind.OBJECT_MAP) {
+        if (plan.update() && types.nodeKind(sourceType) == CompiledNodeKind.OBJECT_MAP &&
+                targetKind == CompiledNodeKind.OBJECT_MAP) {
             conversion = ConverterResolver.Conversion.container(sourceType, plan.targetType());
 
         } else {
@@ -504,35 +504,35 @@ public final class MappingCompiler {
                                                                  TypeMirror target, GeneratedClass generated) {
 
         if (converters.isExternalScalarConversion(source, target)) {
-            return types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
+            return types.nodeKind(source) == CompiledNodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
                     ? ConverterResolver.Conversion.rawCast(source, target)
                     : ConverterResolver.Conversion.scalar(source, target);
         }
         if (converters.isCodecConversion(source, target)) return converters.resolveCodecConversion(plan, source, target, generated);
         ConverterResolver.Conversion externalTarget = converters.externalTargetConversion(source, target);
         if (externalTarget != null) {
-            return types.nodeKind(source) == NodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
+            return types.nodeKind(source) == CompiledNodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
                     ? ConverterResolver.Conversion.rawCast(source, target) : externalTarget;
         }
 
-        NodeKind sourceKind = types.nodeKind(source);
-        NodeKind targetKind = types.nodeKind(target);
+        CompiledNodeKind sourceKind = types.nodeKind(source);
+        CompiledNodeKind targetKind = types.nodeKind(target);
 
         if ((types.isArrayNode(sourceKind) ||
-                sourceKind == NodeKind.COMPILE_TIME_UNKNOWN) &&
+                sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) &&
                 types.isArrayNode(targetKind)) {
 
             return ConverterResolver.Conversion.container(source, target);
         }
 
-        if (sourceKind == NodeKind.OBJECT_MAP &&
-                targetKind == NodeKind.OBJECT_MAP) {
+        if (sourceKind == CompiledNodeKind.OBJECT_MAP &&
+                targetKind == CompiledNodeKind.OBJECT_MAP) {
 
             return ConverterResolver.Conversion.container(source, target);
         }
 
         if ((types.isObjectNode(sourceKind) ||
-                sourceKind == NodeKind.COMPILE_TIME_UNKNOWN) &&
+                sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) &&
                 types.isObjectNode(targetKind)) {
 
             return ConverterResolver.Conversion.structural(source, target);
@@ -551,7 +551,7 @@ public final class MappingCompiler {
          * object mapping.
          */
         if (plan.create() && plan.sources().size() == 1 &&
-                types.nodeKind(plan.targetType()) == NodeKind.OBJECT_POJO &&
+                types.nodeKind(plan.targetType()) == CompiledNodeKind.OBJECT_POJO &&
                 types.isAssignableBoxedGeneric(plan.primarySourceType(), plan.targetType())) {
             return true;
         }
@@ -568,7 +568,7 @@ public final class MappingCompiler {
             return true;
         }
 
-        NodeKind kind = types.nodeKind(plan.targetType());
+        CompiledNodeKind kind = types.nodeKind(plan.targetType());
 
         switch (kind) {
             case OBJECT_MAP:
@@ -1044,7 +1044,7 @@ public final class MappingCompiler {
 
         private final Kind kind;
         final RootKind rootKind;
-        final NodeKind rootTargetKind;
+        final CompiledNodeKind rootTargetKind;
         final boolean guardRootConversionNull;
         final String objectRootAdapter;
 
@@ -1069,7 +1069,7 @@ public final class MappingCompiler {
                                List<ConstructorArgument> constructorArguments, List<Assignment> assignments,
                                List<DynamicSource> dynamicSources, Read rootSource,
                                ConverterResolver.Conversion rootConversion, RootKind rootKind,
-                               NodeKind rootTargetKind, boolean guardRootConversionNull, String objectRootAdapter) {
+                               CompiledNodeKind rootTargetKind, boolean guardRootConversionNull, String objectRootAdapter) {
             this.kind = kind;
             this.plan = plan;
             this.targetType = targetType;
@@ -1102,7 +1102,7 @@ public final class MappingCompiler {
         }
 
         static CompiledMethod root(MappingPlan plan, Read source, ConverterResolver.Conversion conversion,
-                                   RootKind rootKind, NodeKind targetKind, boolean guardNull) {
+                                   RootKind rootKind, CompiledNodeKind targetKind, boolean guardNull) {
             return new CompiledMethod(Kind.ROOT, plan, plan.targetType(), null,
                     null, null, null, source, conversion, rootKind, targetKind, guardNull, null);
         }
@@ -1180,9 +1180,9 @@ public final class MappingCompiler {
         private final Value value;
 
         private final MappingPlan.Rule rule;
-        final NodeKind arrayTargetKind;
+        final CompiledNodeKind arrayTargetKind;
 
-        Assignment(Kind kind, TargetPlan target, Value value, MappingPlan.Rule rule, NodeKind arrayTargetKind) {
+        Assignment(Kind kind, TargetPlan target, Value value, MappingPlan.Rule rule, CompiledNodeKind arrayTargetKind) {
             this.kind = kind;
             this.target = target;
             this.value = value;
@@ -1210,10 +1210,10 @@ public final class MappingCompiler {
     static final class DynamicSource {
 
         private final VariableElement source;
-        private final NodeKind kind;
+        private final CompiledNodeKind kind;
         private final Set<String> excludedNames;
 
-        DynamicSource(VariableElement source, NodeKind kind, Set<String> excludedNames) {
+        DynamicSource(VariableElement source, CompiledNodeKind kind, Set<String> excludedNames) {
             this.source = source;
             this.kind = kind;
             this.excludedNames = excludedNames == null ? Collections.<String>emptySet()
@@ -1224,7 +1224,7 @@ public final class MappingCompiler {
             return source;
         }
 
-        NodeKind kind() {
+        CompiledNodeKind kind() {
             return kind;
         }
 

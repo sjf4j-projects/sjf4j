@@ -1,11 +1,11 @@
 package org.sjf4j.processor.access;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
 import org.sjf4j.processor.property.PropertyResolver;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.util.Asserts;
 
@@ -39,7 +39,7 @@ public final class NodeAccessResolver {
         if (owner == null || name == null) return null;
 
         owner = types.concrete(owner);
-        NodeKind kind = types.nodeKind(owner);
+        CompiledNodeKind kind = types.nodeKind(owner);
 
         switch (kind) {
             case OBJECT_POJO:
@@ -80,7 +80,7 @@ public final class NodeAccessResolver {
         if (owner == null) return null;
 
         owner = types.concrete(owner);
-        NodeKind kind = types.nodeKind(owner);
+        CompiledNodeKind kind = types.nodeKind(owner);
 
         switch (kind) {
             case OBJECT_JOJO:
@@ -110,7 +110,7 @@ public final class NodeAccessResolver {
         if (owner == null) return null;
 
         owner = types.concrete(owner);
-        NodeKind kind = types.nodeKind(owner);
+        CompiledNodeKind kind = types.nodeKind(owner);
 
         switch (kind) {
             case ARRAY_ARRAY:
@@ -143,7 +143,7 @@ public final class NodeAccessResolver {
         if (owner == null) return null;
 
         owner = types.concrete(owner);
-        NodeKind kind = types.nodeKind(owner);
+        CompiledNodeKind kind = types.nodeKind(owner);
 
         switch (kind) {
             case ARRAY_LIST:

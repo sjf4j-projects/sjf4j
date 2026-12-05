@@ -4,12 +4,12 @@ import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.annotation.mapping.ArrayPolicy;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
 import org.sjf4j.annotation.mapping.NullValuePolicy;
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 
 import java.util.Map;
@@ -247,7 +247,7 @@ final class MappingUpdateEmitter {
     }
 
     private void emitArrayUpdate(JavaWriter out, NameAllocator names, TargetPlan destination,
-                                 String target, String value, NodeKind existingKind, ArrayPolicy policy, boolean ignoreNull) {
+                                 String target, String value, CompiledNodeKind existingKind, ArrayPolicy policy, boolean ignoreNull) {
         NodeAccess access = destination.propertyAccess();
 
         value = materialize(
@@ -331,7 +331,7 @@ final class MappingUpdateEmitter {
             NameAllocator names,
             String target,
             String value,
-            NodeKind targetKind,
+            CompiledNodeKind targetKind,
             ArrayPolicy policy) {
 
         if (policy == ArrayPolicy.ADD) {
@@ -345,7 +345,7 @@ final class MappingUpdateEmitter {
         }
 
         if (targetKind ==
-                NodeKind.ARRAY_ARRAY) {
+                CompiledNodeKind.ARRAY_ARRAY) {
 
             out.beginBlock(
                     "if (" +
@@ -411,7 +411,7 @@ final class MappingUpdateEmitter {
                         ".size())");
 
         if (targetKind ==
-                NodeKind.ARRAY_LIST) {
+                CompiledNodeKind.ARRAY_LIST) {
             out.line(
                     target +
                             ".set(" +
@@ -437,7 +437,7 @@ final class MappingUpdateEmitter {
         out.beginBlock("else");
 
         if (targetKind ==
-                NodeKind.ARRAY_LIST) {
+                CompiledNodeKind.ARRAY_LIST) {
             out.line(
                     target +
                             ".add(" +

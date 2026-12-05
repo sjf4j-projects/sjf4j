@@ -1,8 +1,8 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
@@ -90,8 +90,8 @@ final class SchemaValue {
         if (element != null && element.getKind() == ElementKind.ENUM) {
             return new SchemaValue(type, Shape.STRING, true);
         }
-        NodeKind kind = context.types.nodeKind(type);
-        if (kind == NodeKind.COMPILE_TIME_UNKNOWN) {
+        CompiledNodeKind kind = context.types.nodeKind(type);
+        if (kind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
             ExternalNodeMetadata adapter = context.metadata.externalNode(type);
             if (adapter != null) {
                 return new SchemaValue(type, Shape.DYNAMIC, false, true,
@@ -102,7 +102,7 @@ final class SchemaValue {
             // The JSON shape is statically fixed for structural Map/JOJO and
             // final POJO types. Non-final POJOs or codec-backed domain objects
             // may change shape at runtime, so keep them dynamic.
-            if (kind != NodeKind.OBJECT_POJO) {
+            if (kind != CompiledNodeKind.OBJECT_POJO) {
                 return new SchemaValue(type, Shape.OBJECT, false);
             }
             if (element != null && element.getModifiers().contains(Modifier.FINAL)) {
@@ -115,7 +115,7 @@ final class SchemaValue {
     /** A codec's Map/List encoding is a logical leaf, never a structural node. */
     static SchemaValue encoded(CompilationContext context, TypeMirror rawType) {
         TypeMirror boxed = context.types.boxed(rawType);
-        NodeKind kind = context.types.nodeKind(boxed);
+        CompiledNodeKind kind = context.types.nodeKind(boxed);
         switch (kind) {
             case VALUE_STRING: return new SchemaValue(boxed, Shape.STRING, false);
             case VALUE_NUMBER: return new SchemaValue(boxed, Shape.NUMBER, false);

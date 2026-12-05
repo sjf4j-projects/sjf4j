@@ -4,13 +4,13 @@ import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.processor.mapping.target.TargetCreationEmitter;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
-import org.sjf4j.NodeKind;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.MethodSignature;
 import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 
 import java.util.List;
@@ -100,7 +100,7 @@ public final class MappingEmitter {
         } else {
             String target = compiled.plan().targetParameter().getSimpleName().toString();
 
-            NodeKind targetKind = compiled.rootTargetKind;
+            CompiledNodeKind targetKind = compiled.rootTargetKind;
 
             if (compiled.rootKind == MappingCompiler.CompiledMethod.RootKind.ARRAY_UPDATE) {
                 String value =

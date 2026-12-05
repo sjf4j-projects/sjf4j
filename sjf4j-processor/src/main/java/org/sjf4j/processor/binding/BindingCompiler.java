@@ -3,7 +3,6 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.annotation.node.NodeIgnore;
@@ -21,6 +20,7 @@ import org.sjf4j.processor.discovery.OneOfMetadata;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -288,7 +288,7 @@ final class BindingCompiler {
 
         // Native containers and external trees precede codecs in the runtime
         // classification contract. Never override their structural semantics.
-        NodeKind nodeKind = context.types.nodeKind(type);
+        CompiledNodeKind nodeKind = context.types.nodeKind(type);
         if (nodeKind.isValueCodec()) {
             return BindingValue.Kind.VALUE_CODEC;
         }
@@ -298,7 +298,7 @@ final class BindingCompiler {
         // PARENT discriminators require the containing POJO's field order and
         // deferred state. Delegate only this POJO subtree, not its ancestors.
         if (direction == BindingPlan.Direction.READ_FROM
-                && (nodeKind == NodeKind.OBJECT_POJO || nodeKind == NodeKind.OBJECT_JOJO)
+                && (nodeKind == CompiledNodeKind.OBJECT_POJO || nodeKind == CompiledNodeKind.OBJECT_JOJO)
                 && hasParentOneOf(type)) {
             // Validate declarations even when the containing POJO uses Runtime.
             for (Property property : context.properties.resolveForBinding(type).values()) {
@@ -512,7 +512,7 @@ final class BindingCompiler {
                 || (type.getKind() != ElementKind.CLASS
                 && !"RECORD".equals(type.getKind().name()))
                 || !creators.isTypeAccessible(type, context.elements.getPackageOf(origin))
-                || context.types.nodeKind(subtype) != NodeKind.OBJECT_POJO
+                || context.types.nodeKind(subtype) != CompiledNodeKind.OBJECT_POJO
                 || hasParentOneOf(subtype)) return false;
 
         // Resolve exactly the constructor or annotated factory that compilePojo
@@ -562,7 +562,7 @@ final class BindingCompiler {
                 if (compiled == null) return false;
             }
             boolean cachedPojo = visible && compiled == null
-                    && context.types.nodeKind(subtype) == NodeKind.OBJECT_POJO;
+                    && context.types.nodeKind(subtype) == CompiledNodeKind.OBJECT_POJO;
             subtypes.add(new BindingValue.OneOfSubtype(subtype, compiled, cachedPojo));
         }
         value.oneOfSubtypes(subtypes);
@@ -616,7 +616,7 @@ final class BindingCompiler {
 
         TypeElement element = context.types.typeElement(type);
         if (element != null && element.getKind() == ElementKind.ENUM) return true;
-        NodeKind kind = context.types.nodeKind(type);
+        CompiledNodeKind kind = context.types.nodeKind(type);
         if (kind.isValueCodec()) return true;
         // The nested OneOf writer performs its own branch eligibility checks.
         if (context.types.isOneOfType(type)) return true;
@@ -628,9 +628,9 @@ final class BindingCompiler {
                 return true;
             case ARRAY_LIST:
             case ARRAY_SET:
-                if (kind == NodeKind.ARRAY_LIST ? !directList(BindingPlan.Direction.WRITE_TO, type)
+                if (kind == CompiledNodeKind.ARRAY_LIST ? !directList(BindingPlan.Direction.WRITE_TO, type)
                         : !directSet(BindingPlan.Direction.WRITE_TO, type)) return false;
-                return canCompileOneOfWriteGraph(kind == NodeKind.ARRAY_LIST
+                return canCompileOneOfWriteGraph(kind == CompiledNodeKind.ARRAY_LIST
                                 ? context.types.listReadElementType(type)
                                 : context.types.setReadElementType(type), visited, false);
             case OBJECT_MAP:
@@ -643,7 +643,7 @@ final class BindingCompiler {
                     PropertyAccess access = property.read();
                     if (access == null) continue;
                     if (!access.member().getModifiers().contains(Modifier.PUBLIC)) {
-                        if (mappedSubtype && kind == NodeKind.OBJECT_POJO
+                        if (mappedSubtype && kind == CompiledNodeKind.OBJECT_POJO
                                 && canInlineOneOfConstant(property)) continue;
                         return false;
                     }

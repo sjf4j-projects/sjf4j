@@ -1,12 +1,12 @@
 package org.sjf4j.processor.discovery;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.annotation.NodeAnnotations;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -66,10 +66,10 @@ final class OneOfResolver {
                 throw invalid(declared, "case type contains a PARENT @OneOf property: " + subtype);
             }
             if (key) {
-                NodeKind kind = context.types.nodeKind(subtype);
+                CompiledNodeKind kind = context.types.nodeKind(subtype);
                 TypeElement element = context.types.typeElement(subtype);
                 if (element == null || element.getKind() == ElementKind.INTERFACE
-                        || (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO)) {
+                        || (kind != CompiledNodeKind.OBJECT_POJO && kind != CompiledNodeKind.OBJECT_JOJO)) {
                     throw invalid(declared, "key discriminator requires a POJO case: " + subtype);
                 }
             }
@@ -105,15 +105,15 @@ final class OneOfResolver {
     }
 
     private JsonType staticOneOfRawShape(TypeMirror type) {
-        NodeKind kind = context.types.nodeKind(type);
+        CompiledNodeKind kind = context.types.nodeKind(type);
         if (kind.isValueCodec()) {
             TypeMirror raw = context.metadata.stableCodecRawType(type, null);
             return raw == null ? JsonType.UNKNOWN : context.types.jsonType(raw);
         }
         TypeElement element = context.types.typeElement(type);
-        if (kind == NodeKind.OBJECT_POJO && element != null
+        if (kind == CompiledNodeKind.OBJECT_POJO && element != null
                 && element.getKind() == ElementKind.INTERFACE) return JsonType.UNKNOWN;
-        return JsonType.of(kind);
+        return kind.jsonType();
     }
 
     /** Mirror Runtime's restriction, including non-public and inherited fields. */
