@@ -62,6 +62,56 @@ class CompiledConstructionValidationTest {
     }
 
     @Test
+    void checkedCreatorExceptionsRespectGeneratedInvocationBoundary() throws Exception {
+        String declarations = "record Source(String name) {} "
+                + "class Target { public String name; public Target() throws java.io.IOException {} } ";
+        NavigatorTestCompiler.Result rejected = compile(declarations, "Target map(Source source);");
+        assertFalse(rejected.success, rejected.diagnostics());
+        assertTrue(rejected.diagnostics().contains("creator declares unsupported checked exception java.io.IOException"),
+                rejected.diagnostics());
+        NavigatorTestCompiler.Result accepted = compile(declarations,
+                "Target map(Source source) throws java.io.IOException;");
+        assertTrue(accepted.success, accepted.diagnostics());
+
+        NavigatorTestCompiler.Result nested = compile(declarations
+                        + "record From(Source child) {} record To(Target child) {} ",
+                "To map(From source) throws java.io.IOException;");
+        assertFalse(nested.success, nested.diagnostics());
+        assertTrue(nested.diagnostics().contains("creator declares unsupported checked exception java.io.IOException"),
+                nested.diagnostics());
+    }
+
+    @Test
+    void ensureRejectsCheckedConstructorBeforeEmission() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Paths.java", "package fixture; import org.sjf4j.annotation.path.*; "
+                        + "@CompiledNavigator public interface Paths { "
+                        + "class Root { public Child child; } "
+                        + "class Child { public String name; public Child() throws java.io.IOException {} } "
+                        + "@EnsurePutByPath(\"$.child.name\") String put(Root root, String value); }"),
+                CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("creator declares unsupported checked exception java.io.IOException"),
+                result.diagnostics());
+    }
+
+    @Test
+    void binderRejectsCreatorOutsideHelperThrowsBoundary() throws Exception {
+        String prefix = "package fixture; import org.sjf4j.annotation.binding.*; "
+                + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
+                + "@Read Target read(String json); "
+                + "class Target { public String name; public Target() throws ";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Binder.java", prefix + "java.sql.SQLException {} } }"), CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("creator declares unsupported checked exception java.sql.SQLException"),
+                result.diagnostics());
+        NavigatorTestCompiler.Result accepted = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Binder.java", prefix + "java.io.IOException {} } }"), CodegenProcessor.class);
+        assertTrue(accepted.success, accepted.diagnostics());
+    }
+
+    @Test
     void rejectsNonStaticInnerPojoBeforeEmission() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Outer.java", "package fixture; public class Outer { "

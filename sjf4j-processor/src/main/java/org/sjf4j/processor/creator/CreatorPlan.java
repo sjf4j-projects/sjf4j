@@ -32,8 +32,8 @@ public final class CreatorPlan {
                 : Collections.unmodifiableList(new ArrayList<TypeMirror>(parameterTypes));
     }
 
-    public static CreatorPlan noArgs(TypeMirror targetType) {
-        return new CreatorPlan(Kind.NO_ARGS, targetType, null, null);
+    public static CreatorPlan noArgs(TypeMirror targetType, ExecutableElement constructor) {
+        return new CreatorPlan(Kind.NO_ARGS, targetType, constructor, null);
     }
 
     public static CreatorPlan constructor(TypeMirror targetType,

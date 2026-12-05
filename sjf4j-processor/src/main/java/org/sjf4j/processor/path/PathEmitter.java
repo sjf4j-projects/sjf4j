@@ -12,7 +12,8 @@ import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.processor.path.PathPlan.Step;
-import org.sjf4j.processor.path.PathPlan.Creation;
+import org.sjf4j.processor.creator.CreatorPlan;
+import org.sjf4j.processor.creator.CreatorEmitter;
 
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.type.TypeKind;
@@ -21,10 +22,12 @@ import javax.lang.model.type.TypeMirror;
 /** Emits direct Java source for fully compiled Get/Put path plans. */
 final class PathEmitter {
 
+    private final CompilationContext context;
     private final TypeSystem types;
     private final NodeReadEmitter reads;
 
     PathEmitter(CompilationContext context) {
+        this.context = context;
         this.types = context.types;
         this.reads = new NodeReadEmitter(context.types);
 
@@ -793,8 +796,8 @@ final class PathEmitter {
         emitNullReturn(out, resolved.plan.method);
     }
 
-    private String creationExpression(Creation creation) {
-        return JavaExpressions.newInstance(creation.typeName, creation.diamond);
+    private String creationExpression(CreatorPlan creation) {
+        return CreatorEmitter.inferredNoArgs(creation, context.typeUtils);
     }
 
     /*

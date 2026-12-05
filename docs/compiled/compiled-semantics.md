@@ -105,7 +105,7 @@ Codec option conflicts are diagnosed at the property-family merge, not
 again by individual compilers. Creator parameter metadata is normalized
 through NodeAnnotations; parameter selection and access eligibility remain
 operation-specific. `CreatorPlan` represents no-args construction, a constructor,
-or a factory for Mapper, JDBC and Binder. `CreatorEmitter` generates the call
+or a factory for Mapper, JDBC, Binder and Navigator ensure (no-args only). `CreatorEmitter` generates the call
 from that resolved plan; a static factory is qualified by its actual declaring
 type, not by the interface declaring the selection rule.
 Direct no-args allocation checks type, enclosing instance and constructor
@@ -113,7 +113,13 @@ accessibility through `StandardCreatorResolver`, from the actual generated
 interface's package. Mapper default collection implementations must be
 assignable to the declared target before source emission. A root Map update
 operates on the existing target and does not require an allocation strategy.
-Binder and Navigator retain their own narrower construction selection rules. Both property discovery policies exclude ignored member
+Binder and Navigator retain their own narrower construction selection rules.
+The default List, Set and Map implementations have one shared declaration;
+operation eligibility and allocation sizing remain separate. Checked creator
+exceptions must fit the emitted invocation boundary: declared throws for direct
+Mapper construction, SQLException for JDBC row construction, IOException for
+Binder read helpers, and no checked exceptions for Navigator ensure or shared
+mapping conversion helpers. Both property discovery policies exclude ignored member
 sources and ignored property types. The ordinary public structural view is
 not a promise of complete Runtime property strategy or alias-lookup parity;
 Binder retains its distinct Runtime-oriented discovery policy.
@@ -359,8 +365,8 @@ Compiled unit: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.
 `SchemaValue` selects Java execution projections from `CompiledNodeKind`;
 its numeric and direct collection eligibility checks are not a second OBNT
-classification. The exact `Collection` interface retains its legacy array
-projection; it is not a general OBNT container representation. Direct array,
+classification. `Collection` is not itself an OBNT array representation;
+its declared type does not guarantee the runtime value is an array node. Direct array,
 List and Set item types use `TypeSystem.readElementType`. Specialized UUID
 and URI format predicates require the selected built-in default codec, and
 must not bypass local external adapter selection.

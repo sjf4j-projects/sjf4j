@@ -182,7 +182,9 @@ public final class JdbcCompiler {
     private CompiledMethod compileObject(JdbcPlan plan, GeneratedClass generated) {
         CreatorPlan creation = creators.resolve(mapper, plan.method(), plan.rowType(), generated);
 
-        if (creation == null) return null;
+        if (creation == null || !creators.validateInvocation(creation,
+                Collections.singletonList(context.elements.getTypeElement("java.sql.SQLException").asType()),
+                plan.method(), generated)) return null;
 
         TypeMirror targetType = creation.targetType();
 

@@ -377,7 +377,7 @@ final class SchemaEmitter {
                 String access = check.dynamic
                         ? objectRead(adapter, variable, literal(property.name))
                         : check.jsonObject
-                        ? variable + ".getNode(" + literal(property.name) + ")"
+                        ? NodeReadEmitter.jsonObjectName(variable, literal(property.name))
                         : NodeReadEmitter.property(property.staticAccess, variable);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
@@ -402,7 +402,7 @@ final class SchemaEmitter {
     private static String objectRead(String adapter, String variable, String key) {
         return adapter == null
                 ? "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + key + ", " + DEFAULT_CONFIG + ")"
-                : adapter + ".getInObject(" + variable + ", " + key + ")";
+                : NodeReadEmitter.externalName(adapter, variable, key);
     }
 
     private final Map<String, String> codecFields = new LinkedHashMap<>();

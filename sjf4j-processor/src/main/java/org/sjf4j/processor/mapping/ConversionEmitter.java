@@ -1220,8 +1220,8 @@ public final class ConversionEmitter
 
     private String newContainerExpression(TypeMirror type, ShapePlan shape, String size) {
         switch (shape.allocation) {
-            case ARRAY_LIST: return "new java.util.ArrayList<>(" + size + ")";
-            case LINKED_SET: return "new java.util.LinkedHashSet<>(" + size + ")";
+            case ARRAY_LIST: return CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, size);
+            case LINKED_SET: return CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_SET, size);
             case JSON_ARRAY: return "new org.sjf4j.JsonArray()";
             case CONCRETE: return JavaExpressions.newInstance(type.toString(), false);
             case EXTERNAL: return externalFactory(type, shape, "createArrayNode");
@@ -1236,16 +1236,16 @@ public final class ConversionEmitter
             // Use long arithmetic to avoid overflow; HashMap caps table capacity
             // at 1 << 30. Zero and small maps can use fewer than 16 buckets.
             // A custom concrete Map retains its original no-arg construction.
-            return "new java.util.LinkedHashMap<>((int) " +
-                    "java.lang.Math.min(1073741824L, (((long) " + source +
-                    ".size() * 4L + 2L) / 3L)))";
+            return CreatorEmitter.defaultContainer(CompiledNodeKind.OBJECT_MAP,
+                    "(int) java.lang.Math.min(1073741824L, (((long) " + source +
+                    ".size() * 4L + 2L) / 3L))");
         }
         return JavaExpressions.newInstance(type.toString(), false);
     }
 
     private String newObjectExpression(TypeMirror type, ShapePlan shape) {
         switch (shape.allocation) {
-            case LINKED_MAP: return "new java.util.LinkedHashMap<>()";
+            case LINKED_MAP: return CreatorEmitter.defaultContainer(CompiledNodeKind.OBJECT_MAP, "");
             case CONCRETE: return JavaExpressions.newInstance(type.toString(), false);
             case JSON_OBJECT: return "new org.sjf4j.JsonObject()";
             case EXTERNAL: return externalFactory(type, shape, "createObjectNode");

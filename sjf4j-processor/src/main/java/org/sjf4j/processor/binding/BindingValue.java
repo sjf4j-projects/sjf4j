@@ -108,6 +108,10 @@ final class BindingValue {
                 || kind == Kind.EXTERNAL;
     }
 
+    boolean noArgsCreator() {
+        return creator != null && creator.kind() == CreatorPlan.Kind.NO_ARGS;
+    }
+
     CreatorPlan creator() {
         return creator;
     }

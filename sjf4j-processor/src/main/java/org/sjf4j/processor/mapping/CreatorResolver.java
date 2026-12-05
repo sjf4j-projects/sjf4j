@@ -57,6 +57,17 @@ public final class CreatorResolver {
     }
 
     /**
+     * Validates the actual generated invocation's checked-exception boundary.
+     */
+    public boolean validateInvocation(CreatorPlan plan, List<? extends TypeMirror> allowed,
+                                      ExecutableElement method, GeneratedClass generated) {
+        String problem = standardCreators.invocationProblem(plan, allowed);
+        if (problem == null) return true;
+        error(method, generated, problem);
+        return false;
+    }
+
+    /**
      * Resolves target creation for a non-MappingPlan caller such as JDBC.
      */
     public CreatorPlan resolve(TypeElement mapper, ExecutableElement method, TypeMirror targetType,

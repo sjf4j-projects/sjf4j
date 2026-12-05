@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.type.CompiledNodeKind;
+
 import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.processor.code.JavaWriter;
@@ -48,7 +51,7 @@ final class Jackson3NativeReadEmitter {
                 case LIST:
                     return supports(value.elementValue(), visiting);
                 case POJO:
-                    if (value.creator() != null || value.properties().isEmpty()) return false;
+                    if (!value.noArgsCreator() || value.properties().isEmpty()) return false;
                     for (BindingProperty property : value.properties()) {
                         if (!supports(property.value(), visiting)) return false;
                     }
@@ -89,7 +92,8 @@ final class Jackson3NativeReadEmitter {
 
     private void emitPojo(JavaWriter out, BindingValue value, ReadEmitter reads) {
         emitContainerStart(out, "START_OBJECT");
-        out.line(value.type() + " value = new " + value.type() + "();");
+        out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
+                java.util.Collections.emptyList(), false) + ";");
         out.line("int nameIndex;");
         out.beginBlock("while ((nameIndex = parser.nextNameMatch("
                 + matcherFieldName(value) + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
@@ -136,7 +140,7 @@ final class Jackson3NativeReadEmitter {
 
     private void emitList(JavaWriter out, BindingValue value) {
         emitContainerStart(out, "START_ARRAY");
-        out.line(value.type() + " value = new java.util.ArrayList<>();");
+        out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, "") + ";");
         out.line(TOKEN + " elementToken;");
         out.beginBlock("while ((elementToken = parser.nextToken()) != " + TOKEN + ".END_ARRAY)");
         out.beginBlock("if (elementToken == null)");
