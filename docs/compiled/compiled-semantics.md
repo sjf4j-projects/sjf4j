@@ -107,7 +107,13 @@ through NodeAnnotations; parameter selection and access eligibility remain
 operation-specific. `CreatorPlan` represents no-args construction, a constructor,
 or a factory for Mapper, JDBC and Binder. `CreatorEmitter` generates the call
 from that resolved plan; a static factory is qualified by its actual declaring
-type, not by the interface declaring the selection rule. Both property discovery policies exclude ignored member
+type, not by the interface declaring the selection rule.
+Direct no-args allocation checks type, enclosing instance and constructor
+accessibility through `StandardCreatorResolver`, from the actual generated
+interface's package. Mapper default collection implementations must be
+assignable to the declared target before source emission. A root Map update
+operates on the existing target and does not require an allocation strategy.
+Binder and Navigator retain their own narrower construction selection rules. Both property discovery policies exclude ignored member
 sources and ignored property types. The ordinary public structural view is
 not a promise of complete Runtime property strategy or alias-lookup parity;
 Binder retains its distinct Runtime-oriented discovery policy.

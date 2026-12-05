@@ -306,7 +306,7 @@ final class BindingCompiler {
                     return null;
                 }
             }
-            CreatorPlan creator = creators.resolveBinding(type, method, ignored -> {});
+            CreatorPlan creator = creators.resolveBinding(type, ignored -> {});
             if (creator != null && creator.kind() != CreatorPlan.Kind.NO_ARGS) {
                 List<? extends VariableElement> parameters = creator.executable().getParameters();
                 for (int i = 0; i < parameters.size(); i++) {
@@ -463,7 +463,7 @@ final class BindingCompiler {
         // Preflight the complete set before compiling children: a fallback
         // must not accidentally introduce compiler diagnostics.
         for (OneOfMetadata.Case candidate : oneOf.cases) {
-            if (!canCompileOneOfReadSubtype(candidate.type, oneOf.discriminatorKey, method)) return true;
+            if (!canCompileOneOfReadSubtype(candidate.type, oneOf.discriminatorKey)) return true;
         }
 
         List<BindingValue.OneOfSubtype> subtypes = new ArrayList<>();
@@ -499,13 +499,12 @@ final class BindingCompiler {
         return true;
     }
 
-    private boolean canCompileOneOfReadSubtype(TypeMirror subtype, String key,
-                                               ExecutableElement origin) {
+    private boolean canCompileOneOfReadSubtype(TypeMirror subtype, String key) {
         TypeElement type = context.types.typeElement(subtype);
         if (type == null
                 || (type.getKind() != ElementKind.CLASS
                 && !"RECORD".equals(type.getKind().name()))
-                || !creators.isTypeAccessible(type, context.elements.getPackageOf(origin))
+                || !creators.isTypeAccessible(type)
                 || context.types.nodeKind(subtype) != CompiledNodeKind.OBJECT_POJO
                 || hasParentOneOf(subtype)) return false;
 
@@ -514,7 +513,7 @@ final class BindingCompiler {
         // that consume the OneOf discriminator.
         // Preflight is optional: invalid/unsupported plans fall back to runtime
         // instead of emitting diagnostics or partially compiling subtype helpers.
-        CreatorPlan creator = creators.resolveBinding(subtype, origin, ignored -> {});
+        CreatorPlan creator = creators.resolveBinding(subtype, ignored -> {});
         if (creator == null) return false;
         if (creator.kind() != CreatorPlan.Kind.NO_ARGS) {
             List<? extends VariableElement> parameters = creator.executable().getParameters();
@@ -757,7 +756,7 @@ final class BindingCompiler {
         }
 
         if (value.direction() == BindingPlan.Direction.READ_FROM) {
-            CreatorPlan creator = creators.resolveBinding(value.type(), method,
+            CreatorPlan creator = creators.resolveBinding(value.type(),
                     message -> error(method, generated, message));
             if (creator == null) return false;
             if (creator.kind() != CreatorPlan.Kind.NO_ARGS) {
@@ -858,7 +857,7 @@ final class BindingCompiler {
      */
     private boolean compileRecord(BindingValue value, ExecutableElement method,
                                   GeneratedClass generated) {
-        CreatorPlan creator = creators.resolveBinding(value.type(), method,
+        CreatorPlan creator = creators.resolveBinding(value.type(),
                 message -> error(method, generated, message));
         if (creator == null) return false;
         if (creator.kind() == CreatorPlan.Kind.FACTORY) return compileCreatorPojo(value, creator, method, generated);
@@ -1083,7 +1082,7 @@ final class BindingCompiler {
     private boolean directList(BindingPlan.Direction direction, TypeMirror type) {
         if (direction == BindingPlan.Direction.READ_FROM) {
             TypeMirror elementType = context.types.listWriteElementType(type);
-            return elementType != null && canAssignImplementation(arrayListType, type);
+            return elementType != null && context.types.isAssignableErasure(arrayListType, type);
         }
 
         return context.types.listReadElementType(type) != null;
@@ -1092,7 +1091,7 @@ final class BindingCompiler {
     private boolean directSet(BindingPlan.Direction direction, TypeMirror type) {
         if (direction == BindingPlan.Direction.READ_FROM) {
             TypeMirror elementType = context.types.setWriteElementType(type);
-            return elementType != null && canAssignImplementation(linkedHashSetType, type);
+            return elementType != null && context.types.isAssignableErasure(linkedHashSetType, type);
         }
 
         return context.types.setReadElementType(type) != null;
@@ -1104,7 +1103,7 @@ final class BindingCompiler {
             TypeMirror valueType = context.types.mapWriteValueType(type);
             return keyType != null && valueType != null &&
                     context.typeUtils.isAssignable(stringType, keyType) &&
-                    canAssignImplementation(linkedHashMapType, type);
+                    context.types.isAssignableErasure(linkedHashMapType, type);
         }
 
         TypeMirror keyType = context.types.mapReadKeyType(type);
@@ -1113,10 +1112,6 @@ final class BindingCompiler {
                 context.types.isSameErasure(keyType, stringType);
     }
 
-    private boolean canAssignImplementation(TypeMirror implementation, TypeMirror target) {
-        return context.typeUtils.isAssignable(context.typeUtils.erasure(implementation),
-                context.typeUtils.erasure(target));
-    }
 
     private BindingValue.Kind unsupported(ExecutableElement method, GeneratedClass generated,
                                           TypeMirror type, String reason) {

@@ -2,6 +2,7 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.creator.StandardCreatorResolver;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -11,11 +12,7 @@ import org.sjf4j.processor.path.PathPlan.Step;
 import org.sjf4j.processor.path.PathPlan.Creation;
 
 import javax.lang.model.element.Element;
-import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.element.Modifier;
-import javax.lang.model.element.NestingKind;
-import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
@@ -29,6 +26,7 @@ final class PathCompiler {
 
     private final CompilationContext context;
     private final TypeSystem types;
+    private final StandardCreatorResolver creators;
 
     private final TypeMirror stringType;
     private final TypeMirror mapType;
@@ -39,6 +37,7 @@ final class PathCompiler {
     PathCompiler(CompilationContext context) {
         this.context = context;
         this.types = context.types;
+        this.creators = new StandardCreatorResolver(context);
 
         this.stringType = type(String.class.getName());
         this.mapType = type("java.util.Map");
@@ -620,156 +619,14 @@ final class PathCompiler {
             ExecutableElement method,
             GeneratedClass generated) {
 
+        String problem = creators.noArgsProblem(type);
+        if (problem != null) {
+            error(method, generated, "Ensure intermediate type " + type + " " + problem);
+            return null;
+        }
         TypeElement element = types.typeElement(type);
-
-        if (element == null) {
-            error(
-                    method,
-                    generated,
-                    "Unsupported ensure intermediate container type " +
-                            type);
-
-            return null;
-        }
-
-        if (element.getKind() == ElementKind.INTERFACE ||
-                element.getModifiers().contains(
-                        Modifier.ABSTRACT)) {
-
-            error(
-                    method,
-                    generated,
-                    "Ensure intermediate type " +
-                            type +
-                            " is abstract or an interface");
-
-            return null;
-        }
-
-        if (element.getNestingKind() ==
-                NestingKind.MEMBER &&
-                !element.getModifiers()
-                        .contains(Modifier.STATIC)) {
-
-            error(
-                    method,
-                    generated,
-                    "Ensure intermediate type " +
-                            type +
-                            " is a non-static inner class");
-
-            return null;
-        }
-
-        PackageElement generatedPackage = context.elements.getPackageOf(method);
-
-        if (!isTypeAccessible(
-                element,
-                generatedPackage)) {
-
-            error(
-                    method,
-                    generated,
-                    "Ensure intermediate type " +
-                            type +
-                            " is not accessible from generated code");
-
-            return null;
-        }
-
-        if (!hasAccessibleNoArgConstructor(
-                element,
-                generatedPackage)) {
-
-            error(
-                    method,
-                    generated,
-                    "Ensure intermediate type " +
-                            type +
-                            " must have an accessible no-arg constructor");
-
-            return null;
-        }
-
         String erased = context.typeUtils.erasure(type).toString();
-
         return new Creation(erased, !element.getTypeParameters().isEmpty());
-    }
-
-    private boolean isTypeAccessible(
-            TypeElement type,
-            PackageElement generatedPackage) {
-
-        Element current = type;
-
-        while (current instanceof TypeElement) {
-            TypeElement element = (TypeElement) current;
-
-            if (!element.getModifiers()
-                    .contains(Modifier.PUBLIC)) {
-
-                if (element.getModifiers()
-                        .contains(Modifier.PRIVATE)) {
-
-                    return false;
-                }
-
-                PackageElement ownerPackage = context.elements.getPackageOf(element);
-
-                if (!generatedPackage.equals(
-                        ownerPackage)) {
-
-                    return false;
-                }
-            }
-
-            current = element.getEnclosingElement();
-        }
-
-        return true;
-    }
-
-    private boolean hasAccessibleNoArgConstructor(
-            TypeElement type,
-            PackageElement generatedPackage) {
-
-        boolean foundConstructor = false;
-
-        PackageElement typePackage = context.elements.getPackageOf(type);
-        boolean samePackage = generatedPackage.equals(typePackage);
-
-        for (Element member : type.getEnclosedElements()) {
-            if (member.getKind() != ElementKind.CONSTRUCTOR) continue;
-
-            foundConstructor = true;
-
-            ExecutableElement constructor = (ExecutableElement) member;
-
-            if (!constructor.getParameters()
-                    .isEmpty()) {
-
-                continue;
-            }
-
-            if (constructor.getModifiers()
-                    .contains(Modifier.PUBLIC)) {
-
-                return true;
-            }
-
-            if (samePackage &&
-                    !constructor.getModifiers()
-                            .contains(Modifier.PRIVATE)) {
-
-                return true;
-            }
-        }
-
-        /*
-         * Defensive fallback for compiler models that do not expose the
-         * implicit default constructor as an enclosed element.
-         */
-        return !foundConstructor;
     }
 
     private boolean isObjectSegment(
