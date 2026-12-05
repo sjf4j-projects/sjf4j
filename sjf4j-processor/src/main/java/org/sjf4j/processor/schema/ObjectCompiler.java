@@ -51,7 +51,7 @@ final class ObjectCompiler {
                     String rootUri, int depth) {
         boolean dynamic = useDynamicAccess(type);
         SchemaValue owner = schemaCompiler.schemaValue(type);
-        TypeMirror childType = owner.childType;
+        TypeMirror childType = owner.externalAdapter == null ? null : owner.childType;
         SchemaValue elementValue = schemaCompiler.schemaValue(childType);
         SchemaValue dependentValue = owner.externalAdapter == null ? schemaCompiler.schemaValue(null) : owner;
         // In an isolated schema, successful properties/patternProperties mark

@@ -335,6 +335,13 @@ RegexEngine selection is explicitly shared with fallback predicates.
 
 Compiled unit: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.
+`SchemaValue` selects Java execution projections from `CompiledNodeKind`;
+its numeric and direct collection eligibility checks are not a second OBNT
+classification. The exact `Collection` interface retains its legacy array
+projection; it is not a general OBNT container representation. Direct array,
+List and Set item types use `TypeSystem.readElementType`. Specialized UUID
+and URI format predicates require the selected built-in default codec, and
+must not bypass local external adapter selection.
 Schema oneOf is an exactly-one-match assertion, not Java @OneOf dispatch.
 A Java subtype mapping can optimize the predicate only if the schema
 justifies it; otherwise evaluate the generic compiled branch count.
