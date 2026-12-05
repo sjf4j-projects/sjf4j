@@ -34,14 +34,16 @@ not a requirement to merge all plans into a universal IR.
 
 ### Compile-time type and codec queries
 
-`TypeSystem.nodeKind` is the sole compile-time node classification. It
-always uses the current compiled interface's metadata. Native OBNT types
+`TypeSystem.nodeKind` is the sole compile-time node classification. It returns
+`CompiledNodeKind`, a processor-owned representation independent of Runtime
+`NodeKind`. Both classifications map to the shared JSON-semantic `JsonType`.
+The compile-time classification always uses the current compiled interface's metadata. Native OBNT types
 take precedence, followed by external nodes, logical codec values, OneOf
 and ordinary POJOs. Native representation classification is an internal
 implementation detail, not a second public classification.
 
 Object, external and OneOf declared types have an unknown concrete
-representation at compilation time. OneOf dispatch remains a distinct
+representation at compilation time (`COMPILE_TIME_UNKNOWN`). OneOf dispatch remains a distinct
 operation strategy, selected only when its declaration is not shadowed
 by an earlier representation. JOJO and JAJO keep their native representation
 kind while subclass OneOf metadata can select a polymorphic construction

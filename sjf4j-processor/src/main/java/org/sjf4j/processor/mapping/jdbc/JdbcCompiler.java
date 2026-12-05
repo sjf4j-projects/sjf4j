@@ -2,7 +2,6 @@ package org.sjf4j.processor.mapping.jdbc;
 
 import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.processor.annotation.AnnotationValues;
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.mapping.jdbc.ColumnNamingPolicy;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.path.PathSyntax;
@@ -12,6 +11,7 @@ import org.sjf4j.processor.access.ResolvedPath;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.mapping.CreatorResolver;
 import org.sjf4j.processor.property.Property;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
@@ -112,11 +112,11 @@ public final class JdbcCompiler {
             return null;
         }
 
-        NodeKind kind = types.nodeKind(plan.rowType());
+        CompiledNodeKind kind = types.nodeKind(plan.rowType());
 
-        if (kind == NodeKind.OBJECT_MAP) return compileMap(plan, generated);
+        if (kind == CompiledNodeKind.OBJECT_MAP) return compileMap(plan, generated);
 
-        if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO
+        if (kind != CompiledNodeKind.OBJECT_POJO && kind != CompiledNodeKind.OBJECT_JOJO
                 && !types.isOneOfType(plan.rowType())) {
             error(plan.method(), generated, "Unsupported JDBC row target: " + plan.rowType());
             return null;
@@ -207,7 +207,7 @@ public final class JdbcCompiler {
 
         Map<String, JdbcPlan.Rule> rules = rulesByTarget(plan);
         Map<String, Property> properties = context.properties.resolve(targetType);
-        boolean jojo = types.nodeKind(targetType) == NodeKind.OBJECT_JOJO;
+        boolean jojo = types.nodeKind(targetType) == CompiledNodeKind.OBJECT_JOJO;
         List<ConstructorArgument> constructorArguments = new ArrayList<>();
         List<Assignment> assignments = new ArrayList<>();
         Set<String> constructorTargets = new HashSet<>();
@@ -679,7 +679,7 @@ public final class JdbcCompiler {
          * A built-in codec describes JSON serialization, not conversion
          * from the untyped JDBC value supplied by a driver.
          */
-        NodeKind kind = types.nodeKind(boxed);
+        CompiledNodeKind kind = types.nodeKind(boxed);
         if (kind.isValueCodec() && context.annotations.hasNodeValue(boxed)) {
             return read(column, ReadKind.NODE_VALUE, targetType);
         }

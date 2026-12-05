@@ -4,13 +4,13 @@ import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.processor.mapping.target.TargetAccessEmitter;
-import org.sjf4j.NodeKind;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 
 import java.util.List;
@@ -375,7 +375,7 @@ final class MappingWriteEmitter {
             return "new java.util.LinkedHashMap<>()";
         }
 
-        NodeKind kind =
+        CompiledNodeKind kind =
                 types.nodeKind(type);
 
         switch (kind) {

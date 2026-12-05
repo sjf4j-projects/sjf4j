@@ -143,6 +143,18 @@ class RegistryDiscoveryTest {
                 result.diagnostics());
         assertTrue(result.diagnostics().contains("KIND fixture.Choice -> COMPILE_TIME_UNKNOWN"),
                 result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND java.lang.Object -> COMPILE_TIME_UNKNOWN"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND java.lang.Character -> VALUE_STRING_CHARACTER"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND java.lang.Boolean -> VALUE_BOOLEAN"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND java.lang.Integer -> VALUE_NUMBER"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND java.util.Map -> OBJECT_MAP"),
+                result.diagnostics());
+        assertTrue(result.diagnostics().contains("KIND java.util.List -> ARRAY_LIST"),
+                result.diagnostics());
     }
 
     @Test

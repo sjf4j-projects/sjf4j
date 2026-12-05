@@ -44,7 +44,9 @@ public final class RegistryDiscoveryProbeProcessor extends AbstractProcessor {
         TypeElement owner = context.elements.getTypeElement("fixture.Binder");
         CompilationContext binder = context.forInterface(owner);
         CompiledMetadata metadata = binder.metadata;
-        for (String name : new String[]{"fixture.Money", "fixture.Amount", "fixture.Encoded", "fixture.Choice", "fixture.Tree", "fixture.TreeChild", UUID.class.getName(), Instant.class.getName(), String.class.getName()}) {
+        for (String name : new String[]{"fixture.Money", "fixture.Amount", "fixture.Encoded", "fixture.Choice", "fixture.Tree", "fixture.TreeChild", UUID.class.getName(), Instant.class.getName(), String.class.getName(),
+                Object.class.getName(), Character.class.getName(), Boolean.class.getName(),
+                Integer.class.getName(), "java.util.Map", "java.util.List"}) {
             TypeElement value = context.elements.getTypeElement(name);
             if (value == null) continue;
             processingEnv.getMessager().printMessage(Diagnostic.Kind.NOTE,

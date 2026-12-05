@@ -1,11 +1,11 @@
 package org.sjf4j.processor.property;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.PropertyStrategy;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.processor.annotation.NodeAnnotations;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.util.Asserts;
 
@@ -70,8 +70,8 @@ public final class PropertyResolver {
 
         if (!(owner instanceof DeclaredType)) return Collections.emptyMap();
 
-        NodeKind kind = types.nodeKind(owner);
-        if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO) return Collections.emptyMap();
+        CompiledNodeKind kind = types.nodeKind(owner);
+        if (kind != CompiledNodeKind.OBJECT_POJO && kind != CompiledNodeKind.OBJECT_JOJO) return Collections.emptyMap();
 
         TypeElement type = types.typeElement(owner);
         if (type == null) return Collections.emptyMap();
@@ -81,7 +81,7 @@ public final class PropertyResolver {
         if (cached != null) return cached;
 
         DeclaredType declaredOwner = (DeclaredType) owner;
-        boolean jojo = kind == NodeKind.OBJECT_JOJO;
+        boolean jojo = kind == CompiledNodeKind.OBJECT_JOJO;
 
         Map<String, Builder> builders = new LinkedHashMap<>();
 
@@ -162,7 +162,7 @@ public final class PropertyResolver {
         int beanPriority = fieldFirst ? 1 : 2;
 
         DeclaredType declaredOwner = (DeclaredType) owner;
-        boolean jojo = types.nodeKind(owner) == NodeKind.OBJECT_JOJO;
+        boolean jojo = types.nodeKind(owner) == CompiledNodeKind.OBJECT_JOJO;
         Map<String, BindingFamily> families = new LinkedHashMap<>();
         Set<String> beanFamilyNames = new HashSet<>();
         Set<String> seenFields = new HashSet<>();
