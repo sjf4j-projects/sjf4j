@@ -39,6 +39,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -100,7 +101,7 @@ public class TypeRegistryTest {
     @Test
     public void testOptionalTypesBypassRegistry() {
         for (Class<?> type : new Class<?>[]{Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class}) {
-            assertTrue(TypeRegistry.isFastNoneType(type));
+            assertFalse(TypeRegistry.isFastNoneType(type));
             assertSame(TypeInfo.NONE, TypeRegistry.registerTypeInfo(type));
             assertThrows(BindingException.class, () -> TypeRegistry.requireRegisteredPojoInfo(type));
         }

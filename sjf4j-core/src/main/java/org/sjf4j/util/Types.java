@@ -13,10 +13,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.OptionalLong;
-import java.util.OptionalDouble;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -86,31 +82,6 @@ public final class Types {
      */
     public static Class<?> rawBox(Type type) {
         return box(rawClazz(type));
-    }
-
-    /**
-     * Resolves one Optional layer's declared content type, preserving nested
-     * generic structure. Raw Optional has Object content; primitive wrappers
-     * have boxed numeric content types.
-     */
-    public static Type optionalContentType(Type type) {
-        if (type instanceof TypeVariable<?>) {
-            Type[] bounds = ((TypeVariable<?>) type).getBounds();
-            return optionalContentType(bounds.length == 0 ? Object.class : bounds[0]);
-        }
-        if (type instanceof WildcardType) {
-            Type[] bounds = ((WildcardType) type).getUpperBounds();
-            return optionalContentType(bounds.length == 0 ? Object.class : bounds[0]);
-        }
-        Class<?> raw = rawClazz(type);
-        if (raw == Optional.class) {
-            return type instanceof ParameterizedType
-                    ? ((ParameterizedType) type).getActualTypeArguments()[0] : Object.class;
-        }
-        if (raw == OptionalInt.class) return Integer.class;
-        if (raw == OptionalLong.class) return Long.class;
-        if (raw == OptionalDouble.class) return Double.class;
-        throw new NodeException("not an Optional type: " + type);
     }
 
     /**

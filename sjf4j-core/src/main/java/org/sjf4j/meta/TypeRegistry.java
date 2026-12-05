@@ -64,7 +64,7 @@ public final class TypeRegistry {
     /**
      * Returns type metadata and optionally requires an object binding.
      * <p>
-     * Resolution order is: cache hit, standard Java collections,
+     * Resolution order is: cache hit, native Optional exclusion, standard Java collections,
      * ServiceLoader-discovered external node, {@code @NodeValue}/registered codec,
      * {@code @OneOf}, object analysis, then the none marker.
      *
@@ -84,6 +84,16 @@ public final class TypeRegistry {
                 throw new BindingException("class '" + clazz.getName() + "' is not a POJO");
             }
             return ti;
+        }
+
+        // Native Optional wrappers are handled directly by node operations.
+        // Keep their exclusion off the common cache-hit path.
+        if (clazz == Optional.class || clazz == OptionalInt.class
+                || clazz == OptionalLong.class || clazz == OptionalDouble.class) {
+            if (requirePojo) {
+                throw new BindingException("class '" + clazz.getName() + "' is not a POJO");
+            }
+            return TypeInfo.NONE;
         }
 
         // Concrete Java containers take precedence over external adapters.
@@ -155,9 +165,7 @@ public final class TypeRegistry {
                 || clazz.isPrimitive()
                 || Enum.class.isAssignableFrom(clazz)
                 || clazz == Character.class
-                || clazz == Void.class
-                || clazz == Optional.class || clazz == OptionalInt.class
-                || clazz == OptionalLong.class || clazz == OptionalDouble.class;
+                || clazz == Void.class;
     }
 
 
