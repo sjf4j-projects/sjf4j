@@ -1,6 +1,5 @@
 package org.sjf4j.meta;
 
-import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeKind;
 import org.sjf4j.Nodes;
