@@ -15,6 +15,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Map;
@@ -54,6 +55,36 @@ class ReflectUtilTest {
     @Test
     void isPojoCandidate_acceptsUserPojo() {
         assertTrue(ReflectUtil.isPojoCandidate(SimplePojo.class));
+    }
+
+    @Test
+    void bigIntegerUsesFastNonePath() {
+        assertTrue(ReflectUtil.isFastNoneType(BigInteger.class));
+        assertTrue(TypeRegistry.registerTypeInfo(BigInteger.class).isNone());
+    }
+
+    @Test
+    void annotationIsNotPojoButIsNotExcludedFromRegistryDiscovery() {
+        assertFalse(ReflectUtil.isFastNoneType(NodeProperty.class));
+        assertFalse(ReflectUtil.isSlowNoneType(NodeProperty.class));
+        assertFalse(ReflectUtil.isPojoCandidate(NodeProperty.class));
+    }
+
+    @Test
+    void isPojoCandidate_acceptsAnonymousPojoSubclass() {
+        SimplePojo value = anonymousPojo();
+        Class<?> clazz = value.getClass();
+        assertTrue(clazz.isAnonymousClass());
+        assertTrue(ReflectUtil.isPojoCandidate(clazz));
+        PojoInfo info = TypeRegistry.requireRegisteredPojoInfo(clazz);
+        assertNotNull(info.propertyLookup.get("a"));
+        assertNotNull(info.propertyLookup.get("extra"));
+    }
+
+    private static SimplePojo anonymousPojo() {
+        return new SimplePojo() {
+            public String extra = "value";
+        };
     }
 
     static class SimplePojo {
