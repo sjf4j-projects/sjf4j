@@ -37,6 +37,7 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -45,6 +46,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -58,30 +63,58 @@ import java.util.function.Supplier;
 public final class ReflectUtil {
 
 
+    /** Type classes for which the registry always returns {@link TypeInfo#NONE}. */
+    public static boolean isFastNoneType(Class<?> clazz) {
+        return clazz == null || clazz == Object.class || clazz == String.class
+                || clazz == Boolean.class || clazz.isPrimitive()
+                || clazz == Integer.class || clazz == Long.class
+                || clazz == Double.class || clazz == Float.class || clazz == Short.class
+                || clazz == Byte.class || clazz == BigDecimal.class
+                || clazz == Map.class || clazz == List.class
+                || clazz == Set.class || clazz.isArray()
+                || clazz == JsonObject.class || clazz == JsonArray.class
+                || clazz.isEnum();
+    }
+
+    public static boolean isSlowNoneType(Class<?> clazz) {
+        return clazz == Optional.class || clazz == OptionalInt.class
+                || clazz == OptionalLong.class || clazz == OptionalDouble.class
+                || Number.class.isAssignableFrom(clazz) || Enum.class.isAssignableFrom(clazz)
+                || clazz == Character.class || clazz == Void.class
+                || clazz.isAnnotation();
+    }
+
+
     /*
      * --------------------------------------------------------------
      * POJO
      * --------------------------------------------------------------
      */
 
+    private static final String[] FRAMEWORK_PREFIX = {
+            "java.", "javax.", "jdk."
+    };
+
     /**
      * Returns true when class can be treated as a POJO node type.
      */
     public static boolean isPojoCandidate(Class<?> clazz) {
-        if (clazz == null || clazz == Object.class || clazz.isPrimitive() || clazz == String.class ||
-                Number.class.isAssignableFrom(clazz) || clazz == Boolean.class) {
+        if (isFastNoneType(clazz) || isSlowNoneType(clazz)) {
             return false;
         }
-        if (clazz == JsonObject.class || clazz == JsonArray.class) {
+        if (Map.class.isAssignableFrom(clazz) || Collection.class.isAssignableFrom(clazz)) {
             return false;
         }
-        if (Map.class.isAssignableFrom(clazz) || Collection.class.isAssignableFrom(clazz) ||
-                clazz.isEnum() || clazz.isInterface() || clazz.isArray()) {
+        if (clazz.isInterface() || clazz.isSynthetic() || clazz.isAnonymousClass()) {
             return false;
         }
 
-        return !_isFrameworkPackage(clazz.getName());
+        String className = clazz.getName();
+        for (String prefix : FRAMEWORK_PREFIX) if (className.startsWith(prefix)) return false;
+        return true;
     }
+
+
 
 
     public static ContainerInfo analyzeContainer(Class<?> clazz) {
@@ -674,15 +707,6 @@ public final class ReflectUtil {
             return TypeRegistry.requireRegisteredValueInfo(rawType, valueFormat);
         }
         return null;
-    }
-
-    private static final String[] FRAMEWORK_PREFIX = {
-            "java.", "javax.", "jdk."
-    };
-
-    private static boolean _isFrameworkPackage(String clazzName) {
-        for (String prefix : FRAMEWORK_PREFIX) if (clazzName.startsWith(prefix)) return true;
-        return false;
     }
 
     public static CreatorInfo analyzeCreator(Class<?> clazz,

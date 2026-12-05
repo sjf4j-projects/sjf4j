@@ -23,7 +23,7 @@ public final class LazyTypeInfo {
      * {@link TypeInfo#NONE}, so callers can keep their scalar/container fast paths.
      */
     public static LazyTypeInfo of(Class<?> clazz) {
-        return TypeRegistry.isFastNoneType(clazz) ? null : new LazyTypeInfo(clazz);
+        return ReflectUtil.isFastNoneType(clazz) ? null : new LazyTypeInfo(clazz);
     }
 
     /** Returns the metadata, resolving it at most once in sequential use. */

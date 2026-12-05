@@ -67,7 +67,7 @@ public final class TypeRegistry {
      * @param requirePojo when true, results without object binding are rejected
      */
     public static TypeInfo registerTypeInfo(Class<?> clazz, boolean requirePojo) {
-        if (isFastNoneType(clazz)) {
+        if (ReflectUtil.isFastNoneType(clazz)) {
             if (requirePojo) {
                 throw new BindingException("class '" + Types.name(clazz) + "' is not a POJO");
             }
@@ -80,6 +80,13 @@ public final class TypeRegistry {
                 throw new BindingException("class '" + clazz.getName() + "' is not a POJO");
             }
             return ti;
+        }
+
+        if (ReflectUtil.isSlowNoneType(clazz)) {
+            if (requirePojo) {
+                throw new BindingException("class '" + Types.name(clazz) + "' is not a POJO");
+            }
+            return TypeInfo.NONE;
         }
 
         // Concrete Java containers take precedence over external adapters.
@@ -140,18 +147,6 @@ public final class TypeRegistry {
 
         TYPE_INFO_CACHE.put(clazz, TypeInfo.NONE);
         return TypeInfo.NONE;
-    }
-
-    /** Type classes for which the registry always returns {@link TypeInfo#NONE}. */
-    static boolean isFastNoneType(Class<?> clazz) {
-        return clazz == null || clazz == Object.class || clazz == String.class || clazz == Boolean.class
-                || Number.class.isAssignableFrom(clazz)
-                || clazz == Map.class || clazz == List.class || clazz == Set.class || clazz.isArray()
-                || clazz == JsonObject.class || clazz == JsonArray.class
-                || clazz.isPrimitive()
-                || Enum.class.isAssignableFrom(clazz)
-                || clazz == Character.class
-                || clazz == Void.class;
     }
 
 

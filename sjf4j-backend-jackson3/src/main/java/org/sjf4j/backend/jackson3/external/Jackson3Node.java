@@ -1,7 +1,6 @@
 package org.sjf4j.backend.jackson3.external;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
 import org.sjf4j.node.NodeWalker;
