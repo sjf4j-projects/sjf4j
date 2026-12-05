@@ -178,6 +178,7 @@ public class MapperCreatorMatrixTest {
         }
     }
 
+    @CompiledMapper
     @MappingCreator(targetType = DefaultView.class, creator = "this::newView")
     public interface StaticParentCreator {
         static DefaultView newView() {
