@@ -832,8 +832,9 @@ public final class NodeMapper {
 
         NodeKind targetKind = OptionalSupport.kindOf(toClazz);
         if (targetKind != NodeKind.UNKNOWN) {
-            NodeKind sourceKind = OptionalSupport.kindOf(node.getClass());
-            Object content = sourceKind == NodeKind.UNKNOWN ? node : OptionalSupport.unwrap(node, sourceKind);
+            NodeKind sourceKind = NodeKind.of(node);
+            if (sourceKind.isNull()) return OptionalSupport.wrap(null, targetKind);
+            Object content = sourceKind.isOptional() ? OptionalSupport.unwrap(node, sourceKind) : node;
             Class<?> contentClass = Types.rawBox(_optionalContentType(toClazz, targetKind));
             return OptionalSupport.wrap(_adapt(content, contentClass, lenient, config), targetKind);
         }
@@ -901,7 +902,8 @@ public final class NodeMapper {
 
     /**
      * Converts a node to its raw JSON-compatible representation using the
-     * supplied runtime config.
+     * supplied runtime config. Optional wrappers are recursively unwrapped,
+     * with empty wrappers represented as Java null.
      *
      * <p>Object nodes become maps, array nodes become lists, and node values
      * are converted through their configured value codecs.
