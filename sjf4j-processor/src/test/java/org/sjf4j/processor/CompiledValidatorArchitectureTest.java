@@ -26,6 +26,35 @@ class CompiledValidatorArchitectureTest {
                     + "\"items\":{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"number\"}]}}}}";
 
     @Test
+    void staticProjectionEmitsFieldAndGetterReads() throws Exception {
+        String model = "package fixture; public final class Model { "
+                + "public String name = \"good\"; "
+                + "public String getCode() { return \"ok\"; } }";
+        String schema = "{\"type\":\"object\",\"properties\":{"
+                + "\"name\":{\"type\":\"string\",\"minLength\":2},"
+                + "\"code\":{\"type\":\"string\",\"minLength\":2}}}";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                + "boolean valid(Model value); }";
+        NavigatorTestCompiler.Result result = compile(model, validator);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(generated.contains(".name"), generated);
+        assertTrue(generated.contains(".getCode()"), generated);
+        assertFalse(generated.contains("SchemaPlan"), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> modelType = loader.loadClass("fixture.Model");
+            Class<?> checkType = loader.loadClass("fixture.Check_Impl");
+            Object value = modelType.getConstructor().newInstance();
+            Object check = checkType.getConstructor().newInstance();
+            assertEquals(true, checkType.getMethod("valid", modelType).invoke(check, value));
+            modelType.getField("name").set(value, "x");
+            assertEquals(false, checkType.getMethod("valid", modelType).invoke(check, value));
+        }
+    }
+
+    @Test
     void sharesOnePlanAndOneItemFragmentAcrossBooleanAndDiagnosticMethods() throws Exception {
         // A type annotation has the same binding expression for every method.
         String model = "package fixture; import java.util.List; "

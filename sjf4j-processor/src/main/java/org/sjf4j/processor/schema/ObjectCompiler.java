@@ -8,6 +8,7 @@ import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.property.Property;
+import org.sjf4j.processor.property.PropertyAccess;
 import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
@@ -280,8 +281,7 @@ final class ObjectCompiler {
             Property property = dynamic ? null : javaProperties.get(name);
             if (!dynamic && property == null) continue;
             TypeMirror declared = property == null ? childType : property.read().type();
-            String access = property == null ? null
-                    : property.read().memberName() + (property.read().isMethod() ? "()" : "");
+            PropertyAccess access = property == null ? null : property.read();
             String uri = childPointer(rootUri, "properties", name);
             boolean explicitCodec = property != null && property.explicitCodec();
             Object propertySchema = propertyMap.getNode(name);

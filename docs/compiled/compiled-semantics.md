@@ -32,6 +32,12 @@ and [NodeAccessResolver][access]. Creator selection remains operation-specific
 when the public construction contracts differ. The table specifies ownership,
 not a requirement to merge all plans into a universal IR.
 
+`NodeReadEmitter` and `NodeWriteEmitter` own direct Java member expressions
+for resolved `PropertyAccess`, including Binder-specific properties and Validator
+static projections. Schema check plans retain the resolved property metadata,
+not Java source fragments. Presence, null handling, bounds and conversion
+remain operation-specific.
+
 ### Compile-time type and codec queries
 
 `TypeSystem.nodeKind` is the sole compile-time node classification. It returns
