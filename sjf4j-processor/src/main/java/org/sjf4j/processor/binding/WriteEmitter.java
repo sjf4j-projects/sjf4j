@@ -1,10 +1,10 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
-import org.sjf4j.processor.property.PropertyAccess;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -420,7 +420,7 @@ final class WriteEmitter {
 
     static String propertyExpression(BindingProperty property, String owner) {
         return property.constantString() == null
-                ? access(property.access(), owner)
+                ? NodeReadEmitter.property(property.access(), owner)
                 : JavaWriter.stringLiteral(property.constantString());
     }
 
@@ -429,10 +429,5 @@ final class WriteEmitter {
         return usesNativeStructure() || streaming.requiresWriteHelper(value);
     }
 
-    static String access(PropertyAccess access, String owner) {
-        if (access.isMethod()) return owner + '.' + access.memberName() + "()";
-
-        return owner + '.' + access.memberName();
-    }
 
 }

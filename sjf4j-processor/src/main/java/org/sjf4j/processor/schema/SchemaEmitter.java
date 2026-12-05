@@ -1,5 +1,6 @@
 package org.sjf4j.processor.schema;
 
+import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.schema.SchemaSupport;
 import org.sjf4j.schema.SchemaUtil;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -377,7 +378,7 @@ final class SchemaEmitter {
                         ? objectRead(adapter, variable, literal(property.name))
                         : check.jsonObject
                         ? variable + ".getNode(" + literal(property.name) + ")"
-                        : variable + "." + property.staticAccess;
+                        : NodeReadEmitter.property(property.staticAccess, variable);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
                         : adapter != null ? owner.childType.toString() : property.value.localType();
@@ -844,7 +845,7 @@ final class SchemaEmitter {
             lines.add("    " + subtype.type + " " + typed
                     + " = (" + subtype.type + ") " + expression + ";");
             if (subtype.guardedBranch >= 0) {
-                String accessor = typed + "." + subtype.discriminatorAccess;
+                String accessor = NodeReadEmitter.property(subtype.discriminatorAccess, typed);
                 lines.add("    if (" + literal(subtype.discriminatorValue)
                         + ".equals(" + accessor + ")) {");
                 SchemaCheck branch = subtype.check.branches.get(subtype.guardedBranch);

@@ -1,5 +1,6 @@
 package org.sjf4j.processor.schema;
 
+import org.sjf4j.processor.property.PropertyAccess;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -118,12 +119,12 @@ abstract class SchemaCheck {
             final GenericOneOfCheck check;
             // Present only if the schema proves mutually exclusive discriminator
             // values and a direct, JSON-visible accessor is available.
-            final String discriminatorAccess;
+            final PropertyAccess discriminatorAccess;
             final String discriminatorValue;
             final int guardedBranch;
 
             Subtype(String type, SchemaValue value, GenericOneOfCheck check,
-                    String discriminatorAccess, String discriminatorValue, int guardedBranch) {
+                    PropertyAccess discriminatorAccess, String discriminatorValue, int guardedBranch) {
                 this.type = type;
                 this.value = value;
                 this.check = check;
@@ -385,10 +386,10 @@ abstract class SchemaCheck {
 
     static final class PropertyCheck {
         final String name;
-        final String staticAccess;
+        final PropertyAccess staticAccess;
         final SchemaValue value;
         final SchemaCheck check;
-        PropertyCheck(String name, String staticAccess, SchemaValue value, SchemaCheck check) {
+        PropertyCheck(String name, PropertyAccess staticAccess, SchemaValue value, SchemaCheck check) {
             this.name = name;
             this.staticAccess = staticAccess;
             this.value = value;

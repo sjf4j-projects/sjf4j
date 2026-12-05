@@ -139,7 +139,7 @@ final class OneOfCompiler {
                 if (check == null || check.hasFallback()) return null;
                 branches.add(check);
             }
-            String guardAccess = null;
+            PropertyAccess guardAccess = null;
             String guardValue = null;
             int guardIndex = -1;
             if (disjoint && candidate.when.length == 1) {
@@ -154,7 +154,7 @@ final class OneOfCompiler {
                                 && !member.getModifiers().contains(Modifier.STATIC)
                                 && member.getAnnotation(NodeIgnore.class) == null
                                 && "java.lang.String".equals(access.type().toString())) {
-                            guardAccess = access.memberName() + (access.isMethod() ? "()" : "");
+                            guardAccess = access;
                             guardValue = expected;
                             guardIndex = i;
                         }

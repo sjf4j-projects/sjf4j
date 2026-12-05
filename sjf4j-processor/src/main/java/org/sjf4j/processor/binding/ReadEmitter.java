@@ -1,11 +1,11 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
-import org.sjf4j.processor.property.PropertyAccess;
 
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
@@ -569,7 +569,7 @@ final class ReadEmitter {
         for (BindingProperty property : value.properties()) {
             if (property.pendingIndex() < 0) continue;
             out.beginBlock("if (" + names.pendingFlag(property) + ")");
-            out.line(assignment(property.access(), "value", names.creatorLocal(property)));
+            out.line(NodeWriteEmitter.property(property.access(), "value", names.creatorLocal(property)) + ";");
             out.endBlock();
         }
         out.line("return value;");
@@ -711,7 +711,7 @@ final class ReadEmitter {
                 out.line(names.creatorLocal(property) + " = " + expression + ";");
                 out.line(names.pendingFlag(property) + " = true;");
             } else {
-                out.line(assignment(property.access(), owner, expression));
+                out.line(NodeWriteEmitter.property(property.access(), owner, expression) + ";");
             }
             return;
         }
@@ -1010,12 +1010,5 @@ final class ReadEmitter {
                 ? expression : "(" + value.type() + ") " + expression;
     }
 
-    private String assignment(PropertyAccess access, String owner, String expression) {
-        if (access.isMethod()) {
-            return owner + '.' + access.memberName() + '(' + expression + ");";
-        }
-
-        return owner + '.' + access.memberName() + " = " + expression + ";";
-    }
 
 }

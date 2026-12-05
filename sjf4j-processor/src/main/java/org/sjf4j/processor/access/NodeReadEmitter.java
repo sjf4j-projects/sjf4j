@@ -30,10 +30,8 @@ public final class NodeReadEmitter {
     /** Named read without a cast; callers may apply their own type policy. */
     public static String rawName(NodeAccess access, String owner, String key) {
         switch (access.kind()) {
-            case PROPERTY: {
-                PropertyAccess read = access.property().read();
-                return owner + "." + read.memberName() + (read.isMethod() ? "()" : "");
-            }
+            case PROPERTY:
+                return property(access.property().read(), owner);
             case MAP:
                 return owner + ".get(" + key + ")";
             case JSON_OBJECT:
@@ -45,6 +43,11 @@ public final class NodeReadEmitter {
             default:
                 throw new IllegalArgumentException("Not a named node access: " + access.kind());
         }
+    }
+
+    /** Direct Java member read, independent of the property discovery strategy. */
+    public static String property(PropertyAccess read, String owner) {
+        return owner + "." + read.memberName() + (read.isMethod() ? "()" : "");
     }
 
     /** @param index a normalized index expression; caller owns bounds checks */

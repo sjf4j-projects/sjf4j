@@ -18,12 +18,8 @@ public final class NodeWriteEmitter {
     /** The key is an already escaped Java expression; properties ignore it. */
     public static String name(NodeAccess access, String owner, String key, String value) {
         switch (access.kind()) {
-            case PROPERTY: {
-                PropertyAccess write = access.property().write();
-                return write.isMethod()
-                        ? owner + "." + write.memberName() + "(" + value + ")"
-                        : owner + "." + write.memberName() + " = " + value;
-            }
+            case PROPERTY:
+                return property(access.property().write(), owner, value);
             case MAP:
             case JSON_OBJECT:
                 return owner + ".put(" + key + ", " + value + ")";
@@ -34,6 +30,13 @@ public final class NodeWriteEmitter {
             default:
                 throw new IllegalArgumentException("not a named node write: " + access.kind());
         }
+    }
+
+    /** Direct Java member write, without a trailing semicolon. */
+    public static String property(PropertyAccess write, String owner, String value) {
+        return write.isMethod()
+                ? owner + "." + write.memberName() + "(" + value + ")"
+                : owner + "." + write.memberName() + " = " + value;
     }
 
     /** The index is already normalized as required by the caller. */
