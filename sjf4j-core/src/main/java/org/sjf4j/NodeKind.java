@@ -19,64 +19,78 @@ import java.util.Set;
  */
 public enum NodeKind {
     /** Represents a null value node. */
-    VALUE_NULL,
+    VALUE_NULL(JsonType.NULL),
 
     /** Represents a string value node. */
-    VALUE_STRING,
+    VALUE_STRING(JsonType.STRING),
     /** Represents a character as a string value. */
-    VALUE_STRING_CHARACTER,
+    VALUE_STRING_CHARACTER(JsonType.STRING),
     /** Represents an enum as a string value. */
-    VALUE_STRING_ENUM,
+    VALUE_STRING_ENUM(JsonType.STRING),
     /** Represents an external string value. */
-    VALUE_STRING_EXTERNAL,
+    VALUE_STRING_EXTERNAL(JsonType.STRING),
 
     /** Represents a numeric value node. */
-    VALUE_NUMBER,
+    VALUE_NUMBER(JsonType.NUMBER),
     /** Represents an external numeric value. */
-    VALUE_NUMBER_EXTERNAL,
+    VALUE_NUMBER_EXTERNAL(JsonType.NUMBER),
 
     /** Represents a boolean value node. */
-    VALUE_BOOLEAN,
+    VALUE_BOOLEAN(JsonType.BOOLEAN),
     /** Represents an external boolean value. */
-    VALUE_BOOLEAN_EXTERNAL,
+    VALUE_BOOLEAN_EXTERNAL(JsonType.BOOLEAN),
 
     /**
      * Logical value bindings classified by their default raw encoding.
      * MAP and LIST remain atomic value nodes, not traversable object/array nodes.
      * A different NodeConfig format may select another encoding.
      */
-    VALUE_CODEC_STRING,
-    VALUE_CODEC_NUMBER,
-    VALUE_CODEC_BOOLEAN,
-    VALUE_CODEC_MAP,
-    VALUE_CODEC_LIST,
+    VALUE_CODEC_STRING(JsonType.STRING),
+    VALUE_CODEC_NUMBER(JsonType.NUMBER),
+    VALUE_CODEC_BOOLEAN(JsonType.BOOLEAN),
+    VALUE_CODEC_MAP(JsonType.UNKNOWN),
+    VALUE_CODEC_LIST(JsonType.UNKNOWN),
 
     /** Represents a {@link Map} object. */
-    OBJECT_MAP,
+    OBJECT_MAP(JsonType.OBJECT),
     /** Represents a standard {@link JsonObject}. */
-    OBJECT_JSON_OBJECT,
+    OBJECT_JSON_OBJECT(JsonType.OBJECT),
     /** Represents a custom JsonObject subtype (JOJO). */
-    OBJECT_JOJO,
+    OBJECT_JOJO(JsonType.OBJECT),
     /** Represents a Plain Old Java Object (POJO). */
-    OBJECT_POJO,
+    OBJECT_POJO(JsonType.OBJECT),
     /** Represents an external object node. */
-    OBJECT_EXTERNAL,
+    OBJECT_EXTERNAL(JsonType.OBJECT),
 
     /** Represents a {@link List} collection. */
-    ARRAY_LIST,
+    ARRAY_LIST(JsonType.ARRAY),
     /** Represents a {@link JsonArray}. */
-    ARRAY_JSON_ARRAY,
+    ARRAY_JSON_ARRAY(JsonType.ARRAY),
     /** Represents a custom JsonArray subtype (JAJO). */
-    ARRAY_JAJO,
+    ARRAY_JAJO(JsonType.ARRAY),
     /** Represents a Java array. */
-    ARRAY_ARRAY,
+    ARRAY_ARRAY(JsonType.ARRAY),
     /** Represents a {@link Set}. */
-    ARRAY_SET,
+    ARRAY_SET(JsonType.ARRAY),
     /** Represents an external array node. */
-    ARRAY_EXTERNAL,
+    ARRAY_EXTERNAL(JsonType.ARRAY),
 
     /** Represents an unclassified runtime representation. */
-    UNKNOWN;
+    UNKNOWN(JsonType.UNKNOWN);
+
+    private final JsonType jsonType;
+
+    NodeKind(JsonType jsonType) {
+        this.jsonType = jsonType;
+    }
+
+    /**
+     * Returns the logical JSON shape of this representation.
+     * Codec-backed Map/List values are atomic leaves with unknown shape.
+     */
+    public JsonType jsonType() {
+        return jsonType;
+    }
 
 
     /**
@@ -159,19 +173,15 @@ public enum NodeKind {
     }
 
     public boolean isNumber() {
-        return this == VALUE_NUMBER || this == VALUE_NUMBER_EXTERNAL
-                || this == VALUE_CODEC_NUMBER;
+        return jsonType == JsonType.NUMBER;
     }
 
     public boolean isString() {
-        return this == VALUE_STRING || this == VALUE_STRING_CHARACTER
-                || this == VALUE_STRING_ENUM || this == VALUE_STRING_EXTERNAL
-                || this == VALUE_CODEC_STRING;
+        return jsonType == JsonType.STRING;
     }
 
     public boolean isBoolean() {
-        return this == VALUE_BOOLEAN || this == VALUE_BOOLEAN_EXTERNAL
-                || this == VALUE_CODEC_BOOLEAN;
+        return jsonType == JsonType.BOOLEAN;
     }
 
     public boolean isNull() {
@@ -185,24 +195,19 @@ public enum NodeKind {
     }
 
     public boolean isValue() {
-        return isNumber() || isString() || isBoolean() || isNull()
-                || this == VALUE_CODEC_MAP || this == VALUE_CODEC_LIST;
+        return jsonType.isValue() || this == VALUE_CODEC_MAP || this == VALUE_CODEC_LIST;
     }
 
     public boolean isObject() {
-        return this == OBJECT_MAP || this == OBJECT_JSON_OBJECT
-                || this == OBJECT_JOJO || this == OBJECT_POJO
-                || this == OBJECT_EXTERNAL;
+        return jsonType == JsonType.OBJECT;
     }
 
     public boolean isArray() {
-        return this == ARRAY_LIST || this == ARRAY_JSON_ARRAY
-                || this == ARRAY_JAJO || this == ARRAY_ARRAY
-                || this == ARRAY_SET || this == ARRAY_EXTERNAL;
+        return jsonType == JsonType.ARRAY;
     }
 
     public boolean isContainer() {
-        return isObject() || isArray();
+        return jsonType == JsonType.OBJECT || jsonType == JsonType.ARRAY;
     }
 
     /**

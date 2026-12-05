@@ -29,39 +29,7 @@ public enum JsonType {
      * Codec-backed Map/List values are atomic leaves (UNKNOWN), not OBJECT/ARRAY.
      */
     public static JsonType of(NodeKind nodeKind) {
-        switch (nodeKind) {
-            case OBJECT_MAP:
-            case OBJECT_JSON_OBJECT:
-            case OBJECT_JOJO:
-            case OBJECT_POJO:
-            case OBJECT_EXTERNAL:
-                return OBJECT;
-            case ARRAY_LIST:
-            case ARRAY_JSON_ARRAY:
-            case ARRAY_JAJO:
-            case ARRAY_ARRAY:
-            case ARRAY_SET:
-            case ARRAY_EXTERNAL:
-                return ARRAY;
-            case VALUE_STRING:
-            case VALUE_STRING_CHARACTER:
-            case VALUE_STRING_ENUM:
-            case VALUE_STRING_EXTERNAL:
-            case VALUE_CODEC_STRING:
-                return STRING;
-            case VALUE_NUMBER:
-            case VALUE_NUMBER_EXTERNAL:
-            case VALUE_CODEC_NUMBER:
-                return NUMBER;
-            case VALUE_BOOLEAN:
-            case VALUE_BOOLEAN_EXTERNAL:
-            case VALUE_CODEC_BOOLEAN:
-                return BOOLEAN;
-            case VALUE_NULL:
-                return NULL;
-            default:
-                return UNKNOWN;
-        }
+        return nodeKind.jsonType();
     }
 
     /**
