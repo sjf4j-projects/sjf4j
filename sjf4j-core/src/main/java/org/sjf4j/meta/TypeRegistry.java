@@ -1,6 +1,5 @@
 package org.sjf4j.meta;
 
-import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeKind;
 import org.sjf4j.Nodes;
@@ -21,10 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalDouble;
-import java.util.OptionalInt;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -64,14 +59,14 @@ public final class TypeRegistry {
     /**
      * Returns type metadata and optionally requires an object binding.
      * <p>
-     * Resolution order is: cache hit, native Optional exclusion, standard Java collections,
+     * Resolution order is: cache hit, standard Java collections,
      * ServiceLoader-discovered external node, {@code @NodeValue}/registered codec,
      * {@code @OneOf}, object analysis, then the none marker.
      *
      * @param requirePojo when true, results without object binding are rejected
      */
     public static TypeInfo registerTypeInfo(Class<?> clazz, boolean requirePojo) {
-        if (isFastNoneType(clazz)) {
+        if (ReflectUtil.isFastNoneType(clazz)) {
             if (requirePojo) {
                 throw new BindingException("class '" + Types.name(clazz) + "' is not a POJO");
             }
@@ -86,12 +81,9 @@ public final class TypeRegistry {
             return ti;
         }
 
-        // Native Optional wrappers are handled directly by node operations.
-        // Keep their exclusion off the common cache-hit path.
-        if (clazz == Optional.class || clazz == OptionalInt.class
-                || clazz == OptionalLong.class || clazz == OptionalDouble.class) {
+        if (ReflectUtil.isSlowNoneType(clazz)) {
             if (requirePojo) {
-                throw new BindingException("class '" + clazz.getName() + "' is not a POJO");
+                throw new BindingException("class '" + Types.name(clazz) + "' is not a POJO");
             }
             return TypeInfo.NONE;
         }
@@ -154,18 +146,6 @@ public final class TypeRegistry {
 
         TYPE_INFO_CACHE.put(clazz, TypeInfo.NONE);
         return TypeInfo.NONE;
-    }
-
-    /** Type classes for which the registry always returns {@link TypeInfo#NONE}. */
-    static boolean isFastNoneType(Class<?> clazz) {
-        return clazz == null || clazz == Object.class || clazz == String.class || clazz == Boolean.class
-                || Number.class.isAssignableFrom(clazz)
-                || clazz == Map.class || clazz == List.class || clazz == Set.class || clazz.isArray()
-                || clazz == JsonObject.class || clazz == JsonArray.class
-                || clazz.isPrimitive()
-                || Enum.class.isAssignableFrom(clazz)
-                || clazz == Character.class
-                || clazz == Void.class;
     }
 
 

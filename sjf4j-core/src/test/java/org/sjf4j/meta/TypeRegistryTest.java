@@ -101,7 +101,8 @@ public class TypeRegistryTest {
     @Test
     public void testOptionalTypesBypassRegistry() {
         for (Class<?> type : new Class<?>[]{Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class}) {
-            assertFalse(TypeRegistry.isFastNoneType(type));
+            assertFalse(ReflectUtil.isFastNoneType(type));
+            assertTrue(ReflectUtil.isSlowNoneType(type));
             assertSame(TypeInfo.NONE, TypeRegistry.registerTypeInfo(type));
             assertThrows(BindingException.class, () -> TypeRegistry.requireRegisteredPojoInfo(type));
         }
