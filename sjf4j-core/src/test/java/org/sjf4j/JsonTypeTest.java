@@ -73,11 +73,11 @@ class JsonTypeTest {
         assertEquals(JsonType.BOOLEAN, JsonType.of(new BooleanValue()));
         assertEquals(JsonType.UNKNOWN, JsonType.of(new MapValue()));
         assertEquals(JsonType.UNKNOWN, JsonType.of(new ListValue()));
-        assertEquals(JsonType.STRING, JsonType.of(NodeKind.VALUE_CODEC_STRING));
-        assertEquals(JsonType.NUMBER, JsonType.of(NodeKind.VALUE_CODEC_NUMBER));
-        assertEquals(JsonType.BOOLEAN, JsonType.of(NodeKind.VALUE_CODEC_BOOLEAN));
-        assertEquals(JsonType.UNKNOWN, JsonType.of(NodeKind.VALUE_CODEC_MAP));
-        assertEquals(JsonType.UNKNOWN, JsonType.of(NodeKind.VALUE_CODEC_LIST));
+        assertEquals(JsonType.STRING, NodeKind.VALUE_CODEC_STRING.jsonType());
+        assertEquals(JsonType.NUMBER, NodeKind.VALUE_CODEC_NUMBER.jsonType());
+        assertEquals(JsonType.BOOLEAN, NodeKind.VALUE_CODEC_BOOLEAN.jsonType());
+        assertEquals(JsonType.UNKNOWN, NodeKind.VALUE_CODEC_MAP.jsonType());
+        assertEquals(JsonType.UNKNOWN, NodeKind.VALUE_CODEC_LIST.jsonType());
         assertEquals(JsonType.OBJECT, JsonType.rawOf(MapValue.class));
         assertEquals(JsonType.ARRAY, JsonType.rawOf(ListValue.class));
     }
@@ -106,20 +106,20 @@ class JsonTypeTest {
 
     @Test
     void classifiesNodeKindsValuesAndSchemaTypes() {
-        assertEquals(JsonType.OBJECT, JsonType.of(NodeKind.OBJECT_MAP));
-        assertEquals(JsonType.ARRAY, JsonType.of(NodeKind.ARRAY_LIST));
-        assertEquals(JsonType.STRING, JsonType.of(NodeKind.VALUE_STRING));
-        assertEquals(JsonType.NUMBER, JsonType.of(NodeKind.VALUE_NUMBER));
-        assertEquals(JsonType.BOOLEAN, JsonType.of(NodeKind.VALUE_BOOLEAN));
-        assertEquals(JsonType.NULL, JsonType.of(NodeKind.VALUE_NULL));
-        assertEquals(JsonType.UNKNOWN, JsonType.of(NodeKind.UNKNOWN));
+        assertEquals(JsonType.OBJECT, NodeKind.OBJECT_MAP.jsonType());
+        assertEquals(JsonType.ARRAY, NodeKind.ARRAY_LIST.jsonType());
+        assertEquals(JsonType.STRING, NodeKind.VALUE_STRING.jsonType());
+        assertEquals(JsonType.NUMBER, NodeKind.VALUE_NUMBER.jsonType());
+        assertEquals(JsonType.BOOLEAN, NodeKind.VALUE_BOOLEAN.jsonType());
+        assertEquals(JsonType.NULL, NodeKind.VALUE_NULL.jsonType());
+        assertEquals(JsonType.UNKNOWN, NodeKind.UNKNOWN.jsonType());
 
         assertEquals(JsonType.OBJECT, JsonType.of(new PlainPojo()));
         assertEquals(JsonType.ARRAY, JsonType.of(Arrays.asList(1, 2)));
         assertEquals(JsonType.STRING, JsonType.of("text"));
         assertEquals(JsonType.NUMBER, JsonType.of(12));
         assertEquals(JsonType.BOOLEAN, JsonType.of(true));
-        assertEquals(JsonType.NULL, JsonType.of((Object) null));
+        assertEquals(JsonType.NULL, JsonType.of(null));
 
         assertEquals(JsonType.OBJECT, JsonType.rawOf(PlainPojo.class));
         assertEquals(JsonType.ARRAY, JsonType.rawOf(String[].class));

@@ -29,15 +29,6 @@ public enum JsonType {
     UNKNOWN;
 
     /**
-     * Resolves the logical JSON shape from a {@link NodeKind}.
-     * Codec-backed Map/List values are atomic leaves (UNKNOWN), not OBJECT/ARRAY.
-     * Optional kinds have no fixed shape (UNKNOWN).
-     */
-    public static JsonType of(NodeKind nodeKind) {
-        return nodeKind.jsonType();
-    }
-
-    /**
      * Resolves the default logical JSON shape of an OBNT value, without
      * executing a codec or inspecting NodeConfig. Optional wrappers are transparent;
      * an empty wrapper has NULL shape.
@@ -75,11 +66,11 @@ public enum JsonType {
      */
     public static JsonType rawOf(Class<?> clazz) {
         NodeKind kind = NodeKind.plainOf(clazz);
-        if (kind != NodeKind.UNKNOWN) return of(kind);
+        if (kind != NodeKind.UNKNOWN) return kind.jsonType();
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
         if (ti.valueSet != null) {
-            return of(NodeKind.plainOf(ti.valueSet.defaultInfo.rawClazz));
+            return NodeKind.plainOf(ti.valueSet.defaultInfo.rawClazz).jsonType();
         } else if (ti.oneOfInfo != null) {
             return JsonType.UNKNOWN;
         } else if (ti.externalNode != null) {

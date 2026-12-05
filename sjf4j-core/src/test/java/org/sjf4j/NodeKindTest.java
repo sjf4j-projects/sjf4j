@@ -17,7 +17,6 @@ import java.util.OptionalDouble;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NodeKindTest {
 
@@ -81,14 +80,12 @@ class NodeKindTest {
         assertKinds(seen, JsonType.UNKNOWN, NodeKind.VALUE_CODEC_MAP, NodeKind.VALUE_CODEC_LIST, NodeKind.UNKNOWN,
                 NodeKind.OPTIONAL, NodeKind.OPTIONAL_INT, NodeKind.OPTIONAL_LONG, NodeKind.OPTIONAL_DOUBLE);
         assertEquals(EnumSet.allOf(NodeKind.class), seen);
-        assertThrows(NullPointerException.class, () -> JsonType.of((NodeKind) null));
     }
 
     private static void assertKinds(EnumSet<NodeKind> seen, JsonType shape, NodeKind... kinds) {
         for (NodeKind kind : kinds) {
             assertTrue(seen.add(kind), kind.name());
             assertEquals(shape, kind.jsonType(), kind.name());
-            assertEquals(shape, JsonType.of(kind), kind.name());
             assertEquals(shape == JsonType.STRING, kind.isString(), kind.name());
             assertEquals(shape == JsonType.NUMBER, kind.isNumber(), kind.name());
             assertEquals(shape == JsonType.BOOLEAN, kind.isBoolean(), kind.name());

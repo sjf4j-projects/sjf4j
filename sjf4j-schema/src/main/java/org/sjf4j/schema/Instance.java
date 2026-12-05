@@ -169,7 +169,7 @@ public final class Instance {
                 kind = NodeKind.OBJECT_POJO;
             }
         }
-        JsonType jsonType = JsonType.of(kind);
+        JsonType jsonType = kind.jsonType();
         if (jsonType.isValue() && reusedLeaf != null) {
             return reusedLeaf.reuse(node, jsonType, false);
         }

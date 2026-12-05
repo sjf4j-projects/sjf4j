@@ -943,7 +943,7 @@ public final class NodeMapper {
                 if (raw == null) return null;
             }
         }
-        JsonType shape = JsonType.of(NodeKind.plainOf(raw.getClass()));
+        JsonType shape = NodeKind.plainOf(raw.getClass()).jsonType();
         ValueInfo selected = set.selectForRead(shape, preferred);
         return selected.rawToValue(raw);
     }
@@ -1118,7 +1118,7 @@ public final class NodeMapper {
                     + node.getClass().getName() + "' for type '" + toBoxed.getName() + "'", ps);
         }
 
-        JsonType jsonType = JsonType.of(nodeKind);
+        JsonType jsonType = nodeKind.jsonType();
         if (oneOfInfo.hasDiscriminator) {
             if (!jsonType.isObject()) {
                 if (oneOfInfo.onNoMatch == OneOf.OnNoMatch.RETURN_NULL) {
