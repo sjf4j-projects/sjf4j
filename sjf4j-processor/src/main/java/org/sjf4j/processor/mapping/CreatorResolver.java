@@ -12,7 +12,6 @@ import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
-import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.ExecutableType;
@@ -178,7 +177,9 @@ public final class CreatorResolver {
             return null;
         }
 
-        if (modifiers.contains(Modifier.PRIVATE)) {
+        if (modifiers.contains(Modifier.PRIVATE)
+                || modifiers.contains(Modifier.STATIC)
+                && !standardCreators.isTypeAccessible((TypeElement) factory.getEnclosingElement())) {
             error(method, generated, "@MappingCreator factory method '" + methodName + "' is not accessible");
 
             return null;
@@ -216,7 +217,7 @@ public final class CreatorResolver {
             return null;
         }
 
-        if (!standardCreators.isTypeAccessible(workingElement, generatedPackage(method))) {
+        if (!standardCreators.isTypeAccessible(workingElement)) {
             error(method, generated,
                     "@MappingCreator factory return type " + workingType + " is not accessible from generated code");
 
@@ -286,7 +287,7 @@ public final class CreatorResolver {
 
     private CreatorPlan resolveStandard(TypeMirror workingType,
                                      ExecutableElement method, GeneratedClass generated) {
-        return standardCreators.resolve(workingType, method, "@MappingCreator",
+        return standardCreators.resolve(workingType, "@MappingCreator",
                 message -> error(method, generated, message));
     }
 
@@ -491,16 +492,6 @@ public final class CreatorResolver {
         }
 
         return result;
-    }
-
-    /*
-     * --------------------------------------------------------------
-     * Accessibility
-     * --------------------------------------------------------------
-     */
-
-    private PackageElement generatedPackage(Element method) {
-        return context.elements.getPackageOf(method);
     }
 
     /*
