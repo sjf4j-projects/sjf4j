@@ -50,7 +50,7 @@ public final class NodeWalker {
 
 
     /**
-     * Visits each gettable member in an object node.
+     * Visits each gettable member in an object node. Values retain their stored Java representations.
      */
     @SuppressWarnings("unchecked")
     public static void forEachObject(Object node, BiConsumer<String, Object> consumer) {
@@ -221,7 +221,7 @@ public final class NodeWalker {
 
 
     /**
-     * Visits each element in an array node.
+     * Visits each element in an array node. Values retain their stored Java representations.
      */
     @SuppressWarnings("unchecked")
     public static void forEachArray(Object node, IdxConsumer<Object> consumer) {
@@ -595,7 +595,8 @@ public final class NodeWalker {
      * Gets a value by key from an object node.
      * <p>
      * Only gettable members participate in this view. For POJO representations, properties
-     * without a getter behave as absent and return {@code null}.
+     * without a getter behave as absent and return {@code null}. The returned child value is stored
+     * as-is; no JSON-shape conversion is performed.
      */
     public static Object getInObject(Object node, String key) {
         Asserts.notNull(node, "node");
@@ -638,7 +639,8 @@ public final class NodeWalker {
      * <p>
      * Negative indexes are supported ({@code -1} means last element). For List,
      * Array, and Set, out-of-range access returns {@code null}. JsonArray behavior
-     * follows {@link JsonArray#getNode(int)}.
+     * follows {@link JsonArray#getNode(int)}. The returned child value retains its stored
+     * Java representation.
      */
     @SuppressWarnings("unchecked")
     public static Object getInArray(Object node, int idx) {
