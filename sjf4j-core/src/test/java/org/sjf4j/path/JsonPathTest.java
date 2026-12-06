@@ -181,7 +181,6 @@ public class JsonPathTest {
     }
 
     @Test
-        @Test
     public void findWithReifiedType() {
         JsonObject document = JsonObject.of("names", JsonArray.of("Ada", "Lin"));
         JsonPath path = JsonPath.parse("$.names[*]");
