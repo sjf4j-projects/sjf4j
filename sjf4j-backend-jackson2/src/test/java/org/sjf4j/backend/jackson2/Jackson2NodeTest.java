@@ -21,6 +21,7 @@ import org.sjf4j.patch.Patches;
 import java.math.BigDecimal;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import org.sjf4j.NodeConfig;
@@ -87,6 +88,36 @@ class Jackson2NodeTest {
         assertNull(Nodes.putInArray(array, array.size(), appended));
         assertSame(appended, array.get(2));
         assertSame(ArrayNode.class, array.getClass());
+    }
+
+    @Test
+    void optionalContainersDelegateToNativeNodeReads() throws Exception {
+        ObjectNode root = object("{\"nil\":null,\"items\":[1,null]}");
+        Object wrapped = Optional.of(Optional.of(root));
+        NodeWalker.Access access = new NodeWalker.Access();
+        assertEquals(2, NodeWalker.sizeInObject(wrapped));
+        assertTrue(NodeWalker.containsInObject(wrapped, "nil"));
+        assertSame(NullNode.instance, NodeWalker.getInObject(wrapped, "nil"));
+        NodeWalker.getAccessInObject(wrapped, "nil", access);
+        assertTrue(access.present);
+        assertSame(NullNode.instance, access.node);
+
+        Object items = Optional.of(root.get("items"));
+        assertEquals(2, NodeWalker.sizeInArray(items));
+        assertSame(NullNode.instance, NodeWalker.getInArray(items, -1));
+        NodeWalker.getAccessInArray(items, -1, access);
+        assertTrue(access.present);
+        assertSame(NullNode.instance, access.node);
+        assertSame(root.get("items").get(0), NodeWalker.iteratorInArray(items).next());
+
+        Map<String, Object> visited = new LinkedHashMap<>();
+        NodeWalker.walk(wrapped, (path, value) -> {
+            visited.put(path.rootedPathExpr(), value);
+            return true;
+        });
+        assertSame(root, visited.get("$"));
+        assertSame(NullNode.instance, visited.get("$.nil"));
+        assertSame(NullNode.instance, visited.get("$.items[1]"));
     }
 
     @Test
