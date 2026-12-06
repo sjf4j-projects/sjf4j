@@ -316,7 +316,8 @@ public final class Types {
 
     /**
      * Resolves a member-declared type (field/ctor arg) against the target owner type.
-     * For a raw owner, unresolved variables use their first declared upper bound.
+     * For a raw owner, unresolved variables remain declared; {@link #rawClazz(Type)}
+     * resolves their first upper bound when a runtime class is required.
      */
     public static Type resolveMemberType(Type ownerType, Class<?> ownerRawClass, Type memberType) {
         if (memberType == null) return Object.class;
@@ -327,14 +328,7 @@ public final class Types {
         if (typeVars.length == 0) return memberType;
 
         if (!(ownerType instanceof ParameterizedType)) {
-            if (memberType instanceof TypeVariable<?>) {
-                return ((TypeVariable<?>) memberType).getBounds()[0];
-            }
-            Map<TypeVariable<?>, Type> unresolved = new HashMap<>(typeVars.length);
-            for (TypeVariable<?> typeVar : typeVars) {
-                unresolved.put(typeVar, typeVar.getBounds()[0]);
-            }
-            return resolveType(memberType, unresolved);
+            return memberType;
         }
 
         Map<TypeVariable<?>, Type> typeMap = new HashMap<>();
