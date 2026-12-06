@@ -1524,10 +1524,7 @@ public class JsonPath {
         for (int i = startIdx; i < endExclusive; i++) {
             if (node ==  null) return;
             PathSegment ps = segments[i];
-            if (i == endExclusive - 1 && endExclusive == segments.length && ps instanceof PathSegment.Function) {
-                if (JsonType.of(node).isNull()) return;
-                break;
-            }
+            if (i == endExclusive - 1 && endExclusive == segments.length && ps instanceof PathSegment.Function) break;
             JsonType jt = JsonType.of(node);
             final int nextI = i + 1;
             if (ps instanceof PathSegment.Name) {
@@ -1614,7 +1611,7 @@ public class JsonPath {
                         }
                     });
                 } else {
-                    if (!JsonType.of(node).isNull() && filterPt.filterExpr.evalTruth(root, node, acc)) {
+                    if (filterPt.filterExpr.evalTruth(root, node, acc)) {
                         continue;
                     }
                 }
