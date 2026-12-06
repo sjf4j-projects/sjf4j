@@ -638,6 +638,20 @@ class NodeWalkerTest {
                 walkPaths(root, NodeWalker.WalkTarget.NULL, -1));
         assertEquals(Arrays.asList("$.array[0]", "$.array[1]", "$.array[2]"),
                 walkPaths(root, NodeWalker.WalkTarget.NUMBER, -1));
+        List<Object> numbers = new ArrayList<>();
+        NodeWalker.walk(root, NodeWalker.WalkTarget.NUMBER, NodeWalker.WalkOrder.TOP_DOWN, -1,
+                (path, value) -> {
+                    numbers.add(value);
+                    return true;
+                });
+        assertEquals(array.subList(0, 3), numbers);
+        List<Object> nulls = new ArrayList<>();
+        NodeWalker.walk(root, NodeWalker.WalkTarget.NULL, NodeWalker.WalkOrder.TOP_DOWN, -1,
+                (path, value) -> {
+                    nulls.add(value);
+                    return true;
+                });
+        assertEquals(array.subList(3, 7), nulls);
         assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean"),
                 walkPaths(root, NodeWalker.WalkTarget.ANY, 2));
         assertEquals(Arrays.asList("$"), walkPaths(OptionalInt.empty(), NodeWalker.WalkTarget.NULL, 1));
