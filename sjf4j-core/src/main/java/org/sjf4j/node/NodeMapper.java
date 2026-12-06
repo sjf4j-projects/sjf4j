@@ -1421,9 +1421,10 @@ public final class NodeMapper {
                 Class<?> componentClass = nodeClazz.getComponentType();
                 Object target = Array.newInstance(componentClass, len);
                 Class<?> componentBoxed = Types.rawBox(componentClass);
+                Type componentType = Types.arrayComponentType(toType, componentClass);
                 for (int i = 0; i < len; i++) {
                     PathSegment cps = new PathSegment.Index(ps, i);
-                    Array.set(target, i, _deepCopy(Array.get(node, i), componentClass, componentBoxed, cps, config));
+                    Array.set(target, i, _deepCopy(Array.get(node, i), componentType, componentBoxed, cps, config));
                 }
                 return target;
             }
@@ -1767,11 +1768,12 @@ public final class NodeMapper {
         }
 
         if (toBoxed.isArray()) {
-            Class<?> valueType = toBoxed.getComponentType();
-            Class<?> valueRaw = Types.rawBox(valueType);
+            Class<?> componentClass = toBoxed.getComponentType();
+            Type valueType = Types.arrayComponentType(type, componentClass);
+            Class<?> valueRaw = Types.rawBox(componentClass);
             TypeInfo valueTi = TypeRegistry.registerTypeInfo(valueRaw);
 
-            Object array = Array.newInstance(valueType, size);
+            Object array = Array.newInstance(componentClass, size);
             int i = 0;
             for (Object value : oldSet) {
                 Array.set(array, i, _convert(value,
@@ -1856,11 +1858,12 @@ public final class NodeMapper {
         }
 
         if (toBoxed.isArray()) {
-            Class<?> valueType = toBoxed.getComponentType();
-            Class<?> valueRaw = Types.rawBox(valueType);
+            Class<?> componentClass = toBoxed.getComponentType();
+            Type valueType = Types.arrayComponentType(type, componentClass);
+            Class<?> valueRaw = Types.rawBox(componentClass);
             TypeInfo valueTi = TypeRegistry.registerTypeInfo(valueRaw);
 
-            Object array = Array.newInstance(valueType, size);
+            Object array = Array.newInstance(componentClass, size);
             for (int i = 0; i < size; i++) {
                 PathSegment cps = new PathSegment.Index(ps, i);
                 Array.set(array, i, _convertSourceChild(_indexedValue(source, external, i),

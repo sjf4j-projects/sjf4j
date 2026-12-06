@@ -5,6 +5,7 @@ import org.sjf4j.JsonArray;
 import org.sjf4j.Nodes;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.util.Asserts;
+import org.sjf4j.util.Optionals;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -103,10 +104,11 @@ public class NodeStream<T> {
         JsonPath jp = JsonPath.parse(path);
         Stream<R> ns = stream.flatMap(node -> {
             Object result = jp.eval(node);
-            if (result == null) {
+            Object content = Optionals.unwrapAll(result);
+            if (content == null) {
                 return Stream.empty();
-            } else if (result instanceof List) {
-                List<?> raw = (List<?>) result;
+            } else if (content instanceof List) {
+                List<?> raw = (List<?>) content;
                 List<R> list = new ArrayList<>(raw.size());
                 for (Object o : raw) {
                     list.add(Nodes.to(o, clazz));
@@ -127,10 +129,11 @@ public class NodeStream<T> {
         JsonPath jp = JsonPath.parse(path);
         Stream<R> ns = stream.flatMap(node -> {
             Object result = jp.eval(node);
-            if (result == null) {
+            Object content = Optionals.unwrapAll(result);
+            if (content == null) {
                 return Stream.empty();
-            } else if (result instanceof List) {
-                List<?> raw = (List<?>) result;
+            } else if (content instanceof List) {
+                List<?> raw = (List<?>) content;
                 List<R> list = new ArrayList<>(raw.size());
                 for (Object o : raw) {
                     list.add(Nodes.as(o, clazz));

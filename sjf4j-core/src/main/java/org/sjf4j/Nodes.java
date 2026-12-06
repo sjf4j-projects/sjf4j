@@ -7,6 +7,7 @@ import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 import org.sjf4j.util.Numbers;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.meta.PojoInfo;
 import org.sjf4j.meta.CreatorInfo;
 import org.sjf4j.meta.PropertyInfo;
@@ -630,6 +631,7 @@ public final class Nodes {
      *   <li>{@code S[..]}      - Set</li>
      *   <li>{@code @Type[..]}  - JAJO / External Array</li>
      *   <li>{@code @Type#raw}  - NodeValue / External value</li>
+     *   <li>{@code @Optional(value)} - native Optional wrapper and its content</li>
      *   <li>{@code !node}      - Unknown</li>
      * </ul>
      *
@@ -755,6 +757,12 @@ public final class Nodes {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
+        if (ti.optionalKind != null) {
+            sb.append("@").append(rawClazz.getSimpleName()).append("(");
+            _inspect(Optionals.unwrap(node, ti.optionalKind), sb, shapeOnly);
+            sb.append(")");
+            return;
+        }
         if (ti.valueSet != null) {
             Object raw = ti.valueSet.defaultInfo.valueToRaw(node);
             sb.append("@").append(rawClazz.getSimpleName()).append("#");
