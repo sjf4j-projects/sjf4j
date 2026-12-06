@@ -6,6 +6,9 @@ import org.sjf4j.JsonObject;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.path.JsonPointer;
 
+import java.util.Optional;
+import java.util.OptionalInt;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -204,6 +207,44 @@ class JsonPatchSemanticsTest {
         assertFalse(target.containsKey("a"));
         assertTrue(target.containsKey("b"));
         assertNull(target.getNode("b"));
+    }
+
+    static class OptionalPatchBean {
+        public Optional<Integer> source = Optional.of(7);
+        public Optional<Integer> destination = Optional.empty();
+        public Optional<Integer> emptySource = Optional.empty();
+        public Optional<Integer> emptyDestination = Optional.of(9);
+        public Optional<Optional<Integer>> nestedSource = Optional.of(Optional.empty());
+        public Optional<Optional<Integer>> nestedDestination = Optional.empty();
+        public OptionalInt primitiveSource = OptionalInt.of(11);
+        public OptionalInt primitiveDestination = OptionalInt.empty();
+    }
+
+    @Test
+    void copyPreservesPhysicalOptionalValuesAndTestUsesJsonSemantics() {
+        OptionalPatchBean bean = new OptionalPatchBean();
+        JsonPatch patch = new JsonPatch();
+        patch.add(new PatchOperation(PatchOperation.STD_TEST,
+                JsonPointer.parse("/source"), 7, null));
+        patch.add(new PatchOperation(PatchOperation.STD_TEST,
+                JsonPointer.parse("/emptySource"), null, null));
+        patch.add(new PatchOperation(PatchOperation.STD_COPY,
+                JsonPointer.parse("/destination"), null, JsonPointer.parse("/source")));
+        patch.add(new PatchOperation(PatchOperation.STD_COPY,
+                JsonPointer.parse("/emptyDestination"), null, JsonPointer.parse("/emptySource")));
+        patch.add(new PatchOperation(PatchOperation.STD_COPY,
+                JsonPointer.parse("/nestedDestination"), null, JsonPointer.parse("/nestedSource")));
+        patch.add(new PatchOperation(PatchOperation.STD_COPY,
+                JsonPointer.parse("/primitiveDestination"), null, JsonPointer.parse("/primitiveSource")));
+
+        patch.apply(bean);
+
+        assertEquals(Optional.of(7), bean.destination);
+        assertEquals(Optional.empty(), bean.emptyDestination);
+        assertEquals(Optional.of(Optional.empty()), bean.nestedDestination);
+        assertEquals(OptionalInt.of(11), bean.primitiveDestination);
+        assertEquals(Optional.of(7), JsonPointer.parse("/destination").getNode(bean));
+        assertEquals(Optional.empty(), JsonPointer.parse("/emptyDestination").getNode(bean));
     }
 
     @Test
