@@ -159,7 +159,11 @@ class TypesTest {
         assertEquals(Object.class, Types.resolveMemberType(null, Owner.class, null));
         assertEquals(String.class, Types.resolveMemberType(null, Owner.class, String.class));
         assertEquals(memberField.getGenericType(), Types.resolveMemberType(null, Owner.class, memberField.getGenericType()));
-        assertEquals(Object.class, Types.resolveMemberType(Owner.class, Owner.class, directField.getGenericType()));
+        Type rawDirect = Types.resolveMemberType(Owner.class, Owner.class, directField.getGenericType());
+        assertEquals(directField.getGenericType(), rawDirect);
+        assertEquals(Object.class, Types.rawClazz(rawDirect));
+        assertEquals(memberField.getGenericType(),
+                Types.resolveMemberType(Owner.class, Owner.class, memberField.getGenericType()));
 
         Type ownerType = new TypeReference<Owner<Integer>>() {}.getType();
         assertEquals("java.util.List<java.lang.Integer>", Types.resolveMemberType(ownerType, Owner.class, memberField.getGenericType()).getTypeName());
