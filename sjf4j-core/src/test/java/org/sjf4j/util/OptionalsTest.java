@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class OptionalSupportTest {
+class OptionalsTest {
     @Test
     void wrapsAndUnwrapsOneLayer() {
         assertRoundTrip(NodeKind.OPTIONAL, "x", Optional.of("x"), Optional.empty());
@@ -21,16 +21,16 @@ class OptionalSupportTest {
         assertRoundTrip(NodeKind.OPTIONAL_LONG, 2L, OptionalLong.of(2L), OptionalLong.empty());
         assertRoundTrip(NodeKind.OPTIONAL_DOUBLE, 3.5, OptionalDouble.of(3.5), OptionalDouble.empty());
         Optional<String> inner = Optional.empty();
-        assertSame(inner, OptionalSupport.unwrap(Optional.of(inner), NodeKind.OPTIONAL));
-        assertEquals(Optional.of(inner), OptionalSupport.wrap(inner, NodeKind.OPTIONAL));
-        assertThrows(IllegalArgumentException.class, () -> OptionalSupport.wrap("x", NodeKind.VALUE_STRING));
-        assertThrows(IllegalArgumentException.class, () -> OptionalSupport.unwrap("x", NodeKind.VALUE_STRING));
+        assertSame(inner, Optionals.unwrap(Optional.of(inner), NodeKind.OPTIONAL));
+        assertEquals(Optional.of(inner), Optionals.wrap(inner, NodeKind.OPTIONAL));
+        assertThrows(IllegalArgumentException.class, () -> Optionals.wrap("x", NodeKind.VALUE_STRING));
+        assertThrows(IllegalArgumentException.class, () -> Optionals.unwrap("x", NodeKind.VALUE_STRING));
     }
 
     private static void assertRoundTrip(NodeKind kind, Object content, Object present, Object empty) {
-        assertEquals(content, OptionalSupport.unwrap(present, kind));
-        assertNull(OptionalSupport.unwrap(empty, kind));
-        assertEquals(present, OptionalSupport.wrap(content, kind));
-        assertEquals(empty, OptionalSupport.wrap(null, kind));
+        assertEquals(content, Optionals.unwrap(present, kind));
+        assertNull(Optionals.unwrap(empty, kind));
+        assertEquals(present, Optionals.wrap(content, kind));
+        assertEquals(empty, Optionals.wrap(null, kind));
     }
 }

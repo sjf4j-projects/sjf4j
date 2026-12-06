@@ -2,6 +2,9 @@ package org.sjf4j.util;
 
 import org.sjf4j.NodeKind;
 
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -11,8 +14,9 @@ import java.util.OptionalDouble;
  * Physical operations on native Optional wrappers. Conversion, traversal and
  * recursive logical semantics belong to the calling node operation.
  */
-public final class OptionalSupport {
-    private OptionalSupport() {}
+public final class Optionals {
+    private Optionals() {}
+
 
     /** Returns the native Optional kind, or UNKNOWN for any other class. */
     public static NodeKind kindOf(Class<?> clazz) {
@@ -30,13 +34,13 @@ public final class OptionalSupport {
                 return ((Optional<?>) node).orElse(null);
             case OPTIONAL_INT:
                 OptionalInt intValue = (OptionalInt) node;
-                return intValue.isPresent() ? Integer.valueOf(intValue.getAsInt()) : null;
+                return intValue.isPresent() ? intValue.getAsInt() : null;
             case OPTIONAL_LONG:
                 OptionalLong longValue = (OptionalLong) node;
-                return longValue.isPresent() ? Long.valueOf(longValue.getAsLong()) : null;
+                return longValue.isPresent() ? longValue.getAsLong() : null;
             case OPTIONAL_DOUBLE:
                 OptionalDouble doubleValue = (OptionalDouble) node;
-                return doubleValue.isPresent() ? Double.valueOf(doubleValue.getAsDouble()) : null;
+                return doubleValue.isPresent() ? doubleValue.getAsDouble() : null;
             default:
                 throw new IllegalArgumentException("not an Optional kind: " + kind);
         }
@@ -57,4 +61,26 @@ public final class OptionalSupport {
                 throw new IllegalArgumentException("not an Optional kind: " + kind);
         }
     }
+
+    public static Type contentType(Type type, NodeKind kind) {
+        switch (kind) {
+            case OPTIONAL:
+                if (type instanceof WildcardType) {
+                    Type[] bounds = ((WildcardType) type).getUpperBounds();
+                    return bounds.length == 0 ? Object.class : contentType(bounds[0], kind);
+                }
+                if (type instanceof TypeVariable<?>) {
+                    Type[] bounds = ((TypeVariable<?>) type).getBounds();
+                    return bounds.length == 0 ? Object.class : contentType(bounds[0], kind);
+                }
+                return type instanceof Class<?> ?
+                        Object.class : Types.resolveTypeArgument(type, Optional.class, 0);
+            case OPTIONAL_INT: return Integer.class;
+            case OPTIONAL_LONG: return Long.class;
+            case OPTIONAL_DOUBLE: return Double.class;
+            default: throw new IllegalArgumentException("not an Optional kind: " + kind);
+        }
+    }
+
+
 }
