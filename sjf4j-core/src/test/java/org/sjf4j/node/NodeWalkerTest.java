@@ -11,6 +11,7 @@ import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.fixture.PojoPersonFixture.Person;
 import org.sjf4j.path.PathSyntax;
+import org.sjf4j.util.Types;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -682,7 +683,7 @@ class NodeWalkerTest {
         assertSame(empty, NodeWalker.computeIfAbsentInObject(wrapped, "empty", key -> {
             throw new AssertionError("physically present value");
         }));
-        assertEquals(3, NodeWalker.computeIfAbsentInObject(wrapped, "new", key -> 3));
+        assertEquals(3, (int) NodeWalker.computeIfAbsentInObject(wrapped, "new", key -> 3));
         assertTrue(NodeWalker.replaceAllInObject(wrapped, (key, child) ->
                 key.equals("x") ? OptionalDouble.of(4) : child));
         assertFalse(NodeWalker.replaceAllInObject(wrapped, (key, child) -> child));
@@ -787,7 +788,7 @@ class NodeWalkerTest {
         NodeWalker.putAccessInObject(Optional.of(map), Object.class, "child", access);
         assertTrue(access.puttable);
         assertSame(created, access.node);
-        assertEquals(Object.class, org.sjf4j.util.Types.rawClazz(access.type));
+        assertEquals(Object.class, Types.rawClazz(access.type));
     }
 
     @Test
