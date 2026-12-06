@@ -23,14 +23,14 @@ permissions:
   contents: read
 
 env:
-  PROFILE: ${{ inputs.profile || 'smoke' }}
+  PROFILE: ${{ inputs.profile || 'full' }}
 
 # Artifacts use run_id (not run_attempt): partial job reruns reuse artifacts
 # from successful producers. Re-executed jobs overwrite their own artifacts.
 # The combined artifact has a separate prefix to avoid matching result downloads.
 
 concurrency:
-  group: binding-native-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
+  group: binding-native-${{ github.ref }}-${{ inputs.profile || 'full' }}
   cancel-in-progress: false
 
 jobs:
@@ -118,7 +118,7 @@ jobs:
           retention-days: 30
 
   benchmark:
-    name: ${{ inputs.profile || 'smoke' }} / ${{ matrix.backend }}
+    name: ${{ inputs.profile || 'full' }} / ${{ matrix.backend }}
     needs: build-image
     runs-on: ubuntu-24.04
     timeout-minutes: 300

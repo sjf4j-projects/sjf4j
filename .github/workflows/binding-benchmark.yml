@@ -1,7 +1,10 @@
 name: Binding Benchmark (JDK 25)
 
-# Expensive and noisy shared-runner measurements: manual invocation only.
+# Temporary benchmark-only PR: run the existing Full suite.
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/binding-benchmark.yml'
   workflow_dispatch:
     inputs:
       profile:
@@ -15,10 +18,10 @@ permissions:
   contents: read
 
 env:
-  PROFILE: ${{ inputs.profile || 'smoke' }}
+  PROFILE: ${{ inputs.profile || 'full' }}
 
 concurrency:
-  group: binding-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
+  group: binding-${{ github.ref }}-${{ inputs.profile || 'full' }}
   cancel-in-progress: false
 
 jobs:
@@ -50,7 +53,7 @@ jobs:
           retention-days: 7
 
   benchmark:
-    name: ${{ inputs.profile || 'smoke' }} / ${{ matrix.backend }}
+    name: ${{ inputs.profile || 'full' }} / ${{ matrix.backend }}
     needs: build-jmh
     runs-on: ubuntu-24.04
     timeout-minutes: 330

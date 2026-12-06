@@ -21,10 +21,10 @@ permissions:
   contents: read
 
 env:
-  PROFILE: ${{ inputs.profile || 'smoke' }}
+  PROFILE: ${{ inputs.profile || 'full' }}
 
 concurrency:
-  group: schema-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
+  group: schema-${{ github.ref }}-${{ inputs.profile || 'full' }}
   cancel-in-progress: false
 
 jobs:
@@ -66,7 +66,7 @@ jobs:
           retention-days: 7
 
   benchmark:
-    name: ${{ inputs.profile || 'smoke' }} / ${{ matrix.group }}
+    name: ${{ inputs.profile || 'full' }} / ${{ matrix.group }}
     needs: build-jmh
     runs-on: ubuntu-24.04
     timeout-minutes: 90
