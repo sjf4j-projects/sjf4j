@@ -41,7 +41,7 @@ public class JsonPathTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    public void optionalQueryResultsAreLogicalValues() {
+    public void optionalQueryResultsPreserveStoredValues() {
         Map<String, Object> object = new HashMap<>();
         object.put("number", OptionalInt.of(7));
         object.put("empty", OptionalLong.empty());
@@ -52,38 +52,41 @@ public class JsonPathTest {
         object.put("-", Optional.of("dash key"));
         Object root = Optional.of(Optional.of(object));
 
-        assertSame(object, JsonPath.parse("$").getNode(root));
-        assertSame(object, JsonPointer.parse("").getNode(root));
-        assertEquals(7, JsonPath.parse("$.number").getNode(root));
+        assertSame(root, JsonPath.parse("$").getNode(root));
+        assertSame(root, JsonPointer.parse("").getNode(root));
+        assertEquals(OptionalInt.of(7), JsonPath.parse("$.number").getNode(root));
         assertEquals(7, JsonPointer.parse("/number").getInt(root));
-        assertEquals("text", JsonPath.parse("$.nested").getNode(root));
-        assertEquals(0.0, JsonPath.parse("$.zero").getNode(root));
-        assertEquals(false, JsonPath.parse("$.false").getNode(root));
-        assertEquals("numeric key", JsonPointer.parse("/0").getNode(root));
-        assertEquals("dash key", JsonPointer.parse("/-").getNode(root));
+        assertEquals(Optional.of(Optional.of("text")), JsonPath.parse("$.nested").getNode(root));
+        assertEquals(OptionalDouble.of(0), JsonPath.parse("$.zero").getNode(root));
+        assertEquals(Optional.of(false), JsonPath.parse("$.false").getNode(root));
+        assertEquals(Optional.of("numeric key"), JsonPointer.parse("/0").getNode(root));
+        assertEquals(Optional.of("dash key"), JsonPointer.parse("/-").getNode(root));
         assertEquals(Optional.of(7), JsonPath.parse("$.number").get(root, Optional.class));
+        assertEquals(7, JsonPath.parse("$.number").get(root, Integer.class));
 
         JsonPath empty = JsonPath.parse("$.empty");
         assertTrue(empty.contains(root));
         assertFalse(empty.hasNonNull(root));
-        assertNull(empty.getNode(root));
+        assertEquals(OptionalLong.empty(), empty.getNode(root));
         assertEquals("default", empty.getNode(root, "default"));
-        assertEquals(Collections.singletonList(null), empty.find(root, Object.class));
-        assertEquals(Collections.singletonList(null), empty.findAs(root, Object.class));
+        assertEquals(Collections.singletonList(OptionalLong.empty()), empty.find(root, Object.class));
+        assertEquals(Collections.singletonList(OptionalLong.empty()), empty.findAs(root, Object.class));
+        assertEquals(Collections.singletonList(null), empty.find(root, Integer.class));
         assertFalse(JsonPath.parse("$.empty.child").contains(root));
         assertFalse(JsonPointer.parse("/empty/0").contains(root));
         assertEquals(Collections.emptyList(), JsonPath.parse("$.empty.child").find(root, Object.class));
         assertEquals(Collections.emptyList(), JsonPath.parse("$.missing").find(root, Object.class));
         assertTrue(JsonPath.parse("$").contains(Optional.empty()));
         assertFalse(JsonPath.parse("$").hasNonNull(Optional.empty()));
-        assertEquals(Collections.singletonList(null), JsonPath.parse("$").find(OptionalInt.empty(), Object.class));
+        assertEquals(OptionalInt.empty(), JsonPath.parse("$").getNode(OptionalInt.empty()));
+        assertEquals(Collections.singletonList(OptionalInt.empty()),
+                JsonPath.parse("$").find(OptionalInt.empty(), Object.class));
 
-        // Queries never replace a physical stored value.
         assertEquals(OptionalInt.of(7), object.get("number"));
         assertEquals(OptionalLong.empty(), object.get("empty"));
     }
 
-    public static class OptionalPathBean {
+        public static class OptionalPathBean {
         public Optional<Map<String, Optional<Integer>>> details =
                 Optional.of(Collections.singletonMap("score", Optional.of(9)));
         public Optional<Optional<String>> missingValue = Optional.of(Optional.empty());
@@ -93,46 +96,56 @@ public class JsonPathTest {
     public void optionalPojoPropertiesAreTraversable() {
         OptionalPathBean bean = new OptionalPathBean();
         Object root = Optional.of(bean);
-        assertEquals(9, JsonPath.parse("$.details.score").getNode(root));
-        assertEquals(Collections.singletonList(9), JsonPath.parse("$..score").find(root, Object.class));
+        assertEquals(Optional.of(9), JsonPath.parse("$.details.score").getNode(root));
+        assertEquals(Collections.singletonList(Optional.of(9)),
+                JsonPath.parse("$..score").find(root, Object.class));
         assertTrue(JsonPath.parse("$.missingValue").contains(root));
-        assertNull(JsonPath.parse("$.missingValue").getNode(root));
+        assertEquals(Optional.of(Optional.empty()), JsonPath.parse("$.missingValue").getNode(root));
+        assertFalse(JsonPath.parse("$.missingValue").hasNonNull(root));
+        assertEquals("default", JsonPath.parse("$.missingValue").getNode(root, "default"));
         assertFalse(JsonPath.parse("$.missingValue.name").contains(root));
         assertEquals(Optional.of(9), bean.details.get().get("score"));
     }
 
     @Test
-    public void optionalSelectorsAndFunctionsTraverseLogicalContainers() {
+        @Test
+    public void optionalSelectorsAndFunctionsTraverseStoredValues() {
         List<Object> items = Arrays.asList(OptionalInt.of(1), Optional.empty(),
                 Optional.of(OptionalLong.of(3)), OptionalDouble.of(4));
         Map<String, Object> root = new HashMap<>();
         root.put("items", Optional.of(Optional.of(items)));
         root.put("child", Optional.of(Collections.singletonMap("items", Optional.of(Arrays.asList(8, 9)))));
 
-        assertSame(items, JsonPath.parse("$.items").getNode(root));
-        assertEquals(3L, JsonPointer.parse("/items/2").getNode(root));
-        assertEquals(4.0, JsonPath.parse("$.items[-1]").getNode(root));
-        assertEquals(Arrays.asList(1, null, 3L, 4.0), JsonPath.parse("$.items[*]").find(root, Object.class));
-        assertEquals(Arrays.asList(null, 3L), JsonPath.parse("$.items[1:3]").find(root, Object.class));
-        assertEquals(Arrays.asList(4.0, 1), JsonPath.parse("$.items[3,0]").find(root, Object.class));
-        assertEquals(Arrays.asList(1, null, 3L, 4.0), JsonPath.parse("$.items[*]")._eval(root));
+        assertEquals(Optional.of(Optional.of(items)), JsonPath.parse("$.items").getNode(root));
+        assertEquals(Optional.of(OptionalLong.of(3)), JsonPointer.parse("/items/2").getNode(root));
+        assertEquals(OptionalDouble.of(4), JsonPath.parse("$.items[-1]").getNode(root));
+        assertEquals(items, JsonPath.parse("$.items[*]").find(root, Object.class));
+        assertEquals(Arrays.asList(Optional.empty(), Optional.of(OptionalLong.of(3))),
+                JsonPath.parse("$.items[1:3]").find(root, Object.class));
+        assertEquals(Arrays.asList(OptionalDouble.of(4), OptionalInt.of(1)),
+                JsonPath.parse("$.items[3,0]").find(root, Object.class));
+        assertEquals(items, JsonPath.parse("$.items[*]")._eval(root));
         assertEquals(4, JsonPath.parse("$.items.length()")._eval(root));
         assertEquals(8.0, JsonPath.parse("$.items.sum()")._eval(root));
-        assertEquals("abc", JsonPath.parse("$.value.value()")._eval(
+        assertEquals(Optional.of("abc"), JsonPath.parse("$.value.value()")._eval(
                 Collections.singletonMap("value", Optional.of("abc"))));
 
         List<Object> descendants = JsonPath.parse("$..items[*]").find(root, Object.class);
         assertEquals(6, descendants.size());
-        assertTrue(descendants.containsAll(Arrays.asList(1, null, 3L, 4.0, 8, 9)));
+        assertTrue(descendants.containsAll(Arrays.asList(
+                OptionalInt.of(1), Optional.empty(), Optional.of(OptionalLong.of(3)),
+                OptionalDouble.of(4), 8, 9)));
 
         Set<Object> set = new LinkedHashSet<>(Arrays.asList(OptionalInt.of(5), Optional.empty()));
-        assertEquals(Arrays.asList(5, null), JsonPath.parse("$[*]").find(Optional.of(set), Object.class));
+        assertEquals(Arrays.asList(OptionalInt.of(5), Optional.empty()),
+                JsonPath.parse("$[*]").find(Optional.of(set), Object.class));
         assertEquals(JsonPath.parse("$..[0]").find(set, Object.class),
                 JsonPath.parse("$..[0]").find(Optional.of(set), Object.class));
         assertThrows(NodeException.class, () -> JsonPath.parse("$[0]").getNode(Optional.of(set)));
     }
 
     @Test
+        @Test
     public void optionalFiltersDistinguishNullFromMissing() {
         Map<String, Object> present = new HashMap<>();
         present.put("score", OptionalInt.of(7));
@@ -144,15 +157,23 @@ public class JsonPathTest {
         Map<String, Object> missing = new HashMap<>();
         Object root = Optional.of(Arrays.asList(Optional.of(present), Optional.of(empty), Optional.of(missing)));
 
-        assertEquals(Collections.singletonList(present), JsonPath.parse("$[?(@.score > 5)]").find(root, Object.class));
-        assertEquals(Collections.singletonList(empty), JsonPath.parse("$[?(@.score == null)]").find(root, Object.class));
-        assertEquals(Arrays.asList(present, empty), JsonPath.parse("$[?(@.score)]").find(root, Object.class));
-        assertEquals(Collections.singletonList(missing), JsonPath.parse("$[?(!@.score)]").find(root, Object.class));
-        assertEquals(Collections.singletonList(present), JsonPath.parse("$[?(@.enabled == false)]").find(root, Object.class));
-        assertEquals(Collections.singletonList(present), JsonPath.parse("$[?(@.name =~ /^A/)]").find(root, Object.class));
-        assertEquals(Collections.singletonList(present), JsonPath.parse("$[?(match(@.name, 'Ada'))]").find(root, Object.class));
-        assertEquals(Collections.singletonList(present), JsonPath.parse("$[?(@.name in @.allowed)]").find(root, Object.class));
-        assertEquals(Collections.singletonList(null), JsonPath.parse("$[?(@ == null)]").find(
+        assertEquals(Collections.singletonList(Optional.of(present)),
+                JsonPath.parse("$[?(@.score > 5)]").find(root, Object.class));
+        assertEquals(Collections.singletonList(Optional.of(empty)),
+                JsonPath.parse("$[?(@.score == null)]").find(root, Object.class));
+        assertEquals(Arrays.asList(Optional.of(present), Optional.of(empty)),
+                JsonPath.parse("$[?(@.score)]").find(root, Object.class));
+        assertEquals(Collections.singletonList(Optional.of(missing)),
+                JsonPath.parse("$[?(!@.score)]").find(root, Object.class));
+        assertEquals(Collections.singletonList(Optional.of(present)),
+                JsonPath.parse("$[?(@.enabled == false)]").find(root, Object.class));
+        assertEquals(Collections.singletonList(Optional.of(present)),
+                JsonPath.parse("$[?(@.name =~ /^A/)]").find(root, Object.class));
+        assertEquals(Collections.singletonList(Optional.of(present)),
+                JsonPath.parse("$[?(match(@.name, 'Ada'))]").find(root, Object.class));
+        assertEquals(Collections.singletonList(Optional.of(present)),
+                JsonPath.parse("$[?(@.name in @.allowed)]").find(root, Object.class));
+        assertEquals(Collections.singletonList(OptionalDouble.empty()), JsonPath.parse("$[?(@ == null)]").find(
                 Arrays.asList(OptionalInt.of(1), OptionalDouble.empty()), Object.class));
 
         assertFalse(FilterExpr.truth(Optional.empty()));
@@ -162,6 +183,7 @@ public class JsonPathTest {
     }
 
     @Test
+        @Test
     public void findWithReifiedType() {
         JsonObject document = JsonObject.of("names", JsonArray.of("Ada", "Lin"));
         JsonPath path = JsonPath.parse("$.names[*]");
