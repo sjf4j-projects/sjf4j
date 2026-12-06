@@ -7,6 +7,7 @@ import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Numbers;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Asserts;
 
 import java.util.ArrayList;
@@ -103,7 +104,7 @@ public interface FilterExpr {
             Object container = path.rooted() ? rootNode : currentNode;
             if (!path.singleGet) return path.eval(container);
             Object value = path._findOne(container, 1, path.length(), access);
-            return value == JsonPath.MISSING ? NOTHING : value;
+            return value == JsonPath.MISSING ? NOTHING : Optionals.unwrapAll(value);
         }
 
         /**
@@ -461,7 +462,7 @@ public interface FilterExpr {
      */
     static boolean eq(Object a, Object b) {
         if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
-        return Nodes.equals(a, b);
+        return Nodes.equals(Optionals.unwrapAll(a), Optionals.unwrapAll(b));
     }
 
     /**
@@ -609,6 +610,7 @@ public interface FilterExpr {
     static boolean truth(Object x) {
         if (x == null || x == PathExpr.NOTHING) return false;
         JsonType xjt = JsonType.of(x);
+        if (xjt.isNull()) return false;
         if (xjt.isBoolean()) return Boolean.TRUE.equals(Nodes.toBoolean(x));
         if (xjt.isNumber()) {
             Double number = Nodes.toDouble(x);
