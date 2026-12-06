@@ -104,20 +104,6 @@ public final class Instance {
         return this;
     }
 
-    /** Releases the reusable scalar wrapper's value and parent-path references. */
-    void clear() {
-        reuse(null, JsonType.NULL, false);
-        clearPath();
-    }
-
-    private Instance clearPath() {
-        this.pathParent = null;
-        this.pathKey = null;
-        this.pathIndex = 0;
-        this.pathByIndex = false;
-        return this;
-    }
-
     private Instance bindPathKey(Instance pathParent, String pathKey) {
         this.pathParent = pathParent;
         this.pathKey = pathKey;
