@@ -825,10 +825,15 @@ class NodeWalkerTest {
         assertEquals("test", bean.child.getNode("name"));
 
         NodeWalker.putAccessInObject(Optional.of(bean), Optional.class, "optionalChild", access);
-        assertEquals(new TypeReference<Optional<JsonObject>>() {}.getType(), access.type);
+        assertEquals(Optional.class, Types.rawClazz(access.type));
+        assertEquals(JsonObject.class,
+                Types.rawClazz(Types.resolveTypeArgument(access.type, Optional.class, 0)));
         Object created = NodeWalker.createObjectNode(access.type);
         NodeWalker.putInObject(bean, "optionalChild", created);
         assertTrue(bean.optionalChild.get() instanceof JsonObject);
+
+        JsonPath.parse("$.optionalChild.name").ensurePut(bean, "optional");
+        assertEquals("optional", bean.optionalChild.get().getNode("name"));
     }
 
     @Test
