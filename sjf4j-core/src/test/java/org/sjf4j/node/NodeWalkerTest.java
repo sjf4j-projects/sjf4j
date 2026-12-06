@@ -3,6 +3,7 @@ package org.sjf4j.node;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
+import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.TypeReference;
 import org.sjf4j.annotation.node.NodeValue;
@@ -11,6 +12,7 @@ import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.fixture.PojoPersonFixture.Person;
 import org.sjf4j.path.PathSyntax;
+import org.sjf4j.path.JsonPath;
 import org.sjf4j.util.Types;
 
 import java.lang.reflect.Type;
@@ -750,7 +752,7 @@ class NodeWalkerTest {
         assertTrue(access.puttable);
         assertSame(map.get("child"), access.node);
         assertEquals(childType, access.type);
-        Object created = NodeWalker.createObjectNode(access.type, access.node);
+        Object created = NodeWalker.createObjectNode(access.type);
         assertTrue(((Optional<?>) created).get() instanceof ReadWriteBean);
         NodeWalker.putInObject(wrapped, "child", created);
         assertSame(created, map.get("child"));
@@ -792,30 +794,42 @@ class NodeWalkerTest {
     }
 
     @Test
-    void optionalCreationPreservesDeclaredAndDynamicWrapperLayers() {
+    void optionalCreationPreservesDeclaredWrapperLayers() {
         Type nested = new TypeReference<Optional<Optional<Map<String, Integer>>>>() {}.getType();
-        Optional<?> object = (Optional<?>) NodeWalker.createObjectNode(nested);
+        Optional<?> object = (Optional<?>) Nodes.createObjectNode(nested);
         assertTrue(((Optional<?>) object.get()).get() instanceof Map);
         assertTrue(((Map<?, ?>) ((Optional<?>) object.get()).get()).isEmpty());
 
         Type listType = new TypeReference<Optional<List<Integer>>>() {}.getType();
-        Optional<?> array = (Optional<?>) NodeWalker.createArrayNode(listType);
+        Optional<?> array = (Optional<?>) Nodes.createArrayNode(listType);
         assertTrue(array.get() instanceof List);
         assertTrue(((List<?>) array.get()).isEmpty());
-
-        Optional<?> previous = Optional.of(Optional.empty());
-        Optional<?> dynamic = (Optional<?>) NodeWalker.createArrayNode(Object.class, previous);
-        assertTrue(((Optional<?>) dynamic.get()).get() instanceof List);
-        assertFalse(((Optional<?>) previous.get()).isPresent());
 
         Optional<?> raw = (Optional<?>) NodeWalker.createObjectNode(Optional.class);
         assertTrue(raw.get() instanceof Map);
         assertThrows(NodeException.class, () -> NodeWalker.createObjectNode(OptionalInt.class));
         assertThrows(NodeException.class, () -> NodeWalker.createArrayNode(OptionalLong.class));
-        assertThrows(NodeException.class, () -> NodeWalker.createObjectNode(Object.class, OptionalDouble.empty()));
+        assertThrows(NodeException.class, () -> NodeWalker.createObjectNode(OptionalDouble.class));
         assertThrows(NodeException.class, () -> NodeWalker.createArrayNode(
                 new TypeReference<Optional<String>>() {}.getType()));
         assertThrows(NodeException.class, () -> NodeWalker.createObjectNode(listType));
+    }
+
+    @Test
+    void rawOwnerPutAccessPreservesDeclaredUpperBounds() {
+        BoundedBean<JsonObject> bean = new BoundedBean<>();
+        NodeWalker.Access access = new NodeWalker.Access();
+        NodeWalker.putAccessInObject(bean, BoundedBean.class, "child", access);
+        assertEquals(JsonObject.class, Types.rawClazz(access.type));
+
+        JsonPath.parse("$.child.name").ensurePut(bean, "test");
+        assertEquals("test", bean.child.getNode("name"));
+
+        NodeWalker.putAccessInObject(Optional.of(bean), Optional.class, "optionalChild", access);
+        assertEquals(new TypeReference<Optional<JsonObject>>() {}.getType(), access.type);
+        Object created = NodeWalker.createObjectNode(access.type);
+        NodeWalker.putInObject(bean, "optionalChild", created);
+        assertTrue(bean.optionalChild.get() instanceof JsonObject);
     }
 
     @Test
@@ -832,6 +846,11 @@ class NodeWalkerTest {
 
     static class OptionalBean {
         public OptionalInt number = OptionalInt.empty();
+    }
+
+    static class BoundedBean<T extends JsonObject> {
+        public T child;
+        public Optional<T> optionalChild = Optional.empty();
     }
 
     static class GenericOptionalBean<T> {
