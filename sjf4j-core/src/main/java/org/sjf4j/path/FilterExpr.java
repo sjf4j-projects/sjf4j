@@ -7,7 +7,6 @@ import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Numbers;
-import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Asserts;
 
 import java.util.ArrayList;
@@ -104,7 +103,7 @@ public interface FilterExpr {
             Object container = path.rooted() ? rootNode : currentNode;
             if (!path.singleGet) return path.eval(container);
             Object value = path._findOne(container, 1, path.length(), access);
-            return value == JsonPath.MISSING ? NOTHING : Optionals.unwrapAll(value);
+            return value == JsonPath.MISSING ? NOTHING : value;
         }
 
         /**
