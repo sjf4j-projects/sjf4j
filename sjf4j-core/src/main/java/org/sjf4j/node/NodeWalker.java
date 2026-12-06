@@ -806,8 +806,7 @@ public final class NodeWalker {
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.optionalKind != null) {
             Object content = Optionals.unwrap(node, ti.optionalKind);
-            Type contentType = Optionals.kindOf(Types.rawClazz(type)) == ti.optionalKind
-                    ? Optionals.contentType(type, ti.optionalKind) : Object.class;
+            Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
             putAccessInObject(content, contentType, key, out);
             return;
@@ -974,8 +973,7 @@ public final class NodeWalker {
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.optionalKind != null) {
             Object content = Optionals.unwrap(node, ti.optionalKind);
-            Type contentType = Optionals.kindOf(Types.rawClazz(type)) == ti.optionalKind
-                    ? Optionals.contentType(type, ti.optionalKind) : Object.class;
+            Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
             putAccessInArray(content, contentType, idx, out);
             return;
@@ -993,25 +991,13 @@ public final class NodeWalker {
      * Creates a missing object node of the declared type, including Optional wrappers.
      */
     public static Object createObjectNode(Type type) {
-        return createObjectNode(type, null);
-    }
-
-    /**
-     * Creates a missing object node and wraps it according to the declared type.
-     * Where the declared type is Object, a previous Optional value supplies the
-     * runtime wrapper structure. The previous value is not modified.
-     */
-    public static Object createObjectNode(Type type, Object previous) {
         Class<?> clazz = Types.rawClazz(type);
         NodeKind kind = Optionals.kindOf(clazz);
-        if (clazz == Object.class && previous != null) kind = Optionals.kindOf(previous.getClass());
+        if (kind == NodeKind.OPTIONAL) {
+            return Optionals.wrap(createObjectNode(Optionals.contentType(type, kind)), kind);
+        }
         if (kind.isOptional()) {
-            if (kind != NodeKind.OPTIONAL) {
-                throw new NodeException("cannot create object node inside " + kind);
-            }
-            Object previousContent = previous != null && Optionals.kindOf(previous.getClass()) == kind
-                    ? Optionals.unwrap(previous, kind) : null;
-            return Optionals.wrap(createObjectNode(Optionals.contentType(type, kind), previousContent), kind);
+            throw new NodeException("cannot create object node inside " + kind);
         }
         if (clazz == Object.class || Map.class.isAssignableFrom(clazz)) {
             return TypeRegistry.newMapContainer(clazz, 0, false);
@@ -1040,25 +1026,13 @@ public final class NodeWalker {
      * Creates a missing array node of the declared type, including Optional wrappers.
      */
     public static Object createArrayNode(Type type) {
-        return createArrayNode(type, null);
-    }
-
-    /**
-     * Creates a missing array node and wraps it according to the declared type.
-     * Where the declared type is Object, a previous Optional value supplies the
-     * runtime wrapper structure. The previous value is not modified.
-     */
-    public static Object createArrayNode(Type type, Object previous) {
         Class<?> clazz = Types.rawClazz(type);
         NodeKind kind = Optionals.kindOf(clazz);
-        if (clazz == Object.class && previous != null) kind = Optionals.kindOf(previous.getClass());
+        if (kind == NodeKind.OPTIONAL) {
+            return Optionals.wrap(createArrayNode(Optionals.contentType(type, kind)), kind);
+        }
         if (kind.isOptional()) {
-            if (kind != NodeKind.OPTIONAL) {
-                throw new NodeException("cannot create array node inside " + kind);
-            }
-            Object previousContent = previous != null && Optionals.kindOf(previous.getClass()) == kind
-                    ? Optionals.unwrap(previous, kind) : null;
-            return Optionals.wrap(createArrayNode(Optionals.contentType(type, kind), previousContent), kind);
+            throw new NodeException("cannot create array node inside " + kind);
         }
         if (clazz == Object.class || List.class.isAssignableFrom(clazz)) {
             return TypeRegistry.newListContainer(clazz, 0, false);
