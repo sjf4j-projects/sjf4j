@@ -107,6 +107,29 @@ public class JsonPathTest {
         assertEquals(Optional.of(9), bean.details.get().get("score"));
     }
 
+    public static class OptionalEnsureBean {
+        public Optional<JsonObject> object = Optional.empty();
+        public Optional<List<JsonObject>> array = Optional.empty();
+        public Optional<Optional<JsonObject>> nested = Optional.empty();
+    }
+
+    @Test
+    public void ensurePutCreatesDeclaredOptionalContainerTypes() {
+        OptionalEnsureBean bean = new OptionalEnsureBean();
+
+        JsonPath.parse("$.object.name").ensurePut(bean, "Ada");
+        JsonPath.parse("$.array[0].name").ensurePut(bean, "Lin");
+        JsonPath.parse("$.nested.name").ensurePut(bean, "Nested");
+
+        assertTrue(bean.object.get() instanceof JsonObject);
+        assertEquals("Ada", bean.object.get().getNode("name"));
+        assertTrue(bean.array.get() instanceof List);
+        assertTrue(bean.array.get().get(0) instanceof JsonObject);
+        assertEquals("Lin", bean.array.get().get(0).getNode("name"));
+        assertTrue(bean.nested.get().get() instanceof JsonObject);
+        assertEquals("Nested", bean.nested.get().get().getNode("name"));
+    }
+
     @Test
     public void optionalSelectorsAndFunctionsTraverseStoredValues() {
         List<Object> items = Arrays.asList(OptionalInt.of(1), Optional.empty(),
