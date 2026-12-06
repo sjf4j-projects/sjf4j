@@ -55,6 +55,9 @@ public class JsonPathTest {
         assertSame(root, JsonPath.parse("$").getNode(root));
         assertSame(root, JsonPointer.parse("").getNode(root));
         assertEquals(OptionalInt.of(7), JsonPath.parse("$.number").getNode(root));
+        assertEquals(OptionalInt.of(7), JsonPath.parse("$.number").getNode(root, "default"));
+        assertTrue(JsonPath.parse("$.number").contains(root));
+        assertTrue(JsonPath.parse("$.number").hasNonNull(root));
         assertEquals(7, JsonPointer.parse("/number").getInt(root));
         assertEquals(Optional.of(Optional.of("text")), JsonPath.parse("$.nested").getNode(root));
         assertEquals(OptionalDouble.of(0), JsonPath.parse("$.zero").getNode(root));
@@ -141,6 +144,22 @@ public class JsonPathTest {
     }
 
     @Test
+    public void emptyOptionalParentsFollowJsonNullWriteGuards() {
+        OptionalEnsureBean bean = new OptionalEnsureBean();
+        JsonPath path = JsonPath.parse("$.object.name");
+
+        assertThrows(NodeException.class, () -> path.put(bean, "put"));
+        assertNull(path.putIfParentPresent(bean, "put"));
+        assertThrows(NodeException.class, () -> path.add(bean, "add"));
+        assertThrows(NodeException.class, () -> path.replace(bean, "replace"));
+        assertNull(path.removeIfPresent(bean));
+        assertEquals(0, path.compute(bean, (parent, current) -> "computed"));
+
+        assertEquals("ensured", path.ensurePutIfAbsent(bean, "ensured"));
+        assertEquals("ensured", bean.object.get().getNode("name"));
+    }
+
+    @Test
     public void optionalSelectorsAndFunctionsTraverseStoredValues() {
         List<Object> items = Arrays.asList(OptionalInt.of(1), Optional.empty(),
                 Optional.of(OptionalLong.of(3)), OptionalDouble.of(4));
@@ -179,6 +198,8 @@ public class JsonPathTest {
                 JsonPath.parse("$[*]").find(Optional.of(set), Object.class));
         assertEquals(JsonPath.parse("$..[0]").find(set, Object.class),
                 JsonPath.parse("$..[0]").find(Optional.of(set), Object.class));
+        assertEquals(Collections.singletonList(1),
+                JsonPath.parse("$..[0]").find(Optional.of(Arrays.asList(1, 2)), Object.class));
         assertThrows(NodeException.class, () -> JsonPath.parse("$[0]").getNode(Optional.of(set)));
     }
 
