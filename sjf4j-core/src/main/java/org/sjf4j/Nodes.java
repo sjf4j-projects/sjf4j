@@ -566,7 +566,8 @@ public final class Nodes {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
-        if (ti.optionalKind == NodeKind.OPTIONAL) {
+        if (ti.optionalKind != null) {
+            if (ti.optionalKind != NodeKind.OPTIONAL) return node;
             Object content = ((Optional<?>) node).orElse(null);
             Object copied = copy(content);
             return copied == content ? node : (T) Optional.ofNullable(copied);
