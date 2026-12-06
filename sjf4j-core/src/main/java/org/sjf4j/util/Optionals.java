@@ -56,6 +56,19 @@ public final class Optionals {
     }
 
     /**
+     * Returns the logical value beneath all native Optional layers.
+     * Non-Optional values are returned unchanged, including external nodes.
+     */
+    public static Object unwrapAll(Object node) {
+        while (node != null) {
+            NodeKind kind = kindOf(node.getClass());
+            if (kind == NodeKind.UNKNOWN) return node;
+            node = unwrap(node, kind);
+        }
+        return null;
+    }
+
+    /**
      * Wraps one already-converted content value; null produces an empty wrapper.
      * Primitive wrappers require the corresponding boxed type
      * ({@link Integer}, {@link Long}, or {@link Double}); no coercion is performed.
