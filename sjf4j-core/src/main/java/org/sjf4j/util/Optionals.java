@@ -13,8 +13,9 @@ import java.util.OptionalDouble;
 
 /**
  * Native Optional wrapper operations and content type resolution.
- * Wrapping and unwrapping operate on one layer only; mapping, copying,
- * traversal and recursive null semantics belong to the caller.
+ * Wrap/unwrap operations handle one layer. unwrapAll is reserved for cases that
+ * need to inspect the underlying runtime representation. Navigation results retain
+ * their stored wrappers; JSON semantics are interpreted by the relevant operation.
  */
 public final class Optionals {
     private Optionals() {}
@@ -53,6 +54,20 @@ public final class Optionals {
             default:
                 throw new IllegalArgumentException("not an Optional kind: " + kind);
         }
+    }
+
+    /**
+     * Removes all native Optional layers to expose the underlying runtime value.
+     * Returns {@code null} if any layer is empty; non-Optional values are unchanged.
+     * Use only when the underlying representation itself must be inspected.
+     */
+    public static Object unwrapAll(Object node) {
+        while (node != null) {
+            NodeKind kind = kindOf(node.getClass());
+            if (kind == NodeKind.UNKNOWN) return node;
+            node = unwrap(node, kind);
+        }
+        return null;
     }
 
     /**

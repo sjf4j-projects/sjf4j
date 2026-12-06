@@ -613,34 +613,50 @@ class NodeWalkerTest {
     }
 
     @Test
-    void optionalWalkVisitsLogicalNodesWithoutExtraDepth() {
+    void optionalWalkVisitsStoredValuesWithoutExtraDepth() {
         Map<String, Object> map = new LinkedHashMap<>();
         List<Object> array = Arrays.asList(OptionalInt.of(1), OptionalLong.of(2), OptionalDouble.of(3.5),
                 Optional.of(Optional.empty()), OptionalInt.empty(), OptionalLong.empty(), OptionalDouble.empty());
         map.put("array", Optional.of(Optional.of(array)));
         map.put("text", Optional.of("s"));
         map.put("boolean", Optional.of(true));
+        map.put("unknown", Optional.of(new Object()));
         Object root = Optional.of(Optional.of(map));
         Map<String, Object> visited = new LinkedHashMap<>();
         NodeWalker.walk(root, (path, value) -> {
             visited.put(path.rootedPathExpr(), value);
             return true;
         });
-        assertSame(map, visited.get("$"));
-        assertSame(array, visited.get("$.array"));
-        assertEquals(Arrays.asList(1, 2L, 3.5, null, null, null, null),
-                Arrays.asList(visited.get("$.array[0]"), visited.get("$.array[1]"), visited.get("$.array[2]"),
-                        visited.get("$.array[3]"), visited.get("$.array[4]"), visited.get("$.array[5]"),
-                        visited.get("$.array[6]")));
-        assertEquals("s", visited.get("$.text"));
-        assertEquals(true, visited.get("$.boolean"));
-        assertEquals(11, visited.size());
+        assertSame(root, visited.get("$"));
+        assertSame(map.get("array"), visited.get("$.array"));
+        assertEquals(array, Arrays.asList(visited.get("$.array[0]"), visited.get("$.array[1]"),
+                visited.get("$.array[2]"), visited.get("$.array[3]"), visited.get("$.array[4]"),
+                visited.get("$.array[5]"), visited.get("$.array[6]")));
+        assertEquals(Optional.of("s"), visited.get("$.text"));
+        assertEquals(Optional.of(true), visited.get("$.boolean"));
+        assertSame(map.get("unknown"), visited.get("$.unknown"));
+        assertEquals(12, visited.size());
         assertEquals(Arrays.asList("$.array[3]", "$.array[4]", "$.array[5]", "$.array[6]"),
                 walkPaths(root, NodeWalker.WalkTarget.NULL, -1));
         assertEquals(Arrays.asList("$.array[0]", "$.array[1]", "$.array[2]"),
                 walkPaths(root, NodeWalker.WalkTarget.NUMBER, -1));
-        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean"),
+        List<Object> numbers = new ArrayList<>();
+        NodeWalker.walk(root, NodeWalker.WalkTarget.NUMBER, NodeWalker.WalkOrder.TOP_DOWN, -1,
+                (path, value) -> {
+                    numbers.add(value);
+                    return true;
+                });
+        assertEquals(array.subList(0, 3), numbers);
+        List<Object> nulls = new ArrayList<>();
+        NodeWalker.walk(root, NodeWalker.WalkTarget.NULL, NodeWalker.WalkOrder.TOP_DOWN, -1,
+                (path, value) -> {
+                    nulls.add(value);
+                    return true;
+                });
+        assertEquals(array.subList(3, 7), nulls);
+        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean", "$.unknown"),
                 walkPaths(root, NodeWalker.WalkTarget.ANY, 2));
+        assertEquals(Arrays.asList("$.unknown"), walkPaths(root, NodeWalker.WalkTarget.UNKNOWN, -1));
         assertEquals(Arrays.asList("$"), walkPaths(OptionalInt.empty(), NodeWalker.WalkTarget.NULL, 1));
 
         List<String> paths = new ArrayList<>();
@@ -656,7 +672,14 @@ class NodeWalkerTest {
                     paths.add(path.rootedPathExpr());
                     return !path.rootedPathExpr().equals("$.array");
                 });
-        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean"), paths);
+        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean", "$.unknown"), paths);
+        paths.clear();
+        NodeWalker.walk(root, NodeWalker.WalkTarget.ANY, NodeWalker.WalkOrder.TOP_DOWN, -1,
+                (path, value) -> {
+                    paths.add(path.rootedPathExpr());
+                    return !path.rootedPathExpr().equals("$");
+                });
+        assertEquals(Arrays.asList("$"), paths);
     }
 
     @Test
@@ -826,10 +849,15 @@ class NodeWalkerTest {
         assertEquals("test", bean.child.getNode("name"));
 
         NodeWalker.putAccessInObject(Optional.of(bean), Optional.class, "optionalChild", access);
-        assertEquals(new TypeReference<Optional<JsonObject>>() {}.getType(), access.type);
+        assertEquals(Optional.class, Types.rawClazz(access.type));
+        assertEquals(JsonObject.class,
+                Types.rawClazz(Types.resolveTypeArgument(access.type, Optional.class, 0)));
         Object created = NodeWalker.createObjectNode(access.type);
         NodeWalker.putInObject(bean, "optionalChild", created);
         assertTrue(bean.optionalChild.get() instanceof JsonObject);
+
+        JsonPath.parse("$.optionalChild.name").ensurePut(bean, "optional");
+        assertEquals("optional", bean.optionalChild.get().getNode("name"));
     }
 
     @Test

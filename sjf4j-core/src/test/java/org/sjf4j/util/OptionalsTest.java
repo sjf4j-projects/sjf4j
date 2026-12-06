@@ -31,6 +31,18 @@ class OptionalsTest {
     }
 
     @Test
+    void unwrapsAllLayersOnlyForUnderlyingRepresentationInspection() {
+        String value = "value";
+        assertSame(value, Optionals.unwrapAll(value));
+        assertEquals(7, Optionals.unwrapAll(Optional.of(OptionalInt.of(7))));
+        assertEquals(8L, Optionals.unwrapAll(OptionalLong.of(8L)));
+        assertEquals(9.5, Optionals.unwrapAll(OptionalDouble.of(9.5)));
+        assertNull(Optionals.unwrapAll(Optional.empty()));
+        assertNull(Optionals.unwrapAll(OptionalInt.empty()));
+        assertNull(Optionals.unwrapAll(Optional.of(Optional.empty())));
+    }
+
+    @Test
     void resolvesOptionalContentFromDeclaredType() {
         Type nested = new TypeReference<Optional<List<String>>>() {}.getType();
         assertEquals(new TypeReference<List<String>>() {}.getType(),

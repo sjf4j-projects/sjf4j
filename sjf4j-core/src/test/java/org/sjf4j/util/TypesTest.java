@@ -177,11 +177,12 @@ class TypesTest {
         Type member = BoundedOwner.class.getDeclaredField("member").getGenericType();
         Type array = BoundedOwner.class.getDeclaredField("array").getGenericType();
 
-        assertEquals(Number.class, Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, direct));
-        assertEquals(new TypeReference<List<Number>>() {}.getType(),
-                Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, member));
-        assertEquals(Number[].class, Types.rawClazz(
-                Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, array)));
+        Type resolvedDirect = Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, direct);
+        Type resolvedMember = Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, member);
+        Type resolvedArray = Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, array);
+        assertEquals(Number.class, resolvedDirect);
+        assertEquals(new TypeReference<List<Number>>() {}.getType(), resolvedMember);
+        assertEquals(Number[].class, Types.rawClazz(resolvedArray));
 
         Type concrete = new TypeReference<BoundedOwner<Integer>>() {}.getType();
         assertEquals(Integer.class, Types.resolveMemberType(concrete, BoundedOwner.class, direct));

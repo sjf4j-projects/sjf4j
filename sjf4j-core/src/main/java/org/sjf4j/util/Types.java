@@ -316,7 +316,7 @@ public final class Types {
 
     /**
      * Resolves a member-declared type (field/ctor arg) against the target owner type.
-     * For a raw owner, unresolved variables use their first declared upper bound.
+     * For a raw owner, unresolved variables fall back to their first declared upper bound.
      */
     public static Type resolveMemberType(Type ownerType, Class<?> ownerRawClass, Type memberType) {
         if (memberType == null) return Object.class;
