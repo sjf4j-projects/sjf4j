@@ -37,7 +37,12 @@ public final class TypeInfo {
         this(clazz, valueSet, oneOfInfo, containerInfo, pojoInfo, externalNode, null);
     }
 
-    /** Fixed metadata for a native Optional wrapper. */
+    /**
+     * Creates fixed metadata for a native Optional wrapper.
+     *
+     * @param clazz the wrapper class
+     * @param optionalKind its physical Optional kind
+     */
     TypeInfo(Class<?> clazz, NodeKind optionalKind) {
         this(clazz, null, null, null, null, null, optionalKind);
     }

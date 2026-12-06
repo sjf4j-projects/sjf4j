@@ -498,10 +498,14 @@ public final class Nodes {
      * For POJO/JOJO/JAJO representations, a new instance is created and direct field/item
      * values are transferred without deep recursion. Strings, numbers, booleans,
      * Optional wrappers, and unrecognized values are returned unchanged.
-     * {@code @NodeValue} types
-     * use their registered value-copy hook. Map/List copies use the concrete
+     * {@code @NodeValue} types use their registered value-copy hook.
+     * Map/List copies use the concrete
      * Java collection type; types with no supported construction path fail
      * instead of silently falling back to a different implementation.
+     *
+     * @param <T> the source value type
+     * @param node the source node
+     * @return the shallow copy or the original value
      */
     @SuppressWarnings({"unchecked", "SuspiciousSystemArraycopy"})
     public static <T> T copy(T node) {
