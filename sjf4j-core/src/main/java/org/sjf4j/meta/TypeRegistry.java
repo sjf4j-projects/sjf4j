@@ -72,9 +72,11 @@ public final class TypeRegistry {
     /**
      * Returns type metadata and optionally requires an object binding.
      * <p>
-     * Resolution order is: cache hit, standard Java collections,
-     * ServiceLoader-discovered external node, {@code @NodeValue}/registered codec,
-     * {@code @OneOf}, object analysis, then the none marker.
+     * Resolution order is: common metadata-free types, cache hit (including
+     * pre-registered Optional wrappers), uncommon scalar types, standard Java
+     * collections, ServiceLoader-discovered external node,
+     * {@code @NodeValue}/registered codec, {@code @OneOf}, object analysis,
+     * then the none marker.
      *
      * @param requirePojo when true, results without object binding are rejected
      */

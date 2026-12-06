@@ -50,6 +50,11 @@ import java.util.Set;
  * <p>Supports structural conversion between POJOs, JOJOs, maps, lists,
  * arrays, sets, {@link JsonObject}, and {@link JsonArray}, including
  * {@link org.sjf4j.value.ValueCodec ValueCodec} and {@link OneOf} semantics.
+ *
+ * <p>Optional wrappers are transparent when adapting to a concrete non-Optional
+ * representation. Conversion to Optional targets maps their declared contents;
+ * Java null becomes an empty wrapper. Untyped Object targets retain the source
+ * representation, and raw conversion removes Optional layers recursively.
  */
 public final class NodeMapper {
 
@@ -723,7 +728,8 @@ public final class NodeMapper {
      * back to structural mapping without forcing a deep copy.
      *
      * <p>Node values are not implicitly expanded into object or array
-     * structures through their value codecs.
+     * structures through their value codecs. Optional targets apply the requested
+     * scalar adaptation mode to their contents before wrapping.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object _adapt(Object node, Class<?> targetClazz, boolean lenient, NodeConfig config) {
@@ -833,8 +839,10 @@ public final class NodeMapper {
     /**
      * Converts a node to a declared class or generic target type. When
      * {@code deepCopy} is true, supported nested structures are copied;
-     * otherwise compatible values can be reused. Binding failures can carry
-     * a node path to the value that could not be converted.
+     * otherwise compatible values can be reused. Optional targets convert their
+     * declared content types; an explicit null becomes an empty wrapper.
+     * Missing object members are not treated as explicit nulls.
+     * Binding failures can carry a node path to the value that could not be converted.
      */
     public static Object convert(Object node, Type type, boolean deepCopy, NodeConfig config) {
         Asserts.notNull(type, "type");
@@ -872,6 +880,7 @@ public final class NodeMapper {
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config) {
         try {
             if (node == null) {
+                // Avoid a registry lookup on the null fast path.
                 if (ti != null) {
                     return ti.optionalKind == null ? null : Optionals.wrap(null, ti.optionalKind);
                 }
@@ -1001,6 +1010,10 @@ public final class NodeMapper {
     }
 
 
+    /**
+     * Maps one target wrapper layer. Recursive conversion honors nested target
+     * types and preserves the path because wrappers do not introduce a JSON segment.
+     */
     private static Object _convertOptional(Object node, Type type, NodeKind targetKind,
                                            boolean deepCopy, PathSegment ps, NodeConfig config) {
         NodeKind sourceKind = NodeKind.of(node);
@@ -1248,8 +1261,7 @@ public final class NodeMapper {
                 discriminatorValue = null;
             }
 
-            // Native external discriminator values must be normalized before
-            // matching Java @OneOf case values.
+            // Normalize discriminator values before matching OneOf cases.
             while (discriminatorValue != null) {
                 NodeKind optionalKind = Optionals.kindOf(discriminatorValue.getClass());
                 if (optionalKind == NodeKind.UNKNOWN) break;

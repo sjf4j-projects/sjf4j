@@ -354,6 +354,8 @@ public final class Sjf4j {
      * <p>
      * Uses {@link NodeMapper} for structural conversion. Compatible values may
      * be reused, so mutable source structures can be shared with the result.
+     * Optional targets wrap converted contents; explicit null becomes empty.
+     * Object targets retain the source representation.
      * Use {@link #deepConvert(Object, Class)} to copy supported nested structures.
      */
     @SuppressWarnings("unchecked")
@@ -366,6 +368,7 @@ public final class Sjf4j {
      * <p>
      * Uses {@link NodeMapper} for structural conversion. Compatible values may
      * be reused, so mutable source structures can be shared with the result.
+     * Parameterized Optional targets convert their declared content types.
      * Use {@link #deepConvert(Object, TypeReference)} to copy supported nested structures.
      */
     @SuppressWarnings("unchecked")
@@ -399,7 +402,8 @@ public final class Sjf4j {
 
     /**
      * Creates a recursive copy of supported OBNT structures, retaining the
-     * source's runtime type. Returns {@code null} for a null source.
+     * source's runtime type. Optional wrappers are retained and their reference
+     * contents are copied recursively. Returns {@code null} for a null source.
      * <p>
      * Delegates to {@link NodeMapper#convert(Object, java.lang.reflect.Type, boolean, NodeConfig)}
      * with deep copying enabled. Unsupported values,
@@ -418,6 +422,7 @@ public final class Sjf4j {
      * Supported containers and POJOs are traversed into raw object/array/value
      * representations. {@code @NodeValue} types are encoded by their configured
      * value binding; scalar raw values may be returned unchanged.
+     * Optional wrappers are recursively removed, and empty wrappers become null.
      */
     public Object convertToRaw(Object node) {
         return NodeMapper.convertToRaw(node, nodeConfig);

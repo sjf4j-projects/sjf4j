@@ -11,14 +11,18 @@ import java.util.OptionalLong;
 import java.util.OptionalDouble;
 
 /**
- * Physical operations on native Optional wrappers. Conversion, traversal and
- * recursive logical semantics belong to the calling node operation.
+ * Native Optional wrapper operations and content type resolution.
+ * Wrapping and unwrapping operate on one layer only; mapping, copying,
+ * traversal and recursive null semantics belong to the caller.
  */
 public final class Optionals {
     private Optionals() {}
 
 
-    /** Returns the native Optional kind, or UNKNOWN for any other class. */
+    /**
+     * Classifies the four native Optional classes without a registry lookup.
+     * Returns {@link NodeKind#UNKNOWN} for any other class, including null.
+     */
     public static NodeKind kindOf(Class<?> clazz) {
         if (clazz == Optional.class) return NodeKind.OPTIONAL;
         if (clazz == OptionalInt.class) return NodeKind.OPTIONAL_INT;
@@ -27,7 +31,11 @@ public final class Optionals {
         return NodeKind.UNKNOWN;
     }
 
-    /** Unwraps exactly one layer; empty wrappers produce Java null. */
+    /**
+     * Unwraps one non-null wrapper of the supplied kind.
+     * Empty wrappers produce Java null; primitive contents are boxed.
+     * Nested Optional values are returned unchanged.
+     */
     public static Object unwrap(Object node, NodeKind kind) {
         switch (kind) {
             case OPTIONAL:
@@ -46,7 +54,11 @@ public final class Optionals {
         }
     }
 
-    /** Wraps one already-converted content value; null produces an empty wrapper. */
+    /**
+     * Wraps one already-converted content value; null produces an empty wrapper.
+     * Primitive wrappers require the corresponding boxed type
+     * ({@link Integer}, {@link Long}, or {@link Double}); no coercion is performed.
+     */
     public static Object wrap(Object content, NodeKind kind) {
         switch (kind) {
             case OPTIONAL:
@@ -62,6 +74,13 @@ public final class Optionals {
         }
     }
 
+    /**
+     * Resolves the declared content type of the supplied Optional kind.
+     * Raw Optional uses Object; parameterized Optional retains its type argument,
+     * including nested generic structure. For a wildcard or type variable
+     * describing the wrapper itself, resolution follows the first upper bound.
+     * Primitive wrappers use their corresponding boxed numeric type.
+     */
     public static Type contentType(Type type, NodeKind kind) {
         switch (kind) {
             case OPTIONAL:

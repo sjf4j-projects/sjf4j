@@ -497,7 +497,8 @@ public final class Nodes {
      * Container nodes copy only the outer container; nested child values are shared.
      * For POJO/JOJO/JAJO representations, a new instance is created and direct field/item
      * values are transferred without deep recursion. Strings, numbers, booleans,
-     * and unrecognized values are returned unchanged. {@code @NodeValue} types
+     * Optional wrappers, and unrecognized values are returned unchanged.
+     * {@code @NodeValue} types
      * use their registered value-copy hook. Map/List copies use the concrete
      * Java collection type; types with no supported construction path fail
      * instead of silently falling back to a different implementation.

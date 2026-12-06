@@ -15,6 +15,7 @@ import org.sjf4j.value.ValueSet;
  */
 public final class TypeInfo {
     public final Class<?> clazz;
+    /** Fixed wrapper kind for a native Optional class; null for all other types. */
     public final NodeKind optionalKind;
     public final ValueSet valueSet;
     public final OneOfInfo oneOfInfo;
@@ -22,6 +23,7 @@ public final class TypeInfo {
     public final PojoInfo pojoInfo;
     public final ExternalNode<Object, Object> externalNode;
 
+    /** Shared marker for classes without metadata, not for native Optional wrappers. */
     public static final TypeInfo NONE = new TypeInfo(Object.class,
             null, null, null, null, null);
 
