@@ -992,13 +992,6 @@ public final class NodeWalker {
      */
     public static Object createObjectNode(Type type) {
         Class<?> clazz = Types.rawClazz(type);
-        NodeKind kind = Optionals.kindOf(clazz);
-        if (kind == NodeKind.OPTIONAL) {
-            return Optionals.wrap(createObjectNode(Optionals.contentType(type, kind)), kind);
-        }
-        if (kind.isOptional()) {
-            throw new NodeException("cannot create object node inside " + kind);
-        }
         if (clazz == Object.class || Map.class.isAssignableFrom(clazz)) {
             return TypeRegistry.newMapContainer(clazz, 0, false);
         }
@@ -1007,6 +1000,12 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
+        if (ti.optionalKind != null) {
+            if (ti.optionalKind != NodeKind.OPTIONAL) {
+                throw new NodeException("cannot create object node inside " + ti.optionalKind);
+            }
+            return Optionals.wrap(createObjectNode(Optionals.contentType(type, ti.optionalKind)), ti.optionalKind);
+        }
         if (ti.externalNode != null) {
             if (clazz == ti.externalNode.nodeType() ||
                     ti.externalNode.jsonTypeOfClass(clazz) == JsonType.OBJECT) {
@@ -1027,13 +1026,6 @@ public final class NodeWalker {
      */
     public static Object createArrayNode(Type type) {
         Class<?> clazz = Types.rawClazz(type);
-        NodeKind kind = Optionals.kindOf(clazz);
-        if (kind == NodeKind.OPTIONAL) {
-            return Optionals.wrap(createArrayNode(Optionals.contentType(type, kind)), kind);
-        }
-        if (kind.isOptional()) {
-            throw new NodeException("cannot create array node inside " + kind);
-        }
         if (clazz == Object.class || List.class.isAssignableFrom(clazz)) {
             return TypeRegistry.newListContainer(clazz, 0, false);
         }
@@ -1052,6 +1044,12 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
+        if (ti.optionalKind != null) {
+            if (ti.optionalKind != NodeKind.OPTIONAL) {
+                throw new NodeException("cannot create array node inside " + ti.optionalKind);
+            }
+            return Optionals.wrap(createArrayNode(Optionals.contentType(type, ti.optionalKind)), ti.optionalKind);
+        }
         if (ti.externalNode != null) {
             if (clazz == ti.externalNode.nodeType() ||
                     ti.externalNode.jsonTypeOfClass(clazz) == JsonType.ARRAY) {
