@@ -83,6 +83,24 @@ public class JsonPathTest {
         assertEquals(OptionalLong.empty(), object.get("empty"));
     }
 
+    public static class OptionalPathBean {
+        public Optional<Map<String, Optional<Integer>>> details =
+                Optional.of(Collections.singletonMap("score", Optional.of(9)));
+        public Optional<Optional<String>> missingValue = Optional.of(Optional.empty());
+    }
+
+    @Test
+    public void optionalPojoPropertiesAreTraversable() {
+        OptionalPathBean bean = new OptionalPathBean();
+        Object root = Optional.of(bean);
+        assertEquals(9, JsonPath.parse("$.details.score").getNode(root));
+        assertEquals(Collections.singletonList(9), JsonPath.parse("$..score").find(root, Object.class));
+        assertTrue(JsonPath.parse("$.missingValue").contains(root));
+        assertNull(JsonPath.parse("$.missingValue").getNode(root));
+        assertFalse(JsonPath.parse("$.missingValue.name").contains(root));
+        assertEquals(Optional.of(9), bean.details.get().get("score"));
+    }
+
     @Test
     public void optionalSelectorsAndFunctionsTraverseLogicalContainers() {
         List<Object> items = Arrays.asList(OptionalInt.of(1), Optional.empty(),
