@@ -613,7 +613,7 @@ class NodeWalkerTest {
     }
 
     @Test
-    void optionalWalkVisitsLogicalNodesWithoutExtraDepth() {
+    void optionalWalkVisitsStoredValuesWithoutExtraDepth() {
         Map<String, Object> map = new LinkedHashMap<>();
         List<Object> array = Arrays.asList(OptionalInt.of(1), OptionalLong.of(2), OptionalDouble.of(3.5),
                 Optional.of(Optional.empty()), OptionalInt.empty(), OptionalLong.empty(), OptionalDouble.empty());
@@ -626,14 +626,13 @@ class NodeWalkerTest {
             visited.put(path.rootedPathExpr(), value);
             return true;
         });
-        assertSame(map, visited.get("$"));
-        assertSame(array, visited.get("$.array"));
-        assertEquals(Arrays.asList(1, 2L, 3.5, null, null, null, null),
-                Arrays.asList(visited.get("$.array[0]"), visited.get("$.array[1]"), visited.get("$.array[2]"),
-                        visited.get("$.array[3]"), visited.get("$.array[4]"), visited.get("$.array[5]"),
-                        visited.get("$.array[6]")));
-        assertEquals("s", visited.get("$.text"));
-        assertEquals(true, visited.get("$.boolean"));
+        assertSame(root, visited.get("$"));
+        assertSame(map.get("array"), visited.get("$.array"));
+        assertEquals(array, Arrays.asList(visited.get("$.array[0]"), visited.get("$.array[1]"),
+                visited.get("$.array[2]"), visited.get("$.array[3]"), visited.get("$.array[4]"),
+                visited.get("$.array[5]"), visited.get("$.array[6]")));
+        assertEquals(Optional.of("s"), visited.get("$.text"));
+        assertEquals(Optional.of(true), visited.get("$.boolean"));
         assertEquals(11, visited.size());
         assertEquals(Arrays.asList("$.array[3]", "$.array[4]", "$.array[5]", "$.array[6]"),
                 walkPaths(root, NodeWalker.WalkTarget.NULL, -1));
