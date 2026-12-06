@@ -70,6 +70,18 @@ public final class Optionals {
         return null;
     }
 
+    /** Returns true for Java null or a native Optional containing no logical value. */
+    public static boolean isNullOrEmpty(Object node) {
+        while (node instanceof Optional<?>) {
+            node = ((Optional<?>) node).orElse(null);
+        }
+        if (node == null) return true;
+        if (node instanceof OptionalInt) return !((OptionalInt) node).isPresent();
+        if (node instanceof OptionalLong) return !((OptionalLong) node).isPresent();
+        if (node instanceof OptionalDouble) return !((OptionalDouble) node).isPresent();
+        return false;
+    }
+
     /**
      * Wraps one already-converted content value; null produces an empty wrapper.
      * Primitive wrappers require the corresponding boxed type
