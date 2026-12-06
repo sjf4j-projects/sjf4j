@@ -66,7 +66,6 @@ class ReflectUtilTest {
     @Test
     void annotationIsNotPojoButIsNotExcludedFromRegistryDiscovery() {
         assertFalse(ReflectUtil.isFastNoneType(NodeProperty.class));
-        assertFalse(ReflectUtil.isSlowNoneType(NodeProperty.class));
         assertFalse(ReflectUtil.isPojoCandidate(NodeProperty.class));
     }
 

@@ -18,9 +18,9 @@ public final class LazyTypeInfo {
     }
 
     /**
-     * Creates a lazy metadata reference only for types needing registry analysis.
-     * Returns null for types that {@link TypeRegistry} always classifies as
-     * {@link TypeInfo#NONE}, so callers can keep their scalar/container fast paths.
+     * Creates a lazy metadata reference for types not covered by
+     * {@link ReflectUtil#isFastNoneType(Class)}. Common metadata-free types
+     * return null to preserve scalar/container fast paths.
      */
     public static LazyTypeInfo of(Class<?> clazz) {
         return ReflectUtil.isFastNoneType(clazz) ? null : new LazyTypeInfo(clazz);
