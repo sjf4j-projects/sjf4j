@@ -9,7 +9,6 @@ import org.sjf4j.path.PathSegment;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Patch utilities for OBNT documents: RFC 7386 JSON Merge Patch, indexed deep
@@ -115,19 +114,11 @@ public final class Patches {
         if (size == 0 || !JsonType.of(Nodes.getInArray(patch, size - 1)).isNull()) {
             return deepCopy ? Sjf4j.global().deepCopy(patch) : patch;
         }
-        Object value = deepCopy ? Sjf4j.global().deepCopy(patch) : _copyArrayPatch(patch);
+        Object value = deepCopy ? Sjf4j.global().deepCopy(patch) : Nodes.copy(patch);
         for (int i = Nodes.sizeInArray(value); i > size - 1; i--) {
             Nodes.removeInArray(value, i - 1);
         }
         return value;
-    }
-
-    private static Object _copyArrayPatch(Object patch) {
-        // Nodes.copy preserves Optional wrappers, so copy the wrapped array before truncation.
-        if (patch instanceof Optional) {
-            return Optional.of(_copyArrayPatch(((Optional<?>) patch).get()));
-        }
-        return Nodes.copy(patch);
     }
 
     /**

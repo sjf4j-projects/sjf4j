@@ -609,6 +609,7 @@ public interface FilterExpr {
     static boolean truth(Object x) {
         if (x == null || x == PathExpr.NOTHING) return false;
         JsonType xjt = JsonType.of(x);
+        if (xjt.isNull()) return false;
         if (xjt.isBoolean()) return Boolean.TRUE.equals(Nodes.toBoolean(x));
         if (xjt.isNumber()) {
             Double number = Nodes.toDouble(x);

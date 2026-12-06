@@ -13,8 +13,9 @@ import java.util.OptionalDouble;
 
 /**
  * Native Optional wrapper operations and content type resolution.
- * Wrapping and unwrapping operate on one layer only; mapping, copying,
- * traversal and recursive null semantics belong to the caller.
+ * Wrap/unwrap operations handle one layer. unwrapAll is reserved for cases that
+ * need to inspect the underlying runtime representation. Navigation results retain
+ * their stored wrappers; JSON semantics are interpreted by the relevant operation.
  */
 public final class Optionals {
     private Optionals() {}
@@ -22,14 +23,14 @@ public final class Optionals {
 
     /**
      * Classifies the four native Optional classes without a registry lookup.
-     * Returns {@link NodeKind#UNKNOWN} for any other class, including null.
+     * Returns {@code null} for any other class, including null.
      */
     public static NodeKind kindOf(Class<?> clazz) {
         if (clazz == Optional.class) return NodeKind.OPTIONAL;
         if (clazz == OptionalInt.class) return NodeKind.OPTIONAL_INT;
         if (clazz == OptionalLong.class) return NodeKind.OPTIONAL_LONG;
         if (clazz == OptionalDouble.class) return NodeKind.OPTIONAL_DOUBLE;
-        return NodeKind.UNKNOWN;
+        return null;
     }
 
     /**
@@ -53,6 +54,20 @@ public final class Optionals {
             default:
                 throw new IllegalArgumentException("not an Optional kind: " + kind);
         }
+    }
+
+    /**
+     * Removes all native Optional layers to expose the underlying runtime value.
+     * Returns {@code null} if any layer is empty; non-Optional values are unchanged.
+     * Use only when the underlying representation itself must be inspected.
+     */
+    public static Object unwrapAll(Object node) {
+        while (node != null) {
+            NodeKind kind = kindOf(node.getClass());
+            if (kind == null) return node;
+            node = unwrap(node, kind);
+        }
+        return null;
     }
 
     /**

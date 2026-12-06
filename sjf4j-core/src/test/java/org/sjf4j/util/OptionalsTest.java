@@ -18,6 +18,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class OptionalsTest {
     @Test
+    void recognizesOnlyNativeOptionalClasses() {
+        assertEquals(NodeKind.OPTIONAL, Optionals.kindOf(Optional.class));
+        assertEquals(NodeKind.OPTIONAL_INT, Optionals.kindOf(OptionalInt.class));
+        assertEquals(NodeKind.OPTIONAL_LONG, Optionals.kindOf(OptionalLong.class));
+        assertEquals(NodeKind.OPTIONAL_DOUBLE, Optionals.kindOf(OptionalDouble.class));
+        assertNull(Optionals.kindOf(String.class));
+        assertNull(Optionals.kindOf(Object.class));
+        assertNull(Optionals.kindOf(null));
+    }
+
+    @Test
     void wrapsAndUnwrapsOneLayer() {
         assertRoundTrip(NodeKind.OPTIONAL, "x", Optional.of("x"), Optional.empty());
         assertRoundTrip(NodeKind.OPTIONAL_INT, 1, OptionalInt.of(1), OptionalInt.empty());
@@ -28,6 +39,18 @@ class OptionalsTest {
         assertEquals(Optional.of(inner), Optionals.wrap(inner, NodeKind.OPTIONAL));
         assertThrows(IllegalArgumentException.class, () -> Optionals.wrap("x", NodeKind.VALUE_STRING));
         assertThrows(IllegalArgumentException.class, () -> Optionals.unwrap("x", NodeKind.VALUE_STRING));
+    }
+
+    @Test
+    void unwrapsAllLayersOnlyForUnderlyingRepresentationInspection() {
+        String value = "value";
+        assertSame(value, Optionals.unwrapAll(value));
+        assertEquals(7, Optionals.unwrapAll(Optional.of(OptionalInt.of(7))));
+        assertEquals(8L, Optionals.unwrapAll(OptionalLong.of(8L)));
+        assertEquals(9.5, Optionals.unwrapAll(OptionalDouble.of(9.5)));
+        assertNull(Optionals.unwrapAll(Optional.empty()));
+        assertNull(Optionals.unwrapAll(OptionalInt.empty()));
+        assertNull(Optionals.unwrapAll(Optional.of(Optional.empty())));
     }
 
     @Test

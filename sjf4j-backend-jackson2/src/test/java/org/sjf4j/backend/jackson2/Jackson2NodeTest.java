@@ -115,9 +115,22 @@ class Jackson2NodeTest {
             visited.put(path.rootedPathExpr(), value);
             return true;
         });
-        assertSame(root, visited.get("$"));
+        assertSame(wrapped, visited.get("$"));
         assertSame(NullNode.instance, visited.get("$.nil"));
         assertSame(NullNode.instance, visited.get("$.items[1]"));
+    }
+
+    @Test
+    void optionalPathQueriesPreserveNativeNodeRepresentations() throws Exception {
+        ObjectNode root = object("{\"nil\":null,\"items\":[1,null]}");
+        Object wrapped = Optional.of(Optional.of(root));
+        assertSame(wrapped, JsonPath.parse("$").getNode(wrapped));
+        assertSame(NullNode.instance, JsonPath.parse("$.nil").getNode(wrapped));
+        assertTrue(JsonPath.parse("$.nil").contains(wrapped));
+        assertFalse(JsonPath.parse("$.missing").contains(wrapped));
+        assertEquals(Arrays.asList(root.get("items").get(0), NullNode.instance),
+                JsonPath.parse("$.items[*]").find(wrapped, Object.class));
+        assertEquals(Arrays.asList(1, null), JsonPath.parse("$.items[*]").find(wrapped, Integer.class));
     }
 
     @Test

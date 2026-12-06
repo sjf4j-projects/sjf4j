@@ -39,19 +39,18 @@ import java.util.function.Function;
  * representations. Gettable POJO properties participate in object views; indexed
  * mutations depend on whether an array representation supports them.
  * <p>
- * Read operations transparently unwrap an Optional container, including nested
- * wrappers. Direct child access and container views retain the stored Java values;
- * recursive walks visit the unwrapped logical nodes instead.
- * Mutations of a present Optional container operate on its contained object or
- * array, retaining the wrapper and the physical child-value write contract.
- * Empty wrappers cannot be populated in place; a replacement must be created
- * and stored at the owning location.
+ * Optional containers are transparent when accessing their members; child values
+ * retain their stored Java representations. Walk traversal uses JSON-semantic
+ * shapes but passes each stored Java value to its visitor. Mutations of a present
+ * Optional container operate on its contained object or array, retaining the
+ * wrapper and the physical child-value write contract. Empty wrappers cannot be
+ * populated in place; a replacement must be created and stored at the owning location.
  */
 public final class NodeWalker {
 
 
     /**
-     * Visits each gettable member in an object node.
+     * Visits each gettable member in an object node. Values retain their stored Java representations.
      */
     @SuppressWarnings("unchecked")
     public static void forEachObject(Object node, BiConsumer<String, Object> consumer) {
@@ -222,7 +221,7 @@ public final class NodeWalker {
 
 
     /**
-     * Visits each element in an array node.
+     * Visits each element in an array node. Values retain their stored Java representations.
      */
     @SuppressWarnings("unchecked")
     public static void forEachArray(Object node, IdxConsumer<Object> consumer) {
@@ -596,7 +595,8 @@ public final class NodeWalker {
      * Gets a value by key from an object node.
      * <p>
      * Only gettable members participate in this view. For POJO representations, properties
-     * without a getter behave as absent and return {@code null}.
+     * without a getter behave as absent and return {@code null}. The returned child value is stored
+     * as-is; no JSON-shape conversion is performed.
      */
     public static Object getInObject(Object node, String key) {
         Asserts.notNull(node, "node");
@@ -639,7 +639,8 @@ public final class NodeWalker {
      * <p>
      * Negative indexes are supported ({@code -1} means last element). For List,
      * Array, and Set, out-of-range access returns {@code null}. JsonArray behavior
-     * follows {@link JsonArray#getNode(int)}.
+     * follows {@link JsonArray#getNode(int)}. The returned child value retains its stored
+     * Java representation.
      */
     @SuppressWarnings("unchecked")
     public static Object getInArray(Object node, int idx) {
@@ -1410,8 +1411,8 @@ public final class NodeWalker {
 
     /**
      * Walks an OBNT tree with full traversal controls.
-     * Optional wrappers do not add a path segment or consume depth; visitors
-     * receive their contained value, or null for an empty wrapper.
+     * Optional wrappers do not add a path segment or consume depth. Visitors
+     * receive the stored Java value, while target matching uses its JSON shape.
      * <p>
      * {@code maxDepth < 0} means unlimited depth. Traversal starts at root path.
      * Returning {@link Boolean} stops traversal of the current branch.
@@ -1431,6 +1432,7 @@ public final class NodeWalker {
                               WalkTarget target, WalkOrder order, int remainingDepth) {
         if (remainingDepth == 0) return;
 
+        Object storedNode = node;
         NodeKind kind = NodeKind.of(node);
         JsonType jt = kind.jsonType();
         while (jt == JsonType.UNKNOWN && kind.isOptional()) {
@@ -1441,7 +1443,7 @@ public final class NodeWalker {
         if (jt.isObject()) {
             if (order == WalkOrder.TOP_DOWN &&
                     (target == WalkTarget.ANY || target == WalkTarget.CONTAINER || target == WalkTarget.OBJECT)) {
-                if (!visitor.apply(path, node)) return;
+                if (!visitor.apply(path, storedNode)) return;
             }
 
             forEachObject(node, (key, subNode) -> {
@@ -1450,12 +1452,12 @@ public final class NodeWalker {
             });
             if (order == WalkOrder.BOTTOM_UP &&
                     (target == WalkTarget.ANY || target == WalkTarget.CONTAINER || target == WalkTarget.OBJECT)) {
-                visitor.apply(path, node);
+                visitor.apply(path, storedNode);
             }
         } else if (jt.isArray()) {
             if (order == WalkOrder.TOP_DOWN &&
                     (target == WalkTarget.ANY || target == WalkTarget.CONTAINER || target == WalkTarget.ARRAY)) {
-                if (!visitor.apply(path, node)) return;
+                if (!visitor.apply(path, storedNode)) return;
             }
 
             forEachArray(node, (idx, subNode) -> {
@@ -1464,27 +1466,27 @@ public final class NodeWalker {
             });
             if (order == WalkOrder.BOTTOM_UP &&
                     (target == WalkTarget.ANY || target == WalkTarget.CONTAINER || target == WalkTarget.ARRAY)) {
-                visitor.apply(path, node);
+                visitor.apply(path, storedNode);
             }
         } else if (jt.isString()) {
             if (target == WalkTarget.ANY || target == WalkTarget.VALUE || target == WalkTarget.STRING ) {
-                visitor.apply(path, node);
+                visitor.apply(path, storedNode);
             }
         } else if (jt.isNumber()) {
             if (target == WalkTarget.ANY || target == WalkTarget.VALUE || target == WalkTarget.NUMBER ) {
-                visitor.apply(path, node);
+                visitor.apply(path, storedNode);
             }
         } else if (jt.isBoolean()) {
             if (target == WalkTarget.ANY || target == WalkTarget.VALUE || target == WalkTarget.BOOLEAN ) {
-                visitor.apply(path, node);
+                visitor.apply(path, storedNode);
             }
         } else if (jt.isNull()) {
             if (target == WalkTarget.ANY || target == WalkTarget.VALUE || target == WalkTarget.NULL ) {
-                visitor.apply(path, node);
+                visitor.apply(path, storedNode);
             }
         } else if (jt.isUnknown()) {
             if (target == WalkTarget.ANY || target == WalkTarget.VALUE || target == WalkTarget.UNKNOWN ) {
-                visitor.apply(path, node);
+                visitor.apply(path, storedNode);
             }
         }
     }
