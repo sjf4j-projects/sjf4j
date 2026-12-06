@@ -167,7 +167,7 @@ public class JsonPathTest {
         assertNull(path.removeIfPresent(bean));
         assertEquals(0, path.compute(bean, (parent, current) -> "computed"));
 
-        assertEquals("ensured", path.ensurePutIfAbsent(bean, "ensured"));
+        assertNull(path.ensurePutIfAbsent(bean, "ensured"));
         assertEquals("ensured", bean.object.get().getNode("name"));
     }
 
