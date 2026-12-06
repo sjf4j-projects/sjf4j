@@ -2,7 +2,10 @@ package org.sjf4j.util;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeKind;
+import org.sjf4j.TypeReference;
 
+import java.lang.reflect.Type;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -25,6 +28,21 @@ class OptionalsTest {
         assertEquals(Optional.of(inner), Optionals.wrap(inner, NodeKind.OPTIONAL));
         assertThrows(IllegalArgumentException.class, () -> Optionals.wrap("x", NodeKind.VALUE_STRING));
         assertThrows(IllegalArgumentException.class, () -> Optionals.unwrap("x", NodeKind.VALUE_STRING));
+    }
+
+    @Test
+    void resolvesOptionalContentFromDeclaredType() {
+        Type nested = new TypeReference<Optional<List<String>>>() {}.getType();
+        assertEquals(new TypeReference<List<String>>() {}.getType(),
+                Optionals.contentType(nested, NodeKind.OPTIONAL));
+        assertEquals(Object.class, Optionals.contentType(Optional.class, NodeKind.OPTIONAL));
+        assertEquals(Object.class, Optionals.contentType(Object.class, NodeKind.OPTIONAL));
+        assertEquals(Object.class, Optionals.contentType(null, NodeKind.OPTIONAL));
+        assertEquals(Object.class, Optionals.contentType(new TypeReference<List<String>>() {}.getType(),
+                NodeKind.OPTIONAL));
+        assertEquals(Integer.class, Optionals.contentType(Object.class, NodeKind.OPTIONAL_INT));
+        assertEquals(Long.class, Optionals.contentType(Object.class, NodeKind.OPTIONAL_LONG));
+        assertEquals(Double.class, Optionals.contentType(Object.class, NodeKind.OPTIONAL_DOUBLE));
     }
 
     private static void assertRoundTrip(NodeKind kind, Object content, Object present, Object empty) {
