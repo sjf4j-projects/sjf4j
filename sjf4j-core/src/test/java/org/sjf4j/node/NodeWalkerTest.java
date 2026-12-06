@@ -620,6 +620,7 @@ class NodeWalkerTest {
         map.put("array", Optional.of(Optional.of(array)));
         map.put("text", Optional.of("s"));
         map.put("boolean", Optional.of(true));
+        map.put("unknown", Optional.of(new Object()));
         Object root = Optional.of(Optional.of(map));
         Map<String, Object> visited = new LinkedHashMap<>();
         NodeWalker.walk(root, (path, value) -> {
@@ -633,7 +634,8 @@ class NodeWalkerTest {
                 visited.get("$.array[5]"), visited.get("$.array[6]")));
         assertEquals(Optional.of("s"), visited.get("$.text"));
         assertEquals(Optional.of(true), visited.get("$.boolean"));
-        assertEquals(11, visited.size());
+        assertSame(map.get("unknown"), visited.get("$.unknown"));
+        assertEquals(12, visited.size());
         assertEquals(Arrays.asList("$.array[3]", "$.array[4]", "$.array[5]", "$.array[6]"),
                 walkPaths(root, NodeWalker.WalkTarget.NULL, -1));
         assertEquals(Arrays.asList("$.array[0]", "$.array[1]", "$.array[2]"),
@@ -652,8 +654,9 @@ class NodeWalkerTest {
                     return true;
                 });
         assertEquals(array.subList(3, 7), nulls);
-        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean"),
+        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean", "$.unknown"),
                 walkPaths(root, NodeWalker.WalkTarget.ANY, 2));
+        assertEquals(Arrays.asList("$.unknown"), walkPaths(root, NodeWalker.WalkTarget.UNKNOWN, -1));
         assertEquals(Arrays.asList("$"), walkPaths(OptionalInt.empty(), NodeWalker.WalkTarget.NULL, 1));
 
         List<String> paths = new ArrayList<>();
@@ -669,7 +672,14 @@ class NodeWalkerTest {
                     paths.add(path.rootedPathExpr());
                     return !path.rootedPathExpr().equals("$.array");
                 });
-        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean"), paths);
+        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean", "$.unknown"), paths);
+        paths.clear();
+        NodeWalker.walk(root, NodeWalker.WalkTarget.ANY, NodeWalker.WalkOrder.TOP_DOWN, -1,
+                (path, value) -> {
+                    paths.add(path.rootedPathExpr());
+                    return !path.rootedPathExpr().equals("$");
+                });
+        assertEquals(Arrays.asList("$"), paths);
     }
 
     @Test
