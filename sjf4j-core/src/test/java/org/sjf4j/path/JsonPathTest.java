@@ -86,6 +86,16 @@ public class JsonPathTest {
         assertEquals(OptionalLong.empty(), object.get("empty"));
     }
 
+    @Test
+    public void optionalNullAndEqualityUseJsonSemantics() {
+        assertEquals(org.sjf4j.JsonType.NULL, org.sjf4j.JsonType.of(Optional.empty()));
+        assertEquals(org.sjf4j.JsonType.NUMBER, org.sjf4j.JsonType.of(OptionalInt.of(7)));
+        assertTrue(Nodes.equals(Optional.empty(), null));
+        assertTrue(Nodes.equals(OptionalInt.of(7), 7));
+        assertEquals(Nodes.hash(null), Nodes.hash(Optional.empty()));
+        assertEquals(Nodes.hash(7), Nodes.hash(OptionalInt.of(7)));
+    }
+
     public static class OptionalPathBean {
         public Optional<Map<String, Optional<Integer>>> details =
                 Optional.of(Collections.singletonMap("score", Optional.of(9)));
