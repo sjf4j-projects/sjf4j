@@ -730,12 +730,6 @@ public final class NodeMapper {
      * <p>Node values are not implicitly expanded into object or array
      * structures through their value codecs. Optional targets apply the requested
      * scalar adaptation mode to their contents before wrapping.
-     *
-     * @param node the source node
-     * @param targetClazz the requested target class
-     * @param lenient whether scalar coercion is allowed
-     * @param config the runtime node configuration
-     * @return the adapted value
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object _adapt(Object node, Class<?> targetClazz, boolean lenient, NodeConfig config) {
@@ -810,11 +804,6 @@ public final class NodeMapper {
      * adaptation; other supported concrete targets may use structural mapping
      * without forcing a deep copy.
      *
-     * @param <T> the target value type
-     * @param node the source node
-     * @param clazz the target class
-     * @param config the runtime node configuration
-     * @return the adapted value
      * @throws NullPointerException if clazz or config is null
      */
     @SuppressWarnings("unchecked")
@@ -832,11 +821,6 @@ public final class NodeMapper {
      * An invalid enum name or ordinal returns null; other invalid coercions
      * may throw an exception.
      *
-     * @param <T> the target value type
-     * @param node the source node
-     * @param clazz the target class
-     * @param config the runtime node configuration
-     * @return the adapted value
      * @throws NullPointerException if clazz or config is null
      */
     @SuppressWarnings("unchecked")
@@ -859,13 +843,6 @@ public final class NodeMapper {
      * declared content types; an explicit null becomes an empty wrapper.
      * Missing object members are not treated as explicit nulls.
      * Binding failures can carry a node path to the value that could not be converted.
-     *
-     * @param node the source node
-     * @param type the declared target type
-     * @param deepCopy whether to recursively copy compatible values
-     * @param config the runtime node configuration
-     * @return the converted value
-     * @throws BindingException if conversion fails
      */
     public static Object convert(Object node, Type type, boolean deepCopy, NodeConfig config) {
         Asserts.notNull(type, "type");
@@ -888,11 +865,6 @@ public final class NodeMapper {
      *
      * <p>Object nodes become maps, array nodes become lists, and node values
      * are converted through their configured value codecs.
-     *
-     * @param node the source node
-     * @param config the runtime node configuration
-     * @return the raw JSON-compatible value
-     * @throws BindingException if conversion fails
      */
     public static Object convertToRaw(Object node, NodeConfig config) {
         Asserts.notNull(config, "config");
@@ -901,25 +873,14 @@ public final class NodeMapper {
 
 
     /**
-     * Converts a node with path-aware error reporting.
-     * Null inputs use existing target metadata when available, without forcing
-     * a registry lookup merely to distinguish Optional targets.
-     *
-     * @param node the source node
-     * @param toType the declared target type
-     * @param toBoxed the boxed raw target class
-     * @param ti the resolved target metadata, or {@code null} if not yet resolved
-     * @param deepCopy whether to recursively copy compatible values
-     * @param ps the current node path
-     * @param config the runtime node configuration
-     * @return the converted value
-     * @throws BindingException if conversion fails
+     * Internal conversion with path support.
      */
     @SuppressWarnings("unchecked")
     private static Object _convert(Object node, Type toType, Class<?> toBoxed,
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config) {
         try {
             if (node == null) {
+                // Avoid a registry lookup on the null fast path.
                 if (ti != null) {
                     return ti.optionalKind == null ? null : Optionals.wrap(null, ti.optionalKind);
                 }
@@ -1052,14 +1013,6 @@ public final class NodeMapper {
     /**
      * Maps one target wrapper layer. Recursive conversion honors nested target
      * types and preserves the path because wrappers do not introduce a JSON segment.
-     *
-     * @param node the source node
-     * @param type the declared target wrapper type
-     * @param targetKind the target Optional kind
-     * @param deepCopy whether to recursively copy compatible values
-     * @param ps the current node path
-     * @param config the runtime node configuration
-     * @return the converted Optional wrapper
      */
     private static Object _convertOptional(Object node, Type type, NodeKind targetKind,
                                            boolean deepCopy, PathSegment ps, NodeConfig config) {
@@ -1263,19 +1216,6 @@ public final class NodeMapper {
         return result;
     }
 
-    /**
-     * Selects and converts a OneOf candidate by shape or discriminator.
-     * Optional source and discriminator values are unwrapped before selection.
-     *
-     * @param node the source node
-     * @param toBoxed the boxed raw target class
-     * @param oneOfInfo the candidate selection metadata
-     * @param deepCopy whether to recursively copy compatible values
-     * @param ps the current node path
-     * @param config the runtime node configuration
-     * @return the selected value, or {@code null} when permitted by the mapping
-     * @throws BindingException if candidate selection or conversion fails
-     */
     private static Object _convertOneOf(Object node, Class<?> toBoxed,
                                         OneOfInfo oneOfInfo, boolean deepCopy, PathSegment ps, NodeConfig config) {
         LazyTypeInfo target;
@@ -1321,6 +1261,7 @@ public final class NodeMapper {
                 discriminatorValue = null;
             }
 
+            // Normalize discriminator values before matching OneOf cases.
             while (discriminatorValue != null) {
                 NodeKind optionalKind = Optionals.kindOf(discriminatorValue.getClass());
                 if (optionalKind == NodeKind.UNKNOWN) break;
@@ -1366,17 +1307,7 @@ public final class NodeMapper {
     }
 
     /**
-     * Copies supported structures recursively with path-aware error reporting.
-     * Reference Optional wrappers retain their representation and copy their contents;
-     * immutable primitive wrappers may be reused.
-     *
-     * @param node the source node
-     * @param toType the declared target type
-     * @param toBoxed the boxed raw target class
-     * @param ps the current node path
-     * @param config the runtime node configuration
-     * @return the copied value
-     * @throws BindingException if copying fails
+     * Internal deep structural copy with path support.
      */
     @SuppressWarnings("unchecked")
     private static Object _deepCopy(Object node, Type toType, Class<?> toBoxed, PathSegment ps,
@@ -2088,16 +2019,6 @@ public final class NodeMapper {
      * --------------------------------------------------------------
      */
 
-    /**
-     * Converts a node recursively to its raw representation without retaining
-     * Optional wrappers, with path-aware error reporting.
-     *
-     * @param node the source node
-     * @param ps the current node path
-     * @param config the runtime node configuration
-     * @return the raw JSON-compatible value
-     * @throws BindingException if conversion fails
-     */
     @SuppressWarnings("unchecked")
     private static Object _convertToRaw(Object node, PathSegment ps, NodeConfig config) {
         try {

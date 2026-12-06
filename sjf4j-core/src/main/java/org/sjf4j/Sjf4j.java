@@ -357,12 +357,6 @@ public final class Sjf4j {
      * Optional targets wrap converted contents; explicit null becomes empty.
      * Object targets retain the source representation.
      * Use {@link #deepConvert(Object, Class)} to copy supported nested structures.
-     *
-     * @param <T> the target value type
-     * @param node the source node
-     * @param clazz the target class
-     * @return the converted value
-     * @throws org.sjf4j.exception.BindingException if conversion fails
      */
     @SuppressWarnings("unchecked")
     public <T> T convert(Object node, Class<T> clazz) {
@@ -376,12 +370,6 @@ public final class Sjf4j {
      * be reused, so mutable source structures can be shared with the result.
      * Parameterized Optional targets convert their declared content types.
      * Use {@link #deepConvert(Object, TypeReference)} to copy supported nested structures.
-     *
-     * @param <T> the target value type
-     * @param node the source node
-     * @param type the declared generic target type
-     * @return the converted value
-     * @throws org.sjf4j.exception.BindingException if conversion fails
      */
     @SuppressWarnings("unchecked")
     public <T> T convert(Object node, TypeReference<T> type) {
@@ -393,11 +381,6 @@ public final class Sjf4j {
      * supported nested structures recursively. {@code @NodeValue} types use
      * their configured value-copy behavior.
      *
-     * @param <T> the target value type
-     * @param node the source node
-     * @param clazz the target class
-     * @return the converted value
-     * @throws org.sjf4j.exception.BindingException if conversion fails
      * @see #convert(Object, Class)
      */
     @SuppressWarnings("unchecked")
@@ -410,11 +393,6 @@ public final class Sjf4j {
      * copying supported nested structures recursively. {@code @NodeValue} types
      * use their configured value-copy behavior.
      *
-     * @param <T> the target value type
-     * @param node the source node
-     * @param type the declared generic target type
-     * @return the converted value
-     * @throws org.sjf4j.exception.BindingException if conversion fails
      * @see #convert(Object, TypeReference)
      */
     @SuppressWarnings("unchecked")
@@ -431,11 +409,6 @@ public final class Sjf4j {
      * with deep copying enabled. Unsupported values,
      * including external mutable containers without a deep-copy implementation,
      * fail with {@link org.sjf4j.exception.BindingException}.
-     *
-     * @param <T> the source value type
-     * @param node the source node
-     * @return the copied value, or {@code null} for a null source
-     * @throws org.sjf4j.exception.BindingException if copying fails
      */
     @SuppressWarnings("unchecked")
     public <T> T deepCopy(T node) {
@@ -450,10 +423,6 @@ public final class Sjf4j {
      * representations. {@code @NodeValue} types are encoded by their configured
      * value binding; scalar raw values may be returned unchanged.
      * Optional wrappers are recursively removed, and empty wrappers become null.
-     *
-     * @param node the source node
-     * @return the raw JSON-compatible value
-     * @throws org.sjf4j.exception.BindingException if conversion fails
      */
     public Object convertToRaw(Object node) {
         return NodeMapper.convertToRaw(node, nodeConfig);

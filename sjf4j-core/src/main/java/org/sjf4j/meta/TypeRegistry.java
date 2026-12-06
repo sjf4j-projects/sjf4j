@@ -64,9 +64,6 @@ public final class TypeRegistry {
      * This is the main entry point for runtime classification of user types.
      * The returned {@link TypeInfo} may be {@linkplain TypeInfo#isNone() none}
      * when the class has no SJF4J-managed metadata.
-     *
-     * @param clazz the class to classify
-     * @return the resolved metadata or {@link TypeInfo#NONE}
      */
     public static TypeInfo registerTypeInfo(Class<?> clazz) {
         return registerTypeInfo(clazz, false);
@@ -81,10 +78,7 @@ public final class TypeRegistry {
      * {@code @NodeValue}/registered codec, {@code @OneOf}, object analysis,
      * then the none marker.
      *
-     * @param clazz the class to classify
-     * @param requirePojo whether to reject classes without object binding
-     * @return the resolved metadata or {@link TypeInfo#NONE}
-     * @throws BindingException if object binding is required but unavailable
+     * @param requirePojo when true, results without object binding are rejected
      */
     public static TypeInfo registerTypeInfo(Class<?> clazz, boolean requirePojo) {
         if (ReflectUtil.isFastNoneType(clazz)) {
