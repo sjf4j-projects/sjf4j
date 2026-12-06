@@ -172,6 +172,36 @@ public class JsonPathTest {
     }
 
     @Test
+    public void computeSkipsJsonNullParentsAndPreservesCallbackValues() {
+        Map<String, Object> first = new HashMap<>();
+        first.put("value", OptionalInt.of(1));
+        Map<String, Object> second = new HashMap<>();
+        second.put("value", Optional.empty());
+        Object wrapped = Optional.of(Optional.of(second));
+        List<Object> parents = Arrays.asList(first, null, Optional.empty(),
+                Optional.of(Optional.empty()), OptionalLong.empty(), wrapped);
+        List<Object> visitedParents = new ArrayList<>();
+        List<Object> visitedValues = new ArrayList<>();
+
+        int count = JsonPath.parse("$[*].value").compute(parents, (parent, value) -> {
+            visitedParents.add(parent);
+            visitedValues.add(value);
+            return OptionalInt.of(9);
+        });
+
+        assertEquals(2, count);
+        assertSame(first, visitedParents.get(0));
+        assertSame(wrapped, visitedParents.get(1));
+        assertEquals(Arrays.asList(OptionalInt.of(1), Optional.empty()), visitedValues);
+        assertEquals(OptionalInt.of(9), first.get("value"));
+        assertEquals(OptionalInt.of(9), second.get("value"));
+        assertEquals(0, JsonPath.parse("$[*].value").compute(
+                Arrays.asList(null, Optional.empty()), (parent, value) -> {
+                    throw new AssertionError("null parents must not invoke the callback");
+                }));
+    }
+
+    @Test
     public void optionalSelectorsAndFunctionsTraverseStoredValues() {
         List<Object> items = Arrays.asList(OptionalInt.of(1), Optional.empty(),
                 Optional.of(OptionalLong.of(3)), OptionalDouble.of(4));
