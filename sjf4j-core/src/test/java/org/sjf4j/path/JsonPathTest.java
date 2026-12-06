@@ -161,6 +161,12 @@ public class JsonPathTest {
         assertEquals(8.0, JsonPath.parse("$.items.sum()")._eval(root));
         assertEquals(Optional.of("abc"), JsonPath.parse("$.value.value()")._eval(
                 Collections.singletonMap("value", Optional.of("abc"))));
+        assertEquals(Optional.empty(), JsonPath.parse("$.value.value()")._eval(
+                Collections.singletonMap("value", Optional.empty())));
+        assertNull(JsonPath.parse("$.value.length()")._eval(
+                Collections.singletonMap("value", Optional.empty())));
+        assertEquals(Collections.singletonList(Optional.empty()),
+                JsonPath.parse("$[?(@ == null)]").find(Optional.empty(), Object.class));
 
         List<Object> descendants = JsonPath.parse("$..items[*]").find(root, Object.class);
         assertEquals(6, descendants.size());
