@@ -10,6 +10,7 @@ import org.sjf4j.Nodes;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Types;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Asserts;
 
 import java.lang.reflect.Type;
@@ -42,7 +43,8 @@ import java.util.function.Function;
  * {@link #contains(Object)} to distinguish them. {@link #find(Object, Class)} omits
  * missing locations while retaining explicit null matches. {@link #eval(Object, Class)}
  * returns a value, a list, or a terminal function result; a single-element
- * multi-match list may be unwrapped.
+ * multi-match list may be unwrapped. Native Optional wrappers are transparent
+ * at query result boundaries; empty wrappers are present JSON nulls.
  *
  * <p>Writes mutate only addressed containers in the supplied graph; they do not
  * replace a root reference. Object writes upsert {@link Map}/{@link JsonObject}
@@ -302,7 +304,7 @@ public class JsonPath {
     public Object getNode(Object container) {
         if (container == null) return null;
         Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-        return value == MISSING ? null : value;
+        return value == MISSING ? null : Optionals.unwrapAll(value);
     }
 
     /**
@@ -939,11 +941,11 @@ public class JsonPath {
         if (singleGet) {
             List<T> result = new ArrayList<>(1);
             Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-            if (value != MISSING) result.add(Nodes.to(value, clazz));
+            if (value != MISSING) result.add(Nodes.to(Optionals.unwrapAll(value), clazz));
             return result;
         }
         List<T> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.to(n, clazz), new NodeWalker.Access());
+        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.to(Optionals.unwrapAll(n), clazz), new NodeWalker.Access());
         return result;
     }
 
@@ -970,11 +972,11 @@ public class JsonPath {
         if (singleGet) {
             List<T> result = new ArrayList<>(1);
             Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-            if (value != MISSING) result.add(Nodes.as(value, clazz));
+            if (value != MISSING) result.add(Nodes.as(Optionals.unwrapAll(value), clazz));
             return result;
         }
         List<T> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.as(n, clazz), new NodeWalker.Access());
+        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.as(Optionals.unwrapAll(n), clazz), new NodeWalker.Access());
         return result;
     }
 
@@ -998,16 +1000,16 @@ public class JsonPath {
         PathSegment ps = segments[segments.length - 1];
         if (singleGet) {
             Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-            return value == MISSING ? null : value;
+            return value == MISSING ? null : Optionals.unwrapAll(value);
         }
         if (singleEval) {
             Object value = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
             if (value == MISSING) return null;
             PathSegment.Function func = (PathSegment.Function) ps;
-            return func.invoke(value);
+            return func.invoke(Optionals.unwrapAll(value));
         }
         List<Object> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, Function.identity(), new NodeWalker.Access());
+        _findAll(container, container, 1, segments.length, result, Optionals::unwrapAll, new NodeWalker.Access());
         if (result.isEmpty()) return ps instanceof PathSegment.Function ? null : result;
 
         if (ps instanceof PathSegment.Function) {
@@ -1292,7 +1294,7 @@ public class JsonPath {
         Asserts.notNull(container, "container");
         if (segments.length == 1 && segments[0] instanceof PathSegment.Root) return true;
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING || lastContainer == null) return false;
+        if (lastContainer == MISSING || Optionals.unwrapAll(lastContainer) == null) return false;
         PathSegment lastPs = segments[segments.length - 1];
         if (lastPs instanceof PathSegment.Name) {
             String name = ((PathSegment.Name) lastPs).name;
@@ -1519,7 +1521,10 @@ public class JsonPath {
         for (int i = startIdx; i < endExclusive; i++) {
             if (node ==  null) return;
             PathSegment ps = segments[i];
-            if (i == endExclusive - 1 && endExclusive == segments.length && ps instanceof PathSegment.Function) break;
+            if (i == endExclusive - 1 && endExclusive == segments.length && ps instanceof PathSegment.Function) {
+                if (Optionals.unwrapAll(node) == null) return;
+                break;
+            }
             JsonType jt = JsonType.of(node);
             final int nextI = i + 1;
             if (ps instanceof PathSegment.Name) {
@@ -1606,7 +1611,7 @@ public class JsonPath {
                         }
                     });
                 } else {
-                    if (filterPt.filterExpr.evalTruth(root, node, acc)) {
+                    if (Optionals.unwrapAll(node) != null && filterPt.filterExpr.evalTruth(root, node, acc)) {
                         continue;
                     }
                 }
@@ -1670,7 +1675,7 @@ public class JsonPath {
             NodeWalker.forEachObject(current, (k, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc));
             return;
         }
-        if (ps instanceof PathSegment.Index && jt.isArray() && !(current instanceof Set)) {
+        if (ps instanceof PathSegment.Index && jt.isArray() && !(Optionals.unwrapAll(current) instanceof Set)) {
             NodeWalker.getAccessInArray(current, ((PathSegment.Index) ps).index, acc);
             if (acc.present) {
                 if (startIdx >= endExclusive) result.add(converter.apply(current));
