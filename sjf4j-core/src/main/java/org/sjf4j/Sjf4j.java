@@ -393,6 +393,11 @@ public final class Sjf4j {
      * supported nested structures recursively. {@code @NodeValue} types use
      * their configured value-copy behavior.
      *
+     * @param <T> the target value type
+     * @param node the source node
+     * @param clazz the target class
+     * @return the converted value
+     * @throws org.sjf4j.exception.BindingException if conversion fails
      * @see #convert(Object, Class)
      */
     @SuppressWarnings("unchecked")
@@ -405,6 +410,11 @@ public final class Sjf4j {
      * copying supported nested structures recursively. {@code @NodeValue} types
      * use their configured value-copy behavior.
      *
+     * @param <T> the target value type
+     * @param node the source node
+     * @param type the declared generic target type
+     * @return the converted value
+     * @throws org.sjf4j.exception.BindingException if conversion fails
      * @see #convert(Object, TypeReference)
      */
     @SuppressWarnings("unchecked")

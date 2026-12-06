@@ -810,6 +810,11 @@ public final class NodeMapper {
      * adaptation; other supported concrete targets may use structural mapping
      * without forcing a deep copy.
      *
+     * @param <T> the target value type
+     * @param node the source node
+     * @param clazz the target class
+     * @param config the runtime node configuration
+     * @return the adapted value
      * @throws NullPointerException if clazz or config is null
      */
     @SuppressWarnings("unchecked")
@@ -827,6 +832,11 @@ public final class NodeMapper {
      * An invalid enum name or ordinal returns null; other invalid coercions
      * may throw an exception.
      *
+     * @param <T> the target value type
+     * @param node the source node
+     * @param clazz the target class
+     * @param config the runtime node configuration
+     * @return the adapted value
      * @throws NullPointerException if clazz or config is null
      */
     @SuppressWarnings("unchecked")
@@ -1253,6 +1263,19 @@ public final class NodeMapper {
         return result;
     }
 
+    /**
+     * Selects and converts a OneOf candidate by shape or discriminator.
+     * Optional source and discriminator values are unwrapped before selection.
+     *
+     * @param node the source node
+     * @param toBoxed the boxed raw target class
+     * @param oneOfInfo the candidate selection metadata
+     * @param deepCopy whether to recursively copy compatible values
+     * @param ps the current node path
+     * @param config the runtime node configuration
+     * @return the selected value, or {@code null} when permitted by the mapping
+     * @throws BindingException if candidate selection or conversion fails
+     */
     private static Object _convertOneOf(Object node, Class<?> toBoxed,
                                         OneOfInfo oneOfInfo, boolean deepCopy, PathSegment ps, NodeConfig config) {
         LazyTypeInfo target;
@@ -1298,8 +1321,6 @@ public final class NodeMapper {
                 discriminatorValue = null;
             }
 
-            // Unwrap Optional discriminator values and normalize native external
-            // values before matching Java @OneOf case values.
             while (discriminatorValue != null) {
                 NodeKind optionalKind = Optionals.kindOf(discriminatorValue.getClass());
                 if (optionalKind == NodeKind.UNKNOWN) break;
@@ -1345,7 +1366,17 @@ public final class NodeMapper {
     }
 
     /**
-     * Internal deep structural copy with path support.
+     * Copies supported structures recursively with path-aware error reporting.
+     * Reference Optional wrappers retain their representation and copy their contents;
+     * immutable primitive wrappers may be reused.
+     *
+     * @param node the source node
+     * @param toType the declared target type
+     * @param toBoxed the boxed raw target class
+     * @param ps the current node path
+     * @param config the runtime node configuration
+     * @return the copied value
+     * @throws BindingException if copying fails
      */
     @SuppressWarnings("unchecked")
     private static Object _deepCopy(Object node, Type toType, Class<?> toBoxed, PathSegment ps,
@@ -2057,6 +2088,16 @@ public final class NodeMapper {
      * --------------------------------------------------------------
      */
 
+    /**
+     * Converts a node recursively to its raw representation without retaining
+     * Optional wrappers, with path-aware error reporting.
+     *
+     * @param node the source node
+     * @param ps the current node path
+     * @param config the runtime node configuration
+     * @return the raw JSON-compatible value
+     * @throws BindingException if conversion fails
+     */
     @SuppressWarnings("unchecked")
     private static Object _convertToRaw(Object node, PathSegment ps, NodeConfig config) {
         try {
