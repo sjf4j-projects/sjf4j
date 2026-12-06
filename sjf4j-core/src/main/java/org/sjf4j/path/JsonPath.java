@@ -39,12 +39,13 @@ import java.util.function.Function;
  *
  * <p>Read operations do not actively write the input graph. Invoked getters,
  * registered functions, and extensions can have side effects. Single-location
- * reads return {@code null} for both a missing location and an explicit null value; use
- * {@link #contains(Object)} to distinguish them. {@link #find(Object, Class)} omits
- * missing locations while retaining explicit null matches. {@link #eval(Object, Class)}
- * returns a value, a list, or a terminal function result; a single-element
- * multi-match list may be unwrapped. Navigation uses JSON-semantic shapes but
- * preserves each matched value's stored Java representation, including Optional wrappers.
+ * reads return {@code null} for missing locations and explicit Java {@code null};
+ * other stored representations of JSON null, such as {@code Optional.empty()} or
+ * backend-native null nodes, are returned unchanged. Use {@link #contains(Object)}
+ * to distinguish missing locations. {@link #find(Object, Class)} omits missing
+ * locations while retaining present null matches. Untyped query results preserve
+ * stored Java values; typed overloads convert them to the requested type. Navigation
+ * and expression evaluation use JSON-semantic shapes without replacing the stored representation.
  *
  * <p>Writes mutate only addressed containers in the supplied graph; they do not
  * replace a root reference. Object writes upsert {@link Map}/{@link JsonObject}
@@ -1279,7 +1280,7 @@ public class JsonPath {
      */
 
     /**
-     * Returns true when the node exists and is non-null.
+     * Returns true when the node exists and its JSON-semantic value is non-null.
      */
     public boolean hasNonNull(Object container) {
         Object value = getNode(container);
