@@ -13,8 +13,9 @@ import java.util.OptionalDouble;
 
 /**
  * Native Optional wrapper operations and content type resolution.
- * Individual wrap/unwrap operations handle one layer; unwrapAll resolves the
- * logical value. Mapping, copying and traversal belong to the caller.
+ * Wrap/unwrap operations handle one layer. unwrapAll is reserved for cases that
+ * need to inspect the underlying runtime representation. Navigation results retain
+ * their stored wrappers; JSON semantics are interpreted by the relevant operation.
  */
 public final class Optionals {
     private Optionals() {}
@@ -56,8 +57,9 @@ public final class Optionals {
     }
 
     /**
-     * Returns the logical value beneath all native Optional layers.
-     * Non-Optional values are returned unchanged, including external nodes.
+     * Removes all native Optional layers to expose the underlying runtime value.
+     * Returns {@code null} if any layer is empty; non-Optional values are unchanged.
+     * Use only when the underlying representation itself must be inspected.
      */
     public static Object unwrapAll(Object node) {
         while (node != null) {
