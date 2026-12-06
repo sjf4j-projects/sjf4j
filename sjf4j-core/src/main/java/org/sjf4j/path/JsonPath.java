@@ -1242,7 +1242,7 @@ public class JsonPath {
      * Recomputes and writes every matched target location with access to the
      * matched parent container and current value.
      * <p>
-     * Only already-matched parent containers are updated.
+     * Only already-matched parent containers are updated; JSON null parents are skipped.
      *
      * <p>The first callback argument is the matched parent container of the last
      * path segment. The second is the current value at that location, or
@@ -1267,10 +1267,14 @@ public class JsonPath {
         }
         ArrayList<Object> parents = new ArrayList<>();
         _findAll(container, container, 1, segments.length - 1, parents, Function.identity(), new NodeWalker.Access());
+        int count = 0;
         for (int i = 0, len = parents.size(); i < len; i++) {
-            _computeLast(parents.get(i), lastPs, computer);
+            Object parent = parents.get(i);
+            if (JsonType.of(parent).isNull()) continue;
+            _computeLast(parent, lastPs, computer);
+            count++;
         }
-        return parents.size();
+        return count;
     }
 
     /*
