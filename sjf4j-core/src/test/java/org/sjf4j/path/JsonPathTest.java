@@ -86,7 +86,7 @@ public class JsonPathTest {
         assertEquals(OptionalLong.empty(), object.get("empty"));
     }
 
-        public static class OptionalPathBean {
+    public static class OptionalPathBean {
         public Optional<Map<String, Optional<Integer>>> details =
                 Optional.of(Collections.singletonMap("score", Optional.of(9)));
         public Optional<Optional<String>> missingValue = Optional.of(Optional.empty());
@@ -108,7 +108,6 @@ public class JsonPathTest {
     }
 
     @Test
-        @Test
     public void optionalSelectorsAndFunctionsTraverseStoredValues() {
         List<Object> items = Arrays.asList(OptionalInt.of(1), Optional.empty(),
                 Optional.of(OptionalLong.of(3)), OptionalDouble.of(4));
@@ -145,7 +144,6 @@ public class JsonPathTest {
     }
 
     @Test
-        @Test
     public void optionalFiltersDistinguishNullFromMissing() {
         Map<String, Object> present = new HashMap<>();
         present.put("score", OptionalInt.of(7));
