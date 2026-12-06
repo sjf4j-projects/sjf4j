@@ -9,6 +9,7 @@ import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.LazyTypeInfo;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.path.PathSegment;
+import org.sjf4j.util.Optionals;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -22,9 +23,10 @@ import java.util.Map;
  * Also carries mutable per-validation state such as evaluated-location marks
  * and recursion-detection stack. Instances are validation-scoped and not
  * thread-safe. The original node is preserved; a {@code @NodeValue} instance's
- * encoded representation is available through {@link #raw()}. Structural schema
- * keywords never descend into a logical value node, even when its raw encoding
- * is a Map/List.
+ * encoded representation is available through {@link #raw()}. Native Optional
+ * layers are transparent to evaluation without replacing the original node.
+ * Structural schema keywords never descend into a logical value node, even
+ * when its raw encoding is a Map/List.
  */
 public final class Instance {
     private Object node;
@@ -50,18 +52,19 @@ public final class Instance {
 
     private Instance(Object node, JsonType jsonType, boolean converted) {
         this.node = node;
+        this.raw = node;
         this.jsonType = jsonType;
         this.converted = converted;
     }
 
-    /** Returns the original Java node, before any value codec conversion. */
+    /** Returns the original Java node, including any Optional layers. */
     public Object node() {
         return node;
     }
 
-    /** Returns the JSON representation (which may be null) after value codec conversion. */
+    /** Returns the evaluation value after Optional unwrapping and any value codec conversion. */
     public Object raw() {
-        return converted ? raw : node;
+        return raw;
     }
 
     /** Returns the JSON-semantic shape of the evaluated representation. */
@@ -77,7 +80,7 @@ public final class Instance {
     TypeInfo typeInfo() {
         TypeInfo info = typeInfo;
         if (info == null) {
-            info = TypeRegistry.registerTypeInfo(node.getClass());
+            info = TypeRegistry.registerTypeInfo(raw.getClass());
             typeInfo = info;
         }
         return info;
@@ -85,7 +88,7 @@ public final class Instance {
 
     Instance reuse(Object node, JsonType jsonType, boolean converted) {
         this.node = node;
-        this.raw = null;
+        this.raw = node;
         this.jsonType = jsonType;
         this.converted = converted;
         this.typeInfo = null;
@@ -157,8 +160,14 @@ public final class Instance {
     private static Instance infer(Object node, LazyTypeInfo declaredType, Instance reusedLeaf) {
         Class<?> clazz = node == null ? null : node.getClass();
         NodeKind kind = clazz == null ? NodeKind.VALUE_NULL : NodeKind.plainOf(clazz);
+        JsonType jsonType = kind.jsonType();
         TypeInfo ti = null;
-        if (kind == NodeKind.UNKNOWN) {
+        if (jsonType == JsonType.UNKNOWN) {
+            if (kind.isOptional()) {
+                Instance instance = infer(Optionals.unwrapAll(node), null, reusedLeaf);
+                instance.node = node;
+                return instance;
+            }
             ti = declaredType != null && declaredType.clazz == clazz
                     ? declaredType.get() : TypeRegistry.registerTypeInfo(clazz);
             if (ti.valueSet != null) {
@@ -168,8 +177,8 @@ public final class Instance {
             } else if (ti.pojoInfo != null) {
                 kind = NodeKind.OBJECT_POJO;
             }
+            jsonType = kind.jsonType();
         }
-        JsonType jsonType = kind.jsonType();
         if (jsonType.isValue() && reusedLeaf != null) {
             return reusedLeaf.reuse(node, jsonType, false);
         }

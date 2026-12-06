@@ -613,7 +613,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.OBJECT) return true;
 
-            Object node = instance.node();
+            Object node = instance.raw();
             int size = NodeWalker.sizeInObject(node);
             if (minProperties >= 0 && size < minProperties) {
                 ctx.addError(instance, ps, minPropertiesKeywordPs, schemaUri, "minProperties",
@@ -668,7 +668,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.OBJECT) return true;
 
-            Object node = instance.node();
+            Object node = instance.raw();
             if (node instanceof Map) {
                 return evaluateEntries(instance, ((Map<String, Object>) node).entrySet(), ps, ctx);
             }
@@ -702,7 +702,7 @@ interface Evaluator {
 
         /** POJO/JOJO declared fields are traversed directly, followed by JOJO dynamic members. */
         private boolean evaluatePojo(Instance instance, PojoInfo pojo, PathSegment ps, ValidationContext ctx) {
-            Object node = instance.node();
+            Object node = instance.raw();
             boolean result = true;
             int propIdx = 0;
             for (PropertyInfo property : pojo.gettableProperties) {
@@ -796,7 +796,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.OBJECT) return true;
 
-            Object node = instance.node();
+            Object node = instance.raw();
             boolean result = true;
             if (required != null) {
                 for (String key : required) {
@@ -853,7 +853,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.OBJECT) return true;
 
-            Object node = instance.node();
+            Object node = instance.raw();
             boolean result = true;
             if (dependentRequired != null) {
                 for (Map.Entry<String, String[]> entry : dependentRequired.entrySet()) {
@@ -900,7 +900,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.OBJECT) return true;
 
-            Object node = instance.node();
+            Object node = instance.raw();
             boolean result = true;
             for (Map.Entry<String, SchemaPlan> entry : dependentPlans.entrySet()) {
                 String key = entry.getKey();
@@ -935,7 +935,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.OBJECT) return true;
 
-            Object node = instance.node();
+            Object node = instance.raw();
             boolean result = true;
             for (String key : NodeWalker.keySetInObject(node)) {
                 int annotationMark = ctx.isCollectAnnotations() ? ctx.annotationMark() : -1;
@@ -1005,14 +1005,13 @@ interface Evaluator {
         /**
          * Enforces minItems/maxItems/uniqueItems for arrays.
          * <p>
-         * Uniqueness currently relies on Java object equality for already mapped
-         * runtime values.
+         * Uniqueness uses OBNT equality and hashing across Java representations.
          */
         @Override
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.ARRAY) return true;
 
-            Object node = instance.node();
+            Object node = instance.raw();
             boolean result = true;
             int size = NodeWalker.sizeInArray(node);
             if (minItems >= 0 && size < minItems) {
@@ -1060,7 +1059,7 @@ interface Evaluator {
             if (prefixItemsPlans == null && itemsPlan == null) return true;
 
 //            final boolean[] result = new boolean[] {true};
-//            boolean shouldAbort = NodeWalker.anyMatchInArray(instance.node(), (i, sub) -> {
+//            boolean shouldAbort = NodeWalker.anyMatchInArray(instance.raw(), (i, sub) -> {
 //                if (prefixItemsPlans != null && i < prefixItemsPlans.length) {
 //                    InstancedNode subInstance = instance.inferSubByIndex(i, sub, ctx.reusedLeaf());
 //                    PathSegment cps = ps == null ? null : new PathSegment.Index(ps, i);
@@ -1081,7 +1080,7 @@ interface Evaluator {
 //            if (shouldAbort) return false;
 
             boolean result = true;
-            Iterator<Object> it = NodeWalker.iteratorInArray(instance.node());
+            Iterator<Object> it = NodeWalker.iteratorInArray(instance.raw());
             int i = 0;
             if (prefixItemsPlans != null) {
                 for (; i < prefixItemsPlans.length && it.hasNext(); i++) {
@@ -1159,7 +1158,7 @@ interface Evaluator {
             if (containsPlan == null) return true;
 
 //            final int[] matches = new int[] {0};
-//            NodeWalker.anyMatchInArray(instance.node(), (i, sub) -> {
+//            NodeWalker.anyMatchInArray(instance.raw(), (i, sub) -> {
 //                ctx.pushIgnoreError();
 //                InstancedNode subInstance = instance.inferSubByIndex(i, sub, null);
 //                PathSegment cps = ps == null ? null : new PathSegment.Index(ps, i);
@@ -1180,7 +1179,7 @@ interface Evaluator {
 
 
             int matches = 0;
-            Iterator<Object> it = NodeWalker.iteratorInArray(instance.node());
+            Iterator<Object> it = NodeWalker.iteratorInArray(instance.raw());
             for (int i = 0; it.hasNext(); i++) {
                 Object subActual = it.next();
                 ctx.pushIgnoreError();
@@ -1504,14 +1503,14 @@ interface Evaluator {
             try {
                 if (unevaluatedPropertiesPlan != null && instance.jsonType() == JsonType.OBJECT) {
                     // A fully evaluated object requires neither a second traversal nor getters.
-                    if (!merged.covers(NodeWalker.sizeInObject(instance.node()))) {
+                    if (!merged.covers(NodeWalker.sizeInObject(instance.raw()))) {
                         result = evaluateObject(instance, merged, ps, ctx);
                     }
                     if (!result && ctx.isFailFast()) return false;
                 }
 
                 if (unevaluatedItemsPlan != null && instance.jsonType() == JsonType.ARRAY) {
-                    Iterator<Object> it = NodeWalker.iteratorInArray(instance.node());
+                    Iterator<Object> it = NodeWalker.iteratorInArray(instance.raw());
                     for (int i = 0; it.hasNext(); i++) {
                         Object subActual = it.next();
                         if (!merged.get(i)) {
@@ -1535,7 +1534,7 @@ interface Evaluator {
         @SuppressWarnings("unchecked")
         private boolean evaluateObject(Instance instance, EvaluationBits merged,
                                        PathSegment ps, ValidationContext ctx) {
-            Object node = instance.node();
+            Object node = instance.raw();
             if (node instanceof Map) {
                 return evaluateEntries(instance, ((Map<String, Object>) node).entrySet(), merged, ps, ctx);
             }
@@ -1570,7 +1569,7 @@ interface Evaluator {
 
         private boolean evaluatePojo(Instance instance, PojoInfo pojo, EvaluationBits merged,
                                      PathSegment ps, ValidationContext ctx) {
-            Object node = instance.node();
+            Object node = instance.raw();
             boolean result = true;
             int propIdx = 0;
             for (PropertyInfo property : pojo.gettableProperties) {
