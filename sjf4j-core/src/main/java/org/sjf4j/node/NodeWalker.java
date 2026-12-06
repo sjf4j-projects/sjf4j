@@ -4,6 +4,7 @@ import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
+import org.sjf4j.NodeKind;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.meta.PojoInfo;
 import org.sjf4j.meta.PropertyInfo;
@@ -13,6 +14,7 @@ import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Types;
 
 import java.lang.reflect.Array;
@@ -33,8 +35,12 @@ import java.util.function.Function;
 
 /**
  * Structural access and traversal over native and supported external OBNT
-  * representations. Gettable POJO properties participate in object views; indexed
+ * representations. Gettable POJO properties participate in object views; indexed
  * mutations depend on whether an array representation supports them.
+ * <p>
+ * Read operations transparently unwrap an Optional container, including nested
+ * wrappers. Direct child access and container views retain the stored Java values;
+ * recursive walks visit the unwrapped logical nodes instead.
  */
 public final class NodeWalker {
 
@@ -56,6 +62,10 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            forEachObject(Optionals.unwrap(node, ti.optionalKind), consumer);
+            return;
+        }
         if (ti.externalNode != null) {
             JsonType jt = ti.externalNode.jsonType(node);
             if (jt == JsonType.NULL) return;
@@ -95,6 +105,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return anyMatchInObject(Optionals.unwrap(node, ti.optionalKind), predicate);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.anyMatchObject(node, predicate);
@@ -233,6 +246,10 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            forEachArray(Optionals.unwrap(node, ti.optionalKind), consumer);
+            return;
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.forEachArray(node, consumer);
@@ -287,6 +304,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return anyMatchInArray(Optionals.unwrap(node, ti.optionalKind), predicate);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.anyMatchInArray(node, predicate);
@@ -308,6 +328,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return sizeInObject(Optionals.unwrap(node, ti.optionalKind));
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.sizeInObject(node);
@@ -338,6 +361,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return sizeInArray(Optionals.unwrap(node, ti.optionalKind));
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.sizeInArray(node);
@@ -363,6 +389,9 @@ public final class NodeWalker {
             return ((JsonObject) node).keySet();
         }
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return keySetInObject(Optionals.unwrap(node, ti.optionalKind));
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.keySetInObject(node);
@@ -428,6 +457,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return entrySetInObject(Optionals.unwrap(node, ti.optionalKind));
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.entrySetInObject(node);
@@ -497,6 +529,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return iteratorInArray(Optionals.unwrap(node, ti.optionalKind));
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.iteratorInArray(node);
@@ -520,6 +555,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return containsInObject(Optionals.unwrap(node, ti.optionalKind), key);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.containsInObject(node, key);
@@ -560,6 +598,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return getInObject(Optionals.unwrap(node, ti.optionalKind), key);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.getInObject(node, key);
@@ -619,6 +660,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return getInArray(Optionals.unwrap(node, ti.optionalKind), idx);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.getInArray(node, idx);
@@ -691,6 +735,10 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            getAccessInObject(Optionals.unwrap(node, ti.optionalKind), key, out);
+            return;
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 ti.externalNode.getAccessInObject(node, key, out);
@@ -823,6 +871,10 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            getAccessInArray(Optionals.unwrap(node, ti.optionalKind), idx, out);
+            return;
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.getAccessInArray(node, idx, out);
@@ -1293,6 +1345,8 @@ public final class NodeWalker {
 
     /**
      * Walks an OBNT tree with full traversal controls.
+     * Optional wrappers do not add a path segment or consume depth; visitors
+     * receive their contained value, or null for an empty wrapper.
      * <p>
      * {@code maxDepth < 0} means unlimited depth. Traversal starts at root path.
      * Returning {@link Boolean} stops traversal of the current branch.
@@ -1312,7 +1366,13 @@ public final class NodeWalker {
                               WalkTarget target, WalkOrder order, int remainingDepth) {
         if (remainingDepth == 0) return;
 
-        JsonType jt = JsonType.of(node);
+        NodeKind kind = NodeKind.of(node);
+        JsonType jt = kind.jsonType();
+        while (jt == JsonType.UNKNOWN && kind.isOptional()) {
+            node = Optionals.unwrap(node, kind);
+            kind = NodeKind.of(node);
+            jt = kind.jsonType();
+        }
         if (jt.isObject()) {
             if (order == WalkOrder.TOP_DOWN &&
                     (target == WalkTarget.ANY || target == WalkTarget.CONTAINER || target == WalkTarget.OBJECT)) {

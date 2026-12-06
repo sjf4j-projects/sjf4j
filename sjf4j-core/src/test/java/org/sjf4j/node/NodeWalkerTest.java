@@ -20,6 +20,10 @@ import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -27,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.sjf4j.fixture.PojoPersonFixture.JSON_DATA;
@@ -510,6 +515,159 @@ class NodeWalkerTest {
         assertTrue(NodeWalker.createArrayNode(LinkedHashSet.class) instanceof LinkedHashSet);
         assertThrows(NodeException.class, () -> NodeWalker.createObjectNode(String.class));
         assertThrows(NodeException.class, () -> NodeWalker.createArrayNode(String.class));
+    }
+
+    @Test
+    void optionalObjectReadsKeepStoredValuesAndLiveViews() {
+        Map<String, Object> map = new LinkedHashMap<>();
+        Optional<String> empty = Optional.empty();
+        Optional<OptionalInt> value = Optional.of(OptionalInt.of(7));
+        map.put("empty", empty);
+        map.put("value", value);
+        Object wrapped = Optional.of(Optional.of(map));
+
+        assertEquals(2, NodeWalker.sizeInObject(wrapped));
+        assertSame(empty, NodeWalker.getInObject(wrapped, "empty"));
+        assertSame(value, NodeWalker.getInObject(wrapped, "value"));
+        assertEquals(7, NodeWalker.getInObject(wrapped, "value", Integer.class));
+        assertNull(NodeWalker.getInObject(wrapped, "missing"));
+        assertTrue(NodeWalker.containsInObject(wrapped, "empty"));
+        assertFalse(NodeWalker.containsInObject(wrapped, "missing"));
+        assertEquals(map.keySet(), NodeWalker.keySetInObject(wrapped));
+        assertEquals(map.entrySet(), NodeWalker.entrySetInObject(wrapped));
+        Map<String, Object> visited = new LinkedHashMap<>();
+        NodeWalker.forEachObject(wrapped, visited::put);
+        assertEquals(map, visited);
+        assertTrue(NodeWalker.anyMatchInObject(wrapped, (key, child) -> child == value));
+
+        NodeWalker.Access access = new NodeWalker.Access();
+        access.type = String.class;
+        access.puttable = true;
+        NodeWalker.getAccessInObject(wrapped, "empty", access);
+        assertTrue(access.present);
+        assertSame(empty, access.node);
+        NodeWalker.getAccessInObject(wrapped, "missing", access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertSame(String.class, access.type);
+        assertTrue(access.puttable);
+
+        Set<String> keys = NodeWalker.keySetInObject(wrapped);
+        Set<Map.Entry<String, Object>> entries = NodeWalker.entrySetInObject(wrapped);
+        map.put("later", 3);
+        assertTrue(keys.contains("later"));
+        assertEquals(3, entries.size());
+
+        assertEquals("visible", NodeWalker.getInObject(Optional.of(new ReadWriteBean()), "readOnly"));
+        assertEquals(1, NodeWalker.sizeInObject(Optional.of(new ReadWriteBean())));
+        assertEquals(1, NodeWalker.getInObject(Optional.of(JsonObject.of("x", 1)), "x"));
+        DynamicObject dynamic = new DynamicObject();
+        dynamic.put("extra", 2);
+        NodeWalker.getAccessInObject(Optional.of(dynamic), "extra", access);
+        assertTrue(access.present);
+        assertEquals(2, access.node);
+    }
+
+    @Test
+    void optionalArrayReadsKeepStoredValuesAndIndexRules() {
+        OptionalLong empty = OptionalLong.empty();
+        OptionalDouble value = OptionalDouble.of(3.5);
+        List<Object> list = new LinkedList<>(Arrays.asList(value, empty));
+        Object wrapped = Optional.of(Optional.of(list));
+        assertEquals(2, NodeWalker.sizeInArray(wrapped));
+        assertTrue(NodeWalker.containsInArray(wrapped, -1));
+        assertFalse(NodeWalker.containsInArray(wrapped, -3));
+        assertSame(empty, NodeWalker.getInArray(wrapped, -1));
+        assertEquals(3.5, NodeWalker.getInArray(wrapped, 0, Double.class));
+        assertNull(NodeWalker.getInArray(wrapped, 2));
+        assertSame(value, NodeWalker.iteratorInArray(wrapped).next());
+        List<Object> visited = new ArrayList<>();
+        NodeWalker.forEachArray(wrapped, (i, child) -> visited.add(child));
+        assertEquals(list, visited);
+        AtomicInteger calls = new AtomicInteger();
+        assertTrue(NodeWalker.anyMatchInArray(wrapped, (i, child) -> {
+            calls.incrementAndGet();
+            return child == value;
+        }));
+        assertEquals(1, calls.get());
+
+        NodeWalker.Access access = new NodeWalker.Access();
+        NodeWalker.getAccessInArray(wrapped, -1, access);
+        assertTrue(access.present);
+        assertSame(empty, access.node);
+        NodeWalker.getAccessInArray(wrapped, 2, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+
+        assertEquals(2, NodeWalker.getInArray(Optional.of(new int[]{1, 2}), -1));
+        assertEquals(2, NodeWalker.getInArray(Optional.of(JsonArray.of(1, 2)), -1));
+        Object set = Optional.of(new LinkedHashSet<>(Arrays.asList(1, 2)));
+        assertEquals(2, NodeWalker.sizeInArray(set));
+        assertTrue(NodeWalker.anyMatchInArray(set, (i, child) -> i == 1 && child.equals(2)));
+        assertThrows(NodeException.class, () -> NodeWalker.getInArray(set, 0));
+        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(set, 0, access));
+    }
+
+    @Test
+    void optionalWalkVisitsLogicalNodesWithoutExtraDepth() {
+        Map<String, Object> map = new LinkedHashMap<>();
+        List<Object> array = Arrays.asList(OptionalInt.of(1), OptionalLong.of(2), OptionalDouble.of(3.5),
+                Optional.of(Optional.empty()), OptionalInt.empty(), OptionalLong.empty(), OptionalDouble.empty());
+        map.put("array", Optional.of(Optional.of(array)));
+        map.put("text", Optional.of("s"));
+        map.put("boolean", Optional.of(true));
+        Object root = Optional.of(Optional.of(map));
+        Map<String, Object> visited = new LinkedHashMap<>();
+        NodeWalker.walk(root, (path, value) -> {
+            visited.put(path.rootedPathExpr(), value);
+            return true;
+        });
+        assertSame(map, visited.get("$"));
+        assertSame(array, visited.get("$.array"));
+        assertEquals(Arrays.asList(1, 2L, 3.5, null, null, null, null),
+                Arrays.asList(visited.get("$.array[0]"), visited.get("$.array[1]"), visited.get("$.array[2]"),
+                        visited.get("$.array[3]"), visited.get("$.array[4]"), visited.get("$.array[5]"),
+                        visited.get("$.array[6]")));
+        assertEquals("s", visited.get("$.text"));
+        assertEquals(true, visited.get("$.boolean"));
+        assertEquals(11, visited.size());
+        assertEquals(Arrays.asList("$.array[3]", "$.array[4]", "$.array[5]", "$.array[6]"),
+                walkPaths(root, NodeWalker.WalkTarget.NULL, -1));
+        assertEquals(Arrays.asList("$.array[0]", "$.array[1]", "$.array[2]"),
+                walkPaths(root, NodeWalker.WalkTarget.NUMBER, -1));
+        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean"),
+                walkPaths(root, NodeWalker.WalkTarget.ANY, 2));
+        assertEquals(Arrays.asList("$"), walkPaths(OptionalInt.empty(), NodeWalker.WalkTarget.NULL, 1));
+
+        List<String> paths = new ArrayList<>();
+        NodeWalker.walk(root, NodeWalker.WalkTarget.CONTAINER, NodeWalker.WalkOrder.BOTTOM_UP, -1,
+                (path, value) -> {
+                    paths.add(path.rootedPathExpr());
+                    return true;
+                });
+        assertEquals(Arrays.asList("$.array", "$"), paths);
+        paths.clear();
+        NodeWalker.walk(root, NodeWalker.WalkTarget.ANY, NodeWalker.WalkOrder.TOP_DOWN, -1,
+                (path, value) -> {
+                    paths.add(path.rootedPathExpr());
+                    return !path.rootedPathExpr().equals("$.array");
+                });
+        assertEquals(Arrays.asList("$", "$.array", "$.text", "$.boolean"), paths);
+    }
+
+    @Test
+    void optionalContainerReadsFollowExistingNullAndWrongShapeRules() {
+        Object empty = Optional.of(Optional.empty());
+        NodeWalker.forEachObject(empty, (key, child) -> {
+            throw new AssertionError("empty Optional has no members");
+        });
+        assertThrows(NullPointerException.class, () -> NodeWalker.sizeInObject(empty));
+        assertThrows(NullPointerException.class, () -> NodeWalker.sizeInArray(empty));
+        assertThrows(NullPointerException.class, () -> NodeWalker.forEachArray(empty, (i, child) -> {}));
+        assertThrows(NodeException.class, () -> NodeWalker.getInObject(OptionalInt.of(1), "x"));
+        assertThrows(NodeException.class, () -> NodeWalker.getInArray(Optional.of("s"), 0));
+        assertThrows(NodeException.class, () -> NodeWalker.sizeInObject(Optional.of(Arrays.asList(1))));
+        assertThrows(NodeException.class, () -> NodeWalker.sizeInArray(Optional.of(JsonObject.of("x", 1))));
     }
 
     private static List<String> walkPaths(Object root, NodeWalker.WalkTarget target, int depth) {
