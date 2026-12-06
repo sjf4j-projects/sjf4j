@@ -123,6 +123,7 @@ public class JsonPathTest {
     public static class OptionalEnsureBean {
         public Optional<JsonObject> object = Optional.empty();
         public Optional<List<JsonObject>> array = Optional.empty();
+        public Optional<List<JsonObject>> appendArray = Optional.empty();
         public Optional<Optional<JsonObject>> nested = Optional.empty();
     }
 
@@ -132,6 +133,7 @@ public class JsonPathTest {
 
         JsonPath.parse("$.object.name").ensurePut(bean, "Ada");
         JsonPath.parse("$.array[0].name").ensurePut(bean, "Lin");
+        JsonPath.parse("$.appendArray[+].name").ensurePut(bean, "Append");
         JsonPath.parse("$.nested.name").ensurePut(bean, "Nested");
 
         assertNotNull(bean.object.get());
@@ -139,8 +141,18 @@ public class JsonPathTest {
         assertNotNull(bean.array.get());
         assertNotNull(bean.array.get().get(0));
         assertEquals("Lin", bean.array.get().get(0).getNode("name"));
+        assertNotNull(bean.appendArray.get());
+        assertNotNull(bean.appendArray.get().get(0));
+        assertEquals("Append", bean.appendArray.get().get(0).getNode("name"));
         assertNotNull(bean.nested.get().get());
         assertEquals("Nested", bean.nested.get().get().getNode("name"));
+    }
+
+    @Test
+    public void ensurePutPreservesPointerObjectKeys() {
+        Map<String, Object> root = new HashMap<>();
+        JsonPointer.parse("/0/name").ensurePut(root, "zero");
+        assertEquals("zero", ((Map<?, ?>) root.get("0")).get("name"));
     }
 
     @Test
