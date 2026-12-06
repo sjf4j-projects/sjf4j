@@ -3,6 +3,7 @@ package org.sjf4j.node;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
+import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.TypeReference;
 import org.sjf4j.annotation.node.NodeValue;
@@ -11,7 +12,10 @@ import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.fixture.PojoPersonFixture.Person;
 import org.sjf4j.path.PathSyntax;
+import org.sjf4j.path.JsonPath;
+import org.sjf4j.util.Types;
 
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -668,6 +672,189 @@ class NodeWalkerTest {
         assertThrows(NodeException.class, () -> NodeWalker.getInArray(Optional.of("s"), 0));
         assertThrows(NodeException.class, () -> NodeWalker.sizeInObject(Optional.of(Arrays.asList(1))));
         assertThrows(NodeException.class, () -> NodeWalker.sizeInArray(Optional.of(JsonObject.of("x", 1))));
+    }
+
+    @Test
+    void optionalObjectMutationsPreserveOwnerAndPhysicalChildren() {
+        Map<String, Object> map = new LinkedHashMap<>();
+        Optional<?> empty = Optional.empty();
+        map.put("empty", empty);
+        Object wrapped = Optional.of(Optional.of(map));
+        assertNull(NodeWalker.putInObject(wrapped, "x", OptionalInt.of(1)));
+        assertEquals(OptionalInt.of(1), NodeWalker.putInObject(wrapped, "x", OptionalLong.of(2)));
+        assertSame(empty, NodeWalker.computeIfAbsentInObject(wrapped, "empty", key -> {
+            throw new AssertionError("physically present value");
+        }));
+        assertEquals(3, (int) NodeWalker.computeIfAbsentInObject(wrapped, "new", key -> 3));
+        assertTrue(NodeWalker.replaceAllInObject(wrapped, (key, child) ->
+                key.equals("x") ? OptionalDouble.of(4) : child));
+        assertFalse(NodeWalker.replaceAllInObject(wrapped, (key, child) -> child));
+        assertTrue(NodeWalker.removeIfInObject(wrapped, (key, child) -> child == empty));
+        assertEquals(OptionalDouble.of(4), NodeWalker.removeInObject(wrapped, "x"));
+        assertEquals(1, map.size());
+
+        JsonObject json = JsonObject.of("x", 1);
+        assertEquals(1, NodeWalker.putInObject(Optional.of(json), "x", 2));
+        assertEquals(2, json.getNode("x"));
+
+        OptionalBean bean = new OptionalBean();
+        Object owner = Optional.of(bean);
+        OptionalInt replacement = OptionalInt.of(8);
+        assertNull(NodeWalker.putInObject(owner, "number", replacement));
+        assertSame(replacement, bean.number);
+        assertTrue(NodeWalker.replaceAllInObject(owner, (key, child) ->
+                key.equals("number") ? OptionalInt.empty() : child));
+        assertFalse(bean.number.isPresent());
+        assertFalse(NodeWalker.removeIfInObject(owner, (key, child) -> true));
+        assertThrows(NodeException.class, () -> NodeWalker.removeInObject(owner, "number"));
+    }
+
+    @Test
+    void optionalArrayMutationsPreserveExistingContainerRules() {
+        List<Object> list = new ArrayList<>(Arrays.asList(1, OptionalInt.of(2)));
+        Object wrapped = Optional.of(Optional.of(list));
+        assertEquals(OptionalInt.of(2), NodeWalker.setInArray(wrapped, -1, 3));
+        assertNull(NodeWalker.putInArray(wrapped, 2, 4));
+        NodeWalker.addInArray(wrapped, 1, 5);
+        NodeWalker.addInArray(wrapped, OptionalLong.of(6));
+        assertEquals(OptionalLong.of(6), NodeWalker.removeInArray(wrapped, -1));
+        assertEquals(Arrays.asList(1, 5, 3, 4), list);
+
+        JsonArray json = JsonArray.of(1);
+        NodeWalker.addInArray(Optional.of(json), 2);
+        assertEquals(2, json.getNode(1));
+
+        int[] fixed = {1, 2};
+        Object fixedOwner = Optional.of(fixed);
+        assertEquals(2, NodeWalker.setInArray(fixedOwner, -1, 9));
+        assertEquals(9, fixed[1]);
+        assertThrows(NodeException.class, () -> NodeWalker.addInArray(fixedOwner, 3));
+        assertThrows(NodeException.class, () -> NodeWalker.removeInArray(fixedOwner, 0));
+
+        Set<Object> set = new LinkedHashSet<>();
+        Object setOwner = Optional.of(set);
+        NodeWalker.addInArray(setOwner, 7);
+        assertTrue(set.contains(7));
+        assertThrows(NodeException.class, () -> NodeWalker.setInArray(setOwner, 0, 8));
+        assertThrows(NodeException.class, () -> NodeWalker.addInArray(setOwner, 0, 8));
+        assertThrows(NodeException.class, () -> NodeWalker.removeInArray(setOwner, 0));
+    }
+
+    @Test
+    void optionalPutAccessRetainsDeclaredContentTypes() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("child", Optional.empty());
+        Object wrapped = Optional.of(Optional.of(map));
+        Type mapType = new TypeReference<Optional<Optional<Map<String, Optional<ReadWriteBean>>>>>() {}.getType();
+        Type childType = new TypeReference<Optional<ReadWriteBean>>() {}.getType();
+        NodeWalker.putAccessInObject(wrapped, mapType, "child", access);
+        assertTrue(access.puttable);
+        assertSame(map.get("child"), access.node);
+        assertEquals(childType, access.type);
+        Object created = NodeWalker.createObjectNode(access.type);
+        assertTrue(((Optional<?>) created).get() instanceof ReadWriteBean);
+        NodeWalker.putInObject(wrapped, "child", created);
+        assertSame(created, map.get("child"));
+
+        GenericOptionalBean<ReadWriteBean> bean = new GenericOptionalBean<>();
+        Type beanType = new TypeReference<Optional<GenericOptionalBean<ReadWriteBean>>>() {}.getType();
+        NodeWalker.putAccessInObject(Optional.of(bean), beanType, "child", access);
+        assertTrue(access.puttable);
+        assertEquals(childType, access.type);
+
+        List<Object> list = new ArrayList<>();
+        Type listType = new TypeReference<Optional<List<Optional<ReadWriteBean>>>>() {}.getType();
+        NodeWalker.putAccessInArray(Optional.of(list), listType, null, access);
+        assertTrue(access.puttable);
+        assertNull(access.node);
+        assertEquals(childType, access.type);
+        NodeWalker.addInArray(Optional.of(list), NodeWalker.createObjectNode(access.type));
+        assertTrue(((Optional<?>) list.get(0)).get() instanceof ReadWriteBean);
+
+        Type setType = new TypeReference<Optional<Set<Optional<ReadWriteBean>>>>() {}.getType();
+        NodeWalker.putAccessInArray(Optional.of(new LinkedHashSet<>()), setType, null, access);
+        assertTrue(access.puttable);
+        assertEquals(childType, access.type);
+
+        Optional<?>[] array = {Optional.empty()};
+        Type arrayType = new TypeReference<Optional<Optional<ReadWriteBean>[]>>() {}.getType();
+        NodeWalker.putAccessInArray(Optional.of(array), arrayType, 0, access);
+        assertTrue(access.puttable);
+        assertEquals(childType, access.type);
+        NodeWalker.setInArray(Optional.of(array), 0, NodeWalker.createObjectNode(access.type));
+        assertTrue(array[0].get() instanceof ReadWriteBean);
+        NodeWalker.putAccessInArray(Optional.of(array), arrayType, 1, access);
+        assertFalse(access.puttable);
+
+        NodeWalker.putAccessInObject(Optional.of(map), Object.class, "child", access);
+        assertTrue(access.puttable);
+        assertSame(created, access.node);
+        assertEquals(Object.class, Types.rawClazz(access.type));
+    }
+
+    @Test
+    void optionalCreationPreservesDeclaredWrapperLayers() {
+        Type nested = new TypeReference<Optional<Optional<Map<String, Integer>>>>() {}.getType();
+        Optional<?> object = (Optional<?>) Nodes.createObjectNode(nested);
+        assertTrue(((Optional<?>) object.get()).get() instanceof Map);
+        assertTrue(((Map<?, ?>) ((Optional<?>) object.get()).get()).isEmpty());
+
+        Type listType = new TypeReference<Optional<List<Integer>>>() {}.getType();
+        Optional<?> array = (Optional<?>) Nodes.createArrayNode(listType);
+        assertTrue(array.get() instanceof List);
+        assertTrue(((List<?>) array.get()).isEmpty());
+
+        Optional<?> raw = (Optional<?>) NodeWalker.createObjectNode(Optional.class);
+        assertTrue(raw.get() instanceof Map);
+        assertThrows(NodeException.class, () -> NodeWalker.createObjectNode(OptionalInt.class));
+        assertThrows(NodeException.class, () -> NodeWalker.createArrayNode(OptionalLong.class));
+        assertThrows(NodeException.class, () -> NodeWalker.createObjectNode(OptionalDouble.class));
+        assertThrows(NodeException.class, () -> NodeWalker.createArrayNode(
+                new TypeReference<Optional<String>>() {}.getType()));
+        assertThrows(NodeException.class, () -> NodeWalker.createObjectNode(listType));
+    }
+
+    @Test
+    void rawOwnerPutAccessPreservesDeclaredUpperBounds() {
+        BoundedBean<JsonObject> bean = new BoundedBean<>();
+        NodeWalker.Access access = new NodeWalker.Access();
+        NodeWalker.putAccessInObject(bean, BoundedBean.class, "child", access);
+        assertEquals(JsonObject.class, Types.rawClazz(access.type));
+
+        JsonPath.parse("$.child.name").ensurePut(bean, "test");
+        assertEquals("test", bean.child.getNode("name"));
+
+        NodeWalker.putAccessInObject(Optional.of(bean), Optional.class, "optionalChild", access);
+        assertEquals(new TypeReference<Optional<JsonObject>>() {}.getType(), access.type);
+        Object created = NodeWalker.createObjectNode(access.type);
+        NodeWalker.putInObject(bean, "optionalChild", created);
+        assertTrue(bean.optionalChild.get() instanceof JsonObject);
+    }
+
+    @Test
+    void optionalEmptyOwnersCannotBeMutatedInPlace() {
+        Object empty = Optional.of(Optional.empty());
+        NodeWalker.Access access = new NodeWalker.Access();
+        assertThrows(NullPointerException.class, () -> NodeWalker.putInObject(empty, "x", 1));
+        assertThrows(NullPointerException.class, () -> NodeWalker.addInArray(empty, 1));
+        assertThrows(NullPointerException.class, () -> NodeWalker.putAccessInObject(empty, Optional.class, "x", access));
+        assertThrows(NullPointerException.class, () -> NodeWalker.putAccessInArray(empty, Optional.class, 0, access));
+        assertThrows(NodeException.class, () -> NodeWalker.putInObject(OptionalInt.of(1), "x", 2));
+        assertThrows(NodeException.class, () -> NodeWalker.addInArray(OptionalDouble.of(1), 2));
+    }
+
+    static class OptionalBean {
+        public OptionalInt number = OptionalInt.empty();
+    }
+
+    static class BoundedBean<T extends JsonObject> {
+        public T child;
+        public Optional<T> optionalChild = Optional.empty();
+    }
+
+    static class GenericOptionalBean<T> {
+        public Optional<T> child = Optional.empty();
     }
 
     private static List<String> walkPaths(Object root, NodeWalker.WalkTarget target, int depth) {

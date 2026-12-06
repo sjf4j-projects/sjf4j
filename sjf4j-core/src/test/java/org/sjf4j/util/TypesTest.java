@@ -42,6 +42,12 @@ class TypesTest {
         T direct;
     }
 
+    static class BoundedOwner<T extends Number> {
+        T direct;
+        List<T> member;
+        T[] array;
+    }
+
     static class Wrapper<T> {
         T value;
         List<T> list;
@@ -163,6 +169,24 @@ class TypesTest {
         Type genericHolder = new TypeReference<GenericHolder<Long>>() {}.getType();
         assertEquals("java.util.List<? extends java.lang.Number>", Types.resolveMemberType(genericHolder, GenericHolder.class, upperField.getGenericType()).getTypeName());
         assertEquals("java.util.List<? super java.lang.Integer>", Types.resolveMemberType(genericHolder, GenericHolder.class, lowerField.getGenericType()).getTypeName());
+    }
+
+    @Test
+    void resolvesRawOwnerMembersUsingDeclaredUpperBounds() throws NoSuchFieldException {
+        Type direct = BoundedOwner.class.getDeclaredField("direct").getGenericType();
+        Type member = BoundedOwner.class.getDeclaredField("member").getGenericType();
+        Type array = BoundedOwner.class.getDeclaredField("array").getGenericType();
+
+        assertEquals(Number.class, Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, direct));
+        assertEquals(new TypeReference<List<Number>>() {}.getType(),
+                Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, member));
+        assertEquals(Number[].class, Types.rawClazz(
+                Types.resolveMemberType(BoundedOwner.class, BoundedOwner.class, array)));
+
+        Type concrete = new TypeReference<BoundedOwner<Integer>>() {}.getType();
+        assertEquals(Integer.class, Types.resolveMemberType(concrete, BoundedOwner.class, direct));
+        assertEquals(new TypeReference<List<Integer>>() {}.getType(),
+                Types.resolveMemberType(concrete, BoundedOwner.class, member));
     }
 
     @Test

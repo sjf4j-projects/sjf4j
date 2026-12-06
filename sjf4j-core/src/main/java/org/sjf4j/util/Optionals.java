@@ -2,6 +2,7 @@ package org.sjf4j.util;
 
 import org.sjf4j.NodeKind;
 
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
@@ -76,7 +77,7 @@ public final class Optionals {
 
     /**
      * Resolves the declared content type of the supplied Optional kind.
-     * Raw Optional uses Object; parameterized Optional retains its type argument,
+     * Raw, unknown or non-Optional declarations use Object; parameterized Optional retains its type argument,
      * including nested generic structure. For a wildcard or type variable
      * describing the wrapper itself, resolution follows the first upper bound.
      * Primitive wrappers use their corresponding boxed numeric type.
@@ -92,8 +93,11 @@ public final class Optionals {
                     Type[] bounds = ((TypeVariable<?>) type).getBounds();
                     return bounds.length == 0 ? Object.class : contentType(bounds[0], kind);
                 }
-                return type instanceof Class<?> ?
-                        Object.class : Types.resolveTypeArgument(type, Optional.class, 0);
+                if (type instanceof ParameterizedType) {
+                    ParameterizedType pt = (ParameterizedType) type;
+                    if (pt.getRawType() == Optional.class) return pt.getActualTypeArguments()[0];
+                }
+                return Object.class;
             case OPTIONAL_INT: return Integer.class;
             case OPTIONAL_LONG: return Long.class;
             case OPTIONAL_DOUBLE: return Double.class;

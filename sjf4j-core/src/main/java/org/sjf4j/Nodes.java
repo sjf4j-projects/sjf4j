@@ -13,6 +13,7 @@ import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
 
 import java.lang.reflect.Array;
+import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -1029,17 +1030,17 @@ public final class Nodes {
     }
 
     /**
-     * Creates a missing object node representation for path ensure operations.
+     * Creates a missing object node of the declared type, including Optional wrappers.
      */
-    public static Object createObjectNode(Class<?> clazz) {
-        return NodeWalker.createObjectNode(clazz);
+    public static Object createObjectNode(Type type) {
+        return NodeWalker.createObjectNode(type);
     }
 
     /**
-     * Creates a missing array node representation for path ensure operations.
+     * Creates a missing array node of the declared type, including Optional wrappers.
      */
-    public static Object createArrayNode(Class<?> clazz) {
-        return NodeWalker.createArrayNode(clazz);
+    public static Object createArrayNode(Type type) {
+        return NodeWalker.createArrayNode(type);
     }
 
 
