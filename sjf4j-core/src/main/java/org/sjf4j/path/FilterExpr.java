@@ -462,7 +462,7 @@ public interface FilterExpr {
      */
     static boolean eq(Object a, Object b) {
         if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
-        return Nodes.equals(Optionals.unwrapAll(a), Optionals.unwrapAll(b));
+        return Nodes.equals(a, b);
     }
 
     /**
