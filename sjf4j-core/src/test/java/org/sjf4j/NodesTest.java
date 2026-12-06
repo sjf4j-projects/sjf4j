@@ -27,6 +27,10 @@ import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.OptionalDouble;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.Set;
@@ -824,6 +828,42 @@ public class NodesTest {
         LocalDate date = LocalDate.now();
         assertEquals("@LocalDate#String", Nodes.shape(date));
         assertEquals("J[null, J{id=Integer}, J{id=Integer, name=String}]", JsonArray.of(null, JsonObject.of("id", 1), JsonObject.of("id", 2, "name", "x")).shape());
+    }
+
+    @Test
+    void optionalEqualityAndHashFollowJsonSemantics() {
+        List<Object> nested = Arrays.asList(OptionalInt.of(7), Optional.of(Optional.empty()));
+        Map<String, Object> wrapped = new LinkedHashMap<>();
+        wrapped.put("items", Optional.of(Optional.of(nested)));
+        wrapped.put("day", Optional.of(LocalDate.of(2026, 12, 6)));
+        Map<String, Object> plain = new LinkedHashMap<>();
+        plain.put("day", "2026-12-06");
+        plain.put("items", Arrays.asList(7L, null));
+
+        Object[][] equivalent = {
+                {Optional.of(Optional.of(wrapped)), plain},
+                {Optional.of(nested), Arrays.asList(7L, null)},
+                {OptionalInt.of(7), OptionalDouble.of(7.0)},
+                {OptionalLong.of(7), new BigDecimal("7.00")},
+                {Optional.of("x"), "x"},
+                {Optional.of(false), false},
+                {Optional.empty(), null},
+                {Optional.of(OptionalInt.empty()), OptionalLong.empty()},
+                {OptionalDouble.empty(), null}
+        };
+        for (Object[] pair : equivalent) {
+            assertTrue(Nodes.equals(pair[0], pair[1]));
+            assertTrue(Nodes.equals(pair[1], pair[0]));
+            assertEquals(Nodes.hash(pair[0]), Nodes.hash(pair[1]));
+        }
+        assertFalse(Nodes.equals(OptionalInt.of(7), Optional.of("7")));
+        assertFalse(Nodes.equals(Optional.empty(), Optional.of(false)));
+        assertFalse(Nodes.equals(Optional.of(Collections.singletonMap("nil", Optional.empty())),
+                Collections.emptyMap()));
+        assertFalse(Nodes.equals(Optional.of(Arrays.asList(1, 2)), Arrays.asList(2, 1)));
+        assertTrue(Nodes.hasDuplicateInArray(Optional.of(Arrays.asList(wrapped, plain))));
+        assertTrue(Nodes.hasDuplicateInArray(Arrays.asList(OptionalDouble.empty(), null)));
+        assertFalse(Nodes.hasDuplicateInArray(Arrays.asList(OptionalInt.of(7), Optional.of("7"))));
     }
 
     @Test
