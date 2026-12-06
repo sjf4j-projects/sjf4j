@@ -7,6 +7,8 @@ import org.sjf4j.binding.PropertiesBinder;
 import org.sjf4j.exception.BindingException;
 
 import java.util.Properties;
+import java.util.Optional;
+import java.util.OptionalInt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -14,6 +16,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SimplePropertiesBinderTest {
     private final PropertiesBinder binding = new SimplePropertiesBinder();
+
+    @Test
+    void flattensPresentOptionalsAndRejectsEmptyArrayElements() {
+        Properties properties = new Properties();
+        binding.writeNode(properties, Optional.of(JsonObject.of("value", OptionalInt.of(7),
+                "empty", Optional.of(Optional.empty()), "nested", Optional.of(JsonObject.of("x", Optional.of("y"))))));
+        assertEquals("7", properties.getProperty("value"));
+        assertEquals("y", properties.getProperty("nested.x"));
+        assertFalse(properties.containsKey("empty"));
+        assertThrows(BindingException.class, () -> binding.writeNode(properties,
+                JsonObject.of("items", JsonArray.of(OptionalInt.empty()))));
+    }
 
     @Test
     void roundTripsSupportedNestedObjectsAndArraysAsStrings() {

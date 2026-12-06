@@ -5,6 +5,7 @@ import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
+import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.external.ExternalNode;
@@ -18,12 +19,14 @@ import org.sjf4j.meta.CreatorState;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.util.Types;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.value.ValueInfo;
 import org.sjf4j.value.ValueSet;
 
 import java.io.IOException;
 import java.lang.reflect.Array;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
@@ -218,6 +221,9 @@ public final class StreamingIO {
     private static Object _readRegistered(StreamingParser parser, Type type,
                                               Class<?> boxed, TypeInfo ti,
                                               NodeConfig config) throws IOException {
+        if (ti.optionalKind != null) {
+            return _readOptional(parser, type, ti.optionalKind, config);
+        }
         if (ti.oneOfInfo != null) {
             return OneOfIO.readOneOf(parser, ti.oneOfInfo, config);
         }
@@ -255,6 +261,26 @@ public final class StreamingIO {
             return null;
         }
         throw new BindingException("cannot read value into type '" + boxed.getName() + "'");
+    }
+
+
+    /** Reads one Optional layer without constructing a raw intermediate node. */
+    private static Object _readOptional(StreamingParser parser, Type type, NodeKind kind,
+                                        NodeConfig config) throws IOException {
+        switch (kind) {
+            case OPTIONAL_INT:
+                return Optionals.wrap(parser.readInt(), kind);
+            case OPTIONAL_LONG:
+                return Optionals.wrap(parser.readLong(), kind);
+            case OPTIONAL_DOUBLE:
+                return Optionals.wrap(parser.readDouble(), kind);
+            case OPTIONAL:
+                // An explicit null represents an empty outer wrapper, even for nested Optional.
+                if (parser.nextIfNull()) return Optionals.wrap(null, kind);
+                return Optionals.wrap(readNode(parser, Optionals.contentType(type, kind), config), kind);
+            default:
+                throw new BindingException("unsupported Optional kind '" + kind + "'");
+        }
     }
 
 
@@ -858,6 +884,8 @@ public final class StreamingIO {
             return _readCharArray(parser);
         }
 
+        Type componentType = type instanceof GenericArrayType
+                ? ((GenericArrayType) type).getGenericComponentType() : componentClazz;
         Object arr = null;
         int size = 0;
         while (!parser.nextIfArrayEnd()) {
@@ -869,7 +897,7 @@ public final class StreamingIO {
                 arr = expanded;
             }
 
-            Object value = readNode(parser, componentClazz, componentBoxed, componentTi, config);
+            Object value = readNode(parser, componentType, componentBoxed, componentTi, config);
             Array.set(arr, size++, value);
         }
 
@@ -1223,6 +1251,11 @@ public final class StreamingIO {
         TypeInfo ti = typeInfo.clazz == clazz
                 ? typeInfo : TypeRegistry.registerTypeInfo(clazz);
 
+        if (ti.optionalKind != null) {
+            _writeNode(generator, Optionals.unwrap(node, ti.optionalKind), TypeInfo.NONE, config);
+            return;
+        }
+
         /*
          * NodeValue / ValueCodec.
          */
@@ -1324,7 +1357,7 @@ public final class StreamingIO {
         int count = 0;
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             Object value = entry.getValue();
-            if (value == null && !config.includeNulls) {
+            if (!config.includeNulls && Optionals.isNullOrEmpty(value)) {
                 continue;
             }
             generator.writeName(entry.getKey().toString(), count > 0);
@@ -1341,7 +1374,7 @@ public final class StreamingIO {
         int count = 0;
         for (Map.Entry<String, Object> entry : object.entrySet()) {
             Object value = entry.getValue();
-            if (value == null && !config.includeNulls) {
+            if (!config.includeNulls && Optionals.isNullOrEmpty(value)) {
                 continue;
             }
             generator.writeName(entry.getKey(), count > 0);
@@ -1507,7 +1540,7 @@ public final class StreamingIO {
             if (dynamic != null) {
                 for (Map.Entry<String, Object> entry : dynamic.entrySet()) {
                     Object value = entry.getValue();
-                    if (value == null && !config.includeNulls) {
+                    if (!config.includeNulls && Optionals.isNullOrEmpty(value)) {
                         continue;
                     }
 

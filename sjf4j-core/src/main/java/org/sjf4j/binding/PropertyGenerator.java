@@ -12,6 +12,7 @@ import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.value.ValueInfo;
 import org.sjf4j.util.Invokers;
 import org.sjf4j.util.Types;
+import org.sjf4j.util.Optionals;
 
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
@@ -760,7 +761,7 @@ public interface PropertyGenerator {
                                            Function<Object, Object> getterLambda, LazyTypeInfo typeInfoRef) {
         return (generator, preparedName, owner, config, count) -> {
             Object value = Invokers.invokeGetter(fieldName, getterHandle, getterLambda, owner);
-            if (value == null) {
+            if (value == null || (!config.includeNulls && Optionals.isNullOrEmpty(value))) {
                 return _writeNullValueField(generator, preparedName, config, count);
             }
 

@@ -10,6 +10,7 @@ import org.sjf4j.path.PathSegment;
 import org.sjf4j.path.PathSyntax;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.util.Types;
+import org.sjf4j.util.Optionals;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -109,6 +110,8 @@ public final class SimplePropertiesBinder implements PropertiesBinder {
 
     /** Returns whether this subtree emitted a scalar property. */
     private static boolean _write(Properties properties, Object node, PathSegment path) {
+        node = Optionals.unwrapAll(node);
+        if (node == null) return false;
         JsonType type = JsonType.of(node);
         if (type.isObject()) {
             boolean[] written = {false};
@@ -121,7 +124,7 @@ public final class SimplePropertiesBinder implements PropertiesBinder {
         } else if (type.isArray()) {
             boolean[] written = {false};
             Nodes.forEachArray(node, (index, value) -> {
-                if (value == null)
+                if (Optionals.isNullOrEmpty(value))
                     throw new BindingException("Properties array cannot contain a null element at '" +
                             _jsonPath2PropKey(new PathSegment.Index(path, index)) + "'");
                 if (!_write(properties, value, new PathSegment.Index(path, index)))
