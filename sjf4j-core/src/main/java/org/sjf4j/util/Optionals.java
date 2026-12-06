@@ -13,8 +13,8 @@ import java.util.OptionalDouble;
 
 /**
  * Native Optional wrapper operations and content type resolution.
- * Wrapping and unwrapping operate on one layer only; mapping, copying,
- * traversal and recursive null semantics belong to the caller.
+ * Individual wrap/unwrap operations handle one layer; unwrapAll resolves the
+ * logical value. Mapping, copying and traversal belong to the caller.
  */
 public final class Optionals {
     private Optionals() {}
