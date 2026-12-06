@@ -49,6 +49,7 @@ public final class TypeRegistry {
     private static final Map<Class<?>, TypeInfo> TYPE_INFO_CACHE = new ConcurrentHashMap<>();
 
     static {
+        // Pre-register fixed native metadata without expanding isFastNoneType().
         TYPE_INFO_CACHE.put(Optional.class, new TypeInfo(Optional.class, NodeKind.OPTIONAL));
         TYPE_INFO_CACHE.put(OptionalInt.class, new TypeInfo(OptionalInt.class, NodeKind.OPTIONAL_INT));
         TYPE_INFO_CACHE.put(OptionalLong.class, new TypeInfo(OptionalLong.class, NodeKind.OPTIONAL_LONG));
@@ -72,9 +73,11 @@ public final class TypeRegistry {
     /**
      * Returns type metadata and optionally requires an object binding.
      * <p>
-     * Resolution order is: cache hit, standard Java collections,
-     * ServiceLoader-discovered external node, {@code @NodeValue}/registered codec,
-     * {@code @OneOf}, object analysis, then the none marker.
+     * Resolution order is: common metadata-free types, cache hit (including
+     * pre-registered Optional wrappers), uncommon scalar types, standard Java
+     * collections, ServiceLoader-discovered external node,
+     * {@code @NodeValue}/registered codec, {@code @OneOf}, object analysis,
+     * then the none marker.
      *
      * @param requirePojo when true, results without object binding are rejected
      */
