@@ -6,6 +6,10 @@ import org.sjf4j.JsonObject;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.fixture.NodesBeanFixture.Bean;
 
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -76,6 +80,56 @@ class PatchesSemanticsTest {
     
         assertTrue(result instanceof JsonArray);
         assertEquals(3, ((JsonArray) result).size());
+    }
+
+    @Test
+    void mergePatchUsesJsonNullAndPreservesExistingWrappedObjects() {
+        JsonObject child = JsonObject.of("old", OptionalInt.of(1), "remove", 2);
+        Object wrappedChild = Optional.of(Optional.of(child));
+        JsonObject target = JsonObject.of("child", wrappedChild, "remove", Optional.empty());
+        Object wrappedTarget = Optional.of(target);
+        Object replacement = OptionalInt.of(9);
+        Object patch = Optional.of(JsonObject.of("child",
+                Optional.of(JsonObject.of("old", replacement, "remove", OptionalLong.empty())),
+                "remove", Optional.of(Optional.empty())));
+
+        assertSame(wrappedTarget, Patches.mergePatch(wrappedTarget, patch));
+        assertSame(wrappedChild, target.getNode("child"));
+        assertSame(replacement, child.getNode("old"));
+        assertFalse(child.containsKey("remove"));
+        assertFalse(target.containsKey("remove"));
+
+        Object empty = Optional.empty();
+        assertSame(empty, Patches.mergePatch(wrappedTarget, empty));
+        Object array = Optional.of(JsonArray.of(1, 2));
+        assertSame(array, Patches.mergePatch(wrappedTarget, array));
+    }
+
+    @Test
+    void mergePatchCreatesObjectForLogicallyNullTarget() {
+        Object result = Patches.mergePatch(Optional.empty(), Optional.of(JsonObject.of("x", OptionalInt.of(1))));
+        assertTrue(result instanceof JsonObject);
+        assertEquals(OptionalInt.of(1), ((JsonObject) result).getNode("x"));
+    }
+
+    @Test
+    void diffComparesJsonValuesButPreservesReplacementPayloads() {
+        Object equalSource = Optional.of(JsonObject.of("x", OptionalInt.of(1), "nil", Optional.empty()));
+        Object equalTarget = JsonObject.of("x", 1, "nil", null);
+        assertEquals(0, Patches.diff(equalSource, equalTarget).size());
+
+        JsonObject child = JsonObject.of("x", OptionalInt.of(1));
+        Object source = Optional.of(child);
+        Object replacement = Optional.of(OptionalLong.of(2));
+        Object target = Optional.of(JsonObject.of("x", replacement));
+        JsonPatch patch = JsonPatch.diff(source, target);
+        assertEquals(1, patch.size());
+        assertSame(source, patch.apply(source));
+        assertSame(replacement, child.getNode("x"));
+
+        assertEquals(0, Patches.diff(OptionalInt.empty(), OptionalLong.empty()).size());
+        JsonPatch rootPatch = JsonPatch.diff(Optional.empty(), replacement);
+        assertSame(replacement, rootPatch.apply(Optional.empty()));
     }
 
     @Test
