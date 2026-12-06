@@ -26,7 +26,6 @@ import org.sjf4j.value.ValueSet;
 
 import java.io.IOException;
 import java.lang.reflect.Array;
-import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
@@ -884,8 +883,7 @@ public final class StreamingIO {
             return _readCharArray(parser);
         }
 
-        Type componentType = type instanceof GenericArrayType
-                ? ((GenericArrayType) type).getGenericComponentType() : componentClazz;
+        Type componentType = Types.arrayComponentType(type, componentClazz);
         Object arr = null;
         int size = 0;
         while (!parser.nextIfArrayEnd()) {

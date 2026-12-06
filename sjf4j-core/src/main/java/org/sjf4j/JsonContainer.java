@@ -7,6 +7,7 @@ import org.sjf4j.path.JsonPath;
 import org.sjf4j.patch.Patches;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Asserts;
+import org.sjf4j.util.Optionals;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -122,15 +123,17 @@ public abstract class JsonContainer {
     }
 
     /**
-     * Removes null-valued object members recursively.
+     * Removes JSON-null-valued members of mutable Map and JsonObject nodes recursively.
+     * Declared POJO/JOJO properties and array positions are retained.
      */
     public void deepPruneNulls() {
         NodeWalker.walk(this, NodeWalker.WalkTarget.CONTAINER, NodeWalker.WalkOrder.BOTTOM_UP, -1,
                 (path, node) -> {
-                    if (node instanceof Map) {
-                        ((Map<?, ?>) node).entrySet().removeIf(e -> e.getValue() == null);
-                    } else if (node instanceof JsonObject) {
-                        ((JsonObject) node).removeIf(e -> e.getValue() == null);
+                    Object container = Optionals.unwrapAll(node);
+                    if (container instanceof Map) {
+                        ((Map<?, ?>) container).entrySet().removeIf(e -> JsonType.of(e.getValue()).isNull());
+                    } else if (container instanceof JsonObject) {
+                        ((JsonObject) container).removeIf(e -> JsonType.of(e.getValue()).isNull());
                     }
                     return true;
                 });

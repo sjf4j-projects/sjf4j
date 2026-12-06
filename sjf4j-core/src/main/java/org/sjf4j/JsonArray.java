@@ -240,10 +240,10 @@ public class JsonArray extends JsonContainer {
     }
 
     /**
-     * Returns true if the index exists and the value is non-null.
+     * Returns true if the index exists and its JSON-semantic value is non-null.
      */
     public boolean hasNonNull(int idx) {
-        return getNode(idx) != null;
+        return !JsonType.of(getNode(idx)).isNull();
     }
 
     /**
@@ -353,11 +353,11 @@ public class JsonArray extends JsonContainer {
     }
     /**
      * Returns the OBNT value at the given index, or the default when the
-     * index is out of range or the element is {@code null}.
+     * index is out of range or the element's JSON-semantic value is null.
      */
     public Object getNode(int idx, Object defaultValue) {
         Object value = getNode(idx);
-        return value == null ? defaultValue : value;
+        return JsonType.of(value).isNull() ? defaultValue : value;
     }
 
     /**
@@ -852,10 +852,10 @@ public class JsonArray extends JsonContainer {
     }
 
     /**
-     * Appends an element only when non-null.
+     * Appends an element only when its JSON-semantic value is non-null.
      */
     public void addNonNull(Object object) {
-        if (object != null) add(object);
+        if (!JsonType.of(object).isNull()) add(object);
     }
 
     /**
@@ -934,7 +934,9 @@ public class JsonArray extends JsonContainer {
      */
     public void addAll(Object node) {
         if (node == null) return;
-        for (Object value : Nodes.toArray(node)) add(value);
+        Object[] values = Nodes.toArray(node);
+        if (values == null) return;
+        for (Object value : values) add(value);
     }
 
 

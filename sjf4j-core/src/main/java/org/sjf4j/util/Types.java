@@ -84,6 +84,12 @@ public final class Types {
         return box(rawClazz(type));
     }
 
+    /** Returns the declared component Type, retaining generic array arguments. */
+    public static Type arrayComponentType(Type type, Class<?> componentClass) {
+        return type instanceof GenericArrayType
+                ? ((GenericArrayType) type).getGenericComponentType() : componentClass;
+    }
+
     /**
      * Returns true when a type carries generic structure beyond a plain raw class.
      * <p>

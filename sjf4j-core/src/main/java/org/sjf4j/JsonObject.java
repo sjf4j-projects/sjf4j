@@ -201,11 +201,11 @@ public class JsonObject extends JsonContainer {
     }
 
     /**
-     * Returns true if the key exists and the value is non-null.
+     * Returns true if the key exists and its JSON-semantic value is non-null.
      */
     public boolean hasNonNull(String key) {
         if (key == null) return false;
-        return getNode(key) != null;
+        return !JsonType.of(getNode(key)).isNull();
     }
 
     /**
@@ -525,11 +525,11 @@ public class JsonObject extends JsonContainer {
 
     /**
      * Returns the OBNT value for the given key, or the default when the key is
-     * absent or its value is {@code null}.
+     * absent or its JSON-semantic value is null.
      */
     public Object getNode(String key, Object defaultValue) {
         Object value = getNode(key);
-        return value == null ? defaultValue : value;
+        return JsonType.of(value).isNull() ? defaultValue : value;
     }
 
     /**
