@@ -131,12 +131,12 @@ public class JsonPathTest {
         JsonPath.parse("$.array[0].name").ensurePut(bean, "Lin");
         JsonPath.parse("$.nested.name").ensurePut(bean, "Nested");
 
-        assertTrue(bean.object.get() instanceof JsonObject);
+        assertNotNull(bean.object.get());
         assertEquals("Ada", bean.object.get().getNode("name"));
-        assertTrue(bean.array.get() instanceof List);
-        assertTrue(bean.array.get().get(0) instanceof JsonObject);
+        assertNotNull(bean.array.get());
+        assertNotNull(bean.array.get().get(0));
         assertEquals("Lin", bean.array.get().get(0).getNode("name"));
-        assertTrue(bean.nested.get().get() instanceof JsonObject);
+        assertNotNull(bean.nested.get().get());
         assertEquals("Nested", bean.nested.get().get().getNode("name"));
     }
 
