@@ -5,6 +5,7 @@ import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.fixture.NodesBeanFixture.Bean;
+import org.sjf4j.path.JsonPointer;
 
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -13,6 +14,7 @@ import java.util.OptionalLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -130,6 +132,37 @@ class PatchesSemanticsTest {
         assertEquals(0, Patches.diff(OptionalInt.empty(), OptionalLong.empty()).size());
         JsonPatch rootPatch = JsonPatch.diff(Optional.empty(), replacement);
         assertSame(replacement, rootPatch.apply(Optional.empty()));
+    }
+
+    @Test
+    void jsonPatchCopyAndMovePreserveWrappedValues() {
+        JsonObject child = JsonObject.of("x", OptionalInt.of(1));
+        Object wrapped = Optional.of(Optional.of(child));
+        JsonObject object = JsonObject.of("source", wrapped, "empty", OptionalLong.empty());
+        Object target = Optional.of(object);
+
+        JsonPatch patch = new JsonPatch();
+        patch.add(new PatchOperation(PatchOperation.STD_COPY,
+                JsonPointer.parse("/copy"), null, JsonPointer.parse("/source")));
+        patch.add(new PatchOperation(PatchOperation.STD_MOVE,
+                JsonPointer.parse("/moved"), null, JsonPointer.parse("/source")));
+        patch.add(new PatchOperation(PatchOperation.STD_MOVE,
+                JsonPointer.parse("/emptyMoved"), null, JsonPointer.parse("/empty")));
+        patch.add(new PatchOperation(PatchOperation.STD_TEST,
+                JsonPointer.parse("/moved/x"), 1, null));
+        patch.add(new PatchOperation(PatchOperation.STD_TEST,
+                JsonPointer.parse("/emptyMoved"), null, null));
+
+        assertSame(target, patch.apply(target));
+        assertFalse(object.containsKey("source"));
+        assertFalse(object.containsKey("empty"));
+        assertSame(wrapped, object.getNode("moved"));
+        assertEquals(OptionalLong.empty(), object.getNode("emptyMoved"));
+        Optional<?> copy = (Optional<?>) object.getNode("copy");
+        JsonObject copiedChild = (JsonObject) ((Optional<?>) copy.get()).get();
+        assertNotSame(child, copiedChild);
+        copiedChild.put("x", 2);
+        assertEquals(OptionalInt.of(1), child.getNode("x"));
     }
 
     @Test
