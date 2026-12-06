@@ -11,10 +11,14 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -181,6 +185,74 @@ public class PatchesTest {
 
         assertEquals(Arrays.asList(1, 2), target.get("arr"));
         assertEquals(Arrays.asList(1, 2, null), patch.get("arr"));
+    }
+
+    @Test
+    public void indexedMergeNormalizesWrappedArrayWithoutMutatingPatch() {
+        Map<String, Object> child = new HashMap<>();
+        child.put("x", 1);
+        List<Object> array = new ArrayList<>(Arrays.asList(child, OptionalInt.of(2), Optional.empty()));
+        Optional<Optional<List<Object>>> wrapped = Optional.of(Optional.of(array));
+        Map<String, Object> patch = Collections.singletonMap("array", wrapped);
+        Map<String, Object> target = new HashMap<>();
+
+        Patches.indexedMerge(target, patch, true, false);
+
+        Optional<?> result = (Optional<?>) target.get("array");
+        List<?> contents = (List<?>) ((Optional<?>) result.get()).get();
+        assertNotSame(wrapped, result);
+        assertNotSame(array, contents);
+        assertEquals(Arrays.asList(child, OptionalInt.of(2)), contents);
+        assertSame(child, contents.get(0));
+        assertEquals(Arrays.asList(child, OptionalInt.of(2), Optional.empty()), array);
+
+        Map<String, Object> deepTarget = new HashMap<>();
+        Patches.indexedMerge(deepTarget, patch, true, true);
+        Optional<?> deepResult = (Optional<?>) deepTarget.get("array");
+        List<?> deepContents = (List<?>) ((Optional<?>) deepResult.get()).get();
+        assertEquals(contents, deepContents);
+        assertNotSame(child, deepContents.get(0));
+        assertEquals(3, array.size());
+
+        List<Object> arrayTarget = new ArrayList<>(Collections.singletonList(0));
+        Patches.indexedMerge(arrayTarget, Collections.singletonList(wrapped), true, false);
+        Optional<?> assigned = (Optional<?>) arrayTarget.get(0);
+        List<?> assignedContents = (List<?>) ((Optional<?>) assigned.get()).get();
+        assertEquals(contents, assignedContents);
+        assertNotSame(array, assignedContents);
+        assertSame(child, assignedContents.get(0));
+        assertEquals(3, array.size());
+    }
+
+    @Test
+    public void indexedMergePreservesWrappedContainersAndUsesLogicalNullSentinels() {
+        List<Object> target = new ArrayList<>(Arrays.asList(1, 2, 3, 4));
+        Object wrappedTarget = Optional.of(Optional.of(target));
+        List<Object> patch = Arrays.asList(OptionalInt.empty(), OptionalInt.of(8),
+                Optional.of(OptionalLong.empty()));
+        Patches.indexedMerge(wrappedTarget, Optional.of(patch), true, false);
+        assertEquals(Arrays.asList(1, OptionalInt.of(8)), target);
+        assertEquals(3, patch.size());
+
+        Map<String, Object> targetObject = new HashMap<>();
+        targetObject.put("empty", Optional.empty());
+        targetObject.put("present", OptionalInt.of(1));
+        Map<String, Object> patchObject = new HashMap<>();
+        patchObject.put("empty", OptionalInt.of(2));
+        patchObject.put("present", OptionalInt.of(3));
+        patchObject.put("newNull", OptionalLong.empty());
+        Patches.indexedMerge(Optional.of(targetObject), Optional.of(patchObject), false, false);
+        assertSame(patchObject.get("empty"), targetObject.get("empty"));
+        assertEquals(OptionalInt.of(1), targetObject.get("present"));
+        assertSame(patchObject.get("newNull"), targetObject.get("newNull"));
+    }
+
+    @Test
+    public void indexedMergeSharesUnmodifiedWrappedArrayWhenDeepCopyIsDisabled() {
+        Object wrapped = Optional.of(new ArrayList<>(Arrays.asList(OptionalInt.of(1), 2)));
+        Map<String, Object> target = new HashMap<>();
+        Patches.indexedMerge(target, Collections.singletonMap("array", wrapped), true, false);
+        assertSame(wrapped, target.get("array"));
     }
 
     @Test

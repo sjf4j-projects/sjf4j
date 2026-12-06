@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -497,8 +498,10 @@ public final class Nodes {
      * <p>
      * Container nodes copy only the outer container; nested child values are shared.
      * For POJO/JOJO/JAJO representations, a new instance is created and direct field/item
-     * values are transferred without deep recursion. Strings, numbers, booleans,
-     * Optional wrappers, and unrecognized values are returned unchanged.
+     * values are transferred without deep recursion. Optional wrappers are transparent
+     * to copying: their contents are shallow-copied and the wrapper is retained or
+     * recreated as needed. Strings, numbers, booleans, primitive Optional wrappers,
+     * and unrecognized values are returned unchanged.
      * {@code @NodeValue} types
      * use their registered value-copy hook. Map/List copies use the concrete
      * Java collection type; types with no supported construction path fail
@@ -563,6 +566,12 @@ public final class Nodes {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
+        if (ti.optionalKind != null) {
+            if (ti.optionalKind != NodeKind.OPTIONAL) return node;
+            Object content = ((Optional<?>) node).orElse(null);
+            Object copied = copy(content);
+            return copied == content ? node : (T) Optional.ofNullable(copied);
+        }
         if (ti.valueSet != null) {
             return (T) ti.valueSet.defaultInfo.valueCopy(node);
         }

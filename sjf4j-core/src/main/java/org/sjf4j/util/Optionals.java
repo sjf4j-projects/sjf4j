@@ -23,14 +23,14 @@ public final class Optionals {
 
     /**
      * Classifies the four native Optional classes without a registry lookup.
-     * Returns {@link NodeKind#UNKNOWN} for any other class, including null.
+     * Returns {@code null} for any other class, including null.
      */
     public static NodeKind kindOf(Class<?> clazz) {
         if (clazz == Optional.class) return NodeKind.OPTIONAL;
         if (clazz == OptionalInt.class) return NodeKind.OPTIONAL_INT;
         if (clazz == OptionalLong.class) return NodeKind.OPTIONAL_LONG;
         if (clazz == OptionalDouble.class) return NodeKind.OPTIONAL_DOUBLE;
-        return NodeKind.UNKNOWN;
+        return null;
     }
 
     /**
@@ -64,7 +64,7 @@ public final class Optionals {
     public static Object unwrapAll(Object node) {
         while (node != null) {
             NodeKind kind = kindOf(node.getClass());
-            if (kind == NodeKind.UNKNOWN) return node;
+            if (kind == null) return node;
             node = unwrap(node, kind);
         }
         return null;

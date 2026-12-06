@@ -783,7 +783,7 @@ public final class NodeMapper {
         }
 
         NodeKind targetKind = Optionals.kindOf(targetClazz);
-        if (targetKind != NodeKind.UNKNOWN) {
+        if (targetKind != null) {
             NodeKind sourceKind = NodeKind.of(node);
             if (sourceKind.isNull()) {
                 return Optionals.wrap(null, targetKind);
@@ -885,7 +885,7 @@ public final class NodeMapper {
                     return ti.optionalKind == null ? null : Optionals.wrap(null, ti.optionalKind);
                 }
                 NodeKind optionalKind = Optionals.kindOf(toBoxed);
-                return optionalKind == NodeKind.UNKNOWN ? null : Optionals.wrap(null, optionalKind);
+                return optionalKind == null ? null : Optionals.wrap(null, optionalKind);
             }
 
             if (toBoxed == Object.class) {
@@ -1264,7 +1264,7 @@ public final class NodeMapper {
             // Normalize discriminator values before matching OneOf cases.
             while (discriminatorValue != null) {
                 NodeKind optionalKind = Optionals.kindOf(discriminatorValue.getClass());
-                if (optionalKind == NodeKind.UNKNOWN) break;
+                if (optionalKind == null) break;
                 discriminatorValue = Optionals.unwrap(discriminatorValue, optionalKind);
             }
             if (discriminatorValue != null) {

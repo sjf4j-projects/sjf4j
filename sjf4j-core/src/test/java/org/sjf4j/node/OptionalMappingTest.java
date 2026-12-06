@@ -137,6 +137,39 @@ class OptionalMappingTest {
     }
 
     @Test
+    void shallowCopyTreatsOptionalLayersAsTransparent() {
+        Map<String, Object> child = new LinkedHashMap<>();
+        child.put("x", 1);
+        List<Object> content = new ArrayList<>(Arrays.asList(child, Optional.of("x")));
+        Optional<Optional<List<Object>>> source = Optional.of(Optional.of(content));
+        Optional<Optional<List<Object>>> copied = Nodes.copy(source);
+        assertNotSame(source, copied);
+        assertNotSame(source.get(), copied.get());
+        assertNotSame(content, copied.get().get());
+        assertSame(child, copied.get().get().get(0));
+        assertSame(content.get(1), copied.get().get().get(1));
+        copied.get().get().clear();
+        assertEquals(2, content.size());
+
+        Optional<String> scalar = Optional.of("x");
+        Optional<?> empty = Optional.empty();
+        OptionalInt intValue = OptionalInt.of(7);
+        OptionalLong longValue = OptionalLong.empty();
+        OptionalDouble doubleValue = OptionalDouble.of(3.5);
+        Optional<OptionalInt> nestedScalar = Optional.of(intValue);
+        assertSame(scalar, Nodes.copy(scalar));
+        assertSame(empty, Nodes.copy(empty));
+        assertSame(intValue, Nodes.copy(intValue));
+        assertSame(longValue, Nodes.copy(longValue));
+        assertSame(doubleValue, Nodes.copy(doubleValue));
+        assertSame(nestedScalar, Nodes.copy(nestedScalar));
+
+        Map<String, Object> owner = new LinkedHashMap<>();
+        owner.put("child", source);
+        assertSame(source, Nodes.copy(owner).get("child"));
+    }
+
+    @Test
     void copyRetainsWrappersAndRawConversionRemovesThem() {
         List<Object> content = new ArrayList<>();
         content.add(Optional.of("x"));
@@ -144,7 +177,12 @@ class OptionalMappingTest {
         Optional<List<Object>> source = Optional.of(content);
 
         assertSame(source, SJF4J.convert(source, Object.class));
-        assertSame(source, Nodes.copy(source));
+        Optional<List<Object>> shallow = Nodes.copy(source);
+        assertNotSame(source, shallow);
+        assertNotSame(content, shallow.get());
+        assertEquals(content, shallow.get());
+        assertSame(content.get(0), shallow.get().get(0));
+        assertSame(content.get(1), shallow.get().get(1));
         Optional<List<Object>> copy = SJF4J.deepCopy(source);
         assertNotSame(content, copy.get());
         assertEquals(content, copy.get());

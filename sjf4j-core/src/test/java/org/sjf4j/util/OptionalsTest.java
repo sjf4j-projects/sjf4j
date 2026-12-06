@@ -18,6 +18,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class OptionalsTest {
     @Test
+    void recognizesOnlyNativeOptionalClasses() {
+        assertEquals(NodeKind.OPTIONAL, Optionals.kindOf(Optional.class));
+        assertEquals(NodeKind.OPTIONAL_INT, Optionals.kindOf(OptionalInt.class));
+        assertEquals(NodeKind.OPTIONAL_LONG, Optionals.kindOf(OptionalLong.class));
+        assertEquals(NodeKind.OPTIONAL_DOUBLE, Optionals.kindOf(OptionalDouble.class));
+        assertNull(Optionals.kindOf(String.class));
+        assertNull(Optionals.kindOf(Object.class));
+        assertNull(Optionals.kindOf(null));
+    }
+
+    @Test
     void wrapsAndUnwrapsOneLayer() {
         assertRoundTrip(NodeKind.OPTIONAL, "x", Optional.of("x"), Optional.empty());
         assertRoundTrip(NodeKind.OPTIONAL_INT, 1, OptionalInt.of(1), OptionalInt.empty());
