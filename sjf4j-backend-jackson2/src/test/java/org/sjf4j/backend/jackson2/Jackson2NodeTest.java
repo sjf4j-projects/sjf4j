@@ -121,6 +121,30 @@ class Jackson2NodeTest {
     }
 
     @Test
+    void optionalContainersDelegateToNativeNodeWrites() throws Exception {
+        ObjectNode root = object("{\"items\":[1],\"nil\":null}");
+        Object wrapped = Optional.of(Optional.of(root));
+        JsonNodeFactory factory = JsonNodeFactory.instance;
+        JsonNode value = factory.textNode("updated");
+        assertSame(NullNode.instance, NodeWalker.putInObject(wrapped, "nil", value));
+        assertSame(value, root.get("nil"));
+        NodeWalker.Access access = new NodeWalker.Access();
+        NodeWalker.putAccessInObject(wrapped, null, "nil", access);
+        assertTrue(access.puttable);
+        assertSame(value, access.node);
+        assertSame(value, NodeWalker.removeInObject(wrapped, "nil"));
+
+        Object array = Optional.of(root.get("items"));
+        NodeWalker.addInArray(array, value);
+        assertSame(value, root.get("items").get(1));
+        NodeWalker.putAccessInArray(array, null, -1, access);
+        assertTrue(access.puttable);
+        assertSame(value, access.node);
+        assertSame(value, NodeWalker.removeInArray(array, -1));
+        assertEquals(1, root.get("items").size());
+    }
+
+    @Test
     void traversesAndExposesLiveObjectViews() throws Exception {
         ExternalNode<JsonNode, JsonNode> node = node();
         ObjectNode object = object("{\"name\":\"value\",\"drop\":false,\"items\":[true,2]}");
