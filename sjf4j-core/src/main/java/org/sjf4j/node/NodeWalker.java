@@ -18,6 +18,7 @@ import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Types;
 
 import java.lang.reflect.Array;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Type;
 import java.util.AbstractMap;
 import java.util.AbstractSet;
@@ -41,6 +42,10 @@ import java.util.function.Function;
  * Read operations transparently unwrap an Optional container, including nested
  * wrappers. Direct child access and container views retain the stored Java values;
  * recursive walks visit the unwrapped logical nodes instead.
+ * Mutations of a present Optional container operate on its contained object or
+ * array, retaining the wrapper and the physical child-value write contract.
+ * Empty wrappers cannot be populated in place; a replacement must be created
+ * and stored at the owning location.
  */
 public final class NodeWalker {
 
@@ -154,6 +159,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return replaceAllInObject(Optionals.unwrap(node, ti.optionalKind), replacer);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.replaceAllInObject(node, replacer);
@@ -198,6 +206,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return removeIfInObject(Optionals.unwrap(node, ti.optionalKind), predicate);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.removeIfInObject(node, predicate);
@@ -793,6 +804,14 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            Object content = Optionals.unwrap(node, ti.optionalKind);
+            Type contentType = Optionals.kindOf(Types.rawClazz(type)) == ti.optionalKind
+                    ? Optionals.contentType(type, ti.optionalKind) : Object.class;
+            if (contentType == Object.class && content != null) contentType = content.getClass();
+            putAccessInObject(content, contentType, key, out);
+            return;
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 ti.externalNode.putAccessInObject(node, key, out);
@@ -802,7 +821,8 @@ public final class NodeWalker {
         if (ti.pojoInfo != null) {
             PropertyInfo propertyInfo = ti.pojoInfo.getPropertyNoAlias(key);
             if (propertyInfo != null) {
-                out.type = propertyInfo.type;
+                out.type = propertyInfo.genericDependent
+                        ? Types.resolveMemberType(type, ti.clazz, propertyInfo.type) : propertyInfo.type;
                 out.puttable = propertyInfo.settable;
                 if (propertyInfo.gettable) {
                     out.node = propertyInfo.invokeGetter(node);
@@ -932,7 +952,8 @@ public final class NodeWalker {
             return;
         }
         if (node.getClass().isArray()) {
-            out.type = node.getClass().getComponentType();
+            out.type = type instanceof GenericArrayType ? ((GenericArrayType) type).getGenericComponentType()
+                    : node.getClass().getComponentType();
             if (idx != null) {
                 int len = Array.getLength(node);
                 idx = idx < 0 ? len + idx : idx;
@@ -945,11 +966,20 @@ public final class NodeWalker {
             return;
         }
         if (node instanceof Set) {
+            out.type = Types.resolveTypeArgument(type, Set.class, 0);
             if (idx == null) return;
             throw new NodeException("cannot call putAccessInArray() on an unordered Java Set");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            Object content = Optionals.unwrap(node, ti.optionalKind);
+            Type contentType = Optionals.kindOf(Types.rawClazz(type)) == ti.optionalKind
+                    ? Optionals.contentType(type, ti.optionalKind) : Object.class;
+            if (contentType == Object.class && content != null) contentType = content.getClass();
+            putAccessInArray(content, contentType, idx, out);
+            return;
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.putAccessInArray(node, idx, out);
@@ -960,10 +990,30 @@ public final class NodeWalker {
     }
 
     /**
-     * Creates a missing object node representation for path ensure operations.
+     * Creates a missing object node of the declared type, including Optional wrappers.
      */
-    public static Object createObjectNode(Class<?> clazz) {
-        if (clazz == null || clazz == Object.class || Map.class.isAssignableFrom(clazz)) {
+    public static Object createObjectNode(Type type) {
+        return createObjectNode(type, null);
+    }
+
+    /**
+     * Creates a missing object node and wraps it according to the declared type.
+     * Where the declared type is Object, a previous Optional value supplies the
+     * runtime wrapper structure. The previous value is not modified.
+     */
+    public static Object createObjectNode(Type type, Object previous) {
+        Class<?> clazz = Types.rawClazz(type);
+        NodeKind kind = Optionals.kindOf(clazz);
+        if (clazz == Object.class && previous != null) kind = Optionals.kindOf(previous.getClass());
+        if (kind.isOptional()) {
+            if (kind != NodeKind.OPTIONAL) {
+                throw new NodeException("cannot create object node inside " + kind);
+            }
+            Object previousContent = previous != null && Optionals.kindOf(previous.getClass()) == kind
+                    ? Optionals.unwrap(previous, kind) : null;
+            return Optionals.wrap(createObjectNode(Optionals.contentType(type, kind), previousContent), kind);
+        }
+        if (clazz == Object.class || Map.class.isAssignableFrom(clazz)) {
             return TypeRegistry.newMapContainer(clazz, 0, false);
         }
         if (clazz == JsonObject.class) {
@@ -987,10 +1037,30 @@ public final class NodeWalker {
     }
 
     /**
-     * Creates a missing array node representation for path ensure operations.
+     * Creates a missing array node of the declared type, including Optional wrappers.
      */
-    public static Object createArrayNode(Class<?> clazz) {
-        if (clazz == null || clazz == Object.class || List.class.isAssignableFrom(clazz)) {
+    public static Object createArrayNode(Type type) {
+        return createArrayNode(type, null);
+    }
+
+    /**
+     * Creates a missing array node and wraps it according to the declared type.
+     * Where the declared type is Object, a previous Optional value supplies the
+     * runtime wrapper structure. The previous value is not modified.
+     */
+    public static Object createArrayNode(Type type, Object previous) {
+        Class<?> clazz = Types.rawClazz(type);
+        NodeKind kind = Optionals.kindOf(clazz);
+        if (clazz == Object.class && previous != null) kind = Optionals.kindOf(previous.getClass());
+        if (kind.isOptional()) {
+            if (kind != NodeKind.OPTIONAL) {
+                throw new NodeException("cannot create array node inside " + kind);
+            }
+            Object previousContent = previous != null && Optionals.kindOf(previous.getClass()) == kind
+                    ? Optionals.unwrap(previous, kind) : null;
+            return Optionals.wrap(createArrayNode(Optionals.contentType(type, kind), previousContent), kind);
+        }
+        if (clazz == Object.class || List.class.isAssignableFrom(clazz)) {
             return TypeRegistry.newListContainer(clazz, 0, false);
         }
         if (clazz == JsonArray.class) {
@@ -1038,6 +1108,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return putInObject(Optionals.unwrap(node, ti.optionalKind), key, value);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.putInObject(node, key, value);
@@ -1077,6 +1150,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return removeInObject(Optionals.unwrap(node, ti.optionalKind), key);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.removeInObject(node, key);
@@ -1109,6 +1185,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return computeIfAbsentInObject(Optionals.unwrap(node, ti.optionalKind), key, computer);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 T old = (T) ti.externalNode.getInObject(node, key);
@@ -1207,6 +1286,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return _putInArray(Optionals.unwrap(node, ti.optionalKind), idx, value, allowAppend);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 if (allowAppend && ti.externalNode.sizeInArray(node) == idx) {
@@ -1244,6 +1326,10 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            addInArray(Optionals.unwrap(node, ti.optionalKind), value);
+            return;
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.addInArray(node, value);
@@ -1280,6 +1366,10 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            addInArray(Optionals.unwrap(node, ti.optionalKind), idx, value);
+            return;
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.addInArray(node, idx, value);
@@ -1315,6 +1405,9 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.optionalKind != null) {
+            return removeInArray(Optionals.unwrap(node, ti.optionalKind), idx);
+        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.removeInArray(node, idx);
