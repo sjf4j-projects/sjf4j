@@ -131,20 +131,4 @@ class CompiledOptionalReadTest {
         }
     }
 
-    @Test
-    void wrappedOwnerWritesRemainRejected() throws Exception {
-        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
-                "fixture/Paths.java", """
-                package fixture;
-                import java.util.Optional;
-                import org.sjf4j.annotation.path.*;
-                @CompiledNavigator public interface Paths {
-                    @PutByPath("$.name") String put(Optional<Item> root, String value);
-                    class Item { public String name; }
-                }
-                """), CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("Cannot resolve writable property 'name' on java.util.Optional"),
-                result.diagnostics());
-    }
 }

@@ -77,7 +77,9 @@ final class PathEmitter {
         String current = root;
 
         for (Step step : resolved.steps) {
-            current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing);
+            if (types.nodeKind(step.resolved.ownerType()).isOptional()) {
+                current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing);
+            }
             String next = names.newName(stepHint(step));
             emitRead(out, step, current, next, names, ReadMode.STRICT, missing);
             current = next;
