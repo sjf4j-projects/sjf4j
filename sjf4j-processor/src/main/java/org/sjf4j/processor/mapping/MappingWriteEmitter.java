@@ -6,6 +6,8 @@ import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.processor.mapping.target.TargetAccessEmitter;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.access.NodeAccess;
+import org.sjf4j.processor.access.NodeReadEmitter;
+import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.code.JavaWriter;
@@ -21,10 +23,12 @@ final class MappingWriteEmitter {
 
     private final TypeSystem types;
     private final TargetAccessEmitter accessEmitter;
+    private final NodeReadEmitter reads;
 
     MappingWriteEmitter(TypeSystem types) {
         this.types = types;
         this.accessEmitter = new TargetAccessEmitter(types);
+        this.reads = new NodeReadEmitter(types);
     }
 
     void emitPathWrite(
@@ -91,9 +95,16 @@ final class MappingWriteEmitter {
                                     access) +
                             ";");
 
+            TypeMirror readType = access.readType();
+            boolean wrapped = types.nodeKind(readType).isOptional();
+            if (wrapped) child = reads.unwrapOptional(out, names, readType, child, false);
+            String absent = wrapped ? child + " == null" : reads.isNull(readType, child);
+
             switch (target.mode()) {
                 case STRICT:
-                    out.line(
+                    if (!wrapped && types.isObject(readType)) {
+                        out.line("if (" + absent + ") throw new NullPointerException(\"'missing target path parent' must not be null\");");
+                    } else out.line(
                             "org.sjf4j.util.Asserts.notNull(" +
                                     child +
                                     ", " +
@@ -103,23 +114,18 @@ final class MappingWriteEmitter {
                     break;
 
                 case IF_PARENT_PRESENT:
-                    out.beginBlock(
-                            "if (" +
-                                    child +
-                                    " != null)");
+                    out.beginBlock("if (" + (!wrapped && types.isObject(readType)
+                            ? "!" + absent : child + " != null") + ")");
 
                     opened++;
                     break;
 
                 case ENSURE:
-                    out.beginBlock(
-                            "if (" +
-                                    child +
-                                    " == null)");
+                    out.beginBlock("if (" + absent + ")");
 
                     String created =
                             ensureExpression(
-                                    access.writeType(),
+                                    wrapped ? types.optionalConstructionType(readType) : access.writeType(),
                                     steps.get(i + 1)
                                             .segment());
 
@@ -135,7 +141,7 @@ final class MappingWriteEmitter {
                             segment,
                             index,
                             access,
-                            child);
+                            NodeWriteEmitter.wrapOptional(types, readType, child));
 
                     out.endBlock();
                     break;

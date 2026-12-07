@@ -78,8 +78,7 @@ final class PathEmitter {
 
         for (Step step : resolved.steps) {
             if (types.nodeKind(step.resolved.ownerType()).isOptional()) {
-                current = reads.unwrapOptional(out, names, step.resolved.ownerType(), current, true);
-                out.line("if (" + current + " == null) " + missing);
+                current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing);
             }
             String next = names.newName(stepHint(step));
             emitRead(out, step, current, next, names, ReadMode.STRICT, missing);
@@ -155,10 +154,12 @@ final class PathEmitter {
         String current = root;
 
         for (Step step : resolved.steps) {
+            current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing);
             String next = names.newName(stepHint(step));
             emitRead(out, step, current, next, names, ReadMode.STRICT, missing);
             current = next;
         }
+        current = readPresentOwner(out, names, resolved.target.resolved.ownerType(), current, missing);
 
         boolean needOld =
                 method.getReturnType().getKind() != TypeKind.VOID &&
@@ -192,7 +193,7 @@ final class PathEmitter {
                         JavaWriter.stringLiteral(root) +
                         ");");
 
-        String current = root;
+        String current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan));
 
         for (Step step : resolved.steps) {
             String next = names.newName(stepHint(step));
@@ -202,14 +203,15 @@ final class PathEmitter {
              */
             if (step.resolved.segment() instanceof PathSegment.Append) {
                 out.line(
-                        JavaExpressions.concreteType(types, step.resultType) +
+                        JavaExpressions.concreteType(types, types.optionalConstructionType(step.resultType)) +
                                 " " +
                                 next +
                                 " = " +
                                 creationExpression(step.creation) +
                                 ";");
 
-                emitWrite(out, step, current, next, null, names);
+                emitWrite(out, step, current,
+                        NodeWriteEmitter.wrapOptional(types, step.resultType, next), null, names);
 
                 current = next;
                 continue;
@@ -217,11 +219,30 @@ final class PathEmitter {
 
             emitRead(out, step, current, next, names, ReadMode.ENSURE, null);
 
+            if (types.nodeKind(step.resultType).isOptional()) {
+                String content = reads.unwrapOptional(out, names, step.resultType, next, false);
+                out.beginBlock("if (" + content + " == null)");
+                if (step.resolved.access().writable()) {
+                    TypeMirror createType = types.optionalConstructionType(step.creationType);
+                    String created = names.newName("created");
+                    out.line(JavaExpressions.concreteType(types, createType) + " " + created
+                            + " = " + creationExpression(step.creation) + ";");
+                    emitWrite(out, step, current,
+                            NodeWriteEmitter.wrapOptional(types, step.creationType, created), null, names);
+                    out.line(content + " = " + created + ";");
+                } else {
+                    emitReadonlyEnsureFailure(out, step);
+                }
+                out.endBlock();
+                current = content;
+                continue;
+            }
+
             if (!step.resultType
                     .getKind()
                     .isPrimitive()) {
 
-                out.beginBlock("if (" + next + " == null)");
+                out.beginBlock("if (" + reads.isNull(step.resultType, next) + ")");
 
                 if (step.resolved.access().writable()) {
                     if (step.creation == null) {
@@ -268,6 +289,18 @@ final class PathEmitter {
      * Path Read
      * --------------------------------------------------------------
      */
+
+    /** Projects a present owner before direct access; missing roots cannot be replaced. */
+    private String readPresentOwner(JavaWriter out, NameAllocator names, TypeMirror type,
+                                    String owner, String missing) {
+        if (types.nodeKind(type).isOptional()) {
+            owner = reads.unwrapOptional(out, names, type, owner, true);
+            out.line("if (" + owner + " == null) " + missing);
+        } else if (types.isObject(type)) {
+            out.line("if (" + reads.isNull(type, owner) + ") " + missing);
+        }
+        return owner;
+    }
 
     private void emitRead(
             JavaWriter out,
@@ -783,10 +816,9 @@ final class PathEmitter {
         String old = names.newName("oldValue");
         emitRead(out, target, owner, old, names, ReadMode.ENSURE, null);
 
-        out.beginBlock(
-                "if (" +
-                        old +
-                        " != null)");
+        TypeMirror oldType = target.resolved.access().readType();
+        boolean transparent = types.isObject(oldType) || types.nodeKind(oldType).isOptional();
+        out.beginBlock("if (" + (transparent ? "!(" + reads.isNull(oldType, old) + ")" : old + " != null") + ")");
 
         if (resolved.plan.method
                 .getReturnType()

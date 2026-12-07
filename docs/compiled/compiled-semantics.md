@@ -260,7 +260,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
 | N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
 | N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
-| N17 | Native Optional wrappers | ? | ? | D typed value conversion and source paths; Y dynamic content; E root update or unresolved construction | D/Y/F according to content column plan; E row or unsupported content | D typed reads; Y dynamic suffix/descendants; E wrapped-owner writes | ? |
+| N17 | Native Optional wrappers | ? | ? | D typed value conversion and source/target paths; Y dynamic content; E root update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | ? |
 
 Mapper supports root create and property/element Optional conversion, including
 recursive wrapper and content conversion. Assignable wrapper reuse retains
@@ -271,8 +271,9 @@ source values for automatic mutable property assignments. Constructors do
 not apply IGNORE. Null root input returns empty for an Optional create target;
 an empty source converted to a primitive root uses the existing primitive
 default. Source paths resolve through Optional owners without consuming an
-extra path segment. Optional root in-place updates and target paths traversing
-through Optional owners are not supported at this stage. Unresolved target content requires assignable
+extra path segment. Target paths also traverse present Optional owners;
+EnsureMapping may materialize a concrete missing content type and rewrap it.
+Root Optional in-place Mapper updates remain unsupported. Unresolved target content requires assignable
 reuse or an explicit converter. JDBC columns compose the existing content
 read plan with Optional construction: SQL NULL maps to an empty outer
 wrapper, and non-null values are wrapped to the declared depth. Primitive
@@ -285,7 +286,14 @@ stored value; compatible ordinary typed results project the contents. Missing
 intermediate wrappers select nothing, while a selected empty wrapper remains a
 present match (null for an ordinary reference result). Filters preserve this
 presence distinction and use the existing OBNT suffix and descendant traversal.
-Writes through wrapped owners and validation remain unimplemented.
+Writes traverse present wrapped owners directly. Ensure creates missing
+intermediate content and restores every declared wrapper layer through the
+owning writable access. An empty root or read-only intermediate cannot be
+replaced; unresolved writable construction is rejected. EnsurePutIfAbsent
+treats empty wrappers as logical null, while ordinary writes and old-value
+returns retain their declared Java assignment types. Dynamic Object slots
+use their declared Object creation strategy rather than inferring erased
+generic wrapper types. Validation remains unimplemented.
 
 All D container entries assume compatible construction/access and safe generic
 arguments. The child can independently be D, Y or F. Java arrays and Set
