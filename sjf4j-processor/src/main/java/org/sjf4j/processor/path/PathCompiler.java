@@ -29,10 +29,6 @@ final class PathCompiler {
     private final StandardCreatorResolver creators;
 
     private final TypeMirror stringType;
-    private final TypeMirror mapType;
-    private final TypeMirror listType;
-    private final TypeMirror jsonObjectType;
-    private final TypeMirror jsonArrayType;
 
     PathCompiler(CompilationContext context) {
         this.context = context;
@@ -40,10 +36,6 @@ final class PathCompiler {
         this.creators = new StandardCreatorResolver(context);
 
         this.stringType = type(String.class.getName());
-        this.mapType = type("java.util.Map");
-        this.listType = type("java.util.List");
-        this.jsonObjectType = type("org.sjf4j.JsonObject");
-        this.jsonArrayType = type("org.sjf4j.JsonArray");
     }
 
     /*
@@ -418,41 +410,14 @@ final class PathCompiler {
             ExecutableElement method,
             GeneratedClass generated) {
 
-        TypeMirror readType = step.resolved.access().readType();
-        TypeMirror writeType = step.resolved.access().writeType();
-
-        if (types.nodeKind(readType).isOptional() != types.nodeKind(writeType).isOptional()
-                && !types.isObject(writeType)) {
-            error(method, generated, "Ensure intermediate read/write Optional representation mismatch: "
-                    + readType + " and " + writeType);
-            return null;
+        NodeAccess access = step.resolved.access();
+        TypeMirror type = context.access.ensureCreationType(access);
+        if (type == null) {
+            error(method, generated, "Ensure intermediate read/write type mismatch on "
+                    + step.resolved.ownerType() + ": cannot reconcile "
+                    + access.readType() + " and " + access.writeType());
         }
-
-        if (types.isAssignableBoxedGeneric(
-                readType,
-                writeType)) {
-
-            return readType;
-        }
-
-        if (types.isAssignableBoxedGeneric(
-                writeType,
-                readType)) {
-
-            return writeType;
-        }
-
-        error(
-                method,
-                generated,
-                "Ensure intermediate read/write type mismatch on " +
-                        step.resolved.ownerType() +
-                        ": cannot reconcile " +
-                        readType +
-                        " and " +
-                        writeType);
-
-        return null;
+        return type;
     }
 
     /*
@@ -566,91 +531,8 @@ final class PathCompiler {
             ExecutableElement method,
             GeneratedClass generated) {
 
-        if (types.nodeKind(type).isOptional()) {
-            TypeMirror content = types.optionalConstructionType(type);
-            if (content == null || !types.isFullyConcrete(content)) {
-                error(method, generated, "Cannot create ensure intermediate Optional content for " + type);
-                return null;
-            }
-            type = content;
-        }
-
-        boolean objectShape = isObjectSegment(next, parameters);
-
-        if (type.getKind() == TypeKind.ARRAY) {
-            error(
-                    method,
-                    generated,
-                    "Cannot create ensure intermediate array container for " +
-                            type);
-
-            return null;
-        }
-
-        if (types.isObject(type)) {
-            return objectShape
-                    ? resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.OBJECT_MAP), method, generated)
-                    : resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.ARRAY_LIST), method, generated);
-        }
-
-        if (objectShape) {
-            if (types.isSameErasure(type, mapType)) {
-
-                return resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.OBJECT_MAP), method, generated);
-            }
-
-            if (types.isSameErasure(type, jsonObjectType)) {
-
-                return resolveDeclaredCreation(type, method, generated);
-            }
-
-            return resolveDeclaredCreation(type, method, generated);
-        }
-
-        if (types.isSameErasure(type, listType)) {
-
-            return resolveDeclaredCreation(creators.defaultContainerType(CompiledNodeKind.ARRAY_LIST), method, generated);
-        }
-
-        if (types.isSameErasure(type, jsonArrayType)) {
-
-            return resolveDeclaredCreation(type, method, generated);
-        }
-
-        if (types.isAssignableErasure(
-                type,
-                listType) ||
-                types.isAssignableErasure(
-                        type,
-                        jsonArrayType) ||
-                types.isExternalNode(type)) {
-
-            return resolveDeclaredCreation(type, method, generated);
-        }
-
-        error(
-                method,
-                generated,
-                "Unsupported ensure intermediate array container type " +
-                        type);
-
-        return null;
-    }
-
-    private CreatorPlan resolveDeclaredCreation(
-            TypeMirror type,
-            ExecutableElement method,
-            GeneratedClass generated) {
-
-        CreatorPlan plan = creators.resolveNoArgs(type,
-                problem -> error(method, generated, "Ensure intermediate type " + type + " " + problem));
-        if (plan == null) return null;
-        String problem = creators.invocationProblem(plan, java.util.Collections.emptyList());
-        if (problem != null) {
-            error(method, generated, problem);
-            return null;
-        }
-        return plan;
+        return creators.resolveEnsure(type, isObjectSegment(next, parameters),
+                problem -> error(method, generated, problem));
     }
 
     private boolean isObjectSegment(
