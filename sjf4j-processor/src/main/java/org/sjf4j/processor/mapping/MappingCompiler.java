@@ -500,7 +500,7 @@ public final class MappingCompiler {
         CompiledMethod.RootKind rootKind = plan.create() ? CompiledMethod.RootKind.CREATE
                 : arrayUpdate ? CompiledMethod.RootKind.ARRAY_UPDATE : CompiledMethod.RootKind.MAP_UPDATE;
         boolean guardNull = arrayUpdate
-                ? context.metadata.externalNode(sourceType) != null
+                ? context.metadata.externalNode(sourceType) != null || types.isObject(sourceType)
                 : plan.create() && plan.targetType().getKind().isPrimitive()
                 && (conversion.optionalConversion()
                 || conversion.kind() == ConverterResolver.Conversion.Kind.SCALAR
