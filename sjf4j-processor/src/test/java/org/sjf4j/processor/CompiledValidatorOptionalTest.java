@@ -114,6 +114,8 @@ class CompiledValidatorOptionalTest {
                 method("object", "Optional<Model>", OBJECT, "boolean")
                 + method("map", "Optional<Map<String,Object>>", OBJECT, "boolean")
                 + method("dynamicObject", "Object", OBJECT, "boolean")
+                + method("dynamicCodecObject", "Object",
+                        "{\"properties\":{\"timestamp\":{\"type\":\"integer\",\"const\":0},\"id\":{\"type\":\"string\"}}}", "boolean")
                 + method("array", "Optional<List<OptionalInt>>", ARRAY, "boolean")
                 + method("dynamicArray", "Object", ARRAY, "boolean")
                 + method("recursive", "Optional<Node>", RECURSIVE, "boolean")
@@ -150,6 +152,11 @@ class CompiledValidatorOptionalTest {
                     Optional.of(good), Optional.of(bad), Optional.of(duplicate));
             compare(validator, "dynamicArray", Object.class, ARRAY, Optional.of(good),
                     Optional.of(bad), Optional.of(Arrays.asList(OptionalInt.of(2), 2L, null)));
+
+            Object codecBean = loader.loadClass("fixture.Check$CodecModel").getConstructor().newInstance();
+            compare(validator, "dynamicCodecObject", Object.class,
+                    "{\"properties\":{\"timestamp\":{\"type\":\"integer\",\"const\":0},\"id\":{\"type\":\"string\"}}}",
+                    Optional.of(Optional.of(codecBean)));
 
             Class<?> node = loader.loadClass("fixture.Check$Node");
             Object parent = node.getConstructor().newInstance();
@@ -220,6 +227,11 @@ class CompiledValidatorOptionalTest {
                     final class Model {
                         public Optional<String> name = Optional.empty();
                         public OptionalInt age = OptionalInt.of(20);
+                    }
+                    final class CodecModel {
+                        @org.sjf4j.annotation.node.NodeProperty(valueFormat="epochMillis")
+                        public java.time.Instant timestamp = java.time.Instant.EPOCH;
+                        public Optional<UUID> id = Optional.of(new UUID(0, 0));
                     }
                     final class Node {
                         public OptionalInt number = OptionalInt.of(1);
