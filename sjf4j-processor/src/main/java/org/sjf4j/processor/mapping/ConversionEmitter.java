@@ -44,6 +44,7 @@ public final class ConversionEmitter
 
     private final CompilationContext context;
     private final TypeSystem types;
+    private final NodeReadEmitter reads;
 
     private final ConversionPlan plan;
     private final MapperCodecEmitter codecs;
@@ -56,6 +57,7 @@ public final class ConversionEmitter
     ConversionEmitter(CompilationContext context, ConversionPlan plan) {
         this.context = context;
         this.types = context.types;
+        this.reads = new NodeReadEmitter(types);
         this.plan = plan;
         this.codecs = new MapperCodecEmitter(context);
     }
@@ -934,14 +936,18 @@ public final class ConversionEmitter
         }
 
         for (ConversionCompiler.StructuralProperty property : conversion.properties()) {
-            boolean optional = isOptionalConversion(property.conversion());
-            if (optional) {
-                String presence = MappingEmissionSupport.memberPresent(property.source(), source, property.name());
-                boolean guarded = !"true".equals(presence);
-                if (guarded) out.beginBlock("if (" + presence + ")");
+            boolean presence = isOptionalConversion(property.conversion())
+                    || property.ignoreNull
+                    && property.conversion().kind() == ConversionCompiler.CompiledConversion.Kind.DIRECT
+                    && types.isObject(property.source().readType());
+            if (presence) {
+                String present = MappingEmissionSupport.memberPresent(property.source(), source, property.name());
+                boolean guarded = !"true".equals(present);
+                if (guarded) out.beginBlock("if (" + present + ")");
                 String raw = emitAccessRead(out, names, source, property.name(), property.source(), property.conversion());
-                if (property.ignoreNull) {
-                    out.beginBlock("if (!org.sjf4j.util.Optionals.isNullOrEmpty(" + raw + "))");
+                boolean ignoreNull = property.ignoreNull && !property.source().readType().getKind().isPrimitive();
+                if (ignoreNull) {
+                    out.beginBlock("if (!(" + reads.logicalNull(property.source().readType(), raw) + "))");
                 }
                 String value = emit(out, names, property.conversion(), raw);
                 if (property.target().writeType().getKind().isPrimitive()) {
@@ -951,7 +957,7 @@ public final class ConversionEmitter
                 } else {
                     emitAccessWrite(out, result, property.name(), property.target(), value);
                 }
-                if (property.ignoreNull) out.endBlock();
+                if (ignoreNull) out.endBlock();
                 if (guarded) out.endBlock();
             } else {
                 String value = emitStructuralValue(out, names, source, property.name(),

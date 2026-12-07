@@ -238,6 +238,48 @@ public final class StandardCreatorResolver {
         }
     }
 
+    /**
+     * Resolves no-arg materialization of a missing path owner. Optional layers
+     * are representation only; the creator constructs their innermost content.
+     */
+    public CreatorPlan resolveEnsure(TypeMirror representation, boolean objectShape,
+                                     Consumer<String> error) {
+        TypeMirror type = representation;
+        if (types.nodeKind(type).isOptional()) {
+            type = types.optionalConstructionType(type);
+            if (type == null || !types.isFullyConcrete(type)) {
+                error.accept("Cannot create ensure intermediate Optional content for " + representation);
+                return null;
+            }
+        }
+        if (type.getKind() == TypeKind.ARRAY) {
+            error.accept("Cannot create ensure intermediate array container for " + type);
+            return null;
+        }
+        TypeMirror map = context.elements.getTypeElement("java.util.Map").asType();
+        TypeMirror list = context.elements.getTypeElement("java.util.List").asType();
+        TypeMirror jsonArray = context.elements.getTypeElement("org.sjf4j.JsonArray").asType();
+        if (types.isObject(type)) {
+            type = defaultContainerType(objectShape ? CompiledNodeKind.OBJECT_MAP : CompiledNodeKind.ARRAY_LIST);
+        } else if (objectShape && types.isSameErasure(type, map)) {
+            type = defaultContainerType(CompiledNodeKind.OBJECT_MAP);
+        } else if (!objectShape && types.isSameErasure(type, list)) {
+            type = defaultContainerType(CompiledNodeKind.ARRAY_LIST);
+        } else if (!objectShape && !types.isAssignableErasure(type, list)
+                && !types.isAssignableErasure(type, jsonArray) && !types.isExternalNode(type)) {
+            error.accept("Unsupported ensure intermediate array container type " + type);
+            return null;
+        }
+
+        TypeMirror target = type;
+        CreatorPlan plan = resolveNoArgs(target, problem -> error.accept("Ensure intermediate type " + target + " " + problem));
+        if (plan == null) return null;
+        String problem = invocationProblem(plan, java.util.Collections.emptyList());
+        if (problem == null) return plan;
+        error.accept(problem);
+        return null;
+    }
+
     /** Resolve an accessible direct no-arg constructor; no factory selection. */
     public CreatorPlan resolveNoArgs(TypeMirror target, Consumer<String> error) {
         TypeElement type = types.typeElement(target);

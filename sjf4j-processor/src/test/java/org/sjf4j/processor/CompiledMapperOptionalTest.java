@@ -93,6 +93,7 @@ class CompiledMapperOptionalTest {
                     class Target {
                         public Optional<String> name = Optional.of("initial");
                         public OptionalInt count = OptionalInt.of(9);
+                        public Object raw = "initial";
                     }
                     record Record(Optional<String> name, OptionalInt count) {}
                 }
@@ -109,10 +110,17 @@ class CompiledMapperOptionalTest {
             Map<String,Object> source = new LinkedHashMap<>();
             source.put("name", null);
             source.put("count", OptionalInt.empty());
+            Optional<?> nestedEmpty = Optional.of(Optional.empty());
+            source.put("raw", nestedEmpty);
             mapperType.getMethod("ignore", targetType, Map.class).invoke(mapper, target, source);
             assertEquals(Optional.of("initial"), targetType.getField("name").get(target));
             assertEquals(OptionalInt.of(9), targetType.getField("count").get(target));
+            assertEquals("initial", targetType.getField("raw").get(target));
             mapperType.getMethod("set", targetType, Map.class).invoke(mapper, target, source);
+            assertSame(nestedEmpty, targetType.getField("raw").get(target));
+            Optional<?> present = Optional.of("value");
+            mapperType.getMethod("ignore", targetType, Map.class).invoke(mapper, target, Map.of("raw", present));
+            assertSame(present, targetType.getField("raw").get(target));
             assertEquals(Optional.empty(), targetType.getField("name").get(target));
             assertEquals(OptionalInt.empty(), targetType.getField("count").get(target));
             mapperType.getMethod("set", targetType, Map.class).invoke(mapper, target, Map.of("count", 2));

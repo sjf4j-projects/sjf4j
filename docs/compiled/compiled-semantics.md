@@ -35,8 +35,12 @@ not a requirement to merge all plans into a universal IR.
 `NodeReadEmitter` and `NodeWriteEmitter` own direct Java member expressions
 for resolved `PropertyAccess`, including Binder-specific properties and Validator
 static projections. Schema check plans retain the resolved property metadata,
-not Java source fragments. Presence, null handling, bounds and conversion
-remain operation-specific.
+not Java source fragments. Structural member presence, bounds and the
+consequences of missing/null remain operation-specific. A logical-null
+expression is shared by `NodeReadEmitter.logicalNull`: statically resolved
+non-wrapper values use Java null checks; known single-layer wrappers use
+direct presence checks; unknown or nested wrappers use Runtime Optionals.
+This is not a member-presence predicate.
 
 ### Compile-time type and codec queries
 
@@ -123,6 +127,12 @@ interface's package. Mapper default collection implementations must be
 assignable to the declared target before source emission. A root Map update
 operates on the existing target and does not require an allocation strategy.
 Binder and Navigator retain their own narrower construction selection rules.
+Mapper Ensure and Navigator Ensure share intermediate read/write type
+reconciliation and no-arg creator selection. A compatible concrete writable
+Optional may refine a wildcard read representation; materialization creates
+its innermost content and restores the selected wrapper through the write
+access. Each operation still owns path eligibility and missing/read-only
+behavior. JDBC target paths are strict and never materialize owners.
 The default List, Set and Map implementations have one shared declaration;
 operation eligibility and allocation sizing remain separate. Checked creator
 exceptions must fit the emitted invocation boundary: declared throws for direct
@@ -267,8 +277,9 @@ recursive wrapper and content conversion. Assignable wrapper reuse retains
 physical values, with Java null normalized to empty for an Optional target.
 Object targets retain the wrapper. Missing members are not assigned; explicit
 null becomes empty for an Optional target. IGNORE skips logically empty
-source values for automatic mutable property assignments. Constructors do
-not apply IGNORE. Null root input returns empty for an Optional create target;
+source values for automatic mutable property assignments, including native
+Optional values stored in Object-typed identity assignments. SET retains
+their physical representation. Constructors do not apply IGNORE. Null root input returns empty for an Optional create target;
 an empty source converted to a primitive root uses the existing primitive
 default. Source paths resolve through Optional owners without consuming an
 extra path segment. Target paths also traverse present Optional owners;

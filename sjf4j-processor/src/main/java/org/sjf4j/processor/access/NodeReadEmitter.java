@@ -13,9 +13,9 @@ import javax.lang.model.type.TypeMirror;
 /**
  * Shared expressions for statically resolved OBNT reads.
  *
- * <p>Only emits a value expression. Callers own presence checks, index
- * normalization, bounds checks, and missing/null semantics. The returned
- * expressions are evaluated directly in generated Java code.</p>
+ * <p>Emits direct value and logical-null expressions. Callers own member
+ * presence, index normalization, bounds and the consequences of missing/null
+ * values. The returned expressions are evaluated in generated Java code.</p>
  */
 public final class NodeReadEmitter {
     private final TypeSystem types;
@@ -57,8 +57,10 @@ public final class NodeReadEmitter {
         return value;
     }
 
-    /** Tests Java null or native Optional absence at a path location. */
-    public String isNull(TypeMirror type, String value) {
+    /** Tests logical null independently of member presence or conversion strategy.
+     * The operand must be a stable local or parameter.
+     */
+    public String logicalNull(TypeMirror type, String value) {
         CompiledNodeKind kind = types.nodeKind(type);
         if (kind.isOptional()) {
             TypeMirror content = types.optionalReadType(type);

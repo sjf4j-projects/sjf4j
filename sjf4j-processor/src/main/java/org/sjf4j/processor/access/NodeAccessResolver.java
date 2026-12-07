@@ -32,6 +32,29 @@ public final class NodeAccessResolver {
     }
 
     /**
+     * Selects a representation that can be created and assigned through both
+     * sides of an intermediate access. A concrete writable Optional may refine
+     * a wildcard read type, but the physical wrapper cannot change.
+     */
+    public TypeMirror ensureCreationType(NodeAccess access) {
+        TypeMirror read = access.readType();
+        TypeMirror write = access.writeType();
+        if (read == null || write == null) return null;
+        boolean wrapped = types.nodeKind(read).isOptional();
+        if (wrapped != types.nodeKind(write).isOptional() && !types.isObject(write)) return null;
+        boolean readAssignable = types.isAssignableBoxedGeneric(read, write);
+        boolean writeAssignable = types.isAssignableBoxedGeneric(write, read);
+        if (readAssignable && (!wrapped || types.isFullyConcrete(types.optionalConstructionType(read)))) {
+            return read;
+        }
+        if (writeAssignable && (!wrapped || types.isFullyConcrete(types.optionalConstructionType(write)))) {
+            return write;
+        }
+        // Preserve the compatible declaration for the creator's precise diagnostic.
+        return readAssignable ? read : writeAssignable ? write : null;
+    }
+
+    /**
      * Resolves a statically known object member name.
      *
      * <p>For JOJO types, declared Java properties take precedence over the

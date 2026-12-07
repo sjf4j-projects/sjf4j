@@ -174,6 +174,75 @@ class CompiledOptionalWriteTest {
     }
 
     @Test
+    void ensureUsesConcreteWritableRepresentationAcrossOperations() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Paths.java", """
+                package fixture;
+                import java.util.Optional;
+                import org.sjf4j.annotation.path.*;
+                @CompiledNavigator public interface Paths {
+                    @EnsurePutByPath("$.child.name") String ensure(Root root, String value);
+                    class Child { public String name; }
+                    class Root {
+                        private Optional<Child> child = Optional.empty();
+                        public Optional<? extends Child> getChild() { return child; }
+                        public void setChild(Optional<Child> child) { this.child = child; }
+                    }
+                }
+                """,
+                "fixture/Mapper.java", """
+                package fixture;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    @EnsureMapping(target="$.child.name", source="name")
+                    Paths.Root ensure(Source source);
+                    class Source { public String name = "mapped"; }
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> pathsType = loader.loadClass("fixture.Paths_Impl");
+            Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
+            Class<?> rootType = loader.loadClass("fixture.Paths$Root");
+            Class<?> childType = loader.loadClass("fixture.Paths$Child");
+            Class<?> sourceType = loader.loadClass("fixture.Mapper$Source");
+            Object root = rootType.getConstructor().newInstance();
+            Object paths = pathsType.getConstructor().newInstance();
+            pathsType.getMethod("ensure", rootType, String.class).invoke(paths, root, "navigated");
+            Object child = ((Optional<?>) rootType.getMethod("getChild").invoke(root)).orElseThrow();
+            assertEquals("navigated", childType.getField("name").get(child));
+            Object mapper = mapperType.getConstructor().newInstance();
+            Object mapped = mapperType.getMethod("ensure", sourceType)
+                    .invoke(mapper, sourceType.getConstructor().newInstance());
+            Object mappedChild = ((Optional<?>) rootType.getMethod("getChild").invoke(mapped)).orElseThrow();
+            assertEquals("mapped", childType.getField("name").get(mappedChild));
+        }
+    }
+
+    @Test
+    void mapperRejectsInaccessibleEnsureCreatorBeforeEmission() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.Optional;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    @EnsureMapping(target="$.child.name", source="name")
+                    Target ensure(Source source);
+                    class Source { public String name; }
+                    class Child {
+                        private Child() {}
+                        public String name;
+                    }
+                    class Target { public Optional<Child> child = Optional.empty(); }
+                }
+                """), CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("must have an accessible no-arg constructor"),
+                result.diagnostics());
+    }
+
+    @Test
     void rejectsUnresolvedEnsureContent() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Paths.java", """
