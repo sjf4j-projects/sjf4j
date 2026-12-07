@@ -98,14 +98,10 @@ final class FindCompiler {
     private FindPlan.Step compilePath(TypeMirror owner, PathSegment[] segments, int index,
                                       TypeMirror resultType) {
         if (index == segments.length) {
-            if (!types.isObject(resultType) &&
-                    !types.isObject(owner) &&
-                    !types.isCompileTimeUnknown(owner) &&
-                    !types.isAssignableBoxedGeneric(owner, resultType)
-                    && !(types.nodeKind(owner).isOptional()
-                    && !types.nodeKind(resultType).isOptional()
-                    && (types.isAssignableBoxedGeneric(types.unwrapOptionalType(owner), resultType)
-                    || types.isCompileTimeUnknown(types.unwrapOptionalType(owner))))) {
+            TypeMirror projected = types.optionalProjectionType(owner, resultType);
+            boolean dynamicProjection = types.isCompileTimeUnknown(projected)
+                    && (!types.nodeKind(owner).isOptional() || !types.nodeKind(resultType).isOptional());
+            if (!types.isAssignableBoxedGeneric(projected, resultType) && !dynamicProjection) {
                 throw invalid("result type mismatch: cannot add " + owner +
                         " to List<" + resultType + ">");
             }
