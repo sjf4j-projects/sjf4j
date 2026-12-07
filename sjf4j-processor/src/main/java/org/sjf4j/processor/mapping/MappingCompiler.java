@@ -3,7 +3,6 @@ package org.sjf4j.processor.mapping;
 import org.sjf4j.processor.mapping.target.TargetPlan;
 import org.sjf4j.annotation.mapping.ArrayPolicy;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
-import org.sjf4j.annotation.mapping.RawPolicy;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.path.JsonPath;
 import org.sjf4j.path.PathSegment;
@@ -489,23 +488,6 @@ public final class MappingCompiler {
 
         if (conversion == null) return null;
 
-        /*
-         * The current mapper method itself is naturally a compatible local
-         * mapper method. At the root that would recurse immediately, so replace
-         * self-selection with the underlying structural/container strategy.
-         */
-        if (conversion.kind() == ConverterResolver.Conversion.Kind.METHOD &&
-                conversion.method() == plan.method()) {
-            conversion = rootFallbackConversion(plan, sourceType, plan.targetType(), generated);
-
-            if (conversion == null) {
-                error(plan.method(), generated,
-                        "cannot resolve root mapping from " + sourceType + " to " + plan.targetType());
-
-                return null;
-            }
-        }
-
         boolean arrayUpdate = plan.update() && targetKind.isArray();
         if (arrayUpdate) {
             if (types.writeElementType(plan.targetType()) == null) {
@@ -526,55 +508,6 @@ public final class MappingCompiler {
         return CompiledMethod.root(plan,
                 new Read(source, new ResolvedPath(declaredSourceType, Collections.emptyList(), declaredSourceType)), conversion,
                 rootKind, targetKind, guardNull);
-    }
-
-    private ConverterResolver.Conversion rootFallbackConversion(MappingPlan plan, TypeMirror source,
-                                                                 TypeMirror target, GeneratedClass generated) {
-
-        if (types.nodeKind(target).isOptional() && types.isCompileTimeUnknown(source)
-                && plan.policy().raws == RawPolicy.CAST) {
-            return ConverterResolver.Conversion.rawCast(source, target);
-        }
-        if (types.nodeKind(source).isOptional() || types.nodeKind(target).isOptional()) {
-            return types.isObject(target) ? ConverterResolver.Conversion.optionalReuse(source, target)
-                    : ConverterResolver.Conversion.optional(source, target);
-        }
-        if (converters.isExternalScalarConversion(source, target)) {
-            return types.nodeKind(source) == CompiledNodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
-                    ? ConverterResolver.Conversion.rawCast(source, target)
-                    : ConverterResolver.Conversion.scalar(source, target);
-        }
-        if (converters.isCodecConversion(source, target)) return converters.resolveCodecConversion(plan, source, target, generated);
-        ConverterResolver.Conversion externalTarget = converters.externalTargetConversion(source, target);
-        if (externalTarget != null) {
-            return types.nodeKind(source) == CompiledNodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
-                    ? ConverterResolver.Conversion.rawCast(source, target) : externalTarget;
-        }
-
-        CompiledNodeKind sourceKind = types.nodeKind(source);
-        CompiledNodeKind targetKind = types.nodeKind(target);
-
-        if ((sourceKind.isArray() ||
-                sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) &&
-                targetKind.isArray()) {
-
-            return ConverterResolver.Conversion.container(source, target);
-        }
-
-        if (sourceKind == CompiledNodeKind.OBJECT_MAP &&
-                targetKind == CompiledNodeKind.OBJECT_MAP) {
-
-            return ConverterResolver.Conversion.container(source, target);
-        }
-
-        if ((sourceKind.isObject() ||
-                sourceKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) &&
-                targetKind.isObject()) {
-
-            return ConverterResolver.Conversion.structural(source, target);
-        }
-
-        return null;
     }
 
     private boolean isRootProjection(MappingPlan plan) {
