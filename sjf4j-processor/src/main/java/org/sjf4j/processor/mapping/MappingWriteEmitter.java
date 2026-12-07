@@ -101,7 +101,7 @@ final class MappingWriteEmitter {
             TypeMirror readType = access.readType();
             boolean wrapped = types.nodeKind(readType).isOptional();
             if (wrapped) child = reads.unwrapOptional(out, names, readType, child, false);
-            String absent = wrapped ? child + " == null" : reads.isNull(readType, child);
+            String absent = wrapped ? child + " == null" : reads.logicalNull(readType, child);
 
             switch (target.mode()) {
                 case STRICT:
