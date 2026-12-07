@@ -1,0 +1,134 @@
+# Temporary PR diagnostic; remove after reviewing the results.
+name: Optional Dispatch A-B-C (JDK 25)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/optional-dispatch-diagnostic.yml"
+      - "sjf4j-core/**"
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'perf/optional-dispatch-hot-path'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [jsonnode, map, pojo, schema, mapping-pojo, mapping-json, binding]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compare isolated commits on the same runner
+        shell: bash
+        env:
+          GROUP: ${{ matrix.group }}
+          BASE: fe98c1badce8627cee0c985c40c96110cbe90d95
+          SHAPE: 608cfcbd76845affc985ba31cc05b07d83336d75
+          DISPATCH: 564133d82d3d644829c058cda52fe328c2d69d58
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/diagnostics/$GROUP"
+          mkdir -p "$OUT"
+          { lscpu; java -version 2>&1; uname -a; } > "$OUT/runner.txt"
+          for variant in base shape dispatch; do
+            case "$variant" in
+              base) sha="$BASE" ;;
+              shape) sha="$SHAPE" ;;
+              dispatch) sha="$DISPATCH" ;;
+            esac
+            WORK="$RUNNER_TEMP/optional-$variant"
+            git worktree add --detach "$WORK" "$sha"
+            mkdir -p "$OUT/$variant"
+            (
+              cd "$WORK"
+              git rev-parse HEAD > "$OUT/$variant/sha.txt"
+              ./gradlew :sjf4j-testbench:jmhJar :sjf4j-core:jar
+              find sjf4j-core/build/libs -maxdepth 1 -name '*.jar' -printf '%f %s bytes\n' > "$OUT/$variant/jar-size.txt"
+              ./gradlew --stop
+              JAR=$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)
+              test -n "$JAR"
+              case "$GROUP" in
+                jsonnode)
+                  PATH_SKIP_BUILD=1 bash scripts/benchmark-path.sh full jsonnode "$OUT/$variant"
+                  ;;
+                map|pojo)
+                  java -jar "$JAR" "^org\\.sjf4j\\.testbench\\.path\\.PathFullBenchmark.${GROUP}_(direct|wildcard|filter|descendant|slice)_(jayway|runtime|compiled)$" \
+                    -p sizeKb=10 -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -rf json -rff "$OUT/$variant/path-$GROUP.json" \
+                    | tee "$OUT/$variant/path-$GROUP.log"
+                  ;;
+                schema)
+                  SCHEMA_SKIP_BUILD=1 bash scripts/benchmark-schema.sh full validation "$OUT/$variant"
+                  ;;
+                mapping-pojo|mapping-json)
+                  MAPPING_SKIP_BUILD=1 bash scripts/benchmark-mapping.sh full "${GROUP#mapping-}" "$OUT/$variant"
+                  ;;
+                binding)
+                  java -jar "$JAR" 'org.sjf4j.testbench.binding.fabien.Fabien(ReadBenchmark.read|WriteBenchmark.write)' \
+                    -p backend=jackson2 -p implementation=runtime,compiled,native -p shape=pojo,map \
+                    -p model=users -p sizeKb=10 -p seed=12345 \
+                    -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -rf json -rff "$OUT/$variant/binding.json" \
+                    | tee "$OUT/$variant/binding.log"
+                  ;;
+              esac
+            )
+            git worktree remove --force "$WORK"
+          done
+      - name: Report Path relative ratios
+        if: matrix.group == 'jsonnode' || matrix.group == 'map' || matrix.group == 'pojo'
+        shell: bash
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os, pathlib, statistics
+          root = pathlib.Path("diagnostics") / os.environ["GROUP"]
+          group = os.environ["GROUP"]
+          variants = ("base", "shape", "dispatch")
+          scores = {}
+          allocations = {}
+          for variant in variants:
+              rows = json.loads((root / variant / f"path-{group}.json").read_text())
+              scores[variant], allocations[variant] = {}, {}
+              for row in rows:
+                  key = (row["benchmark"].rsplit(".", 1)[-1], row["params"]["sizeKb"])
+                  metric = row["primaryMetric"]
+                  assert metric["scoreUnit"] == "ns/op"
+                  raw = metric["rawData"]
+                  assert len(raw) == 3 and all(len(fork) == 5 for fork in raw)
+                  scores[variant][key] = statistics.mean(sorted(map(statistics.mean, raw))[:2])
+                  allocations[variant][key] = row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+          expected = 45 if group == "jsonnode" else (15 if group == "map" else 10)
+          assert all(len(scores[v]) == expected and scores[v].keys() == scores["base"].keys() for v in variants)
+          print(f"### {group}: Best 2 Mean, same-runner relative ratios (diagnostic only)")
+          print("| Workload | KiB | Baseline | Shape | Dispatch | Shape vs base | Dispatch vs shape | Dispatch vs base | B/op (base → dispatch) |")
+          print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+          for key in sorted(scores["base"]):
+              method, size = key
+              stem, mode = method.rsplit("_", 1)
+              if mode == "jayway" or (group == "pojo" and mode == "runtime"):
+                  continue
+              ref = (stem + ("_runtime" if group == "pojo" else "_jayway"), size)
+              ratios = [scores[v][ref] / scores[v][key] for v in variants]
+              a, b, c = ratios
+              print(f"| {method} | {size} | {a:.3f}x | {b:.3f}x | {c:.3f}x | {(b/a-1)*100:+.2f}% | {(c/b-1)*100:+.2f}% | {(c/a-1)*100:+.2f}% | {allocations['base'][key]:.1f} → {allocations['dispatch'][key]:.1f} |")
+          PY
+      - name: Upload raw diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: optional-dispatch-${{ matrix.group }}-${{ github.run_id }}
+          path: diagnostics/
+          retention-days: 30
+          if-no-files-found: warn

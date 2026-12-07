@@ -66,10 +66,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            forEachObject(Optionals.unwrap(node, ti.optionalKind), consumer);
-            return;
-        }
         if (ti.externalNode != null) {
             JsonType jt = ti.externalNode.jsonType(node);
             if (jt == JsonType.NULL) return;
@@ -83,6 +79,10 @@ public final class NodeWalker {
                 Object value = propertyInfo.invokeGetter(node);
                 consumer.accept(propertyInfo.name, value);
             }
+            return;
+        }
+        if (ti.optionalKind != null) {
+            forEachObject(Optionals.unwrap(node, ti.optionalKind), consumer);
             return;
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
@@ -109,9 +109,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return anyMatchInObject(Optionals.unwrap(node, ti.optionalKind), predicate);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.anyMatchObject(node, predicate);
@@ -125,6 +122,9 @@ public final class NodeWalker {
                 }
             }
             return false;
+        }
+        if (ti.optionalKind != null) {
+            return anyMatchInObject(Optionals.unwrap(node, ti.optionalKind), predicate);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -158,9 +158,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return replaceAllInObject(Optionals.unwrap(node, ti.optionalKind), replacer);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.replaceAllInObject(node, replacer);
@@ -178,6 +175,9 @@ public final class NodeWalker {
                 }
             }
             return changed;
+        }
+        if (ti.optionalKind != null) {
+            return replaceAllInObject(Optionals.unwrap(node, ti.optionalKind), replacer);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -205,9 +205,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return removeIfInObject(Optionals.unwrap(node, ti.optionalKind), predicate);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.removeIfInObject(node, predicate);
@@ -215,6 +212,9 @@ public final class NodeWalker {
         }
         if (ti.pojoInfo != null) {
             return false;
+        }
+        if (ti.optionalKind != null) {
+            return removeIfInObject(Optionals.unwrap(node, ti.optionalKind), predicate);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -256,15 +256,15 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            forEachArray(Optionals.unwrap(node, ti.optionalKind), consumer);
-            return;
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.forEachArray(node, consumer);
                 return;
             }
+        }
+        if (ti.optionalKind != null) {
+            forEachArray(Optionals.unwrap(node, ti.optionalKind), consumer);
+            return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -314,13 +314,13 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return anyMatchInArray(Optionals.unwrap(node, ti.optionalKind), predicate);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.anyMatchInArray(node, predicate);
             }
+        }
+        if (ti.optionalKind != null) {
+            return anyMatchInArray(Optionals.unwrap(node, ti.optionalKind), predicate);
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -338,9 +338,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return sizeInObject(Optionals.unwrap(node, ti.optionalKind));
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.sizeInObject(node);
@@ -348,6 +345,9 @@ public final class NodeWalker {
         }
         if (ti.pojoInfo != null) {
             return ti.pojoInfo.gettableProperties.length;
+        }
+        if (ti.optionalKind != null) {
+            return sizeInObject(Optionals.unwrap(node, ti.optionalKind));
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -371,13 +371,13 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return sizeInArray(Optionals.unwrap(node, ti.optionalKind));
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.sizeInArray(node);
             }
+        }
+        if (ti.optionalKind != null) {
+            return sizeInArray(Optionals.unwrap(node, ti.optionalKind));
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -399,9 +399,6 @@ public final class NodeWalker {
             return ((JsonObject) node).keySet();
         }
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return keySetInObject(Optionals.unwrap(node, ti.optionalKind));
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.keySetInObject(node);
@@ -446,6 +443,9 @@ public final class NodeWalker {
             };
 
         }
+        if (ti.optionalKind != null) {
+            return keySetInObject(Optionals.unwrap(node, ti.optionalKind));
+        }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
 
@@ -467,9 +467,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return entrySetInObject(Optionals.unwrap(node, ti.optionalKind));
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.entrySetInObject(node);
@@ -506,6 +503,9 @@ public final class NodeWalker {
                 }
             };
         }
+        if (ti.optionalKind != null) {
+            return entrySetInObject(Optionals.unwrap(node, ti.optionalKind));
+        }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
 
@@ -539,13 +539,13 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return iteratorInArray(Optionals.unwrap(node, ti.optionalKind));
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.iteratorInArray(node);
             }
+        }
+        if (ti.optionalKind != null) {
+            return iteratorInArray(Optionals.unwrap(node, ti.optionalKind));
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -565,9 +565,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return containsInObject(Optionals.unwrap(node, ti.optionalKind), key);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.containsInObject(node, key);
@@ -576,6 +573,9 @@ public final class NodeWalker {
         if (ti.pojoInfo != null) {
             PropertyInfo propertyInfo = ti.pojoInfo.getPropertyNoAlias(key);
             return propertyInfo != null && propertyInfo.gettable;
+        }
+        if (ti.optionalKind != null) {
+            return containsInObject(Optionals.unwrap(node, ti.optionalKind), key);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -609,9 +609,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return getInObject(Optionals.unwrap(node, ti.optionalKind), key);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.getInObject(node, key);
@@ -620,6 +617,9 @@ public final class NodeWalker {
         if (ti.pojoInfo != null) {
             PropertyInfo propertyInfo = ti.pojoInfo.getPropertyNoAlias(key);
             return propertyInfo != null && propertyInfo.gettable ? propertyInfo.invokeGetter(node) : null;
+        }
+        if (ti.optionalKind != null) {
+            return getInObject(Optionals.unwrap(node, ti.optionalKind), key);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -672,13 +672,13 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return getInArray(Optionals.unwrap(node, ti.optionalKind), idx);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.getInArray(node, idx);
             }
+        }
+        if (ti.optionalKind != null) {
+            return getInArray(Optionals.unwrap(node, ti.optionalKind), idx);
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -747,10 +747,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            getAccessInObject(Optionals.unwrap(node, ti.optionalKind), key, out);
-            return;
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 ti.externalNode.getAccessInObject(node, key, out);
@@ -770,6 +766,10 @@ public final class NodeWalker {
                 out.node = jo.getNode(key);
                 out.present = out.node != null || jo.containsKey(key);
             }
+            return;
+        }
+        if (ti.optionalKind != null) {
+            getAccessInObject(Optionals.unwrap(node, ti.optionalKind), key, out);
             return;
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
@@ -805,13 +805,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            Object content = Optionals.unwrap(node, ti.optionalKind);
-            Type contentType = Optionals.contentType(type, ti.optionalKind);
-            if (contentType == Object.class && content != null) contentType = content.getClass();
-            putAccessInObject(content, contentType, key, out);
-            return;
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 ti.externalNode.putAccessInObject(node, key, out);
@@ -839,6 +832,13 @@ public final class NodeWalker {
             out.node = null;
             out.type = Object.class;
             out.puttable = false;
+            return;
+        }
+        if (ti.optionalKind != null) {
+            Object content = Optionals.unwrap(node, ti.optionalKind);
+            Type contentType = Optionals.contentType(type, ti.optionalKind);
+            if (contentType == Object.class && content != null) contentType = content.getClass();
+            putAccessInObject(content, contentType, key, out);
             return;
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
@@ -891,15 +891,15 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            getAccessInArray(Optionals.unwrap(node, ti.optionalKind), idx, out);
-            return;
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.getAccessInArray(node, idx, out);
                 return;
             }
+        }
+        if (ti.optionalKind != null) {
+            getAccessInArray(Optionals.unwrap(node, ti.optionalKind), idx, out);
+            return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -972,18 +972,18 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.externalNode != null) {
+            if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
+                ti.externalNode.putAccessInArray(node, idx, out);
+                return;
+            }
+        }
         if (ti.optionalKind != null) {
             Object content = Optionals.unwrap(node, ti.optionalKind);
             Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
             putAccessInArray(content, contentType, idx, out);
             return;
-        }
-        if (ti.externalNode != null) {
-            if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
-                ti.externalNode.putAccessInArray(node, idx, out);
-                return;
-            }
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -1001,12 +1001,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
-        if (ti.optionalKind != null) {
-            if (ti.optionalKind != NodeKind.OPTIONAL) {
-                throw new NodeException("cannot create object node inside " + ti.optionalKind);
-            }
-            return Optionals.wrap(createObjectNode(Optionals.contentType(type, ti.optionalKind)), ti.optionalKind);
-        }
         if (ti.externalNode != null) {
             if (clazz == ti.externalNode.nodeType() ||
                     ti.externalNode.jsonTypeOfClass(clazz) == JsonType.OBJECT) {
@@ -1018,6 +1012,12 @@ public final class NodeWalker {
                 throw new NodeException("cannot create object node without a creator: " + clazz.getName());
             }
             return ti.pojoInfo.creatorInfo.forceNewPojo();
+        }
+        if (ti.optionalKind != null) {
+            if (ti.optionalKind != NodeKind.OPTIONAL) {
+                throw new NodeException("cannot create object node inside " + ti.optionalKind);
+            }
+            return Optionals.wrap(createObjectNode(Optionals.contentType(type, ti.optionalKind)), ti.optionalKind);
         }
         throw new NodeException("cannot create object node of type '" + clazz + "'");
     }
@@ -1045,17 +1045,17 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
-        if (ti.optionalKind != null) {
-            if (ti.optionalKind != NodeKind.OPTIONAL) {
-                throw new NodeException("cannot create array node inside " + ti.optionalKind);
-            }
-            return Optionals.wrap(createArrayNode(Optionals.contentType(type, ti.optionalKind)), ti.optionalKind);
-        }
         if (ti.externalNode != null) {
             if (clazz == ti.externalNode.nodeType() ||
                     ti.externalNode.jsonTypeOfClass(clazz) == JsonType.ARRAY) {
                 return ti.externalNode.createArrayNode(clazz);
             }
+        }
+        if (ti.optionalKind != null) {
+            if (ti.optionalKind != NodeKind.OPTIONAL) {
+                throw new NodeException("cannot create array node inside " + ti.optionalKind);
+            }
+            return Optionals.wrap(createArrayNode(Optionals.contentType(type, ti.optionalKind)), ti.optionalKind);
         }
         throw new NodeException("cannot create array node of type '" + clazz + "'");
     }
@@ -1081,9 +1081,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return putInObject(Optionals.unwrap(node, ti.optionalKind), key, value);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.putInObject(node, key, value);
@@ -1101,6 +1098,9 @@ public final class NodeWalker {
                 throw new NodeException("unknown field '" + key + "' in POJO '" +
                         node.getClass().getName() + "'");
             }
+        }
+        if (ti.optionalKind != null) {
+            return putInObject(Optionals.unwrap(node, ti.optionalKind), key, value);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -1123,9 +1123,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return removeInObject(Optionals.unwrap(node, ti.optionalKind), key);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 return ti.externalNode.removeInObject(node, key);
@@ -1134,6 +1131,9 @@ public final class NodeWalker {
         if (ti.pojoInfo != null) {
             throw new NodeException("cannot remove field '" + key + "' from POJO '" +
                     node.getClass().getName() + "'");
+        }
+        if (ti.optionalKind != null) {
+            return removeInObject(Optionals.unwrap(node, ti.optionalKind), key);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -1158,9 +1158,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return computeIfAbsentInObject(Optionals.unwrap(node, ti.optionalKind), key, computer);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 T old = (T) ti.externalNode.getInObject(node, key);
@@ -1186,6 +1183,9 @@ public final class NodeWalker {
                 throw new NodeException("unknown property '" + key + "' in POJO '" +
                         node.getClass().getName() + "'");
             }
+        }
+        if (ti.optionalKind != null) {
+            return computeIfAbsentInObject(Optionals.unwrap(node, ti.optionalKind), key, computer);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -1259,9 +1259,6 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return _putInArray(Optionals.unwrap(node, ti.optionalKind), idx, value, allowAppend);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 if (allowAppend && ti.externalNode.sizeInArray(node) == idx) {
@@ -1270,6 +1267,9 @@ public final class NodeWalker {
                 }
                 return ti.externalNode.setInArray(node, idx, value);
             }
+        }
+        if (ti.optionalKind != null) {
+            return _putInArray(Optionals.unwrap(node, ti.optionalKind), idx, value, allowAppend);
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -1299,15 +1299,15 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            addInArray(Optionals.unwrap(node, ti.optionalKind), value);
-            return;
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.addInArray(node, value);
                 return;
             }
+        }
+        if (ti.optionalKind != null) {
+            addInArray(Optionals.unwrap(node, ti.optionalKind), value);
+            return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -1339,15 +1339,15 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            addInArray(Optionals.unwrap(node, ti.optionalKind), idx, value);
-            return;
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 ti.externalNode.addInArray(node, idx, value);
                 return;
             }
+        }
+        if (ti.optionalKind != null) {
+            addInArray(Optionals.unwrap(node, ti.optionalKind), idx, value);
+            return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -1378,13 +1378,13 @@ public final class NodeWalker {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-        if (ti.optionalKind != null) {
-            return removeInArray(Optionals.unwrap(node, ti.optionalKind), idx);
-        }
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
                 return ti.externalNode.removeInArray(node, idx);
             }
+        }
+        if (ti.optionalKind != null) {
+            return removeInArray(Optionals.unwrap(node, ti.optionalKind), idx);
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
