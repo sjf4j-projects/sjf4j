@@ -40,7 +40,9 @@ final class MappingEmissionSupport {
             case PROPERTY: return "true";
             case MAP:
             case JSON_OBJECT: return owner + ".containsKey(" + key + ")";
-            case EXTERNAL: return access.externalAdapter() + ".containsInObject(" + owner + ", " + key + ")";
+            case EXTERNAL:
+                return access.externalAdapter() + ".jsonType(" + owner + ").isObject() && "
+                        + access.externalAdapter() + ".containsInObject(" + owner + ", " + key + ")";
             case DYNAMIC: return "org.sjf4j.node.NodeWalker.containsInObject(" + owner + ", " + key + ")";
             default: throw new IllegalArgumentException("not a named member: " + access.kind());
         }

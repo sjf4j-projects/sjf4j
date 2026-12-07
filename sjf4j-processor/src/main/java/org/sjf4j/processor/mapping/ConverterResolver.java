@@ -166,7 +166,10 @@ public final class ConverterResolver {
                 plan.policy().reuse == ReusePolicy.ASSIGNABLE &&
                 types.isAssignableBoxedGeneric(sourceType, targetType) &&
                 !requiresRuntimeContainerConversion(sourceType, targetType)) {
-            if (types.nodeKind(targetType).isOptional()) return Conversion.optionalReuse(sourceType, targetType);
+            if (types.nodeKind(targetType).isOptional()
+                    || types.nodeKind(sourceType).isOptional() && types.isObject(targetType)) {
+                return Conversion.optionalReuse(sourceType, targetType);
+            }
             return Conversion.direct(sourceType, targetType);
         }
 
@@ -241,7 +244,7 @@ public final class ConverterResolver {
 
         // A wrapper adds one layer to the existing conversion graph.
         if (types.nodeKind(sourceType).isOptional() || types.nodeKind(targetType).isOptional()) {
-            return types.isObject(targetType) ? Conversion.direct(sourceType, targetType)
+            return types.isObject(targetType) ? Conversion.optionalReuse(sourceType, targetType)
                     : Conversion.optional(sourceType, targetType);
         }
 

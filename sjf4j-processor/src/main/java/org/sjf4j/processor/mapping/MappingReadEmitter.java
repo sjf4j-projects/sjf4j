@@ -427,7 +427,10 @@ final class MappingReadEmitter {
                         if (size != null) {
                             present = index + " >= -" + size + " && " + index + " < " + size;
                         } else if (access.kind() == NodeAccess.Kind.EXTERNAL) {
-                            present = access.externalAdapter() + ".containsInArray(" + current + ", " + index + ")";
+                            String adapter = access.externalAdapter();
+                            String externalSize = adapter + ".sizeInArray(" + current + ")";
+                            present = adapter + ".jsonType(" + current + ").isArray() && "
+                                    + index + " >= -" + externalSize + " && " + index + " < " + externalSize;
                         } else {
                             present = "org.sjf4j.node.NodeWalker.containsInArray(" + current + ", " + index + ")";
                         }

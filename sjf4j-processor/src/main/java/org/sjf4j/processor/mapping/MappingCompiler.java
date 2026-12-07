@@ -513,7 +513,7 @@ public final class MappingCompiler {
                                                                  TypeMirror target, GeneratedClass generated) {
 
         if (types.nodeKind(source).isOptional() || types.nodeKind(target).isOptional()) {
-            return types.isObject(target) ? ConverterResolver.Conversion.direct(source, target)
+            return types.isObject(target) ? ConverterResolver.Conversion.optionalReuse(source, target)
                     : ConverterResolver.Conversion.optional(source, target);
         }
         if (converters.isExternalScalarConversion(source, target)) {

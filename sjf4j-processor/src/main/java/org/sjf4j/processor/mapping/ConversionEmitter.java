@@ -375,7 +375,7 @@ public final class ConversionEmitter
     private String emitOptionalReuse(JavaWriter out, NameAllocator names,
                                      ConversionCompiler.CompiledConversion conversion, String source,
                                      boolean sourceKnownNonNull) {
-        if (sourceKnownNonNull) return source;
+        if (sourceKnownNonNull || !types.nodeKind(conversion.targetType()).isOptional()) return source;
         String raw = names.newName("optional");
         out.line(JavaExpressions.boxedType(types, conversion.sourceType()) + " " + raw + " = " + source + ";");
         return "(" + raw + " == null ? " + OptionalEmitter.empty(types.nodeKind(conversion.targetType()))
@@ -387,6 +387,11 @@ public final class ConversionEmitter
                                 boolean sourceKnownNonNull) {
         CompiledNodeKind sourceKind = types.nodeKind(conversion.sourceType());
         CompiledNodeKind targetKind = types.nodeKind(conversion.targetType());
+        if (sourceKnownNonNull && conversion.sourceType().getKind().isPrimitive()
+                && targetKind.isOptional()
+                && conversion.elementConversion().kind() == ConversionCompiler.CompiledConversion.Kind.DIRECT) {
+            return OptionalEmitter.wrap(targetKind, source, true);
+        }
         String raw = names.newName("optionalSource");
         out.line(JavaExpressions.boxedType(types, conversion.sourceType()) + " " + raw + " = " + source + ";");
         String content = raw;
@@ -921,7 +926,8 @@ public final class ConversionEmitter
             boolean optional = isOptionalConversion(property.conversion());
             if (optional) {
                 String presence = MappingEmissionSupport.memberPresent(property.source(), source, property.name());
-                out.beginBlock("if (" + presence + ")");
+                boolean guarded = !"true".equals(presence);
+                if (guarded) out.beginBlock("if (" + presence + ")");
                 String raw = emitAccessRead(out, names, source, property.name(), property.source(), property.conversion());
                 if (property.ignoreNull) {
                     out.beginBlock("if (!org.sjf4j.util.Optionals.isNullOrEmpty(" + raw + "))");
@@ -935,7 +941,7 @@ public final class ConversionEmitter
                     emitAccessWrite(out, result, property.name(), property.target(), value);
                 }
                 if (property.ignoreNull) out.endBlock();
-                out.endBlock();
+                if (guarded) out.endBlock();
             } else {
                 String value = emitStructuralValue(out, names, source, property.name(),
                         property.source(), property.conversion());
