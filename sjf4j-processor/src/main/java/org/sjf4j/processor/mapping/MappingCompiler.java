@@ -1315,9 +1315,9 @@ public final class MappingCompiler {
         }
 
         /** A transparent owner may be absent even when its Java reference exists. */
-        boolean hasOptionalOwner(TypeSystem types) {
+        boolean hasTransparentOwner(TypeSystem types) {
             for (ResolvedStep step : steps()) {
-                if (types.nodeKind(step.ownerType()).isOptional()) return true;
+                if (types.nodeKind(step.ownerType()).isOptional() || types.isObject(step.ownerType())) return true;
             }
             return false;
         }
