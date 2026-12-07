@@ -242,7 +242,7 @@ final class PathEmitter {
                     .getKind()
                     .isPrimitive()) {
 
-                out.beginBlock("if (" + reads.isNull(step.resultType, next) + ")");
+                out.beginBlock("if (" + reads.logicalNull(step.resultType, next) + ")");
 
                 if (step.resolved.access().writable()) {
                     if (step.creation == null) {
@@ -300,7 +300,7 @@ final class PathEmitter {
             owner = reads.unwrapOptional(out, names, type, owner, true);
             out.line("if (" + owner + " == null) " + missing);
         } else if (types.isObject(type)) {
-            out.line("if (" + reads.isNull(type, owner) + ") " + missing);
+            out.line("if (" + reads.logicalNull(type, owner) + ") " + missing);
         }
         return owner;
     }
@@ -821,7 +821,7 @@ final class PathEmitter {
 
         TypeMirror oldType = target.resolved.access().readType();
         boolean transparent = types.isObject(oldType) || types.nodeKind(oldType).isOptional();
-        out.beginBlock("if (" + (transparent ? "!(" + reads.isNull(oldType, old) + ")" : old + " != null") + ")");
+        out.beginBlock("if (" + (transparent ? "!(" + reads.logicalNull(oldType, old) + ")" : old + " != null") + ")");
 
         if (resolved.plan.method
                 .getReturnType()
