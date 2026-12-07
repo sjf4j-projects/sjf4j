@@ -39,6 +39,13 @@ final class MappingEmissionSupport {
                 .size() == 1;
     }
 
+    /** Automatic object mapping checks the logical root before constructing or updating its target. */
+    static boolean guardsLogicalRoot(MappingPlan plan, TypeSystem types) {
+        return plan.sources().size() == 1 && plan.rules().isEmpty()
+                && (types.nodeKind(plan.primarySourceType()).isOptional()
+                || types.isObject(plan.primarySourceType()));
+    }
+
     /** Tests a resolved member without confusing a present null with absence. */
     static String memberPresent(NodeAccess access, String owner, String name) {
         return memberPresent(access, owner, name, false);
