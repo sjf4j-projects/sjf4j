@@ -2,6 +2,7 @@ package org.sjf4j.processor;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.path.JsonPath;
 
 import java.lang.reflect.InvocationTargetException;
 import java.net.URLClassLoader;
@@ -89,6 +90,60 @@ class CompiledOptionalReadTest {
                     .invoke(paths, Optional.of(values)));
             assertEquals(List.of(Optional.of("a"), Optional.of("c")), impl.getMethod("raw", Optional.class)
                     .invoke(paths, Optional.of(values)));
+        }
+    }
+
+    @Test
+    void dynamicOwnersAndSelectedRepresentationsAgreeWithRuntime() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Paths.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.path.*;
+                @CompiledNavigator public interface Paths {
+                    @GetByPath("$.name") Object name(Object root);
+                    @GetByPath("$.child.name") Object nested(Map<String,Object> root);
+                    @GetByPath("$[0]") Object indexed(Object root);
+                    @GetByPath("$.age") int primitive(Item root);
+                    @FindByPath("$.child.name") List<Object> find(Map<String,Object> root);
+                    @FindByPath("$[*]") List<String> strings(List<Optional<Object>> root);
+                    @FindByPath("$[*]") List<Object> raw(List<Optional<Object>> root);
+                    record Item(OptionalInt age) {}
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Paths_Impl.java");
+        assertTrue(generated.matches("(?s).*return [a-zA-Z0-9_$]+\\.getAsInt\\(\\);.*"), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Paths_Impl");
+            Object paths = type.getConstructor().newInstance();
+            for (Object root : Arrays.asList(Optional.empty(), OptionalInt.empty(),
+                    Optional.of(OptionalInt.empty()), Optional.of(Map.of("name", "Ada")),
+                    Optional.of(Optional.of(Map.of("name", Optional.empty()))))) {
+                assertEquals(JsonPath.parse("$.name").getNode(root),
+                        type.getMethod("name", Object.class).invoke(paths, root));
+                Map<String,Object> nested = Map.of("child", root);
+                assertEquals(JsonPath.parse("$.child.name").getNode(nested),
+                        type.getMethod("nested", Map.class).invoke(paths, nested));
+                assertEquals(JsonPath.parse("$.child.name").find(nested, Object.class),
+                        type.getMethod("find", Map.class).invoke(paths, nested));
+            }
+            for (Object root : List.of(Optional.empty(), Optional.of(OptionalInt.empty()),
+                    Optional.of(List.of("x")), Optional.of(Optional.of(List.of(Optional.empty()))))) {
+                assertEquals(JsonPath.parse("$[0]").getNode(root),
+                        type.getMethod("indexed", Object.class).invoke(paths, root));
+            }
+            List<Optional<Object>> values = List.of(Optional.empty(),
+                    Optional.of("a"), Optional.of(Optional.of("b")), Optional.of(Optional.empty()));
+            assertEquals(JsonPath.parse("$[*]").find(values, String.class),
+                    type.getMethod("strings", List.class).invoke(paths, values));
+            assertEquals(values, type.getMethod("raw", List.class).invoke(paths, values));
+            Class<?> item = loader.loadClass("fixture.Paths$Item");
+            Object present = item.getConstructor(OptionalInt.class).newInstance(OptionalInt.of(7));
+            assertEquals(7, type.getMethod("primitive", item).invoke(paths, present));
+            Object empty = item.getConstructor(OptionalInt.class).newInstance(OptionalInt.empty());
+            assertInstanceOf(NodeException.class, assertThrows(InvocationTargetException.class,
+                    () -> type.getMethod("primitive", item).invoke(paths, empty)).getCause());
         }
     }
 
