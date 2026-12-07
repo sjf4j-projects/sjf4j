@@ -288,6 +288,12 @@ Root Optional **target** in-place updates remain unsupported; an Optional
 source can update a mutable POJO/JOJO or a supported root Map/array target.
 Empty source owners cause no update; absent source members do not overwrite
 existing values even when the selected leaf conversion is not Optional.
+Object-typed path owners can also hold native wrappers: guard their logical
+null before reading or writing a mapped member. Unknown structural conversion
+subjects project native wrappers before identity reuse, container access or
+Creator invocation, including nested Map/List members. An empty subject
+produces null (or no root update), not a synthetic object. Explicit converters,
+raw CAST and compatible Object results retain their physical-value contracts.
 Optional-valued target properties are assigned as complete Java values, not
 implicitly updated as inner containers. Explicit per-property container
 policies on those targets are rejected. Conditional Map update policies test
@@ -521,7 +527,7 @@ cached Runtime writer.
 | X12 | Schema dynamic/recursive refs + unresolved scope, adjacent assertions or specialization limit | F/E whole method; supported references use D helper calls |
 | X13 | Schema custom vocabularies / unsupported active dialect assertions | F/E whole method |
 | X14 | Inherited schema bindings + unsupported child check | F/E whole method |
-| X15 | Supported parent + recursive typed child (POJO, containers, Creator, CURRENT OneOf) | Compose ordinary child plan; no special compiler per permutation. Explicit B/X boundaries override this rule. |
+| X15 | Supported parent + recursive typed child (POJO, containers, Optional, Creator, CURRENT OneOf) | Compose ordinary child plan; no special compiler per permutation. Optional changes the representation, not child selection or Creator/codec eligibility. Explicit B/X boundaries override this rule. |
 | X16 | Local codecs with multiple raw shapes + Navigator/Validator projection | Navigator supported scalar predicate uses selected default codec (D); Validator projects selected default raw shape (D/Y). Neither selects an input format by JSON token. |
 | X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns logical value; predicates and ordinary Mapper conversion use default codec (D/Y), not property binding format. Validator supports explicit property format. |
 | X18 | Runtime-only registered concrete class not statically recognized as an extension | Typed Binder/Mapper/Navigator continue ordinary declared POJO plans (D); Object/runtime boundaries see registered codec (Y/F). JDBC custom typed column uses driver (Y). Validator dynamic projection uses Runtime metadata (Y); typed static projection follows compile-time facts. Runtime-only ExternalNode follows the same visibility rule (dedicated test pending). |
