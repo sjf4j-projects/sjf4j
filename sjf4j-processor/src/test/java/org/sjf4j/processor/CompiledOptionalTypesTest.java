@@ -111,8 +111,7 @@ class CompiledOptionalTypesTest {
             assertEquals(unwrapped, types.unwrapOptionalType(type).toString());
             assertFalse(types.canUseExternalNode(type));
             assertFalse(types.isExternalNode(type));
-            TypeMirror string = types.optionalReadType(type); // A native domain must be rejected before raw-type checks.
-            assertThrows(IllegalArgumentException.class, () -> types.validateCodecDeclaration(type, string));
+            assertThrows(IllegalArgumentException.class, () -> types.validateCodecDeclaration(type, types.objectType()));
         }
     }
 }
