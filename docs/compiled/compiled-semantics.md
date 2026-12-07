@@ -303,9 +303,13 @@ existing concrete-type, column projection, compute-input and row-target
 restrictions still apply; Optional is not a row-result container. Navigator
 reads use the same transparent owner projection for name/index selection and
 typed find traversal. Raw Object and compatible wrapper results retain the
-stored value; compatible ordinary typed results project the contents. Missing
-intermediate wrappers select nothing, while a selected empty wrapper remains a
-present match (null for an ordinary reference result). Filters preserve this
+stored value; compatible ordinary typed results project the contents through
+the same result projection rule. Get requires a statically assignable projected
+type; Find additionally permits dynamic leaf casts. A terminal primitive
+Optional can feed a primitive Get without boxing. Missing intermediate
+wrappers (including wrappers stored in Object slots) select nothing, while a
+selected empty wrapper remains a present match (null for an ordinary
+reference result). Filters preserve this
 presence distinction and use the existing OBNT suffix and descendant traversal.
 Writes traverse present wrapped owners directly. Ensure creates missing
 intermediate content and restores every declared wrapper layer through the
@@ -317,8 +321,10 @@ use their declared Object creation strategy rather than inferring erased
 generic wrapper types. Validator projects nullable content before applying the
 same schema; wrapper layers add neither schema depth nor instance path
 segments. Empty wrappers are JSON null, not missing members. Typed contents
-retain the existing codec, shape, reference and applicator plans. Dynamic
-contents use logical shape checks. Existing fallback and ValidationResult
+retain the existing codec, shape, reference and applicator plans. Wrapper
+projection does not re-enter schema resource scope. Object-typed contents
+project any remaining runtime wrapper layers once before the same logical
+shape checks. Existing fallback and ValidationResult
 restrictions are unchanged.
 
 All D container entries assume compatible construction/access and safe generic
