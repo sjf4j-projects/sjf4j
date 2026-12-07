@@ -137,9 +137,10 @@ final class MappingValueEmitter {
     boolean requiresPresentValue(MappingPlan plan, MappingCompiler.Value value, boolean constructorArgument) {
         if (value.kind() != MappingCompiler.Value.Kind.READ) return false;
         return value.conversion().optionalConversion()
-                || !constructorArgument && plan.policy().nulls == NullValuePolicy.IGNORE
+                || !constructorArgument && (value.read().hasOptionalOwner(types)
+                || plan.policy().nulls == NullValuePolicy.IGNORE
                 && value.conversion().kind() == ConverterResolver.Conversion.Kind.DIRECT
-                && types.isObject(value.read().type());
+                && types.isObject(value.read().type()));
     }
 
     /** Keeps missing reads and null-ignore distinct from a converted empty wrapper. */
