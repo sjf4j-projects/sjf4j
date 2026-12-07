@@ -41,7 +41,7 @@ public final class MappingEmitter {
         this.objectRootAdapter = compiled.objectRootAdapter;
         this.knownObjectRoot = objectRootAdapter == null ? null : plan.primarySource().getSimpleName().toString();
         this.sourceReads = new MappingReadEmitter(context, knownObjectRoot);
-        MappingWriteEmitter writes = new MappingWriteEmitter(context.types);
+        MappingWriteEmitter writes = new MappingWriteEmitter(context);
         this.valueEmitter = new MappingValueEmitter(context.types, sourceReads, conversions);
         this.updates = new MappingUpdateEmitter(types, sourceReads, writes, conversions);
     }
