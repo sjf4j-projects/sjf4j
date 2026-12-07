@@ -725,14 +725,27 @@ public final class NodeWalker {
       * semantics. Settable-only POJO properties are not gettable and therefore are
      * reported as absent.
      */
-    @SuppressWarnings("unchecked")
     public static void getAccessInObject(Object node, String key, Access out) {
-        Asserts.notNull(node, "node");
+        _getAccessInObject(node, key, out, true);
+    }
+
+    /**
+     * Reads an object member, reporting non-object inputs as absent.
+     * Present null values remain present; errors from getters or adapters propagate.
+     */
+    public static void tryGetAccessInObject(Object node, String key, Access out) {
+        _getAccessInObject(node, key, out, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void _getAccessInObject(Object node, String key, Access out, boolean strict) {
+        if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
         Asserts.notNull(out, "out");
 
         out.node = null;
         out.present = false;
+        if (node == null) return;
         if (node instanceof Map) {
             Map<String, Object> map = (Map<String, Object>) node;
             out.node = map.get(key);
@@ -746,33 +759,47 @@ public final class NodeWalker {
             return;
         }
 
+        if (!strict && node instanceof JsonArray) return;
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
+            JsonType shape = strict || node instanceof JsonObject
+                    ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
+            if (shape == JsonType.OBJECT) {
                 ti.externalNode.getAccessInObject(node, key, out);
                 return;
             }
         }
         if (ti.pojoInfo != null) {
-            PropertyInfo propertyInfo = ti.pojoInfo.getPropertyNoAlias(key);
-            if (propertyInfo != null) {
-                if (!propertyInfo.gettable) return;
-                out.node = propertyInfo.invokeGetter(node);
-                out.present = true;
-                return;
-            }
-            if (ti.pojoInfo.isJojo) {
-                JsonObject jo = (JsonObject) node;
-                out.node = jo.getNode(key);
-                out.present = out.node != null || jo.containsKey(key);
-            }
+            _getPojoAccess(node, key, out, ti.pojoInfo);
             return;
         }
         if (ti.optionalKind != null) {
-            getAccessInObject(Optionals.unwrap(node, ti.optionalKind), key, out);
+            if (strict) {
+                _getAccessInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
+            } else if (ti.optionalKind == NodeKind.OPTIONAL) {
+                _getAccessInObject(Optionals.unwrapAll(node), key, out, false);
+            }
             return;
         }
-        throw new NodeException("expected object node, but was " + Types.name(node));
+        if (strict || node instanceof JsonObject) {
+            throw new NodeException("expected object node, but was " + Types.name(node));
+        }
+    }
+
+    /** Reads a POJO member using already resolved object metadata. */
+    private static void _getPojoAccess(Object node, String key, Access out, PojoInfo pi) {
+        PropertyInfo propertyInfo = pi.getPropertyNoAlias(key);
+        if (propertyInfo != null) {
+            if (!propertyInfo.gettable) return;
+            out.node = propertyInfo.invokeGetter(node);
+            out.present = true;
+            return;
+        }
+        if (pi.isJojo) {
+            JsonObject jo = (JsonObject) node;
+            out.node = jo.getNode(key);
+            out.present = out.node != null || jo.containsKey(key);
+        }
     }
 
     /**
@@ -850,13 +877,35 @@ public final class NodeWalker {
      * The output distinguishes present-null from missing values under read
      * semantics. Negative indexes are normalized.
      */
-    @SuppressWarnings("unchecked")
     public static void getAccessInArray(Object node, int idx, Access out) {
-        Asserts.notNull(node, "node");
+        _getAccessInArray(node, idx, null, out, true);
+    }
+
+    /**
+     * Reads an array element, reporting non-array inputs as absent.
+     * Indexed access to unordered sets remains unsupported.
+     */
+    public static void tryGetAccessInArray(Object node, int idx, Access out) {
+        _getAccessInArray(node, idx, null, out, false);
+    }
+
+    /**
+     * Reads an array index or, for a numeric JSON Pointer token, its original
+     * object member name. The container is classified only once.
+     * A null pointerKey restricts access to arrays.
+     */
+    public static void tryGetAccessInArray(Object node, int idx, String pointerKey, Access out) {
+        _getAccessInArray(node, idx, pointerKey, out, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void _getAccessInArray(Object node, int idx, String pointerKey, Access out, boolean strict) {
+        if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");
 
         out.node = null;
         out.present = false;
+        if (node == null) return;
         if (node instanceof List) {
             List<Object> list = (List<Object>) node;
             int size = list.size();
@@ -890,18 +939,36 @@ public final class NodeWalker {
             throw new NodeException("cannot call getAccessInArray() on an unordered Java Set");
         }
 
+        if (!strict && (node instanceof Map || node instanceof JsonObject)) {
+            if (pointerKey != null) _getAccessInObject(node, pointerKey, out, false);
+            return;
+        }
+
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
+            JsonType shape = strict ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
+            if (shape == JsonType.ARRAY) {
                 ti.externalNode.getAccessInArray(node, idx, out);
                 return;
             }
+            if (pointerKey != null && shape == JsonType.OBJECT) {
+                ti.externalNode.getAccessInObject(node, pointerKey, out);
+                return;
+            }
         }
-        if (ti.optionalKind != null) {
-            getAccessInArray(Optionals.unwrap(node, ti.optionalKind), idx, out);
+        if (pointerKey != null && ti.pojoInfo != null) {
+            _getPojoAccess(node, pointerKey, out, ti.pojoInfo);
             return;
         }
-        throw new NodeException("expected array node, but was " + Types.name(node));
+        if (ti.optionalKind != null) {
+            if (strict) {
+                _getAccessInArray(Optionals.unwrap(node, ti.optionalKind), idx, null, out, true);
+            } else if (ti.optionalKind == NodeKind.OPTIONAL) {
+                _getAccessInArray(Optionals.unwrapAll(node), idx, pointerKey, out, false);
+            }
+            return;
+        }
+        if (strict) throw new NodeException("expected array node, but was " + Types.name(node));
     }
 
     /**

@@ -41,6 +41,20 @@ public class JsonPathTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
+    void directPathAndPointerHandleExternalShapesAndNulls() throws Exception {
+        Object root = MAPPER.readTree("{\"0\":null,\"-\":1,\"items\":[{\"name\":null},2]}");
+        assertTrue(JsonPointer.parse("/0").contains(root));
+        assertTrue(JsonPointer.parse("/-").contains(root));
+        assertTrue(JsonPath.parse("$.items[0].name").contains(root));
+        assertFalse(JsonPath.parse("$.items[1].name").contains(root));
+        assertFalse(JsonPath.parse("$.items.name").contains(root));
+        assertFalse(JsonPath.parse("$.items[2]").contains(root));
+        assertFalse(JsonPointer.parse("/items/-").contains(root));
+        assertEquals(1, JsonPath.parse("$.items[*].name").find(root, Object.class).size());
+        assertTrue(JsonPath.parse("$.items[-1]").contains(Optional.of(root)));
+    }
+
+    @Test
     public void optionalQueryResultsPreserveStoredValues() {
         Map<String, Object> object = new HashMap<>();
         object.put("number", OptionalInt.of(7));

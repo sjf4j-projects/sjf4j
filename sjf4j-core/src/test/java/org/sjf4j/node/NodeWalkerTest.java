@@ -43,6 +43,38 @@ import static org.sjf4j.fixture.PojoPersonFixture.JSON_DATA;
 class NodeWalkerTest {
 
     @Test
+    void tolerantDirectAccessPreservesPresenceAndStrictErrors() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Map<String, Object> object = new HashMap<>();
+        object.put("0", null);
+        object.put("-", Optional.empty());
+        Object wrapped = Optional.of(Optional.of(object));
+        NodeWalker.tryGetAccessInArray(wrapped, 0, "0", access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        NodeWalker.tryGetAccessInObject(wrapped, "-", access);
+        assertTrue(access.present);
+        assertSame(object.get("-"), access.node);
+        NodeWalker.tryGetAccessInArray(wrapped, 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        NodeWalker.tryGetAccessInObject(OptionalInt.of(3), "0", access);
+        assertFalse(access.present);
+        NodeWalker.tryGetAccessInObject(Optional.empty(), "0", access);
+        assertFalse(access.present);
+        NodeWalker.tryGetAccessInArray(Arrays.asList(1, null), -1, access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        NodeWalker.tryGetAccessInArray(new int[]{1, 2}, 2, access);
+        assertFalse(access.present);
+        NodeWalker.tryGetAccessInObject(Arrays.asList(1), "0", access);
+        assertFalse(access.present);
+        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(object, 0, access));
+        assertThrows(NodeException.class, () -> NodeWalker.getAccessInObject("scalar", "x", access));
+        assertThrows(NodeException.class, () -> NodeWalker.tryGetAccessInArray(new LinkedHashSet<>(), 0, access));
+    }
+
+    @Test
     public void walksObjectValues() {
         JsonObject jo = JsonObject.fromJson("{\"a\":1,\"b\":{\"c\":2,\"d\":[3,4]},\"e\":\"test\"}");
         

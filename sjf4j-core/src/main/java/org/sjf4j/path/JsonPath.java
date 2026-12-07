@@ -1467,34 +1467,19 @@ public class JsonPath {
         for (int i = startIdx; i < endExclusive; i++) {
             if (node == null) return MISSING;
             PathSegment ps = segments[i];
-            JsonType jt = JsonType.of(node);
             if (ps instanceof PathSegment.Name) {
-                if (jt.isObject()) {
-                    String name = ((PathSegment.Name) ps).name;
-                    NodeWalker.getAccessInObject(node, name, acc);
-                    if (!acc.present) return MISSING;
-                    node = acc.node;
-                } else {
-                    return MISSING;
-                }
+                NodeWalker.tryGetAccessInObject(node, ((PathSegment.Name) ps).name, acc);
+                if (!acc.present) return MISSING;
+                node = acc.node;
             } else if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                if (jt.isArray()) {
-                    NodeWalker.getAccessInArray(node, index.index, acc);
-                    if (!acc.present) return MISSING;
-                    node = acc.node;
-                } else if (index.isObjectKey(jt)) {
-                    NodeWalker.getAccessInObject(node, index.pointerRaw, acc);
-                    if (!acc.present) return MISSING;
-                    node = acc.node;
-                } else {
-                    return MISSING;
-                }
+                NodeWalker.tryGetAccessInArray(node, index.index, index.pointerRaw, acc);
+                if (!acc.present) return MISSING;
+                node = acc.node;
             } else if (ps instanceof PathSegment.Append
                     && ((PathSegment.Append) ps).pointerRaw != null) {
                 // On objects, "-" is a member name; on arrays it is not a readable element.
-                if (!((PathSegment.Append) ps).isObjectKey(jt)) return MISSING;
-                NodeWalker.getAccessInObject(node, "-", acc);
+                NodeWalker.tryGetAccessInObject(node, "-", acc);
                 if (!acc.present) return MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Descendant) {
@@ -1529,40 +1514,28 @@ public class JsonPath {
             if (node ==  null) return;
             PathSegment ps = segments[i];
             if (i == endExclusive - 1 && endExclusive == segments.length && ps instanceof PathSegment.Function) break;
+            if (ps instanceof PathSegment.Name) {
+                NodeWalker.tryGetAccessInObject(node, ((PathSegment.Name) ps).name, acc);
+                if (!acc.present) return;
+                node = acc.node;
+                continue;
+            }
+            if (ps instanceof PathSegment.Index) {
+                PathSegment.Index index = (PathSegment.Index) ps;
+                NodeWalker.tryGetAccessInArray(node, index.index, index.pointerRaw, acc);
+                if (!acc.present) return;
+                node = acc.node;
+                continue;
+            }
+            if (ps instanceof PathSegment.Append && ((PathSegment.Append) ps).pointerRaw != null) {
+                NodeWalker.tryGetAccessInObject(node, "-", acc);
+                if (!acc.present) return;
+                node = acc.node;
+                continue;
+            }
             JsonType jt = JsonType.of(node);
             final int nextI = i + 1;
-            if (ps instanceof PathSegment.Name) {
-                if (jt.isObject()) {
-                    String name = ((PathSegment.Name) ps).name;
-                    NodeWalker.getAccessInObject(node, name, acc);
-                    if (acc.present) {
-                        node = acc.node;
-                        continue;
-                    }
-                }
-            } else if (ps instanceof PathSegment.Index) {
-                PathSegment.Index index = (PathSegment.Index) ps;
-                if (jt.isArray()) {
-                    NodeWalker.getAccessInArray(node, index.index, acc);
-                    if (!acc.present) return;
-                    node = acc.node;
-                    continue;
-                } else if (index.isObjectKey(jt)) {
-                    NodeWalker.getAccessInObject(node, index.pointerRaw, acc);
-                    if (acc.present) {
-                        node = acc.node;
-                        continue;
-                    }
-                }
-            } else if (ps instanceof PathSegment.Append && ((PathSegment.Append) ps).pointerRaw != null) {
-                if (((PathSegment.Append) ps).isObjectKey(jt)) {
-                    NodeWalker.getAccessInObject(node, "-", acc);
-                    if (acc.present) {
-                        node = acc.node;
-                        continue;
-                    }
-                }
-            } else if (ps instanceof PathSegment.Wildcard) {
+            if (ps instanceof PathSegment.Wildcard) {
                 if (jt.isObject()) {
                     NodeWalker.forEachObject(node,
                             (k, v) -> _findAll(root, v, nextI, endExclusive, result, converter, acc));
