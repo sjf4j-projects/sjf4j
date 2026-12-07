@@ -23,11 +23,13 @@ final class MappingReadEmitter {
     private final TypeSystem types;
     private final NodeReadEmitter reads;
     private final String knownObjectRoot;
+    private final boolean logicalRootGuarded;
 
-    MappingReadEmitter(CompilationContext context, String knownObjectRoot) {
+    MappingReadEmitter(CompilationContext context, String knownObjectRoot, boolean logicalRootGuarded) {
         this.types = context.types;
         this.reads = new NodeReadEmitter(types);
         this.knownObjectRoot = knownObjectRoot;
+        this.logicalRootGuarded = logicalRootGuarded;
     }
 
     boolean emitAutomaticPresenceGuard(
@@ -75,7 +77,7 @@ final class MappingReadEmitter {
         String present = MappingEmissionSupport.memberPresent(access, source, member,
                 source.equals(knownObjectRoot));
 
-        if (types.isObject(read.rootType())) {
+        if (types.isObject(read.rootType()) && !logicalRootGuarded) {
             present = "!(" + reads.logicalNull(read.rootType(), source) + ") && " + present;
         } else if (!MappingEmissionSupport.rootKnownNonNull(plan)) {
             present = source + " != null && " + present;
@@ -337,7 +339,8 @@ final class MappingReadEmitter {
                             .isPrimitive();
 
             boolean dynamicOwner = types.isObject(currentType);
-            boolean guardParent = dynamicOwner || !parentPrimitive && !(first && rootKnownNonNull);
+            boolean guardParent = dynamicOwner && !(first && logicalRootGuarded)
+                    || !parentPrimitive && !(first && rootKnownNonNull);
             boolean primitiveLast = primitiveDirect &&
                     step == read.steps().get(read.steps().size() - 1) &&
                     valueType.getKind().isPrimitive() &&
