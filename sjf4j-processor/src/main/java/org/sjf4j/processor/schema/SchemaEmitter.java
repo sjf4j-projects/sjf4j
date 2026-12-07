@@ -444,8 +444,13 @@ final class SchemaEmitter {
         List<String> body = new ArrayList<>();
         emitValue(body, check.child, check.content, content, planName, strictFormat, depth, onFailure);
         if (body.isEmpty()) return;
-        lines.add(check.content.type + " " + content + " = "
-                + OptionalEmitter.unwrap(check.wrapperKind, expression, !value.nullable) + ";");
+        // An Object-typed content may contain further runtime wrapper layers.
+        // Project them once at this location rather than in each keyword predicate.
+        String projection = check.content.shape == SchemaValue.Shape.DYNAMIC
+                && check.content.externalAdapter == null
+                ? "org.sjf4j.util.Optionals.unwrapAll(" + expression + ")"
+                : OptionalEmitter.unwrap(check.wrapperKind, expression, !value.nullable);
+        lines.add(check.content.type + " " + content + " = " + projection + ";");
         lines.addAll(body);
     }
 

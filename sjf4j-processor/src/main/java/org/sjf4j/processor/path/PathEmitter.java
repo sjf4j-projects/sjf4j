@@ -2,6 +2,8 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.processor.code.MethodSignature;
 import org.sjf4j.processor.code.JavaExpressions;
+import org.sjf4j.processor.code.OptionalEmitter;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
@@ -77,20 +79,26 @@ final class PathEmitter {
         String current = root;
 
         for (Step step : resolved.steps) {
-            if (types.nodeKind(step.resolved.ownerType()).isOptional()) {
-                current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing);
-            }
+            current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing);
             String next = names.newName(stepHint(step));
             emitRead(out, step, current, next, names, ReadMode.STRICT, missing);
             current = next;
         }
 
-        if (resolved.unwrapResult != null) {
-            current = reads.unwrapOptional(out, names, resolved.unwrapResult, current, true);
-            if (method.getReturnType().getKind().isPrimitive()) {
-                out.line("if (" + current + " == null) " + missing);
-            }
+        TypeMirror returnType = method.getReturnType();
+        CompiledNodeKind kind = types.nodeKind(resolved.resultType);
+        if (returnType.getKind().isPrimitive() && kind.isOptional() && kind != CompiledNodeKind.OPTIONAL) {
+            // A terminal primitive wrapper can return its content directly.
+            out.line("if (!" + OptionalEmitter.isPresent(kind, current, true) + ") " + missing);
+            out.line("return " + OptionalEmitter.get(kind, current) + ";");
+            out.endBlock();
+            return;
         }
+        String projected = reads.projectOptional(out, names, resolved.resultType, returnType, current, true);
+        if (returnType.getKind().isPrimitive() && !projected.equals(current)) {
+            out.line("if (" + projected + " == null) " + missing);
+        }
+        current = projected;
         out.line(
                 "return " +
                         current +

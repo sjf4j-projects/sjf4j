@@ -76,28 +76,23 @@ final class PathCompiler {
             currentType = step.resultType;
         }
 
-        TypeMirror unwrapResult = null;
-        if (types.nodeKind(currentType).isOptional()
-                && !types.isAssignableBoxedGeneric(currentType, plan.method.getReturnType())) {
-            unwrapResult = currentType;
-            currentType = types.unwrapOptionalType(currentType);
-        }
+        TypeMirror projected = types.optionalProjectionType(currentType, plan.method.getReturnType());
         if (!types.isAssignableBoxedGeneric(
-                currentType,
+                projected,
                 plan.method.getReturnType())) {
 
             error(
                     plan.method,
                     generated,
                     "@GetByPath return type mismatch: cannot assign " +
-                            currentType +
+                            projected +
                             " to " +
                             plan.method.getReturnType());
 
             return null;
         }
 
-        return new PathPlan.Get(plan, steps, unwrapResult);
+        return new PathPlan.Get(plan, steps, currentType);
     }
 
     /*
