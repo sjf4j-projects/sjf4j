@@ -149,10 +149,15 @@ final class FindCompiler {
                 }
             }
             FindPlan.Step next = compileSelection(content, segment, segments, index, resultType, optional);
-            List<FindPlan.Step> absent = segment instanceof PathSegment.Filter
-                    ? java.util.Collections.singletonList(scalarFilter(owner, segment, segments, index, resultType, true))
-                    : null;
-            return new FindPlan.Step(FindPlan.Kind.UNWRAP, segment, index, owner, content, null, next, absent);
+            List<FindPlan.Step> alternatives = null;
+            if (segment instanceof PathSegment.Filter) {
+                alternatives = new ArrayList<>();
+                alternatives.add(scalarFilter(owner, segment, segments, index, resultType, true));
+                if (next.traversal == FindPlan.Traversal.DYNAMIC) {
+                    alternatives.add(scalarFilter(owner, segment, segments, index, resultType, false));
+                }
+            }
+            return new FindPlan.Step(FindPlan.Kind.UNWRAP, segment, index, owner, content, null, next, alternatives);
         }
         if (ownerKind.isValueCodec() && !(segment instanceof PathSegment.Filter)) {
             if (optional || segment instanceof PathSegment.Wildcard

@@ -220,8 +220,22 @@ final class FindEmitter {
             case UNWRAP: {
                 String content = reads.unwrapOptional(out, names, step.ownerType, owner, ownerKnownNonNull);
                 out.beginBlock("if (" + content + " != null)");
-                emitStep(out, names, step.next, content, root, result,
-                        filters, descendants, accessVar, true, null);
+                if (step.alternatives.size() > 1) {
+                    String adapter = step.next.access.externalAdapter();
+                    String shape = names.newName("shape");
+                    out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + content + ");");
+                    out.beginBlock("if (" + shape + ".isObject() || " + shape + ".isArray())");
+                    emitStep(out, names, step.next, content, root, result,
+                            filters, descendants, accessVar, true, shape);
+                    out.endBlock();
+                    out.beginBlock("else");
+                    emitStep(out, names, step.alternatives.get(1), owner, root, result,
+                            filters, descendants, accessVar, true, null);
+                    out.endBlock();
+                } else {
+                    emitStep(out, names, step.next, content, root, result,
+                            filters, descendants, accessVar, true, null);
+                }
                 out.endBlock();
                 if (!step.alternatives.isEmpty()) {
                     out.beginBlock("else" + (ownerKnownNonNull ? "" : " if (" + owner + " != null)"));
@@ -238,9 +252,6 @@ final class FindEmitter {
                         && !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
                     value = reads.unwrapOptional(out, names, valueType, value, ownerKnownNonNull);
                     valueType = types.unwrapOptionalType(valueType);
-                    if (types.isObject(valueType) && !types.nodeKind(step.valueType).isOptional()) {
-                        value = "org.sjf4j.util.Optionals.unwrapAll(" + value + ")";
-                    }
                 }
                 if (!types.isObject(step.valueType) &&
                         !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
