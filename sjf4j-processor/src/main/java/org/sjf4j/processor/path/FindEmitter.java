@@ -246,13 +246,9 @@ final class FindEmitter {
                 return;
             }
             case COLLECT: {
-                String value = owner;
-                TypeMirror valueType = step.ownerType;
-                if (types.nodeKind(valueType).isOptional()
-                        && !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
-                    value = reads.unwrapOptional(out, names, valueType, value, ownerKnownNonNull);
-                    valueType = types.unwrapOptionalType(valueType);
-                }
+                TypeMirror valueType = types.optionalProjectionType(step.ownerType, step.valueType);
+                String value = reads.projectOptional(out, names, step.ownerType, step.valueType,
+                        owner, ownerKnownNonNull);
                 if (!types.isObject(step.valueType) &&
                         !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
                     if (types.isObject(step.ownerType) && !types.nodeKind(step.valueType).isOptional()) {
