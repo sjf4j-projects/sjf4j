@@ -151,7 +151,7 @@ class CompiledValidatorExternalNodeProcessorTest {
         String code = result.generatedSource("fixture/Validator_Impl.java");
         assertTrue(code.contains("Extensions.ADAPTER.jsonType("), code);
         assertFalse(code.contains("SchemaPlan"), code);
-        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> tree = loader.loadClass("fixture.Tree");
             Constructor<?> node = tree.getConstructor(Object.class);
             Class<?> impl = loader.loadClass("fixture.Validator_Impl");
