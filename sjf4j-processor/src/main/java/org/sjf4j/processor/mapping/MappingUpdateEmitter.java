@@ -559,93 +559,16 @@ final class MappingUpdateEmitter {
 
         out.beginBlock("else");
 
-        if (policy == ObjectPolicy.PUT_IF_ABSENT) {
-
-            String entry =
-                    names.newName("entry");
-
-            out.line(
-                    "for (Object " +
-                            entry +
-                            " : ((java.util.Map) " +
-                            value +
-                            ").entrySet()) {");
-
-            out.indent();
-
-            out.beginBlock(
-                    "if (!((java.util.Map) " +
-                            existing +
-                            ").containsKey(" +
-                            "((java.util.Map.Entry) " +
-                            entry +
-                            ").getKey()) || " +
-                            "((java.util.Map) " +
-                            existing +
-                            ").get(" +
-                            "((java.util.Map.Entry) " +
-                            entry +
-                            ").getKey()) == null)");
-
-            out.line(
-                    "((java.util.Map) " +
-                            existing +
-                            ").put(" +
-                            "((java.util.Map.Entry) " +
-                            entry +
-                            ").getKey(), " +
-                            "((java.util.Map.Entry) " +
-                            entry +
-                            ").getValue());");
-
+        if (policy != ObjectPolicy.PUT) {
+            String entry = names.newName("entry");
+            String map = "((java.util.Map) " + existing + ")";
+            String key = "((java.util.Map.Entry) " + entry + ").getKey()";
+            out.beginBlock("for (Object " + entry + " : ((java.util.Map) " + value + ").entrySet())");
+            out.beginBlock("if (" + MappingEmissionSupport.mapEntryCondition(out, names, types,
+                    access.readType(), map, key, policy) + ")");
+            out.line(map + ".put(" + key + ", ((java.util.Map.Entry) " + entry + ").getValue());");
             out.endBlock();
-
-            out.dedent();
-            out.line("}");
-
-        } else if (policy == ObjectPolicy.PUT_IF_PRESENT) {
-
-            String entry =
-                    names.newName("entry");
-
-            out.line(
-                    "for (Object " +
-                            entry +
-                            " : ((java.util.Map) " +
-                            value +
-                            ").entrySet()) {");
-
-            out.indent();
-
-            out.beginBlock(
-                    "if (((java.util.Map) " +
-                            existing +
-                            ").containsKey(" +
-                            "((java.util.Map.Entry) " +
-                            entry +
-                            ").getKey()) && " +
-                            "((java.util.Map) " +
-                            existing +
-                            ").get(" +
-                            "((java.util.Map.Entry) " +
-                            entry +
-                            ").getKey()) != null)");
-
-            out.line(
-                    "((java.util.Map) " +
-                            existing +
-                            ").put(" +
-                            "((java.util.Map.Entry) " +
-                            entry +
-                            ").getKey(), " +
-                            "((java.util.Map.Entry) " +
-                            entry +
-                            ").getValue());");
-
             out.endBlock();
-
-            out.dedent();
-            out.line("}");
 
         } else {
             /*
