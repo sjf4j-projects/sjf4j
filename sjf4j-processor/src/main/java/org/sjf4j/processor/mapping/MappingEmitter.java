@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.code.NameHints;
+import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.OptionalEmitter;
 
 import org.sjf4j.processor.creator.CreatorEmitter;
@@ -25,6 +26,7 @@ public final class MappingEmitter {
 
     private final CompilationContext context;
     private final TypeSystem types;
+    private final NodeReadEmitter reads;
     private final ConversionWriter conversions;
     private final MappingReadEmitter sourceReads;
     private final MappingValueEmitter valueEmitter;
@@ -36,6 +38,7 @@ public final class MappingEmitter {
                    MappingCompiler.CompiledMethod compiled) {
         this.context = context;
         this.types = context.types;
+        this.reads = new NodeReadEmitter(types);
         this.conversions = conversions;
         MappingPlan plan = compiled.plan();
         this.objectRootAdapter = compiled.objectRootAdapter;
@@ -62,12 +65,18 @@ public final class MappingEmitter {
         out.line("@SuppressWarnings({\"unchecked\", \"rawtypes\"})");
         out.line("@Override");
         out.beginBlock(MethodSignature.override(plan.method(), plan.methodType(), true));
-        emitNullRootGuard(out, plan);
+        emitNullRootGuard(out, compiled);
 
         if (compiled.kind() == MappingCompiler.CompiledMethod.Kind.ROOT) {
             emitRoot(out, names, compiled, generated);
             out.endBlock();
             return;
+        }
+
+        if (plan.update() && plan.sources().size() == 1 && plan.rules().isEmpty()
+                && types.nodeKind(plan.primarySourceType()).isOptional()) {
+            out.line("if (" + reads.logicalNull(plan.primarySourceType(),
+                    plan.primarySource().getSimpleName().toString()) + ") return;");
         }
 
         // Automatic single-source object projection has one known root shape.
@@ -88,11 +97,18 @@ public final class MappingEmitter {
         MappingCompiler.Read source = compiled.rootSource();
         String sourceValue = sourceReads.emitRead(out, names, source, MappingEmissionSupport.rootKnownNonNull(compiled.plan()));
         boolean sourceKnownNonNull = sourceReads.readKnownNonNull(compiled.plan(), source);
+        TypeMirror sourceType = source.type();
+        if (compiled.plan().update() && types.nodeKind(sourceType).isOptional()) {
+            sourceValue = reads.unwrapOptional(out, names, sourceType, sourceValue, sourceKnownNonNull);
+            sourceType = types.unwrapOptionalType(sourceType);
+            out.line("if (" + sourceValue + " == null) return;");
+            sourceKnownNonNull = true;
+        }
 
         if (compiled.rootKind == MappingCompiler.CompiledMethod.RootKind.CREATE) {
 
             String value = conversions.emit(out, names, compiled.plan(), compiled.rootConversion(),
-                    sourceValue, source.type(), compiled.plan().targetType(), sourceKnownNonNull, generated);
+                    sourceValue, sourceType, compiled.plan().targetType(), sourceKnownNonNull, generated);
             if (compiled.guardRootConversionNull) {
                 out.line("if (" + value + " == null) return "
                         + MappingEmissionSupport.primitiveDefault(compiled.plan().targetType().getKind()) + ";");
@@ -112,7 +128,7 @@ public final class MappingEmitter {
                                 compiled.plan(),
                                 compiled.rootConversion(),
                                 sourceValue,
-                                source.type(),
+                                sourceType,
                                 compiled.plan()
                                         .targetType(),
                                 sourceKnownNonNull,
@@ -138,7 +154,7 @@ public final class MappingEmitter {
                         compiled.plan(),
                         compiled.rootConversion(),
                         sourceValue,
-                        source.type(),
+                        sourceType,
                         compiled.plan()
                                 .targetType(),
                         target,
@@ -181,11 +197,9 @@ public final class MappingEmitter {
         for (MappingCompiler.Assignment assignment :
                 compiled.assignments()) {
 
-            boolean presentOnly =
-                    sourceReads.emitAutomaticPresenceGuard(
-                            out,
-                            compiled.plan(),
-                            assignment);
+            boolean presentValue = valueEmitter.requiresPresentValue(plan, assignment.value(), false);
+            boolean presentOnly = !presentValue && sourceReads.emitAutomaticPresenceGuard(
+                    out, plan, assignment);
 
             if (updates.emitDirectMapUpdate(
                     out,
@@ -207,7 +221,7 @@ public final class MappingEmitter {
             // Keep locals when a nullable value is tested and written (IGNORE).
             String value = sourceReads.inlineDirectPropertyRead(plan, assignment);
             String present = null;
-            if (valueEmitter.requiresPresentValue(plan, assignment.value(), false)) {
+            if (presentValue) {
                 present = names.newName("sourcePresent");
                 out.line("boolean " + present + " = false;");
                 value = valueEmitter.emitPresentValue(out, names, plan, assignment.value(), generated, present, false);
@@ -248,8 +262,9 @@ public final class MappingEmitter {
 
     private void emitNullRootGuard(
             JavaWriter out,
-            MappingPlan plan) {
+            MappingCompiler.CompiledMethod compiled) {
 
+        MappingPlan plan = compiled.plan();
         StringBuilder condition =
                 new StringBuilder();
 
@@ -285,6 +300,8 @@ public final class MappingEmitter {
                             ") return " + (plan.targetType().getKind().isPrimitive()
                                     ? MappingEmissionSupport.primitiveDefault(plan.targetType().getKind())
                                     : types.nodeKind(plan.targetType()).isOptional()
+                                    && !(compiled.kind() == MappingCompiler.CompiledMethod.Kind.ROOT
+                                    && compiled.rootConversion().kind() == ConverterResolver.Conversion.Kind.RAW_CAST)
                                     ? OptionalEmitter.empty(types.nodeKind(plan.targetType())) : "null") + ";");
 
         } else {

@@ -2,6 +2,8 @@ package org.sjf4j.testbench.processor.mapper.jdbc;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
+import org.sjf4j.Sjf4j;
+import org.sjf4j.TypeReference;
 import org.sjf4j.annotation.mapping.Mapping;
 import org.sjf4j.annotation.mapping.jdbc.ColumnProjectionPolicy;
 import org.sjf4j.annotation.mapping.jdbc.CompiledJdbcMapper;
@@ -98,10 +100,18 @@ class JdbcOptionalTest {
         try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:jdbc-optional");
              Statement statement = connection.createStatement()) {
             try (ResultSet rs = statement.executeQuery(PRESENT)) {
-                assertEquals(present, mapper.single(rs));
+                Row row = mapper.single(rs);
+                assertEquals(present, row);
+                assertEquals(Sjf4j.global().convert(0, OptionalInt.class), row.count());
+                assertEquals(Sjf4j.global().convert(0, new TypeReference<Optional<OptionalInt>>() {}),
+                        row.nested());
             }
             try (ResultSet rs = statement.executeQuery(ABSENT)) {
-                assertEquals(absent, mapper.single(rs));
+                Row row = mapper.single(rs);
+                assertEquals(absent, row);
+                assertEquals(Sjf4j.global().convert(null, OptionalInt.class), row.count());
+                assertEquals(Sjf4j.global().convert(null, new TypeReference<Optional<OptionalInt>>() {}),
+                        row.nested());
             }
             try (ResultSet rs = statement.executeQuery(PRESENT + " union all " + ABSENT + " order by \"day\" nulls last")) {
                 assertEquals(List.of(present, absent), mapper.all(rs));

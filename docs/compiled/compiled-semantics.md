@@ -270,7 +270,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
 | N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
 | N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
-| N17 | Native Optional wrappers | ? | ? | D typed value conversion and source/target paths; Y dynamic content; E root update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | D/Y/F according to content schema plan |
+| N17 | Native Optional wrappers | ? | ? | D typed value conversion and source/target paths; Y dynamic content; E Optional root target update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | D/Y/F according to content schema plan |
 
 Mapper supports root create and property/element Optional conversion, including
 recursive wrapper and content conversion. Assignable wrapper reuse retains
@@ -284,8 +284,18 @@ an empty source converted to a primitive root uses the existing primitive
 default. Source paths resolve through Optional owners without consuming an
 extra path segment. Target paths also traverse present Optional owners;
 EnsureMapping may materialize a concrete missing content type and rewrap it.
-Root Optional in-place Mapper updates remain unsupported. Unresolved target content requires assignable
-reuse or an explicit converter. JDBC columns compose the existing content
+Root Optional **target** in-place updates remain unsupported; an Optional
+source can update a mutable POJO/JOJO or a supported root Map/array target.
+Empty source owners cause no update; absent source members do not overwrite
+existing values even when the selected leaf conversion is not Optional.
+Optional-valued target properties are assigned as complete Java values, not
+implicitly updated as inner containers. Explicit per-property container
+policies on those targets are rejected. Conditional Map update policies test
+logical null, including empty Optional values, in both direct and materialized
+update plans. A raw CAST to Optional is a Java cast, including a null result,
+not wrapper construction. Root self-selection uses the same built-in
+conversion resolver as nested conversion. Unresolved target content requires
+assignable reuse or an explicit converter. JDBC columns compose the existing content
 read plan with Optional construction: SQL NULL maps to an empty outer
 wrapper, and non-null values are wrapped to the declared depth. Primitive
 wrappers use a typed getter and immediate wasNull without boxing. The

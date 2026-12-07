@@ -199,7 +199,10 @@ public final class ConverterResolver {
 
         if (!generated.isValid()) return null;
 
-        if (preferred != null) return preferred;
+        if (preferred != null) {
+            return root && preferred.method() == plan.method()
+                    ? resolveAutomatic(plan, sourceType, targetType, generated, true) : preferred;
+        }
 
         /*
          * Type-level @OneOf is a structural dispatch strategy rather than an
@@ -220,7 +223,9 @@ public final class ConverterResolver {
          */
         if (root) {
             for (MethodCandidate candidate : localMethods) {
-                if (candidate.method == plan.method() && compatible(candidate, sourceType, targetType)) return Conversion.method(sourceType, targetType, candidate.method, null);
+                if (candidate.method == plan.method() && compatible(candidate, sourceType, targetType)) {
+                    return resolveAutomatic(plan, sourceType, targetType, generated, true);
+                }
             }
         }
 
@@ -242,12 +247,12 @@ public final class ConverterResolver {
 
         if (importedMethod != null) return Conversion.method(sourceType, targetType, importedMethod.method, importedMethod.owner);
 
-        // A wrapper adds one layer to the existing conversion graph.
-        if (types.nodeKind(sourceType).isOptional() || types.nodeKind(targetType).isOptional()) {
-            return types.isObject(targetType) ? Conversion.optionalReuse(sourceType, targetType)
-                    : Conversion.optional(sourceType, targetType);
-        }
+        return resolveAutomatic(plan, sourceType, targetType, generated, root);
+    }
 
+    /** Built-in conversion selection, shared by root and nested conversion points. */
+    private Conversion resolveAutomatic(MappingPlan plan, TypeMirror sourceType, TypeMirror targetType,
+                                        GeneratedClass generated, boolean root) {
         /*
          * CAST is a Java operation on the raw runtime value, not an OBNT
          * conversion. Resolve it only after explicit mapper methods, but
@@ -259,6 +264,12 @@ public final class ConverterResolver {
                 && !types.isObject(targetType)
                 && plan.policy().raws == RawPolicy.CAST) {
             return Conversion.rawCast(sourceType, targetType);
+        }
+
+        // A wrapper adds one layer to the existing conversion graph.
+        if (types.nodeKind(sourceType).isOptional() || types.nodeKind(targetType).isOptional()) {
+            return types.isObject(targetType) ? Conversion.optionalReuse(sourceType, targetType)
+                    : Conversion.optional(sourceType, targetType);
         }
 
         /*
@@ -285,7 +296,10 @@ public final class ConverterResolver {
          * unsupported. Direct assignment and explicit mapper methods above are
          * still allowed when javac considers them type-safe.
          */
-        if (!types.isFullyConcrete(sourceType) || !types.isFullyConcrete(targetType)) {
+        if ((!types.isFullyConcrete(sourceType) || !types.isFullyConcrete(targetType))
+                && !(root && isStructuralConversion(sourceType, targetType)
+                && (types.isFullyConcrete(sourceType) || types.nodeKind(sourceType) == CompiledNodeKind.OBJECT_MAP)
+                && (types.isFullyConcrete(targetType) || types.nodeKind(targetType) == CompiledNodeKind.OBJECT_MAP))) {
             error(plan.method(), generated,
                     "compiled mapping requires fully concrete non-container types: " + sourceType + " -> " + targetType);
 

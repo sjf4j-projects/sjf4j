@@ -3,6 +3,10 @@ package org.sjf4j.processor;
 import org.junit.jupiter.api.Test;
 
 import java.net.URLClassLoader;
+import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
+import org.sjf4j.Sjf4j;
+import org.sjf4j.TypeReference;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -169,6 +173,139 @@ class CompiledMapperOptionalTest {
                     mapperType.getMethod("nested", Object.class).invoke(mapper, Optional.of(Optional.of("x"))));
             assertEquals(nestedEmpty, mapperType.getMethod("retain", Object.class).invoke(mapper, nestedEmpty));
         }
+    }
+
+    @Test
+    void updatesExistingRootsThroughOptionalSources() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    void update(Target target, Optional<Source> source);
+                    void updateMapSource(Target target, Optional<Map<String,Object>> source);
+                    @MappingOptions(arrays=ArrayPolicy.ADD)
+                    void append(List<Long> target, Optional<List<Integer>> source);
+                    @MappingOptions(objects=ObjectPolicy.PUT_IF_ABSENT)
+                    void absent(Map<String,Optional<String>> target, Optional<Map<String,String>> source);
+                    @MappingOptions(objects=ObjectPolicy.PUT_IF_PRESENT)
+                    void present(Map<String,Optional<String>> target, Optional<Map<String,String>> source);
+                    @MappingOptions(objects=ObjectPolicy.PUT_IF_ABSENT)
+                    void property(Holder target, Holder source);
+                    class Source { public String label; }
+                    class Target {
+                        public String label = "initial";
+                        public Optional<String> text = Optional.of("initial");
+                    }
+                    class Holder {
+                        public Map<String,Optional<String>> values = new LinkedHashMap<>();
+                    }
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
+            Class<?> targetType = loader.loadClass("fixture.Mapper$Target");
+            Class<?> sourceType = loader.loadClass("fixture.Mapper$Source");
+            Class<?> holderType = loader.loadClass("fixture.Mapper$Holder");
+            Object mapper = mapperType.getConstructor().newInstance();
+            Object target = targetType.getConstructor().newInstance();
+            mapperType.getMethod("update", targetType, Optional.class).invoke(mapper, target, Optional.empty());
+            assertEquals("initial", targetType.getField("label").get(target));
+            Object source = sourceType.getConstructor().newInstance();
+            sourceType.getField("label").set(source, "updated");
+            mapperType.getMethod("update", targetType, Optional.class).invoke(mapper, target, Optional.of(source));
+            assertEquals("updated", targetType.getField("label").get(target));
+            mapperType.getMethod("updateMapSource", targetType, Optional.class)
+                    .invoke(mapper, target, Optional.of(Map.of("text", "mapped")));
+            assertEquals("updated", targetType.getField("label").get(target));
+            assertEquals(Optional.of("mapped"), targetType.getField("text").get(target));
+            Map<String,Object> explicitNull = new LinkedHashMap<>();
+            explicitNull.put("label", null);
+            explicitNull.put("text", null);
+            mapperType.getMethod("updateMapSource", targetType, Optional.class)
+                    .invoke(mapper, target, Optional.of(explicitNull));
+            assertNull(targetType.getField("label").get(target));
+            assertEquals(Optional.empty(), targetType.getField("text").get(target));
+
+            List<Long> list = new ArrayList<>(List.of(1L));
+            mapperType.getMethod("append", List.class, Optional.class).invoke(mapper, list, Optional.empty());
+            assertEquals(List.of(1L), list);
+            mapperType.getMethod("append", List.class, Optional.class)
+                    .invoke(mapper, list, Optional.of(List.of(2, 3)));
+            assertEquals(List.of(1L, 2L, 3L), list);
+
+            Map<String,Optional<String>> values = new LinkedHashMap<>();
+            values.put("empty", Optional.empty());
+            values.put("present", Optional.of("old"));
+            Map<String,String> incoming = Map.of("empty", "new", "present", "new", "missing", "new");
+            mapperType.getMethod("present", Map.class, Optional.class)
+                    .invoke(mapper, values, Optional.of(incoming));
+            assertEquals(Optional.empty(), values.get("empty"));
+            assertEquals(Optional.of("new"), values.get("present"));
+            assertFalse(values.containsKey("missing"));
+            mapperType.getMethod("absent", Map.class, Optional.class)
+                    .invoke(mapper, values, Optional.of(incoming));
+            assertEquals(Map.of("empty", Optional.of("new"), "present", Optional.of("new"),
+                    "missing", Optional.of("new")), values);
+
+            Object holder = holderType.getConstructor().newInstance();
+            Object other = holderType.getConstructor().newInstance();
+            Map<String,Optional<String>> holderValues = new LinkedHashMap<>();
+            holderValues.put("empty", Optional.empty());
+            holderType.getField("values").set(holder, holderValues);
+            holderType.getField("values").set(other, Map.of("empty", Optional.of("new")));
+            mapperType.getMethod("property", holderType, holderType).invoke(mapper, holder, other);
+            assertEquals(Optional.of("new"), holderValues.get("empty"));
+        }
+    }
+
+    @Test
+    void strictWrapperConversionAgreesWithRuntimeButRawCastDoesNotConvert() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.Optional;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    Optional<String> strict(Object source);
+                    @MappingOptions(raws=RawPolicy.CAST)
+                    Optional<String> cast(Object source);
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Mapper_Impl");
+            Object mapper = type.getConstructor().newInstance();
+            TypeReference<Optional<String>> target = new TypeReference<Optional<String>>() {};
+            for (Object input : Arrays.asList(null, "text", Optional.empty(), Optional.of("text"))) {
+                assertEquals(Sjf4j.global().convert(input, target),
+                        type.getMethod("strict", Object.class).invoke(mapper, input));
+            }
+            Optional<String> value = Optional.of("raw");
+            assertSame(value, type.getMethod("cast", Object.class).invoke(mapper, value));
+            assertNull(type.getMethod("cast", Object.class).invoke(mapper, (Object) null));
+            assertInstanceOf(ClassCastException.class, assertThrows(InvocationTargetException.class,
+                    () -> type.getMethod("cast", Object.class).invoke(mapper, "raw")).getCause());
+        }
+    }
+
+    @Test
+    void rejectsContainerUpdatePolicyOnOptionalValueTarget() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    @Mapping(target="values", array=ArrayPolicy.ADD)
+                    void update(Target target, Target source);
+                    class Target { public Optional<List<String>> values; }
+                }
+                """), CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("container update policies do not apply"), result.diagnostics());
     }
 
     @Test

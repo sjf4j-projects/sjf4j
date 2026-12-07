@@ -137,9 +137,15 @@ final class MappingValueEmitter {
     boolean requiresPresentValue(MappingPlan plan, MappingCompiler.Value value, boolean constructorArgument) {
         if (value.kind() != MappingCompiler.Value.Kind.READ) return false;
         return value.conversion().optionalConversion()
-                || !constructorArgument && plan.policy().nulls == NullValuePolicy.IGNORE
-                && value.conversion().kind() == ConverterResolver.Conversion.Kind.DIRECT
-                && types.isObject(value.read().type());
+                || !constructorArgument && (value.read().hasOptionalOwner(types)
+                || ignoresLogicalSourceNull(plan, value));
+    }
+
+    private boolean ignoresLogicalSourceNull(MappingPlan plan, MappingCompiler.Value value) {
+        return plan.policy().nulls == NullValuePolicy.IGNORE
+                && (value.conversion().optionalConversion()
+                || value.conversion().kind() == ConverterResolver.Conversion.Kind.DIRECT
+                && types.isObject(value.read().type()));
     }
 
     /** Keeps missing reads and null-ignore distinct from a converted empty wrapper. */
@@ -150,7 +156,7 @@ final class MappingValueEmitter {
         String source = sourceReads.emitRead(out, names, read,
                 MappingEmissionSupport.rootKnownNonNull(plan), false, null, present, true);
         if (read.rootValue()) out.line(present + " = true;");
-        if (!constructorArgument && plan.policy().nulls == NullValuePolicy.IGNORE
+        if (!constructorArgument && ignoresLogicalSourceNull(plan, value)
                 && !read.type().getKind().isPrimitive()) {
             out.line(present + " = " + present + " && !(" + reads.logicalNull(read.type(), source) + ");");
         }

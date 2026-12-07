@@ -266,13 +266,9 @@ public final class ConversionEmitter
                 cast(resolved.sourceKeyType(), entry + ".getKey()") + ";");
         String key = emit(out, names, resolved.keyConversion(), rawKey);
 
-        if (policy == ObjectPolicy.PUT_IF_ABSENT) {
-            out.beginBlock("if (!" + target + ".containsKey(" + key + ") || " +
-                    target + ".get(" + key + ") == null)");
-
-        } else if (policy == ObjectPolicy.PUT_IF_PRESENT) {
-            out.beginBlock("if (" + target + ".containsKey(" + key + ") && " +
-                    target + ".get(" + key + ") != null)");
+        if (policy != ObjectPolicy.PUT) {
+            out.beginBlock("if (" + MappingEmissionSupport.mapEntryCondition(out, names, types,
+                    targetType, target, key, policy) + ")");
         }
 
         String rawValue = names.newName("value");
