@@ -57,6 +57,23 @@ public final class NodeReadEmitter {
         return value;
     }
 
+    /** Tests Java null or native Optional absence at a path location. */
+    public String isNull(TypeMirror type, String value) {
+        CompiledNodeKind kind = types.nodeKind(type);
+        if (kind.isOptional()) {
+            TypeMirror content = types.optionalReadType(type);
+            if (kind != CompiledNodeKind.OPTIONAL
+                    || !types.nodeKind(content).isOptional() && !types.isCompileTimeUnknown(content)
+                    && !types.isObject(content)) {
+                return "!" + OptionalEmitter.isPresent(kind, value, false);
+            }
+        }
+        if (kind.isOptional() || types.isObject(type)) {
+            return "org.sjf4j.util.Optionals.isNullOrEmpty(" + value + ")";
+        }
+        return value + " == null";
+    }
+
     /** @param key already escaped Java string expression, or a String parameter */
     public String name(NodeAccess access, String owner, String key) {
         String expression = rawName(access, owner, key);

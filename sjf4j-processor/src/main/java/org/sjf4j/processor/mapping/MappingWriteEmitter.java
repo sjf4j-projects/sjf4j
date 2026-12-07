@@ -98,13 +98,12 @@ final class MappingWriteEmitter {
             TypeMirror readType = access.readType();
             boolean wrapped = types.nodeKind(readType).isOptional();
             if (wrapped) child = reads.unwrapOptional(out, names, readType, child, false);
-            String absent = !wrapped && types.isObject(readType)
-                    ? "org.sjf4j.util.Optionals.isNullOrEmpty(" + child + ")" : child + " == null";
+            String absent = wrapped ? child + " == null" : reads.isNull(readType, child);
 
             switch (target.mode()) {
                 case STRICT:
                     if (!wrapped && types.isObject(readType)) {
-                        out.line("if (" + absent + ") throw new NullPointerException(\"missing target path parent\");");
+                        out.line("if (" + absent + ") throw new NullPointerException(\"'missing target path parent' must not be null\");");
                     } else out.line(
                             "org.sjf4j.util.Asserts.notNull(" +
                                     child +
