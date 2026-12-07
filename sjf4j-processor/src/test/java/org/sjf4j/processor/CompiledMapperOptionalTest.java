@@ -43,7 +43,7 @@ class CompiledMapperOptionalTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Mapper_Impl.java");
         assertTrue(generated.contains(".getAsInt()"), generated);
-        assertTrue(generated.contains("java.util.OptionalInt.of(source)"), generated);
+        assertTrue(generated.contains("return OptionalInt.of(source);"), generated);
 
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
@@ -123,6 +123,43 @@ class CompiledMapperOptionalTest {
             Object explicit = mapperType.getMethod("construct", Map.class).invoke(mapper, source);
             assertEquals(Optional.empty(), recordType.getMethod("name").invoke(explicit));
             assertEquals(OptionalInt.empty(), recordType.getMethod("count").invoke(explicit));
+        }
+    }
+
+    @Test
+    void resolvesDynamicWrapperLayersWithoutLosingTargetNesting() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.CompiledMapper;
+                @CompiledMapper public interface Mapper {
+                    Optional<Target> object(Object source);
+                    Optional<List<String>> list(Object source);
+                    Optional<Optional<String>> nested(Object source);
+                    Optional<Object> retain(Object source);
+                    Optional<Target> typed(Optional<Object> source);
+                    class Target { public String label; }
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
+            Object mapper = mapperType.getConstructor().newInstance();
+            Optional<?> nestedEmpty = Optional.of(Optional.empty());
+            Optional<?> nestedObject = Optional.of(Optional.of(Map.of("label", "mapped")));
+            assertEquals(Optional.empty(), mapperType.getMethod("object", Object.class).invoke(mapper, nestedEmpty));
+            assertEquals(Optional.empty(), mapperType.getMethod("list", Object.class).invoke(mapper, nestedEmpty));
+            assertEquals(Optional.empty(), mapperType.getMethod("typed", Optional.class).invoke(mapper, nestedEmpty));
+            Optional<?> target = (Optional<?>) mapperType.getMethod("object", Object.class).invoke(mapper, nestedObject);
+            assertEquals("mapped", target.get().getClass().getField("label").get(target.get()));
+            assertEquals(Optional.of(List.of("x")), mapperType.getMethod("list", Object.class)
+                    .invoke(mapper, Optional.of(Optional.of(List.of("x")))));
+            assertEquals(Optional.of(Optional.empty()),
+                    mapperType.getMethod("nested", Object.class).invoke(mapper, nestedEmpty));
+            assertEquals(Optional.of(Optional.of("x")),
+                    mapperType.getMethod("nested", Object.class).invoke(mapper, Optional.of(Optional.of("x"))));
+            assertEquals(nestedEmpty, mapperType.getMethod("retain", Object.class).invoke(mapper, nestedEmpty));
         }
     }
 

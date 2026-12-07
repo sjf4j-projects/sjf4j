@@ -408,6 +408,17 @@ public final class ConversionEmitter
                     + " : org.sjf4j.util.Optionals.unwrap(" + raw + ", " + kind + ");");
         }
 
+        ConversionCompiler.CompiledConversion child = conversion.elementConversion();
+        // Preserve one layer for each requested target wrapper. Once the
+        // target content is an ordinary typed value, a dynamically typed
+        // source must expose its actual content before structural dispatch.
+        if (types.isObject(child.sourceType()) && !types.isObject(child.targetType())
+                && !types.nodeKind(child.targetType()).isOptional()
+                && child.kind() != ConversionCompiler.CompiledConversion.Kind.METHOD
+                && child.kind() != ConversionCompiler.CompiledConversion.Kind.RAW_CAST) {
+            out.line(content + " = org.sjf4j.util.Optionals.unwrapAll(" + content + ");");
+        }
+
         String result = names.newName("converted");
         out.line(JavaExpressions.boxedType(types, conversion.targetType()) + " " + result + " = "
                 + (targetKind.isOptional() ? OptionalEmitter.empty(targetKind) : "null") + ";");
