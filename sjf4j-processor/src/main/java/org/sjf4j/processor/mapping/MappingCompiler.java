@@ -9,6 +9,7 @@ import org.sjf4j.path.JsonPath;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.creator.CreatorPlan;
+import org.sjf4j.processor.creator.StandardCreatorResolver;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.ResolvedPath;
 import org.sjf4j.processor.access.ResolvedStep;
@@ -969,21 +970,27 @@ public final class MappingCompiler {
                                 "' contains a read-only intermediate segment");
                         return null;
                     }
-                    if (rule.mode() == TargetPlan.WriteMode.ENSURE
-                            && (types.nodeKind(access.readType()).isOptional()
-                            || types.nodeKind(access.writeType()).isOptional())) {
-                        TypeMirror read = access.readType();
-                        TypeMirror write = access.writeType();
-                        TypeMirror content = types.optionalConstructionType(read);
-                        if (!types.nodeKind(read).isOptional() || !types.isAssignableBoxedGeneric(read, write)
-                                || content == null || !types.isFullyConcrete(content)) {
-                            error(method, generated, "@EnsureMapping cannot construct Optional intermediate: " + read);
-                            return null;
-                        }
-                    }
                     return access.readType();
                 });
-        return resolved == null ? null : TargetPlan.path(rule.target(), rule.mode(), resolved);
+        if (resolved == null) return null;
+        if (rule.mode() != TargetPlan.WriteMode.ENSURE) return TargetPlan.path(rule.target(), rule.mode(), resolved);
+
+        StandardCreatorResolver standard = new StandardCreatorResolver(context);
+        List<TargetPlan.EnsureCreation> creations = new ArrayList<>();
+        for (int i = 0; i < resolved.steps().size() - 1; i++) {
+            NodeAccess access = resolved.steps().get(i).access();
+            TypeMirror representation = context.access.ensureCreationType(access);
+            if (representation == null) {
+                error(method, generated, "@EnsureMapping intermediate read/write type mismatch: "
+                        + access.readType() + " and " + access.writeType());
+                return null;
+            }
+            CreatorPlan creator = standard.resolveEnsure(representation, true,
+                    problem -> error(method, generated, problem));
+            if (creator == null) return null;
+            creations.add(new TargetPlan.EnsureCreation(representation, creator));
+        }
+        return TargetPlan.ensurePath(rule.target(), resolved, creations);
     }
 
     /*
