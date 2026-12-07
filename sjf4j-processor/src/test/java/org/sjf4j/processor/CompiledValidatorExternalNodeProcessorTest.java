@@ -143,6 +143,29 @@ class CompiledValidatorExternalNodeProcessorTest {
     }
 
     @Test
+    void wrappedLocalAdapterKeepsItsDeclaredProjection() throws Exception {
+        String schema = "{\"type\":[\"string\",\"null\"],\"minLength\":2}";
+        NavigatorTestCompiler.Result result = compile(false,
+                method("valid", "java.util.Optional<Tree>", schema, false));
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Validator_Impl.java");
+        assertTrue(code.contains("Extensions.ADAPTER.jsonType("), code);
+        assertFalse(code.contains("SchemaPlan"), code);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> tree = loader.loadClass("fixture.Tree");
+            Constructor<?> node = tree.getConstructor(Object.class);
+            Class<?> impl = loader.loadClass("fixture.Validator_Impl");
+            Object validator = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", java.util.Optional.class);
+            assertEquals(true, valid.invoke(validator, java.util.Optional.empty()));
+            assertEquals(true, valid.invoke(validator, java.util.Optional.of(node.newInstance((Object) null))));
+            assertEquals(true, valid.invoke(validator, java.util.Optional.of(node.newInstance("ok"))));
+            assertEquals(false, valid.invoke(validator, java.util.Optional.of(node.newInstance("x"))));
+            assertEquals(false, valid.invoke(validator, java.util.Optional.of(node.newInstance(3))));
+        }
+    }
+
+    @Test
     void unsupportedLocalEqualityUsesExistingFallbackContract() throws Exception {
         String[] schemas = {
                 "{\"uniqueItems\":true}",
