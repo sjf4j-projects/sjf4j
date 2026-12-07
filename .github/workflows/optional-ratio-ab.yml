@@ -1,0 +1,54 @@
+name: Optional performance ratio diagnostics
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/optional-ratio-ab.yml'
+      - 'scripts/optional-ratio-ab.sh'
+      - 'scripts/optional-ratio-ab.py'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [schema, map, jsonnode, pojo, parse, gson-write, native-jackson2-write]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        if: matrix.group != 'native-jackson2-write'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: graalvm/setup-graalvm@v1
+        if: matrix.group == 'native-jackson2-write'
+        with:
+          version: '25.5'
+          distribution: graalvm-community
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compare pinned revisions on one runner
+        env:
+          GROUP: ${{ matrix.group }}
+        run: bash scripts/optional-ratio-ab.sh "$GROUP"
+      - name: Publish ratio report
+        if: success()
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python3 scripts/optional-ratio-ab.py "$GROUP" optional-ratio-results > optional-ratio-results/ratios.md
+          cat optional-ratio-results/ratios.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: optional-ratio-${{ matrix.group }}
+          path: optional-ratio-results/
+          if-no-files-found: error
+          retention-days: 30
