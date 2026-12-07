@@ -105,6 +105,21 @@ class JsonTypeTest {
     }
 
     @Test
+    void resolvesDeeplyNestedOptionalShapesWithoutRecursion() {
+        Object value = OptionalDouble.of(1.5);
+        Object empty = Optional.empty();
+        Object atomic = new MapValue();
+        for (int i = 0; i < 10_000; i++) {
+            value = Optional.of(value);
+            empty = Optional.of(empty);
+            atomic = Optional.of(atomic);
+        }
+        assertEquals(JsonType.NUMBER, JsonType.of(value));
+        assertEquals(JsonType.NULL, JsonType.of(empty));
+        assertEquals(JsonType.UNKNOWN, JsonType.of(atomic));
+    }
+
+    @Test
     void classifiesNodeKindsValuesAndSchemaTypes() {
         assertEquals(JsonType.OBJECT, NodeKind.OBJECT_MAP.jsonType());
         assertEquals(JsonType.ARRAY, NodeKind.ARRAY_LIST.jsonType());

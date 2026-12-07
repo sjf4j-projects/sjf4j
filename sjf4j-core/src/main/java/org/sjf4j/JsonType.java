@@ -35,14 +35,19 @@ public enum JsonType {
      * Use {@link #rawOf(Class)} for the default raw encoding shape.
      */
     public static JsonType of(Object node) {
-        while (true) {
-            NodeKind kind = NodeKind.of(node);
-            JsonType shape = kind.jsonType();
-            if (shape != UNKNOWN) return shape;
+        NodeKind kind = NodeKind.of(node);
+        JsonType shape = kind.jsonType();
+        return shape != UNKNOWN ? shape : _resolveUnknownShape(node, kind);
+    }
 
+    private static JsonType _resolveUnknownShape(Object node, NodeKind kind) {
+        while (true) {
             switch (kind) {
                 case OPTIONAL:
                     node = ((Optional<?>) node).orElse(null);
+                    kind = NodeKind.of(node);
+                    JsonType shape = kind.jsonType();
+                    if (shape != UNKNOWN) return shape;
                     break;
                 case OPTIONAL_INT:
                     return ((OptionalInt) node).isPresent() ? NUMBER : NULL;
