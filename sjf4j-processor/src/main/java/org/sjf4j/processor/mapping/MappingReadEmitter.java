@@ -67,38 +67,13 @@ final class MappingReadEmitter {
                         .getSimpleName()
                         .toString();
 
-        String key =
-                JavaWriter.stringLiteral(
-                        ((PathSegment.Name) read.steps()
-                                .get(0)
-                                .segment()).name);
-
-        String present;
-
-        switch (access.kind()) {
-            case MAP:
-                present = source + ".containsKey(" + key + ")";
-                break;
-
-            case JSON_OBJECT:
-                present = source + ".containsKey(" + key + ")";
-                break;
-
-            case EXTERNAL:
-                String adapter = access.externalAdapter();
-                present = adapter + ".containsInObject(" + source + ", " + key + ")";
-                if (!source.equals(knownObjectRoot)) {
-                    present = adapter + ".jsonType(" + source + ").isObject() && " + present;
-                }
-                break;
-
-            case DYNAMIC:
-                present = "org.sjf4j.node.NodeWalker.containsInObject(" + source + ", " + key + ")";
-                break;
-
-            default:
-                return false;
+        if (access.kind() != NodeAccess.Kind.MAP && access.kind() != NodeAccess.Kind.JSON_OBJECT
+                && access.kind() != NodeAccess.Kind.EXTERNAL && access.kind() != NodeAccess.Kind.DYNAMIC) {
+            return false;
         }
+        String member = ((PathSegment.Name) read.steps().get(0).segment()).name;
+        String present = MappingEmissionSupport.memberPresent(access, source, member,
+                source.equals(knownObjectRoot));
 
         if (types.isObject(read.rootType())) {
             present = "!(" + reads.logicalNull(read.rootType(), source) + ") && " + present;
@@ -431,7 +406,8 @@ final class MappingReadEmitter {
                 String present = "true";
                 if (requirePresent) {
                     if (segment instanceof PathSegment.Name) {
-                        present = MappingEmissionSupport.memberPresent(access, current, ((PathSegment.Name) segment).name);
+                        present = MappingEmissionSupport.memberPresent(access, current,
+                                ((PathSegment.Name) segment).name, current.equals(knownObjectRoot));
                     } else if (segment instanceof PathSegment.Index) {
                         int index = ((PathSegment.Index) segment).index;
                         String size = MappingEmissionSupport.sizeExpression(current, access.kind());
