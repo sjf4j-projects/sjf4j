@@ -52,12 +52,18 @@ final class MappingUpdateEmitter {
 
         NodeAccess access = destination.propertyAccess();
 
-        String source =
-                sourceReads.emitRead(
-                        out,
-                        names,
-                        mapped.read(),
-                        MappingEmissionSupport.rootKnownNonNull(plan));
+        boolean wrappedOwner = mapped.read().hasOptionalOwner(types);
+        String source;
+        if (wrappedOwner) {
+            String present = names.newName("sourcePresent");
+            out.line("boolean " + present + " = false;");
+            source = sourceReads.emitRead(out, names, mapped.read(),
+                    MappingEmissionSupport.rootKnownNonNull(plan), false, null, present, true);
+            out.beginBlock("if (" + present + ")");
+        } else {
+            source = sourceReads.emitRead(out, names, mapped.read(),
+                    MappingEmissionSupport.rootKnownNonNull(plan));
+        }
 
         boolean ignoreNull =
                 plan.policy().nulls == NullValuePolicy.IGNORE;
@@ -153,6 +159,7 @@ final class MappingUpdateEmitter {
 
         out.endBlock();
         out.endBlock();
+        if (wrappedOwner) out.endBlock();
 
         return true;
     }
