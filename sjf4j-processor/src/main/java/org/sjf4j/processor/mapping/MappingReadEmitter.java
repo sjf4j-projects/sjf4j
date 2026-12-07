@@ -306,6 +306,12 @@ final class MappingReadEmitter {
             boolean primitiveDirect,
             String finalName,
             String finalReadFlag) {
+        return emitRead(out, names, read, rootKnownNonNull, primitiveDirect, finalName, finalReadFlag, false);
+    }
+
+    String emitRead(JavaWriter out, NameAllocator names, MappingCompiler.Read read,
+                    boolean rootKnownNonNull, boolean primitiveDirect, String finalName,
+                    String finalReadFlag, boolean requirePresent) {
 
         String current =
                 read.root()
@@ -411,7 +417,23 @@ final class MappingReadEmitter {
             }
 
             if (last && finalReadFlag != null) {
-                out.line(finalReadFlag + " = true;");
+                String present = "true";
+                if (requirePresent) {
+                    if (segment instanceof PathSegment.Name) {
+                        present = MappingEmissionSupport.memberPresent(access, current, ((PathSegment.Name) segment).name);
+                    } else if (segment instanceof PathSegment.Index) {
+                        int index = ((PathSegment.Index) segment).index;
+                        String size = MappingEmissionSupport.sizeExpression(current, access.kind());
+                        if (size != null) {
+                            present = index + " >= -" + size + " && " + index + " < " + size;
+                        } else if (access.kind() == NodeAccess.Kind.EXTERNAL) {
+                            present = access.externalAdapter() + ".containsInArray(" + current + ", " + index + ")";
+                        } else {
+                            present = "org.sjf4j.node.NodeWalker.containsInArray(" + current + ", " + index + ")";
+                        }
+                    }
+                }
+                out.line(finalReadFlag + " = " + present + ";");
             }
 
             if (guardParent) {

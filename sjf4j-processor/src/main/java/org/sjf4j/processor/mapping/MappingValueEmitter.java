@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.annotation.mapping.NullValuePolicy;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
@@ -45,6 +46,12 @@ final class MappingValueEmitter {
             case READ: {
                 MappingCompiler.Read read =
                         value.read();
+
+                if (value.conversion().optionalConversion()) {
+                    String present = names.newName("sourcePresent");
+                    out.line("boolean " + present + " = false;");
+                    return emitOptionalValue(out, names, plan, value, generated, present, constructorArgument);
+                }
 
                 // A direct primitive leaf need not be boxed. For constructor
                 // arguments, a missing parent supplies the primitive default;
@@ -116,6 +123,28 @@ final class MappingValueEmitter {
                 throw new AssertionError(
                         value.kind());
         }
+    }
+
+    /** Keeps missing reads and null-ignore distinct from a converted empty wrapper. */
+    String emitOptionalValue(JavaWriter out, NameAllocator names, MappingPlan plan,
+                             MappingCompiler.Value value, GeneratedClass generated,
+                             String present, boolean constructorArgument) {
+        MappingCompiler.Read read = value.read();
+        String source = sourceReads.emitRead(out, names, read,
+                MappingEmissionSupport.rootKnownNonNull(plan), false, null, present, true);
+        if (read.rootValue()) out.line(present + " = true;");
+        if (!constructorArgument && plan.policy().nulls == NullValuePolicy.IGNORE
+                && !read.type().getKind().isPrimitive()) {
+            out.line(present + " = " + present + " && !org.sjf4j.util.Optionals.isNullOrEmpty(" + source + ");");
+        }
+        String converted = names.newName(convertedHint(read));
+        out.line(JavaExpressions.boxedType(types, value.type()) + " " + converted + " = null;");
+        out.beginBlock("if (" + present + ")");
+        String expression = conversions.emit(out, names, plan, value.conversion(), source,
+                read.type(), value.type(), sourceReads.readKnownNonNull(plan, read), generated);
+        out.line(converted + " = " + expression + ";");
+        out.endBlock();
+        return converted;
     }
 
     private static String convertedHint(MappingCompiler.Read read) {

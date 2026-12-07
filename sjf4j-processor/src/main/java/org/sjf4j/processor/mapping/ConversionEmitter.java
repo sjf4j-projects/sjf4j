@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.code.NameHints;
+import org.sjf4j.processor.code.OptionalEmitter;
 import org.sjf4j.processor.mapping.ConversionCompiler.ScalarPlan;
 import org.sjf4j.processor.mapping.ConversionCompiler.ShapePlan;
 
@@ -152,6 +153,7 @@ public final class ConversionEmitter
         }
 
         switch (conversion.kind()) {
+            case OPTIONAL:
             case CONTAINER:
                 collectShared(conversion.elementConversion(), candidates);
                 break;
@@ -350,6 +352,12 @@ public final class ConversionEmitter
             case ONE_OF:
                 return emitNodeMapperTo(out, names, conversion.targetType(), source, "oneOf");
 
+            case OPTIONAL_REUSE:
+                return emitOptionalReuse(out, names, conversion, source, sourceKnownNonNull);
+
+            case OPTIONAL:
+                return emitOptional(out, names, conversion, source, sourceKnownNonNull);
+
             case CONTAINER:
                 return emitContainer(out, names, conversion, source, sourceKnownNonNull);
 
@@ -362,6 +370,53 @@ public final class ConversionEmitter
             default:
                 throw new AssertionError(conversion.kind());
         }
+    }
+
+    private String emitOptionalReuse(JavaWriter out, NameAllocator names,
+                                     ConversionCompiler.CompiledConversion conversion, String source,
+                                     boolean sourceKnownNonNull) {
+        if (sourceKnownNonNull) return source;
+        String raw = names.newName("optional");
+        out.line(JavaExpressions.boxedType(types, conversion.sourceType()) + " " + raw + " = " + source + ";");
+        return "(" + raw + " == null ? " + OptionalEmitter.empty(types.nodeKind(conversion.targetType()))
+                + " : " + raw + ")";
+    }
+
+    private String emitOptional(JavaWriter out, NameAllocator names,
+                                ConversionCompiler.CompiledConversion conversion, String source,
+                                boolean sourceKnownNonNull) {
+        CompiledNodeKind sourceKind = types.nodeKind(conversion.sourceType());
+        CompiledNodeKind targetKind = types.nodeKind(conversion.targetType());
+        String raw = names.newName("optionalSource");
+        out.line(JavaExpressions.boxedType(types, conversion.sourceType()) + " " + raw + " = " + source + ";");
+        String content = raw;
+        if (sourceKind.isOptional()) {
+            content = names.newName("content");
+            out.line(JavaExpressions.boxedType(types, conversion.sourceElementType()) + " " + content
+                    + " = " + OptionalEmitter.unwrap(sourceKind, raw, sourceKnownNonNull) + ";");
+        } else if (types.isObject(conversion.sourceType())) {
+            String kind = names.newName("optionalKind");
+            out.line("org.sjf4j.NodeKind " + kind + " = " + raw
+                    + " == null ? null : org.sjf4j.util.Optionals.kindOf(" + raw + ".getClass());");
+            content = names.newName("content");
+            out.line("Object " + content + " = " + kind + " == null ? " + raw
+                    + " : org.sjf4j.util.Optionals.unwrap(" + raw + ", " + kind + ");");
+        }
+
+        String result = names.newName("converted");
+        out.line(JavaExpressions.boxedType(types, conversion.targetType()) + " " + result + " = "
+                + (targetKind.isOptional() ? OptionalEmitter.empty(targetKind) : "null") + ";");
+        out.beginBlock("if (" + content + " != null)");
+        String value = emit(out, names, conversion.elementConversion(), content, true);
+        if (targetKind.isOptional()) {
+            String converted = names.newName("contentValue");
+            out.line(JavaExpressions.boxedType(types, conversion.targetElementType()) + " " + converted
+                    + " = " + value + ";");
+            value = OptionalEmitter.wrap(targetKind, converted, false);
+        }
+        out.line(result + " = " + value + ";");
+        out.endBlock();
+        return result;
     }
 
     private String emitMethod(ConversionCompiler.CompiledConversion conversion, String source) {
@@ -863,9 +918,29 @@ public final class ConversionEmitter
         }
 
         for (ConversionCompiler.StructuralProperty property : conversion.properties()) {
-            String value = emitStructuralValue(out, names, source, property.name(),
-                    property.source(), property.conversion());
-            emitAccessWrite(out, result, property.name(), property.target(), value);
+            boolean optional = isOptionalConversion(property.conversion());
+            if (optional) {
+                String presence = MappingEmissionSupport.memberPresent(property.source(), source, property.name());
+                out.beginBlock("if (" + presence + ")");
+                String raw = emitAccessRead(out, names, source, property.name(), property.source(), property.conversion());
+                if (property.ignoreNull) {
+                    out.beginBlock("if (!org.sjf4j.util.Optionals.isNullOrEmpty(" + raw + "))");
+                }
+                String value = emit(out, names, property.conversion(), raw);
+                if (property.target().writeType().getKind().isPrimitive()) {
+                    out.beginBlock("if (" + value + " != null)");
+                    emitAccessWrite(out, result, property.name(), property.target(), value);
+                    out.endBlock();
+                } else {
+                    emitAccessWrite(out, result, property.name(), property.target(), value);
+                }
+                if (property.ignoreNull) out.endBlock();
+                out.endBlock();
+            } else {
+                String value = emitStructuralValue(out, names, source, property.name(),
+                        property.source(), property.conversion());
+                emitAccessWrite(out, result, property.name(), property.target(), value);
+            }
         }
 
         if (conversion.dynamicObject() != null) {
@@ -880,6 +955,11 @@ public final class ConversionEmitter
         return result;
     }
 
+    private static boolean isOptionalConversion(ConversionCompiler.CompiledConversion conversion) {
+        return conversion.kind() == ConversionCompiler.CompiledConversion.Kind.OPTIONAL
+                || conversion.kind() == ConversionCompiler.CompiledConversion.Kind.OPTIONAL_REUSE;
+    }
+
     private void emitStructuralConstructor(JavaWriter out, NameAllocator names,
                                            ConversionCompiler.CompiledConversion conversion,
                                            String source, String result) {
@@ -887,8 +967,22 @@ public final class ConversionEmitter
         List<String> values = new ArrayList<>(arguments.size());
 
         for (ConversionCompiler.StructuralArgument argument : arguments) {
-            values.add(emitStructuralValue(out, names, source, argument.name(),
-                    argument.source(), argument.conversion()));
+            if (!isOptionalConversion(argument.conversion())) {
+                values.add(emitStructuralValue(out, names, source, argument.name(),
+                        argument.source(), argument.conversion()));
+                continue;
+            }
+            TypeMirror type = argument.conversion().targetType();
+            String value = names.newName("argument");
+            out.line(JavaExpressions.boxedType(types, type) + " " + value + " = null;");
+            out.beginBlock("if (" + MappingEmissionSupport.memberPresent(argument.source(), source, argument.name()) + ")");
+            String converted = emitStructuralValue(out, names, source, argument.name(),
+                    argument.source(), argument.conversion());
+            out.line(value + " = " + converted + ";");
+            out.endBlock();
+            values.add(type.getKind().isPrimitive()
+                    ? "(" + value + " == null ? " + MappingEmissionSupport.primitiveDefault(type.getKind())
+                    + " : " + value + ")" : value);
         }
 
         out.line(result + " = " +
