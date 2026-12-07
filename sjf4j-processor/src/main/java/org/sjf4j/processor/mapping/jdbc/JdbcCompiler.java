@@ -596,7 +596,8 @@ public final class JdbcCompiler {
     }
 
     private boolean isComputeJdbcType(TypeMirror type) {
-        TypeMirror boxed = types.boxed(type);
+        if (!types.isFullyConcrete(type)) return false;
+        TypeMirror boxed = types.boxed(types.unwrapOptionalType(type));
         return COMPUTE_JDBC_TYPES.contains(erasureName(boxed)) || sameArray(boxed, bytesType);
     }
 
@@ -624,6 +625,12 @@ public final class JdbcCompiler {
             error(method, generated, "JDBC column target type must be fully concrete: " + targetType);
 
             return null;
+        }
+
+        if (types.nodeKind(targetType).isOptional()) {
+            TypeMirror contentType = types.optionalWriteType(targetType);
+            ColumnRead content = columnRead(column, contentType, generated, method, format);
+            return content == null ? null : new ColumnRead(column, targetType, content);
         }
 
         TypeMirror boxed = types.boxed(targetType);
@@ -1148,7 +1155,8 @@ public final class JdbcCompiler {
         TYPED_OBJECT,
 
         NODE_VALUE,
-        DIRECT_CODEC
+        DIRECT_CODEC,
+        OPTIONAL
     }
 
     enum CodecReadKind {
@@ -1162,18 +1170,33 @@ public final class JdbcCompiler {
         private final TypeMirror targetType;
         private final ValueCodecMetadata codec;
         private final CodecReadKind codecReadKind;
+        private final ColumnRead content;
 
         ColumnRead(String column, ReadKind kind, TypeMirror targetType) {
             this(column, kind, targetType, null, null);
         }
 
+        ColumnRead(String column, TypeMirror targetType, ColumnRead content) {
+            this(column, ReadKind.OPTIONAL, targetType, null, null, content);
+        }
+
         ColumnRead(String column, ReadKind kind, TypeMirror targetType, ValueCodecMetadata codec,
                    CodecReadKind codecReadKind) {
+            this(column, kind, targetType, codec, codecReadKind, null);
+        }
+
+        private ColumnRead(String column, ReadKind kind, TypeMirror targetType, ValueCodecMetadata codec,
+                           CodecReadKind codecReadKind, ColumnRead content) {
             this.column = column;
             this.kind = kind;
             this.targetType = targetType;
             this.codec = codec;
             this.codecReadKind = codecReadKind;
+            this.content = content;
+        }
+
+        ColumnRead content() {
+            return content;
         }
 
         CodecReadKind codecReadKind() {
