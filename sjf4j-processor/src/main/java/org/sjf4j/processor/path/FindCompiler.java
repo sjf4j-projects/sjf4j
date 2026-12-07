@@ -103,6 +103,7 @@ final class FindCompiler {
                     !types.isCompileTimeUnknown(owner) &&
                     !types.isAssignableBoxedGeneric(owner, resultType)
                     && !(types.nodeKind(owner).isOptional()
+                    && !types.nodeKind(resultType).isOptional()
                     && (types.isAssignableBoxedGeneric(types.unwrapOptionalType(owner), resultType)
                     || types.isCompileTimeUnknown(types.unwrapOptionalType(owner))))) {
                 throw invalid("result type mismatch: cannot add " + owner +
@@ -136,7 +137,8 @@ final class FindCompiler {
                     // present empty wrapper, rather than the projected content.
                     return scalarFilter(owner, segment, segments, index, resultType, false);
                 }
-                if (contentKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
+                if (contentKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN
+                        && context.metadata.externalNode(content) == null) {
                     // Unknown runtime content can be scalar or structural.
                     // NodeWalker already traverses transparent wrappers.
                     FilterPlan filter = compileFilter((PathSegment.Filter) segment, types.objectType());

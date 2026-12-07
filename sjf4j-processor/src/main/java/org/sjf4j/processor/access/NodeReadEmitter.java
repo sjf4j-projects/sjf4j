@@ -32,9 +32,6 @@ public final class NodeReadEmitter {
     public String unwrapOptional(JavaWriter out, NameAllocator names, TypeMirror type,
                                  String value, boolean nonNull) {
         if (!types.nodeKind(type).isOptional()) return value;
-        TypeMirror projected = types.unwrapOptionalType(type);
-        // Recursive generic bounds have no finite static projection.
-        if (types.nodeKind(projected).isOptional()) throw new IllegalStateException("unresolved Optional content: " + type);
         java.util.Set<String> visited = new java.util.HashSet<>();
         while (types.nodeKind(type).isOptional()) {
             if (!visited.add(type.toString())) {
@@ -50,6 +47,12 @@ public final class NodeReadEmitter {
             value = raw;
             type = content;
             nonNull = false;
+        }
+        if (types.isObject(type)) {
+            // A statically unknown content value may contain more wrappers.
+            String raw = names.newName("content");
+            out.line("Object " + raw + " = org.sjf4j.util.Optionals.unwrapAll(" + value + ");");
+            return raw;
         }
         return value;
     }

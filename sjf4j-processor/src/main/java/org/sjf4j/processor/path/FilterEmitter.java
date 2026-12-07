@@ -7,7 +7,6 @@ import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
-import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.type.TypeMirror;
@@ -80,7 +79,7 @@ final class FilterEmitter {
                 generated.addHelper(helper, out -> {
                     out.beginBlock("private static Object " + helper
                             + "(Object node, org.sjf4j.node.NodeWalker.Access access)");
-                    emitProjection(out, plan, "node", false);
+                    emitProjection(out, NameAllocator.forParameters("node", "access"), plan, "node", false);
                     out.endBlock();
                 });
             }
@@ -277,24 +276,18 @@ final class FilterEmitter {
                         paths.get(plan) + ", " + prefix.length + ", access)";
             out.line("return " + suffix + ";");
         } else {
-            emitProjection(out, plan, owner, true);
+            emitProjection(out, names, plan, owner, true);
         }
         out.endBlock();
     }
 
-    private void emitProjection(JavaWriter out, FilterPlan plan, String node, boolean typed) {
+    private void emitProjection(JavaWriter out, NameAllocator names, FilterPlan plan, String node, boolean typed) {
         TypeMirror leafType = plan.leafType;
         if (types.nodeKind(leafType).isOptional() && (plan.codec != null || plan.externalScalar != null)) {
-            NameAllocator names = NameAllocator.forParameters("node", "access", node);
             String wrapper = names.newName("leafWrapper");
             out.line(javaType(leafType) + " " + wrapper + " = "
                     + (typed ? "" : "(" + javaType(leafType) + ") ") + node + ";");
-            // This helper may already contain content locals for intermediate wrappers.
-            String content = names.newName("leafContent");
-            out.line(JavaExpressions.boxedType(types, types.unwrapOptionalType(leafType)) + " " + content
-                    + " = (" + JavaExpressions.boxedType(types, types.unwrapOptionalType(leafType))
-                    + ") org.sjf4j.util.Optionals.unwrapAll(" + wrapper + ");");
-            node = content;
+            node = reads.unwrapOptional(out, names, leafType, wrapper, false);
             typed = true;
             leafType = types.unwrapOptionalType(leafType);
         }

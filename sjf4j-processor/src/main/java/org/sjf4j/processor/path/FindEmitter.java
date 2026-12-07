@@ -13,6 +13,7 @@ import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
+import javax.lang.model.type.TypeMirror;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -109,7 +110,8 @@ final class FindEmitter {
                 && selector.segment instanceof PathSegment.Index) {
             // Ordinary indexed reads reject Set, but descendant selection
             // matches positions in iteration order, as runtime _findMatch does.
-            out.beginBlock("if (current instanceof java.util.Set)");
+            out.beginBlock("if (current instanceof java.util.Set || current instanceof java.util.Optional && "
+                    + "org.sjf4j.util.Optionals.unwrapAll(current) instanceof java.util.Set)");
             int requested = ((PathSegment.Index) selector.segment).index;
             String target = names.newName("target");
             String position = requested < 0
@@ -242,6 +244,13 @@ final class FindEmitter {
                 }
                 if (!types.isObject(step.valueType) &&
                         !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
+                    if (types.isObject(step.ownerType) && !types.nodeKind(step.valueType).isOptional()) {
+                        // Keep the existing direct cast for compatible runtime values;
+                        // only a mismatched value needs transparent projection.
+                        String rawType = JavaExpressions.boxedRawType(types, context.typeUtils, step.valueType);
+                        value = "(" + owner + " instanceof " + rawType + " ? " + owner
+                                + " : org.sjf4j.util.Optionals.unwrapAll(" + owner + "))";
+                    }
                     value = "(" + JavaExpressions.boxedType(types, step.valueType) + ") " + value;
                 }
                 out.line(result + ".add(" + value + ");");

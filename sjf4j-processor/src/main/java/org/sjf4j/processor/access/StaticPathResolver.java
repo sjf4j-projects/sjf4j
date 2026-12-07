@@ -45,13 +45,15 @@ public final class StaticPathResolver {
     /** Resolves a read through transparent wrappers without consuming a path segment. */
     public ResolvedStep resolveReadStep(TypeMirror owner, PathSegment segment) {
         TypeMirror content = access.readOwnerType(owner);
-        return new ResolvedStep(owner, segment, resolveStep(content, segment).access());
+        ResolvedStep step = resolveStep(content, segment);
+        return content == owner ? step : new ResolvedStep(owner, segment, step.access());
     }
 
     /** Resolves a read-only parameter through transparent wrappers. */
     public ResolvedStep resolveReadParameter(TypeMirror owner, PathSegment.Param segment, boolean named) {
-        return new ResolvedStep(owner, segment,
-                resolveParameter(access.readOwnerType(owner), segment, named).access());
+        TypeMirror content = access.readOwnerType(owner);
+        ResolvedStep step = resolveParameter(content, segment, named);
+        return content == owner ? step : new ResolvedStep(owner, segment, step.access());
     }
 
     /** Resolves a parameter whose name/index shape has been checked by the caller. */

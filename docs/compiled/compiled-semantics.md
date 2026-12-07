@@ -260,7 +260,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
 | N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
 | N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
-| N17 | Native Optional wrappers | ? | ? | D typed value conversion; Y dynamic content; E root update or unresolved construction | D/Y/F according to content column plan; E row or unsupported content | ? | ? |
+| N17 | Native Optional wrappers | ? | ? | D typed value conversion and source paths; Y dynamic content; E root update or unresolved construction | D/Y/F according to content column plan; E row or unsupported content | D typed reads; Y dynamic suffix/descendants; E wrapped-owner writes | ? |
 
 Mapper supports root create and property/element Optional conversion, including
 recursive wrapper and content conversion. Assignable wrapper reuse retains
@@ -270,15 +270,22 @@ null becomes empty for an Optional target. IGNORE skips logically empty
 source values for automatic mutable property assignments. Constructors do
 not apply IGNORE. Null root input returns empty for an Optional create target;
 an empty source converted to a primitive root uses the existing primitive
-default. Optional root updates and paths traversing through an Optional are
-not supported at this stage. Unresolved target content requires assignable
+default. Source paths resolve through Optional owners without consuming an
+extra path segment. Optional root in-place updates and target paths traversing
+through Optional owners are not supported at this stage. Unresolved target content requires assignable
 reuse or an explicit converter. JDBC columns compose the existing content
 read plan with Optional construction: SQL NULL maps to an empty outer
 wrapper, and non-null values are wrapped to the declared depth. Primitive
 wrappers use a typed getter and immediate wasNull without boxing. The
 existing concrete-type, column projection, compute-input and row-target
-restrictions still apply; Optional is not a row-result container. Other
-Optional operations remain unverified.
+restrictions still apply; Optional is not a row-result container. Navigator
+reads use the same transparent owner projection for name/index selection and
+typed find traversal. Raw Object and compatible wrapper results retain the
+stored value; compatible ordinary typed results project the contents. Missing
+intermediate wrappers select nothing, while a selected empty wrapper remains a
+present match (null for an ordinary reference result). Filters preserve this
+presence distinction and use the existing OBNT suffix and descendant traversal.
+Writes through wrapped owners and validation remain unimplemented.
 
 All D container entries assume compatible construction/access and safe generic
 arguments. The child can independently be D, Y or F. Java arrays and Set

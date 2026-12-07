@@ -62,7 +62,7 @@ final class PathCompiler {
 
         for (int i = 1; i < segments.length; i++) {
             Step step = resolveStep(currentType, segments[i], plan.pathParameters,
-                    plan.method, generated, "@GetByPath", false);
+                    plan.method, generated, "@GetByPath", false, true);
 
             if (step == null) return null;
 
@@ -129,7 +129,7 @@ final class PathCompiler {
         for (int i = 1; i < segments.length - 1; i++) {
             PathSegment segment = segments[i];
             Step step = resolveStep(currentType, segment, plan.pathParameters,
-                    plan.method, generated, plan.annotation, segment instanceof PathSegment.Append);
+                    plan.method, generated, plan.annotation, segment instanceof PathSegment.Append, false);
 
             if (step == null) return null;
 
@@ -196,7 +196,7 @@ final class PathCompiler {
          * Resolve final write target.
          */
         Step target = resolveStep(currentType, segments[segments.length - 1],
-                plan.pathParameters, plan.method, generated, plan.annotation, true);
+                plan.pathParameters, plan.method, generated, plan.annotation, true, false);
 
         if (target == null) return null;
 
@@ -461,9 +461,9 @@ final class PathCompiler {
             ExecutableElement method,
             GeneratedClass generated,
             String annotation,
-            boolean write) {
+            boolean write,
+            boolean readOnly) {
 
-        boolean readOnly = "@GetByPath".equals(annotation);
         TypeMirror accessOwner = readOnly ? context.access.readOwnerType(ownerType) : ownerType;
         if (context.types.nodeKind(accessOwner).isValueCodec()) {
             error(method, generated, annotation + " cannot traverse logical value type " + ownerType);
