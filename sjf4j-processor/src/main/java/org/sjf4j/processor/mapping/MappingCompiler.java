@@ -95,14 +95,24 @@ public final class MappingCompiler {
                 return null;
             }
         }
-        boolean optionalTarget = types.nodeKind(plan.targetType()).isOptional();
-        boolean optionalRoot = optionalTarget || (plan.sources().size() == 1
-                && plan.rules().isEmpty() && types.nodeKind(plan.primarySourceType()).isOptional());
-        if (optionalRoot && (plan.update() || !plan.rules().isEmpty() || plan.sources().size() != 1)) {
-            error(plan.method(), generated, "root Optional mapping requires a single source and a create method without property rules");
+        CompiledNodeKind targetKind = types.nodeKind(plan.targetType());
+        boolean optionalSource = plan.sources().size() == 1 && plan.rules().isEmpty()
+                && types.nodeKind(plan.primarySourceType()).isOptional();
+        if (targetKind.isOptional() && (plan.update() || !plan.rules().isEmpty() || plan.sources().size() != 1)) {
+            error(plan.method(), generated, "root Optional target requires a single source and a create method without property rules");
             return null;
         }
-        if (optionalRoot || isRootProjection(plan)) return compileRoot(plan, generated);
+        if (targetKind.isOptional() || optionalSource && plan.create() || isRootProjection(plan)) {
+            return compileRoot(plan, generated);
+        }
+        if (optionalSource && plan.update()) {
+            CompiledNodeKind content = types.nodeKind(types.unwrapOptionalType(plan.primarySourceType()));
+            if ((targetKind != CompiledNodeKind.OBJECT_POJO && targetKind != CompiledNodeKind.OBJECT_JOJO)
+                    || (!content.isObject() && content != CompiledNodeKind.COMPILE_TIME_UNKNOWN)) {
+                error(plan.method(), generated, "automatic Optional source update requires an object source and target");
+                return null;
+            }
+        }
 
         CreatorPlan creation = null;
         TypeMirror targetType = plan.targetType();
@@ -226,6 +236,12 @@ public final class MappingCompiler {
                                          MappingPlan.Rule rule, GeneratedClass generated) {
         Assignment.Kind strategy = Assignment.Kind.REPLACE;
         CompiledNodeKind arrayTargetKind = null;
+        if (types.nodeKind(target.type()).isOptional() && rule != null
+                && (rule.arrayExplicit() || rule.objectExplicit())) {
+            error(plan.method(), generated, "Optional target property is replaced as a value; container update policies do not apply: "
+                    + target.expression());
+            return null;
+        }
         if (target.kind() == TargetPlan.Kind.PATH) {
             // Explicit paths are writes, not implicit in-place container updates.
             strategy = Assignment.Kind.PATH;
@@ -332,7 +348,7 @@ public final class MappingCompiler {
         List<DynamicSource> result = new ArrayList<>();
 
         for (VariableElement source : plan.sources()) {
-            CompiledNodeKind kind = types.nodeKind(plan.sourceType(source));
+            CompiledNodeKind kind = types.nodeKind(types.unwrapOptionalType(plan.sourceType(source)));
 
             switch (kind) {
             case OBJECT_MAP:
@@ -435,7 +451,8 @@ public final class MappingCompiler {
         }
 
         VariableElement source = plan.primarySource();
-        TypeMirror sourceType = plan.primarySourceType();
+        TypeMirror declaredSourceType = plan.primarySourceType();
+        TypeMirror sourceType = plan.update() ? types.unwrapOptionalType(declaredSourceType) : declaredSourceType;
         CompiledNodeKind targetKind = types.nodeKind(plan.targetType());
 
         if (plan.update() && converters.isCodecConversion(
@@ -507,13 +524,17 @@ public final class MappingCompiler {
                 || conversion.kind() == ConverterResolver.Conversion.Kind.SCALAR
                 && context.metadata.externalNode(conversion.sourceType()) != null);
         return CompiledMethod.root(plan,
-                new Read(source, new ResolvedPath(sourceType, Collections.emptyList(), sourceType)), conversion,
+                new Read(source, new ResolvedPath(declaredSourceType, Collections.emptyList(), declaredSourceType)), conversion,
                 rootKind, targetKind, guardNull);
     }
 
     private ConverterResolver.Conversion rootFallbackConversion(MappingPlan plan, TypeMirror source,
                                                                  TypeMirror target, GeneratedClass generated) {
 
+        if (types.nodeKind(target).isOptional() && types.isCompileTimeUnknown(source)
+                && plan.policy().raws == RawPolicy.CAST) {
+            return ConverterResolver.Conversion.rawCast(source, target);
+        }
         if (types.nodeKind(source).isOptional() || types.nodeKind(target).isOptional()) {
             return types.isObject(target) ? ConverterResolver.Conversion.optionalReuse(source, target)
                     : ConverterResolver.Conversion.optional(source, target);
@@ -1358,6 +1379,14 @@ public final class MappingCompiler {
 
         boolean rootValue() {
             return path.steps().isEmpty();
+        }
+
+        /** A transparent owner may be absent even when its Java reference exists. */
+        boolean hasOptionalOwner(TypeSystem types) {
+            for (ResolvedStep step : steps()) {
+                if (types.nodeKind(step.ownerType()).isOptional()) return true;
+            }
+            return false;
         }
     }
 
