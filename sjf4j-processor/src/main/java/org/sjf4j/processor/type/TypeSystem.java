@@ -385,6 +385,16 @@ public final class TypeSystem {
         return current;
     }
 
+    /**
+     * Selects the readable representation for a navigation result. A compatible
+     * physical value wins; otherwise a known Optional exposes its content.
+     * This does not authorize a cast or construct a target wrapper.
+     */
+    public TypeMirror optionalProjectionType(TypeMirror source, TypeMirror target) {
+        return nodeKind(source).isOptional() && !isAssignableBoxedGeneric(source, target)
+                ? unwrapOptionalType(source) : source;
+    }
+
     /*
      * --------------------------------------------------------------
      * Map Types
