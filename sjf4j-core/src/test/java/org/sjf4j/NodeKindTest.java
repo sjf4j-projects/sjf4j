@@ -106,10 +106,10 @@ class NodeKindTest {
 
     @Test
     void classifiesOptionalRepresentationsIndependentlyOfPresence() {
-        assertEquals(NodeKind.OPTIONAL, NodeKind.plainOf(Optional.class));
-        assertEquals(NodeKind.OPTIONAL_INT, NodeKind.plainOf(OptionalInt.class));
-        assertEquals(NodeKind.OPTIONAL_LONG, NodeKind.plainOf(OptionalLong.class));
-        assertEquals(NodeKind.OPTIONAL_DOUBLE, NodeKind.plainOf(OptionalDouble.class));
+        assertEquals(NodeKind.UNKNOWN, NodeKind.plainOf(Optional.class));
+        assertEquals(NodeKind.UNKNOWN, NodeKind.plainOf(OptionalInt.class));
+        assertEquals(NodeKind.UNKNOWN, NodeKind.plainOf(OptionalLong.class));
+        assertEquals(NodeKind.UNKNOWN, NodeKind.plainOf(OptionalDouble.class));
         assertEquals(NodeKind.OPTIONAL, NodeKind.of(Optional.of("x")));
         assertEquals(NodeKind.OPTIONAL, NodeKind.of(Optional.empty()));
         assertEquals(NodeKind.OPTIONAL_INT, NodeKind.of(OptionalInt.of(1)));

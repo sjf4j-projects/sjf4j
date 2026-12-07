@@ -86,19 +86,16 @@ public final class SchemaSupport {
         }
 
         if (codec == null) {
-            Class<?> valueClass = value.getClass();
-            NodeKind kind = NodeKind.plainOf(valueClass);
-            if (kind.isOptional()) {
-                value = Optionals.unwrapAll(value);
-                if (value == null) return null;
-                valueClass = value.getClass();
-                kind = NodeKind.plainOf(valueClass);
-            }
-            if (kind == NodeKind.UNKNOWN) {
+            while (NodeKind.plainOf(value.getClass()) == NodeKind.UNKNOWN) {
+                Class<?> valueClass = value.getClass();
                 TypeInfo valueInfo = TypeRegistry.registerTypeInfo(valueClass);
                 if (valueInfo.valueSet != null) {
                     codec = valueInfo.requireValueInfo(config.valueFormat(valueClass));
+                    break;
                 }
+                if (valueInfo.optionalKind == null) break;
+                value = Optionals.unwrapAll(value);
+                if (value == null) return null;
             }
         }
 

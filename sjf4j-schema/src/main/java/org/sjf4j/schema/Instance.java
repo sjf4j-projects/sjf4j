@@ -149,11 +149,6 @@ public final class Instance {
         JsonType jsonType = kind.jsonType();
         TypeInfo ti = null;
         if (jsonType == JsonType.UNKNOWN) {
-            if (kind.isOptional()) {
-                Instance instance = infer(Optionals.unwrapAll(node), null, reusedLeaf);
-                instance.node = node;
-                return instance;
-            }
             ti = declaredType != null && declaredType.clazz == clazz
                     ? declaredType.get() : TypeRegistry.registerTypeInfo(clazz);
             if (ti.valueSet != null) {
@@ -162,6 +157,10 @@ public final class Instance {
                 kind = ti.externalNode.nodeKind(node);
             } else if (ti.pojoInfo != null) {
                 kind = NodeKind.OBJECT_POJO;
+            } else if (ti.optionalKind != null) {
+                Instance instance = infer(Optionals.unwrapAll(node), null, reusedLeaf);
+                instance.node = node;
+                return instance;
             }
             jsonType = kind.jsonType();
         }

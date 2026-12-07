@@ -9,6 +9,7 @@ import org.sjf4j.exception.BindingException;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.util.Invokers;
 import org.sjf4j.util.Types;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Asserts;
 
 import java.lang.invoke.MethodHandle;
@@ -140,7 +141,7 @@ public final class ValueRegistry {
         }
 
         Class<?> valueClazz = Asserts.notNull(valueInfo.valueClazz, "valueClazz");
-        if (NodeKind.plainOf(valueClazz) != NodeKind.UNKNOWN) {
+        if (NodeKind.plainOf(valueClazz) != NodeKind.UNKNOWN || Optionals.kindOf(valueClazz) != null) {
             throw new BindingException("cannot register ValueCodec for native OBNT type '" +
                     valueClazz.getName() + "'");
         }
