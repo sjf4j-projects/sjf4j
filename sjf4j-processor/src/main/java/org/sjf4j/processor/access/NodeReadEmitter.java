@@ -60,8 +60,8 @@ public final class NodeReadEmitter {
     /** Projects a selected Optional only when its physical representation is not assignable. */
     public String projectOptional(JavaWriter out, NameAllocator names, TypeMirror source,
                                   TypeMirror target, String value, boolean nonNull) {
-        return types.optionalProjectionType(source, target) == source
-                ? value : unwrapOptional(out, names, source, value, nonNull);
+        return types.requiresOptionalProjection(source, target)
+                ? unwrapOptional(out, names, source, value, nonNull) : value;
     }
 
     /** Tests logical null independently of member presence or conversion strategy.
