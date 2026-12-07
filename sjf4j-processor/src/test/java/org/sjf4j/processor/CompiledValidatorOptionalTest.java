@@ -114,10 +114,12 @@ class CompiledValidatorOptionalTest {
                 method("object", "Optional<Model>", OBJECT, "boolean")
                 + method("map", "Optional<Map<String,Object>>", OBJECT, "boolean")
                 + method("dynamicObject", "Object", OBJECT, "boolean")
+                + method("wrappedDynamicObject", "Optional<Object>", OBJECT, "boolean")
                 + method("dynamicCodecObject", "Object",
                         "{\"properties\":{\"timestamp\":{\"type\":\"integer\",\"const\":0},\"id\":{\"type\":\"string\"}}}", "boolean")
                 + method("array", "Optional<List<OptionalInt>>", ARRAY, "boolean")
                 + method("dynamicArray", "Object", ARRAY, "boolean")
+                + method("wrappedDynamicArray", "Optional<Object>", ARRAY, "boolean")
                 + method("recursive", "Optional<Node>", RECURSIVE, "boolean")
                 + method("require", "Optional<Items>", DIAGNOSTIC, "void"));
         assertDirect(result);
@@ -140,7 +142,10 @@ class CompiledValidatorOptionalTest {
             map.put("age", Optional.of(OptionalInt.of(20)));
             compare(validator, "map", Optional.class, OBJECT, Optional.of(map));
             compare(validator, "dynamicObject", Object.class, OBJECT, Optional.of(Optional.of(map)));
+            compare(validator, "wrappedDynamicObject", Optional.class, OBJECT,
+                    null, Optional.empty(), Optional.of(Optional.of(map)));
             map.remove("name");
+            compare(validator, "wrappedDynamicObject", Optional.class, OBJECT, Optional.of(Optional.of(map)));
             compare(validator, "map", Optional.class, OBJECT, Optional.of(map));
             map.put("name", Optional.of("a"));
             compare(validator, "dynamicObject", Object.class, OBJECT, Optional.of(map));
@@ -152,6 +157,9 @@ class CompiledValidatorOptionalTest {
                     Optional.of(good), Optional.of(bad), Optional.of(duplicate));
             compare(validator, "dynamicArray", Object.class, ARRAY, Optional.of(good),
                     Optional.of(bad), Optional.of(Arrays.asList(OptionalInt.of(2), 2L, null)));
+            compare(validator, "wrappedDynamicArray", Optional.class, ARRAY,
+                    null, Optional.empty(), Optional.of(Optional.of(good)),
+                    Optional.of(Optional.of(bad)), Optional.of(Optional.of(duplicate)));
 
             Object codecBean = loader.loadClass("fixture.Check$CodecModel").getConstructor().newInstance();
             compare(validator, "dynamicCodecObject", Object.class,
