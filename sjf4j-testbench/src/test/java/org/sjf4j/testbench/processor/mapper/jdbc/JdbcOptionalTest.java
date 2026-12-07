@@ -7,6 +7,7 @@ import org.sjf4j.annotation.mapping.jdbc.ColumnProjectionPolicy;
 import org.sjf4j.annotation.mapping.jdbc.CompiledJdbcMapper;
 import org.sjf4j.annotation.mapping.jdbc.JdbcMappingOptions;
 import org.sjf4j.annotation.node.NodeProperty;
+import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.mapping.JdbcRowMapper;
 import org.sjf4j.value.ValueCodec;
 
@@ -32,8 +33,13 @@ class JdbcOptionalTest {
     public record Tag(String text) {}
 
     public interface Codecs {
+        @NodeValue(format = "plain", defaultCodec = true)
         ValueCodec<Tag, String> TAG = new ValueCodec.SimpleValueCodec<>(
                 Tag.class, String.class, Tag::text, raw -> new Tag(Objects.requireNonNull(raw)));
+
+        @NodeValue(format = "named")
+        ValueCodec<Tag, String> NAMED = new ValueCodec.SimpleValueCodec<>(
+                Tag.class, String.class, Tag::text, raw -> new Tag("named:" + Objects.requireNonNull(raw)));
     }
 
     public record Row(OptionalInt count, OptionalLong total, OptionalDouble ratio,
@@ -44,7 +50,7 @@ class JdbcOptionalTest {
     public static class Projected {
         public Optional<String> label = Optional.of("initial");
         public OptionalInt count = OptionalInt.of(9);
-        @NodeProperty(valueFormat = "")
+        @NodeProperty(valueFormat = "named")
         public Optional<Tag> tag = Optional.of(new Tag("initial"));
     }
 
@@ -97,10 +103,10 @@ class JdbcOptionalTest {
             try (ResultSet rs = statement.executeQuery(ABSENT)) {
                 assertEquals(absent, mapper.single(rs));
             }
-            try (ResultSet rs = statement.executeQuery(PRESENT + " union all " + ABSENT)) {
+            try (ResultSet rs = statement.executeQuery(PRESENT + " union all " + ABSENT + " order by \"day\" nulls last")) {
                 assertEquals(List.of(present, absent), mapper.all(rs));
             }
-            try (ResultSet rs = statement.executeQuery(PRESENT + " union all " + ABSENT)) {
+            try (ResultSet rs = statement.executeQuery(PRESENT + " union all " + ABSENT + " order by \"day\" nulls last")) {
                 JdbcRowMapper<Row> prepared = mapper.prepare(rs.getMetaData());
                 assertTrue(rs.next());
                 assertEquals(present, prepared.map(rs));
@@ -120,6 +126,12 @@ class JdbcOptionalTest {
                 assertEquals(Optional.empty(), row.label);
                 assertEquals(OptionalInt.of(9), row.count);
                 assertEquals(Optional.of(new Tag("initial")), row.tag);
+            }
+            try (ResultSet rs = statement.executeQuery("select 'x' as \"tag\"")) {
+                assertEquals(Optional.of(new Tag("named:x")), mapper.projected(rs).tag);
+            }
+            try (ResultSet rs = statement.executeQuery("select cast(null as varchar) as \"tag\"")) {
+                assertEquals(Optional.empty(), mapper.projected(rs).tag);
             }
             try (ResultSet rs = statement.executeQuery("select 0 as \"count\"")) {
                 assertEquals(new Computed(OptionalInt.of(1)), mapper.computed(rs));
