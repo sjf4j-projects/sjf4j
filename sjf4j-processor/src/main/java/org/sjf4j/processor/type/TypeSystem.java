@@ -27,6 +27,11 @@ import javax.lang.model.util.Types;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.OptionalDouble;
+import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -49,6 +54,11 @@ public final class TypeSystem {
     private final TypeMirror numberType;
     private final TypeMirror enumType;
     private final TypeMirror voidType;
+
+    private final TypeMirror optionalType;
+    private final TypeMirror optionalIntType;
+    private final TypeMirror optionalLongType;
+    private final TypeMirror optionalDoubleType;
 
     private final TypeMirror mapType;
     private final TypeMirror listType;
@@ -75,6 +85,10 @@ public final class TypeSystem {
         this.numberType = requiredType(Number.class.getName());
         this.enumType = requiredType(Enum.class.getName());
         this.voidType = requiredType(Void.class.getName());
+        this.optionalType = requiredType(Optional.class.getName());
+        this.optionalIntType = requiredType(OptionalInt.class.getName());
+        this.optionalLongType = requiredType(OptionalLong.class.getName());
+        this.optionalDoubleType = requiredType(OptionalDouble.class.getName());
         this.mapType = requiredType(Map.class.getName());
         this.listType = requiredType(List.class.getName());
         this.setType = requiredType(Set.class.getName());
@@ -149,6 +163,11 @@ public final class TypeSystem {
         if (isSameErasure(type, booleanType)) return CompiledNodeKind.VALUE_BOOLEAN;
         if (isAssignableErasure(type, numberType)) return CompiledNodeKind.VALUE_NUMBER;
         if (isSameErasure(type, voidType)) return CompiledNodeKind.VALUE_NULL;
+
+        if (isSameErasure(type, optionalType)) return CompiledNodeKind.OPTIONAL;
+        if (isSameErasure(type, optionalIntType)) return CompiledNodeKind.OPTIONAL_INT;
+        if (isSameErasure(type, optionalLongType)) return CompiledNodeKind.OPTIONAL_LONG;
+        if (isSameErasure(type, optionalDoubleType)) return CompiledNodeKind.OPTIONAL_DOUBLE;
 
         // Match Runtime native classification precedence for overlapping container types.
 
@@ -292,6 +311,66 @@ public final class TypeSystem {
         if (type != null && type.getKind().isPrimitive()) return typeUtils.boxedClass((PrimitiveType) type).asType();
 
         return type;
+    }
+
+    /*
+     * --------------------------------------------------------------
+     * Optional Types
+     * --------------------------------------------------------------
+     */
+
+    /**
+     * Returns the readable content type of one native Optional layer, or null
+     * for a non-Optional type. Raw Optional reads as Object; wildcards and
+     * type variables follow their readable upper bound. Primitive wrappers
+     * return a primitive type; nullable projections must box it.
+     */
+    public TypeMirror optionalReadType(TypeMirror type) {
+        switch (nodeKind(type)) {
+            case OPTIONAL:
+                return readableTypeArgument(typeArgument(type, optionalType, 0));
+            case OPTIONAL_INT:
+                return typeUtils.getPrimitiveType(TypeKind.INT);
+            case OPTIONAL_LONG:
+                return typeUtils.getPrimitiveType(TypeKind.LONG);
+            case OPTIONAL_DOUBLE:
+                return typeUtils.getPrimitiveType(TypeKind.DOUBLE);
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * Returns the concrete content type for constructing one Optional layer.
+     * Raw Optional accepts Object. A wildcard or unresolved type variable is
+     * not a concrete construction target; operation-specific assignable reuse
+     * or construction of a compatible wrapper may still be possible.
+     * Returns null for non-Optional or unresolved content targets.
+     */
+    public TypeMirror optionalWriteType(TypeMirror type) {
+        if (type == null || type.getKind() == TypeKind.WILDCARD || type.getKind() == TypeKind.TYPEVAR) {
+            return null;
+        }
+        if (nodeKind(type) == CompiledNodeKind.OPTIONAL) {
+            return writableTypeArgument(typeArgument(type, optionalType, 0));
+        }
+        return optionalReadType(type);
+    }
+
+    /**
+     * Resolves the readable type beneath all statically known Optional layers.
+     * The returned type describes content, not nullability or the runtime shape.
+     * A recursive generic bound has no finite static projection and yields Object.
+     */
+    public TypeMirror unwrapOptionalType(TypeMirror type) {
+        TypeMirror current = concrete(type);
+        Set<String> visited = new HashSet<>();
+        TypeMirror child;
+        while ((child = optionalReadType(current)) != null) {
+            if (!visited.add(current.toString())) return objectType;
+            current = child;
+        }
+        return current;
     }
 
     /*
