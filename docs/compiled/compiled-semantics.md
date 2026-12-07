@@ -275,7 +275,11 @@ in section 4 and interaction rules in section 5 qualify these cells.
 Mapper supports root create and property/element Optional conversion, including
 recursive wrapper and content conversion. Assignable wrapper reuse retains
 physical values, with Java null normalized to empty for an Optional target.
-Object targets retain the wrapper. Missing members are not assigned; explicit
+Object targets retain the wrapper. Assignable reuse checks declared container
+and Optional content recursively, rejecting unchecked assignment that would
+skip required child conversion. A compatible declared OneOf or ExternalNode
+type is not a raw Object merely because its JSON shape is unknown.
+Missing members are not assigned; explicit
 null becomes empty for an Optional target. IGNORE skips logically empty
 source values for automatic mutable property assignments, including native
 Optional values stored in Object-typed identity assignments. SET retains
@@ -289,7 +293,10 @@ source can update a mutable POJO/JOJO or a supported root Map/array target.
 Empty source owners cause no update; absent source members do not overwrite
 existing values even when the selected leaf conversion is not Optional.
 Object-typed path owners can also hold native wrappers: guard their logical
-null before reading or writing a mapped member. Unknown structural conversion
+null before reading or writing a mapped member. Automatic single-source object
+mapping checks root logical presence once and reuses that proof for root
+property access and dynamic enumeration. Nested owners still have independent
+presence checks. Unknown structural conversion
 subjects project native wrappers before identity reuse, container access or
 Creator invocation, including nested Map/List members. An empty subject
 produces null (or no root update), not a synthetic object. Explicit converters,
