@@ -1,6 +1,8 @@
 package org.sjf4j.processor.mapping.jdbc;
 
 import org.sjf4j.processor.code.NameHints;
+import org.sjf4j.processor.code.OptionalEmitter;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import org.sjf4j.processor.creator.CreatorEmitter;
 import org.sjf4j.processor.creator.CreatorPlan;
@@ -884,6 +886,9 @@ public final class JdbcEmitter {
         }
 
         switch (read.kind()) {
+            case OPTIONAL:
+                return emitOptionalRead(out, names, resultSet, read, column, indexes);
+
             case STRING:
                 return emitReferenceRead(
                         out,
@@ -1064,6 +1069,53 @@ public final class JdbcEmitter {
         }
     }
 
+    /**
+     * Reads one SQL column for the innermost content type, then constructs the
+     * requested wrapper layers only for a non-null value.
+     */
+    private String emitOptionalRead(JavaWriter out, NameAllocator names, String resultSet,
+                                    JdbcCompiler.ColumnRead read, String column,
+                                    Map<String, String> indexes) {
+        List<CompiledNodeKind> wrappers = new ArrayList<>();
+        JdbcCompiler.ColumnRead content = read;
+        while (content.kind() == JdbcCompiler.ReadKind.OPTIONAL) {
+            wrappers.add(types.nodeKind(content.targetType()));
+            content = content.content();
+        }
+
+        String raw;
+        String absent;
+        if (content.primitive()) {
+            // Only the three specialized Optional classes have primitive content.
+            String getter;
+            switch (content.kind()) {
+                case INT: getter = "getInt"; break;
+                case LONG: getter = "getLong"; break;
+                case DOUBLE: getter = "getDouble"; break;
+                default: throw new AssertionError(content.kind());
+            }
+            raw = emitPrimitiveRaw(out, names, resultSet, content, column, getter,
+                    content.targetType().toString());
+            absent = resultSet + ".wasNull()";
+        } else {
+            raw = emitColumnRead(out, names, resultSet, content, indexes);
+            absent = raw + " == null";
+        }
+
+        String value = names.newName(columnHint(read.column()) + "Optional");
+        String expression = raw;
+        for (int i = wrappers.size() - 1; i >= 0; i--) {
+            expression = OptionalEmitter.wrap(wrappers.get(i), expression, true);
+        }
+        if (wrappers.size() == 1 && wrappers.get(0) == CompiledNodeKind.OPTIONAL) {
+            expression = OptionalEmitter.wrap(wrappers.get(0), raw, false);
+        } else {
+            expression = absent + " ? " + OptionalEmitter.empty(wrappers.get(0)) + " : " + expression;
+        }
+        out.line(read.targetType() + " " + value + " = " + expression + ";");
+        return value;
+    }
+
     private String emitReferenceRead(
             JavaWriter out,
             NameAllocator names,
@@ -1090,6 +1142,14 @@ public final class JdbcEmitter {
         return value;
     }
 
+    private String emitPrimitiveRaw(JavaWriter out, NameAllocator names, String resultSet,
+                                    JdbcCompiler.ColumnRead read, String column,
+                                    String getter, String primitiveType) {
+        String raw = names.newName(columnHint(read.column()) + "Raw");
+        out.line(primitiveType + " " + raw + " = " + resultSet + "." + getter + "(" + column + ");");
+        return raw;
+    }
+
     private String emitPrimitiveRead(
             JavaWriter out,
             NameAllocator names,
@@ -1100,20 +1160,7 @@ public final class JdbcEmitter {
             String primitiveType,
             String wrapperType) {
 
-        String raw =
-                names.newName(columnHint(read.column()) + "Raw");
-
-        out.line(
-                primitiveType +
-                        " " +
-                        raw +
-                        " = " +
-                        resultSet +
-                        "." +
-                        getter +
-                        "(" +
-                        column +
-                        ");");
+        String raw = emitPrimitiveRaw(out, names, resultSet, read, column, getter, primitiveType);
 
         if (read.primitive()) {
 
