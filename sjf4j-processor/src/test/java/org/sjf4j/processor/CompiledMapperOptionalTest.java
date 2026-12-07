@@ -244,6 +244,45 @@ class CompiledMapperOptionalTest {
     }
 
     @Test
+    void composesLocalCodecsWithContainersAndCreatorArguments() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.*;
+                import org.sjf4j.annotation.node.NodeValue;
+                import org.sjf4j.value.ValueCodec;
+                @CompiledMapper public interface Mapper {
+                    record Tag(String text) {}
+                    @NodeValue(defaultCodec=true, format="tag")
+                    ValueCodec<Tag,String> TAG = new ValueCodec.SimpleValueCodec<>(
+                            Tag.class, String.class, t -> t.text(), Tag::new);
+                    record Source(Optional<List<String>> tags) {}
+                    record Target(Optional<List<Tag>> tags) {}
+                    Target decode(Source source);
+                    Source encode(Target source);
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertTrue(generated.contains("TAG.rawToValue("), generated);
+        assertTrue(generated.contains("TAG.valueToRaw("), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Mapper_Impl");
+            Class<?> source = loader.loadClass("fixture.Mapper$Source");
+            Class<?> target = loader.loadClass("fixture.Mapper$Target");
+            Object mapper = type.getConstructor().newInstance();
+            Object input = source.getConstructor(Optional.class).newInstance(
+                    Optional.of(Arrays.asList("a", null, "b")));
+            Object decoded = type.getMethod("decode", source).invoke(mapper, input);
+            assertEquals(input, type.getMethod("encode", target).invoke(mapper, decoded));
+            Object absent = source.getConstructor(Optional.class).newInstance(Optional.empty());
+            assertEquals(Optional.empty(), target.getMethod("tags").invoke(
+                    type.getMethod("decode", source).invoke(mapper, absent)));
+        }
+    }
+
+    @Test
     void updatesExistingRootsThroughOptionalSources() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Mapper.java", """
