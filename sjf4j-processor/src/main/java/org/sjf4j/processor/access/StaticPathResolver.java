@@ -42,6 +42,18 @@ public final class StaticPathResolver {
         return new ResolvedStep(owner, segment, resolved);
     }
 
+    /** Resolves a read through transparent wrappers without consuming a path segment. */
+    public ResolvedStep resolveReadStep(TypeMirror owner, PathSegment segment) {
+        TypeMirror content = access.readOwnerType(owner);
+        return new ResolvedStep(owner, segment, resolveStep(content, segment).access());
+    }
+
+    /** Resolves a read-only parameter through transparent wrappers. */
+    public ResolvedStep resolveReadParameter(TypeMirror owner, PathSegment.Param segment, boolean named) {
+        return new ResolvedStep(owner, segment,
+                resolveParameter(access.readOwnerType(owner), segment, named).access());
+    }
+
     /** Resolves a parameter whose name/index shape has been checked by the caller. */
     public ResolvedStep resolveParameter(TypeMirror owner, PathSegment.Param segment, boolean named) {
         return new ResolvedStep(owner, segment,
@@ -51,13 +63,24 @@ public final class StaticPathResolver {
     /** Walks a root-prefixed path, stopping at the first rejected step. */
     public ResolvedPath resolve(TypeMirror rootType, PathSegment[] segments,
                                 SegmentPolicy segmentsPolicy, StepPolicy stepPolicy) {
+        return resolve(rootType, segments, segmentsPolicy, stepPolicy, false);
+    }
+
+    /** Walks a read-only path, retaining the declared owner at each step. */
+    public ResolvedPath resolveRead(TypeMirror rootType, PathSegment[] segments,
+                                    SegmentPolicy segmentsPolicy, StepPolicy stepPolicy) {
+        return resolve(rootType, segments, segmentsPolicy, stepPolicy, true);
+    }
+
+    private ResolvedPath resolve(TypeMirror rootType, PathSegment[] segments,
+                                 SegmentPolicy segmentsPolicy, StepPolicy stepPolicy, boolean readOnly) {
         TypeMirror current = rootType;
         List<ResolvedStep> steps = new ArrayList<>(Math.max(0, segments.length - 1));
         for (int i = 1; i < segments.length; i++) {
             PathSegment segment = segments[i];
             boolean last = i == segments.length - 1;
             if (!segmentsPolicy.accepts(i, last, segment)) return null;
-            ResolvedStep step = resolveStep(current, segment);
+            ResolvedStep step = readOnly ? resolveReadStep(current, segment) : resolveStep(current, segment);
             current = stepPolicy.resultType(i, last, step);
             if (current == null) return null;
             steps.add(step);

@@ -26,6 +26,11 @@ public final class NodeAccessResolver {
         this.properties = context.properties;
     }
 
+    /** Returns the structural owner type for a transparent read. */
+    public TypeMirror readOwnerType(TypeMirror owner) {
+        return types.nodeKind(owner).isOptional() ? types.unwrapOptionalType(owner) : owner;
+    }
+
     /**
      * Resolves a statically known object member name.
      *

@@ -94,8 +94,9 @@ public final class MappingCompiler {
                 return null;
             }
         }
-        boolean optionalRoot = types.nodeKind(plan.targetType()).isOptional()
-                || (plan.sources().size() == 1 && types.nodeKind(plan.primarySourceType()).isOptional());
+        boolean optionalTarget = types.nodeKind(plan.targetType()).isOptional();
+        boolean optionalRoot = optionalTarget || (plan.sources().size() == 1
+                && plan.rules().isEmpty() && types.nodeKind(plan.primarySourceType()).isOptional());
         if (optionalRoot && (plan.update() || !plan.rules().isEmpty() || plan.sources().size() != 1)) {
             error(plan.method(), generated, "root Optional mapping requires a single source and a create method without property rules");
             return null;
@@ -798,7 +799,9 @@ public final class MappingCompiler {
         if (isPath(expression)) return resolvePathRead(plan, root, expression, required, generated);
 
         TypeMirror rootType = plan.sourceType(root);
-        NodeAccess access = context.access.resolveName(rootType, expression);
+        ResolvedStep step = context.paths.resolveReadStep(rootType,
+                new PathSegment.Name(PathSegment.Root.INSTANCE, expression));
+        NodeAccess access = step.access();
 
         if (access == null || !access.readable()) {
 
@@ -809,8 +812,6 @@ public final class MappingCompiler {
             return null;
         }
 
-        ResolvedStep step = new ResolvedStep(rootType,
-                new PathSegment.Name(PathSegment.Root.INSTANCE, expression), access);
         return new Read(root, new ResolvedPath(rootType, Collections.singletonList(step), access.readType()));
     }
 
@@ -831,7 +832,7 @@ public final class MappingCompiler {
             return null;
         }
 
-        ResolvedPath resolved = context.paths.resolve(plan.sourceType(root), path.segments(),
+        ResolvedPath resolved = context.paths.resolveRead(plan.sourceType(root), path.segments(),
                 (i, last, segment) -> {
                     if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Index) return true;
                     if (required) {

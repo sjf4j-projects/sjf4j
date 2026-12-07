@@ -1,6 +1,10 @@
 package org.sjf4j.processor.access;
 
 import org.sjf4j.processor.code.JavaExpressions;
+import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.code.NameAllocator;
+import org.sjf4j.processor.code.OptionalEmitter;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.property.PropertyAccess;
 import org.sjf4j.processor.type.TypeSystem;
 
@@ -18,6 +22,36 @@ public final class NodeReadEmitter {
 
     public NodeReadEmitter(TypeSystem types) {
         this.types = types;
+    }
+
+    /**
+     * Emits nullable locals for statically known wrapper layers. The returned
+     * local is the structural owner (or leaf value); null means no content.
+     * Non-wrapper types retain the original expression.
+     */
+    public String unwrapOptional(JavaWriter out, NameAllocator names, TypeMirror type,
+                                 String value, boolean nonNull) {
+        if (!types.nodeKind(type).isOptional()) return value;
+        TypeMirror projected = types.unwrapOptionalType(type);
+        // Recursive generic bounds have no finite static projection.
+        if (types.nodeKind(projected).isOptional()) throw new IllegalStateException("unresolved Optional content: " + type);
+        java.util.Set<String> visited = new java.util.HashSet<>();
+        while (types.nodeKind(type).isOptional()) {
+            if (!visited.add(type.toString())) {
+                String raw = names.newName("content");
+                out.line("Object " + raw + " = org.sjf4j.util.Optionals.unwrapAll(" + value + ");");
+                return raw;
+            }
+            CompiledNodeKind kind = types.nodeKind(type);
+            TypeMirror content = types.optionalReadType(type);
+            String raw = names.newName("content");
+            out.line(JavaExpressions.boxedType(types, content) + " " + raw + " = "
+                    + OptionalEmitter.unwrap(kind, value, nonNull) + ";");
+            value = raw;
+            type = content;
+            nonNull = false;
+        }
+        return value;
     }
 
     /** @param key already escaped Java string expression, or a String parameter */
