@@ -146,20 +146,9 @@ final class SchemaCompiler {
                              String schemaUri, int depth) {
         String entered = enterScope(snapshot, schemaUri);
         try {
-            SchemaCheck compiled;
-            if (value.shape == SchemaValue.Shape.OPTIONAL) {
-                compiled = compileOptional(snapshot, rawSchema, value, schemaUri, depth);
-            } else {
-                SchemaCodec codec = SchemaCodec.resolve(context, metadata, value.type, null, null);
-                // Keep the specialized UUID/URI predicates, including the allocation-free
-                // format checks. Their built-in default encoding is fixed.
-                compiled = codec == null || value.uuidType || value.uriType
-                        ? compileSchema(snapshot, rawSchema, value, schemaUri, depth)
-                        : compileEncoded(snapshot, rawSchema, codec, schemaUri, depth);
-            }
-            if (value.externalAdapter != null && (compiled == null || compiled.hasFallback())) {
-                externalFallbacks++;
-            }
+            SchemaCheck compiled = value.shape == SchemaValue.Shape.OPTIONAL
+                    ? compileOptional(snapshot, rawSchema, value, schemaUri, depth)
+                    : compileContent(snapshot, rawSchema, value, schemaUri, depth);
             if (compiled == null && fallbackReason == null) {
                 unsupported(explainFailure(snapshot, rawSchema, schemaUri));
             }
@@ -167,6 +156,23 @@ final class SchemaCompiler {
         } finally {
             leaveScope(entered);
         }
+    }
+
+    /**
+     * Compiles a non-wrapper representation in the current schema scope.
+     * A representation change does not enter a new resource or instance location.
+     */
+    private SchemaCheck compileContent(SchemaResourceResolver.Snapshot snapshot, Object schema,
+                                       SchemaValue value, String uri, int depth) {
+        SchemaCodec codec = SchemaCodec.resolve(context, metadata, value.type, null, null);
+        // Preserve the specialized allocation-free UUID/URI predicates.
+        SchemaCheck compiled = codec == null || value.uuidType || value.uriType
+                ? compileSchema(snapshot, schema, value, uri, depth)
+                : compileEncoded(snapshot, schema, codec, uri, depth);
+        if (value.externalAdapter != null && (compiled == null || compiled.hasFallback())) {
+            externalFallbacks++;
+        }
+        return compiled;
     }
 
     /** Compiles the same schema against nullable content, without adding schema depth. */
@@ -184,7 +190,7 @@ final class SchemaCompiler {
             value = schemaValue(value.childType);
             contents.add(value);
         }
-        SchemaCheck child = compileValue(snapshot, schema, value, uri, depth);
+        SchemaCheck child = compileContent(snapshot, schema, value, uri, depth);
         if (child == null || child.kind == SchemaCheck.Kind.PASS || child.kind == SchemaCheck.Kind.REJECT) {
             return child;
         }
