@@ -20,6 +20,7 @@ class CompiledNodeKindTest {
             assertEquals(runtime.isString(), kind.isString(), kind.name());
             assertEquals(runtime.isBoolean(), kind.isBoolean(), kind.name());
             assertEquals(runtime.isValueCodec(), kind.isValueCodec(), kind.name());
+            assertEquals(runtime.isOptional(), kind.isOptional(), kind.name());
             assertEquals(runtime.isValue(), kind.isValue(), kind.name());
             assertEquals(runtime.isObject(), kind.isObject(), kind.name());
             assertEquals(runtime.isArray(), kind.isArray(), kind.name());
@@ -36,5 +37,6 @@ class CompiledNodeKindTest {
         assertFalse(kind.isArray());
         assertFalse(kind.isRaw());
         assertFalse(kind.isValueCodec());
+        assertFalse(kind.isOptional());
     }
 }

@@ -34,6 +34,12 @@ public enum CompiledNodeKind {
     ARRAY_ARRAY(JsonType.ARRAY),
     ARRAY_SET(JsonType.ARRAY),
 
+    /** Transparent native wrappers; the contained value determines the JSON shape. */
+    OPTIONAL(JsonType.UNKNOWN),
+    OPTIONAL_INT(JsonType.UNKNOWN),
+    OPTIONAL_LONG(JsonType.UNKNOWN),
+    OPTIONAL_DOUBLE(JsonType.UNKNOWN),
+
     /** The declared type cannot be classified. */
     UNKNOWN(JsonType.UNKNOWN),
 
@@ -60,6 +66,12 @@ public enum CompiledNodeKind {
 
     public boolean isBoolean() {
         return jsonType == JsonType.BOOLEAN;
+    }
+
+    /** Returns whether this kind represents a native Optional wrapper. */
+    public boolean isOptional() {
+        return this == OPTIONAL || this == OPTIONAL_INT
+                || this == OPTIONAL_LONG || this == OPTIONAL_DOUBLE;
     }
 
     public boolean isValueCodec() {
