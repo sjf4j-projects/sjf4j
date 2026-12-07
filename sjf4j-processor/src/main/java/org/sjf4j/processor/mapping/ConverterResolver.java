@@ -242,6 +242,12 @@ public final class ConverterResolver {
 
         if (importedMethod != null) return Conversion.method(sourceType, targetType, importedMethod.method, importedMethod.owner);
 
+        // A raw CAST to a wrapper is still a Java cast, not a wrapper construction.
+        if (types.nodeKind(targetType).isOptional() && types.isCompileTimeUnknown(sourceType)
+                && plan.policy().raws == RawPolicy.CAST) {
+            return Conversion.rawCast(sourceType, targetType);
+        }
+
         // A wrapper adds one layer to the existing conversion graph.
         if (types.nodeKind(sourceType).isOptional() || types.nodeKind(targetType).isOptional()) {
             return types.isObject(targetType) ? Conversion.optionalReuse(sourceType, targetType)
