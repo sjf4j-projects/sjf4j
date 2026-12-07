@@ -1526,7 +1526,7 @@ public final class JdbcEmitter {
 
             boolean wrapped = types.nodeKind(access.readType()).isOptional();
             if (wrapped) next = reads.unwrapOptional(out, names, access.readType(), next, false);
-            String absent = wrapped ? next + " == null" : reads.isNull(access.readType(), next);
+            String absent = wrapped ? next + " == null" : reads.logicalNull(access.readType(), next);
             out.line("if (" + absent + ") {");
 
             out.indent();
