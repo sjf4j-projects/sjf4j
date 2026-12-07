@@ -12,7 +12,8 @@ import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
-import org.sjf4j.processor.type.CompiledNodeKind;
+import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.creator.CreatorEmitter;
 import org.sjf4j.processor.type.TypeSystem;
 
 import java.util.List;
@@ -22,11 +23,13 @@ import javax.lang.model.type.TypeMirror;
 final class MappingWriteEmitter {
 
     private final TypeSystem types;
+    private final javax.lang.model.util.Types typeUtils;
     private final TargetAccessEmitter accessEmitter;
     private final NodeReadEmitter reads;
 
-    MappingWriteEmitter(TypeSystem types) {
-        this.types = types;
+    MappingWriteEmitter(CompilationContext context) {
+        this.types = context.types;
+        this.typeUtils = context.typeUtils;
         this.accessEmitter = new TargetAccessEmitter(types);
         this.reads = new NodeReadEmitter(types);
     }
@@ -123,25 +126,14 @@ final class MappingWriteEmitter {
                 case ENSURE:
                     out.beginBlock("if (" + absent + ")");
 
-                    String created =
-                            ensureExpression(
-                                    wrapped ? types.optionalConstructionType(readType) : access.writeType(),
-                                    steps.get(i + 1)
-                                            .segment());
-
-                    out.line(
-                            child +
-                                    " = " +
-                                    created +
-                                    ";");
-
-                    emitNodeWrite(
-                            out,
-                            current,
-                            segment,
-                            index,
-                            access,
-                            NodeWriteEmitter.wrapOptional(types, readType, child));
+                    TargetPlan.EnsureCreation creation = target.creation(i);
+                    String created = names.newName("created");
+                    TypeMirror contentType = types.optionalConstructionType(creation.representation);
+                    out.line(JavaExpressions.concreteType(types, contentType) + " " + created + " = "
+                            + CreatorEmitter.inferredNoArgs(creation.creator, typeUtils) + ";");
+                    emitNodeWrite(out, current, segment, index, access,
+                            NodeWriteEmitter.wrapOptional(types, creation.representation, created));
+                    out.line(child + " = " + created + ";");
 
                     out.endBlock();
                     break;
@@ -358,69 +350,6 @@ final class MappingWriteEmitter {
     private String readTargetExpression(String owner, PathSegment segment,
                                         String index, NodeAccess access) {
         return accessEmitter.read(owner, segment, index, access, TargetAccessEmitter.ReadPolicy.DIRECT);
-    }
-
-    private String ensureExpression(
-            TypeMirror type,
-            PathSegment next) {
-
-        type =
-                types.concrete(type);
-
-        if (type == null ||
-                types.isObject(type)) {
-
-            if (next instanceof
-                    PathSegment.Index ||
-                    next instanceof
-                            PathSegment.Append) {
-
-                return "new java.util.ArrayList<>()";
-            }
-
-            return "new java.util.LinkedHashMap<>()";
-        }
-
-        CompiledNodeKind kind =
-                types.nodeKind(type);
-
-        switch (kind) {
-            case OBJECT_MAP:
-                if (types.isSameErasure(
-                        type,
-                        types.mapType())) {
-
-                    return "new java.util.LinkedHashMap<>()";
-                }
-
-                return JavaExpressions.newInstance(type.toString(), false);
-
-            case ARRAY_LIST:
-                if (types.isSameErasure(
-                        type,
-                        types.listType())) {
-
-                    return "new java.util.ArrayList<>()";
-                }
-
-                return JavaExpressions.newInstance(type.toString(), false);
-
-            case OBJECT_JSON_OBJECT:
-                return "new org.sjf4j.JsonObject()";
-
-            case ARRAY_JSON_ARRAY:
-                return "new org.sjf4j.JsonArray()";
-
-            case OBJECT_POJO:
-            case OBJECT_JOJO:
-            case ARRAY_JAJO:
-                return JavaExpressions.newInstance(type.toString(), false);
-
-            default:
-                throw new IllegalStateException(
-                        "cannot ensure target type " +
-                                type);
-        }
     }
 
 }
