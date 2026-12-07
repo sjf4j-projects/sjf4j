@@ -11,7 +11,9 @@ import org.sjf4j.value.ValueSet;
  *
  * <p>Value codecs may have a default and named variants. At most one of the
  * polymorphic, container, and object-binding metadata fields is populated.
- * Native Optional wrappers carry only their fixed representation kind.</p>
+ * Native Optional wrappers carry only their fixed representation kind;
+ * all other metadata fields are null. Registered-node dispatch can therefore
+ * check codecs, external nodes and POJOs before Optional wrappers.</p>
  */
 public final class TypeInfo {
     public final Class<?> clazz;

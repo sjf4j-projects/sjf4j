@@ -567,12 +567,6 @@ public final class Nodes {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
-        if (ti.optionalKind != null) {
-            if (ti.optionalKind != NodeKind.OPTIONAL) return node;
-            Object content = ((Optional<?>) node).orElse(null);
-            Object copied = copy(content);
-            return copied == content ? node : (T) Optional.ofNullable(copied);
-        }
         if (ti.valueSet != null) {
             return (T) ti.valueSet.defaultInfo.valueCopy(node);
         }
@@ -608,6 +602,12 @@ public final class Nodes {
                 }
             }
             return (T) session.finish();
+        }
+        if (ti.optionalKind != null) {
+            if (ti.optionalKind != NodeKind.OPTIONAL) return node;
+            Object content = ((Optional<?>) node).orElse(null);
+            Object copied = copy(content);
+            return copied == content ? node : (T) Optional.ofNullable(copied);
         }
 
         return node;
@@ -757,12 +757,6 @@ public final class Nodes {
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
-        if (ti.optionalKind != null) {
-            sb.append("@").append(rawClazz.getSimpleName()).append("(");
-            _inspect(Optionals.unwrap(node, ti.optionalKind), sb, shapeOnly);
-            sb.append(")");
-            return;
-        }
         if (ti.valueSet != null) {
             Object raw = ti.valueSet.defaultInfo.valueToRaw(node);
             sb.append("@").append(rawClazz.getSimpleName()).append("#");
@@ -806,6 +800,12 @@ public final class Nodes {
                 _inspect(v, sb, shapeOnly);
             }
             sb.append("}");
+            return;
+        }
+        if (ti.optionalKind != null) {
+            sb.append("@").append(rawClazz.getSimpleName()).append("(");
+            _inspect(Optionals.unwrap(node, ti.optionalKind), sb, shapeOnly);
+            sb.append(")");
             return;
         }
 

@@ -220,9 +220,6 @@ public final class StreamingIO {
     private static Object _readRegistered(StreamingParser parser, Type type,
                                               Class<?> boxed, TypeInfo ti,
                                               NodeConfig config) throws IOException {
-        if (ti.optionalKind != null) {
-            return _readOptional(parser, type, ti.optionalKind, config);
-        }
         if (ti.oneOfInfo != null) {
             return OneOfIO.readOneOf(parser, ti.oneOfInfo, config);
         }
@@ -255,6 +252,9 @@ public final class StreamingIO {
                 return readJsonArray(parser, type, boxed, ti, config);
             }
             return readPojo(parser, type, boxed, ti.pojoInfo, config);
+        }
+        if (ti.optionalKind != null) {
+            return _readOptional(parser, type, ti.optionalKind, config);
         }
         if (parser.nextIfNull()) {
             return null;
@@ -1249,10 +1249,6 @@ public final class StreamingIO {
         TypeInfo ti = typeInfo.clazz == clazz
                 ? typeInfo : TypeRegistry.registerTypeInfo(clazz);
 
-        if (ti.optionalKind != null) {
-            _writeNode(generator, Optionals.unwrap(node, ti.optionalKind), TypeInfo.NONE, config);
-            return;
-        }
 
         /*
          * NodeValue / ValueCodec.
@@ -1284,6 +1280,10 @@ public final class StreamingIO {
             return;
         }
 
+        if (ti.optionalKind != null) {
+            _writeNode(generator, Optionals.unwrap(node, ti.optionalKind), TypeInfo.NONE, config);
+            return;
+        }
         throw new BindingException("unsupported node type '" + Types.name(node) + "'");
     }
 
