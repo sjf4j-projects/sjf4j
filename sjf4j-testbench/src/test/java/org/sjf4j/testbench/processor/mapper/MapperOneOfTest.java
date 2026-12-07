@@ -20,6 +20,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class MapperOneOfTest {
@@ -117,6 +118,12 @@ public class MapperOneOfTest {
         assertEquals(Optional.empty(), mapper.animals(Optional.empty()));
         assertEquals(Optional.empty(), mapper.nullable(Optional.of(Map.of("type", "unknown"))));
         assertThrows(BindingException.class, () -> mapper.required(Optional.of(Map.of("type", "unknown"))));
+        Optional<Animal> catValue = Optional.of(new Cat("Ada", 8));
+        assertSame(catValue, mapper.reuse(catValue));
+        Optional<List<Animal>> animals = Optional.of(List.of(catValue.get(), new Dog("Rex", true)));
+        assertSame(animals, mapper.reuseContainer(animals));
+        List<Animal> list = animals.get();
+        assertSame(list, mapper.reuseList(list));
     }
 
     @CompiledMapper
@@ -124,6 +131,9 @@ public class MapperOneOfTest {
         Optional<List<Optional<Animal>>> animals(Optional<List<Optional<Map<String,Object>>>> source);
         Optional<NullableAnimal> nullable(Optional<Map<String,Object>> source);
         Optional<Animal> required(Optional<Map<String,Object>> source);
+        Optional<Animal> reuse(Optional<Animal> source);
+        Optional<List<Animal>> reuseContainer(Optional<List<Animal>> source);
+        List<Animal> reuseList(List<Animal> source);
     }
 
     @CompiledMapper
