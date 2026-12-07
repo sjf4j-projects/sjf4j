@@ -799,7 +799,7 @@ public final class MappingCompiler {
         if (isPath(expression)) return resolvePathRead(plan, root, expression, required, generated);
 
         TypeMirror rootType = plan.sourceType(root);
-        ResolvedStep step = context.paths.resolveReadStep(rootType,
+        ResolvedStep step = context.paths.resolveStep(rootType,
                 new PathSegment.Name(PathSegment.Root.INSTANCE, expression));
         NodeAccess access = step.access();
 
@@ -832,7 +832,7 @@ public final class MappingCompiler {
             return null;
         }
 
-        ResolvedPath resolved = context.paths.resolveRead(plan.sourceType(root), path.segments(),
+        ResolvedPath resolved = context.paths.resolve(plan.sourceType(root), path.segments(),
                 (i, last, segment) -> {
                     if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Index) return true;
                     if (required) {
@@ -968,6 +968,18 @@ public final class MappingCompiler {
                         error(method, generated, "@EnsureMapping target path '" + rule.target() +
                                 "' contains a read-only intermediate segment");
                         return null;
+                    }
+                    if (rule.mode() == TargetPlan.WriteMode.ENSURE
+                            && (types.nodeKind(access.readType()).isOptional()
+                            || types.nodeKind(access.writeType()).isOptional())) {
+                        TypeMirror read = access.readType();
+                        TypeMirror write = access.writeType();
+                        TypeMirror content = types.optionalConstructionType(read);
+                        if (!types.nodeKind(read).isOptional() || !types.isAssignableBoxedGeneric(read, write)
+                                || content == null || !types.isFullyConcrete(content)) {
+                            error(method, generated, "@EnsureMapping cannot construct Optional intermediate: " + read);
+                            return null;
+                        }
                     }
                     return access.readType();
                 });

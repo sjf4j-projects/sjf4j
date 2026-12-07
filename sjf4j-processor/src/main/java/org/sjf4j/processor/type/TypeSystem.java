@@ -358,6 +358,18 @@ public final class TypeSystem {
     }
 
     /**
+     * Resolves a construction target beneath all declared Optional layers.
+     * Returns null if a wrapper has no concrete writable content.
+     */
+    public TypeMirror optionalConstructionType(TypeMirror type) {
+        while (nodeKind(type).isOptional()) {
+            type = optionalWriteType(type);
+            if (type == null) return null;
+        }
+        return type;
+    }
+
+    /**
      * Resolves the readable type beneath all statically known Optional layers.
      * The returned type describes content, not nullability or the runtime shape.
      * A recursive generic bound has no finite static projection and yields Object.

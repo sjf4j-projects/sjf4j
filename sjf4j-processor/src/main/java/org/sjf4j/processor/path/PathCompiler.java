@@ -62,7 +62,7 @@ final class PathCompiler {
 
         for (int i = 1; i < segments.length; i++) {
             Step step = resolveStep(currentType, segments[i], plan.pathParameters,
-                    plan.method, generated, "@GetByPath", false, true);
+                    plan.method, generated, "@GetByPath", false);
 
             if (step == null) return null;
 
@@ -129,7 +129,7 @@ final class PathCompiler {
         for (int i = 1; i < segments.length - 1; i++) {
             PathSegment segment = segments[i];
             Step step = resolveStep(currentType, segment, plan.pathParameters,
-                    plan.method, generated, plan.annotation, segment instanceof PathSegment.Append, false);
+                    plan.method, generated, plan.annotation, segment instanceof PathSegment.Append);
 
             if (step == null) return null;
 
@@ -196,7 +196,7 @@ final class PathCompiler {
          * Resolve final write target.
          */
         Step target = resolveStep(currentType, segments[segments.length - 1],
-                plan.pathParameters, plan.method, generated, plan.annotation, true, false);
+                plan.pathParameters, plan.method, generated, plan.annotation, true);
 
         if (target == null) return null;
 
@@ -384,7 +384,7 @@ final class PathCompiler {
                         plan.pathParameters, plan.method, generated);
 
                 if (creation == null) return false;
-                steps.set(i, step.withCreation(creation));
+                steps.set(i, step.withCreation(creation, step.resultType));
 
                 continue;
             }
@@ -403,7 +403,7 @@ final class PathCompiler {
                     plan.pathParameters, plan.method, generated);
 
             if (creation == null) return false;
-            steps.set(i, step.withCreation(creation));
+            steps.set(i, step.withCreation(creation, createType));
         }
 
         return true;
@@ -420,6 +420,13 @@ final class PathCompiler {
 
         TypeMirror readType = step.resolved.access().readType();
         TypeMirror writeType = step.resolved.access().writeType();
+
+        if (types.nodeKind(readType).isOptional() != types.nodeKind(writeType).isOptional()
+                && !types.isObject(writeType)) {
+            error(method, generated, "Ensure intermediate read/write Optional representation mismatch: "
+                    + readType + " and " + writeType);
+            return null;
+        }
 
         if (types.isAssignableBoxedGeneric(
                 readType,
@@ -461,10 +468,9 @@ final class PathCompiler {
             ExecutableElement method,
             GeneratedClass generated,
             String annotation,
-            boolean write,
-            boolean readOnly) {
+            boolean write) {
 
-        TypeMirror accessOwner = readOnly ? context.access.readOwnerType(ownerType) : ownerType;
+        TypeMirror accessOwner = context.access.readOwnerType(ownerType);
         if (context.types.nodeKind(accessOwner).isValueCodec()) {
             error(method, generated, annotation + " cannot traverse logical value type " + ownerType);
             return null;
@@ -474,8 +480,7 @@ final class PathCompiler {
 
         if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Index ||
                 segment instanceof PathSegment.Append) {
-            resolved = readOnly ? context.paths.resolveReadStep(ownerType, segment)
-                    : context.paths.resolveStep(ownerType, segment);
+            resolved = context.paths.resolveStep(ownerType, segment);
 
         } else if (segment instanceof PathSegment.Param) {
             String name = ((PathSegment.Param) segment).param;
@@ -494,14 +499,12 @@ final class PathCompiler {
             }
 
             if (isString(parameter.asType())) {
-                resolved = readOnly ? context.paths.resolveReadParameter(ownerType, (PathSegment.Param) segment, true)
-                        : context.paths.resolveParameter(ownerType, (PathSegment.Param) segment, true);
+                resolved = context.paths.resolveParameter(ownerType, (PathSegment.Param) segment, true);
 
             } else if (parameter.asType().getKind() ==
                     TypeKind.INT) {
 
-                resolved = readOnly ? context.paths.resolveReadParameter(ownerType, (PathSegment.Param) segment, false)
-                        : context.paths.resolveParameter(ownerType, (PathSegment.Param) segment, false);
+                resolved = context.paths.resolveParameter(ownerType, (PathSegment.Param) segment, false);
 
             } else {
                 error(
@@ -562,6 +565,15 @@ final class PathCompiler {
             Map<String, VariableElement> parameters,
             ExecutableElement method,
             GeneratedClass generated) {
+
+        if (types.nodeKind(type).isOptional()) {
+            TypeMirror content = types.optionalConstructionType(type);
+            if (content == null || !types.isFullyConcrete(content)) {
+                error(method, generated, "Cannot create ensure intermediate Optional content for " + type);
+                return null;
+            }
+            type = content;
+        }
 
         boolean objectShape = isObjectSegment(next, parameters);
 
