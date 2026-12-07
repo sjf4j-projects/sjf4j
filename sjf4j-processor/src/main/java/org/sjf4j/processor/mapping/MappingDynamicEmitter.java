@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
 
@@ -29,7 +30,14 @@ final class MappingDynamicEmitter {
                             .getSimpleName()
                             .toString();
 
-            boolean guard = !MappingEmissionSupport.rootKnownNonNull(compiled.plan());
+            TypeMirror sourceType = compiled.plan().sourceType(dynamic.source());
+            boolean wrapped = context.types.nodeKind(sourceType).isOptional();
+            boolean guard = wrapped || !MappingEmissionSupport.rootKnownNonNull(compiled.plan());
+            if (wrapped) {
+                source = new NodeReadEmitter(context.types).unwrapOptional(out, names, sourceType,
+                        source, MappingEmissionSupport.rootKnownNonNull(compiled.plan()));
+                sourceType = context.types.unwrapOptionalType(sourceType);
+            }
             if (guard) out.beginBlock("if (" + source + " != null)");
 
             switch (dynamic.kind()) {
@@ -64,7 +72,7 @@ final class MappingDynamicEmitter {
 
                 case COMPILE_TIME_UNKNOWN:
                     emitRuntimeDynamicSource(context, out, names, dynamic,
-                            compiled.plan().sourceType(dynamic.source()), source, target,
+                            sourceType, source, target,
                             source.equals(knownObjectRoot));
                     break;
 
