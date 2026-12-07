@@ -446,8 +446,7 @@ final class SchemaEmitter {
         if (body.isEmpty()) return;
         // An Object-typed content may contain further runtime wrapper layers.
         // Project them once at this location rather than in each keyword predicate.
-        String projection = check.content.shape == SchemaValue.Shape.DYNAMIC
-                && check.content.externalAdapter == null
+        String projection = "java.lang.Object".equals(check.content.type.toString())
                 ? "org.sjf4j.util.Optionals.unwrapAll(" + expression + ")"
                 : OptionalEmitter.unwrap(check.wrapperKind, expression, !value.nullable);
         lines.add(check.content.type + " " + content + " = " + projection + ";");
