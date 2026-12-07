@@ -185,7 +185,7 @@ class CompiledMapperOptionalTest {
                 @CompiledMapper public interface Objects {
                     List<Item> items(List<Object> source);
                     Optional<List<Item>> wrapped(Optional<List<Object>> source);
-                    Item item(Object source);
+                    Mutable create(Object source);
                     @Mapping(target="name", source="$.child.name")
                     void update(Mutable target, Map<String,Object> source);
                     record Item(String name) {}
@@ -217,7 +217,7 @@ class CompiledMapperOptionalTest {
             assertNull(mapped.get(3));
             assertEquals(Optional.of(mapped), objects.getMethod("wrapped", Optional.class)
                     .invoke(mapper, Optional.of(source)));
-            assertNull(objects.getMethod("item", Object.class).invoke(mapper, Optional.empty()));
+            assertNull(objects.getMethod("create", Object.class).invoke(mapper, Optional.empty()));
 
             Class<?> mutable = loader.loadClass("fixture.Objects$Mutable");
             Object target = mutable.getConstructor().newInstance();
