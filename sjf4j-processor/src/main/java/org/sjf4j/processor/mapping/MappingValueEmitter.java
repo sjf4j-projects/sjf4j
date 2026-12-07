@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.annotation.mapping.NullValuePolicy;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.code.JavaWriter;
@@ -13,6 +14,7 @@ import org.sjf4j.processor.type.TypeSystem;
 final class MappingValueEmitter {
 
     private final TypeSystem types;
+    private final NodeReadEmitter reads;
     private final MappingReadEmitter sourceReads;
     private final MappingComputeEmitter computes;
     private final MappingEmitter.ConversionWriter conversions;
@@ -20,6 +22,7 @@ final class MappingValueEmitter {
     MappingValueEmitter(TypeSystem types, MappingReadEmitter sourceReads,
                         MappingEmitter.ConversionWriter conversions) {
         this.types = types;
+        this.reads = new NodeReadEmitter(types);
         this.sourceReads = sourceReads;
         this.computes = new MappingComputeEmitter(types, sourceReads);
         this.conversions = conversions;
@@ -47,10 +50,10 @@ final class MappingValueEmitter {
                 MappingCompiler.Read read =
                         value.read();
 
-                if (value.conversion().optionalConversion()) {
+                if (requiresPresentValue(plan, value, constructorArgument)) {
                     String present = names.newName("sourcePresent");
                     out.line("boolean " + present + " = false;");
-                    return emitOptionalValue(out, names, plan, value, generated, present, constructorArgument);
+                    return emitPresentValue(out, names, plan, value, generated, present, constructorArgument);
                 }
 
                 // A direct primitive leaf need not be boxed. For constructor
@@ -126,8 +129,21 @@ final class MappingValueEmitter {
         }
     }
 
+    /**
+     * Presence belongs to the source location. Optional conversions need it
+     * even under SET; a direct Object assignment under IGNORE must also
+     * distinguish a physically present wrapper from a logical value.
+     */
+    boolean requiresPresentValue(MappingPlan plan, MappingCompiler.Value value, boolean constructorArgument) {
+        if (value.kind() != MappingCompiler.Value.Kind.READ) return false;
+        return value.conversion().optionalConversion()
+                || !constructorArgument && plan.policy().nulls == NullValuePolicy.IGNORE
+                && value.conversion().kind() == ConverterResolver.Conversion.Kind.DIRECT
+                && types.isObject(value.read().type());
+    }
+
     /** Keeps missing reads and null-ignore distinct from a converted empty wrapper. */
-    String emitOptionalValue(JavaWriter out, NameAllocator names, MappingPlan plan,
+    String emitPresentValue(JavaWriter out, NameAllocator names, MappingPlan plan,
                              MappingCompiler.Value value, GeneratedClass generated,
                              String present, boolean constructorArgument) {
         MappingCompiler.Read read = value.read();
@@ -136,7 +152,7 @@ final class MappingValueEmitter {
         if (read.rootValue()) out.line(present + " = true;");
         if (!constructorArgument && plan.policy().nulls == NullValuePolicy.IGNORE
                 && !read.type().getKind().isPrimitive()) {
-            out.line(present + " = " + present + " && !org.sjf4j.util.Optionals.isNullOrEmpty(" + source + ");");
+            out.line(present + " = " + present + " && !(" + reads.logicalNull(read.type(), source) + ");");
         }
         String converted = names.newName(convertedHint(read));
         out.line(JavaExpressions.boxedType(types, value.type()) + " " + converted + " = null;");
