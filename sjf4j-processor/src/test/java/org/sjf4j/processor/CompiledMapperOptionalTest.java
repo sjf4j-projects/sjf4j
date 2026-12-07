@@ -176,6 +176,74 @@ class CompiledMapperOptionalTest {
     }
 
     @Test
+    void projectsDynamicWrappedChildrenBeforeStructuralConversion() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Objects.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Objects {
+                    List<Item> items(List<Object> source);
+                    Optional<List<Item>> wrapped(Optional<List<Object>> source);
+                    Item item(Object source);
+                    @Mapping(target="name", source="$.child.name")
+                    void update(Mutable target, Map<String,Object> source);
+                    record Item(String name) {}
+                    class Mutable { public String name = "initial"; }
+                }
+                """,
+                "fixture/Arrays.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Arrays {
+                    List<List<Integer>> lists(List<Object> source);
+                    @MappingOptions(arrays=ArrayPolicy.ADD)
+                    void append(List<Integer> target, Object source);
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> objects = loader.loadClass("fixture.Objects_Impl");
+            Class<?> item = loader.loadClass("fixture.Objects$Item");
+            Object mapper = objects.getConstructor().newInstance();
+            Object existing = item.getConstructor(String.class).newInstance("existing");
+            List<Object> source = List.of(Optional.of(Optional.of(Map.of("name", "mapped"))),
+                    Optional.of(existing), Optional.of(Optional.empty()), OptionalInt.empty());
+            List<?> mapped = (List<?>) objects.getMethod("items", List.class).invoke(mapper, source);
+            assertEquals(item.getConstructor(String.class).newInstance("mapped"), mapped.get(0));
+            assertSame(existing, mapped.get(1));
+            assertNull(mapped.get(2));
+            assertNull(mapped.get(3));
+            assertEquals(Optional.of(mapped), objects.getMethod("wrapped", Optional.class)
+                    .invoke(mapper, Optional.of(source)));
+            assertNull(objects.getMethod("item", Object.class).invoke(mapper, Optional.empty()));
+
+            Class<?> mutable = loader.loadClass("fixture.Objects$Mutable");
+            Object target = mutable.getConstructor().newInstance();
+            objects.getMethod("update", mutable, Map.class)
+                    .invoke(mapper, target, Map.of("child", Optional.empty()));
+            assertEquals("initial", mutable.getField("name").get(target));
+            objects.getMethod("update", mutable, Map.class)
+                    .invoke(mapper, target, Map.of("child", Optional.of(Map.of("name", "changed"))));
+            assertEquals("changed", mutable.getField("name").get(target));
+
+            Class<?> arrays = loader.loadClass("fixture.Arrays_Impl");
+            Object arrayMapper = arrays.getConstructor().newInstance();
+            List<Object> nested = List.of(Optional.of(List.of(1, 2)), Optional.empty(),
+                    Optional.of(OptionalInt.empty()));
+            assertEquals(Sjf4j.global().convert(nested, new TypeReference<List<List<Integer>>>() {}),
+                    arrays.getMethod("lists", List.class).invoke(arrayMapper, nested));
+            List<Integer> values = new ArrayList<>(List.of(1));
+            arrays.getMethod("append", List.class, Object.class).invoke(arrayMapper, values, Optional.empty());
+            assertEquals(List.of(1), values);
+            arrays.getMethod("append", List.class, Object.class)
+                    .invoke(arrayMapper, values, Optional.of(List.of(2, 3)));
+            assertEquals(List.of(1, 2, 3), values);
+        }
+    }
+
+    @Test
     void updatesExistingRootsThroughOptionalSources() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Mapper.java", """
