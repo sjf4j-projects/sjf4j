@@ -19,7 +19,10 @@ abstract class PathPlan {
         final NavigatorPlan.Get plan;
         final List<Step> steps;
 
-        Get(NavigatorPlan.Get plan, List<Step> steps) {
+        final TypeMirror unwrapResult;
+
+        Get(NavigatorPlan.Get plan, List<Step> steps, TypeMirror unwrapResult) {
+            this.unwrapResult = unwrapResult;
             this.plan = plan;
             this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
         }

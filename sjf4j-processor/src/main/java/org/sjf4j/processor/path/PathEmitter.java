@@ -77,11 +77,21 @@ final class PathEmitter {
         String current = root;
 
         for (Step step : resolved.steps) {
+            if (types.nodeKind(step.resolved.ownerType()).isOptional()) {
+                current = reads.unwrapOptional(out, names, step.resolved.ownerType(), current, true);
+                out.line("if (" + current + " == null) " + missing);
+            }
             String next = names.newName(stepHint(step));
             emitRead(out, step, current, next, names, ReadMode.STRICT, missing);
             current = next;
         }
 
+        if (resolved.unwrapResult != null) {
+            current = reads.unwrapOptional(out, names, resolved.unwrapResult, current, true);
+            if (method.getReturnType().getKind().isPrimitive()) {
+                out.line("if (" + current + " == null) " + missing);
+            }
+        }
         out.line(
                 "return " +
                         current +

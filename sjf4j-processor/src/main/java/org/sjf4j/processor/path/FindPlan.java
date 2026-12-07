@@ -13,7 +13,7 @@ import java.util.List;
 final class FindPlan {
 
     enum Kind {
-        COLLECT, READ, WILDCARD, SLICE, FILTER, UNION, DESCENDANT, EMPTY
+        COLLECT, COLLECT_NULL, UNWRAP, READ, WILDCARD, SLICE, FILTER, UNION, DESCENDANT, EMPTY
     }
 
     enum Traversal {

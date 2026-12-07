@@ -13,6 +13,7 @@ import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
+import javax.lang.model.type.TypeMirror;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -109,7 +110,8 @@ final class FindEmitter {
                 && selector.segment instanceof PathSegment.Index) {
             // Ordinary indexed reads reject Set, but descendant selection
             // matches positions in iteration order, as runtime _findMatch does.
-            out.beginBlock("if (current instanceof java.util.Set)");
+            out.beginBlock("if (current instanceof java.util.Set || current instanceof java.util.Optional && "
+                    + "org.sjf4j.util.Optionals.unwrapAll(current) instanceof java.util.Set)");
             int requested = ((PathSegment.Index) selector.segment).index;
             String target = names.newName("target");
             String position = requested < 0
@@ -192,6 +194,9 @@ final class FindEmitter {
                         step.segmentIndex, i);
             }
         } else {
+            for (FindPlan.Step alternative : step.alternatives) {
+                prepareFilters(alternative, expression, generated, fields, unionIndex, choiceIndex);
+            }
             prepareFilters(step.next, expression, generated, fields, unionIndex, choiceIndex);
         }
     }
@@ -209,11 +214,55 @@ final class FindEmitter {
                           Map<FindPlan.Step, String> descendants, String accessVar,
                           boolean ownerKnownNonNull, String knownShape) {
         switch (step.kind) {
+            case COLLECT_NULL:
+                out.line(result + ".add(null);");
+                return;
+            case UNWRAP: {
+                String content = reads.unwrapOptional(out, names, step.ownerType, owner, ownerKnownNonNull);
+                out.beginBlock("if (" + content + " != null)");
+                if (step.alternatives.size() > 1) {
+                    String adapter = step.next.access.externalAdapter();
+                    String shape = names.newName("shape");
+                    out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + content + ");");
+                    out.beginBlock("if (" + shape + ".isObject() || " + shape + ".isArray())");
+                    emitStep(out, names, step.next, content, root, result,
+                            filters, descendants, accessVar, true, shape);
+                    out.endBlock();
+                    out.beginBlock("else");
+                    emitStep(out, names, step.alternatives.get(1), owner, root, result,
+                            filters, descendants, accessVar, true, null);
+                    out.endBlock();
+                } else {
+                    emitStep(out, names, step.next, content, root, result,
+                            filters, descendants, accessVar, true, null);
+                }
+                out.endBlock();
+                if (!step.alternatives.isEmpty()) {
+                    out.beginBlock("else" + (ownerKnownNonNull ? "" : " if (" + owner + " != null)"));
+                    emitStep(out, names, step.alternatives.get(0), owner, root, result,
+                            filters, descendants, accessVar, true, null);
+                    out.endBlock();
+                }
+                return;
+            }
             case COLLECT: {
                 String value = owner;
+                TypeMirror valueType = step.ownerType;
+                if (types.nodeKind(valueType).isOptional()
+                        && !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
+                    value = reads.unwrapOptional(out, names, valueType, value, ownerKnownNonNull);
+                    valueType = types.unwrapOptionalType(valueType);
+                }
                 if (!types.isObject(step.valueType) &&
-                        !types.isAssignableBoxedGeneric(step.ownerType, step.valueType)) {
-                    value = "(" + JavaExpressions.boxedType(types, step.valueType) + ") " + owner;
+                        !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
+                    if (types.isObject(step.ownerType) && !types.nodeKind(step.valueType).isOptional()) {
+                        // Keep the existing direct cast for compatible runtime values;
+                        // only a mismatched value needs transparent projection.
+                        String rawType = JavaExpressions.boxedRawType(types, context.typeUtils, step.valueType);
+                        value = "(" + owner + " instanceof " + rawType + " ? " + owner
+                                + " : org.sjf4j.util.Optionals.unwrapAll(" + owner + "))";
+                    }
+                    value = "(" + JavaExpressions.boxedType(types, step.valueType) + ") " + value;
                 }
                 out.line(result + ".add(" + value + ");");
                 return;
@@ -394,6 +443,12 @@ final class FindEmitter {
             out.endBlock();
             if (step.kind == FindPlan.Kind.FILTER) {
                 out.beginBlock("else");
+                if (!step.alternatives.isEmpty()) {
+                    emitStep(out, names, step.alternatives.get(0), owner, root, result,
+                            filters, descendants, accessVar, true, null);
+                    out.endBlock();
+                    return;
+                }
                 out.beginBlock("if (" + filters.get(step) +
                         "(" + root + ", " + owner + ", " + accessVar + "))");
                 // Scalar filtering keeps the same already-guarded owner.

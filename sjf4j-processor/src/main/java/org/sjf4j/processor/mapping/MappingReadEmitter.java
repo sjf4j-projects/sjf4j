@@ -46,6 +46,7 @@ final class MappingReadEmitter {
                 assignment.value()
                         .read();
 
+        if (types.nodeKind(read.rootType()).isOptional()) return false;
         if (read.steps()
                 .size() != 1 ||
                 !(read.steps()
@@ -145,6 +146,7 @@ final class MappingReadEmitter {
 
         MappingCompiler.Read read = value.read();
         return !read.rootValue() &&
+                !types.nodeKind(read.rootType()).isOptional() &&
                 !read.rootType().getKind().isPrimitive() &&
                 read.steps().size() == 1 &&
                 read.steps().get(0).segment() instanceof PathSegment.Name &&
@@ -233,7 +235,8 @@ final class MappingReadEmitter {
         }
 
         MappingCompiler.Read read = value.read();
-        if (read.rootValue() || read.steps().size() != 1) return null;
+        if (read.rootValue() || read.steps().size() != 1
+                || types.nodeKind(read.rootType()).isOptional()) return null;
 
         ResolvedStep step = read.steps().get(0);
         if (!(step.segment() instanceof PathSegment.Name) ||
@@ -263,6 +266,9 @@ final class MappingReadEmitter {
         MappingCompiler.Read read = value.read();
         if (!read.type().getKind().isPrimitive()) return false;
         if (read.rootValue()) return true;
+        for (ResolvedStep step : read.steps()) {
+            if (types.nodeKind(step.ownerType()).isOptional()) return false;
+        }
         if (read.steps().isEmpty() ||
                 read.steps().get(read.steps().size() - 1).segment() instanceof PathSegment.Index) {
             return false;
@@ -330,6 +336,12 @@ final class MappingReadEmitter {
 
             NodeAccess access =
                     step.access();
+
+            if (types.nodeKind(currentType).isOptional()) {
+                current = reads.unwrapOptional(out, names, currentType, current, first && rootKnownNonNull);
+                currentType = types.boxed(access.ownerType());
+                first = false;
+            }
 
             PathSegment segment =
                     step.segment();

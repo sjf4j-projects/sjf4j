@@ -62,7 +62,7 @@ final class PathCompiler {
 
         for (int i = 1; i < segments.length; i++) {
             Step step = resolveStep(currentType, segments[i], plan.pathParameters,
-                    plan.method, generated, "@GetByPath", false);
+                    plan.method, generated, "@GetByPath", false, true);
 
             if (step == null) return null;
 
@@ -84,6 +84,12 @@ final class PathCompiler {
             currentType = step.resultType;
         }
 
+        TypeMirror unwrapResult = null;
+        if (types.nodeKind(currentType).isOptional()
+                && !types.isAssignableBoxedGeneric(currentType, plan.method.getReturnType())) {
+            unwrapResult = currentType;
+            currentType = types.unwrapOptionalType(currentType);
+        }
         if (!types.isAssignableBoxedGeneric(
                 currentType,
                 plan.method.getReturnType())) {
@@ -99,7 +105,7 @@ final class PathCompiler {
             return null;
         }
 
-        return new PathPlan.Get(plan, steps);
+        return new PathPlan.Get(plan, steps, unwrapResult);
     }
 
     /*
@@ -123,7 +129,7 @@ final class PathCompiler {
         for (int i = 1; i < segments.length - 1; i++) {
             PathSegment segment = segments[i];
             Step step = resolveStep(currentType, segment, plan.pathParameters,
-                    plan.method, generated, plan.annotation, segment instanceof PathSegment.Append);
+                    plan.method, generated, plan.annotation, segment instanceof PathSegment.Append, false);
 
             if (step == null) return null;
 
@@ -190,7 +196,7 @@ final class PathCompiler {
          * Resolve final write target.
          */
         Step target = resolveStep(currentType, segments[segments.length - 1],
-                plan.pathParameters, plan.method, generated, plan.annotation, true);
+                plan.pathParameters, plan.method, generated, plan.annotation, true, false);
 
         if (target == null) return null;
 
@@ -455,9 +461,11 @@ final class PathCompiler {
             ExecutableElement method,
             GeneratedClass generated,
             String annotation,
-            boolean write) {
+            boolean write,
+            boolean readOnly) {
 
-        if (context.types.nodeKind(ownerType).isValueCodec()) {
+        TypeMirror accessOwner = readOnly ? context.access.readOwnerType(ownerType) : ownerType;
+        if (context.types.nodeKind(accessOwner).isValueCodec()) {
             error(method, generated, annotation + " cannot traverse logical value type " + ownerType);
             return null;
         }
@@ -466,7 +474,8 @@ final class PathCompiler {
 
         if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Index ||
                 segment instanceof PathSegment.Append) {
-            resolved = context.paths.resolveStep(ownerType, segment);
+            resolved = readOnly ? context.paths.resolveReadStep(ownerType, segment)
+                    : context.paths.resolveStep(ownerType, segment);
 
         } else if (segment instanceof PathSegment.Param) {
             String name = ((PathSegment.Param) segment).param;
@@ -485,12 +494,14 @@ final class PathCompiler {
             }
 
             if (isString(parameter.asType())) {
-                resolved = context.paths.resolveParameter(ownerType, (PathSegment.Param) segment, true);
+                resolved = readOnly ? context.paths.resolveReadParameter(ownerType, (PathSegment.Param) segment, true)
+                        : context.paths.resolveParameter(ownerType, (PathSegment.Param) segment, true);
 
             } else if (parameter.asType().getKind() ==
                     TypeKind.INT) {
 
-                resolved = context.paths.resolveParameter(ownerType, (PathSegment.Param) segment, false);
+                resolved = readOnly ? context.paths.resolveReadParameter(ownerType, (PathSegment.Param) segment, false)
+                        : context.paths.resolveParameter(ownerType, (PathSegment.Param) segment, false);
 
             } else {
                 error(
@@ -518,9 +529,9 @@ final class PathCompiler {
         NodeAccess access = resolved.access();
         if (access != null &&
                 access.kind() == NodeAccess.Kind.MAP &&
-                !types.hasSafeStringPathKey(ownerType)) {
+                !types.hasSafeStringPathKey(accessOwner)) {
 
-            TypeMirror key = types.mapDeclaredKeyType(ownerType);
+            TypeMirror key = types.mapDeclaredKeyType(accessOwner);
 
             error(
                     method,
