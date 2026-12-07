@@ -260,7 +260,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
 | N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
 | N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
-| N17 | Native Optional wrappers | ? | ? | D typed value conversion and source/target paths; Y dynamic content; E root update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | ? |
+| N17 | Native Optional wrappers | ? | ? | D typed value conversion and source/target paths; Y dynamic content; E root update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | D/Y/F according to content schema plan |
 
 Mapper supports root create and property/element Optional conversion, including
 recursive wrapper and content conversion. Assignable wrapper reuse retains
@@ -293,7 +293,12 @@ replaced; unresolved writable construction is rejected. EnsurePutIfAbsent
 treats empty wrappers as logical null, while ordinary writes and old-value
 returns retain their declared Java assignment types. Dynamic Object slots
 use their declared Object creation strategy rather than inferring erased
-generic wrapper types. Validation remains unimplemented.
+generic wrapper types. Validator projects nullable content before applying the
+same schema; wrapper layers add neither schema depth nor instance path
+segments. Empty wrappers are JSON null, not missing members. Typed contents
+retain the existing codec, shape, reference and applicator plans. Dynamic
+contents use logical shape checks. Existing fallback and ValidationResult
+restrictions are unchanged.
 
 All D container entries assume compatible construction/access and safe generic
 arguments. The child can independently be D, Y or F. Java arrays and Set

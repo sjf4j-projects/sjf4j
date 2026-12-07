@@ -1,6 +1,7 @@
 package org.sjf4j.processor.schema;
 
 import org.sjf4j.processor.property.PropertyAccess;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -10,7 +11,7 @@ import java.util.List;
  * fallback field names appear here. Source generation belongs to SchemaEmitter.
  */
 abstract class SchemaCheck {
-    enum Kind { ENCODED, TYPE, SHAPE_GUARD, OBJECT, STRING, NUMBER, ARRAY, ONE_OF, GENERIC_ONE_OF, ALL_OF, ANY_OF, NOT, IF_THEN_ELSE, LITERAL, ALL, PASS, REJECT, REFERENCE, FALLBACK }
+    enum Kind { ENCODED, UNWRAPPED, TYPE, SHAPE_GUARD, OBJECT, STRING, NUMBER, ARRAY, ONE_OF, GENERIC_ONE_OF, ALL_OF, ANY_OF, NOT, IF_THEN_ELSE, LITERAL, ALL, PASS, REJECT, REFERENCE, FALLBACK }
 
     final Kind kind;
     final Diagnostic diagnostic;
@@ -60,6 +61,23 @@ abstract class SchemaCheck {
         Encoded(SchemaCodec codec, SchemaCheck child) {
             super(Kind.ENCODED);
             this.codec = codec;
+            this.child = child;
+        }
+
+        @Override boolean hasFallback() { return child.hasFallback(); }
+        @Override boolean rejectsNull() { return child.rejectsNull(); }
+    }
+
+    /** Validates the nullable content of one native wrapper at the same instance location. */
+    static final class Unwrapped extends SchemaCheck {
+        final CompiledNodeKind wrapperKind;
+        final SchemaValue content;
+        final SchemaCheck child;
+
+        Unwrapped(CompiledNodeKind wrapperKind, SchemaValue content, SchemaCheck child) {
+            super(Kind.UNWRAPPED);
+            this.wrapperKind = wrapperKind;
+            this.content = content;
             this.child = child;
         }
 
