@@ -227,52 +227,26 @@ final class PathEmitter {
 
             emitRead(out, step, current, next, names, ReadMode.ENSURE, null);
 
-            if (types.nodeKind(step.resultType).isOptional()) {
-                String content = reads.unwrapOptional(out, names, step.resultType, next, false);
-                out.beginBlock("if (" + content + " == null)");
-                if (step.resolved.access().writable()) {
-                    TypeMirror createType = types.optionalConstructionType(step.creationType);
+            boolean wrapped = types.nodeKind(step.resultType).isOptional();
+            if (wrapped) next = reads.unwrapOptional(out, names, step.resultType, next, false);
+            if (!step.resultType.getKind().isPrimitive()) {
+                String absent = wrapped ? next + " == null" : reads.logicalNull(step.resultType, next);
+                out.beginBlock("if (" + absent + ")");
+                if (!step.resolved.access().writable()) {
+                    emitReadonlyEnsureFailure(out, step);
+                } else if (!wrapped && types.isAssignableBoxedGeneric(
+                        step.resultType, step.resolved.access().writeType())) {
+                    out.line(next + " = " + creationExpression(step.creation) + ";");
+                    emitWrite(out, step, current, next, null, names);
+                } else {
+                    TypeMirror contentType = types.optionalConstructionType(step.creationType);
                     String created = names.newName("created");
-                    out.line(JavaExpressions.concreteType(types, createType) + " " + created
+                    out.line(JavaExpressions.concreteType(types, contentType) + " " + created
                             + " = " + creationExpression(step.creation) + ";");
                     emitWrite(out, step, current,
                             NodeWriteEmitter.wrapOptional(types, step.creationType, created), null, names);
-                    out.line(content + " = " + created + ";");
-                } else {
-                    emitReadonlyEnsureFailure(out, step);
+                    out.line(next + " = " + created + ";");
                 }
-                out.endBlock();
-                current = content;
-                continue;
-            }
-
-            if (!step.resultType
-                    .getKind()
-                    .isPrimitive()) {
-
-                out.beginBlock("if (" + reads.logicalNull(step.resultType, next) + ")");
-
-                if (step.resolved.access().writable()) {
-                    if (step.creation == null) {
-                        throw new AssertionError(
-                                "Missing ensure creation expression");
-                    }
-
-                    if (types.isAssignableBoxedGeneric(step.resultType, step.resolved.access().writeType())) {
-                        out.line(next + " = " + creationExpression(step.creation) + ";");
-                        emitWrite(out, step, current, next, null, names);
-                    } else {
-                        String created = names.newName("created");
-                        out.line(JavaExpressions.concreteType(types, step.creationType) + " " + created
-                                + " = " + creationExpression(step.creation) + ";");
-                        emitWrite(out, step, current, created, null, names);
-                        out.line(next + " = " + created + ";");
-                    }
-
-                } else {
-                    emitReadonlyEnsureFailure(out, step);
-                }
-
                 out.endBlock();
             }
 
