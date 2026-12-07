@@ -13,6 +13,7 @@ import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.NodeReadEmitter;
+import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
@@ -1079,10 +1080,9 @@ public final class JdbcEmitter {
     private String emitOptionalRead(JavaWriter out, NameAllocator names, String resultSet,
                                     JdbcCompiler.ColumnRead read, String column,
                                     Map<String, String> indexes) {
-        List<CompiledNodeKind> wrappers = new ArrayList<>();
+        CompiledNodeKind wrapper = types.nodeKind(read.targetType());
         JdbcCompiler.ColumnRead content = read;
         while (content.kind() == JdbcCompiler.ReadKind.OPTIONAL) {
-            wrappers.add(types.nodeKind(content.targetType()));
             content = content.content();
         }
 
@@ -1106,15 +1106,10 @@ public final class JdbcEmitter {
         }
 
         String value = names.newName(columnHint(read.column()) + "Optional");
-        String expression = raw;
-        for (int i = wrappers.size() - 1; i >= 0; i--) {
-            expression = OptionalEmitter.wrap(wrappers.get(i), expression, true);
-        }
-        if (wrappers.size() == 1 && wrappers.get(0) == CompiledNodeKind.OPTIONAL) {
-            expression = OptionalEmitter.wrap(wrappers.get(0), raw, false);
-        } else {
-            expression = absent + " ? " + OptionalEmitter.empty(wrappers.get(0)) + " : " + expression;
-        }
+        String expression = wrapper == CompiledNodeKind.OPTIONAL && read.content() == content
+                ? OptionalEmitter.wrap(wrapper, raw, false)
+                : absent + " ? " + OptionalEmitter.empty(wrapper) + " : "
+                        + NodeWriteEmitter.wrapOptional(types, read.targetType(), raw);
         out.line(read.targetType() + " " + value + " = " + expression + ";");
         return value;
     }
