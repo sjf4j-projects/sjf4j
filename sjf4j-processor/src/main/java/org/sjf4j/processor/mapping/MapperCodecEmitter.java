@@ -45,6 +45,7 @@ final class MapperCodecEmitter {
                 prepareAnnotated(conversion.codec.source, generated);
                 prepareAnnotated(conversion.codec.target, generated);
                 break;
+            case OPTIONAL:
             case CONTAINER:
                 prepare(conversion.elementConversion(), generated, visited);
                 break;

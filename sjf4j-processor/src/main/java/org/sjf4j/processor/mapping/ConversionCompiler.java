@@ -131,6 +131,9 @@ public final class ConversionCompiler {
             case ONE_OF:
                 return;
 
+            case OPTIONAL_REUSE:
+                return;
+            case OPTIONAL:
             case CONTAINER:
                 inspect(conversion.elementConversion(), importedMappers);
                 return;
@@ -227,6 +230,13 @@ public final class ConversionCompiler {
                  */
                 return CompiledConversion.oneOf(conversion.sourceType(), conversion.targetType());
 
+            case OPTIONAL_REUSE:
+                return CompiledConversion.simple(CompiledConversion.Kind.OPTIONAL_REUSE,
+                        conversion.sourceType(), conversion.targetType());
+
+            case OPTIONAL:
+                return compileOptional(plan, conversion, generated, stack);
+
             case CONTAINER:
                 return compileContainer(plan, conversion.sourceType(), conversion.targetType(), generated, stack, false);
 
@@ -235,6 +245,32 @@ public final class ConversionCompiler {
 
             default:
                 throw new AssertionError(conversion.kind());
+        }
+    }
+
+    /** Compiles one wrapper layer using the existing recursive conversion graph. */
+    private CompiledConversion compileOptional(MappingPlan plan, ConverterResolver.Conversion conversion,
+                                               GeneratedClass generated, Set<String> stack) {
+        TypeMirror source = conversion.sourceType();
+        TypeMirror target = conversion.targetType();
+        TypeMirror sourceContent = types.nodeKind(source).isOptional() ? types.optionalReadType(source) : source;
+        TypeMirror targetContent = types.nodeKind(target).isOptional() ? types.optionalWriteType(target) : target;
+        if (targetContent == null) {
+            error(plan.method(), generated, "Optional target content type is not writable: " + target);
+            return null;
+        }
+        String key = structuralKey(source, target);
+        if (!stack.add(key)) {
+            error(plan.method(), generated, "recursive Optional conversion " + key);
+            return null;
+        }
+        try {
+            CompiledConversion child = compileNested(plan, types.boxed(sourceContent),
+                    types.boxed(targetContent), generated, stack);
+            return child == null ? null : CompiledConversion.optional(source, target,
+                    sourceContent, targetContent, child);
+        } finally {
+            stack.remove(key);
         }
     }
 
@@ -612,7 +648,8 @@ public final class ConversionCompiler {
 
             if (conversion == null) return null;
 
-            properties.add(new StructuralProperty(name, source, target, conversion));
+            properties.add(new StructuralProperty(name, source, target, conversion,
+                    parentPlan.policy().nulls == org.sjf4j.annotation.mapping.NullValuePolicy.IGNORE));
         }
 
         DynamicObjectPlan dynamicObject = types.nodeKind(workingTarget) == CompiledNodeKind.OBJECT_JOJO
@@ -1022,6 +1059,8 @@ public final class ConversionCompiler {
             VALUE_CODEC,
             CODEC_ENCODE,
             ONE_OF,
+            OPTIONAL,
+            OPTIONAL_REUSE,
             CONTAINER,
             MAP,
             STRUCTURAL
@@ -1045,7 +1084,7 @@ public final class ConversionCompiler {
         private final TypeElement mapperType;
 
         /*
-         * CONTAINER
+         * CONTAINER / OPTIONAL
          */
         private final TypeMirror sourceElementType;
         private final TypeMirror targetElementType;
@@ -1168,6 +1207,16 @@ public final class ConversionCompiler {
                     null,
                     null,
                     null,
+                    null, null, null, null);
+        }
+
+        static CompiledConversion optional(TypeMirror source, TypeMirror target, TypeMirror sourceContent,
+                                            TypeMirror targetContent, CompiledConversion child) {
+            return new CompiledConversion(
+                    Kind.OPTIONAL, source, target, null, null,
+                    sourceContent, targetContent, child,
+                    null, null, null, null, null, null,
+                    null, null, null, null, null,
                     null, null, null, null);
         }
 
@@ -1416,8 +1465,11 @@ public final class ConversionCompiler {
 
         private final CompiledConversion conversion;
 
+        final boolean ignoreNull;
+
         StructuralProperty(String name, NodeAccess source, NodeAccess target,
-                           CompiledConversion conversion) {
+                           CompiledConversion conversion, boolean ignoreNull) {
+            this.ignoreNull = ignoreNull;
             this.name = name;
             this.source = source;
             this.target = target;
