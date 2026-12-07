@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [schema, map, jsonnode, pojo, parse, gson-write, native-jackson2-write]
+        group: [native-jackson2-write] # Retry only the failed Native Image group
     steps:
       - uses: actions/checkout@v4
         with:

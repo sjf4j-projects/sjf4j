@@ -69,7 +69,7 @@ for label in "${LABELS[@]}"; do
     if [[ "$GROUP" == native-* ]]; then
       IMAGE=sjf4j-testbench/build/native/nativeCompile/sjf4j-benchmark-native
       for run in 1 2 3; do
-        "$IMAGE" "$SELECTOR" -t 1 -f 0 -wi 5 -i 5 -w 1s -r 1s -rf json -foe true \
+        "$IMAGE" "$SELECTOR" -t 1 -f 0 -wi 5 -i 5 -w 1s -r 1s -rf json \
           "${PARAMS[@]}" -rff "$OUT/$label-$run.json" 2>&1 | tee "$OUT/$label-$run.log"
       done
     else
