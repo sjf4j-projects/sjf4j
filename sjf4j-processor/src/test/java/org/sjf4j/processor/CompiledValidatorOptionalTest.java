@@ -245,7 +245,7 @@ class CompiledValidatorOptionalTest {
                 "fixture/Extensions.java", extensions), CodegenProcessor.class);
     }
 
-    private static void assertDirect(NavigatorTestCompiler.Result result) {
+    private static void assertDirect(NavigatorTestCompiler.Result result) throws java.io.IOException {
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Check_Impl.java");
         assertFalse(source.contains("SchemaPlan"), source);
