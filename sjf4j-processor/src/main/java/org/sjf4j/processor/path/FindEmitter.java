@@ -192,6 +192,9 @@ final class FindEmitter {
                         step.segmentIndex, i);
             }
         } else {
+            for (FindPlan.Step alternative : step.alternatives) {
+                prepareFilters(alternative, expression, generated, fields, unionIndex, choiceIndex);
+            }
             prepareFilters(step.next, expression, generated, fields, unionIndex, choiceIndex);
         }
     }
@@ -209,11 +212,34 @@ final class FindEmitter {
                           Map<FindPlan.Step, String> descendants, String accessVar,
                           boolean ownerKnownNonNull, String knownShape) {
         switch (step.kind) {
+            case COLLECT_NULL:
+                out.line(result + ".add(null);");
+                return;
+            case UNWRAP: {
+                String content = reads.unwrapOptional(out, names, step.ownerType, owner, ownerKnownNonNull);
+                out.beginBlock("if (" + content + " != null)");
+                emitStep(out, names, step.next, content, root, result,
+                        filters, descendants, accessVar, true, null);
+                out.endBlock();
+                if (!step.alternatives.isEmpty()) {
+                    out.beginBlock("else" + (ownerKnownNonNull ? "" : " if (" + owner + " != null)"));
+                    emitStep(out, names, step.alternatives.get(0), owner, root, result,
+                            filters, descendants, accessVar, true, null);
+                    out.endBlock();
+                }
+                return;
+            }
             case COLLECT: {
                 String value = owner;
+                TypeMirror valueType = step.ownerType;
+                if (types.nodeKind(valueType).isOptional()
+                        && !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
+                    value = reads.unwrapOptional(out, names, valueType, value, ownerKnownNonNull);
+                    valueType = types.unwrapOptionalType(valueType);
+                }
                 if (!types.isObject(step.valueType) &&
-                        !types.isAssignableBoxedGeneric(step.ownerType, step.valueType)) {
-                    value = "(" + JavaExpressions.boxedType(types, step.valueType) + ") " + owner;
+                        !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
+                    value = "(" + JavaExpressions.boxedType(types, step.valueType) + ") " + value;
                 }
                 out.line(result + ".add(" + value + ");");
                 return;

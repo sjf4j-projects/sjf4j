@@ -101,7 +101,9 @@ final class FindCompiler {
             if (!types.isObject(resultType) &&
                     !types.isObject(owner) &&
                     !types.isCompileTimeUnknown(owner) &&
-                    !types.isAssignableBoxedGeneric(owner, resultType)) {
+                    !types.isAssignableBoxedGeneric(owner, resultType)
+                    && !(types.nodeKind(owner).isOptional()
+                    && types.isAssignableBoxedGeneric(types.unwrapOptionalType(owner), resultType))) {
                 throw invalid("result type mismatch: cannot add " + owner +
                         " to List<" + resultType + ">");
             }
@@ -124,6 +126,30 @@ final class FindCompiler {
                                            PathSegment[] segments, int index,
                                            TypeMirror resultType, boolean optional) {
         CompiledNodeKind ownerKind = context.types.nodeKind(owner);
+        if (ownerKind.isOptional()) {
+            TypeMirror content = context.access.readOwnerType(owner);
+            CompiledNodeKind contentKind = types.nodeKind(content);
+            if (segment instanceof PathSegment.Filter) {
+                if (contentKind.isValue()) {
+                    // A scalar filter selects the original node, including a
+                    // present empty wrapper, rather than the projected content.
+                    return scalarFilter(owner, segment, segments, index, resultType, false);
+                }
+                if (contentKind == CompiledNodeKind.COMPILE_TIME_UNKNOWN) {
+                    // Unknown runtime content can be scalar or structural.
+                    // NodeWalker already traverses transparent wrappers.
+                    FilterPlan filter = compileFilter((PathSegment.Filter) segment, types.objectType());
+                    return new FindPlan.Step(FindPlan.Kind.FILTER, segment, index, owner,
+                            types.objectType(), null, compilePath(types.objectType(), segments, index + 1, resultType),
+                            null, filter, FindPlan.Traversal.DYNAMIC);
+                }
+            }
+            FindPlan.Step next = compileSelection(content, segment, segments, index, resultType, optional);
+            List<FindPlan.Step> absent = segment instanceof PathSegment.Filter
+                    ? java.util.Collections.singletonList(scalarFilter(owner, segment, segments, index, resultType, true))
+                    : null;
+            return new FindPlan.Step(FindPlan.Kind.UNWRAP, segment, index, owner, content, null, next, absent);
+        }
         if (ownerKind.isValueCodec() && !(segment instanceof PathSegment.Filter)) {
             if (optional || segment instanceof PathSegment.Wildcard
                     || segment instanceof PathSegment.Slice || segment instanceof PathSegment.Descendant) {
@@ -196,16 +222,7 @@ final class FindCompiler {
 
             FilterPlan filter = null;
             if (segment instanceof PathSegment.Filter) {
-                try {
-                    filter = new FilterCompiler(context).compile(
-                            ((PathSegment.Filter) segment).filterExpr, rootType, value);
-                } catch (UnsupportedOperationException e) {
-                    if (!allowFallback) {
-                        throw unsupported(e.getMessage() +
-                                "; use @CompiledNavigator(fallback=true) to allow runtime evaluation");
-                    }
-                    filter = FilterPlan.fallback();
-                }
+                filter = compileFilter((PathSegment.Filter) segment, value);
             }
 
             FindPlan.Step next = compilePath(value, segments, index + 1, resultType);
@@ -242,6 +259,39 @@ final class FindCompiler {
                     owner, recursiveType, recursion, next, null);
         }
         throw unsupported("unsupported path segment " + segment);
+    }
+
+    private FilterPlan compileFilter(PathSegment.Filter segment, TypeMirror value) {
+        try {
+            return new FilterCompiler(context).compile(segment.filterExpr, rootType, value);
+        } catch (UnsupportedOperationException e) {
+            if (!allowFallback) {
+                throw unsupported(e.getMessage() +
+                        "; use @CompiledNavigator(fallback=true) to allow runtime evaluation");
+            }
+            return FilterPlan.fallback();
+        }
+    }
+
+    /** A present scalar wrapper, or a known empty structural wrapper, remains a filter candidate. */
+    private FindPlan.Step scalarFilter(TypeMirror owner, PathSegment segment, PathSegment[] segments,
+                                       int index, TypeMirror resultType, boolean emptyContent) {
+        FilterPlan filter = compileFilter((PathSegment.Filter) segment, owner);
+        FindPlan.Step next;
+        if (!emptyContent) {
+            next = compilePath(owner, segments, index + 1, resultType);
+        } else if (index + 1 == segments.length) {
+            next = types.isAssignableBoxedGeneric(owner, resultType)
+                    ? FindPlan.Step.collect(owner, resultType)
+                    : new FindPlan.Step(FindPlan.Kind.COLLECT_NULL, null, -1, owner, resultType,
+                            null, null, null);
+        } else if (segments[index + 1] instanceof PathSegment.Filter) {
+            next = scalarFilter(owner, segments[index + 1], segments, index + 1, resultType, true);
+        } else {
+            next = FindPlan.Step.empty(owner);
+        }
+        return new FindPlan.Step(FindPlan.Kind.FILTER, segment, index, owner, owner,
+                null, next, null, filter, FindPlan.Traversal.SCALAR);
     }
 
     private FindPlan.Traversal traversal(TypeMirror owner, CompiledNodeKind kind, FindPlan.Kind selection) {
