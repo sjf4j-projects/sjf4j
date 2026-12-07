@@ -12,6 +12,7 @@ import org.sjf4j.processor.code.MethodSignature;
 import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeAccess;
+import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.access.ResolvedStep;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
@@ -37,11 +38,13 @@ public final class JdbcEmitter {
     private final CompilationContext context;
     private final TypeSystem types;
     private final TargetAccessEmitter targetAccess;
+    private final NodeReadEmitter reads;
 
     public JdbcEmitter(CompilationContext context) {
         this.context = context;
         this.types = context.types;
         this.targetAccess = new TargetAccessEmitter(types);
+        this.reads = new NodeReadEmitter(types);
     }
 
     /*
@@ -1521,10 +1524,11 @@ public final class JdbcEmitter {
                                     step) +
                             ";");
 
-            out.line(
-                    "if (" +
-                            next +
-                            " == null) {");
+            boolean wrapped = types.nodeKind(access.readType()).isOptional();
+            if (wrapped) next = reads.unwrapOptional(out, names, access.readType(), next, false);
+            String absent = !wrapped && types.isObject(access.readType())
+                    ? "org.sjf4j.util.Optionals.isNullOrEmpty(" + next + ")" : next + " == null";
+            out.line("if (" + absent + ") {");
 
             out.indent();
 
