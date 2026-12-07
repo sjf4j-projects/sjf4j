@@ -207,11 +207,10 @@ public final class MappingEmitter {
             // Keep locals when a nullable value is tested and written (IGNORE).
             String value = sourceReads.inlineDirectPropertyRead(plan, assignment);
             String present = null;
-            if (assignment.value().kind() == MappingCompiler.Value.Kind.READ
-                    && assignment.value().conversion().optionalConversion()) {
+            if (valueEmitter.requiresPresentValue(plan, assignment.value(), false)) {
                 present = names.newName("sourcePresent");
                 out.line("boolean " + present + " = false;");
-                value = valueEmitter.emitOptionalValue(out, names, plan, assignment.value(), generated, present, false);
+                value = valueEmitter.emitPresentValue(out, names, plan, assignment.value(), generated, present, false);
                 out.beginBlock("if (" + present + ")");
             } else if (value == null) {
                 value = valueEmitter.emitValue(out, names, plan, assignment.value(), generated);
