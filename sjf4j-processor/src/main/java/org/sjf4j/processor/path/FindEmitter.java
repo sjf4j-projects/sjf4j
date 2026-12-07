@@ -236,6 +236,9 @@ final class FindEmitter {
                         && !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
                     value = reads.unwrapOptional(out, names, valueType, value, ownerKnownNonNull);
                     valueType = types.unwrapOptionalType(valueType);
+                    if (types.isObject(valueType) && !types.nodeKind(step.valueType).isOptional()) {
+                        value = "org.sjf4j.util.Optionals.unwrapAll(" + value + ")";
+                    }
                 }
                 if (!types.isObject(step.valueType) &&
                         !types.isAssignableBoxedGeneric(valueType, step.valueType)) {
@@ -420,6 +423,12 @@ final class FindEmitter {
             out.endBlock();
             if (step.kind == FindPlan.Kind.FILTER) {
                 out.beginBlock("else");
+                if (!step.alternatives.isEmpty()) {
+                    emitStep(out, names, step.alternatives.get(0), owner, root, result,
+                            filters, descendants, accessVar, true, null);
+                    out.endBlock();
+                    return;
+                }
                 out.beginBlock("if (" + filters.get(step) +
                         "(" + root + ", " + owner + ", " + accessVar + "))");
                 // Scalar filtering keeps the same already-guarded owner.

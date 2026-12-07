@@ -103,7 +103,8 @@ final class FindCompiler {
                     !types.isCompileTimeUnknown(owner) &&
                     !types.isAssignableBoxedGeneric(owner, resultType)
                     && !(types.nodeKind(owner).isOptional()
-                    && types.isAssignableBoxedGeneric(types.unwrapOptionalType(owner), resultType))) {
+                    && (types.isAssignableBoxedGeneric(types.unwrapOptionalType(owner), resultType)
+                    || types.isCompileTimeUnknown(types.unwrapOptionalType(owner))))) {
                 throw invalid("result type mismatch: cannot add " + owner +
                         " to List<" + resultType + ">");
             }
@@ -141,7 +142,8 @@ final class FindCompiler {
                     FilterPlan filter = compileFilter((PathSegment.Filter) segment, types.objectType());
                     return new FindPlan.Step(FindPlan.Kind.FILTER, segment, index, owner,
                             types.objectType(), null, compilePath(types.objectType(), segments, index + 1, resultType),
-                            null, filter, FindPlan.Traversal.DYNAMIC);
+                            java.util.Collections.singletonList(scalarFilter(owner, segment, segments, index, resultType, false)),
+                            filter, FindPlan.Traversal.DYNAMIC);
                 }
             }
             FindPlan.Step next = compileSelection(content, segment, segments, index, resultType, optional);

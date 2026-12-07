@@ -67,11 +67,12 @@ final class MappingValueEmitter {
                 // null contract.
                 boolean method = value.conversion() != null &&
                         value.conversion().kind() == ConverterResolver.Conversion.Kind.METHOD;
+                boolean wrappedParent = !read.rootValue() && types.nodeKind(read.rootType()).isOptional();
                 boolean nullableParent = method &&
                         !read.rootType().getKind().isPrimitive() &&
-                        (!MappingEmissionSupport.rootKnownNonNull(plan) || read.steps().size() > 1);
+                        (wrappedParent || !MappingEmissionSupport.rootKnownNonNull(plan) || read.steps().size() > 1);
 
-                if (nullableParent && read.steps().size() <= 1) {
+                if (nullableParent && !wrappedParent && read.steps().size() <= 1) {
                     // A qualified multi-source root/property read needs only
                     // one guard. Read the leaf and convert in that same block.
                     String converted = names.newName(convertedHint(read));

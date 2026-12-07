@@ -103,18 +103,19 @@ final class FilterCompiler {
             TypeMirror owner = rooted ? rootType : currentType;
             NodeAccess[] prefix = accessPrefix(owner, names);
             TypeMirror leaf = prefix.length == 0 ? owner : prefix[prefix.length - 1].readType();
+            TypeMirror content = context.access.readOwnerType(leaf);
             boolean missingSuffix = prefix.length < names.size()
-                    && context.types.nodeKind(leaf).isValueCodec();
+                    && context.types.nodeKind(content).isValueCodec();
             NavigatorCodec codec = scalar && prefix.length == names.size()
-                    ? NavigatorCodec.resolve(context, leaf) : null;
+                    ? NavigatorCodec.resolve(context, content) : null;
             if (codec != null && !codec.scalar()) {
                 throw unsupported("scalar operation on container-encoded logical value " + leaf);
             }
             String externalScalar = scalar && prefix.length == names.size()
-                    ? context.metadata.externalNodeReference(leaf) : null;
+                    ? context.metadata.externalNodeReference(content) : null;
             return FilterPlan.path(rooted, names.toArray(new String[0]),
                     indexed ? selectors.toArray(new Object[0]) : null, prefix,
-                    codec, missingSuffix, externalScalar, leaf, exactOwners(prefix));
+                    codec, missingSuffix, externalScalar, leaf, exactOwners(prefix), owner);
         }
         if (expression instanceof FilterExpr.UnaryExpr) {
             FilterExpr.UnaryExpr unary = (FilterExpr.UnaryExpr) expression;
@@ -156,6 +157,7 @@ final class FilterCompiler {
     private NodeAccess[] accessPrefix(TypeMirror owner, List<String> members) {
         List<NodeAccess> resolved = new ArrayList<>();
         for (int i = 0; i < members.size(); i++) {
+            owner = context.access.readOwnerType(owner);
             if (context.types.nodeKind(owner).isValueCodec()) break;
             String member = members.get(i);
             NodeAccess access = member == null ? context.access.resolveIndex(owner)

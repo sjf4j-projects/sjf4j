@@ -24,6 +24,7 @@ final class FilterPlan {
     final boolean missingSuffix;
     final String externalScalar;
     final TypeMirror leafType;
+    final TypeMirror pathRootType;
     final FilterExpr.Op operator;
     final FilterPlan left;
     final FilterPlan right;
@@ -34,14 +35,14 @@ final class FilterPlan {
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        NodeAccess[] accessPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right) {
-        this(kind, literal, rooted, members, null, accessPrefix, operator, left, right, null, null, null, false, null, null, null, RegexMode.NONE);
+        this(kind, literal, rooted, members, null, accessPrefix, operator, left, right, null, null, null, false, null, null, null, null, RegexMode.NONE);
     }
 
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        Object[] selectors, NodeAccess[] accessPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments,
                        NavigatorCodec codec, boolean missingSuffix, String externalScalar, TypeMirror leafType,
-                       String[] exactOwners, RegexMode regexMode) {
+                       String[] exactOwners, TypeMirror pathRootType, RegexMode regexMode) {
         this.kind = kind;
         this.literal = literal;
         this.rooted = rooted;
@@ -59,6 +60,7 @@ final class FilterPlan {
         this.missingSuffix = missingSuffix;
         this.externalScalar = externalScalar;
         this.leafType = leafType;
+        this.pathRootType = pathRootType;
     }
 
     static FilterPlan literal(Object value) {
@@ -68,9 +70,9 @@ final class FilterPlan {
     static FilterPlan path(boolean rooted, String[] members,
                            Object[] selectors, NodeAccess[] accessPrefix,
                            NavigatorCodec codec, boolean missingSuffix, String externalScalar, TypeMirror leafType,
-                           String[] exactOwners) {
+                           String[] exactOwners, TypeMirror pathRootType) {
         return new FilterPlan(Kind.PATH, null, rooted, members, selectors, accessPrefix,
-                null, null, null, null, null, codec, missingSuffix, externalScalar, leafType, exactOwners, RegexMode.NONE);
+                null, null, null, null, null, codec, missingSuffix, externalScalar, leafType, exactOwners, pathRootType, RegexMode.NONE);
     }
 
     static FilterPlan not(FilterPlan value) {
@@ -84,12 +86,12 @@ final class FilterPlan {
     static FilterPlan binary(Kind kind, FilterExpr.Op operator, FilterPlan left, FilterPlan right,
                              RegexMode regexMode) {
         return new FilterPlan(kind, null, false, null, null, null, operator, left, right,
-                null, null, null, false, null, null, null, regexMode);
+                null, null, null, false, null, null, null, null, regexMode);
     }
 
     static FilterPlan function(String name, FilterPlan[] arguments) {
         return new FilterPlan(Kind.FUNCTION, null, false, null, null, null,
-                null, null, null, name, arguments, null, false, null, null, null, RegexMode.NONE);
+                null, null, null, name, arguments, null, false, null, null, null, null, RegexMode.NONE);
     }
 
     static FilterPlan regexFunction(Kind kind, FilterPlan target, FilterPlan pattern, RegexMode regexMode) {

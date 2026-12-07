@@ -6,6 +6,8 @@ import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.code.NameAllocator;
+import org.sjf4j.processor.code.JavaExpressions;
 import org.sjf4j.processor.type.TypeSystem;
 
 import javax.lang.model.type.TypeMirror;
@@ -208,9 +210,19 @@ final class FilterEmitter {
         out.line("if (node == null) return " + missing + ";");
 
         NodeAccess[] prefix = plan.accessPrefix;
-        String owner = "((" + javaType(prefix[0].ownerType()) + ") node)";
+        TypeMirror ownerType = plan.pathRootType;
+        String owner = "((" + javaType(types.nodeKind(ownerType).isOptional() ? ownerType : prefix[0].ownerType()) + ") node)";
+        NameAllocator names = NameAllocator.forParameters("node", "access");
         for (int i = 0; i < prefix.length; i++) {
             NodeAccess member = prefix[i];
+            boolean wrapped = types.nodeKind(ownerType).isOptional();
+            if (wrapped) {
+                // A local also prevents evaluating the first cast more than once.
+                String local = names.newName("wrapper");
+                out.line(javaType(ownerType) + " " + local + " = " + owner + ";");
+                owner = reads.unwrapOptional(out, names, ownerType, local, true);
+                out.line("if (" + owner + " == null) return " + missing + ";");
+            }
             if (member.kind() == NodeAccess.Kind.EXTERNAL) {
                 String adapter = member.externalAdapter();
                 boolean indexed = plan.members[i] == null;
@@ -228,13 +240,14 @@ final class FilterEmitter {
                         + "access.node;");
                 if (i + 1 < prefix.length) out.line("if (" + value + " == null) return " + missing + ";");
                 owner = value;
+                ownerType = member.readType();
                 continue;
             }
             String exactOwner = plan.exactOwners[i];
             if (exactOwner != null) {
                 // A subclass may hide a field or change the node-facing property.
                 // Specialize only the exact compile-time type; otherwise use OBNT.
-                String actual = i == 0 ? "node" : owner;
+                String actual = i == 0 && !wrapped ? "node" : owner;
                 String fallback = plan.selectors == null
                         ? "org.sjf4j.path.PathSupport.value(" + actual + ", " +
                             memberArrayLiteral(plan.members, i) + ", access)"
@@ -251,6 +264,7 @@ final class FilterEmitter {
                         " == null) return " + missing + ";");
             }
             owner = value;
+            ownerType = member.readType();
         }
 
         if (plan.missingSuffix) {
@@ -269,12 +283,27 @@ final class FilterEmitter {
     }
 
     private void emitProjection(JavaWriter out, FilterPlan plan, String node, boolean typed) {
+        TypeMirror leafType = plan.leafType;
+        if (types.nodeKind(leafType).isOptional() && (plan.codec != null || plan.externalScalar != null)) {
+            NameAllocator names = NameAllocator.forParameters("node", "access", node);
+            String wrapper = names.newName("leafWrapper");
+            out.line(javaType(leafType) + " " + wrapper + " = "
+                    + (typed ? "" : "(" + javaType(leafType) + ") ") + node + ";");
+            // This helper may already contain content locals for intermediate wrappers.
+            String content = names.newName("leafContent");
+            out.line(JavaExpressions.boxedType(types, types.unwrapOptionalType(leafType)) + " " + content
+                    + " = (" + JavaExpressions.boxedType(types, types.unwrapOptionalType(leafType))
+                    + ") org.sjf4j.util.Optionals.unwrapAll(" + wrapper + ");");
+            node = content;
+            typed = true;
+            leafType = types.unwrapOptionalType(leafType);
+        }
         if (plan.externalScalar == null) {
             out.line("return " + projection(plan, node, typed) + ";");
             return;
         }
         String value = typed ? node : "externalValue";
-        if (!typed) out.line(javaType(plan.leafType) + " " + value + " = (" + javaType(plan.leafType) + ") " + node + ";");
+        if (!typed) out.line(javaType(leafType) + " " + value + " = (" + javaType(leafType) + ") " + node + ";");
         out.line("if (" + value + " == null) return null;");
         String adapter = plan.externalScalar;
         out.beginBlock("switch (" + adapter + ".jsonType(" + value + "))");
