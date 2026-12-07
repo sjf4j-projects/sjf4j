@@ -166,6 +166,10 @@ public final class ConverterResolver {
                 plan.policy().reuse == ReusePolicy.ASSIGNABLE &&
                 types.isAssignableBoxedGeneric(sourceType, targetType) &&
                 !requiresRuntimeContainerConversion(sourceType, targetType)) {
+            if (types.nodeKind(targetType).isOptional()
+                    || types.nodeKind(sourceType).isOptional() && types.isObject(targetType)) {
+                return Conversion.optionalReuse(sourceType, targetType);
+            }
             return Conversion.direct(sourceType, targetType);
         }
 
@@ -201,7 +205,7 @@ public final class ConverterResolver {
          * Type-level @OneOf is a structural dispatch strategy rather than an
          * ordinary mapper method.
          */
-        if (types.isOneOfType(targetType)) {
+        if (!types.nodeKind(sourceType).isOptional() && types.isOneOfType(targetType)) {
             try {
                 metadata.oneOf(targetType);
             } catch (IllegalArgumentException e) {
@@ -237,6 +241,12 @@ public final class ConverterResolver {
         if (importedMethod == INVALID_METHOD) return null;
 
         if (importedMethod != null) return Conversion.method(sourceType, targetType, importedMethod.method, importedMethod.owner);
+
+        // A wrapper adds one layer to the existing conversion graph.
+        if (types.nodeKind(sourceType).isOptional() || types.nodeKind(targetType).isOptional()) {
+            return types.isObject(targetType) ? Conversion.optionalReuse(sourceType, targetType)
+                    : Conversion.optional(sourceType, targetType);
+        }
 
         /*
          * CAST is a Java operation on the raw runtime value, not an OBNT
@@ -842,6 +852,10 @@ public final class ConverterResolver {
         CompiledNodeKind sourceKind = types.nodeKind(source);
         CompiledNodeKind targetKind = types.nodeKind(target);
 
+        if (sourceKind.isOptional() && targetKind.isOptional()) {
+            return requiresRuntimeMemberConversion(types.optionalReadType(source), types.optionalWriteType(target));
+        }
+
         if (sourceKind.isArray() &&
                 targetKind.isArray()) {
 
@@ -934,6 +948,8 @@ public final class ConverterResolver {
             SCALAR,
             VALUE_CODEC,
             CODEC_ENCODE,
+            OPTIONAL,
+            OPTIONAL_REUSE,
             CONTAINER,
             STRUCTURAL
         }
@@ -992,6 +1008,18 @@ public final class ConverterResolver {
 
         static Conversion codecEncode(TypeMirror sourceType, TypeMirror targetType) {
             return new Conversion(Kind.CODEC_ENCODE, sourceType, targetType, null, null);
+        }
+
+        static Conversion optional(TypeMirror sourceType, TypeMirror targetType) {
+            return new Conversion(Kind.OPTIONAL, sourceType, targetType, null, null);
+        }
+
+        static Conversion optionalReuse(TypeMirror sourceType, TypeMirror targetType) {
+            return new Conversion(Kind.OPTIONAL_REUSE, sourceType, targetType, null, null);
+        }
+
+        boolean optionalConversion() {
+            return kind == Kind.OPTIONAL || kind == Kind.OPTIONAL_REUSE;
         }
 
         static Conversion container(TypeMirror sourceType, TypeMirror targetType) {

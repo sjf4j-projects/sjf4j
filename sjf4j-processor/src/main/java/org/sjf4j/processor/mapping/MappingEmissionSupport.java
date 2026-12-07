@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.access.NodeAccess;
+import org.sjf4j.processor.code.JavaWriter;
 
 import javax.lang.model.type.TypeKind;
 
@@ -30,6 +31,21 @@ final class MappingEmissionSupport {
 
         return plan.sources()
                 .size() == 1;
+    }
+
+    /** Tests a resolved member without confusing a present null with absence. */
+    static String memberPresent(NodeAccess access, String owner, String name) {
+        String key = JavaWriter.stringLiteral(name);
+        switch (access.kind()) {
+            case PROPERTY: return "true";
+            case MAP:
+            case JSON_OBJECT: return owner + ".containsKey(" + key + ")";
+            case EXTERNAL:
+                return access.externalAdapter() + ".jsonType(" + owner + ").isObject() && "
+                        + access.externalAdapter() + ".containsInObject(" + owner + ", " + key + ")";
+            case DYNAMIC: return "org.sjf4j.node.NodeWalker.containsInObject(" + owner + ", " + key + ")";
+            default: throw new IllegalArgumentException("not a named member: " + access.kind());
+        }
     }
 
     static String sizeExpression(String owner, NodeAccess.Kind kind) {

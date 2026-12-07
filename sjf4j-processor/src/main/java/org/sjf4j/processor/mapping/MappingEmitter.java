@@ -1,6 +1,7 @@
 package org.sjf4j.processor.mapping;
 
 import org.sjf4j.processor.code.NameHints;
+import org.sjf4j.processor.code.OptionalEmitter;
 
 import org.sjf4j.processor.creator.CreatorEmitter;
 import org.sjf4j.processor.creator.CreatorPlan;
@@ -205,7 +206,14 @@ public final class MappingEmitter {
             // their destination without generating a redundant sourceValue local.
             // Keep locals when a nullable value is tested and written (IGNORE).
             String value = sourceReads.inlineDirectPropertyRead(plan, assignment);
-            if (value == null) {
+            String present = null;
+            if (assignment.value().kind() == MappingCompiler.Value.Kind.READ
+                    && assignment.value().conversion().optionalConversion()) {
+                present = names.newName("sourcePresent");
+                out.line("boolean " + present + " = false;");
+                value = valueEmitter.emitOptionalValue(out, names, plan, assignment.value(), generated, present, false);
+                out.beginBlock("if (" + present + ")");
+            } else if (value == null) {
                 value = valueEmitter.emitValue(out, names, plan, assignment.value(), generated);
             }
 
@@ -217,6 +225,7 @@ public final class MappingEmitter {
                     target,
                     value);
 
+            if (present != null) out.endBlock();
             if (presentOnly) {
                 out.endBlock();
             }
@@ -275,7 +284,9 @@ public final class MappingEmitter {
                     "if (" +
                             condition +
                             ") return " + (plan.targetType().getKind().isPrimitive()
-                                    ? MappingEmissionSupport.primitiveDefault(plan.targetType().getKind()) : "null") + ";");
+                                    ? MappingEmissionSupport.primitiveDefault(plan.targetType().getKind())
+                                    : types.nodeKind(plan.targetType()).isOptional()
+                                    ? OptionalEmitter.empty(types.nodeKind(plan.targetType())) : "null") + ";");
 
         } else {
             out.line(

@@ -94,7 +94,13 @@ public final class MappingCompiler {
                 return null;
             }
         }
-        if (isRootProjection(plan)) return compileRoot(plan, generated);
+        boolean optionalRoot = types.nodeKind(plan.targetType()).isOptional()
+                || (plan.sources().size() == 1 && types.nodeKind(plan.primarySourceType()).isOptional());
+        if (optionalRoot && (plan.update() || !plan.rules().isEmpty() || plan.sources().size() != 1)) {
+            error(plan.method(), generated, "root Optional mapping requires a single source and a create method without property rules");
+            return null;
+        }
+        if (optionalRoot || isRootProjection(plan)) return compileRoot(plan, generated);
 
         CreatorPlan creation = null;
         TypeMirror targetType = plan.targetType();
@@ -495,8 +501,9 @@ public final class MappingCompiler {
         boolean guardNull = arrayUpdate
                 ? context.metadata.externalNode(sourceType) != null
                 : plan.create() && plan.targetType().getKind().isPrimitive()
-                && conversion.kind() == ConverterResolver.Conversion.Kind.SCALAR
-                && context.metadata.externalNode(conversion.sourceType()) != null;
+                && (conversion.optionalConversion()
+                || conversion.kind() == ConverterResolver.Conversion.Kind.SCALAR
+                && context.metadata.externalNode(conversion.sourceType()) != null);
         return CompiledMethod.root(plan,
                 new Read(source, new ResolvedPath(sourceType, Collections.emptyList(), sourceType)), conversion,
                 rootKind, targetKind, guardNull);
@@ -505,6 +512,10 @@ public final class MappingCompiler {
     private ConverterResolver.Conversion rootFallbackConversion(MappingPlan plan, TypeMirror source,
                                                                  TypeMirror target, GeneratedClass generated) {
 
+        if (types.nodeKind(source).isOptional() || types.nodeKind(target).isOptional()) {
+            return types.isObject(target) ? ConverterResolver.Conversion.optionalReuse(source, target)
+                    : ConverterResolver.Conversion.optional(source, target);
+        }
         if (converters.isExternalScalarConversion(source, target)) {
             return types.nodeKind(source) == CompiledNodeKind.COMPILE_TIME_UNKNOWN && plan.policy().raws == RawPolicy.CAST
                     ? ConverterResolver.Conversion.rawCast(source, target)
