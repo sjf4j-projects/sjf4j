@@ -137,7 +137,7 @@ final class MappingValueEmitter {
     boolean requiresPresentValue(MappingPlan plan, MappingCompiler.Value value, boolean constructorArgument) {
         if (value.kind() != MappingCompiler.Value.Kind.READ) return false;
         return value.conversion().optionalConversion()
-                || !constructorArgument && (value.read().hasOptionalOwner(types)
+                || !constructorArgument && (value.read().hasTransparentOwner(types)
                 || ignoresLogicalSourceNull(plan, value));
     }
 
