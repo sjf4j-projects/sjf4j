@@ -863,35 +863,38 @@ public final class ConverterResolver {
      * runtime member conversion when the target requires a concrete type.
      */
     private boolean requiresRuntimeContainerConversion(TypeMirror source, TypeMirror target) {
-        CompiledNodeKind sourceKind = types.nodeKind(source);
-        CompiledNodeKind targetKind = types.nodeKind(target);
-
-        if (sourceKind.isOptional() && targetKind.isOptional()) {
-            return requiresRuntimeMemberConversion(types.optionalReadType(source), types.optionalWriteType(target));
-        }
-
-        if (sourceKind.isArray() &&
-                targetKind.isArray()) {
-
-            return requiresRuntimeMemberConversion(types.readElementType(source), types.writeElementType(target));
-        }
-
-        if (sourceKind == CompiledNodeKind.OBJECT_MAP &&
-                targetKind == CompiledNodeKind.OBJECT_MAP) {
-
-            return requiresRuntimeMemberConversion(types.mapReadKeyType(source), types.mapWriteKeyType(target)) ||
-                    requiresRuntimeMemberConversion(types.mapReadValueType(source), types.mapWriteValueType(target));
-        }
-
-        return false;
+        return requiresRuntimeMemberConversion(source, target, new LinkedHashSet<>());
     }
 
-    private boolean requiresRuntimeMemberConversion(TypeMirror source, TypeMirror target) {
+    /**
+     * Recursively check declared content before accepting an unchecked generic
+     * assignment. A known external or polymorphic type is not a raw Object.
+     * Equal types need no conversion, even when their runtime JSON shape varies.
+     */
+    private boolean requiresRuntimeMemberConversion(TypeMirror source, TypeMirror target,
+                                                     Set<String> visited) {
+        if (source == null || target == null || types.isObject(target)
+                || context.typeUtils.isSameType(source, target)) return false;
+        if (!types.isAssignableBoxedGeneric(source, target)) return true;
+        if (!visited.add(source + " -> " + target)) return false;
 
-        return source != null &&
-                target != null &&
-                types.isCompileTimeUnknown(source) &&
-                !types.isObject(target);
+        CompiledNodeKind sourceKind = types.nodeKind(source);
+        CompiledNodeKind targetKind = types.nodeKind(target);
+        if (sourceKind.isOptional() && targetKind.isOptional()) {
+            return requiresRuntimeMemberConversion(types.optionalReadType(source),
+                    types.optionalWriteType(target), visited);
+        }
+        if (sourceKind.isArray() && targetKind.isArray()) {
+            return requiresRuntimeMemberConversion(types.readElementType(source),
+                    types.writeElementType(target), visited);
+        }
+        if (sourceKind == CompiledNodeKind.OBJECT_MAP && targetKind == CompiledNodeKind.OBJECT_MAP) {
+            return requiresRuntimeMemberConversion(types.mapReadKeyType(source),
+                    types.mapWriteKeyType(target), visited)
+                    || requiresRuntimeMemberConversion(types.mapReadValueType(source),
+                    types.mapWriteValueType(target), visited);
+        }
+        return false;
     }
 
     private boolean isStructuralConversion(TypeMirror source, TypeMirror target) {

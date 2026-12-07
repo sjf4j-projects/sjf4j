@@ -70,7 +70,8 @@ final class MappingValueEmitter {
                 // null contract.
                 boolean method = value.conversion() != null &&
                         value.conversion().kind() == ConverterResolver.Conversion.Kind.METHOD;
-                boolean wrappedParent = !read.rootValue() && types.nodeKind(read.rootType()).isOptional();
+                boolean wrappedParent = !read.rootValue() && (types.nodeKind(read.rootType()).isOptional()
+                        || types.isObject(read.rootType()));
                 boolean nullableParent = method &&
                         !read.rootType().getKind().isPrimitive() &&
                         (wrappedParent || !MappingEmissionSupport.rootKnownNonNull(plan) || read.steps().size() > 1);

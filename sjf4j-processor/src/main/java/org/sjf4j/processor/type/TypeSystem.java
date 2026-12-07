@@ -376,6 +376,7 @@ public final class TypeSystem {
      */
     public TypeMirror unwrapOptionalType(TypeMirror type) {
         TypeMirror current = concrete(type);
+        if (!nodeKind(current).isOptional()) return current;
         Set<String> visited = new HashSet<>();
         TypeMirror child;
         while ((child = optionalReadType(current)) != null) {
@@ -391,8 +392,12 @@ public final class TypeSystem {
      * This does not authorize a cast or construct a target wrapper.
      */
     public TypeMirror optionalProjectionType(TypeMirror source, TypeMirror target) {
-        return nodeKind(source).isOptional() && !isAssignableBoxedGeneric(source, target)
-                ? unwrapOptionalType(source) : source;
+        return requiresOptionalProjection(source, target) ? unwrapOptionalType(source) : source;
+    }
+
+    /** Whether a selected wrapper needs content projection rather than physical reuse. */
+    public boolean requiresOptionalProjection(TypeMirror source, TypeMirror target) {
+        return nodeKind(source).isOptional() && !isAssignableBoxedGeneric(source, target);
     }
 
     /*

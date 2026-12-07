@@ -43,7 +43,9 @@ public final class MappingEmitter {
         MappingPlan plan = compiled.plan();
         this.objectRootAdapter = compiled.objectRootAdapter;
         this.knownObjectRoot = objectRootAdapter == null ? null : plan.primarySource().getSimpleName().toString();
-        this.sourceReads = new MappingReadEmitter(context, knownObjectRoot);
+        this.sourceReads = new MappingReadEmitter(context, knownObjectRoot,
+                compiled.kind() != MappingCompiler.CompiledMethod.Kind.ROOT
+                        && MappingEmissionSupport.guardsLogicalRoot(plan, types));
         MappingWriteEmitter writes = new MappingWriteEmitter(context);
         this.valueEmitter = new MappingValueEmitter(context.types, sourceReads, conversions);
         this.updates = new MappingUpdateEmitter(types, sourceReads, writes, conversions);
@@ -73,9 +75,7 @@ public final class MappingEmitter {
             return;
         }
 
-        if (plan.sources().size() == 1 && plan.rules().isEmpty()
-                && (types.nodeKind(plan.primarySourceType()).isOptional()
-                || types.isObject(plan.primarySourceType()))) {
+        if (MappingEmissionSupport.guardsLogicalRoot(plan, types)) {
             out.line("if (" + reads.logicalNull(plan.primarySourceType(),
                     plan.primarySource().getSimpleName().toString()) + ") "
                     + (plan.create() ? "return null;" : "return;"));

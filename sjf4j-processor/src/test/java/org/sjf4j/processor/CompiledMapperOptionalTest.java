@@ -189,7 +189,10 @@ class CompiledMapperOptionalTest {
                     @Mapping(target="name", source="$.child.name")
                     void update(Mutable target, Map<String,Object> source);
                     record Item(String name) {}
-                    class Mutable { public String name = "initial"; }
+                    class Mutable {
+                        public String name = "initial";
+                        public String label = "initial";
+                    }
                 }
                 """,
                 "fixture/Arrays.java", """
@@ -203,6 +206,14 @@ class CompiledMapperOptionalTest {
                 }
                 """), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Objects_Impl.java");
+        int start = generated.indexOf(" create(");
+        int end = generated.indexOf("@Override", start + 1);
+        assertTrue(start >= 0, generated);
+        String create = generated.substring(start, end < 0 ? generated.length() : end);
+        String guard = "Optionals.isNullOrEmpty(";
+        assertTrue(create.contains(guard), create);
+        assertEquals(create.indexOf(guard), create.lastIndexOf(guard), create);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> objects = loader.loadClass("fixture.Objects_Impl");
             Class<?> item = loader.loadClass("fixture.Objects$Item");
@@ -218,6 +229,10 @@ class CompiledMapperOptionalTest {
             assertEquals(Optional.of(mapped), objects.getMethod("wrapped", Optional.class)
                     .invoke(mapper, Optional.of(source)));
             assertNull(objects.getMethod("create", Object.class).invoke(mapper, Optional.empty()));
+            Object root = objects.getMethod("create", Object.class).invoke(mapper,
+                    Optional.of(Optional.of(Map.of("name", "mapped", "label", "present"))));
+            assertEquals("mapped", root.getClass().getField("name").get(root));
+            assertEquals("present", root.getClass().getField("label").get(root));
 
             Class<?> mutable = loader.loadClass("fixture.Objects$Mutable");
             Object target = mutable.getConstructor().newInstance();
