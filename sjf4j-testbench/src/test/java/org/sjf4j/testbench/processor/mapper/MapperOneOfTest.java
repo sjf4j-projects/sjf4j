@@ -12,6 +12,9 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.exception.BindingException;
 
 import java.util.List;
+import java.util.Optional;
+import org.sjf4j.Sjf4j;
+import org.sjf4j.TypeReference;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -100,6 +103,27 @@ public class MapperOneOfTest {
         assertNull(mapper.nullableShape(Boolean.TRUE));
         BindingException ex = assertThrows(BindingException.class, () -> mapper.shapeFail(Boolean.TRUE));
 //        assertEquals("Cannot resolve @OneOf target 'org.sjf4j.testbench.processor.mapper.MapperOneOfTest.ShapeAnimal' from runtime JsonType 'BOOLEAN'", ex.getMessage());
+    }
+
+    @Test
+    public void composesOptionalContainerAndOneOfDispatch() {
+        OptionalOneOfMapper mapper = CompiledInstances.create(OptionalOneOfMapper.class);
+        Map<String,Object> cat = Map.of("type", "cat", "name", "Ada", "lives", 8);
+        Map<String,Object> dog = Map.of("type", "dog", "name", "Rex", "goodDog", true);
+        Optional<List<Optional<Map<String,Object>>>> input = Optional.of(List.of(
+                Optional.of(cat), Optional.empty(), Optional.of(dog)));
+        assertEquals(Sjf4j.global().convert(input, new TypeReference<Optional<List<Optional<Animal>>>>() {}),
+                mapper.animals(input));
+        assertEquals(Optional.empty(), mapper.animals(Optional.empty()));
+        assertEquals(Optional.empty(), mapper.nullable(Optional.of(Map.of("type", "unknown"))));
+        assertThrows(BindingException.class, () -> mapper.required(Optional.of(Map.of("type", "unknown"))));
+    }
+
+    @CompiledMapper
+    interface OptionalOneOfMapper {
+        Optional<List<Optional<Animal>>> animals(Optional<List<Optional<Map<String,Object>>>> source);
+        Optional<NullableAnimal> nullable(Optional<Map<String,Object>> source);
+        Optional<Animal> required(Optional<Map<String,Object>> source);
     }
 
     @CompiledMapper

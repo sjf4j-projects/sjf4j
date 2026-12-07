@@ -100,7 +100,9 @@ final class MappingReadEmitter {
                 return false;
         }
 
-        if (!MappingEmissionSupport.rootKnownNonNull(plan)) {
+        if (types.isObject(read.rootType())) {
+            present = "!(" + reads.logicalNull(read.rootType(), source) + ") && " + present;
+        } else if (!MappingEmissionSupport.rootKnownNonNull(plan)) {
             present = source + " != null && " + present;
         }
 
@@ -359,10 +361,8 @@ final class MappingReadEmitter {
                     currentType.getKind()
                             .isPrimitive();
 
-            boolean guardParent =
-                    !parentPrimitive &&
-                            !(first &&
-                                    rootKnownNonNull);
+            boolean dynamicOwner = types.isObject(currentType);
+            boolean guardParent = dynamicOwner || !parentPrimitive && !(first && rootKnownNonNull);
             boolean primitiveLast = primitiveDirect &&
                     step == read.steps().get(read.steps().size() - 1) &&
                     valueType.getKind().isPrimitive() &&
@@ -379,10 +379,9 @@ final class MappingReadEmitter {
                                 (primitiveLast ? MappingEmissionSupport.primitiveDefault(valueType.getKind()) : "null") +
                                 ";");
 
-                out.beginBlock(
-                        "if (" +
-                                current +
-                                " != null)");
+                out.beginBlock("if (" + (dynamicOwner
+                        ? "!(" + reads.logicalNull(currentType, current) + ")"
+                        : current + " != null") + ")");
 
             } else if (segment instanceof
                     PathSegment.Index) {

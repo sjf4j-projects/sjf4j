@@ -425,7 +425,9 @@ class CompiledExternalNodeGenerationTest {
                 + "String text(Scalar source); int integer(Scalar source); Boolean bool(Scalar source); "
                 + "Character character(Scalar source); Choice choice(Scalar source); "
                 + "Scalar fromString(String source); Scalar fromInt(int source); "
-                + "Scalar fromCharacter(Character source); Scalar fromChoice(Choice source); }");
+                + "Scalar fromCharacter(Character source); Scalar fromChoice(Choice source); "
+                + "java.util.Optional<String> optionalText(java.util.Optional<Scalar> source); "
+                + "java.util.Optional<Scalar> optionalFromString(java.util.Optional<String> source); }");
         sources.put("fixture/Lenient.java",
                 "package fixture; import org.sjf4j.annotation.mapping.*; "
                 + "@CompiledMapper public interface Lenient extends Extensions { "
@@ -462,6 +464,17 @@ class CompiledExternalNodeGenerationTest {
             assertEquals('A', strict.getMethod("character", scalar).invoke(mapper, letter));
             assertEquals(one, strict.getMethod("choice", scalar).invoke(mapper, text));
             assertEquals(null, strict.getMethod("text", scalar).invoke(mapper, nil));
+            assertEquals(java.util.Optional.of("ONE"), strict.getMethod("optionalText", java.util.Optional.class)
+                    .invoke(mapper, java.util.Optional.of(text)));
+            assertEquals(java.util.Optional.empty(), strict.getMethod("optionalText", java.util.Optional.class)
+                    .invoke(mapper, java.util.Optional.of(nil)));
+            assertEquals(java.util.Optional.empty(), strict.getMethod("optionalText", java.util.Optional.class)
+                    .invoke(mapper, java.util.Optional.empty()));
+            java.util.Optional<?> wrapped = (java.util.Optional<?>) strict.getMethod("optionalFromString", java.util.Optional.class)
+                    .invoke(mapper, java.util.Optional.of("local"));
+            assertEquals("local", scalar.getField("raw").get(wrapped.orElseThrow()));
+            assertEquals(java.util.Optional.empty(), strict.getMethod("optionalFromString", java.util.Optional.class)
+                    .invoke(mapper, java.util.Optional.empty()));
             assertEquals(0, strict.getMethod("integer", scalar).invoke(mapper, nil));
             assertEquals(0, strict.getMethod("integer", scalar).invoke(mapper, (Object) null));
             assertEquals(null, strict.getMethod("bool", scalar).invoke(mapper, nil));

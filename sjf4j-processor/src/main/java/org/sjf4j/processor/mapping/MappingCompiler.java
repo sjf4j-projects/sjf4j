@@ -500,7 +500,7 @@ public final class MappingCompiler {
         CompiledMethod.RootKind rootKind = plan.create() ? CompiledMethod.RootKind.CREATE
                 : arrayUpdate ? CompiledMethod.RootKind.ARRAY_UPDATE : CompiledMethod.RootKind.MAP_UPDATE;
         boolean guardNull = arrayUpdate
-                ? context.metadata.externalNode(sourceType) != null
+                ? context.metadata.externalNode(sourceType) != null || types.isObject(sourceType)
                 : plan.create() && plan.targetType().getKind().isPrimitive()
                 && (conversion.optionalConversion()
                 || conversion.kind() == ConverterResolver.Conversion.Kind.SCALAR
@@ -1315,9 +1315,9 @@ public final class MappingCompiler {
         }
 
         /** A transparent owner may be absent even when its Java reference exists. */
-        boolean hasOptionalOwner(TypeSystem types) {
+        boolean hasTransparentOwner(TypeSystem types) {
             for (ResolvedStep step : steps()) {
-                if (types.nodeKind(step.ownerType()).isOptional()) return true;
+                if (types.nodeKind(step.ownerType()).isOptional() || types.isObject(step.ownerType())) return true;
             }
             return false;
         }

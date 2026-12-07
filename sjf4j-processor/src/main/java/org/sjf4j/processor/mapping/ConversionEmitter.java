@@ -413,7 +413,9 @@ public final class ConversionEmitter
         if (types.isObject(child.sourceType()) && !types.isObject(child.targetType())
                 && !types.nodeKind(child.targetType()).isOptional()
                 && child.kind() != ConversionCompiler.CompiledConversion.Kind.METHOD
-                && child.kind() != ConversionCompiler.CompiledConversion.Kind.RAW_CAST) {
+                && child.kind() != ConversionCompiler.CompiledConversion.Kind.RAW_CAST
+                && child.kind() != ConversionCompiler.CompiledConversion.Kind.STRUCTURAL
+                && child.kind() != ConversionCompiler.CompiledConversion.Kind.CONTAINER) {
             out.line(content + " = org.sjf4j.util.Optionals.unwrapAll(" + content + ");");
         }
 
@@ -688,6 +690,10 @@ public final class ConversionEmitter
     private String emitContainer(JavaWriter out, NameAllocator names,
                                  ConversionCompiler.CompiledConversion conversion, String source,
                                  boolean sourceKnownNonNull) {
+        if (types.isObject(conversion.sourceType())) {
+            source = projectStructuralSource(out, names, source);
+            sourceKnownNonNull = false;
+        }
         TypeMirror targetType = conversion.targetType();
         ShapePlan shape = conversion.shape;
         CompiledNodeKind sourceKind = shape.sourceKind;
@@ -874,6 +880,10 @@ public final class ConversionEmitter
     private String emitStructural(JavaWriter out, NameAllocator names,
                                   ConversionCompiler.CompiledConversion conversion, String source,
                                   boolean sourceKnownNonNull) {
+        if (types.isObject(conversion.sourceType())) {
+            source = projectStructuralSource(out, names, source);
+            sourceKnownNonNull = false;
+        }
         ConversionCompiler.DynamicObjectPlan dynamic = conversion.dynamicObject();
 
         if (conversion.creation() != null) return emitTypedObject(out, names, conversion, source, sourceKnownNonNull);
@@ -881,6 +891,13 @@ public final class ConversionEmitter
         if (dynamic != null) return emitDynamicObject(out, names, conversion, dynamic, source, sourceKnownNonNull);
 
         throw new IllegalStateException("structural conversion has neither creator nor dynamic plan");
+    }
+
+    /** Projects unknown structural subjects before identity, shape or creator decisions. */
+    private String projectStructuralSource(JavaWriter out, NameAllocator names, String source) {
+        String content = names.newName("content");
+        out.line("Object " + content + " = org.sjf4j.util.Optionals.unwrapAll(" + source + ");");
+        return content;
     }
 
     /*

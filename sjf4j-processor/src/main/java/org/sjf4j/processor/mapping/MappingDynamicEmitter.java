@@ -38,7 +38,12 @@ final class MappingDynamicEmitter {
                         source, MappingEmissionSupport.rootKnownNonNull(compiled.plan()));
                 sourceType = context.types.unwrapOptionalType(sourceType);
             }
-            if (guard) out.beginBlock("if (" + source + " != null)");
+            if (context.types.isObject(sourceType)) {
+                guard = true;
+                out.beginBlock("if (!(" + new NodeReadEmitter(context.types).logicalNull(sourceType, source) + "))");
+            } else if (guard) {
+                out.beginBlock("if (" + source + " != null)");
+            }
 
             switch (dynamic.kind()) {
                 case OBJECT_MAP:

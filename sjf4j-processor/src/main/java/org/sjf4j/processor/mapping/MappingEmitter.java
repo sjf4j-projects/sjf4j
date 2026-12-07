@@ -73,10 +73,12 @@ public final class MappingEmitter {
             return;
         }
 
-        if (plan.update() && plan.sources().size() == 1 && plan.rules().isEmpty()
-                && types.nodeKind(plan.primarySourceType()).isOptional()) {
+        if (plan.sources().size() == 1 && plan.rules().isEmpty()
+                && (types.nodeKind(plan.primarySourceType()).isOptional()
+                || types.isObject(plan.primarySourceType()))) {
             out.line("if (" + reads.logicalNull(plan.primarySourceType(),
-                    plan.primarySource().getSimpleName().toString()) + ") return;");
+                    plan.primarySource().getSimpleName().toString()) + ") "
+                    + (plan.create() ? "return null;" : "return;"));
         }
 
         // Automatic single-source object projection has one known root shape.

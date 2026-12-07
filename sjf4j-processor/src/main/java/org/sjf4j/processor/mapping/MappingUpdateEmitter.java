@@ -52,7 +52,7 @@ final class MappingUpdateEmitter {
 
         NodeAccess access = destination.propertyAccess();
 
-        boolean wrappedOwner = mapped.read().hasOptionalOwner(types);
+        boolean wrappedOwner = mapped.read().hasTransparentOwner(types);
         String source;
         if (wrappedOwner) {
             String present = names.newName("sourcePresent");
