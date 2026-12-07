@@ -250,13 +250,16 @@ final class PathEmitter {
                                 "Missing ensure creation expression");
                     }
 
-                    out.line(
-                            next +
-                                    " = " +
-                                    creationExpression(step.creation) +
-                                    ";");
-
-                    emitWrite(out, step, current, next, null, names);
+                    if (types.isAssignableBoxedGeneric(step.resultType, step.resolved.access().writeType())) {
+                        out.line(next + " = " + creationExpression(step.creation) + ";");
+                        emitWrite(out, step, current, next, null, names);
+                    } else {
+                        String created = names.newName("created");
+                        out.line(JavaExpressions.concreteType(types, step.creationType) + " " + created
+                                + " = " + creationExpression(step.creation) + ";");
+                        emitWrite(out, step, current, created, null, names);
+                        out.line(next + " = " + created + ";");
+                    }
 
                 } else {
                     emitReadonlyEnsureFailure(out, step);
