@@ -17,7 +17,7 @@ import javax.lang.model.type.TypeMirror;
  * whether a JSON shape can be handled natively; expressions are emitted later.
  */
 final class SchemaValue {
-    enum Shape { OBJECT, STRING, NUMBER, BOOLEAN, COLLECTION, ARRAY, ATOMIC, DYNAMIC, OTHER }
+    enum Shape { OBJECT, STRING, NUMBER, BOOLEAN, COLLECTION, ARRAY, ATOMIC, OPTIONAL, DYNAMIC, OTHER }
 
     final TypeMirror type;
     final Shape shape;
@@ -82,6 +82,12 @@ final class SchemaValue {
                     return new SchemaValue(type, Shape.STRING, false, true, null, null, true);
                 }
                 break;
+            case OPTIONAL:
+            case OPTIONAL_INT:
+            case OPTIONAL_LONG:
+            case OPTIONAL_DOUBLE:
+                return new SchemaValue(type, Shape.OPTIONAL, false, true, null,
+                        context.types.boxed(context.types.optionalReadType(type)), false);
             case ARRAY_ARRAY:
                 return arrayValue(type, Shape.ARRAY, context.types.readElementType(type));
             case ARRAY_LIST:
@@ -186,7 +192,7 @@ final class SchemaValue {
 
     String localType() {
         return externalAdapter != null || shape == Shape.STRING || shape == Shape.NUMBER
-                || shape == Shape.BOOLEAN || isArrayLike()
+                || shape == Shape.BOOLEAN || shape == Shape.OPTIONAL || isArrayLike()
                 ? type.toString() : "Object";
     }
 }

@@ -5,6 +5,7 @@ import org.sjf4j.schema.SchemaSupport;
 import org.sjf4j.schema.SchemaUtil;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
+import org.sjf4j.processor.code.OptionalEmitter;
 import org.sjf4j.util.Numbers;
 
 import javax.lang.model.type.TypeKind;
@@ -436,10 +437,26 @@ final class SchemaEmitter {
         lines.addAll(body);
     }
 
+    private void emitUnwrapped(List<String> lines, SchemaCheck.Unwrapped check, SchemaValue value,
+                               String expression, String planName, String strictFormat, int depth,
+                               String onFailure) {
+        String content = locals.newName("content");
+        List<String> body = new ArrayList<>();
+        emitValue(body, check.child, check.content, content, planName, strictFormat, depth, onFailure);
+        if (body.isEmpty()) return;
+        lines.add(check.content.type + " " + content + " = "
+                + OptionalEmitter.unwrap(check.wrapperKind, expression, !value.nullable) + ";");
+        lines.addAll(body);
+    }
+
     private void emitValue(List<String> lines, SchemaCheck check, SchemaValue value, String expression,
                            String planName, String strictFormat, int depth,
                            String onFailure) {
         switch (check.kind) {
+            case UNWRAPPED:
+                emitUnwrapped(lines, (SchemaCheck.Unwrapped) check, value, expression,
+                        planName, strictFormat, depth, onFailure);
+                return;
             case ENCODED:
                 emitEncoded(lines, (SchemaCheck.Encoded) check, expression,
                         planName, strictFormat, depth, onFailure);
@@ -913,9 +930,8 @@ final class SchemaEmitter {
                 text = temp;
             }
         } else {
-            lines.add("if (" + (value.nullable ? expression + " == null || " : "")
-                    + "org.sjf4j.JsonType.rawOf(" + expression
-                    + ".getClass()) != org.sjf4j.JsonType.STRING) " + fail(onFailure, check.typeDiagnostic));
+            // The enclosing ShapeGuard has established the logical JSON shape.
+            // A Java-class check would reject transparent Optional values.
             temp = locals.newName("text");
             lines.add("String " + temp + " = org.sjf4j.Nodes.toString(" + expression + ");");
             text = temp;
@@ -970,9 +986,8 @@ final class SchemaEmitter {
         } else if (value.shape == SchemaValue.Shape.NUMBER) {
             if (value.nullable) lines.add("if (" + expression + " == null) " + fail(onFailure, check.typeDiagnostic));
         } else {
-            lines.add("if (" + (value.nullable ? expression + " == null || " : "")
-                    + "org.sjf4j.JsonType.rawOf(" + expression
-                    + ".getClass()) != org.sjf4j.JsonType.NUMBER) " + fail(onFailure, check.typeDiagnostic));
+            // The enclosing ShapeGuard has established the logical JSON shape.
+            // A Java-class check would reject transparent Optional values.
             number = locals.newName("number");
             lines.add("Number " + number + " = org.sjf4j.Nodes.toNumber(" + expression + ");");
         }

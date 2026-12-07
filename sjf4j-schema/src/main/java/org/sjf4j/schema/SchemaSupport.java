@@ -11,10 +11,12 @@ import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.Asserts;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.value.ValueInfo;
 
 import java.io.Reader;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Shared schema JSON binding and runtime support for generated validators.
@@ -69,6 +71,8 @@ public final class SchemaSupport {
      */
     public static Object scalarValueInObject(Object owner, String key, NodeConfig config) {
         Asserts.notNull(config, "config");
+        // The declared member metadata belongs to the actual object, not the wrapper.
+        if (owner instanceof Optional<?>) owner = Optionals.unwrapAll(owner);
         Object value = NodeWalker.getInObject(owner, key);
         if (value == null) return null;
 
@@ -83,7 +87,14 @@ public final class SchemaSupport {
 
         if (codec == null) {
             Class<?> valueClass = value.getClass();
-            if (NodeKind.plainOf(valueClass) == NodeKind.UNKNOWN) {
+            NodeKind kind = NodeKind.plainOf(valueClass);
+            if (kind.isOptional()) {
+                value = Optionals.unwrapAll(value);
+                if (value == null) return null;
+                valueClass = value.getClass();
+                kind = NodeKind.plainOf(valueClass);
+            }
+            if (kind == NodeKind.UNKNOWN) {
                 TypeInfo valueInfo = TypeRegistry.registerTypeInfo(valueClass);
                 if (valueInfo.valueSet != null) {
                     codec = valueInfo.requireValueInfo(config.valueFormat(valueClass));

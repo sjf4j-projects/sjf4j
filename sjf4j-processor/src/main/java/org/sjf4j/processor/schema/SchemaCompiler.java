@@ -13,6 +13,7 @@ import org.sjf4j.path.JsonPointer;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.type.TypeMirror;
 import java.io.ByteArrayOutputStream;
@@ -145,12 +146,17 @@ final class SchemaCompiler {
                              String schemaUri, int depth) {
         String entered = enterScope(snapshot, schemaUri);
         try {
-            SchemaCodec codec = SchemaCodec.resolve(context, metadata, value.type, null, null);
-            // Keep the specialized UUID/URI predicates, including the allocation-free
-            // format checks. Their built-in default encoding is fixed.
-            SchemaCheck compiled = codec == null || value.uuidType || value.uriType
-                    ? compileSchema(snapshot, rawSchema, value, schemaUri, depth)
-                    : compileEncoded(snapshot, rawSchema, codec, schemaUri, depth);
+            SchemaCheck compiled;
+            if (value.shape == SchemaValue.Shape.OPTIONAL) {
+                compiled = compileOptional(snapshot, rawSchema, value, schemaUri, depth);
+            } else {
+                SchemaCodec codec = SchemaCodec.resolve(context, metadata, value.type, null, null);
+                // Keep the specialized UUID/URI predicates, including the allocation-free
+                // format checks. Their built-in default encoding is fixed.
+                compiled = codec == null || value.uuidType || value.uriType
+                        ? compileSchema(snapshot, rawSchema, value, schemaUri, depth)
+                        : compileEncoded(snapshot, rawSchema, codec, schemaUri, depth);
+            }
             if (value.externalAdapter != null && (compiled == null || compiled.hasFallback())) {
                 externalFallbacks++;
             }
@@ -161,6 +167,31 @@ final class SchemaCompiler {
         } finally {
             leaveScope(entered);
         }
+    }
+
+    /** Compiles the same schema against nullable content, without adding schema depth. */
+    private SchemaCheck compileOptional(SchemaResourceResolver.Snapshot snapshot, Object schema,
+                                        SchemaValue value, String uri, int depth) {
+        List<CompiledNodeKind> wrappers = new ArrayList<>();
+        List<SchemaValue> contents = new ArrayList<>();
+        Set<String> visited = new HashSet<>();
+        while (value.shape == SchemaValue.Shape.OPTIONAL) {
+            if (!visited.add(value.type.toString())) {
+                unsupported("recursive Optional content type: " + value.type);
+                return null;
+            }
+            wrappers.add(context.types.nodeKind(value.type));
+            value = schemaValue(value.childType);
+            contents.add(value);
+        }
+        SchemaCheck child = compileValue(snapshot, schema, value, uri, depth);
+        if (child == null || child.kind == SchemaCheck.Kind.PASS || child.kind == SchemaCheck.Kind.REJECT) {
+            return child;
+        }
+        for (int i = wrappers.size() - 1; i >= 0; i--) {
+            child = new SchemaCheck.Unwrapped(wrappers.get(i), contents.get(i), child);
+        }
+        return child;
     }
 
     SchemaCheck compilePropertyCodec(SchemaResourceResolver.Snapshot snapshot, Object schema,
