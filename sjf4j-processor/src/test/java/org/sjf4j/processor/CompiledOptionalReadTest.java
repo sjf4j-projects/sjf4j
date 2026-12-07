@@ -144,6 +144,7 @@ class CompiledOptionalReadTest {
                 }
                 """), CodegenProcessor.class);
         assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("@PutByPath"), result.diagnostics());
+        assertTrue(result.diagnostics().contains("Cannot resolve writable property 'name' on java.util.Optional"),
+                result.diagnostics());
     }
 }
