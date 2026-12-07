@@ -376,6 +376,7 @@ public final class TypeSystem {
      */
     public TypeMirror unwrapOptionalType(TypeMirror type) {
         TypeMirror current = concrete(type);
+        if (!nodeKind(current).isOptional()) return current;
         Set<String> visited = new HashSet<>();
         TypeMirror child;
         while ((child = optionalReadType(current)) != null) {
