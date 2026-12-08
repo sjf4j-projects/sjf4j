@@ -358,7 +358,7 @@ public final class Fastjson2Parser extends StreamingParser {
                 if (current == '-' || current >= '0' && current <= '9') {
                     return reader.readNumber();
                 }
-                throw new BindingException("unexpected input '" + current + "'");
+                throw new BindingException("unexpected token '" + (reader.isEnd() ? "EOF" : current) + "'");
         }
     }
 
