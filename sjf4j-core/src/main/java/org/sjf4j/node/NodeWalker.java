@@ -1190,7 +1190,6 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static Object _putInObject(Object node, String key, Object value, boolean skipNull) {
-        while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
         if (node == null) {
             if (skipNull) return null;
             throw new NodeException("missing object parent");
@@ -1224,7 +1223,9 @@ public final class NodeWalker {
             }
         }
         if (ti.optionalKind != null) {
-            return _putInObject(Optionals.unwrap(node, ti.optionalKind), key, value, skipNull);
+            Object content = Optionals.unwrap(node, ti.optionalKind);
+            while (content instanceof Optional<?>) content = ((Optional<?>) content).orElse(null);
+            return _putInObject(content, key, value, skipNull);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -1347,7 +1348,6 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static Object _putInArray(Object node, int idx, Object value, boolean allowAppend, boolean skipNull) {
-        while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
         if (node == null) {
             if (skipNull) return null;
             throw new NodeException("missing array parent");
@@ -1406,7 +1406,9 @@ public final class NodeWalker {
             if (skipNull && shape == JsonType.NULL) return null;
         }
         if (ti.optionalKind != null) {
-            return _putInArray(Optionals.unwrap(node, ti.optionalKind), idx, value, allowAppend, skipNull);
+            Object content = Optionals.unwrap(node, ti.optionalKind);
+            while (content instanceof Optional<?>) content = ((Optional<?>) content).orElse(null);
+            return _putInArray(content, idx, value, allowAppend, skipNull);
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -1428,7 +1430,6 @@ public final class NodeWalker {
 
     @SuppressWarnings("unchecked")
     private static void _addInArray(Object node, Object value, boolean skipNull) {
-        while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
         if (node == null) {
             if (skipNull) return;
             throw new NodeException("missing array parent");
@@ -1459,7 +1460,9 @@ public final class NodeWalker {
             if (skipNull && shape == JsonType.NULL) return;
         }
         if (ti.optionalKind != null) {
-            _addInArray(Optionals.unwrap(node, ti.optionalKind), value, skipNull);
+            Object content = Optionals.unwrap(node, ti.optionalKind);
+            while (content instanceof Optional<?>) content = ((Optional<?>) content).orElse(null);
+            _addInArray(content, value, skipNull);
             return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
