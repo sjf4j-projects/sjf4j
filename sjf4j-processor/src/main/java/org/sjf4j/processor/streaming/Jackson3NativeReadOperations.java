@@ -55,6 +55,25 @@ final class Jackson3NativeReadOperations extends ReadOperations {
         if (!insideArray) emitContainerStart(out, JsonType.ARRAY, onNull);
     }
 
+    /** Establishes the current native value before the consumer's null branch. */
+    @Override
+    public void emitNullCheck(JavaWriter out, String onNull) {
+        emitPendingToken(out);
+        out.beginBlock("if (token == " + TOKEN + ".VALUE_NULL)");
+        out.line(onNull);
+        out.endBlock();
+    }
+
+    private void emitPendingToken(JavaWriter out) {
+        out.line(TOKEN + " token = parser.currentToken();");
+        out.beginBlock("if (token == null || token == " + TOKEN + ".PROPERTY_NAME)");
+        out.line("token = parser.nextToken();");
+        out.endBlock();
+        out.beginBlock("if (token == null || token == " + TOKEN + ".END_OBJECT || token == " + TOKEN + ".END_ARRAY)");
+        out.line("throw new java.io.IOException(\"Expected value but was \" + token);");
+        out.endBlock();
+    }
+
     /** Enters the requested native container or emits the caller's null branch. */
     private void emitContainerStart(JavaWriter out, JsonType type, String onNull) {
         String kind;
@@ -63,10 +82,7 @@ final class Jackson3NativeReadOperations extends ReadOperations {
             case ARRAY: kind = "START_ARRAY"; break;
             default: throw new IllegalArgumentException("Not a container: " + type);
         }
-        out.line(TOKEN + " token = parser.currentToken();");
-        out.beginBlock("if (token == null || token == " + TOKEN + ".PROPERTY_NAME)");
-        out.line("token = parser.nextToken();");
-        out.endBlock();
+        emitPendingToken(out);
         out.beginBlock("if (token == " + TOKEN + ".VALUE_NULL)");
         out.line(onNull);
         out.endBlock();

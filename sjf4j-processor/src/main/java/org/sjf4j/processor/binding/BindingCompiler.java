@@ -165,6 +165,10 @@ final class BindingCompiler {
         }
 
         switch (kind) {
+            case OPTIONAL:
+                if (!compileOptional(value, method, generated)) return null;
+                break;
+
             case EXTERNAL:
                 ExternalNodeMetadata adapter = metadata.externalNode(type);
                 value.externalAdapter(adapter.reference());
@@ -314,6 +318,13 @@ final class BindingCompiler {
         }
 
         switch (nodeKind) {
+            case OPTIONAL:
+            case OPTIONAL_INT:
+            case OPTIONAL_LONG:
+            case OPTIONAL_DOUBLE:
+                if (direction == BindingPlan.Direction.READ_FROM) return BindingValue.Kind.OPTIONAL;
+                return unsupported(method, generated, type, "Optional compiled write is not yet supported");
+
             case COMPILE_TIME_UNKNOWN:
                 return direction == BindingPlan.Direction.READ_FROM && context.metadata.externalNode(type) != null
                         ? BindingValue.Kind.EXTERNAL : BindingValue.Kind.RUNTIME;
@@ -406,6 +417,10 @@ final class BindingCompiler {
             case ARRAY_JSON_ARRAY:
             case ARRAY_JAJO:
             case ARRAY_ARRAY:
+            case OPTIONAL:
+            case OPTIONAL_INT:
+            case OPTIONAL_LONG:
+            case OPTIONAL_DOUBLE:
                 return true;
             default:
                 return type.getKind().isPrimitive();
@@ -430,6 +445,10 @@ final class BindingCompiler {
 
     private OneOfMetadata resolveOneOf(TypeMirror declared, OneOf annotation, boolean parentAllowed,
                                        ExecutableElement method, GeneratedClass generated) {
+        if (context.types.nodeKind(declared).isOptional()) {
+            error(method, generated, "@OneOf cannot be applied directly to an Optional wrapper");
+            return null;
+        }
         try {
             return metadata.oneOf(declared, annotation, parentAllowed);
         } catch (IllegalArgumentException e) {
@@ -1045,6 +1064,25 @@ final class BindingCompiler {
 
     private boolean hasMemberOneOf(PropertyAccess access) {
         return memberOneOf(access) != null;
+    }
+
+    /** Resolve one wrapper layer; the child uses the same recursive binding plan. */
+    private boolean compileOptional(BindingValue value, ExecutableElement method, GeneratedClass generated) {
+        value.optionalKind(context.types.nodeKind(value.type()));
+        TypeMirror content = context.types.optionalWriteType(value.type());
+        if (content == null) {
+            unsupported(method, generated, value.type(), "Optional content must be a concrete binding target");
+            return false;
+        }
+        BindingValue child = compileValue(value.direction(), content, method, generated);
+        if (child == null) return false;
+        if (child.kind() == BindingValue.Kind.ONE_OF || child.kind() == BindingValue.Kind.VALUE_CODEC
+                || child.kind() == BindingValue.Kind.EXTERNAL) {
+            unsupported(method, generated, value.type(), "Direct Optional composition with OneOf, ValueCodec or ExternalNode is not yet supported");
+            return false;
+        }
+        value.elementValue(child);
+        return true;
     }
 
     private boolean compileElement(BindingValue value, ExecutableElement method,

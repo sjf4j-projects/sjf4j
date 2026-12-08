@@ -157,6 +157,13 @@ public class ReadOperations {
         return parser + ".readIfNull()";
     }
 
+    /** Tests a pending value for null, emitting the consumer's null branch. */
+    public void emitNullCheck(JavaWriter out, String onNull) {
+        out.beginBlock("if (" + readIfNull("parser") + ")");
+        out.line(onNull);
+        out.endBlock();
+    }
+
     /** Skips exactly one logical value. */
     public void emitSkip(JavaWriter out, String parser) {
         out.line(parser + ".skip();");
