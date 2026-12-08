@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [map, jsonnode, typed, direct, external, slow-map, slow-jsonnode]
+        group: [map, jsonnode, typed, direct, external, external-current, slow-map, slow-jsonnode]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GROUP" == external ]]; then BASE=1711627f98446083fa33933075b20a86e7c54927; fi
+          if [[ "$GROUP" == external-current ]]; then BASE=c1943acbe5c9a208b0c5c0acc493a601fa8a10df; fi
           if [[ "$GROUP" == slow-* ]]; then BASE=7314ebb18990a218bb8d14e7b0184338c74d4003; fi
           OUT="$GITHUB_WORKSPACE/diagnostics/$GROUP"
           mkdir -p "$OUT"
@@ -70,6 +71,8 @@ jobs:
                 args=('^org\.sjf4j\.testbench\.path\.PathFullBenchmark\.(map|jsonnode|pojo)_direct_(runtime|jayway|compiled)$' -p sizeKb=10)
               elif [[ "$GROUP" == external ]]; then
                 args=('^org\.sjf4j\.testbench\.path\.PathFullBenchmark\.jsonnode_(wildcard|filter|descendant|slice)_(runtime|jayway|compiled)$' -p sizeKb=10)
+              elif [[ "$GROUP" == external-current ]]; then
+                args=('^org\.sjf4j\.testbench\.path\.PathFullBenchmark\.jsonnode_(descendant|slice|direct)_(runtime|jayway|compiled)$' -p sizeKb=10)
               elif [[ "$GROUP" == slow-* ]]; then
                 args=('^org\.sjf4j\.testbench\.path\.CompiledEnsureMissingBenchmark\..*' -p "representation=${GROUP#slow-}")
               else
@@ -103,7 +106,7 @@ jobs:
                   assert len(raw) == 2 and all(len(fork) == 3 for fork in raw), row
                   scores[variant][key] = statistics.mean(statistics.mean(fork) for fork in raw)
                   alloc[variant][key] = row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
-              expected = 36 if group == "typed" else 8 if group == "direct" else 12 if group == "external" else 24 if group.startswith("slow-") else 30
+              expected = 36 if group == "typed" else 8 if group == "direct" else 12 if group == "external" else 9 if group == "external-current" else 24 if group.startswith("slow-") else 30
               assert len(scores[variant]) == expected, (group, len(scores[variant]), expected)
               sizes[variant] = int((root / variant / "jar-size.txt").read_text().strip())
           assert scores["base"].keys() == scores["head"].keys()
@@ -121,7 +124,7 @@ jobs:
                   if not method.endswith("_compiled"): continue
                   prefix = method.removesuffix("compiled")
                   references = (["native", "runtime"] if group in ("map", "jsonnode") or group.startswith("slow-") else
-                                ["jayway", "runtime"] if group in ("direct", "external") and not method.startswith("pojo_") else ["runtime"])
+                                ["jayway", "runtime"] if group in ("direct", "external", "external-current") and not method.startswith("pojo_") else ["runtime"])
               for reference in references:
                   control = (prefix + reference, wrapper)
                   a,b = (scores[v][control] / scores[v][key] for v in ("base", "head"))

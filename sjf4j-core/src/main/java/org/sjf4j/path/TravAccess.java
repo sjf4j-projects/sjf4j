@@ -3,6 +3,7 @@ package org.sjf4j.path;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
+import org.sjf4j.external.ExternalNode;
 import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.meta.TypeRegistry;
@@ -113,22 +114,25 @@ public final class TravAccess extends NodeWalker.Access {
      * Requires an OBJECT binding.
      */
     public void accessInObject(String key) {
-        if (info == null || (info.externalNode == null && info.pojoInfo == null)) {
+        TypeInfo ti = info;
+        if (ti == null || (ti.externalNode == null && ti.pojoInfo == null)) {
             NodeWalker.accessForGetInObject(container, key, this);
             return;
         }
-        node = null;
-        present = false;
-        if (info.externalNode != null) {
-            node = info.externalNode.getInObject(container, key);
-            present = node != null || info.externalNode.containsInObject(container, key);
+        ExternalNode<Object, Object> external = ti.externalNode;
+        if (external != null) {
+            Object child = external.getInObject(container, key);
+            node = child;
+            present = child != null || external.containsInObject(container, key);
         } else {
-            PropertyInfo property = info.pojoInfo.getPropertyNoAlias(key);
+            node = null;
+            present = false;
+            PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
             if (property != null) {
                 if (!property.gettable) return;
                 node = property.invokeGetter(container);
                 present = true;
-            } else if (info.pojoInfo.isJojo) {
+            } else if (ti.pojoInfo.isJojo) {
                 JsonObject jo = (JsonObject) container;
                 node = jo.getNode(key);
                 present = node != null || jo.containsKey(key);
@@ -142,17 +146,17 @@ public final class TravAccess extends NodeWalker.Access {
      * indexes are normalized and out-of-range indexes are absent.
      */
     public void accessInArray(int idx) {
-        if (info == null || info.externalNode == null) {
+        ExternalNode<Object, Object> external = info == null ? null : info.externalNode;
+        if (external == null) {
             NodeWalker.accessForGetInArray(container, idx, this);
             return;
         }
-        node = null;
-        present = false;
-        node = info.externalNode.getInArray(container, idx);
-        if (node != null) {
+        Object child = external.getInArray(container, idx);
+        node = child;
+        if (child != null) {
             present = true;
         } else {
-            int size = info.externalNode.sizeInArray(container);
+            int size = external.sizeInArray(container);
             present = idx >= -size && idx < size;
         }
     }

@@ -441,8 +441,9 @@ Dynamic intermediate creation uses Runtime write metadata, including the
 actual child type and writability, rather than assuming a Java Map/List.
 NodeWalker provides strict and tolerant value reads. External child creation
 uses the adapter's declared childType. Dynamic Ensure uses value-only intermediate reads on the existing-container path.
-Only missing-child branches resolve write metadata, reusing already-read owners
-without invoking getters again, then create and write the missing child.
+A missing child enters a single slow continuation per consecutive dynamic run.
+It resolves write metadata once per selector using one Access, reuses already-read
+owners without invoking getters again, and creates and writes missing children.
 Runtime Ensure retains its single-pass write-metadata traversal.
 Known external child types use their native container factories; local
 adapters remain direct calls. Known ordinary Java types still use resolved

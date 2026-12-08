@@ -19,8 +19,6 @@ import org.sjf4j.processor.creator.CreatorEmitter;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
-import java.util.ArrayList;
-import java.util.List;
 
 /** Emits direct Java source for fully compiled Get/Put path plans. */
 final class PathEmitter {
@@ -219,51 +217,19 @@ final class PathEmitter {
         if (types.nodeKind(plan.root.asType()).isOptional()) {
             current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan), false);
         }
-        List<String> dynamicOwners = new ArrayList<>();
         for (int i = 0; i < resolved.steps.size(); i++) {
             Step step = resolved.steps.get(i);
-            String next = names.newName(stepHint(step));
             if (step.resolved.access().kind() == NodeAccess.Kind.DYNAMIC) {
-                dynamicOwners.add(current);
-                Step following = i + 1 < resolved.steps.size() ? resolved.steps.get(i + 1) : resolved.target;
-                boolean append = step.resolved.segment() instanceof PathSegment.Append;
-                boolean index = isIndexStep(step);
-                String selector = ensureSelector(step);
-                if (append) {
-                    out.line("Object " + next + ";");
-                } else {
-                    out.line("Object " + next + " = org.sjf4j.node.NodeWalker.tryGetIn"
-                            + (index ? "Array" : "Object") + "(" + current + ", " + selector + ");");
-                    out.beginBlock("if (org.sjf4j.util.Optionals.isNullOrEmpty(" + next + "))");
+                int end = i + 1;
+                while (end < resolved.steps.size()
+                        && resolved.steps.get(end).resolved.access().kind() == NodeAccess.Kind.DYNAMIC) {
+                    end++;
                 }
-
-                // Resolve the declared types only when a child must be created.
-                // Retain the owners already read; never invoke a getter a second time.
-                String access = names.newName("access");
-                out.line("org.sjf4j.node.NodeWalker.Access " + access + " = new org.sjf4j.node.NodeWalker.Access();");
-                int start = i + 1 - dynamicOwners.size();
-                for (int j = start; j <= i; j++) {
-                    Step prior = resolved.steps.get(j);
-                    String owner = dynamicOwners.get(j - start);
-                    String ownerType = j == start ? owner + ".getClass()"
-                            : "(" + access + ".type == Object.class ? " + owner + ".getClass() : " + access + ".type)";
-                    out.line("org.sjf4j.node.NodeWalker.accessForPutIn" + (isIndexStep(prior) ? "Array" : "Object")
-                            + "(" + owner + ", " + ownerType + ", " + ensureSelector(prior) + ", " + access + ", false);");
-                }
-                out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException(\"cannot create intermediate\");");
-                out.line(next + " = org.sjf4j.node.NodeWalker.create"
-                        + (isIndexStep(following) ? "Array" : "Object") + "Node(" + access + ".type);");
-                if (append) {
-                    out.line("org.sjf4j.node.NodeWalker.addInArray(" + current + ", " + next + ");");
-                } else {
-                    out.line("org.sjf4j.node.NodeWalker.putIn" + (index ? "Array" : "Object")
-                            + "(" + current + ", " + selector + ", " + next + ");");
-                    out.endBlock();
-                }
-                current = next;
+                current = emitDynamicEnsure(out, names, resolved, i, end, current);
+                i = end - 1;
                 continue;
             }
-            dynamicOwners.clear();
+            String next = names.newName(stepHint(step));
 
             /*
              * Intermediate append creates a fresh child immediately.
@@ -327,6 +293,78 @@ final class PathEmitter {
         }
 
         out.endBlock();
+    }
+
+    /**
+     * Emits a linear fast prefix and a single slow continuation for consecutive
+     * dynamic selectors. The first missing location owns all later write metadata.
+     */
+    private String emitDynamicEnsure(JavaWriter out, NameAllocator names, PathPlan.Put resolved,
+                                     int start, int end, String root) {
+        int count = end - start;
+        String[] children = new String[count];
+        for (int i = 0; i < count; i++) {
+            children[i] = names.newName(stepHint(resolved.steps.get(start + i)));
+            out.line("Object " + children[i] + " = null;");
+        }
+        String missing = names.newName("missing");
+        String fast = names.newName("ensureFast");
+        out.line("int " + missing + " = -1;");
+        out.beginBlock(fast + ":");
+        for (int i = 0; i < count; i++) {
+            Step step = resolved.steps.get(start + i);
+            String owner = i == 0 ? root : children[i - 1];
+            if (step.resolved.segment() instanceof PathSegment.Append) {
+                out.line(missing + " = " + i + ";");
+                out.line("break " + fast + ";");
+                break;
+            }
+            out.line(children[i] + " = org.sjf4j.node.NodeWalker.tryGetIn"
+                    + (isIndexStep(step) ? "Array" : "Object") + "(" + owner + ", " + ensureSelector(step) + ");");
+            out.beginBlock("if (org.sjf4j.util.Optionals.isNullOrEmpty(" + children[i] + "))");
+            out.line(missing + " = " + i + ";");
+            out.line("break " + fast + ";");
+            out.endBlock();
+        }
+        out.endBlock();
+
+        out.beginBlock("if (" + missing + " >= 0)");
+        String access = names.newName("access");
+        out.line("org.sjf4j.node.NodeWalker.Access " + access + " = new org.sjf4j.node.NodeWalker.Access();");
+        for (int i = 0; i < count; i++) {
+            Step step = resolved.steps.get(start + i);
+            Step following = start + i + 1 < resolved.steps.size()
+                    ? resolved.steps.get(start + i + 1) : resolved.target;
+            String owner = i == 0 ? root : children[i - 1];
+            String child = children[i];
+            String selector = ensureSelector(step);
+            boolean index = isIndexStep(step);
+            boolean append = step.resolved.segment() instanceof PathSegment.Append;
+            String ownerType = i == 0 ? owner + ".getClass()"
+                    : "(" + access + ".type == Object.class ? " + owner + ".getClass() : " + access + ".type)";
+            String read = i == 0 || append ? "false" : missing + " < " + i;
+            out.line("org.sjf4j.node.NodeWalker.accessForPutIn" + (index ? "Array" : "Object")
+                    + "(" + owner + ", " + ownerType + ", " + selector + ", " + access + ", " + read + ");");
+            if (i > 0 && !append) {
+                out.line("if (" + read + ") " + child + " = " + access + ".node;");
+            }
+            if (!append) {
+                out.beginBlock("if (" + missing + " <= " + i
+                        + " && org.sjf4j.util.Optionals.isNullOrEmpty(" + child + "))");
+            }
+            out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException(\"cannot create intermediate\");");
+            out.line(child + " = org.sjf4j.node.NodeWalker.create"
+                    + (isIndexStep(following) ? "Array" : "Object") + "Node(" + access + ".type);");
+            if (append) {
+                out.line("org.sjf4j.node.NodeWalker.addInArray(" + owner + ", " + child + ");");
+            } else {
+                out.line("org.sjf4j.node.NodeWalker.putIn" + (index ? "Array" : "Object")
+                        + "(" + owner + ", " + selector + ", " + child + ");");
+                out.endBlock();
+            }
+        }
+        out.endBlock();
+        return children[count - 1];
     }
 
     /*

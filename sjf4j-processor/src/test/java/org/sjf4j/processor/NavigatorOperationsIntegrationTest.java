@@ -108,6 +108,9 @@ class NavigatorOperationsIntegrationTest {
         assertTrue(generated.contains("NodeWalker.accessForPutInObject("), generated);
         assertTrue(generated.contains("NodeWalker.tryGetInObject("), generated);
         assertTrue(generated.contains(", access, false);"), generated);
+        String ensureSource = generated.substring(generated.indexOf("public Object ensure("),
+                generated.indexOf("\n    }", generated.indexOf("public Object ensure(")));
+        assertEquals(1, ensureSource.split("new NodeWalker.Access\\(\\)", -1).length - 1, ensureSource);
         assertFalse(generated.contains("PathSupport.ensureChild("), generated);
         assertTrue(generated.contains("NodeWalker.accessForPutInArray("), generated);
         assertTrue(generated.contains("NodeWalker.createArrayNode("), generated);
