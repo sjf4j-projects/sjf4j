@@ -15,7 +15,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -463,6 +465,15 @@ public class JsonPathTest {
     }
 
     @Test
+    public void wildcardAndDescendantPreserveOptionalMembers() {
+        Optional<String> stored = Optional.of("child");
+        Object root = Optional.of(Optional.of(JsonObject.of("name", stored)));
+        assertEquals(Collections.singletonList(stored), JsonPath.parse("$.*").find(root, Object.class));
+        assertEquals(Collections.singletonList(stored), JsonPath.parse("$..name").find(root, Object.class));
+        assertTrue(JsonPath.parse("$.*").find(Optional.empty(), Object.class).isEmpty());
+    }
+
+    @Test
     public void nestedBindingsAndDirectSuffixesDoNotOverwriteParentContainers() {
         JsonObject first = JsonObject.of("items", JsonArray.of(
                 JsonObject.of("name", "a"), JsonObject.of("name", "b")));
@@ -483,7 +494,7 @@ public class JsonPathTest {
     public void descendantNameVisitorRestoresParentAfterMixedContainerRecursion() {
         JsonObject first = JsonObject.of("name", "first", "nested",
                 JsonObject.of("name", "nested"));
-        Map<String, Object> second = new java.util.LinkedHashMap<>();
+        Map<String, Object> second = new LinkedHashMap<>();
         second.put("name", "second");
         second.put("children", Arrays.asList(JsonObject.of("name", "leaf")));
         Object root = JsonObject.of("name", "root", "children",
@@ -496,12 +507,12 @@ public class JsonPathTest {
 
     @Test
     public void descendantNameTraversesNativeAndManagedContainersInOrder() {
-        Map<String, Object> root = new java.util.LinkedHashMap<>();
-        Map<String, Object> nested = new java.util.LinkedHashMap<>();
+        Map<String, Object> root = new LinkedHashMap<>();
+        Map<String, Object> nested = new LinkedHashMap<>();
         nested.put("name", null);
         nested.put("other", JsonObject.of("name", "managed"));
         root.put("name", "root");
-        root.put("children", new java.util.LinkedList<>(Arrays.asList(
+        root.put("children", new LinkedList<>(Arrays.asList(
                 Optional.of(Optional.of(nested)),
                 JsonObject.of("name", "jo"),
                 new Object[]{JsonObject.of("name", "array")})));

@@ -12,9 +12,14 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
- * Query-local access to a bound container. Inherited node/present fields
- * describe the last child read, not the container. Recursive callers use
- * {@link #child()} to preserve the parent binding.
+ * Reusable, query-local read access to a bound container.
+ * <p>
+ * Call {@link #bind(Object)} before container operations. The inherited
+ * {@link #node} and {@link #present} fields describe the last child read,
+ * independently of the bound container. The write metadata is not populated.
+ * Recursive callers can reuse these read fields, but must use {@link #child()}
+ * before binding another container while the parent binding is still needed.
+ * Instances are mutable and not thread-safe.
  */
 public final class TravAccess extends NodeWalker.Access {
     private Object container;
@@ -22,9 +27,12 @@ public final class TravAccess extends NodeWalker.Access {
     private TravAccess child;
 
     /**
-     * Binds the underlying container and resolves its metadata once.
-     * Only OBJECT and ARRAY results permit container operations; other
-     * results do not describe a scalar's full logical classification.
+     * Binds the underlying container, transparently unwrapping Optional
+     * owners, and resets the child-read result.
+     * <p>
+     * Only {@link JsonType#OBJECT} and {@link JsonType#ARRAY} permit
+     * container operations. Other results indicate a non-traversable value
+     * and must not be used as a substitute for {@link JsonType#of(Object)}.
      */
     public JsonType bind(Object node) {
         this.node = null;
@@ -61,7 +69,10 @@ public final class TravAccess extends NodeWalker.Access {
         return JsonType.NULL;
     }
 
-    /** Returns a lazily allocated frame reused by sequential child traversals. */
+    /**
+     * Returns the lazily allocated child frame. Sequential child traversals
+     * reuse this instance; rebinding it does not change the parent binding.
+     */
     public TravAccess child() {
         if (child == null) child = new TravAccess();
         return child;
@@ -92,7 +103,11 @@ public final class TravAccess extends NodeWalker.Access {
         }
     }
 
-    /** Reads a member and its presence. Requires an OBJECT binding. */
+    /**
+     * Reads a member into {@link #node} and {@link #present}, preserving
+     * stored wrappers and distinguishing present-null from missing.
+     * Requires an OBJECT binding.
+     */
     public void accessInObject(String key) {
         if (info == null || (info.externalNode == null && info.pojoInfo == null)) {
             NodeWalker.getAccessInObject(container, key, this);
@@ -107,7 +122,11 @@ public final class TravAccess extends NodeWalker.Access {
         }
     }
 
-    /** Reads an element and its presence. Requires an ARRAY binding. */
+    /**
+     * Reads an element into {@link #node} and {@link #present}.
+     * Requires an ARRAY binding that supports indexed access; negative
+     * indexes are normalized and out-of-range indexes are absent.
+     */
     public void accessInArray(int idx) {
         if (info == null || info.externalNode == null) {
             NodeWalker.getAccessInArray(container, idx, this);
@@ -124,7 +143,10 @@ public final class TravAccess extends NodeWalker.Access {
                 ? info.externalNode.sizeInArray(container) : NodeWalker.sizeInArray(container);
     }
 
-    /** Reads an element without presence metadata. Requires an ARRAY binding. */
+    /**
+     * Reads an element without changing the read-result fields.
+     * Requires an ARRAY binding that supports indexed access.
+     */
     public Object getInArray(int idx) {
         return info != null && info.externalNode != null
                 ? info.externalNode.getInArray(container, idx) : NodeWalker.getInArray(container, idx);

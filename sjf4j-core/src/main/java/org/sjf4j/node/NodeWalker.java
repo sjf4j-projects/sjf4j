@@ -87,7 +87,7 @@ public final class NodeWalker {
     }
 
 
-    /** Visits the gettable properties of an already resolved POJO. */
+    /** Visits gettable properties using resolved POJO metadata. */
     static void _forEachPojo(Object node, PojoInfo info, BiConsumer<String, Object> consumer) {
         for (PropertyInfo propertyInfo : info.gettableProperties) {
             consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(node));
@@ -704,9 +704,10 @@ public final class NodeWalker {
      * Callers typically reuse one instance across repeated lookups to avoid
      * allocating short-lived result wrappers.
      * <p>
-     * {@code getAccess*} methods fill {@link #node}/{@link #present} for read
-     * paths. {@code putAccess*} methods fill {@link #node}/{@link #type}/
-     * {@link #puttable} for write and auto-create paths.
+     * {@code getAccessIn*} and {@code tryAccessIn*} fill {@link #node} and
+     * {@link #present} for reads. {@code putAccessIn*} fills {@link #node},
+     * {@link #type}, and {@link #puttable} for writes and auto-create paths.
+     * Fields not populated by the current operation must not be read.
      */
     public static class Access {
         /** child value (can be null) */
@@ -796,7 +797,10 @@ public final class NodeWalker {
         }
     }
 
-    /** Reads a POJO member using already resolved object metadata. */
+    /**
+     * Reads a POJO member using resolved metadata. The caller must clear
+     * the child value and presence before invoking this helper.
+     */
     static void _accessPojo(Object node, String key, Access out, PojoInfo pi) {
         PropertyInfo propertyInfo = pi.getPropertyNoAlias(key);
         if (propertyInfo != null) {

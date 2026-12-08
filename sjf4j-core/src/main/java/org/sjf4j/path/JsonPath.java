@@ -1519,7 +1519,11 @@ public class JsonPath {
         _findAll(root, current, startIdx, endExclusive, result, converter, acc, false);
     }
 
-    /** Reuses the caller's read fields; a nested binding requires a child frame. */
+    /**
+     * Collects matches through the remaining segments. When {@code nested}
+     * is true, the caller's binding must survive this evaluation: direct
+     * reads reuse its result fields, while a new binding uses its child frame.
+     */
     private <T> void _findAll(Object root, Object current, int startIdx, int endExclusive,
                               List<T> result, Function<Object, T> converter, TravAccess acc, boolean nested) {
         Object node = current;
@@ -1595,7 +1599,8 @@ public class JsonPath {
     }
 
     /**
-     * Recursively scans descendants and matches the next segment up to {@code endExclusive}.
+     * Matches the next selector against each descendant container, visiting
+     * its selected children before descending further in iteration order.
      */
     <T> void _findMatch(Object root, Object current, int startIdx, int endExclusive,
                                  List<T> result, Function<Object, T> converter, TravAccess acc) {
@@ -1684,8 +1689,9 @@ public class JsonPath {
     }
 
     /**
-     * Scans descendants for a member name. Native containers use local
-     * references; managed containers reuse one visitor across the scan.
+     * Matches descendant members by name. Map and List containers retain
+     * local references and need no binding; other containers use a bound
+     * frame and the reusable visitor.
      */
     private <T> void _findMatchName(Object current, NameMatch<T> match, TravAccess acc) {
         Object node = current;
@@ -1739,8 +1745,9 @@ public class JsonPath {
     }
 
     /**
-     * Query-local recursive name visitor. One instance serves both object
-     * and array iteration, avoiding a capturing lambda per container.
+     * Recursive name visitor scoped to one descendant scan. Both object
+     * and array iteration share it; the active frame is restored after
+     * each recursive visit.
      */
     private final class NameMatch<T> implements BiConsumer<String, Object>, IdxConsumer<Object> {
         private final Object root;
@@ -1772,7 +1779,10 @@ public class JsonPath {
         }
     }
 
-    /** Evaluates union members in selector order using one resolved container. */
+    /**
+     * Evaluates union members in selector order against the bound container,
+     * retaining duplicate matches and continuing the remaining path.
+     */
     private <T> void _findUnion(Object root, JsonType shape,
                                 PathSegment.Union union, int nextIdx, int endExclusive,
                                 List<T> result, Function<Object, T> converter, TravAccess acc) {
