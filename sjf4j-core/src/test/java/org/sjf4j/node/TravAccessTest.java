@@ -116,10 +116,10 @@ class TravAccessTest {
         access.forEachArray((index, value) -> values.add(value));
         assertEquals(Arrays.asList(3, 4), values);
         assertEquals(JsonType.ARRAY, access.bind(new LinkedHashSet<>(Arrays.asList(5, 6))));
-        assertTrue(access.isSet());
+        assertFalse(access.isIndexed());
         assertThrows(NodeException.class, () -> access.accessInArray(0));
         assertEquals(JsonType.ARRAY, access.bind(Arrays.asList(7, 8)));
-        assertFalse(access.isSet());
+        assertTrue(access.isIndexed());
         assertEquals(8, access.getInArray(1));
         assertFalse(access.bind(OptionalInt.of(3)).isArray());
         assertFalse(access.bind(OptionalInt.empty()).isObject());

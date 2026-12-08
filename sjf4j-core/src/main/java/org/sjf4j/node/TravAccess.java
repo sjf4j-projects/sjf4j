@@ -78,9 +78,9 @@ public final class TravAccess extends NodeWalker.Access {
         return child;
     }
 
-    /** Returns whether the bound array uses an unordered Java Set. */
-    public boolean isSet() {
-        return container instanceof Set;
+    /** Returns whether the bound array supports indexed access. Requires an ARRAY binding. */
+    public boolean isIndexed() {
+        return !(container instanceof Set);
     }
 
     /** Visits members of the bound object. Requires an OBJECT binding. */

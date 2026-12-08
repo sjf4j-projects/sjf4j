@@ -1628,7 +1628,7 @@ public class JsonPath {
             }
             return;
         }
-        if (ps instanceof PathSegment.Index && jt.isArray() && !acc.isSet()) {
+        if (ps instanceof PathSegment.Index && jt.isArray() && acc.isIndexed()) {
             acc.accessInArray(((PathSegment.Index) ps).index);
             if (acc.present) {
                 if (startIdx >= endExclusive) result.add(converter.apply(current));
