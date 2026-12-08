@@ -27,6 +27,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.RandomAccess;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -75,10 +76,7 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
-            for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
-                Object value = propertyInfo.invokeGetter(node);
-                consumer.accept(propertyInfo.name, value);
-            }
+            _forEachPojo(node, ti.pojoInfo, consumer);
             return;
         }
         if (ti.optionalKind != null) {
@@ -88,6 +86,13 @@ public final class NodeWalker {
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
 
+
+    /** Visits gettable properties using resolved POJO metadata. */
+    static void _forEachPojo(Object node, PojoInfo info, BiConsumer<String, Object> consumer) {
+        for (PropertyInfo propertyInfo : info.gettableProperties) {
+            consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(node));
+        }
+    }
 
     /**
      * Returns true if any gettable object entry matches the predicate.
@@ -668,7 +673,7 @@ public final class NodeWalker {
             }
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot call getInArray() on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -699,11 +704,12 @@ public final class NodeWalker {
      * Callers typically reuse one instance across repeated lookups to avoid
      * allocating short-lived result wrappers.
      * <p>
-     * {@code getAccess*} methods fill {@link #node}/{@link #present} for read
-     * paths. {@code putAccess*} methods fill {@link #node}/{@link #type}/
-     * {@link #puttable} for write and auto-create paths.
+     * {@code getAccessIn*} and {@code tryAccessIn*} fill {@link #node} and
+     * {@link #present} for reads. {@code putAccessIn*} fills {@link #node},
+     * {@link #type}, and {@link #puttable} for writes and auto-create paths.
+     * Fields not populated by the current operation must not be read.
      */
-    public static final class Access {
+    public static class Access {
         /** child value (can be null) */
         public Object node;
         /** static Type of child resolved by the access helper */
@@ -759,7 +765,16 @@ public final class NodeWalker {
             return;
         }
 
-        if (!strict && node instanceof JsonArray) return;
+        if (!strict) {
+            if (node instanceof JsonArray) return;
+            if (node instanceof Optional<?>) {
+                do {
+                    node = ((Optional<?>) node).orElse(null);
+                } while (node instanceof Optional<?>);
+                _accessInObject(node, key, out, false);
+                return;
+            }
+        }
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             JsonType shape = strict || node instanceof JsonObject
@@ -770,15 +785,11 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
-            _getPojoAccess(node, key, out, ti.pojoInfo);
+            _accessPojo(node, key, out, ti.pojoInfo);
             return;
         }
         if (ti.optionalKind != null) {
-            if (strict) {
-                _accessInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
-            } else if (ti.optionalKind == NodeKind.OPTIONAL) {
-                _accessInObject(Optionals.unwrapAll(node), key, out, false);
-            }
+            if (strict) _accessInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
             return;
         }
         if (strict || node instanceof JsonObject) {
@@ -786,8 +797,11 @@ public final class NodeWalker {
         }
     }
 
-    /** Reads a POJO member using already resolved object metadata. */
-    private static void _getPojoAccess(Object node, String key, Access out, PojoInfo pi) {
+    /**
+     * Reads a POJO member using resolved metadata. The caller must clear
+     * the child value and presence before invoking this helper.
+     */
+    static void _accessPojo(Object node, String key, Access out, PojoInfo pi) {
         PropertyInfo propertyInfo = pi.getPropertyNoAlias(key);
         if (propertyInfo != null) {
             if (!propertyInfo.gettable) return;
@@ -883,7 +897,7 @@ public final class NodeWalker {
 
     /**
      * Reads an array element, reporting non-array inputs as absent.
-     * Indexed access to unordered sets remains unsupported.
+     * Java Set does not support indexed access.
      */
     public static void tryAccessInArray(Object node, int idx, Access out) {
         _accessInArray(node, idx, null, out, false);
@@ -936,12 +950,21 @@ public final class NodeWalker {
             return;
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot call getAccessInArray() on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
-        if (!strict && (node instanceof Map || node instanceof JsonObject)) {
-            if (pointerKey != null) _accessInObject(node, pointerKey, out, false);
-            return;
+        if (!strict) {
+            if (node instanceof Map || node instanceof JsonObject) {
+                if (pointerKey != null) _accessInObject(node, pointerKey, out, false);
+                return;
+            }
+            if (node instanceof Optional<?>) {
+                do {
+                    node = ((Optional<?>) node).orElse(null);
+                } while (node instanceof Optional<?>);
+                _accessInArray(node, idx, pointerKey, out, false);
+                return;
+            }
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -957,15 +980,11 @@ public final class NodeWalker {
             }
         }
         if (pointerKey != null && ti.pojoInfo != null) {
-            _getPojoAccess(node, pointerKey, out, ti.pojoInfo);
+            _accessPojo(node, pointerKey, out, ti.pojoInfo);
             return;
         }
         if (ti.optionalKind != null) {
-            if (strict) {
-                _accessInArray(Optionals.unwrap(node, ti.optionalKind), idx, null, out, true);
-            } else if (ti.optionalKind == NodeKind.OPTIONAL) {
-                _accessInArray(Optionals.unwrapAll(node), idx, pointerKey, out, false);
-            }
+            if (strict) _accessInArray(Optionals.unwrap(node, ti.optionalKind), idx, null, out, true);
             return;
         }
         if (strict) throw new NodeException("expected array node, but was " + Types.name(node));
@@ -1035,7 +1054,7 @@ public final class NodeWalker {
         if (node instanceof Set) {
             out.type = Types.resolveTypeArgument(type, Set.class, 0);
             if (idx == null) return;
-            throw new NodeException("cannot call putAccessInArray() on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -1322,7 +1341,7 @@ public final class NodeWalker {
             throw new NodeException("cannot set at index " + idx + " in Java array of size " + len);
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot set by index on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -1382,8 +1401,9 @@ public final class NodeWalker {
     /**
      * Inserts a value at the given index of an array node.
      * <p>
-     * Indexed insert is supported by List/JsonArray only. Set and Java array
-     * inputs are rejected because they are unordered or fixed-size.
+     * Indexed insertion is supported by List, JsonArray and external arrays
+     * that implement it. Java Set has no indexed access, and Java arrays
+     * have fixed size.
      */
     @SuppressWarnings("unchecked")
     public static void addInArray(Object node, int idx, Object value) {
@@ -1402,7 +1422,7 @@ public final class NodeWalker {
             throw new NodeException("cannot insert into a Java array");
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot call addInArray() with an index on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -1441,7 +1461,7 @@ public final class NodeWalker {
                     " from Java array of component type '" + node.getClass().getComponentType().getName() + "'");
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot call removeInArray() on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());

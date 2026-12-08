@@ -90,6 +90,21 @@ class Jackson2NodeTest {
     }
 
     @Test
+    void multiNodeQueriesReuseResolvedContainersWithoutChangingSelectorOrder() throws Exception {
+        ObjectNode root = object("{\"a\":1,\"items\":[{\"a\":2,\"b\":3},{\"a\":4,\"b\":5}],\"b\":6}");
+        Object wrapped = Optional.of(Optional.of(root));
+        assertEquals(Arrays.asList(2, 4), JsonPath.parse("$.items[*].a").find(wrapped, Integer.class));
+        assertEquals(Arrays.asList(4), JsonPath.parse("$.items[?(@.a > 2)].a").find(wrapped, Integer.class));
+        assertEquals(Arrays.asList(4, 2), JsonPath.parse("$.items[::-1].a").find(wrapped, Integer.class));
+        assertEquals(Arrays.asList(4, 2, 4), JsonPath.parse("$.items[1,0,1].a").find(wrapped, Integer.class));
+        assertEquals(Arrays.asList(6, 1, 3, 2, 5, 4),
+                JsonPath.parse("$..['b','a']").find(wrapped, Integer.class));
+        assertEquals(Arrays.asList(1, 2, 4), JsonPath.parse("$..a").find(wrapped, Integer.class));
+        assertEquals(Arrays.asList(4, 2), JsonPath.parse("$..[::-1].a").find(wrapped, Integer.class));
+        assertSame(root.get("items").get(0), JsonPath.parse("$.items[0:1]").find(wrapped, Object.class).get(0));
+    }
+
+    @Test
     void providerReturnsNativeAdapter() {
         assertSame(JsonNode.class, new Jackson2ExternalProvider().externalNode().nodeType());
         assertEquals(JsonType.OBJECT, node().jsonTypeOfClass(ObjectNode.class));
