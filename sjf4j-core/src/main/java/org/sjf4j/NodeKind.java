@@ -7,10 +7,6 @@ import org.sjf4j.value.ValueCodec;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.OptionalLong;
-import java.util.OptionalDouble;
 import java.util.Set;
 
 /**
@@ -130,13 +126,16 @@ public enum NodeKind {
             return ti.externalNode.nodeKind(node);
         } else if (ti.pojoInfo != null) {
             return NodeKind.OBJECT_POJO;
+        } else if (ti.optionalKind != null) {
+            return ti.optionalKind;
         }
 
         return NodeKind.UNKNOWN;
     }
 
     /**
-     * Classifies a Java class without consulting registered codecs or adapters.
+     * Classifies plain Java representations without consulting managed metadata.
+     * Native Optional wrappers are classified through {@link TypeRegistry}.
      * An unrecognized class returns {@link #UNKNOWN}.
      */
     public static NodeKind plainOf(Class<?> clazz) {
@@ -179,14 +178,6 @@ public enum NodeKind {
             return VALUE_STRING;
         } else if (clazz == Void.class) {
             return VALUE_NULL;
-        } else if (clazz == Optional.class) {
-            return OPTIONAL;
-        } else if (clazz == OptionalInt.class) {
-            return OPTIONAL_INT;
-        } else if (clazz == OptionalLong.class) {
-            return OPTIONAL_LONG;
-        } else if (clazz == OptionalDouble.class) {
-            return OPTIONAL_DOUBLE;
         }
         return UNKNOWN;
     }

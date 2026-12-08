@@ -43,6 +43,45 @@ import static org.sjf4j.fixture.PojoPersonFixture.JSON_DATA;
 class NodeWalkerTest {
 
     @Test
+    void tolerantDirectAccessPreservesPresenceAndStrictErrors() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Map<String, Object> object = new HashMap<>();
+        object.put("0", null);
+        object.put("-", Optional.empty());
+        Object wrapped = Optional.of(Optional.of(object));
+        NodeWalker.tryAccessInArray(wrapped, 0, "0", access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        NodeWalker.tryAccessInObject(wrapped, "-", access);
+        assertTrue(access.present);
+        assertSame(object.get("-"), access.node);
+        NodeWalker.tryAccessInArray(wrapped, 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        NodeWalker.tryAccessInObject(OptionalInt.of(3), "0", access);
+        assertFalse(access.present);
+        NodeWalker.tryAccessInObject(Optional.empty(), "0", access);
+        assertFalse(access.present);
+        NodeWalker.tryAccessInArray(Arrays.asList(1, null), -1, access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        NodeWalker.tryAccessInArray(new int[]{1, 2}, 2, access);
+        assertFalse(access.present);
+        NodeWalker.tryAccessInObject(Arrays.asList(1), "0", access);
+        assertFalse(access.present);
+        NodeWalker.tryAccessInObject(new BoundValue("atomic"), "raw", access);
+        assertFalse(access.present);
+        NodeWalker.tryAccessInObject(new ReadWriteBean(), "readOnly", access);
+        assertTrue(access.present);
+        assertEquals("visible", access.node);
+        NodeWalker.tryAccessInObject(new ReadWriteBean(), "writeOnly", access);
+        assertFalse(access.present);
+        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(object, 0, access));
+        assertThrows(NodeException.class, () -> NodeWalker.getAccessInObject("scalar", "x", access));
+        assertThrows(NodeException.class, () -> NodeWalker.tryAccessInArray(new LinkedHashSet<>(), 0, access));
+    }
+
+    @Test
     public void walksObjectValues() {
         JsonObject jo = JsonObject.fromJson("{\"a\":1,\"b\":{\"c\":2,\"d\":[3,4]},\"e\":\"test\"}");
         

@@ -2,6 +2,7 @@ package org.sjf4j.external;
 
 import org.sjf4j.NodeKind;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.util.Optionals;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,7 +32,8 @@ public final class ExternalRegistry {
             if (externalNode.childType() == null) {
                 throw new NodeException("external child type must not be null");
             }
-            if (nodeType == Object.class || NodeKind.plainOf(nodeType) != NodeKind.UNKNOWN) {
+            if (nodeType == Object.class || NodeKind.plainOf(nodeType) != NodeKind.UNKNOWN
+                    || Optionals.kindOf(nodeType) != null) {
                 throw new NodeException("external node type must not be a native OBNT type: '" + nodeType.getName() + "'");
             }
             for (Class<?> root : nodes.keySet()) {
