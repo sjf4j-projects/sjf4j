@@ -1,5 +1,5 @@
-# Temporary diagnostic for the Optional classification and direct access PR.
-name: Optional Classification and Direct Path A-B-C (JDK 25)
+# Temporary diagnostic; remove after reviewing the traversal performance gate.
+name: Path Traversal A-B-C-D (JDK 25)
 
 on:
   pull_request:
@@ -7,7 +7,7 @@ on:
     paths:
       - ".github/workflows/optional-dispatch-diagnostic.yml"
       - "sjf4j-core/**"
-      - "sjf4j-schema/**"
+      - "sjf4j-backend-jackson2/**"
       - "sjf4j-testbench/**"
 
 permissions:
@@ -15,13 +15,13 @@ permissions:
 
 jobs:
   compare:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'perf/optional-classification-direct-path'
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'perf/path-traversal-dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        group: [jsonnode, map, pojo, jsonnode-control, schema, optional]
+        group: [jsonnode-1, jsonnode-10, jsonnode-100, map, pojo, optional]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,25 +36,27 @@ jobs:
         shell: bash
         env:
           GROUP: ${{ matrix.group }}
-          BASE: 4e0207dde730ae9b8d452c1fe87125eef46de452
-          CLASSIFICATION: c89711c34d639e4208eea8793edcc6c1e99bbd41
-          DIRECT: f19bebcbc29dcaf1dab53f1c3efdb51b4efe9416
+          BASE: 15faae21269da2b75b5b8af5125b3aa7fad841f1
+          WILDCARD: e5c802d38f417b1bd80ad2ed60f12dfa1fff264b
+          SLICE: 524dd8915d4695a665ffa1b596937795d841bc66
+          DESCENDANT: e02e8cfff17d64dcc3af0811e6ec64582ed5ed30
         run: |
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/diagnostics/$GROUP"
           mkdir -p "$OUT"
           { lscpu; java -version 2>&1; uname -a; } > "$OUT/runner.txt"
-          for variant in base classification direct; do
+          for variant in base wildcard slice descendant; do
             case "$variant" in
               base) sha="$BASE" ;;
-              classification) sha="$CLASSIFICATION" ;;
-              direct) sha="$DIRECT" ;;
+              wildcard) sha="$WILDCARD" ;;
+              slice) sha="$SLICE" ;;
+              descendant) sha="$DESCENDANT" ;;
             esac
-            WORK="$RUNNER_TEMP/optional-$variant"
+            WORK="$RUNNER_TEMP/traversal-$variant"
             git worktree add --detach "$WORK" "$sha"
             mkdir -p "$OUT/$variant"
             if [[ "$GROUP" == optional ]]; then
-              cp "$GITHUB_WORKSPACE/sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/OptionalDirectBenchmark.java" "$WORK/sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/OptionalDirectBenchmark.java"
+              cp "$GITHUB_WORKSPACE/sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/OptionalTraversalBenchmark.java" "$WORK/sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/OptionalTraversalBenchmark.java"
             fi
             (
               cd "$WORK"
@@ -64,28 +66,18 @@ jobs:
               ./gradlew --stop
               JAR=$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)
               test -n "$JAR"
-              case "$GROUP" in
-                jsonnode|map|pojo)
-                  java -jar "$JAR" "^org\\.sjf4j\\.testbench\\.path\\.PathFullBenchmark.${GROUP}_direct_(jayway|runtime|compiled)$" \
-                    -p sizeKb=1,10,100 -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -rf json -rff "$OUT/$variant/result.json" \
-                    | tee "$OUT/$variant/result.log"
-                  ;;
-                jsonnode-control)
-                  java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.PathFullBenchmark.jsonnode_(wildcard|filter|descendant|slice)_(jayway|runtime|compiled)$' \
-                    -p sizeKb=10 -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -rf json -rff "$OUT/$variant/result.json" \
-                    | tee "$OUT/$variant/result.log"
-                  ;;
-                schema)
-                  java -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.CreekSchemaBenchmark\.(jsonNode_isValid_(networknt|runtime)|map_isValid_(compiled|runtime)|pojo_isValid_(compiled|runtime))$' \
-                    -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -rf json -rff "$OUT/$variant/result.json" \
-                    | tee "$OUT/$variant/result.log"
-                  ;;
-                optional)
-                  java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.OptionalDirectBenchmark\.(shape|direct)$' \
-                    -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -rf json -rff "$OUT/$variant/result.json" \
-                    | tee "$OUT/$variant/result.log"
-                  ;;
-              esac
+              if [[ "$GROUP" == optional ]]; then
+                java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.OptionalTraversalBenchmark\.query$' \
+                  -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -rf json -rff "$OUT/$variant/result.json" \
+                  | tee "$OUT/$variant/result.log"
+              else
+                representation="${GROUP%%-*}"
+                size=10
+                if [[ "$GROUP" == jsonnode-* ]]; then size="${GROUP#*-}"; fi
+                java -jar "$JAR" "^org\\.sjf4j\\.testbench\\.path\\.PathFullBenchmark.${representation}_(direct|wildcard|filter|slice|descendant)_(jayway|runtime|compiled)$" \
+                  -p "sizeKb=$size" -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -rf json -rff "$OUT/$variant/result.json" \
+                  | tee "$OUT/$variant/result.log"
+              fi
             )
             git worktree remove --force "$WORK"
           done
@@ -98,8 +90,8 @@ jobs:
           import json, os, pathlib, statistics
           group = os.environ["GROUP"]
           root = pathlib.Path("diagnostics") / group
-          variants = ("base", "classification", "direct")
-          scores, alloc = {}, {}
+          variants = ("base", "wildcard", "slice", "descendant")
+          scores, alloc, sizes = {}, {}, {}
           for variant in variants:
               rows = json.loads((root / variant / "result.json").read_text())
               scores[variant], alloc[variant] = {}, {}
@@ -109,18 +101,16 @@ jobs:
                   assert len(raw) == 3 and all(len(fork) == 5 for fork in raw)
                   scores[variant][key] = statistics.mean(sorted(map(statistics.mean, raw))[:2])
                   alloc[variant][key] = row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
-          expected = {"jsonnode": 9, "map": 9, "pojo": 6, "jsonnode-control": 12, "schema": 6, "optional": 12}[group]
-          assert all(len(scores[v]) == expected and scores[v].keys() == scores["base"].keys() for v in variants)
-          sizes = {}
-          for variant in variants:
               jars = (root / variant / "jar-size.txt").read_text().splitlines()
               assert len(jars) == 1, jars
               sizes[variant] = int(jars[0].rsplit(" ", 2)[1])
-          growth = (sizes["direct"] / sizes["base"] - 1) * 100
-          print(f"Core jar: {sizes['base']} → {sizes['classification']} → {sizes['direct']} bytes ({growth:+.2f}%)")
+          expected = 20 if group == "optional" else (10 if group == "pojo" else 15)
+          assert all(len(scores[v]) == expected and scores[v].keys() == scores["base"].keys() for v in variants)
+          growth = (sizes["descendant"] / sizes["base"] - 1) * 100
+          print("Core jar: " + " → ".join(str(sizes[v]) for v in variants) + f" bytes ({growth:+.2f}%)")
           print(f"### {group}: Best 2 Mean, same-runner relative ratios")
-          print("| Workload | Params | A | B | C | B/A change | C/B change | C/A change | B/op A → C |")
-          print("|---|---|---:|---:|---:|---:|---:|---:|---:|")
+          print("| Workload | Params | A | B | C | D | B/A | C/B | D/C | D/A | Own speed D/A | B/op A → D |")
+          print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
           for key in sorted(scores["base"]):
               method, params = key
               if group == "optional":
@@ -129,31 +119,25 @@ jobs:
                   ref = (method, tuple((k, "plain" if k == "wrapper" else v) for k, v in params))
               else:
                   stem, mode = method.rsplit("_", 1)
-                  if group == "schema":
-                      if method == "jsonNode_isValid_runtime":
-                          ref = ("jsonNode_isValid_networknt", params)
-                      elif mode == "compiled":
-                          ref = (stem + "_runtime", params)
-                      else:
+                  if group == "pojo":
+                      if mode != "runtime":
                           continue
-                  elif group == "pojo":
-                      if mode != "compiled":
-                          continue
-                      ref = (stem + "_runtime", params)
+                      ref = (stem + "_compiled", params)
                   else:
                       if mode == "jayway":
                           continue
                       ref = (stem + "_jayway", params)
-              a, b, c = [scores[v][ref] / scores[v][key] for v in variants]
+              a, b, c, d = [scores[v][ref] / scores[v][key] for v in variants]
               label = ", ".join(f"{k}={v}" for k, v in params)
-              print(f"| {method} | {label} | {a:.3f}x | {b:.3f}x | {c:.3f}x | {(b/a-1)*100:+.2f}% | {(c/b-1)*100:+.2f}% | {(c/a-1)*100:+.2f}% | {alloc['base'][key]:.1f} → {alloc['direct'][key]:.1f} |")
+              own = (scores["base"][key] / scores["descendant"][key] - 1) * 100
+              print(f"| {method} | {label} | {a:.3f}x | {b:.3f}x | {c:.3f}x | {d:.3f}x | {(b/a-1)*100:+.2f}% | {(c/b-1)*100:+.2f}% | {(d/c-1)*100:+.2f}% | {(d/a-1)*100:+.2f}% | {own:+.2f}% | {alloc['base'][key]:.1f} → {alloc['descendant'][key]:.1f} |")
           assert growth <= 3, f'Core jar exceeds 3% growth: {growth:+.2f}%'
           PY
       - name: Upload raw diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: optional-direct-${{ matrix.group }}-${{ github.run_id }}
+          name: traversal-${{ matrix.group }}-${{ github.run_id }}
           path: diagnostics/
           retention-days: 30
           if-no-files-found: warn
