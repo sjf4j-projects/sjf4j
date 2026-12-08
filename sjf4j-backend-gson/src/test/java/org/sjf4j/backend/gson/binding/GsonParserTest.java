@@ -1,5 +1,7 @@
 package org.sjf4j.backend.gson.binding;
 
+import org.sjf4j.JsonType;
+
 import com.google.gson.stream.JsonReader;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeConfig;
@@ -30,10 +32,10 @@ class GsonParserTest {
         {
             GsonParser parser = parser("[{\"discard\":[1,{\"nested\":true},null]},\"kept\"]");
             try {
-                parser.readArrayStart();
-                parser.skipNode();
+                assertTrue(parser.beginArray());
+                parser.skip();
                 assertEquals("kept", parser.readString());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -47,13 +49,13 @@ class GsonParserTest {
         {
             GsonParser parser = parser("[1,2147483648,123456789012345678901234567890,1.25,1e10000]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertInstanceOf(Integer.class, parser.readNumber());
                 assertInstanceOf(Long.class, parser.readNumber());
                 assertEquals(new BigInteger("123456789012345678901234567890"), parser.readNumber());
                 assertEquals(1.25d, parser.readNumber());
                 assertEquals(new BigDecimal("1e10000"), parser.readNumber());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -66,13 +68,13 @@ class GsonParserTest {
         {
             GsonParser parser = parser("[128,-129,32768,-32769,1e50]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertThrows(Exception.class, parser::readByteValue);
                 assertThrows(Exception.class, parser::readByteValue);
                 assertThrows(Exception.class, parser::readShortValue);
                 assertThrows(Exception.class, parser::readShortValue);
                 assertThrows(Exception.class, parser::readFloatValue);
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -85,10 +87,10 @@ class GsonParserTest {
         {
             GsonParser parser = parser("[32767,1.25]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(Short.MAX_VALUE, parser.readShortValue());
                 assertEquals(1.25f, parser.readFloatValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -115,15 +117,13 @@ class GsonParserTest {
         {
             GsonParser parser = parser("{\"id\":null}");
             try {
-                assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
-                assertFalse(parser.nextIfArrayStart());
-                parser.readObjectStart();
-                assertEquals(StreamingParser.Token.NAME, parser.peekToken());
+                assertEquals(JsonType.OBJECT, parser.peek());
+                assertTrue(parser.beginObject());
                 assertEquals("id", parser.nextName());
-                assertEquals(StreamingParser.Token.NULL, parser.peekToken());
-                assertTrue(parser.nextIfNull());
-                assertTrue(parser.nextIfObjectEnd());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertEquals(JsonType.NULL, parser.peek());
+                assertTrue(parser.readIfNull());
+                assertNull(parser.nextName());
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
 
             } finally {
@@ -134,10 +134,10 @@ class GsonParserTest {
         {
             GsonParser parser = parser("[null]");
             try {
-                assertTrue(parser.nextIfArrayStart());
-                assertTrue(parser.nextIfNull());
-                assertFalse(parser.nextIfNull());
-                assertTrue(parser.nextIfArrayEnd());
+                assertTrue(parser.beginArray());
+                assertTrue(parser.nextElement());
+                assertTrue(parser.readIfNull());
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -154,7 +154,7 @@ class GsonParserTest {
                         + "\"nested\":{\"first\":\"one\"},\"items\":[false,{\"second\":2}]}");
             try {
 
-                assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
+                assertEquals(JsonType.OBJECT, parser.peek());
                 Map<?, ?> value = (Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT);
 
                 assertEquals(LinkedHashMap.class, value.getClass());
@@ -167,7 +167,7 @@ class GsonParserTest {
                 assertNull(value.get("empty"));
                 assertEquals(LinkedHashMap.class, value.get("nested").getClass());
                 assertEquals(ArrayList.class, value.get("items").getClass());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
 
             } finally {
@@ -194,11 +194,11 @@ class GsonParserTest {
         {
             GsonParser parser = parser("[{\"id\":7},\"next\"]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(7, ((Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT)).get("id"));
-                assertEquals(StreamingParser.Token.STRING, parser.peekToken());
+                assertEquals(JsonType.STRING, parser.peek());
                 assertEquals("next", parser.readString());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -214,7 +214,7 @@ class GsonParserTest {
                 "[123,\"456\",\"789\",\"1.25\",\"12.5\"]");
             try {
 
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
 
                 // NUMBER -> String
                 assertEquals("123", parser.readString());
@@ -228,7 +228,7 @@ class GsonParserTest {
                 assertEquals(12.5d,
                         parser.readNumber().doubleValue());
 
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {

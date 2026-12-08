@@ -1,5 +1,7 @@
 package org.sjf4j.binding.simple;
 
+import org.sjf4j.JsonType;
+
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.StreamingParser;
@@ -35,13 +37,13 @@ class SimpleJsonParserTest {
                     ? new SimpleJsonParser(json)
                     : new SimpleJsonParser(new StringReader(json));
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals("plain", parser.readString());
                 assertEquals("", parser.readString());
                 assertEquals("line\nend", parser.readString());
                 assertEquals(large, parser.readString());
                 assertEquals(large + "\tend", parser.readString());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
             } finally {
                 parser.close();
@@ -61,7 +63,7 @@ class SimpleJsonParserTest {
                 + "9223372036854775807,-9223372036854775808,"
                 + "9223372036854775808,1.25e2,1.20e-3]"));
         try {
-            parser.readArrayStart();
+            assertTrue(parser.beginArray());
             assertEquals(Integer.valueOf(0), parser.readNumber());
             assertEquals(Integer.valueOf(0), parser.readNumber());
             assertEquals(Integer.valueOf(Integer.MAX_VALUE), parser.readNumber());
@@ -73,7 +75,7 @@ class SimpleJsonParserTest {
             assertEquals(new BigInteger("9223372036854775808"), parser.readNumber());
             assertEquals(Double.valueOf(125d), parser.readNumber());
             assertEquals(Double.valueOf(0.0012d), parser.readNumber());
-            parser.readArrayEnd();
+            assertFalse(parser.nextElement());
             parser.end();
         } finally {
             parser.close();
@@ -131,7 +133,7 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("[1,2,3,4,5.5,6.5,true]"));
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(1L, parser.readLongValue());
                 assertEquals(2, parser.readIntValue());
                 assertEquals((short) 3, parser.readShortValue());
@@ -139,7 +141,7 @@ class SimpleJsonParserTest {
                 assertEquals(5.5d, parser.readDoubleValue());
                 assertEquals(6.5f, parser.readFloatValue());
                 assertEquals(true, parser.readBooleanValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -152,10 +154,10 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser("[1,true]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(1, parser.readIntValue());
                 assertTrue(parser.readBooleanValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -169,31 +171,31 @@ class SimpleJsonParserTest {
         SimpleJsonParser stringReader = new SimpleJsonParser("null");
         stringReader.close();
         assertThrows(IOException.class, stringReader::start);
-        assertThrows(IOException.class, stringReader::peekToken);
+        assertThrows(IOException.class, stringReader::peek);
 
         SimpleJsonParser readerInput = new SimpleJsonParser(new StringReader("null"));
         readerInput.close();
-        assertThrows(IOException.class, readerInput::peekToken);
+        assertThrows(IOException.class, readerInput::peek);
     }
 
     @Test
     void closeClearsBufferedInputAndEofState() throws Exception {
         SimpleJsonParser parser = new SimpleJsonParser("[1]");
-        parser.readArrayStart();
+        assertTrue(parser.beginArray());
         parser.close();
         assertThrows(IOException.class, parser::readIntValue);
 
         SimpleJsonParser eofReader = new SimpleJsonParser("null");
-        eofReader.nextIfNull();
+        eofReader.readIfNull();
         eofReader.end();
         eofReader.close();
-        assertThrows(IOException.class, eofReader::peekToken);
+        assertThrows(IOException.class, eofReader::peek);
 
         SimpleJsonParser readerEof = new SimpleJsonParser(new StringReader("null"));
-        readerEof.nextIfNull();
+        readerEof.readIfNull();
         readerEof.end();
         readerEof.close();
-        assertThrows(IOException.class, readerEof::peekToken);
+        assertThrows(IOException.class, readerEof::peek);
     }
 
     @Test
@@ -202,14 +204,14 @@ class SimpleJsonParserTest {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader(
                 "[\"x\",\"\\\\\",\"\\u0041\",\"\\uD83D\\uDE00\",\"multiple\",2]"));
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals('x', parser.readCharValue());
                 assertEquals('\\', parser.readCharValue());
                 assertEquals('A', parser.readCharValue());
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertEquals(2, parser.readIntValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -225,10 +227,10 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("{\"a\":[{\"b\":\"x\\uD83D\"}]}"));
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 parser.nextName();
-                parser.readArrayStart();
-                parser.readObjectStart();
+                assertTrue(parser.beginArray());
+                assertTrue(parser.beginObject());
                 parser.nextName();
                 BindingException error = assertThrows(BindingException.class, parser::readCharValue);
                 assertEquals("$.a[0].b", error.getPathSegment().rootedPathExpr());
@@ -244,7 +246,7 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("[null,null,null,null,null,null,null]"));
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertNull(parser.readLong());
                 assertNull(parser.readInt());
                 assertNull(parser.readShort());
@@ -252,7 +254,7 @@ class SimpleJsonParserTest {
                 assertNull(parser.readDouble());
                 assertNull(parser.readFloat());
                 assertNull(parser.readBoolean());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -266,9 +268,8 @@ class SimpleJsonParserTest {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader(
                 " { \"name\":\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0041\\uD83D\\uDE00\", \"n\":123, \"b\": true, \"nil\": null } "));
             try {
-                assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
-                parser.readObjectStart();
-                assertEquals(StreamingParser.Token.NAME, parser.peekToken());
+                assertEquals(JsonType.OBJECT, parser.peek());
+                assertTrue(parser.beginObject());
                 assertEquals("name", parser.nextName());
                 assertEquals("\"\\/\b\f\n\r\tA😀", parser.readString());
                 assertEquals("n", parser.nextName());
@@ -276,9 +277,9 @@ class SimpleJsonParserTest {
                 assertEquals("b", parser.nextName());
                 assertTrue(parser.readBooleanValue());
                 assertEquals("nil", parser.nextName());
-                parser.nextIfNull();
-                parser.readObjectEnd();
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                parser.readIfNull();
+                assertNull(parser.nextName());
+                assertThrows(Exception.class, parser::peek);
 
             } finally {
                 parser.close();
@@ -287,7 +288,7 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader(""));
             try {
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertThrows(Exception.class, parser::peek);
 
             } finally {
                 parser.close();
@@ -296,7 +297,7 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("x"));
             try {
-                assertEquals(StreamingParser.Token.UNKNOWN, parser.peekToken());
+                assertThrows(Exception.class, parser::peek);
 
             } finally {
                 parser.close();
@@ -311,7 +312,7 @@ class SimpleJsonParserTest {
                 "[-9223372036854775808,9223372036854775807,-2147483648,2147483647," +
                         "-32768,32767,-128,127,1.25e2,123456789012345678901234567890,1.20e-3]"));
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(Long.MIN_VALUE, parser.readLongValue());
                 assertEquals(Long.MAX_VALUE, parser.readLongValue());
                 assertEquals(Integer.MIN_VALUE, parser.readIntValue());
@@ -323,7 +324,7 @@ class SimpleJsonParserTest {
                 assertEquals(125d, parser.readDoubleValue());
                 assertEquals(new BigInteger("123456789012345678901234567890"), parser.readBigInteger());
                 assertEquals(new BigDecimal("1.20e-3"), parser.readBigDecimal());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -350,10 +351,10 @@ class SimpleJsonParserTest {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("42"));
             try {
                 assertEquals(42, parser.readIntValue());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertThrows(Exception.class, parser::peek);
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
 
             } finally {
@@ -396,10 +397,10 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("[" + hugeExponent + ",2]"));
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertThrows(BindingException.class, parser::readDoubleValue);
                 assertEquals(2, parser.readIntValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -422,7 +423,7 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("{\"a\":[{\"b\":1e}]}"));
             try {
-                parser.readObjectStart(); parser.nextName(); parser.readArrayStart(); parser.readObjectStart(); parser.nextName();
+                assertTrue(parser.beginObject()); parser.nextName(); assertTrue(parser.beginArray()); assertTrue(parser.beginObject()); parser.nextName();
                 BindingException error = assertThrows(BindingException.class, parser::readDoubleValue);
                 assertEquals("$.a[0].b", error.getPathSegment().rootedPathExpr());
 
@@ -433,9 +434,9 @@ class SimpleJsonParserTest {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("{\"a\":[{\"b\":\"\\uD83D\"}]}"));
             try {
-                BindingException error = assertThrows(BindingException.class, parser::skipNode);
+                BindingException error = assertThrows(BindingException.class, parser::skip);
                 assertEquals("$.a[0].b", error.getPathSegment().rootedPathExpr());
-                assertThrows(BindingException.class, parser::skipNode);
+                assertThrows(BindingException.class, parser::skip);
 
             } finally {
                 parser.close();
@@ -453,7 +454,7 @@ class SimpleJsonParserTest {
                     ? new SimpleJsonParser(json)
                     : new SimpleJsonParser(new StringReader(json));
             try {
-                BindingException error = assertThrows(BindingException.class, parser::skipNode);
+                BindingException error = assertThrows(BindingException.class, parser::skip);
                 assertEquals("$.ab." + longName + ".last[1]",
                         error.getPathSegment().rootedPathExpr());
             } finally {
@@ -466,7 +467,7 @@ class SimpleJsonParserTest {
     void skippedNameStillRejectsInvalidEscapeAtContainingObject() throws Exception {
         SimpleJsonParser parser = new SimpleJsonParser("{\"a\":{\"bad\\q\":1}}");
         try {
-            BindingException error = assertThrows(BindingException.class, parser::skipNode);
+            BindingException error = assertThrows(BindingException.class, parser::skip);
             assertEquals("$.a", error.getPathSegment().rootedPathExpr());
         } finally {
             parser.close();
@@ -499,7 +500,7 @@ class SimpleJsonParserTest {
         try {
 SimpleJsonParser parser = new SimpleJsonParser(new StringReader("{\"a\":[{\"b\":" + value + "}]}"));
 try {
-            BindingException error = assertThrows(BindingException.class, parser::skipNode, value);
+            BindingException error = assertThrows(BindingException.class, parser::skip, value);
             assertEquals("$.a[0].b", error.getPathSegment().rootedPathExpr(), value);
 
 } finally { parser.close(); }
@@ -513,10 +514,10 @@ try {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("{\"a\":{x}}"));
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 parser.nextName();
-                parser.readObjectStart();
-                BindingException error = assertThrows(BindingException.class, parser::peekToken);
+                assertTrue(parser.beginObject());
+                BindingException error = assertThrows(BindingException.class, parser::peek);
                 assertEquals("$.a", error.getPathSegment().rootedPathExpr());
 
             } finally {
@@ -531,7 +532,7 @@ try {
             {
                 SimpleJsonParser parser = new SimpleJsonParser(new StringReader(json));
                 try {
-                    assertThrows(BindingException.class, parser::skipNode, json);
+                    assertThrows(BindingException.class, parser::skip, json);
 
                 } finally {
                     parser.close();
@@ -541,11 +542,11 @@ try {
         {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader("[\"\\uD83D\\uDE00\",null]"));
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals("😀", parser.readString());
-                assertTrue(parser.nextIfNull());
-                assertFalse(parser.nextIfNull());
-                parser.readArrayEnd();
+                assertTrue(parser.readIfNull());
+                assertFalse(parser.readIfNull());
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -561,9 +562,9 @@ try {
             SimpleJsonParser parser = new SimpleJsonParser(new StringReader(
                 "[\"x\",123,true,false,null,{\"a\":[1]},[2,3]]"));
             try {
-                parser.readArrayStart();
-                for (int i = 0; i < 7; i++) parser.skipNode();
-                parser.readArrayEnd();
+                assertTrue(parser.beginArray());
+                for (int i = 0; i < 7; i++) parser.skip();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -582,7 +583,7 @@ try {
             @Override
             public void close() { }
         };
-        assertThrows(IOException.class, () -> new SimpleJsonParser(failing).peekToken());
+        assertThrows(IOException.class, () -> new SimpleJsonParser(failing).peek());
     }
 
     @Test
@@ -602,8 +603,8 @@ try {
         {
             SimpleJsonParser parser = new SimpleJsonParser(failing);
             try {
-                parser.readArrayStart();
-                assertThrows(IOException.class, parser::peekToken);
+                assertTrue(parser.beginArray());
+                assertThrows(IOException.class, parser::peek);
 
             } finally {
                 parser.close();

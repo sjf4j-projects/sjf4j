@@ -1,5 +1,7 @@
 package org.sjf4j.backend.jackson2.binding;
 
+import org.sjf4j.JsonType;
+
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.SerializableString;
@@ -39,7 +41,7 @@ class Jackson2ParserTest {
                 try (Jackson2Parser parser = utf8
                         ? binder.createParser(literal.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                         : binder.createParser(literal)) {
-                    assertEquals(StreamingParser.Token.NUMBER, parser.peekToken());
+                    assertEquals(JsonType.NUMBER, parser.peek());
                     assertEquals(expected, raw ? parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS)
                             : parser.readNumberExact());
                     parser.end();
@@ -94,7 +96,7 @@ class Jackson2ParserTest {
             assertEquals(1, matcher.matchNext(nativeParser, 0));
             assertEquals("Ada", reader.readString());
             assertEquals(NameMatcher.UNKNOWN, matcher.matchNext(nativeParser, 1));
-            reader.skipNode();
+            reader.skip();
 
             assertEquals(0, matcher.matchNext(nativeParser, 1));
             assertEquals(7, reader.readIntValue());
@@ -114,19 +116,19 @@ class Jackson2ParserTest {
                         json.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                 : parser(json);
             try {
-                parser.readArrayStart();
-                assertEquals(StreamingParser.Token.STRING, parser.peekToken());
+                assertTrue(parser.beginArray());
+                assertEquals(JsonType.STRING, parser.peek());
                 assertEquals('A', parser.readCharValue());
                 assertEquals('\n', parser.readCharValue());
                 assertEquals(Character.valueOf('é'), parser.readChar());
                 assertThrows(BindingException.class, parser::readCharValue);
-                assertEquals(StreamingParser.Token.NULL, parser.peekToken());
+                assertEquals(JsonType.NULL, parser.peek());
                 assertNull(parser.readChar());
                 BindingException empty = assertThrows(BindingException.class, parser::readChar);
                 assertEquals("cannot read char: expected single-character string, but length was 0",
                         empty.getMessage());
                 assertThrows(BindingException.class, parser::readCharValue);
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
             } finally {
                 parser.close();
@@ -142,19 +144,15 @@ class Jackson2ParserTest {
             Jackson2Parser parser =
                      parser("{\"id\":7,\"unknown\":true,\"name\":\"Ada\"}");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
 
-                // A failed conditional probe physically advances onto FIELD_NAME.
-                assertFalse(parser.nextIfObjectEnd());
                 assertEquals(0, parser.nextNameMatch(matcher));
                 assertEquals(7, parser.readIntValue());
 
-                assertEquals(StreamingParser.Token.NAME, parser.peekToken());
                 assertEquals(NameMatcher.UNKNOWN, parser.nextNameMatch(matcher));
                 assertEquals("unknown", parser.currentName());
                 assertTrue(parser.readBooleanValue());
 
-                assertFalse(parser.nextIfObjectEnd());
                 assertEquals(1, parser.nextNameMatch(matcher));
                 assertEquals("Ada", parser.readString());
 
@@ -172,7 +170,7 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("[\"x\",null,\"\",\"xy\"]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals('x', parser.readCharValue());
 
                 BindingException nullError = assertThrows(BindingException.class, parser::readCharValue);
@@ -183,7 +181,7 @@ class Jackson2ParserTest {
                 BindingException multipleError = assertThrows(BindingException.class, parser::readCharValue);
                 assertEquals("cannot read char: expected single-character string, but length was 2",
                         multipleError.getMessage());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -196,7 +194,7 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("[\"x\",null,\"\",\"xy\"]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(Character.valueOf('x'), parser.readChar());
                 assertNull(parser.readChar());
                 BindingException emptyError = assertThrows(BindingException.class, parser::readChar);
@@ -205,7 +203,7 @@ class Jackson2ParserTest {
                 BindingException multipleError = assertThrows(BindingException.class, parser::readChar);
                 assertEquals("cannot read char: expected single-character string, but length was 2",
                         multipleError.getMessage());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -218,22 +216,19 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("{\"id\":7,\"name\":\"Ada\"}");
             try {
-                assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
-                assertFalse(parser.nextIfNull());
-                assertTrue(parser.nextIfObjectStart());
+                assertEquals(JsonType.OBJECT, parser.peek());
+                assertFalse(parser.readIfNull());
+                assertTrue(parser.beginObject());
 
-                assertFalse(parser.nextIfArrayStart());
-                assertEquals(StreamingParser.Token.NAME, parser.peekToken());
                 assertEquals("id", parser.nextName());
 
-                assertFalse(parser.nextIfNull());
-                assertEquals(StreamingParser.Token.NUMBER, parser.peekToken());
+                assertFalse(parser.readIfNull());
+                assertEquals(JsonType.NUMBER, parser.peek());
                 assertEquals(7, parser.readIntValue());
 
-                assertFalse(parser.nextIfObjectEnd());
                 assertEquals("name", parser.nextName());
                 assertEquals("Ada", parser.readString());
-                assertTrue(parser.nextIfObjectEnd());
+                assertNull(parser.nextName());
                 parser.end();
 
             } finally {
@@ -247,11 +242,11 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("[null]");
             try {
-                assertTrue(parser.nextIfArrayStart());
-                assertFalse(parser.nextIfArrayEnd());
-                assertEquals(StreamingParser.Token.NULL, parser.peekToken());
-                assertTrue(parser.nextIfNull());
-                assertTrue(parser.nextIfArrayEnd());
+                assertTrue(parser.beginArray());
+                assertTrue(parser.nextElement());
+                assertEquals(JsonType.NULL, parser.peek());
+                assertTrue(parser.readIfNull());
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -272,7 +267,7 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = new Jackson2Parser(nativeParser);
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals(id, parser.nextNameMatch(matcher, id));
                 assertEquals(7, parser.readIntValue());
                 assertEquals(name, parser.nextNameMatch(matcher, name));
@@ -298,9 +293,9 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("{\"unknown\":[1,{\"nested\":true}],\"id\":7}");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals(NameMatcher.UNKNOWN, parser.nextNameMatch(matcher));
-                parser.skipNode();
+                parser.skip();
                 assertEquals(matcher.fallback("id"), parser.nextNameMatch(matcher));
                 assertEquals(7, parser.readIntValue());
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
@@ -322,7 +317,7 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("{\"name\":\"Ada\",\"id\":7}");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals(name, parser.nextNameMatch(matcher, id));
                 assertEquals("Ada", parser.readString());
                 assertEquals(id, parser.nextNameMatch(matcher, id));
@@ -355,7 +350,7 @@ class Jackson2ParserTest {
                 assertEquals(LinkedHashMap.class, value.get("nested").getClass());
                 assertEquals(ArrayList.class, value.get("items").getClass());
                 assertEquals(LinkedHashMap.class, ((List<?>) value.get("items")).get(1).getClass());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
 
             } finally {
@@ -390,21 +385,21 @@ class Jackson2ParserTest {
                         ? new Jackson2Parser(new JsonFactory().createParser(
                                 json.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                         : parser(json)) {
-                    parser.readArrayStart();
-                    assertFalse(parser.nextIfArrayEnd());
+                    assertTrue(parser.beginArray());
+                    assertTrue(parser.nextElement());
                     assertEquals(LocalDate.parse(date), parser.readLocalDate());
                     assertNull(parser.readLocalDate());
-                    parser.readArrayEnd();
+                    assertFalse(parser.nextElement());
                     parser.end();
                 }
             }
         }
 
         try (Jackson2Parser parser = parser("[\"2023-02-29\",7]")) {
-            parser.readArrayStart();
+            assertTrue(parser.beginArray());
             assertThrows(DateTimeParseException.class, parser::readLocalDate);
             assertThrows(IOException.class, parser::readLocalDate);
-            parser.readArrayEnd();
+            assertFalse(parser.nextElement());
             parser.end();
         }
     }
@@ -416,13 +411,13 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("[\"" + text + "\",null,\"" + text + "\"]");
             try {
-                parser.readArrayStart();
-                assertEquals(StreamingParser.Token.STRING, parser.peekToken());
+                assertTrue(parser.beginArray());
+                assertEquals(JsonType.STRING, parser.peek());
                 assertEquals(uuid, parser.readUuid());
                 assertNull(parser.readUuid());
-                assertFalse(parser.nextIfNull());
+                assertFalse(parser.readIfNull());
                 assertEquals(uuid, parser.readUuid());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -433,10 +428,10 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("{\"id\":\"" + text + "\"}");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals("id", parser.nextName());
                 assertEquals(uuid, parser.readUuid());
-                parser.readObjectEnd();
+                assertNull(parser.nextName());
                 parser.end();
 
             } finally {
@@ -447,10 +442,10 @@ class Jackson2ParserTest {
         {
             Jackson2Parser parser = parser("[\"invalid\",42]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertThrows(IllegalArgumentException.class, parser::readUuid);
                 assertThrows(IOException.class, parser::readUuid);
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -478,17 +473,17 @@ class Jackson2ParserTest {
     void readsTypedRawObjectsAndArraysWithoutLosingPendingTokens() throws Exception {
         Jackson2Parser parser = parser("[{\"id\":7,\"list\":[true,null]},[1,{\"x\":2}]]");
         try {
-            parser.readArrayStart();
-            assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
+            assertTrue(parser.beginArray());
+            assertEquals(JsonType.OBJECT, parser.peek());
             Map<String, Object> object = parser.readRawObject(NodeConfig.DEFAULT);
             assertEquals(LinkedHashMap.class, object.getClass());
             assertEquals(7, object.get("id"));
             assertEquals(ArrayList.class, object.get("list").getClass());
-            assertFalse(parser.nextIfArrayEnd());
+            assertTrue(parser.nextElement());
             List<Object> array = parser.readRawArray(NodeConfig.DEFAULT);
             assertEquals(ArrayList.class, array.getClass());
             assertEquals(LinkedHashMap.class, array.get(1).getClass());
-            parser.readArrayEnd();
+            assertFalse(parser.nextElement());
             parser.end();
         } finally {
             parser.close();
@@ -496,10 +491,10 @@ class Jackson2ParserTest {
 
         Jackson2Parser nullParser = parser("[null,null]");
         try {
-            nullParser.readArrayStart();
+            assertTrue(nullParser.beginArray());
             assertNull(nullParser.readRawObject(NodeConfig.DEFAULT));
             assertNull(nullParser.readRawArray(NodeConfig.DEFAULT));
-            nullParser.readArrayEnd();
+            assertFalse(nullParser.nextElement());
             nullParser.end();
         } finally {
             nullParser.close();
@@ -603,12 +598,12 @@ class Jackson2ParserTest {
             try (Jackson2Parser parser = utf8
                     ? binder.createParser(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     : binder.createParser(json)) {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
 
-                assertFalse(parser.nextIfArrayEnd());
+                assertTrue(parser.nextElement());
                 assertNull(parser.readRaw(NodeConfig.DEFAULT));
 
-                assertFalse(parser.nextIfArrayEnd());
+                assertTrue(parser.nextElement());
                 Map<?, ?> object = (Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT);
                 assertEquals(LinkedHashMap.class, object.getClass());
                 List<?> nested = (List<?>) object.get("a");
@@ -617,13 +612,13 @@ class Jackson2ParserTest {
                 assertEquals(true, nested.get(1));
                 assertNull(((Map<?, ?>) nested.get(2)).get("b"));
 
-                assertFalse(parser.nextIfArrayEnd());
+                assertTrue(parser.nextElement());
                 assertEquals(Arrays.asList("x", 2), parser.readRaw(NodeConfig.DEFAULT));
 
-                assertFalse(parser.nextIfArrayEnd());
+                assertTrue(parser.nextElement());
                 assertEquals(false, parser.readRaw(NodeConfig.DEFAULT));
 
-                assertTrue(parser.nextIfArrayEnd());
+                assertFalse(parser.nextElement());
                 parser.end();
             }
         }

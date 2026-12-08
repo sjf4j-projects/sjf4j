@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class StreamingParserDefaultMethodTest {
     @Test
     void readerDefaultsHandleBoxedAndNullableValues() throws Exception {
-        RecordingReader values = new RecordingReader(false, StreamingParser.Token.EOF);
+        RecordingReader values = new RecordingReader(false, JsonType.STRING);
         assertEquals("text", values.readString());
         assertEquals(1L, values.readLong());
         assertEquals(2, values.readInt());
@@ -25,7 +25,7 @@ class StreamingParserDefaultMethodTest {
         assertEquals(6.5f, values.readFloat());
         assertEquals(true, values.readBoolean());
 
-        RecordingReader nulls = new RecordingReader(true, StreamingParser.Token.EOF);
+        RecordingReader nulls = new RecordingReader(true, JsonType.STRING);
         assertNull(nulls.readString());
         assertNull(nulls.readLong());
         assertNull(nulls.readInt());
@@ -37,43 +37,30 @@ class StreamingParserDefaultMethodTest {
     }
 
     @Test
-    void readerTokenAndDocumentDefaultsUseExpectedSemantics() throws Exception {
-        assertEquals(JsonType.OBJECT, StreamingParser.Token.OBJECT_START.jsonType());
-        assertEquals(JsonType.ARRAY, StreamingParser.Token.ARRAY_START.jsonType());
-        assertEquals(JsonType.STRING, StreamingParser.Token.STRING.jsonType());
-        assertEquals(JsonType.NUMBER, StreamingParser.Token.NUMBER.jsonType());
-        assertEquals(JsonType.BOOLEAN, StreamingParser.Token.BOOLEAN.jsonType());
-        assertEquals(JsonType.NULL, StreamingParser.Token.NULL.jsonType());
-        assertEquals(JsonType.UNKNOWN, StreamingParser.Token.EOF.jsonType());
-        assertEquals(JsonType.UNKNOWN, StreamingParser.Token.UNKNOWN.jsonType());
-
-        RecordingReader eof = new RecordingReader(false, StreamingParser.Token.EOF);
-        eof.start();
-        eof.end();
+    void readerDocumentDefaultsUseExpectedSemantics() throws Exception {
+        RecordingReader reader = new RecordingReader(false, JsonType.STRING);
+        reader.start();
+        assertEquals(JsonType.STRING, reader.peek());
+        reader.end();
     }
 
     private static final class RecordingReader extends StreamingParser {
         private final boolean nullValue;
-        private final Token token;
+        private final JsonType type;
 
-        private RecordingReader(boolean nullValue, Token token) {
+        private RecordingReader(boolean nullValue, JsonType type) {
             super(Backend.AUTO);
             this.nullValue = nullValue;
-            this.token = token;
+            this.type = type;
         }
 
         @Override
         public void end() throws IOException {}
-        public Token peekToken() { return token; }
-        public boolean nextIfNull() { return nullValue; }
-        public boolean nextIfObjectStart() { return false; }
-        public boolean nextIfObjectEnd() { return false; }
-        public boolean nextIfArrayStart() { return false; }
-        public boolean nextIfArrayEnd() { return false; }
-        public void readObjectStart() {}
-        public void readObjectEnd() {}
-        public void readArrayStart() {}
-        public void readArrayEnd() {}
+        public JsonType peek() { return type; }
+        public boolean readIfNull() { return nullValue; }
+        public boolean beginObject() { return false; }
+        public boolean beginArray() { return false; }
+        public boolean nextElement() { return false; }
         public String nextName() { return "name"; }
         @Override
         public String readString() { return nullValue ? null : "text"; }
@@ -92,7 +79,7 @@ class StreamingParserDefaultMethodTest {
         public char readCharValue() { return 'x'; }
         public BigInteger readBigInteger() { return BigInteger.ZERO; }
         public BigDecimal readBigDecimal() { return BigDecimal.ZERO; }
-        public void skipNode() {}
+        public void skip() {}
 
         @Override
         public Object readRaw(org.sjf4j.NodeConfig config) throws IOException { return null; }

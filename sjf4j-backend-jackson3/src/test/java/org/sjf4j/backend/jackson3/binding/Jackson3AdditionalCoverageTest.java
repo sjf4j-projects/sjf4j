@@ -1,5 +1,7 @@
 package org.sjf4j.backend.jackson3.binding;
 
+import org.sjf4j.JsonType;
+
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.StreamingParser;
 
@@ -31,7 +33,7 @@ class Jackson3AdditionalCoverageTest {
             try (Jackson3Parser parser = utf8
                     ? binder.createParser(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     : binder.createParser(json)) {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(LocalTime.parse("12:34:56.123"), parser.readLocalTime());
                 assertNull(parser.readLocalTime());
                 assertThrows(IOException.class, parser::readLocalTime);
@@ -55,7 +57,7 @@ class Jackson3AdditionalCoverageTest {
                 assertEquals(LocalDate.parse("2026-11-03"), parser.readLocalDate());
                 assertNull(parser.readLocalDate());
                 assertThrows(IOException.class, parser::readLocalDate);
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
             }
         }
@@ -66,7 +68,7 @@ class Jackson3AdditionalCoverageTest {
         try (Jackson3Parser parser = new Jackson3Binder().createParser(
                 "[0,null,7,1.9,0,null,9000000000,1.9,true,null,false,"
                         + "null,2.5,null,12345678901234567890,null,1.20]")) {
-            parser.readArrayStart();
+            assertTrue(parser.beginArray());
             assertEquals(0, parser.readInt());
             assertNull(parser.readInt());
             assertEquals(7, parser.readInt());
@@ -77,7 +79,7 @@ class Jackson3AdditionalCoverageTest {
             assertEquals(1L, parser.readLong());
             assertEquals(true, parser.readBoolean());
             assertNull(parser.readBoolean());
-            assertEquals(StreamingParser.Token.BOOLEAN, parser.peekToken());
+            assertEquals(JsonType.BOOLEAN, parser.peek());
             assertEquals(false, parser.readBoolean());
             assertNull(parser.readNumber());
             assertEquals(2.5, parser.readNumber().doubleValue());
@@ -85,7 +87,7 @@ class Jackson3AdditionalCoverageTest {
             assertEquals(new BigInteger("12345678901234567890"), parser.readBigInteger());
             assertNull(parser.readBigDecimal());
             assertEquals(new BigDecimal("1.20"), parser.readBigDecimal());
-            parser.readArrayEnd();
+            assertFalse(parser.nextElement());
             parser.end();
         }
     }

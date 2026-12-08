@@ -1,5 +1,7 @@
 package org.sjf4j.testbench.binding.runtime;
 
+import org.sjf4j.JsonType;
+
 import org.junit.jupiter.api.Test;
 import org.sjf4j.backend.fastjson2.binding.Fastjson2Binder;
 import org.sjf4j.backend.gson.binding.GsonBinder;
@@ -29,26 +31,26 @@ class LogicalCursorBackendTest {
         for (Binder<?, ?> binder : backends()) {
             try (StreamingParser parser = binder.createParser(input)) {
                 parser.start();
-                assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
-                assertFalse(parser.nextIfNull());
+                assertEquals(JsonType.OBJECT, parser.peek());
+                assertFalse(parser.readIfNull());
                 assertTrue(parser.beginObject());
                 assertEquals("items", parser.nextName());
                 assertTrue(parser.beginArray());
                 assertTrue(parser.nextElement());
                 assertFalse(parser.beginObject());
                 assertTrue(parser.nextElement());
-                assertFalse(parser.nextIfNull());
+                assertFalse(parser.readIfNull());
                 assertTrue(parser.beginObject());
                 assertEquals("a", parser.nextName());
                 assertEquals(1, parser.readIntValue());
                 assertEquals("skip", parser.nextName());
-                parser.skipNode();
+                parser.skip();
                 assertNull(parser.nextName());
                 assertTrue(parser.nextElement());
                 assertTrue(parser.beginArray());
                 assertFalse(parser.nextElement());
                 assertTrue(parser.nextElement());
-                assertEquals(StreamingParser.Token.NUMBER, parser.peekToken());
+                assertEquals(JsonType.NUMBER, parser.peek());
                 assertEquals(4, parser.readIntValue());
                 assertFalse(parser.nextElement());
                 assertEquals("last", parser.nextName());
