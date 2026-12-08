@@ -410,7 +410,7 @@ final class FindEmitter {
                 out.line(accessVar + ".present = false;");
             }
             String accessOwner = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
-            String methodPrefix = adapter == null ? "tryAccessIn" : "getAccessIn";
+            String methodPrefix = adapter == null ? "tryAccessForGetIn" : "accessForGetIn";
             if (name) {
                 String key = JavaWriter.stringLiteral(((PathSegment.Name) step.segment).name);
                 out.line(accessOwner + "." + methodPrefix + "Object(" + owner +
