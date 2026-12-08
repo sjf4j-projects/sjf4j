@@ -434,6 +434,11 @@ descendant and filter. Unknown nodes use Y rather than whole JsonPath
 fallback. Unsupported static access, invalid path/signature, impossible
 write/ensure allocation and unsafe Map keys are E when detected. A find
 selector inapplicable to a known shape can correctly select nothing.
+Set supports wildcard/filter traversal, not index or slice selection; this
+also applies to union alternatives and descendant selection. Known Set
+index/slice Find steps compile to empty results; dynamic Find uses tolerant
+read access. Descendant traversal still visits children of Set. Indexed
+structural reads and writes remain strict.
 
 Find traversal strategy and query-local Access requirements are selected in
 FindCompiler. FilterCompiler selects exact-class guards and typed regex

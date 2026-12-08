@@ -432,8 +432,8 @@ public class JsonPathTest {
             assertFalse(path.hasNonNull(object), expr);
         }
         assertFalse(JsonPath.parse("$.array[+]").contains(object));
-        assertThrows(NodeException.class, () -> JsonPath.parse("$.set[0]").contains(object));
-        assertThrows(NodeException.class, () -> JsonPath.parse("$.set[0]").getNode(object));
+        assertFalse(JsonPath.parse("$.set[0]").contains(object));
+        assertNull(JsonPath.parse("$.set[0]").getNode(object));
     }
 
     @Test
@@ -597,11 +597,22 @@ public class JsonPathTest {
     }
 
     @Test
-    public void descendantIndexesIterateSets() {
+    public void setIndexSelectorsMatchOnlyIndexedDescendants() {
         Set<Object> values = new LinkedHashSet<>(Arrays.asList("first", "last"));
-
-        assertEquals(Arrays.asList("first"), JsonPath.parse("$..[0]").find(values));
-        assertEquals(Arrays.asList("last"), JsonPath.parse("$..[-1]").find(values));
+        for (Object root : Arrays.asList(values, Optional.of(Optional.of(values)), Collections.emptySet())) {
+            for (String expr : Arrays.asList("$[0]", "$[-1]", "$[0,1]", "$[0:2]", "$[::-1]",
+                    "$..[0]", "$..[-1]", "$..[0,1]", "$..[0:2]", "/0")) {
+                assertTrue(JsonPath.parse(expr).find(root).isEmpty(), expr);
+            }
+            assertFalse(JsonPath.parse("$[0]").contains(root));
+        }
+        assertEquals(Arrays.asList("first", "last"), JsonPath.parse("$[*]").find(values));
+        Set<Object> nested = new LinkedHashSet<>(Arrays.asList(Arrays.asList("a", "b"), Arrays.asList("c", "d")));
+        assertEquals(Arrays.asList("a", "c"), JsonPath.parse("$..[0]").find(nested));
+        assertEquals(Arrays.asList("b", "d"), JsonPath.parse("$..[-1]").find(nested));
+        assertEquals(Arrays.asList("b", "a", "d", "c"), JsonPath.parse("$..[1,0]").find(nested));
+        assertEquals(Arrays.asList("a", "b", "c", "d"), JsonPath.parse("$..[0:2]").find(nested));
+        assertThrows(NodeException.class, () -> JsonPath.parse("$[0]").put(values, "new"));
     }
 
     @Test

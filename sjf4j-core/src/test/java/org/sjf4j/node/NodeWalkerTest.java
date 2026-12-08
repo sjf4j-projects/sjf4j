@@ -109,7 +109,13 @@ class NodeWalkerTest {
         assertFalse(access.present);
         assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(object, 0, access));
         assertThrows(NodeException.class, () -> NodeWalker.getAccessInObject("scalar", "x", access));
-        assertThrows(NodeException.class, () -> NodeWalker.tryAccessInArray(new LinkedHashSet<>(), 0, access));
+        NodeWalker.tryAccessInArray(new LinkedHashSet<>(), 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        NodeWalker.tryAccessInArray(Optional.of(new LinkedHashSet<>(Arrays.asList(1, 2))), -1, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(new LinkedHashSet<>(), 0, access));
     }
 
     @Test

@@ -19,14 +19,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class CompiledFindBoundaryTest {
 
     @Test
-    void knownSetRejectsIndexAndSliceWithoutRuntimeFallback() throws Exception {
-        for (String path : new String[]{"$.members[0]", "$.members[1:2]"}) {
+    void knownSetIndexAndSliceSelectNothingWithoutRuntimeFallback() throws Exception {
+        for (String path : new String[]{"$.members[0]", "$.members[1:2]", "$.members[0,1]"}) {
             NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
                     setSources(path, false), CodegenProcessor.class);
-            assertFalse(result.success, path + ": " + result.diagnostics());
-            assertTrue(result.diagnostics().contains(path.contains(":")
-                    ? "Set does not support indexed slice selection"
-                    : "cannot compile"), result.diagnostics());
+            assertTrue(result.success, path + ": " + result.diagnostics());
+            String generated = result.generatedSource("fixture/FindPaths_Impl.java");
+            assertFalse(generated.contains(".find("), generated);
+            try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                Class<?> root = loader.loadClass("fixture.Root");
+                Class<?> impl = loader.loadClass("fixture.FindPaths_Impl");
+                Object value = root.getConstructor(java.util.Set.class).newInstance(java.util.Set.of("a", "b"));
+                assertEquals(List.of(), impl.getMethod("select", root).invoke(impl.getConstructor().newInstance(), value));
+            }
         }
     }
 
