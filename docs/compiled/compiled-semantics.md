@@ -42,6 +42,33 @@ non-wrapper values use Java null checks; known single-layer wrappers use
 direct presence checks; unknown or nested wrappers use Runtime Optionals.
 This is not a member-presence predicate.
 
+### Logical streaming cursor
+
+Runtime and future shared streaming code generation use a logical value
+cursor, not a physical token cursor. Backend lookahead and token position
+are private implementation details. A root value, a member selected by
+`nextName` / `nextNameMatch`, or an element selected by `nextElement`
+is pending until consumed.
+
+- `peekToken` does not consume the pending logical token; `nextIfNull`
+  consumes it only when it is null.
+- `beginObject` / `beginArray` enter the corresponding container and
+  return true, consume a null and return false, or reject another type.
+- `nextName` / `nextNameMatch` and `nextElement` select a child without
+  consuming its value, or consume the enclosing end marker and report end.
+- A typed scalar read, `readRaw` or `skipNode` consumes one complete
+  pending value. Nested traversal consumes a complete container by reaching
+  its end. A child must be consumed before selecting the next sibling.
+- `end` verifies document completion. The contract does not provide
+  recovery from malformed input or invalid caller sequencing.
+
+Runtime Binding uses the fused container and element operations. Existing
+strict/conditional token operations remain during the Compiled migration,
+not as a second recommended traversal model. Native generated readers
+continue to use their existing cursor paths until the code-generation layer
+is migrated and verified. That layer must own all native/wrapper handoffs;
+upper-level operation emitters must not depend on physical lookahead.
+
 ### Compile-time type and codec queries
 
 `TypeSystem.nodeKind` is the sole compile-time node classification. It returns

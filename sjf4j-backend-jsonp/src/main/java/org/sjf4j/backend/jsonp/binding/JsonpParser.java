@@ -59,6 +59,28 @@ public final class JsonpParser extends StreamingParser {
     }
 
     @Override
+    public boolean beginObject() {
+        return beginContainer(JsonParser.Event.START_OBJECT);
+    }
+
+    @Override
+    public boolean beginArray() {
+        return beginContainer(JsonParser.Event.START_ARRAY);
+    }
+
+    private boolean beginContainer(JsonParser.Event expected) {
+        if (current == expected) {
+            advance();
+            return true;
+        }
+        if (current == JsonParser.Event.VALUE_NULL) {
+            advance();
+            return false;
+        }
+        throw new BindingException("expected " + token(expected) + " or null, but was " + token(current));
+    }
+
+    @Override
     public boolean nextIfNull() {
         return nextIf(JsonParser.Event.VALUE_NULL);
     }

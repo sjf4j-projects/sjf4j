@@ -35,11 +35,18 @@ import java.time.ZonedDateTime;
  * internally as long as they preserve the semantics defined by this
  * interface.</p>
  *
+ * <p>Logical value cursor: the root, a selected object member, or an array
+ * element is pending until a value-consuming operation completes. A scalar
+ * read or skip consumes exactly one value; a successful container entry
+ * consumes its start, and traversal consumes its end. Physical lookahead is
+ * private to the backend. No caller may infer physical cursor position from
+ * a logical operation.</p>
+ *
  * <p>Member-name traversal and value consumption are deliberately
  * separated. For example:</p>
  *
  * <pre>{@code
- * parser.readObjectStart();
+ * if (!parser.beginObject()) return null;
  *
  * int index;
  * while ((index = parser.nextNameMatch(matcher)) != NameMatcher.OBJECT_END) {
@@ -171,6 +178,39 @@ public abstract class StreamingParser implements Closeable {
      * @return {@code true} if {@code null} was consumed
      */
     public abstract boolean nextIfNull() throws IOException;
+
+    /**
+     * Enters a pending object, or consumes a pending JSON null.
+     *
+     * @return true for an entered object, false for a consumed null
+     * @throws BindingException if the pending value is neither object nor null
+     */
+    public boolean beginObject() throws IOException {
+        if (nextIfObjectStart()) return true;
+        if (nextIfNull()) return false;
+        throw new BindingException("expected object or null, but was " + peekToken());
+    }
+
+    /**
+     * Enters a pending array, or consumes a pending JSON null.
+     *
+     * @return true for an entered array, false for a consumed null
+     * @throws BindingException if the pending value is neither array nor null
+     */
+    public boolean beginArray() throws IOException {
+        if (nextIfArrayStart()) return true;
+        if (nextIfNull()) return false;
+        throw new BindingException("expected array or null, but was " + peekToken());
+    }
+
+    /**
+     * Selects the next element of an entered array, leaving its value pending.
+     * When the array ends, consumes its end and returns false. A selected
+     * element, including null, must be consumed before selecting another.
+     */
+    public boolean nextElement() throws IOException {
+        return !nextIfArrayEnd();
+    }
 
     /**
      * Consumes an object start when it is next.

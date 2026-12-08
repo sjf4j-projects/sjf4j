@@ -49,6 +49,34 @@ public final class GsonParser extends StreamingParser {
     }
 
     @Override
+    public boolean beginObject() throws IOException {
+        JsonToken token = reader.peek();
+        if (token == JsonToken.BEGIN_OBJECT) {
+            reader.beginObject();
+            return true;
+        }
+        if (token == JsonToken.NULL) {
+            reader.nextNull();
+            return false;
+        }
+        throw new BindingException("expected object or null, but was " + token);
+    }
+
+    @Override
+    public boolean beginArray() throws IOException {
+        JsonToken token = reader.peek();
+        if (token == JsonToken.BEGIN_ARRAY) {
+            reader.beginArray();
+            return true;
+        }
+        if (token == JsonToken.NULL) {
+            reader.nextNull();
+            return false;
+        }
+        throw new BindingException("expected array or null, but was " + token);
+    }
+
+    @Override
     public boolean nextIfNull() throws IOException {
         if (reader.peek() != JsonToken.NULL) {
             return false;

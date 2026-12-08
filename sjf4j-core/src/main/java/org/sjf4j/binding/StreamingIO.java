@@ -433,39 +433,11 @@ public final class StreamingIO {
     public static Object readPojo(StreamingParser parser, Type type, Class<?> boxed, PojoInfo pojoInfo,
                                    NodeConfig config) throws IOException {
         // JSON null needs no construction, even for write-only POJO types.
-        if (pojoInfo.creatorInfo == null) {
-            if (parser.nextIfNull()) return null;
-            if (!parser.nextIfObjectStart()) {
-                throw new BindingException("cannot read token '" + parser.peekToken()
-                        + "' as object type '" + type.getTypeName() + "'");
-            }
-            pojoInfo.requireCreatorInfo(); // fail before reading any object member
-        }
+        if (!parser.beginObject()) return null;
+        if (pojoInfo.creatorInfo == null) pojoInfo.requireCreatorInfo();
 
-        /*
-         * Creator/parent-discriminator POJOs need streaming access to the
-         * object members, so consume START_OBJECT here.
-         */
         if (pojoInfo.hasParentScopeOneOf || !pojoInfo.creatorInfo.hasNoArgsCreator()) {
-            if (!parser.nextIfObjectStart()) {
-                if (parser.nextIfNull()) {
-                    return null;
-                }
-                throw new BindingException("cannot read token '" + parser.peekToken() + "' as object type '" +
-                        type.getTypeName() + "'");
-            }
             return readPojoWithCreator(parser, type, boxed, pojoInfo, config);
-        }
-
-        /*
-         * Fast non-null path.
-         */
-        if (!parser.nextIfObjectStart()) {
-            if (parser.nextIfNull()) {
-                return null;
-            }
-            throw new BindingException("cannot read token '" + parser.peekToken() + "' as object type '" +
-                    type.getTypeName() + "'");
         }
 
         Object pojo = pojoInfo.creatorInfo.newPojoNoArgs();
@@ -745,13 +717,7 @@ public final class StreamingIO {
             return parser.readRawObject(config);
         }
 
-        if (!parser.nextIfObjectStart()) {
-            if (parser.nextIfNull()) {
-                return null;
-            }
-            throw new BindingException("cannot read token '" + parser.peekToken() + "' as object type '" +
-                    type.getTypeName() + "'");
-        }
+        if (!parser.beginObject()) return null;
 
         Map<String, Object> map = boxed == Map.class || boxed == LinkedHashMap.class
                 ? new LinkedHashMap<>()
@@ -792,18 +758,12 @@ public final class StreamingIO {
             return parser.readRawArray(config);
         }
 
-        if (!parser.nextIfArrayStart()) {
-            if (parser.nextIfNull()) {
-                return null;
-            }
-            throw new BindingException("cannot read token '" + parser.peekToken() + "' as array type '" +
-                    type.getTypeName() + "'");
-        }
+        if (!parser.beginArray()) return null;
 
         List<Object> list = boxed == List.class || boxed == ArrayList.class
                 ? new ArrayList<>()
                 : TypeRegistry.newListContainer(boxed, 0, false);
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             list.add(readNode(parser, elementType, elementBoxed, elementTi, config));
         }
         return list;
@@ -818,13 +778,7 @@ public final class StreamingIO {
     public static Set<Object> readSet(StreamingParser parser, Type type, Class<?> boxed,
                                       Type elementType, Class<?> elementBoxed, TypeInfo elementTi,
                                       NodeConfig config) throws IOException {
-        if (!parser.nextIfArrayStart()) {
-            if (parser.nextIfNull()) {
-                return null;
-            }
-            throw new BindingException("cannot read token '" + parser.peekToken() + "' as array type '" +
-                    type.getTypeName() + "'");
-        }
+        if (!parser.beginArray()) return null;
 
         if (elementType == null) {
             elementType = Types.resolveTypeArgument(type, Set.class, 0);
@@ -835,7 +789,7 @@ public final class StreamingIO {
         Set<Object> set = boxed == Set.class || boxed == LinkedHashSet.class
                 ? new LinkedHashSet<>()
                 : TypeRegistry.newSetContainer(boxed, 0, false);
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             Object value = readNode(parser, elementType, elementBoxed, elementTi, config);
             set.add(value);
         }
@@ -851,13 +805,7 @@ public final class StreamingIO {
     public static Object readArray(StreamingParser parser, Type type, Class<?> boxed,
                                       Class<?> componentClazz, Class<?> componentBoxed, TypeInfo componentTi,
                                       NodeConfig config) throws IOException {
-        if (!parser.nextIfArrayStart()) {
-            if (parser.nextIfNull()) {
-                return null;
-            }
-            throw new BindingException("cannot read token '" + parser.peekToken() + "' as array type '" +
-                    type.getTypeName() + "'");
-        }
+        if (!parser.beginArray()) return null;
 
         if (componentClazz == null) {
             componentClazz = boxed.getComponentType();
@@ -886,7 +834,7 @@ public final class StreamingIO {
         Type componentType = Types.arrayComponentType(type, componentClazz);
         Object arr = null;
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (arr == null) {
                 arr = Array.newInstance(componentClazz, 8);
             } else if (size == Array.getLength(arr)) {
@@ -915,7 +863,7 @@ public final class StreamingIO {
     private static boolean[] _readBooleanArray(StreamingParser parser) throws IOException {
         boolean[] array = new boolean[8];
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (size == array.length) {
                 array = Arrays.copyOf(array, size << 1);
             }
@@ -927,7 +875,7 @@ public final class StreamingIO {
     private static int[] _readIntArray(StreamingParser parser) throws IOException {
         int[] array = new int[8];
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (size == array.length) {
                 array = Arrays.copyOf(array, size << 1);
             }
@@ -939,7 +887,7 @@ public final class StreamingIO {
     private static long[] _readLongArray(StreamingParser parser) throws IOException {
         long[] array = new long[8];
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (size == array.length) {
                 array = Arrays.copyOf(array, size << 1);
             }
@@ -951,7 +899,7 @@ public final class StreamingIO {
     private static double[] _readDoubleArray(StreamingParser parser) throws IOException {
         double[] array = new double[8];
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (size == array.length) {
                 array = Arrays.copyOf(array, size << 1);
             }
@@ -963,7 +911,7 @@ public final class StreamingIO {
     private static float[] _readFloatArray(StreamingParser parser) throws IOException {
         float[] array = new float[8];
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (size == array.length) {
                 array = Arrays.copyOf(array, size << 1);
             }
@@ -975,7 +923,7 @@ public final class StreamingIO {
     private static short[] _readShortArray(StreamingParser parser) throws IOException {
         short[] array = new short[8];
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (size == array.length) {
                 array = Arrays.copyOf(array, size << 1);
             }
@@ -987,7 +935,7 @@ public final class StreamingIO {
     private static byte[] _readByteArray(StreamingParser parser) throws IOException {
         byte[] array = new byte[8];
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (size == array.length) {
                 array = Arrays.copyOf(array, size << 1);
             }
@@ -999,7 +947,7 @@ public final class StreamingIO {
     private static char[] _readCharArray(StreamingParser parser) throws IOException {
         char[] array = new char[8];
         int size = 0;
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             if (size == array.length) {
                 array = Arrays.copyOf(array, size << 1);
             }
@@ -1016,17 +964,11 @@ public final class StreamingIO {
 
     public static JsonArray readJsonArray(StreamingParser parser, Type type, Class<?> boxed, TypeInfo ti,
                                           NodeConfig config) throws IOException {
-        if (!parser.nextIfArrayStart()) {
-            if (parser.nextIfNull()) {
-                return null;
-            }
-            throw new BindingException("cannot read token '" + parser.peekToken() + "' as array type '" +
-                    type.getTypeName() + "'");
-        }
+        if (!parser.beginArray()) return null;
         JsonArray array = (JsonArray) ti.pojoInfo.requireCreatorInfo().forceNewPojo();
         Class<?> element = array.elementClass();
         TypeInfo elementInfo = TypeRegistry.registerTypeInfo(element);
-        while (!parser.nextIfArrayEnd()) {
+        while (parser.nextElement()) {
             Object value = readNode(parser, element, element, elementInfo, config);
             array.add(value);
         }

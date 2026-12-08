@@ -277,8 +277,7 @@ public final class OneOfIO {
     }
 
     private static void _skipRemainingObject(StreamingParser parser) throws IOException {
-        while (!parser.nextIfObjectEnd()) {
-            parser.nextName();
+        while (parser.nextName() != null) {
             parser.skipNode();
         }
     }

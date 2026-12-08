@@ -133,6 +133,24 @@ public final class Jackson3Parser extends StreamingParser {
      * -------------------------------------------------------------- */
 
     @Override
+    public boolean beginObject() throws IOException {
+        return beginContainer(JsonToken.START_OBJECT);
+    }
+
+    @Override
+    public boolean beginArray() throws IOException {
+        return beginContainer(JsonToken.START_ARRAY);
+    }
+
+    private boolean beginContainer(JsonToken expected) throws IOException {
+        JsonToken current = prefetched ? parser.currentToken() : parser.nextToken();
+        prefetched = false;
+        if (current == expected) return true;
+        if (current == JsonToken.VALUE_NULL) return false;
+        throw new BindingException("expected " + token(expected) + " or null, but was " + token(current));
+    }
+
+    @Override
     public boolean nextIfNull() throws IOException {
         return nextIf(JsonToken.VALUE_NULL);
     }
