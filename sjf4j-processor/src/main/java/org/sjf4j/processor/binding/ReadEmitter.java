@@ -26,7 +26,7 @@ final class ReadEmitter {
     private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
 
     private final CompilationContext context;
-    private final BackendSpec backend;
+    private final String parserType;
     private final BindingNames names;
     private final boolean exactNumbers;
     private final ReadOperations nativeOperations;
@@ -36,7 +36,7 @@ final class ReadEmitter {
     ReadEmitter(CompilationContext context, BackendSpec backend, BindingNames names,
                 boolean exactNumbers) {
         this.context = context;
-        this.backend = backend;
+        this.parserType = backend.parserType();
         this.names = names;
         this.exactNumbers = exactNumbers;
         this.operations = ReadOperations.forBackend(backend.backend());
@@ -67,7 +67,7 @@ final class ReadEmitter {
         NameAllocator names = NameAllocator.forMethod(plan.method().declaration());
         String parser = names.newName("parser");
 
-        out.beginBlock("try (" + backend.parserType() + " " + parser
+        out.beginBlock("try (" + parserType + " " + parser
                 + " = this.binder.createParser(" + input + "))");
         emitReadBody(out, plan, value, parser, names);
         out.endBlock();
@@ -180,9 +180,9 @@ final class ReadEmitter {
     private void emitHelper(JavaWriter out, BindingValue value, ReadOperations cursor) {
         if (cursor.nativeOnly()) out.blank();
         String helper = cursor.nativeOnly() ? nativeHelperName(value) : names.primaryHelper(value);
-        String parserType = cursor.nativeOnly() ? cursor.nativeParserType() : backend.parserType();
+        String helperParserType = cursor.nativeOnly() ? cursor.nativeParserType() : parserType;
         out.beginBlock("private " + value.type() + " " + helper
-                + "(" + parserType + " parser) throws java.io.IOException");
+                + "(" + helperParserType + " parser) throws java.io.IOException");
 
         switch (value.kind()) {
             case EXTERNAL:
@@ -235,7 +235,7 @@ final class ReadEmitter {
     /** Dispatch on the next JSON token, then reuse the normal compiled reader. */
     void emitOneOfJsonTypeRead(JavaWriter out, BindingValue value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(" + backend.parserType() + " parser) throws java.io.IOException");
+                + "(" + parserType + " parser) throws java.io.IOException");
         out.line("org.sjf4j.JsonType jsonType = " + operations.peek("parser") + ";");
         out.beginBlock("switch (jsonType)");
         out.line("case NULL:");
@@ -269,7 +269,7 @@ final class ReadEmitter {
     /** Compile CURRENT/key OneOf without depending on discriminator position. */
     void emitOneOfReadHelper(JavaWriter out, BindingValue value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(" + backend.parserType() + " parser) throws java.io.IOException");
+                + "(" + parserType + " parser) throws java.io.IOException");
         if (value.oneOfFallbackNull()) {
             out.beginBlock("if (" + operations.peek("parser") + " != org.sjf4j.JsonType.OBJECT)");
             operations.emitSkip(out, "parser");
@@ -348,7 +348,7 @@ final class ReadEmitter {
                                  BindingValue subtype, int index) {
         out.beginBlock("private " + subtype.type() + " " + names.helper(owner,
                 "subtypeContent:" + index, "read" + BindingNames.simpleType(subtype.type()) + "Content")
-                + "(" + backend.parserType()
+                + "(" + parserType
                 + " parser, String[] prefixNames, Object[] prefixValues, int prefixSize,"
                 + " Object discriminator) throws java.io.IOException");
         emitPojo(out, subtype, true, owner.oneOfKey(), operations);
@@ -583,7 +583,7 @@ final class ReadEmitter {
 
     private void emitPackedFallback(JavaWriter out, BindingValue value) {
         out.beginBlock("private void " + fallbackMethod(value)
-                + "(" + backend.parserType() + " parser, "
+                + "(" + parserType + " parser, "
                 + value.type() + " value) throws java.io.IOException");
         out.line("int nameIndex = " + operations.logicalNameMatch(matcherFieldName(value), null) + ";");
         emitMatchedPojoProperty(out, value, operations, false, null);

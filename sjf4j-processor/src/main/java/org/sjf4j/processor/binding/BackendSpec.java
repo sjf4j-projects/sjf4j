@@ -55,33 +55,6 @@ final class BackendSpec {
         return libraryMarkerType;
     }
 
-    boolean usesNameMatcher() {
-        switch (backend) {
-            case JACKSON3:
-            case JACKSON2:
-            case FASTJSON2:
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    /**
-     * Native matcher type instantiated directly by generated binders.
-     */
-    String matcherType() {
-        switch (backend) {
-            case JACKSON2:
-                return "org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher";
-            case JACKSON3:
-                return "org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher";
-            case FASTJSON2:
-                return "org.sjf4j.backend.fastjson2.binding.Fastjson2NameMatcher";
-            default:
-                throw new IllegalStateException("No compiled name matcher for backend " + backend);
-        }
-    }
-
     boolean usesCompiledNames() {
         return backend == Backend.JACKSON2
                 || backend == Backend.JACKSON3
@@ -104,12 +77,6 @@ final class BackendSpec {
             default:
                 throw new IllegalStateException("No compiled property names for backend " + backend);
         }
-    }
-
-    boolean usesExpectedNameMatch() {
-        return backend == Backend.JACKSON2
-                || backend == Backend.JACKSON3
-                || backend == Backend.FASTJSON2;
     }
 
 }

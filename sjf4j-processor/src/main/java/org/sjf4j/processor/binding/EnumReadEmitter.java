@@ -16,13 +16,12 @@ final class EnumReadEmitter {
 
     private final BindingNames names;
     private final ReadOperations operations;
+    private final Map<String, TypeMirror> enums = new LinkedHashMap<>();
 
     EnumReadEmitter(BindingNames names, ReadOperations operations) {
         this.names = names;
         this.operations = operations;
     }
-
-    private final Map<String, TypeMirror> enums = new LinkedHashMap<>();
 
     void register(BindingValue root) {
         Set<BindingValue> seen = Collections.newSetFromMap(
