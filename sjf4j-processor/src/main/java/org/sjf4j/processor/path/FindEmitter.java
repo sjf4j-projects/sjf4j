@@ -81,7 +81,9 @@ final class FindEmitter {
                                     Map<FindPlan.Step, String> descendants) {
         if (step == null) return;
         if (step.kind == FindPlan.Kind.DESCENDANT) {
-            descendants.put(step, generated.names().helperMethod("findDescendant"));
+            boolean bound = step.access == null || step.access.externalAdapter() == null;
+            descendants.put(step, bound ? generated.names().type("FindDescendant")
+                    : generated.names().helperMethod("findDescendant"));
         }
         for (FindPlan.Step alternative : step.alternatives) {
             collectDescendants(alternative, generated, descendants);
@@ -94,20 +96,48 @@ final class FindEmitter {
                                       Map<FindPlan.Step, String> filters,
                                       Map<FindPlan.Step, String> descendants) {
         String adapter = descendant.access == null ? null : descendant.access.externalAdapter();
-        String walker = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
         boolean bound = adapter == null;
-        out.beginBlock("private static void " + helper + "(" + plan.root.asType() +
-                " root, " + JavaExpressions.boxedType(types, descendant.valueType) + " current, java.util.List<" + JavaExpressions.boxedType(types, plan.elementType) +
-                "> result, org.sjf4j.node.NodeWalker.Access access"
-                        + (bound ? ", org.sjf4j.path.TravAccess trav" : "") + ")");
+        String rootType = plan.root.asType().toString();
+        String resultType = "java.util.List<" + JavaExpressions.boxedType(types, plan.elementType) + ">";
+        String accessType = "org.sjf4j.node.NodeWalker.Access";
+        if (bound) {
+            out.beginBlock("private static final class " + helper
+                    + " implements java.util.function.BiConsumer<String, Object>, org.sjf4j.util.IdxConsumer<Object>");
+            out.line("private final " + rootType + " root;");
+            out.line("private final " + resultType + " result;");
+            out.line("private final " + accessType + " access;");
+            out.line("private org.sjf4j.path.TravAccess frame;");
+            out.beginBlock("private " + helper + "(" + rootType + " root, "
+                    + resultType + " result, " + accessType + " access)");
+            out.line("this.root = root;");
+            out.line("this.result = result;");
+            out.line("this.access = access;");
+            out.endBlock();
+            out.blank();
+            out.line("@Override");
+            out.beginBlock("public void accept(String key, Object child)");
+            out.line("visit(child, frame.child());");
+            out.endBlock();
+            out.blank();
+            out.line("@Override");
+            out.beginBlock("public void accept(int index, Object child)");
+            out.line("visit(child, frame.child());");
+            out.endBlock();
+            out.blank();
+            out.beginBlock("private void visit(Object current, org.sjf4j.path.TravAccess trav)");
+        } else {
+            out.beginBlock("private static void " + helper + "(" + rootType + " root, "
+                    + JavaExpressions.boxedType(types, descendant.valueType) + " current, "
+                    + resultType + " result, " + accessType + " access)");
+        }
         out.line("if (current == null) return;");
 
-        NameAllocator names = NameAllocator.forParameters("root", "current", "result", "access", "trav");
+        NameAllocator names = NameAllocator.forParameters("root", "current", "result", "access", "trav", "frame");
         FindPlan.Step selector = descendant.next;
         if (bound && selector.kind == FindPlan.Kind.READ
                 && selector.segment instanceof PathSegment.Name
                 && selector.access.kind() == NodeAccess.Kind.DYNAMIC) {
-            emitDescendantNameFastPath(out, names, selector, helper, filters, descendants);
+            emitDescendantNameFastPath(out, names, selector, filters, descendants);
         }
         String shape = names.newName("shape");
         out.line("org.sjf4j.JsonType " + shape + " = "
@@ -124,23 +154,37 @@ final class FindEmitter {
             emitStep(out, names, selector, "current", "root", "result",
                     filters, descendants, "access", true, shape);
         }
-        out.beginBlock("if (" + shape + ".isObject())");
-        String recurse = helper + "(root, child, result, access" + (bound ? ", trav.child()" : "") + ");";
-        out.beginBlock((bound ? "trav.forEachObject(" : walker + ".forEachObject(current, ") + "(key, child) ->");
-        out.line(recurse);
-        out.endBlock(");");
+        if (bound) {
+            out.line("if (!" + shape + ".isObject() && !" + shape + ".isArray()) return;");
+            String previous = names.newName("previous");
+            out.line("org.sjf4j.path.TravAccess " + previous + " = frame;");
+            out.line("frame = trav;");
+            out.beginBlock("try");
+            out.line("if (" + shape + ".isObject()) trav.forEachObject(this);");
+            out.line("else trav.forEachArray(this);");
+            out.endBlock();
+            out.beginBlock("finally");
+            out.line("frame = " + previous + ";");
+            out.endBlock();
+        } else {
+            out.beginBlock("if (" + shape + ".isObject())");
+            out.beginBlock(adapter + ".forEachObject(current, (key, child) ->");
+            out.line(helper + "(root, child, result, access);");
+            out.endBlock(");");
+            out.endBlock();
+            out.beginBlock("else if (" + shape + ".isArray())");
+            out.beginBlock(adapter + ".forEachArray(current, (index, child) ->");
+            out.line(helper + "(root, child, result, access);");
+            out.endBlock(");");
+            out.endBlock();
+        }
         out.endBlock();
-        out.beginBlock("else if (" + shape + ".isArray())");
-        out.beginBlock((bound ? "trav.forEachArray(" : walker + ".forEachArray(current, ") + "(index, child) ->");
-        out.line(recurse);
-        out.endBlock(");");
-        out.endBlock();
-        out.endBlock();
+        if (bound) out.endBlock();
     }
 
     /** Native Map/List descendant-name traversal mirrors Runtime. */
     private void emitDescendantNameFastPath(JavaWriter out, NameAllocator names,
-                                            FindPlan.Step selector, String helper,
+                                            FindPlan.Step selector,
                                             Map<FindPlan.Step, String> filters,
                                             Map<FindPlan.Step, String> descendants) {
         String node = names.newName("node");
@@ -161,7 +205,7 @@ final class FindEmitter {
         emitStep(out, names, selector.next, value, "root", "result", filters, descendants, "access");
         out.endBlock();
         out.beginBlock("for (Object child : " + map + ".values())");
-        out.line(helper + "(root, child, result, access, trav);");
+        out.line("visit(child, trav);");
         out.endBlock();
         out.line("return;");
         out.endBlock();
@@ -172,12 +216,12 @@ final class FindEmitter {
         String size = names.newName("size");
         out.beginBlock("for (int " + index + " = 0, " + size + " = " + list + ".size(); "
                 + index + " < " + size + "; " + index + "++)");
-        out.line(helper + "(root, " + list + ".get(" + index + "), result, access, trav);");
+        out.line("visit(" + list + ".get(" + index + "), trav);");
         out.endBlock();
         out.endBlock();
         out.beginBlock("else");
         out.beginBlock("for (Object child : " + list + ")");
-        out.line(helper + "(root, child, result, access, trav);");
+        out.line("visit(child, trav);");
         out.endBlock();
         out.endBlock();
         out.line("return;");
@@ -299,10 +343,13 @@ final class FindEmitter {
                 }
                 return;
             case DESCENDANT:
-                out.line(descendants.get(step) + "(" + root + ", " + owner +
-                        ", " + result + ", " + accessVar
-                        + (step.access == null || step.access.externalAdapter() == null
-                            ? ", new org.sjf4j.path.TravAccess()" : "") + ");");
+                String helper = descendants.get(step);
+                if (step.access == null || step.access.externalAdapter() == null) {
+                    out.line("new " + helper + "(" + root + ", " + result + ", " + accessVar
+                            + ").visit(" + owner + ", new org.sjf4j.path.TravAccess());");
+                } else {
+                    out.line(helper + "(" + root + ", " + owner + ", " + result + ", " + accessVar + ");");
+                }
                 return;
             default:
                 break;

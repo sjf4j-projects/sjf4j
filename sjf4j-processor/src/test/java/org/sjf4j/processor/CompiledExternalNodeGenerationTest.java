@@ -65,8 +65,12 @@ class CompiledExternalNodeGenerationTest {
         String generated = result.generatedSource("fixture/Paths_Impl.java");
         assertEquals(1, generated.split(java.util.regex.Pattern.quote("trav.bind(current)"), -1).length - 1, generated);
         assertTrue(generated.contains("trav.accessInObject("), generated);
-        assertTrue(generated.contains("trav.forEachObject("), generated);
-        assertTrue(generated.contains("trav.child()"), generated);
+        assertTrue(generated.contains("trav.forEachObject(this)"), generated);
+        assertTrue(generated.contains("trav.forEachArray(this)"), generated);
+        assertTrue(generated.contains("visit(child, frame.child())"), generated);
+        assertTrue(generated.contains("frame = previous"), generated);
+        assertFalse(generated.contains("(key, child) ->"), generated);
+        assertFalse(generated.contains("(index, child) ->"), generated);
         assertFalse(generated.contains("JsonType.of(current)"), generated);
         assertFalse(generated.contains("if (current != null)"), generated);
         assertTrue(generated.contains("PathSupport.value("), generated);
