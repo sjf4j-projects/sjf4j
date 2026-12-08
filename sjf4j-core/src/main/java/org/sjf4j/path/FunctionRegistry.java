@@ -11,6 +11,7 @@ import org.sjf4j.util.Asserts;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
@@ -302,31 +303,25 @@ public class FunctionRegistry {
         FunctionRegistry.register(new FunctionDescriptor("first", (target, args) -> {
             if (args.length != 0)
                 throw new NodeException("first(): expected exactly 0 arguments, but got " + args.length);
-            Object node = target;
-            switch (JsonType.of(node)) {
-                case ARRAY:
-                    if (Nodes.sizeInArray(node) > 0) {
-                        return Nodes.getInArray(node, 0);
-                    }
-            }
-            return null;
+            return _arrayEnd(target, 0);
         }));
 
         // last
         FunctionRegistry.register(new FunctionDescriptor("last", (target, args) -> {
             if (args.length != 0)
                 throw new NodeException("last(): expected exactly 0 arguments, but got " + args.length);
-            Object node = target;
-            switch (JsonType.of(node)) {
-                case ARRAY:
-                    int size = Nodes.sizeInArray(node);
-                    if (size > 0) {
-                        return Nodes.getInArray(node, size - 1);
-                    }
-            }
-            return null;
+            return _arrayEnd(target, -1);
         }));
 
+    }
+
+    /** Reads an indexed endpoint without allocating presence metadata. */
+    private static Object _arrayEnd(Object node, int index) {
+        while (node instanceof Optional<?>) {
+            node = ((Optional<?>) node).orElse(null);
+        }
+        if (node instanceof Set || !JsonType.of(node).isArray()) return null;
+        return Nodes.getInArray(node, index);
     }
 
 }

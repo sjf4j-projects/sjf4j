@@ -1030,8 +1030,9 @@ public final class Nodes {
     /**
      * Gets a value by index from an array node.
      * <p>
-     * Negative indexes are supported ({@code -1} means last element). For List,
-     * Array, and Set, out-of-range access returns {@code null}. JsonArray behavior
+     * Negative indexes are supported ({@code -1} means last element). For List
+     * and Java arrays, out-of-range access returns {@code null}. Java Set rejects
+     * indexed access. JsonArray behavior
      * follows {@link JsonArray#getNode(int)}.
      */
     public static Object getInArray(Object node, int idx) {
