@@ -757,7 +757,8 @@ public final class NodeWalker {
      * {@code accessForGetIn*} and {@code tryAccessForGetIn*} fill {@link #node} and
      * {@link #present} for reads. {@code accessForPutIn*} fills {@link #node},
      * {@link #type}, and {@link #puttable} for writes and auto-create paths.
-     * Fields not populated by the current operation must not be read.
+     * With {@code read=false}, write access clears {@link #node} without reading
+     * the child. Fields not populated by the current operation must not be read.
      */
     public static class Access {
         /** child value (can be null) */
@@ -777,7 +778,7 @@ public final class NodeWalker {
      * Resolves gettable object-child access and fills {@link Access}.
      * <p>
      * The output distinguishes present-null from missing values under read
-      * semantics. Settable-only POJO properties are not gettable and therefore are
+     * semantics. Settable-only POJO properties are not gettable and therefore are
      * reported as absent.
      */
     public static void accessForGetInObject(Object node, String key, Access out) {
@@ -867,7 +868,10 @@ public final class NodeWalker {
         accessForPutInObject(node, type, key, out, true);
     }
 
-    /** Resolves write metadata, optionally reading the child. When read is false, no getter is invoked. */
+    /**
+     * Resolves object-child write metadata. When {@code read} is false,
+     * clears the child value without invoking its getter or reading the member.
+     */
     public static void accessForPutInObject(Object node, Type type, String key, Access out, boolean read) {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
@@ -1037,7 +1041,10 @@ public final class NodeWalker {
         accessForPutInArray(node, type, idx, out, true);
     }
 
-    /** Resolves write metadata, optionally reading the child. When read is false, no element is retrieved. */
+    /**
+     * Resolves array-child write metadata. When {@code read} is false,
+     * clears the child value without reading the element. A null index means append.
+     */
     public static void accessForPutInArray(Object node, Type type, Integer idx, Access out, boolean read) {
         Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");

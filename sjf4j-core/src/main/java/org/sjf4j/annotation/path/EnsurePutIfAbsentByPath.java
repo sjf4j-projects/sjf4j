@@ -12,7 +12,8 @@ import java.lang.annotation.Target;
  * <p>
  * Method parameters follow {@link PutByPath}. The final value is written only
  * when the current target is absent, Java {@code null}, or an empty Optional.
- * An existing value, including native JSON null, is returned unchanged. Append targets always append and return {@code null}.
+ * An existing value, including native JSON null, is returned unchanged.
+ * Append targets always append and return {@code null}.
  * Because absent writes return {@code null}, primitive method return types are
  * not supported.</p>
  *

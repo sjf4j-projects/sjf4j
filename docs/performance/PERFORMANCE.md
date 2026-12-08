@@ -79,3 +79,32 @@ JVM, Temurin 25.0.5.1; baseline `555137cf7a98`, candidate `9509bc7bf3a0`. Users 
 Allocation was unchanged. On Intel, #398 improved Users 1KB; restoring instance methods or explicit null branching was slower than the current static helper. AMD regression is observed but its cause is unresolved; CPU/JIT interaction is a hypothesis, not proof. [AMD follow-up](https://github.com/sjf4j-projects/sjf4j/actions/runs/46108778459) obtained no matching runner and produced no benchmark result.
 
 Keep the current compile-time null policy and static string-member helper. Do not revert based on cross-CPU measurements. Reopen the AMD investigation only with new comparable evidence or a relevant hot-path change. These targeted diagnostics are not Full baseline replacements.
+
+
+### Dynamic CompiledNavigator Ensure and external traversal — PR #577
+
+Targeted JDK 25 same-runner Quick diagnostics, not accepted Full baselines:
+[final run](https://github.com/sjf4j-projects/sjf4j/actions/runs/48078181429)
+(candidate `d31c861`). The existing-container comparison against `c84bdd3`
+keeps all eight dynamic Compiled Ensure/EnsureIfAbsent cases at 0 B/op.
+Runtime Ensure retains its gains (65–102% relative to Native); typed
+Ensure/EnsureIfAbsent remains within 3% of ASM. Core jar +0.20%.
+
+The missing-container comparison against `7314ebb` confirms one shared
+slow continuation restores the original allocation (328 B/op for Map and
+376 B/op for JsonNode when both containers are missing). Map Ensure ratios
+are -2.3% to +14.3% versus Native. JsonNode missing-container Ensure still
+shows -9.2% to -17.1%; EnsureIfAbsent -2.3% to -14.3%. Keep the linear
+generated continuation and zero-allocation existing-container path; the
+remaining slow-path tradeoff is accepted for this refactor.
+
+Against `1711627` (before external Access callback removal), final
+JsonNode descendant/wildcard/slice ratios versus Jayway improved
+11.9%/12.9%/13.4%; filter -1.0%. Earlier descendant declines and slice
+allocation variations were not consistently reproduced across Quick runs.
+Slice allocation still varies (124 to 144 B/op in the final comparison),
+and JsonNode direct versus `c84bdd3` remains -8.7% versus Jayway. The
+isolated comparison against `c1943ac` shows descendant +1.4%, direct +2.6%,
+and slice -0.1%. Do not attribute all variation to JIT without evidence.
+Retain the simplified adapter contract; revisit these cases with a matching
+Full baseline or a material hot-path change.

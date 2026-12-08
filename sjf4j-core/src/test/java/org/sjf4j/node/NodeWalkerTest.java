@@ -532,6 +532,40 @@ class NodeWalkerTest {
     }
 
     @Test
+    void metadataOnlyWriteAccessDoesNotReadChildren() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Map<String, String> map = new LinkedHashMap<String, String>() {
+            @Override public String get(Object key) {
+                throw new AssertionError("unexpected member read");
+            }
+        };
+        map.put("value", "stored");
+        access.node = "stale";
+        NodeWalker.accessForPutInObject(map, new TypeReference<Map<String, String>>() {}.getType(),
+                "value", access, false);
+        assertTrue(access.puttable);
+        assertEquals(String.class, access.type);
+        assertNull(access.node);
+
+        List<String> list = new ArrayList<String>() {
+            @Override public String get(int index) {
+                throw new AssertionError("unexpected element read");
+            }
+        };
+        list.add("stored");
+        Type type = new TypeReference<List<String>>() {}.getType();
+        access.node = "stale";
+        NodeWalker.accessForPutInArray(list, type, -1, access, false);
+        assertTrue(access.puttable);
+        assertEquals(String.class, access.type);
+        assertNull(access.node);
+        NodeWalker.accessForPutInArray(list, type, 1, access, false);
+        assertTrue(access.puttable);
+        NodeWalker.accessForPutInArray(list, type, 2, access, false);
+        assertFalse(access.puttable);
+    }
+
+    @Test
     void structuralAccessRejectsWrongShapes() {
         NodeWalker.Access access = new NodeWalker.Access();
         assertThrows(NodeException.class, () -> NodeWalker.forEachObject(42, (key, value) -> {}));
