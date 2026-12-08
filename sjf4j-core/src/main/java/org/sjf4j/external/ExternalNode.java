@@ -72,6 +72,17 @@ public interface ExternalNode<N, C> {
     /** Returns the common runtime type of direct children. */
     Class<C> childType();
 
+    /**
+     * Whether structural reads and write-access reads agree for every child,
+     * and every writable child has exactly {@link #childType()} as its type.
+     * Opt in only for adapters with side-effect-free structural reads; Ensure
+     * may read again on the missing-child creation path. Other adapters use
+     * their full per-location write-access contract.
+     */
+    default boolean hasUniformChildType() {
+        return false;
+    }
+
     /** Returns the JSON-semantic type of {@code node}. */
     JsonType jsonType(N node);
 

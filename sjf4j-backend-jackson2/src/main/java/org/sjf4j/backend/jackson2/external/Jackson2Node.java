@@ -39,6 +39,11 @@ public final class Jackson2Node implements ExternalNode<JsonNode, JsonNode> {
     }
 
     @Override
+    public boolean hasUniformChildType() {
+        return true;
+    }
+
+    @Override
     public JsonType jsonType(JsonNode node) {
         _node(node);
         if (node.isNull()) return JsonType.NULL;

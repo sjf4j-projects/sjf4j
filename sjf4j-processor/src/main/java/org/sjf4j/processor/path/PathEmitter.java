@@ -283,11 +283,7 @@ final class PathEmitter {
         out.endBlock();
     }
 
-    /**
-     * Native Map/List reads need no write metadata on an existing path.
-     * Resolve the declared child type only on creation or before a non-native
-     * step, where the full write-access contract may be required.
-     */
+    /** Emits a value-only fast read and a shared cold Ensure operation. */
     private DynamicEnsureStep emitDynamicEnsure(JavaWriter out, Step step, Step following, String owner,
                                                String next, String access, DynamicEnsureStep previous,
                                                NameAllocator names) {
@@ -296,73 +292,32 @@ final class PathEmitter {
         String argument = append ? "null" : index ? rawIndexExpression(step) : nameExpression(step);
         String type = names.newName("childType");
         DynamicEnsureStep current = new DynamicEnsureStep(previous, owner, type, index);
-        out.line("Object " + next + ";");
+        out.line("Object " + next + " = " + (append ? "null" : "org.sjf4j.path.PathSupport.readEnsureIn"
+                + (index ? "Array" : "Object") + "(" + owner + ", " + argument + ")") + ";");
         out.line("java.lang.reflect.Type " + type + " = null;");
-        if (!append) {
-            String container = index ? "java.util.List" : "java.util.Map";
-            out.beginBlock("if (" + owner + " instanceof " + container + ")");
-            String size = null;
-            String position = null;
-            if (index) {
-                String list = names.newName("list");
-                size = names.newName("size");
-                position = names.newName("position");
-                out.line("java.util.List<?> " + list + " = (java.util.List<?>) " + owner + ";");
-                out.line("int " + size + " = " + list + ".size();");
-                out.line("int " + position + " = " + argument + ";");
-                out.line("if (" + position + " < 0) " + position + " += " + size + ";");
-                out.line(next + " = " + position + " >= 0 && " + position + " < " + size
-                        + " ? " + list + ".get(" + position + ") : null;");
-            } else {
-                if (step.parameter != null) out.line("org.sjf4j.util.Asserts.notNull(" + argument + ", \"key\");");
-                out.line(next + " = ((java.util.Map<?, ?>) " + owner + ").get(" + argument + ");");
-            }
-            out.beginBlock("if (org.sjf4j.JsonType.isNull(" + next + "))");
-            if (index) {
-                out.line("if (" + position + " < 0 || " + position + " > " + size
-                        + ") throw new org.sjf4j.exception.NodeException(\"Invalid ensure index\");");
-            }
-            emitResolveEnsureType(out, current);
-            emitDynamicCreation(out, step, following, owner, next, type, names);
-            out.endBlock();
-            out.endBlock(" else {");
-            out.indent();
-        }
+        out.beginBlock("if (" + next + " == null)");
         if (previous != null) emitResolveEnsureType(out, previous);
-        String ownerType = ensureOwnerType(current);
-        out.line("if (" + access + " == null) " + access + " = new org.sjf4j.node.NodeWalker.Access();");
-        out.line("org.sjf4j.node.NodeWalker.putAccessIn" + (index ? "Array" : "Object")
-                + "(" + owner + ", " + ownerType + ", " + argument + ", " + access + ");");
+        out.line(access + " = org.sjf4j.path.PathSupport.ensureIn" + (index ? "Array" : "Object")
+                + "(" + owner + ", " + ensureOwnerType(current) + ", " + argument + ", "
+                + !isIndexStep(following) + ", " + access + ");");
         out.line(next + " = " + access + ".node;");
         out.line(type + " = " + access + ".type == null ? Object.class : " + access + ".type;");
-        out.beginBlock("if (org.sjf4j.JsonType.isNull(" + next + "))");
-        out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException("
-                + JavaWriter.stringLiteral("Cannot create missing ensure intermediate '" + stepHint(step) + "'") + ");");
-        emitDynamicCreation(out, step, following, owner, next, type, names);
         out.endBlock();
-        if (!append) out.endBlock();
         return current;
     }
 
-    /** Resolves only types from already-read native owners; never reads a property again. */
+    /** Resolves types from already-read fast-path owners, never re-reading a getter. */
     private void emitResolveEnsureType(JavaWriter out, DynamicEnsureStep step) {
         out.beginBlock("if (" + step.type + " == null)");
         if (step.previous != null) emitResolveEnsureType(out, step.previous);
-        out.line(step.type + " = org.sjf4j.util.Types.resolveTypeArgument("
-                + ensureOwnerType(step) + ", " + (step.index ? "java.util.List.class, 0" : "java.util.Map.class, 1") + ");");
+        out.line(step.type + " = org.sjf4j.path.PathSupport.ensureChildType("
+                + step.owner + ", " + ensureOwnerType(step) + ", " + step.index + ");");
         out.endBlock();
     }
 
     private String ensureOwnerType(DynamicEnsureStep step) {
         return step.previous == null ? step.owner + ".getClass()"
                 : "(" + step.previous.type + " == Object.class ? " + step.owner + ".getClass() : " + step.previous.type + ")";
-    }
-
-    private void emitDynamicCreation(JavaWriter out, Step step, Step following, String owner,
-                                     String next, String type, NameAllocator names) {
-        out.line(next + " = org.sjf4j.node.NodeWalker.create" + (isIndexStep(following) ? "Array" : "Object")
-                + "Node(" + type + ");");
-        emitWrite(out, step, owner, next, null, names);
     }
 
     /** Compile-time chain of deferred native child types. */

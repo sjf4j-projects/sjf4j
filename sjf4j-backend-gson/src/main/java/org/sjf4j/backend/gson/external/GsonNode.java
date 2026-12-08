@@ -35,6 +35,11 @@ public final class GsonNode implements ExternalNode<JsonElement, JsonElement> {
     }
 
     @Override
+    public boolean hasUniformChildType() {
+        return true;
+    }
+
+    @Override
     public JsonType jsonType(JsonElement node) {
         if (node.isJsonNull()) return JsonType.NULL;
         if (node.isJsonObject()) return JsonType.OBJECT;
