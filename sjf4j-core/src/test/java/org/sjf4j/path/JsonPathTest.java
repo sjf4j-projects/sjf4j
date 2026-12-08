@@ -240,11 +240,11 @@ public class JsonPathTest {
         Set<Object> set = new LinkedHashSet<>(Arrays.asList(OptionalInt.of(5), Optional.empty()));
         assertEquals(Arrays.asList(OptionalInt.of(5), Optional.empty()),
                 JsonPath.parse("$[*]").find(Optional.of(set), Object.class));
-        assertEquals(JsonPath.parse("$..[0]").find(set, Object.class),
-                JsonPath.parse("$..[0]").find(Optional.of(set), Object.class));
+        assertTrue(JsonPath.parse("$..[0]").find(set, Object.class).isEmpty());
+        assertTrue(JsonPath.parse("$..[0]").find(Optional.of(set), Object.class).isEmpty());
         assertEquals(Collections.singletonList(1),
                 JsonPath.parse("$..[0]").find(Optional.of(Arrays.asList(1, 2)), Object.class));
-        assertThrows(NodeException.class, () -> JsonPath.parse("$[0]").getNode(Optional.of(set)));
+        assertNull(JsonPath.parse("$[0]").getNode(Optional.of(set)));
     }
 
     @Test
