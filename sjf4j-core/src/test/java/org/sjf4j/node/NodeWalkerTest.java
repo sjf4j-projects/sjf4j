@@ -44,7 +44,7 @@ class NodeWalkerTest {
 
     @Test
     void traversalResolutionKeepsAtomicValuesAndStoredWrappers() {
-        NodeWalker.TravAccess access = new NodeWalker.TravAccess();
+        TravAccess access = new TravAccess();
         Map<String, Object> object = new LinkedHashMap<>();
         Optional<String> value = Optional.of("child");
         object.put("name", value);
@@ -64,7 +64,7 @@ class NodeWalkerTest {
 
     @Test
     void boundTraversalFramesKeepParentStateAcrossChildRebinding() {
-        NodeWalker.TravAccess access = new NodeWalker.TravAccess();
+        TravAccess access = new TravAccess();
         Map<String, Object> object = new LinkedHashMap<>();
         List<Object> list = Arrays.asList("first", null);
         object.put("items", list);
@@ -72,7 +72,7 @@ class NodeWalkerTest {
         assertEquals(org.sjf4j.JsonType.OBJECT, access.bind(object));
         access.accessInObject("items");
         assertSame(list, access.node);
-        NodeWalker.TravAccess child = access.child();
+        TravAccess child = access.child();
         assertSame(child, access.child());
         assertEquals(org.sjf4j.JsonType.ARRAY, child.bind(Optional.of(list)));
         assertEquals(2, child.sizeInArray());

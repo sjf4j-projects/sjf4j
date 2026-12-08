@@ -38,7 +38,7 @@ jobs:
           GROUP: ${{ matrix.group }}
           BASE: 15faae21269da2b75b5b8af5125b3aa7fad841f1
           SNAPSHOT: e02e8cfff17d64dcc3af0811e6ec64582ed5ed30
-          BOUND: 5f6786a31f3e4d373d5c9ed6859fe976dff33fdf
+          BOUND: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/diagnostics/$GROUP"
