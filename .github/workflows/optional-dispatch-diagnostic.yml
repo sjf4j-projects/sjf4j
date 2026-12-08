@@ -1,5 +1,5 @@
 # Temporary diagnostic; remove after reviewing the traversal performance gate.
-name: Path Traversal Bound Access A-D-E Quick (JDK 25)
+name: Path Traversal Optimizations A-E-F-G Quick (JDK 25)
 
 on:
   pull_request:
@@ -21,7 +21,7 @@ jobs:
   compare:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'perf/path-traversal-dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -41,18 +41,20 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
           BASE: 15faae21269da2b75b5b8af5125b3aa7fad841f1
-          SNAPSHOT: e02e8cfff17d64dcc3af0811e6ec64582ed5ed30
-          BOUND: ${{ github.event.pull_request.head.sha }}
+          BOUND: c42e522ca816bf035a18545779c2a344a41952d7
+          NATIVE: a4feaba3aa05fc2d6a75cfe71ab5d915b68cbcd0
+          LAZY: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/diagnostics/$GROUP"
           mkdir -p "$OUT"
           { lscpu; java -version 2>&1; uname -a; } > "$OUT/runner.txt"
-          for variant in base snapshot bound; do
+          for variant in base bound native lazy; do
             case "$variant" in
               base) sha="$BASE" ;;
-              snapshot) sha="$SNAPSHOT" ;;
               bound) sha="$BOUND" ;;
+              native) sha="$NATIVE" ;;
+              lazy) sha="$LAZY" ;;
             esac
             WORK="$RUNNER_TEMP/traversal-$variant"
             git worktree add --detach "$WORK" "$sha"
@@ -92,7 +94,7 @@ jobs:
           import json, os, pathlib, statistics
           group = os.environ["GROUP"]
           root = pathlib.Path("diagnostics") / group
-          variants = ("base", "snapshot", "bound")
+          variants = ("base", "bound", "native", "lazy")
           scores, alloc, sizes = {}, {}, {}
           for variant in variants:
               rows = json.loads((root / variant / "result.json").read_text())
@@ -108,11 +110,11 @@ jobs:
               sizes[variant] = int(jars[0].rsplit(" ", 2)[1])
           expected = 20 if group == "optional" else (10 if group == "pojo" else 15)
           assert all(len(scores[v]) == expected and scores[v].keys() == scores["base"].keys() for v in variants)
-          growth = (sizes["bound"] / sizes["base"] - 1) * 100
+          growth = (sizes["lazy"] / sizes["base"] - 1) * 100
           print("Core jar: " + " → ".join(str(sizes[v]) for v in variants) + f" bytes ({growth:+.2f}%)")
           print(f"### {group}: Quick (one fork, two iterations), same-runner relative ratios")
-          print("| Workload | Params | A | D | E | D/A | E/D | E/A | Own speed E/D | B/op A → D → E |")
-          print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+          print("| Workload | Params | A | E | F | G | E/A | F/E | G/F | G/A | G/E | B/op A → E → F → G |")
+          print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
           for key in sorted(scores["base"]):
               method, params = key
               if group == "optional":
@@ -129,17 +131,16 @@ jobs:
                       if mode == "jayway":
                           continue
                       ref = (stem + "_jayway", params)
-              a, d, e = [scores[v][ref] / scores[v][key] for v in variants]
+              a, e, f, g = [scores[v][ref] / scores[v][key] for v in variants]
               label = ", ".join(f"{k}={v}" for k, v in params)
-              own = (scores["snapshot"][key] / scores["bound"][key] - 1) * 100
-              print(f"| {method} | {label} | {a:.3f}x | {d:.3f}x | {e:.3f}x | {(d/a-1)*100:+.2f}% | {(e/d-1)*100:+.2f}% | {(e/a-1)*100:+.2f}% | {own:+.2f}% | {alloc['base'][key]:.1f} → {alloc['snapshot'][key]:.1f} → {alloc['bound'][key]:.1f} |")
+              print(f"| {method} | {label} | {a:.3f}x | {e:.3f}x | {f:.3f}x | {g:.3f}x | {(e/a-1)*100:+.2f}% | {(f/e-1)*100:+.2f}% | {(g/f-1)*100:+.2f}% | {(g/a-1)*100:+.2f}% | {(g/e-1)*100:+.2f}% | {alloc['base'][key]:.1f} → {alloc['bound'][key]:.1f} → {alloc['native'][key]:.1f} → {alloc['lazy'][key]:.1f} |")
           assert growth <= 3, f'Core jar exceeds 3% growth: {growth:+.2f}%'
           PY
       - name: Upload raw diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: traversal-bound-quick-${{ matrix.group }}-${{ github.run_id }}
+          name: traversal-optimized-quick-${{ matrix.group }}-${{ github.run_id }}
           path: diagnostics/
           retention-days: 30
           if-no-files-found: warn
