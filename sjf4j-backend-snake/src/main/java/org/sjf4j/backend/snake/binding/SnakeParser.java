@@ -1,6 +1,7 @@
 package org.sjf4j.backend.snake.binding;
 
 import org.sjf4j.NodeConfig;
+import org.sjf4j.JsonType;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
@@ -56,9 +57,9 @@ public final class SnakeParser extends StreamingParser {
     private int depth;
     private byte[] skipScopes;
     // SnakeYAML returns the same event until it is consumed. Avoid resolving
-    // its scalar tag repeatedly across peekToken(), nextIf...() and read...().
+    // its scalar tag repeatedly across peek(), nextIf...() and read...().
     private ScalarEvent classifiedScalar;
-    private Token classifiedToken;
+    private JsonType classifiedToken;
     /**
      * Creates a reader over a SnakeYAML event parser.
      * @param parser the SnakeYAML parser
@@ -84,46 +85,29 @@ public final class SnakeParser extends StreamingParser {
     }
 
     @Override
-    public Token peekToken() throws IOException {
-        Event event = peek();
-        if (event == null) {
-            return Token.EOF;
-        }
-        if (event instanceof DocumentEndEvent || event instanceof StreamEndEvent) {
-            return Token.EOF;
-        }
+    public JsonType peek() throws IOException {
+        Event event = peekEvent();
         validateNode(event);
-
         if (depth != 0 && scopes[depth - 1] == OBJECT_NAME) {
-            if (event instanceof MappingEndEvent) {
-                return Token.OBJECT_END;
-            }
-            if (!(event instanceof ScalarEvent)) {
-                throw new IOException("YAML mapping keys must be string scalars");
-            }
-            if (scalarToken((ScalarEvent) event) != Token.STRING) {
-                throw new IOException("YAML mapping keys must be strings");
-            }
-            return Token.NAME;
+            throw new IOException("expected value, not mapping key");
         }
-
-        if (event instanceof MappingStartEvent) return Token.OBJECT_START;
-        if (event instanceof MappingEndEvent) return Token.OBJECT_END;
-        if (event instanceof SequenceStartEvent) return Token.ARRAY_START;
-        if (event instanceof SequenceEndEvent) return Token.ARRAY_END;
+        if (event instanceof MappingStartEvent) return JsonType.OBJECT;
+        if (event instanceof SequenceStartEvent) return JsonType.ARRAY;
         if (event instanceof ScalarEvent) return scalarToken((ScalarEvent) event);
-        return Token.UNKNOWN;
+        throw new IOException("expected value, but was " + event);
     }
 
     @Override
-    public boolean nextIfNull() throws IOException {
-        Event event = peek();
+    public boolean readIfNull() throws IOException {
+        Event event = peekEvent();
         validateNode(event);
-        if (!(event instanceof ScalarEvent)) {
-            return false;
+        if (depth != 0 && scopes[depth - 1] == OBJECT_NAME) {
+            throw new IOException("expected value, not mapping key");
         }
+        if (event instanceof MappingStartEvent || event instanceof SequenceStartEvent) return false;
+        if (!(event instanceof ScalarEvent)) throw new IOException("expected value, but was " + event);
         ScalarEvent scalar = (ScalarEvent) event;
-        if (scalarToken(scalar) != Token.NULL) {
+        if (scalarToken(scalar) != JsonType.NULL) {
             return false;
         }
         takeScalarValue();
@@ -132,84 +116,62 @@ public final class SnakeParser extends StreamingParser {
     }
 
     @Override
-    public boolean nextIfObjectStart() throws IOException {
-        if (peekToken() != Token.OBJECT_START) {
+    public boolean beginObject() throws IOException {
+        return beginContainer(true);
+    }
+
+    @Override
+    public boolean beginArray() throws IOException {
+        return beginContainer(false);
+    }
+
+    private boolean beginContainer(boolean object) throws IOException {
+        Event event = peekEvent();
+        validateNode(event);
+        if (object ? event instanceof MappingStartEvent : event instanceof SequenceStartEvent) {
+            completeParentValue();
+            take();
+            pushScope(object ? OBJECT_NAME : ARRAY);
+            return true;
+        }
+        if (readIfNull()) return false;
+        throw new BindingException("expected " + (object ? "object" : "array") + " or null");
+    }
+
+    @Override
+    public boolean nextElement() throws IOException {
+        if (depth == 0 || scopes[depth - 1] != ARRAY) throw expected("array element");
+        Event event = peekEvent();
+        if (event instanceof SequenceEndEvent) {
+            take();
+            depth--;
             return false;
         }
-        readObjectStart();
+        if (!(event instanceof ScalarEvent || event instanceof MappingStartEvent
+                || event instanceof SequenceStartEvent || event instanceof AliasEvent)) {
+            throw expected("array element");
+        }
         return true;
-    }
-
-    @Override
-    public boolean nextIfObjectEnd() throws IOException {
-        if (depth == 0 || scopes[depth - 1] != OBJECT_NAME
-                || !(peek() instanceof MappingEndEvent)) return false;
-        take();
-        depth--;
-        return true;
-    }
-
-    @Override
-    public boolean nextIfArrayStart() throws IOException {
-        if (peekToken() != Token.ARRAY_START) {
-            return false;
-        }
-        readArrayStart();
-        return true;
-    }
-
-    @Override
-    public boolean nextIfArrayEnd() throws IOException {
-        if (depth == 0 || scopes[depth - 1] != ARRAY
-                || !(peek() instanceof SequenceEndEvent)) return false;
-        take();
-        depth--;
-        return true;
-    }
-
-    @Override
-    public void readObjectStart() throws IOException {
-        if (peekToken() != Token.OBJECT_START) {
-            throw expected("object start");
-        }
-        completeParentValue();
-        take();
-        pushScope(OBJECT_NAME);
-    }
-
-    @Override
-    public void readObjectEnd() throws IOException {
-        if (!nextIfObjectEnd()) {
-            throw expected("object end");
-        }
-    }
-
-    @Override
-    public void readArrayStart() throws IOException {
-        if (peekToken() != Token.ARRAY_START) {
-            throw expected("array start");
-        }
-        completeParentValue();
-        take();
-        pushScope(ARRAY);
-    }
-
-    @Override
-    public void readArrayEnd() throws IOException {
-        if (!nextIfArrayEnd()) {
-            throw expected("array end");
-        }
     }
 
     @Override
     public String nextName() throws IOException {
-        if (nextIfObjectEnd()) {
+        if (depth == 0 || scopes[depth - 1] != OBJECT_NAME) throw expected("member name");
+        Event event = peekEvent();
+        if (event instanceof MappingEndEvent) {
+            take();
+            depth--;
             return null;
         }
-        if (depth == 0 || scopes[depth - 1] != OBJECT_NAME || peekToken() != Token.NAME) {
-            throw expected("member name");
+        validateNode(event);
+        if (!(event instanceof ScalarEvent)) {
+            throw new IOException("YAML mapping keys must be string scalars");
         }
-        ScalarEvent scalar = (ScalarEvent) take();
+        ScalarEvent scalar = (ScalarEvent) event;
+        if (scalarToken(scalar) != JsonType.STRING) {
+            throw new IOException("YAML mapping keys must be strings");
+        }
+        take();
         scopes[depth - 1] = OBJECT_VALUE;
         return scalar.getValue();
     }
@@ -217,13 +179,13 @@ public final class SnakeParser extends StreamingParser {
     @Override
     public String readString() throws IOException {
         ScalarEvent scalar = peekScalarValue();
-        Token token = scalarToken(scalar);
-        if (token == Token.NULL) {
+        JsonType token = scalarToken(scalar);
+        if (token == JsonType.NULL) {
             takeScalarValue();
             validateNull(scalar.getValue());
             return null;
         }
-        if (token != Token.STRING) {
+        if (token != JsonType.STRING) {
             throw expected("string or null", token);
         }
         takeScalarValue();
@@ -242,13 +204,13 @@ public final class SnakeParser extends StreamingParser {
 
     private Number _readNumber(boolean exact) throws IOException {
         ScalarEvent scalar = peekScalarValue();
-        Token token = scalarToken(scalar);
-        if (token == Token.NULL) {
+        JsonType token = scalarToken(scalar);
+        if (token == JsonType.NULL) {
             takeScalarValue();
             validateNull(scalar.getValue());
             return null;
         }
-        if (token != Token.NUMBER) {
+        if (token != JsonType.NUMBER) {
             throw expected("number or null", token);
         }
         takeScalarValue();
@@ -288,8 +250,8 @@ public final class SnakeParser extends StreamingParser {
     @Override
     public boolean readBooleanValue() throws IOException {
         ScalarEvent scalar = peekScalarValue();
-        Token token = scalarToken(scalar);
-        if (token != Token.BOOLEAN) {
+        JsonType token = scalarToken(scalar);
+        if (token != JsonType.BOOLEAN) {
             throw expected("boolean", token);
         }
         takeScalarValue();
@@ -335,13 +297,13 @@ public final class SnakeParser extends StreamingParser {
     @Override
     public Boolean readBoolean() throws IOException {
         ScalarEvent scalar = peekScalarValue();
-        Token token = scalarToken(scalar);
-        if (token == Token.NULL) {
+        JsonType token = scalarToken(scalar);
+        if (token == JsonType.NULL) {
             takeScalarValue();
             validateNull(scalar.getValue());
             return null;
         }
-        if (token != Token.BOOLEAN) {
+        if (token != JsonType.BOOLEAN) {
             throw expected("boolean or null", token);
         }
         takeScalarValue();
@@ -381,13 +343,13 @@ public final class SnakeParser extends StreamingParser {
     @Override
     public BigDecimal readBigDecimal() throws IOException {
         ScalarEvent scalar = peekScalarValue();
-        Token token = scalarToken(scalar);
-        if (token == Token.NULL) {
+        JsonType token = scalarToken(scalar);
+        if (token == JsonType.NULL) {
             takeScalarValue();
             validateNull(scalar.getValue());
             return null;
         }
-        if (token != Token.NUMBER) throw expected("number or null", token);
+        if (token != JsonType.NUMBER) throw expected("number or null", token);
         String normalized = normalizeDecimal(scalar.getValue());
         if (normalized == null) throw new IOException("unsupported YAML number: " + scalar.getValue());
         BigDecimal value;
@@ -401,8 +363,8 @@ public final class SnakeParser extends StreamingParser {
     }
 
     @Override
-    public void skipNode() throws IOException {
-        Event event = peek();
+    public void skip() throws IOException {
+        Event event = peekEvent();
         validateNode(event);
         if (event instanceof ScalarEvent) {
             completeParentValue();
@@ -419,7 +381,7 @@ public final class SnakeParser extends StreamingParser {
         if (frames == null) frames = skipScopes = new byte[16];
         int frameDepth = 0;
         while (true) {
-            event = peek();
+            event = peekEvent();
             validateNode(event);
             if (event instanceof MappingEndEvent || event instanceof SequenceEndEvent) {
                 if (frameDepth == 0 || (event instanceof MappingEndEvent
@@ -436,7 +398,7 @@ public final class SnakeParser extends StreamingParser {
             if (event instanceof ScalarEvent) {
                 ScalarEvent scalar = (ScalarEvent) event;
                 if (frameDepth != 0 && frames[frameDepth - 1] == OBJECT_NAME) {
-                    if (scalarToken(scalar) != Token.STRING) {
+                    if (scalarToken(scalar) != JsonType.STRING) {
                         throw new IOException("YAML mapping keys must be strings");
                     }
                     frames[frameDepth - 1] = OBJECT_VALUE;
@@ -471,8 +433,8 @@ public final class SnakeParser extends StreamingParser {
 
     @Override
     public Object readRaw(NodeConfig config) throws IOException {
-        Token token = peekToken();
-        if (token != Token.OBJECT_START && token != Token.ARRAY_START) {
+        JsonType token = peek();
+        if (token != JsonType.OBJECT && token != JsonType.ARRAY) {
             return readRawScalar(token, config.exactNumbers);
         }
 
@@ -482,13 +444,13 @@ public final class SnakeParser extends StreamingParser {
         while (!frames.isEmpty()) {
             RawFrame frame = frames.peek();
             if (frame.object != null) {
-                if (nextIfObjectEnd()) {
+                String name = nextName();
+                if (name == null) {
                     frames.pop();
                     continue;
                 }
-                String name = nextName();
-                token = peekToken();
-                if (token == Token.OBJECT_START || token == Token.ARRAY_START) {
+                token = peek();
+                if (token == JsonType.OBJECT || token == JsonType.ARRAY) {
                     RawFrame child = startRawContainer(token);
                     frame.object.put(name, child.value());
                     frames.push(child);
@@ -496,12 +458,12 @@ public final class SnakeParser extends StreamingParser {
                     frame.object.put(name, readRawScalar(token, config.exactNumbers));
                 }
             } else {
-                if (nextIfArrayEnd()) {
+                if (!nextElement()) {
                     frames.pop();
                     continue;
                 }
-                token = peekToken();
-                if (token == Token.OBJECT_START || token == Token.ARRAY_START) {
+                token = peek();
+                if (token == JsonType.OBJECT || token == JsonType.ARRAY) {
                     RawFrame child = startRawContainer(token);
                     frame.array.add(child.value());
                     frames.push(child);
@@ -527,7 +489,7 @@ public final class SnakeParser extends StreamingParser {
     }
 
     private ScalarEvent takeScalarValue() throws IOException {
-        if (!(peek() instanceof ScalarEvent)) {
+        if (!(peekEvent() instanceof ScalarEvent)) {
             throw expected("scalar value");
         }
         completeParentValue();
@@ -535,7 +497,7 @@ public final class SnakeParser extends StreamingParser {
     }
 
     private ScalarEvent peekScalarValue() throws IOException {
-        Event event = peek();
+        Event event = peekEvent();
         validateNode(event);
         if (!(event instanceof ScalarEvent)) {
             throw expected("scalar value");
@@ -564,7 +526,7 @@ public final class SnakeParser extends StreamingParser {
         return type.cast(event);
     }
 
-    private Event peek() throws IOException {
+    private Event peekEvent() throws IOException {
         try {
             Event event;
             while ((event = parser.peekEvent()) instanceof CommentEvent) {
@@ -578,7 +540,7 @@ public final class SnakeParser extends StreamingParser {
 
     private Event take() throws IOException {
         try {
-            Event event = peek();
+            Event event = peekEvent();
             if (event != null) parser.getEvent();
             if (event == classifiedScalar) {
                 classifiedScalar = null;
@@ -594,22 +556,22 @@ public final class SnakeParser extends StreamingParser {
     }
 
     private IOException expected(String expected) throws IOException {
-        return new IOException("expected " + expected + ", but was " + peekToken());
+        return new IOException("expected " + expected + ", but was " + peekEvent());
     }
 
-    private static IOException expected(String expected, Token actual) {
+    private static IOException expected(String expected, JsonType actual) {
         return new IOException("expected " + expected + ", but was " + actual);
     }
 
-    private Token scalarToken(ScalarEvent scalar) throws IOException {
+    private JsonType scalarToken(ScalarEvent scalar) throws IOException {
         if (scalar == classifiedScalar) return classifiedToken;
         rejectAnchor(scalar.getAnchor());
         String tag = resolveTag(scalar);
-        Token token;
-        if (TAG_STRING.equals(tag)) token = Token.STRING;
-        else if (TAG_NULL.equals(tag)) token = Token.NULL;
-        else if (TAG_BOOLEAN.equals(tag)) token = Token.BOOLEAN;
-        else if (TAG_INTEGER.equals(tag) || TAG_FLOAT.equals(tag)) token = Token.NUMBER;
+        JsonType token;
+        if (TAG_STRING.equals(tag)) token = JsonType.STRING;
+        else if (TAG_NULL.equals(tag)) token = JsonType.NULL;
+        else if (TAG_BOOLEAN.equals(tag)) token = JsonType.BOOLEAN;
+        else if (TAG_INTEGER.equals(tag) || TAG_FLOAT.equals(tag)) token = JsonType.NUMBER;
         else throw new IOException("YAML tag is not JSON-compatible: " + tag);
         classifiedScalar = scalar;
         classifiedToken = token;
@@ -675,21 +637,21 @@ public final class SnakeParser extends StreamingParser {
         }
     }
 
-    private RawFrame startRawContainer(Token token) throws IOException {
-        if (token == Token.OBJECT_START) {
-            readObjectStart();
+    private RawFrame startRawContainer(JsonType token) throws IOException {
+        if (token == JsonType.OBJECT) {
+            beginObject();
             return new RawFrame(new LinkedHashMap<String, Object>());
         }
-        if (token == Token.ARRAY_START) {
-            readArrayStart();
+        if (token == JsonType.ARRAY) {
+            beginArray();
             return new RawFrame(new ArrayList<Object>());
         }
         throw expected("container", token);
     }
 
-    private Object readRawScalar(Token token, boolean exactNumbers) throws IOException {
-        if (token != Token.STRING && token != Token.NUMBER
-                && token != Token.BOOLEAN && token != Token.NULL) {
+    private Object readRawScalar(JsonType token, boolean exactNumbers) throws IOException {
+        if (token != JsonType.STRING && token != JsonType.NUMBER
+                && token != JsonType.BOOLEAN && token != JsonType.NULL) {
             throw expected("value", token);
         }
         ScalarEvent scalar = takeScalarValue();

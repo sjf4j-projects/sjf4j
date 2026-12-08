@@ -386,7 +386,7 @@ class CompiledBinderConformanceTest {
         assertTrue(generated.contains("parser.nextNameMatch("), generated);
         assertFalse(generated.contains("nextNameMatchAndToken("), generated);
         assertTrue(generated.contains("if (nameIndex >= 0)"), generated);
-        assertFalse(generated.contains("while (!parser.nextIfArrayEnd())"), generated);
+        assertFalse(generated.contains("while (parser.nextElement())"), generated);
     }
 
     @Test
@@ -415,7 +415,7 @@ class CompiledBinderConformanceTest {
         assertTrue(generated.contains("value.add(nativeParser.readString());"), generated);
         assertTrue(generated.contains("nativeParser.nextIfObjectEnd()"), generated);
         assertFalse(generated.contains("parser.rawReader()"), generated);
-        assertFalse(generated.contains("while (!parser.nextIfArrayEnd())"), generated);
+        assertFalse(generated.contains("while (parser.nextElement())"), generated);
     }
 
     @Test

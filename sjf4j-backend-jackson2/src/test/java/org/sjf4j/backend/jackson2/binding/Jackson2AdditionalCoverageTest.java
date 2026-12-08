@@ -1,5 +1,7 @@
 package org.sjf4j.backend.jackson2.binding;
 
+import org.sjf4j.JsonType;
+
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.StreamingParser;
 
@@ -15,8 +17,10 @@ import java.time.OffsetTime;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class Jackson2AdditionalCoverageTest {
 
@@ -31,7 +35,7 @@ class Jackson2AdditionalCoverageTest {
             try (Jackson2Parser parser = utf8
                     ? binder.createParser(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     : binder.createParser(json)) {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(LocalTime.parse("12:34:56.123"), parser.readLocalTime());
                 assertNull(parser.readLocalTime());
                 assertThrows(IOException.class, parser::readLocalTime);
@@ -51,7 +55,7 @@ class Jackson2AdditionalCoverageTest {
                 assertEquals(OffsetTime.parse("12:34:56+02:00"), parser.readOffsetTime());
                 assertNull(parser.readOffsetTime());
                 assertThrows(IOException.class, parser::readOffsetTime);
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
             }
         }
@@ -62,7 +66,7 @@ class Jackson2AdditionalCoverageTest {
         try (Jackson2Parser parser = new Jackson2Binder().createParser(
                 "[0,null,7,1.9,0,null,9000000000,1.9,true,null,false,"
                         + "null,2.5,null,12345678901234567890,null,1.20]")) {
-            parser.readArrayStart();
+            assertTrue(parser.beginArray());
             assertEquals(0, parser.readInt());
             assertNull(parser.readInt());
             assertEquals(7, parser.readInt());
@@ -73,7 +77,7 @@ class Jackson2AdditionalCoverageTest {
             assertEquals(1L, parser.readLong());
             assertEquals(true, parser.readBoolean());
             assertNull(parser.readBoolean());
-            assertEquals(StreamingParser.Token.BOOLEAN, parser.peekToken());
+            assertEquals(JsonType.BOOLEAN, parser.peek());
             assertEquals(false, parser.readBoolean());
             assertNull(parser.readNumber());
             assertEquals(2.5, parser.readNumber().doubleValue());
@@ -81,7 +85,7 @@ class Jackson2AdditionalCoverageTest {
             assertEquals(new BigInteger("12345678901234567890"), parser.readBigInteger());
             assertNull(parser.readBigDecimal());
             assertEquals(new BigDecimal("1.20"), parser.readBigDecimal());
-            parser.readArrayEnd();
+            assertFalse(parser.nextElement());
             parser.end();
         }
     }
@@ -91,7 +95,7 @@ class Jackson2AdditionalCoverageTest {
         StringWriter output = new StringWriter();
         UUID uuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
         try (Jackson2Generator generator = new Jackson2Binder().createGenerator(output)) {
-            generator.writeArrayStart();
+            generator.beginArray();
             generator.writeNumberValue(7L);
             generator.writeNumberValue(2.5d);
             generator.writeNumberValue((short) 3);
@@ -99,7 +103,7 @@ class Jackson2AdditionalCoverageTest {
             generator.writeNumberValue(1.25f);
             generator.writeUuid(uuid);
             generator.writeUuid(null);
-            generator.writeArrayEnd();
+            generator.endArray();
         }
         assertEquals("[7,2.5,3,4,1.25,\"" + uuid + "\",null]", output.toString());
     }

@@ -24,7 +24,7 @@ class SimpleJsonGeneratorTest {
         {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
             try {
-                generator.writeArrayStart();
+                generator.beginArray();
                 generator.writeLongValue(1L); generator.writeArraySeparator();
                 generator.writeIntValue(2); generator.writeArraySeparator();
                 generator.writeShortValue((short) 3); generator.writeArraySeparator();
@@ -33,7 +33,7 @@ class SimpleJsonGeneratorTest {
                 generator.writeFloatValue(2.5f); generator.writeArraySeparator();
                 generator.writeBooleanValue(true); generator.writeArraySeparator();
                 generator.writeStringValue("\"\\\b\f\n\r\t\u0001x");
-                generator.writeArrayEnd();
+                generator.endArray();
                 generator.end();
 
             } finally {
@@ -70,20 +70,20 @@ class SimpleJsonGeneratorTest {
         {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
             try {
-                generator.writeObjectStart();
+                generator.beginObject();
                 generator.writeName("a\n");
                 generator.writeInt(1);
                 generator.writeObjectSeparator();
                 generator.writeName(new CompiledName("foreign"));
-                generator.writeArrayStart();
+                generator.beginArray();
                 generator.writeStringValue("x");
                 generator.writeArraySeparator();
-                generator.writeObjectStart();
+                generator.beginObject();
                 generator.writeName("ok");
                 generator.writeBoolean(false);
-                generator.writeObjectEnd();
-                generator.writeArrayEnd();
-                generator.writeObjectEnd();
+                generator.endObject();
+                generator.endArray();
+                generator.endObject();
                 generator.end();
 
             } finally {

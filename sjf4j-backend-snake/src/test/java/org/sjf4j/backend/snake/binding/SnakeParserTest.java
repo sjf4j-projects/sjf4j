@@ -1,5 +1,7 @@
 package org.sjf4j.backend.snake.binding;
 
+import org.sjf4j.JsonType;
+
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.node.NodeProperty;
@@ -32,25 +34,25 @@ class SnakeParserTest {
     void repeatedScalarPeeksAndFailedProbesPreserveYamlTagResolution() throws Exception {
         SnakeParser parser = parser("[true, TRUE, yes, off, 42, 'true', !!str null, null]");
         try {
-            parser.readArrayStart();
-            assertEquals(StreamingParser.Token.BOOLEAN, parser.peekToken());
-            assertEquals(StreamingParser.Token.BOOLEAN, parser.peekToken());
-            assertFalse(parser.nextIfNull());
+            assertTrue(parser.beginArray());
+            assertEquals(JsonType.BOOLEAN, parser.peek());
+            assertEquals(JsonType.BOOLEAN, parser.peek());
+            assertFalse(parser.readIfNull());
             assertTrue(parser.readBooleanValue());
-            assertEquals(StreamingParser.Token.BOOLEAN, parser.peekToken());
+            assertEquals(JsonType.BOOLEAN, parser.peek());
             assertTrue(parser.readBooleanValue());
             assertTrue(parser.readBooleanValue());
             assertFalse(parser.readBooleanValue());
-            assertEquals(StreamingParser.Token.NUMBER, parser.peekToken());
-            assertEquals(StreamingParser.Token.NUMBER, parser.peekToken());
+            assertEquals(JsonType.NUMBER, parser.peek());
+            assertEquals(JsonType.NUMBER, parser.peek());
             assertEquals(42, parser.readIntValue());
-            assertEquals(StreamingParser.Token.STRING, parser.peekToken());
+            assertEquals(JsonType.STRING, parser.peek());
             assertEquals("true", parser.readString());
-            assertEquals(StreamingParser.Token.STRING, parser.peekToken());
+            assertEquals(JsonType.STRING, parser.peek());
             assertEquals("null", parser.readString());
-            assertEquals(StreamingParser.Token.NULL, parser.peekToken());
-            assertTrue(parser.nextIfNull());
-            parser.readArrayEnd();
+            assertEquals(JsonType.NULL, parser.peek());
+            assertTrue(parser.readIfNull());
+            assertFalse(parser.nextElement());
             parser.end();
         } finally {
             parser.close();
@@ -62,15 +64,13 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("id: null\n");
             try {
-                assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
-                assertFalse(parser.nextIfArrayStart());
-                parser.readObjectStart();
-                assertEquals(StreamingParser.Token.NAME, parser.peekToken());
+                assertEquals(JsonType.OBJECT, parser.peek());
+                assertTrue(parser.beginObject());
                 assertEquals("id", parser.nextName());
-                assertEquals(StreamingParser.Token.NULL, parser.peekToken());
-                assertTrue(parser.nextIfNull());
-                assertTrue(parser.nextIfObjectEnd());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertEquals(JsonType.NULL, parser.peek());
+                assertTrue(parser.readIfNull());
+                assertNull(parser.nextName());
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
 
             } finally {
@@ -87,9 +87,9 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("unknown: [1, {nested: true}]\nlegacyName: Ada\nid: 7\n");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals(NameMatcher.UNKNOWN, parser.nextNameMatch(matcher));
-                parser.skipNode();
+                parser.skip();
                 assertEquals(matcher.fallback("name"), parser.nextNameMatch(matcher));
                 assertEquals("Ada", parser.readString());
                 assertEquals(matcher.fallback("id"), parser.nextNameMatch(matcher));
@@ -110,7 +110,7 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser(yaml);
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(1, parser.readIntValue());
                 assertEquals(1000.5d, parser.readDoubleValue());
                 assertThrows(ArithmeticException.class, parser::readByteValue);
@@ -121,7 +121,7 @@ class SnakeParserTest {
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertThrows(BindingException.class, parser::readCharValue);
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -135,14 +135,14 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("[null, 1, null, true, null, x]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertNull(parser.readInt());
                 assertEquals(1L, parser.readLong());
                 assertNull(parser.readBoolean());
                 assertEquals(true, parser.readBoolean());
                 assertNull(parser.readChar());
                 assertEquals(Character.valueOf('x'), parser.readChar());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -156,14 +156,14 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("[\"null\", 'true', \"123\", !!str null, !!int \"12\", !!float \"1.5\"]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals("null", parser.readString());
                 assertEquals("true", parser.readString());
                 assertEquals("123", parser.readString());
                 assertEquals("null", parser.readString());
                 assertEquals(12, parser.readIntValue());
                 assertEquals(1.5d, parser.readDoubleValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -186,7 +186,7 @@ class SnakeParserTest {
                 assertEquals(true, value.get("enabled"));
                 assertNull(value.get("empty"));
                 assertEquals(LinkedHashMap.class, value.get("nested").getClass());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
 
             } finally {
@@ -201,12 +201,12 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("unknown: " + nested + "\nid: 7\n");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals("unknown", parser.nextName());
-                parser.skipNode();
+                parser.skip();
                 assertEquals("id", parser.nextName());
                 assertEquals(7, parser.readIntValue());
-                parser.readObjectEnd();
+                assertNull(parser.nextName());
                 parser.end();
 
             } finally {
@@ -241,8 +241,8 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("1: value\n");
             try {
-                parser.readObjectStart();
-                assertThrows(IOException.class, parser::peekToken);
+                assertTrue(parser.beginObject());
+                assertThrows(IOException.class, parser::peek);
 
             } finally {
                 parser.close();
@@ -251,7 +251,7 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("? [complex]\n: value\n");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertThrows(IOException.class, parser::nextName);
 
             } finally {
@@ -261,7 +261,7 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("*value");
             try {
-                assertThrows(IOException.class, parser::peekToken);
+                assertThrows(IOException.class, parser::peek);
 
             } finally {
                 parser.close();
@@ -270,7 +270,7 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("--- 1\n--- 2\n");
             try {
-                parser.skipNode();
+                parser.skip();
                 assertThrows(IOException.class, parser::end);
 
             } finally {
@@ -280,9 +280,9 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("value: 2024-01-01\n");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 parser.nextName();
-                assertThrows(IOException.class, parser::peekToken);
+                assertThrows(IOException.class, parser::peek);
 
             } finally {
                 parser.close();
@@ -311,18 +311,18 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("{outer: [{inner: 1}, 2], next: ok}");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals("outer", parser.nextName());
-                parser.readArrayStart();
-                parser.readObjectStart();
+                assertTrue(parser.beginArray());
+                assertTrue(parser.beginObject());
                 assertEquals("inner", parser.nextName());
                 assertEquals(1, parser.readIntValue());
-                assertTrue(parser.nextIfObjectEnd());
+                assertNull(parser.nextName());
                 assertEquals(2, parser.readIntValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 assertEquals("next", parser.nextName());
                 assertEquals("ok", parser.readString());
-                parser.readObjectEnd();
+                assertNull(parser.nextName());
                 parser.end();
 
             } finally {
@@ -341,18 +341,18 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser(yaml);
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals("first", parser.nextName());
-                parser.skipNode();
+                parser.skip();
                 assertEquals("keep", parser.nextName());
                 assertEquals(7, parser.readIntValue());
                 assertEquals("second", parser.nextName());
-                parser.skipNode();
+                parser.skip();
                 assertEquals("scalar", parser.nextName());
-                parser.skipNode();
+                parser.skip();
                 assertEquals("tail", parser.nextName());
                 assertEquals("done", parser.readString());
-                parser.readObjectEnd();
+                assertNull(parser.nextName());
                 parser.end();
 
             } finally {
@@ -366,9 +366,9 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("skip: {1: value}");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals("skip", parser.nextName());
-                assertThrows(IOException.class, parser::skipNode);
+                assertThrows(IOException.class, parser::skip);
 
             } finally {
                 parser.close();
@@ -388,10 +388,10 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser("[0.12345678901234567890123456789, 1e-10000]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(new BigDecimal("0.12345678901234567890123456789"), parser.readBigDecimal());
                 assertEquals(new BigDecimal("1e-10000"), parser.readBigDecimal());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -415,7 +415,7 @@ class SnakeParserTest {
         {
             SnakeParser parser = parser(yaml);
             try {
-                assertThrows(IOException.class, parser::peekToken);
+                assertThrows(IOException.class, parser::peek);
 
             } finally {
                 parser.close();

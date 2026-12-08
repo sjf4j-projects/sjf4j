@@ -244,7 +244,7 @@ class Jackson2BinderTest {
         {
             Jackson2Parser parser = binder.createParser("null");
             try {
-                assertTrue(parser.nextIfNull());
+                assertTrue(parser.readIfNull());
 
             } finally {
                 parser.close();
@@ -279,7 +279,7 @@ class Jackson2BinderTest {
         {
             Jackson2Parser parser = binder.createParser("\uFEFFnull".getBytes(StandardCharsets.UTF_16LE));
             try {
-                assertThrows(Exception.class, parser::nextIfNull);
+                assertThrows(Exception.class, parser::readIfNull);
 
             } finally {
                 parser.close();
@@ -293,7 +293,7 @@ class Jackson2BinderTest {
         {
             Jackson2Parser parser = new Jackson2Binder(new JsonFactory()).createParser(nativeParser);
             try {
-                assertTrue(parser.nextIfNull());
+                assertTrue(parser.readIfNull());
 
             } finally {
                 parser.close();

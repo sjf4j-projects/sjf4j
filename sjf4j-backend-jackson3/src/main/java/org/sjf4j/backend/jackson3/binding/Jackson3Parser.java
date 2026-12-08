@@ -1,5 +1,6 @@
 package org.sjf4j.backend.jackson3.binding;
 
+import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.binding.NameMatcher;
@@ -44,7 +45,7 @@ import java.util.UUID;
  * where available. No lookahead flag is needed on that hot path.</p>
  *
  * <p>{@code prefetched} is used only for a failed conditional probe,
- * {@link #peekToken()}, or a parser supplied with an existing current token.
+ * {@link #peek()}, or a parser supplied with an existing current token.
  * Such a token has been fetched physically but remains unconsumed logically.</p>
  */
 public final class Jackson3Parser extends StreamingParser {
@@ -110,12 +111,8 @@ public final class Jackson3Parser extends StreamingParser {
     }
 
     @Override
-    public Token peekToken() throws IOException {
-        if (!prefetched) {
-            parser.nextToken();
-            prefetched = true;
-        }
-        return token(parser.currentToken());
+    public JsonType peek() throws IOException {
+        return valueType(pendingToken());
     }
 
     @Override
@@ -133,60 +130,44 @@ public final class Jackson3Parser extends StreamingParser {
      * -------------------------------------------------------------- */
 
     @Override
-    public boolean nextIfNull() throws IOException {
-        return nextIf(JsonToken.VALUE_NULL);
+    public boolean beginObject() throws IOException {
+        return beginContainer(JsonToken.START_OBJECT);
     }
 
     @Override
-    public boolean nextIfObjectStart() throws IOException {
-        return nextIf(JsonToken.START_OBJECT);
+    public boolean beginArray() throws IOException {
+        return beginContainer(JsonToken.START_ARRAY);
+    }
+
+    private boolean beginContainer(JsonToken expected) throws IOException {
+        JsonToken current = prefetched ? parser.currentToken() : parser.nextToken();
+        prefetched = false;
+        if (current == expected) return true;
+        if (current == JsonToken.VALUE_NULL) return false;
+        throw new BindingException("expected " + (expected == JsonToken.START_OBJECT ? "OBJECT" : "ARRAY")
+                + " or null, but was " + (current == null ? "EOF" : current));
     }
 
     @Override
-    public boolean nextIfObjectEnd() throws IOException {
-        return nextIf(JsonToken.END_OBJECT);
-    }
-
-    @Override
-    public boolean nextIfArrayStart() throws IOException {
-        return nextIf(JsonToken.START_ARRAY);
-    }
-
-    @Override
-    public boolean nextIfArrayEnd() throws IOException {
-        return nextIf(JsonToken.END_ARRAY);
-    }
-
-    /* --------------------------------------------------------------
-     * Structural consumption
-     * -------------------------------------------------------------- */
-
-    @Override
-    public void readObjectStart() throws IOException {
-        if (!nextIfObjectStart()) {
-            throw expected(JsonToken.START_OBJECT.name(), parser.currentToken());
+    public boolean readIfNull() throws IOException {
+        JsonToken current = pendingToken();
+        if (current == JsonToken.VALUE_NULL) {
+            prefetched = false;
+            return true;
         }
+        requireValue(current, "value");
+        return false;
     }
 
     @Override
-    public void readObjectEnd() throws IOException {
-        if (!nextIfObjectEnd()) {
-            throw expected(JsonToken.END_OBJECT.name(), parser.currentToken());
+    public boolean nextElement() throws IOException {
+        JsonToken current = pendingToken();
+        if (current == JsonToken.END_ARRAY) {
+            prefetched = false;
+            return false;
         }
-    }
-
-    @Override
-    public void readArrayStart() throws IOException {
-        if (!nextIfArrayStart()) {
-            throw expected(JsonToken.START_ARRAY.name(), parser.currentToken());
-        }
-    }
-
-    @Override
-    public void readArrayEnd() throws IOException {
-        if (!nextIfArrayEnd()) {
-            throw expected(JsonToken.END_ARRAY.name(), parser.currentToken());
-        }
+        requireValue(current, "array element");
+        return true;
     }
 
     /* --------------------------------------------------------------
@@ -616,8 +597,9 @@ public final class Jackson3Parser extends StreamingParser {
      * -------------------------------------------------------------- */
 
     @Override
-    public void skipNode() throws IOException {
-        nextValue();
+    public void skip() throws IOException {
+        JsonToken current = nextValue();
+        requireValue(current, "value");
         parser.skipChildren();
     }
 
@@ -713,58 +695,57 @@ public final class Jackson3Parser extends StreamingParser {
         return parser.nextToken();
     }
 
-    /**
-     * On mismatch the physical cursor has already advanced, so retain that
-     * token for the next logical consuming operation.
-     */
-    private boolean nextIf(JsonToken expected) throws IOException {
-        if (prefetched) {
-            if (parser.currentToken() != expected) {
-                return false;
-            }
-            prefetched = false;
-            return true;
+    /** Returns the pending token, advancing the physical cursor only once. */
+    private JsonToken pendingToken() throws IOException {
+        if (!prefetched) {
+            parser.nextToken();
+            prefetched = true;
         }
+        return parser.currentToken();
+    }
 
-        JsonToken current = parser.nextToken();
-        if (current == expected) {
-            return true;
+    private static void requireValue(JsonToken token, String name) throws IOException {
+        if (token != null) {
+            switch (token) {
+                case START_OBJECT:
+                case START_ARRAY:
+                case VALUE_STRING:
+                case VALUE_NUMBER_INT:
+                case VALUE_NUMBER_FLOAT:
+                case VALUE_TRUE:
+                case VALUE_FALSE:
+                case VALUE_NULL:
+                    return;
+                default:
+                    break;
+            }
         }
-        prefetched = true;
-        return false;
+        throw expected(name, token);
     }
 
     private static IOException expected(String expected, JsonToken actual) {
-        return new IOException("expected " + expected + ", but was " + token(actual));
+        return new IOException("expected " + expected + ", but was " + (actual == null ? "EOF" : actual));
     }
 
-    private static Token token(JsonToken token) {
-        if (token == null) {
-            return Token.EOF;
-        }
+    private static JsonType valueType(JsonToken token) throws IOException {
+        if (token == null) throw expected("value", null);
         switch (token) {
             case START_OBJECT:
-                return Token.OBJECT_START;
-            case END_OBJECT:
-                return Token.OBJECT_END;
-            case PROPERTY_NAME:
-                return Token.NAME;
+                return JsonType.OBJECT;
             case START_ARRAY:
-                return Token.ARRAY_START;
-            case END_ARRAY:
-                return Token.ARRAY_END;
+                return JsonType.ARRAY;
             case VALUE_STRING:
-                return Token.STRING;
+                return JsonType.STRING;
             case VALUE_NUMBER_INT:
             case VALUE_NUMBER_FLOAT:
-                return Token.NUMBER;
+                return JsonType.NUMBER;
             case VALUE_TRUE:
             case VALUE_FALSE:
-                return Token.BOOLEAN;
+                return JsonType.BOOLEAN;
             case VALUE_NULL:
-                return Token.NULL;
+                return JsonType.NULL;
             default:
-                return Token.UNKNOWN;
+                throw expected("value", token);
         }
     }
 }

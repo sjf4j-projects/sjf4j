@@ -1,5 +1,7 @@
 package org.sjf4j.backend.fastjson2.binding;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.NameMatcher;
 
@@ -41,7 +43,7 @@ class Fastjson2RawNameMatcherTest {
                 : binder.createParser(DOCUMENT);
             try {
                 parser.start();
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 List<Integer> indexes = new ArrayList<>();
                 List<Integer> values = new ArrayList<>();
                 int expected = 0;
@@ -49,7 +51,7 @@ class Fastjson2RawNameMatcherTest {
                 while ((index = parser.nextNameMatch(matcher, expected)) != NameMatcher.OBJECT_END) {
                     indexes.add(index);
                     if (index == NameMatcher.UNKNOWN) {
-                        parser.skipNode();
+                        parser.skip();
                     } else {
                         values.add(parser.readIntValue());
                         expected = index + 1;

@@ -1,5 +1,7 @@
 package org.sjf4j.backend.fastjson2.binding;
 
+import org.sjf4j.JsonType;
+
 import com.alibaba.fastjson2.JSONFactory;
 import com.alibaba.fastjson2.JSONReader;
 import com.alibaba.fastjson2.JSONWriter;
@@ -40,7 +42,7 @@ class Fastjson2BinderTest {
                         + "\"nested\":{\"first\":\"one\"},\"items\":[false,{\"second\":2}]}"));
         try {
 
-            assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
+            assertEquals(JsonType.OBJECT, parser.peek());
             Map<?, ?> value = (Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT);
 
             assertEquals(LinkedHashMap.class, value.getClass());
@@ -53,7 +55,7 @@ class Fastjson2BinderTest {
             assertEquals(LinkedHashMap.class, value.get("nested").getClass());
             assertEquals(ArrayList.class, value.get("items").getClass());
             assertEquals(LinkedHashMap.class, ((List<?>) value.get("items")).get(1).getClass());
-            assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+            assertThrows(Exception.class, parser::peek);
             parser.end();
         } finally {
             parser.close();
@@ -65,18 +67,18 @@ class Fastjson2BinderTest {
         Fastjson2Parser parser = new Fastjson2Parser(JSONReader.of(
                 "[{\"id\":7},[null,{\"active\":true}],null,null]"));
         try {
-            parser.readArrayStart();
-            assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
+            assertTrue(parser.beginArray());
+            assertEquals(JsonType.OBJECT, parser.peek());
             Map<String, Object> object = parser.readRawObject(NodeConfig.DEFAULT);
             assertEquals(LinkedHashMap.class, object.getClass());
             assertEquals(7, object.get("id"));
-            assertEquals(StreamingParser.Token.ARRAY_START, parser.peekToken());
+            assertEquals(JsonType.ARRAY, parser.peek());
             List<Object> array = parser.readRawArray(NodeConfig.DEFAULT);
             assertEquals(ArrayList.class, array.getClass());
             assertEquals(LinkedHashMap.class, array.get(1).getClass());
             assertNull(parser.readRawObject(NodeConfig.DEFAULT));
             assertNull(parser.readRawArray(NodeConfig.DEFAULT));
-            parser.readArrayEnd();
+            assertFalse(parser.nextElement());
             parser.end();
         } finally {
             parser.close();
@@ -200,12 +202,12 @@ class Fastjson2BinderTest {
     void rawNodeConsumesOneValueAndRefreshesPeekState() throws Exception {
         Fastjson2Parser parser = new Fastjson2Parser(JSONReader.of("[{\"id\":7},\"next\"]"));
         try {
-            parser.readArrayStart();
-            assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
+            assertTrue(parser.beginArray());
+            assertEquals(JsonType.OBJECT, parser.peek());
             assertEquals(7, ((Map<?, ?>) parser.readRaw(NodeConfig.DEFAULT)).get("id"));
-            assertEquals(StreamingParser.Token.STRING, parser.peekToken());
+            assertEquals(JsonType.STRING, parser.peek());
             assertEquals("next", parser.readString());
-            parser.readArrayEnd();
+            assertFalse(parser.nextElement());
         } finally {
             parser.close();
         }
@@ -306,7 +308,7 @@ class Fastjson2BinderTest {
         {
             Fastjson2Generator generator = utf8 ? binder.createGeneratorUtf8() : binder.createGenerator();
             try {
-                generator.writeObjectStart();
+                generator.beginObject();
                 if (prepared) generator.writeName(generator.createCompiledName(name));
                 else generator.writeName(name);
                 generator.writeString("héllo");
@@ -314,7 +316,7 @@ class Fastjson2BinderTest {
                 if (prepared) generator.writeName(generator.createCompiledName("tail"));
                 else generator.writeName("tail");
                 generator.writeNull();
-                generator.writeObjectEnd();
+                generator.endObject();
                 return utf8 ? new String(generator.toBytes(), StandardCharsets.UTF_8) : generator.toString();
 
             } finally {
@@ -372,7 +374,7 @@ class Fastjson2BinderTest {
             Fastjson2Parser parser = binder.createParser(new StringReader("null"));
             try {
                 assertInstanceOf(Fastjson2Parser.class, parser);
-                assertTrue(parser.nextIfNull());
+                assertTrue(parser.readIfNull());
 
             } finally {
                 parser.close();
@@ -404,7 +406,7 @@ class Fastjson2BinderTest {
         Fastjson2Binder binder = new Fastjson2Binder();
         Fastjson2Parser parser = binder.createParser(JSONReader.of("null"));
         try {
-            assertTrue(parser.nextIfNull());
+            assertTrue(parser.readIfNull());
         } finally {
             parser.close();
         }

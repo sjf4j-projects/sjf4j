@@ -557,7 +557,7 @@ interface Evaluator {
                     }
                     SimpleJsonParser parser = new SimpleJsonParser(new FastStringReader(content));
                     parser.start();
-                    parser.skipNode();
+                    parser.skip();
                     parser.end();
                 } catch (Exception e) {
                     ctx.addError(instance, ps, contentMediaTypeKeywordPs, schemaUri, "contentMediaType",

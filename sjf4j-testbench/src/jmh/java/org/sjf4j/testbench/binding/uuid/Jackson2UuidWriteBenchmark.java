@@ -77,7 +77,7 @@ public class Jackson2UuidWriteBenchmark {
         ByteArrayOutputStream sink = new ByteArrayOutputStream(source.length * 39 + 2);
         try (Jackson2Generator writer =
                      new Jackson2Generator(factory.createGenerator(sink))) {
-            writer.writeArrayStart();
+            writer.beginArray();
             for (UUID uuid : source) {
                 if (uuid == null) {
                     writer.writeNull();
@@ -85,7 +85,7 @@ public class Jackson2UuidWriteBenchmark {
                     ORIGINAL_SERIALIZER.serialize(uuid, writer.nativeGenerator(), null);
                 }
             }
-            writer.writeArrayEnd();
+            writer.endArray();
         }
         return sink.toByteArray();
     }
@@ -94,11 +94,11 @@ public class Jackson2UuidWriteBenchmark {
         ByteArrayOutputStream sink = new ByteArrayOutputStream(source.length * 39 + 2);
         try (Jackson2Generator writer =
                      new Jackson2Generator(factory.createGenerator(sink))) {
-            writer.writeArrayStart();
+            writer.beginArray();
             for (UUID uuid : source) {
                 writer.writeUuid(uuid);
             }
-            writer.writeArrayEnd();
+            writer.endArray();
         }
         return sink.toByteArray();
     }

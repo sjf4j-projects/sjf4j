@@ -30,7 +30,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
      * Starts object scope.
      */
     @Override
-    public void writeObjectStart() throws IOException {
+    public void beginObject() throws IOException {
         writer.write('{');
     }
 
@@ -38,7 +38,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
      * Ends object scope.
      */
     @Override
-    public void writeObjectEnd() throws IOException {
+    public void endObject() throws IOException {
         writer.write('}');
     }
 
@@ -46,7 +46,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
      * Starts array scope.
      */
     @Override
-    public void writeArrayStart() throws IOException {
+    public void beginArray() throws IOException {
         writer.write('[');
     }
 
@@ -54,7 +54,7 @@ public final class SimpleJsonGenerator extends StreamingGenerator {
      * Ends array scope.
      */
     @Override
-    public void writeArrayEnd() throws IOException {
+    public void endArray() throws IOException {
         writer.write(']');
     }
 

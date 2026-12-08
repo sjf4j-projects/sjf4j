@@ -366,7 +366,7 @@ final class Fastjson2ReadEmitter implements NativeReadEmitter {
         out.endBlock();
         out.line("throw new org.sjf4j.exception.BindingException("
                 + "\"cannot read enum '\" + " + type + ".class.getName()"
-                + " + \"' from token '\" + parser.peekToken() + \"'\");");
+                + " + \"' from token '\" + parser.peek() + \"'\");");
         out.endBlock();
     }
 }

@@ -147,7 +147,7 @@ class JsonpBinderTest {
             JsonpParser parser = binder.createParser(new StringReader("null"));
             try {
                 assertInstanceOf(JsonpParser.class, parser);
-                assertTrue(parser.nextIfNull());
+                assertTrue(parser.readIfNull());
 
             } finally {
                 parser.close();
@@ -158,7 +158,7 @@ class JsonpBinderTest {
         {
             JsonpParser parser = binder.createParser(nativeParser);
             try {
-                assertTrue(parser.nextIfNull());
+                assertTrue(parser.readIfNull());
 
             } finally {
                 parser.close();

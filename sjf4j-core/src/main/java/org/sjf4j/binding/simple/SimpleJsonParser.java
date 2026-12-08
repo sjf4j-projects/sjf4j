@@ -69,133 +69,68 @@ public final class SimpleJsonParser extends StreamingParser {
         if (inputClosed) throw new IOException("Stream closed");
     }
 
-    /**
-     * Peeks next token from current reader state.
-     */
     @Override
-    public Token peekToken() throws IOException {
-        if (bufferedToken != null) return bufferedToken;
-
+    public JsonType peek() throws IOException {
+        if (bufferedType != null) return bufferedType;
         boolean fieldName = _prepareToken();
         int c = _peek();
-        if (c == -1) return bufferedToken = Token.EOF;
-
+        if (fieldName) throw _error("expected value", c);
         switch (c) {
-            case '{': return bufferedToken = Token.OBJECT_START;
-            case '}': return bufferedToken = Token.OBJECT_END;
-            case '[': return bufferedToken = Token.ARRAY_START;
-            case ']': return bufferedToken = Token.ARRAY_END;
-            case '"': return bufferedToken = fieldName ? Token.NAME : Token.STRING;
+            case '{': return bufferedType = JsonType.OBJECT;
+            case '[': return bufferedType = JsonType.ARRAY;
+            case '"': return bufferedType = JsonType.STRING;
             case 't':
-            case 'f': return bufferedToken = Token.BOOLEAN;
-            case 'n': return bufferedToken = Token.NULL;
+            case 'f': return bufferedType = JsonType.BOOLEAN;
+            case 'n': return bufferedType = JsonType.NULL;
             case '-':
             case '0': case '1': case '2': case '3': case '4':
             case '5': case '6': case '7': case '8': case '9':
-                return bufferedToken = Token.NUMBER;
-            default:
-                return bufferedToken = Token.UNKNOWN;
+                return bufferedType = JsonType.NUMBER;
+            default: throw _error("expected value", c);
         }
     }
 
     @Override
     public void end() throws IOException {
-        bufferedToken = null;
+        bufferedType = null;
         _skipWhitespace();
         int c = _peek();
         if (depth != 0 || c != -1) throw _error("expected end of document", c);
     }
 
-    /**
-     * Consumes and enters object scope.
-     */
     @Override
-    public void readObjectStart() throws IOException {
-        bufferedToken = null;
-        _prepareToken();
-        _prepareValuePathUnchecked();
-
-        int c = _read();
-        if (c != '{') throw _error("expected '{'", c);
-
-        _pushContainer(true);
-        _clearActivePath();
-    }
-
-
-    /**
-     * Consumes and exits object scope.
-     */
-    @Override
-    public void readObjectEnd() throws IOException {
-        bufferedToken = null;
-        _prepareToken();
-        _activateContainerPath();
-
-        int c = _read();
-        if (c != '}') throw _error("expected '}'", c);
-
-        _popContainer();
-        _valueDone();
-        _clearActivePath();
-    }
-
-    /**
-     * Consumes and enters array scope.
-     */
-    @Override
-    public void readArrayStart() throws IOException {
-        bufferedToken = null;
-        _prepareToken();
-        _prepareValuePathUnchecked();
-
-        int c = _read();
-        if (c != '[') throw _error("expected '['", c);
-
-        _pushContainer(false);
-        _clearActivePath();
-    }
-
-    /**
-     * Consumes and exits array scope.
-     */
-    @Override
-    public void readArrayEnd() throws IOException {
-        bufferedToken = null;
-        _prepareToken();
-        _activateContainerPath();
-
-        int c = _read();
-        if (c != ']') throw _error("expected ']'", c);
-
-        _popContainer();
-        _valueDone();
-        _clearActivePath();
+    public boolean beginObject() throws IOException {
+        return beginContainer(true);
     }
 
     @Override
-    public boolean nextIfObjectStart() throws IOException {
-        _prepareToken();
-        if (_peek() != '{') return false;
+    public boolean beginArray() throws IOException {
+        return beginContainer(false);
+    }
 
-        bufferedToken = null;
+    private boolean beginContainer(boolean object) throws IOException {
+        _prepareToken();
+        int c = _peek();
+        if (c == 'n') return !readIfNull();
+        int expected = object ? '{' : '[';
+        if (c != expected) {
+            _prepareValuePathUnchecked();
+            throw _error("expected '" + (char) expected + "'", c);
+        }
+        bufferedType = null;
         _prepareValuePathUnchecked();
         _read();
-
-        _pushContainer(true);
+        _pushContainer(object);
         _clearActivePath();
         return true;
     }
 
-    @Override
-    public boolean nextIfObjectEnd() throws IOException {
+    private boolean endContainerIfPresent(int expected) throws IOException {
         _prepareToken();
-        if (_peek() != '}') return false;
-
-        bufferedToken = null;
+        if (_peek() != expected) return false;
+        bufferedType = null;
         _activateContainerPath();
         _read();
-
         _popContainer();
         _valueDone();
         _clearActivePath();
@@ -203,31 +138,9 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     @Override
-    public boolean nextIfArrayStart() throws IOException {
-        _prepareToken();
-        if (_peek() != '[') return false;
-
-        bufferedToken = null;
-        _prepareValuePathUnchecked();
-        _read();
-
-        _pushContainer(false);
-        _clearActivePath();
-        return true;
-    }
-
-    @Override
-    public boolean nextIfArrayEnd() throws IOException {
-        _prepareToken();
-        if (_peek() != ']') return false;
-
-        bufferedToken = null;
-        _activateContainerPath();
-        _read();
-
-        _popContainer();
-        _valueDone();
-        _clearActivePath();
+    public boolean nextElement() throws IOException {
+        if (endContainerIfPresent(']')) return false;
+        if (_peek() == -1 || _peek() == '}') throw _error("expected array element", _peek());
         return true;
     }
 
@@ -236,11 +149,11 @@ public final class SimpleJsonParser extends StreamingParser {
      */
     @Override
     public String nextName() throws IOException {
-        if (nextIfObjectEnd()) {
+        if (endContainerIfPresent('}')) {
             return null;
         }
 
-        bufferedToken = null;
+        bufferedType = null;
         _beforeName();
         _activateContainerPath();
 
@@ -253,7 +166,7 @@ public final class SimpleJsonParser extends StreamingParser {
 
         pendingName = name;
         containerStateStack[depth - 1] = OBJECT_VALUE;
-        bufferedToken = null;
+        bufferedType = null;
         _clearActivePath();
 
         return name;
@@ -263,7 +176,7 @@ public final class SimpleJsonParser extends StreamingParser {
      * Reads next scalar as string.
      */
     private String _readStringValue() throws IOException {
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             String value = _readString();
@@ -277,15 +190,15 @@ public final class SimpleJsonParser extends StreamingParser {
 
     @Override
     public String readString() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
         return _readStringValue();
     }
 
     @Override
     public LocalDate readLocalDate() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
 
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             // Common dates can be read from the current contiguous input buffer.
@@ -315,9 +228,9 @@ public final class SimpleJsonParser extends StreamingParser {
 
     @Override
     public LocalTime readLocalTime() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
 
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             // Only canonical, unescaped ISO time strings use the raw buffer.
@@ -361,9 +274,9 @@ public final class SimpleJsonParser extends StreamingParser {
 
     @Override
     public LocalDateTime readLocalDateTime() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
 
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             // Parse canonical, unescaped text directly from the current input buffer.
@@ -399,9 +312,9 @@ public final class SimpleJsonParser extends StreamingParser {
 
     @Override
     public Instant readInstant() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
 
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             // Decode canonical, unescaped UTC text directly from the input buffer.
@@ -436,9 +349,9 @@ public final class SimpleJsonParser extends StreamingParser {
 
     @Override
     public OffsetDateTime readOffsetDateTime() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
 
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             // Parse canonical, unescaped ISO text directly from the input buffer.
@@ -471,9 +384,9 @@ public final class SimpleJsonParser extends StreamingParser {
 
     @Override
     public OffsetTime readOffsetTime() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
 
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             // Canonical, unescaped text can be parsed directly from this buffer.
@@ -508,13 +421,13 @@ public final class SimpleJsonParser extends StreamingParser {
     /** Reads scalar as number. */
     @Override
     public Number readNumber() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
         return _readNumberValue(false);
     }
 
     @Override
     public Number readNumberExact() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
         return _readNumberValue(true);
     }
 
@@ -553,7 +466,7 @@ public final class SimpleJsonParser extends StreamingParser {
      */
     @Override
     public BigInteger readBigInteger() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
         return _readBigIntegerValue();
     }
 
@@ -562,13 +475,13 @@ public final class SimpleJsonParser extends StreamingParser {
      */
     @Override
     public BigDecimal readBigDecimal() throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
         return _readBigDecimalValue();
     }
 
     @Override
     public boolean readBooleanValue() throws IOException {
-        bufferedToken = null;
+        bufferedType = null;
         _prepareToken();
         _prepareValuePathUnchecked();
         try {
@@ -582,11 +495,13 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     @Override
-    public boolean nextIfNull() throws IOException {
-        _prepareToken();
-        if (_peek() != 'n') return false;
+    public boolean readIfNull() throws IOException {
+        boolean fieldName = _prepareToken();
+        int c = _peek();
+        if (fieldName || !_isValueStart(c)) throw _error("expected value", c);
+        if (c != 'n') return false;
 
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
 
         try {
@@ -604,10 +519,9 @@ public final class SimpleJsonParser extends StreamingParser {
      * Skips next scalar or nested value.
      */
     @Override
-    public void skipNode() throws IOException {
-        Token token = peekToken();
-        if (token.jsonType() == JsonType.UNKNOWN) throw _error("expected value", _peek());
-        bufferedToken = null;
+    public void skip() throws IOException {
+        peek();
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             _skipValue();
@@ -619,11 +533,11 @@ public final class SimpleJsonParser extends StreamingParser {
 
     @Override
     public Object readRaw(NodeConfig config) throws IOException {
-        if (nextIfNull()) return null;
-        switch (peekToken()) {
-            case OBJECT_START:
+        if (readIfNull()) return null;
+        switch (peek()) {
+            case OBJECT:
                 return _readRawObject(config);
-            case ARRAY_START:
+            case ARRAY:
                 return _readRawArray(config);
             case STRING:
                 return _readStringValue();
@@ -632,25 +546,25 @@ public final class SimpleJsonParser extends StreamingParser {
             case BOOLEAN:
                 return readBooleanValue();
             default:
-                throw new BindingException("unexpected token '" + peekToken() + "'");
+                throw new BindingException("unexpected token '" + peek() + "'");
         }
     }
 
     @Override
     public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
         return _readRawObject(config);
     }
 
     @Override
     public List<Object> readRawArray(NodeConfig config) throws IOException {
-        if (nextIfNull()) return null;
+        if (readIfNull()) return null;
         return _readRawArray(config);
     }
 
     private Map<String, Object> _readRawObject(NodeConfig config) throws IOException {
         Map<String, Object> value = new LinkedHashMap<>();
-        readObjectStart();
+        beginObject();
         String name;
         while ((name = nextName()) != null) {
             value.put(name, readRaw(config));
@@ -660,8 +574,8 @@ public final class SimpleJsonParser extends StreamingParser {
 
     private List<Object> _readRawArray(NodeConfig config) throws IOException {
         List<Object> value = new ArrayList<>();
-        readArrayStart();
-        while (!nextIfArrayEnd()) {
+        beginArray();
+        while (nextElement()) {
             value.add(readRaw(config));
         }
         return value;
@@ -675,7 +589,7 @@ public final class SimpleJsonParser extends StreamingParser {
         inputClosed = true;
         inputPos = 0;
         inputLimit = 0;
-        bufferedToken = null;
+        bufferedType = null;
         // The input reader belongs to the caller.
     }
 
@@ -699,7 +613,7 @@ public final class SimpleJsonParser extends StreamingParser {
     private boolean inputEof;
     private boolean inputClosed;
     private int pos = 0;
-    private Token bufferedToken = null;
+    private JsonType bufferedType = null;
     private int[] containerStateStack = new int[8];
     // The path to each open container. Skipped names use reusable builders;
     // ordinary successful reads do not allocate PathSegment chains.
@@ -811,7 +725,7 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     private Number _readNumberValue(boolean exactNumbers) throws IOException {
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             _scanNumber(true, exactNumbers ? Integer.MAX_VALUE : MAX_GENERIC_NUMBER_LENGTH);
@@ -843,7 +757,7 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     private long _readLongValue(long min, long max, String error) throws IOException {
-        bufferedToken = null;
+        bufferedType = null;
         _prepareToken();
         _prepareValuePathUnchecked();
         try {
@@ -861,7 +775,7 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     private double _readDoubleValue(boolean floatValue) throws IOException {
-        bufferedToken = null;
+        bufferedType = null;
         _prepareToken();
         _prepareValuePathUnchecked();
         try {
@@ -888,7 +802,7 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     private BigInteger _readBigIntegerValue() throws IOException {
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             _scanNumber(true, Integer.MAX_VALUE);
@@ -902,7 +816,7 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     private BigDecimal _readBigDecimalValue() throws IOException {
-        bufferedToken = null;
+        bufferedType = null;
         _prepareValuePathUnchecked();
         try {
             _scanNumber(true, Integer.MAX_VALUE);

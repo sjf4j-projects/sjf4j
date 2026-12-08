@@ -42,6 +42,40 @@ non-wrapper values use Java null checks; known single-layer wrappers use
 direct presence checks; unknown or nested wrappers use Runtime Optionals.
 This is not a member-presence predicate.
 
+### Logical streaming cursor
+
+Runtime and future shared streaming code generation use a logical value
+cursor, not a physical token cursor. Backend lookahead and token position
+are private implementation details. A root value, a member selected by
+`nextName` / `nextNameMatch`, or an element selected by `nextElement`
+is pending until consumed.
+
+- `peek` returns the type without consuming the pending logical value; `readIfNull`
+  consumes it only when it is null. Both require a pending value; neither
+  reports EOF, a member name or a container end as a value.
+- `beginObject` / `beginArray` enter the corresponding container and
+  return true, consume a null and return false, or reject another type.
+- `nextName` / `nextNameMatch` and `nextElement` select a child without
+  consuming its value, or consume the enclosing end marker and report end.
+- A typed scalar read, `readRaw` or `skip` consumes one complete
+  pending value. Nested traversal consumes a complete container by reaching
+  its end. A child must be consumed before selecting the next sibling.
+- `end` verifies document completion. The contract does not provide
+  recovery from malformed input or invalid caller sequencing. An unexpected
+  EOF or invalid value position fails with an exception, not a type sentinel.
+
+Runtime Binding and generated wrapper calls use the same value-oriented
+operations. Inspection returns a JSON type only for a pending value; EOF,
+member names and container ends are not value types. Native generated
+readers retain their specialized physical cursor paths. Streaming code
+generation must own all native/wrapper handoffs; upper-level operation
+emitters must not depend on physical lookahead.
+
+The generator uses the corresponding `beginObject` / `beginArray` and
+explicit `endObject` / `endArray` scope operations. Unlike a reader, the
+generator chooses when a container ends. Value and name writes retain the
+`write` prefix; native output operations and separator handling are unchanged.
+
 ### Compile-time type and codec queries
 
 `TypeSystem.nodeKind` is the sole compile-time node classification. It returns

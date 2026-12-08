@@ -1,5 +1,7 @@
 package org.sjf4j.backend.jsonp.binding;
 
+import org.sjf4j.JsonType;
+
 import jakarta.json.Json;
 import jakarta.json.stream.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -36,15 +38,13 @@ class JsonpParserTest {
         {
             JsonpParser parser = parser("{\"id\":null}");
             try {
-                assertEquals(StreamingParser.Token.OBJECT_START, parser.peekToken());
-                assertFalse(parser.nextIfArrayStart());
-                parser.readObjectStart();
-                assertEquals(StreamingParser.Token.NAME, parser.peekToken());
+                assertEquals(JsonType.OBJECT, parser.peek());
+                assertTrue(parser.beginObject());
                 assertEquals("id", parser.nextName());
-                assertEquals(StreamingParser.Token.NULL, parser.peekToken());
-                assertTrue(parser.nextIfNull());
-                assertTrue(parser.nextIfObjectEnd());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertEquals(JsonType.NULL, parser.peek());
+                assertTrue(parser.readIfNull());
+                assertNull(parser.nextName());
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
 
             } finally {
@@ -63,9 +63,9 @@ class JsonpParserTest {
         {
             JsonpParser parser = parser("{\"unknown\":[1,{\"nested\":true}],\"legacyName\":\"Ada\",\"id\":7}");
             try {
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals(NameMatcher.UNKNOWN, parser.nextNameMatch(matcher));
-                parser.skipNode();
+                parser.skip();
                 assertEquals(name, parser.nextNameMatch(matcher));
                 assertEquals("Ada", parser.readString());
                 assertEquals(id, parser.nextNameMatch(matcher));
@@ -84,7 +84,7 @@ class JsonpParserTest {
         {
             JsonpParser parser = parser("[1.9,128,1.25e2,123456789012345678901234567890,1.20e-3,\"x\",null,\"\",\"xy\"]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(1, parser.readIntValue());
                 assertThrows(ArithmeticException.class, parser::readByteValue);
                 assertEquals(125d, parser.readDoubleValue());
@@ -94,7 +94,7 @@ class JsonpParserTest {
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertThrows(BindingException.class, parser::readCharValue);
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -107,7 +107,7 @@ class JsonpParserTest {
         {
             JsonpParser parser = parser("[2147483647,-2147483648,32767,-32768,127,-128,1.9]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(Integer.MAX_VALUE, parser.readIntValue());
                 assertEquals(Integer.MIN_VALUE, parser.readIntValue());
                 assertEquals(Short.MAX_VALUE, parser.readShortValue());
@@ -115,7 +115,7 @@ class JsonpParserTest {
                 assertEquals(Byte.MAX_VALUE, parser.readByteValue());
                 assertEquals(Byte.MIN_VALUE, parser.readByteValue());
                 assertEquals(1, parser.readIntValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -129,13 +129,13 @@ class JsonpParserTest {
         {
             JsonpParser parser = parser("[32768,-32769,128,-129,7]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertThrows(ArithmeticException.class, parser::readShortValue);
                 assertThrows(ArithmeticException.class, parser::readShortValue);
                 assertThrows(ArithmeticException.class, parser::readByteValue);
                 assertThrows(ArithmeticException.class, parser::readByteValue);
                 assertEquals(7, parser.readIntValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -163,7 +163,7 @@ class JsonpParserTest {
                 assertNull(value.get("empty"));
                 assertEquals(LinkedHashMap.class, value.get("nested").getClass());
                 assertEquals(ArrayList.class, value.get("items").getClass());
-                assertEquals(StreamingParser.Token.EOF, parser.peekToken());
+                assertThrows(Exception.class, parser::peek);
                 parser.end();
 
             } finally {
@@ -177,10 +177,10 @@ class JsonpParserTest {
         {
             JsonpParser parser = parser("[{\"discard\":[1,{\"nested\":true},null]},\"kept\"]");
             try {
-                parser.readArrayStart();
-                parser.skipNode();
+                assertTrue(parser.beginArray());
+                parser.skip();
                 assertEquals("kept", parser.readString());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();
@@ -190,7 +190,7 @@ class JsonpParserTest {
         {
             JsonpParser parser = parser("null null");
             try {
-                assertThrows(Exception.class, parser::nextIfNull);
+                assertThrows(Exception.class, parser::readIfNull);
 
             } finally {
                 parser.close();
@@ -210,7 +210,7 @@ class JsonpParserTest {
             try {
                 assertEquals(1, parser.readIntValue());
                 assertEquals(2, parser.readIntValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -254,7 +254,7 @@ class JsonpParserTest {
         {
             JsonpParser parser = new JsonpParser(truncated);
             try {
-                IOException error = assertThrows(IOException.class, parser::skipNode);
+                IOException error = assertThrows(IOException.class, parser::skip);
                 assertTrue(error.getMessage().contains("composite end"));
 
             } finally {
@@ -277,9 +277,9 @@ class JsonpParserTest {
         {
             JsonpParser parser = new JsonpParser(legacy);
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(7, parser.readIntValue());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {
@@ -293,11 +293,11 @@ class JsonpParserTest {
         {
             JsonpParser parser = parser("[9223372036854775807,-9223372036854775808,9223372036854775808]");
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(Long.MAX_VALUE, parser.readLongValue());
                 assertEquals(Long.MIN_VALUE, parser.readLongValue());
                 assertThrows(ArithmeticException.class, parser::readLongValue);
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
 
             } finally {
                 parser.close();

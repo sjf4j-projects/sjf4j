@@ -49,16 +49,16 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
     public boolean indexedListTraversal() { return false; }
 
     @Override
-    public void startObject(JavaWriter out) { out.line("generator.writeObjectStart();"); }
+    public void startObject(JavaWriter out) { out.line("generator.beginObject();"); }
 
     @Override
-    public void endObject(JavaWriter out) { out.line("generator.writeObjectEnd();"); }
+    public void endObject(JavaWriter out) { out.line("generator.endObject();"); }
 
     @Override
-    public void startArray(JavaWriter out) { out.line("generator.writeArrayStart();"); }
+    public void startArray(JavaWriter out) { out.line("generator.beginArray();"); }
 
     @Override
-    public void endArray(JavaWriter out) { out.line("generator.writeArrayEnd();"); }
+    public void endArray(JavaWriter out) { out.line("generator.endArray();"); }
 
     @Override
     public void writeNull(JavaWriter out) { out.line("generator.writeNull();"); }

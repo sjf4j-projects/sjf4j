@@ -29,7 +29,7 @@ import java.util.Map;
 public final class Fastjson2Parser extends StreamingParser {
 
     private final JSONReader reader;
-    private Token peeked;
+    private JsonType peeked;
 
     /**
      * Creates a reader around a Fastjson2 JSON cursor.
@@ -100,9 +100,10 @@ public final class Fastjson2Parser extends StreamingParser {
     }
 
     @Override
-    public Token peekToken() {
+    public JsonType peek() throws IOException {
         if (peeked == null) {
-            peeked = reader.isEnd() ? Token.EOF : _token(reader.current());
+            if (reader.isEnd()) throw new IOException("expected value, but was EOF");
+            peeked = valueType(reader.current());
         }
         return peeked;
     }
@@ -111,38 +112,6 @@ public final class Fastjson2Parser extends StreamingParser {
     public void end() throws IOException {
         if (!reader.isEnd()) {
             throw new IOException("expected end of document");
-        }
-    }
-
-    @Override
-    public void readObjectStart() {
-        peeked = null;
-        if (!reader.nextIfObjectStart()) {
-            throw _expected("OBJECT_START");
-        }
-    }
-
-    @Override
-    public void readObjectEnd() {
-        peeked = null;
-        if (!reader.nextIfObjectEnd()) {
-            throw _expected("OBJECT_END");
-        }
-    }
-
-    @Override
-    public void readArrayStart() {
-        peeked = null;
-        if (!reader.nextIfArrayStart()) {
-            throw _expected("ARRAY_START");
-        }
-    }
-
-    @Override
-    public void readArrayEnd() {
-        peeked = null;
-        if (!reader.nextIfArrayEnd()) {
-            throw _expected("ARRAY_END");
         }
     }
 
@@ -318,8 +287,9 @@ public final class Fastjson2Parser extends StreamingParser {
     }
 
     @Override
-    public boolean nextIfNull() {
+    public boolean readIfNull() {
         if (!reader.nextIfNull()) {
+            requireValue();
             return false;
         }
         peeked = null;
@@ -327,45 +297,43 @@ public final class Fastjson2Parser extends StreamingParser {
     }
 
     @Override
-    public boolean nextIfObjectStart() {
-        if (!reader.nextIfObjectStart()) {
-            return false;
-        }
+    public boolean beginObject() {
+        peeked = null;
+        if (reader.nextIfObjectStart()) return true;
+        if (reader.nextIfNull()) return false;
+        throw _expected("OBJECT or null");
+    }
+
+    @Override
+    public boolean beginArray() {
+        peeked = null;
+        if (reader.nextIfArrayStart()) return true;
+        if (reader.nextIfNull()) return false;
+        throw _expected("ARRAY or null");
+    }
+
+    private boolean nextIfObjectEnd() {
+        if (!reader.nextIfObjectEnd()) return false;
         peeked = null;
         return true;
     }
 
     @Override
-    public boolean nextIfObjectEnd() {
-        if (!reader.nextIfObjectEnd()) {
+    public boolean nextElement() throws IOException {
+        if (reader.nextIfArrayEnd()) {
+            peeked = null;
             return false;
         }
-        peeked = null;
+        if (!isValueStart(reader.current())) {
+            throw new IOException("expected array element, but was " + (reader.isEnd() ? "EOF" : reader.current()));
+        }
         return true;
     }
 
     @Override
-    public boolean nextIfArrayStart() {
-        if (!reader.nextIfArrayStart()) {
-            return false;
-        }
-        peeked = null;
-        return true;
-    }
-
-    @Override
-    public boolean nextIfArrayEnd() {
-        if (!reader.nextIfArrayEnd()) {
-            return false;
-        }
-        peeked = null;
-        return true;
-    }
-
-    @Override
-    public void skipNode() throws IOException {
-        if (peekToken().jsonType() == JsonType.UNKNOWN) {
-            throw new IOException("expected value, but was '" + peekToken() + "'");
+    public void skip() throws IOException {
+        if (!isValueStart(reader.current())) {
+            throw new IOException("expected value, but was " + (reader.isEnd() ? "EOF" : reader.current()));
         }
         peeked = null;
         reader.skipValue();
@@ -395,8 +363,7 @@ public final class Fastjson2Parser extends StreamingParser {
                 if (current == '-' || current >= '0' && current <= '9') {
                     return reader.readNumber();
                 }
-                Token token = reader.isEnd() ? Token.EOF : _token(current);
-                throw new BindingException("unexpected token '" + token + "'");
+                throw new BindingException("unexpected token '" + (reader.isEnd() ? "EOF" : current) + "'");
         }
     }
 
@@ -420,23 +387,19 @@ public final class Fastjson2Parser extends StreamingParser {
         return value;
     }
 
-    private static Token _token(char ch) {
+    private static JsonType valueType(char ch) throws IOException {
         switch (ch) {
             case '{':
-                return Token.OBJECT_START;
-            case '}':
-                return Token.OBJECT_END;
+                return JsonType.OBJECT;
             case '[':
-                return Token.ARRAY_START;
-            case ']':
-                return Token.ARRAY_END;
+                return JsonType.ARRAY;
             case '"':
-                return Token.STRING;
+                return JsonType.STRING;
             case 't':
             case 'f':
-                return Token.BOOLEAN;
+                return JsonType.BOOLEAN;
             case 'n':
-                return Token.NULL;
+                return JsonType.NULL;
             case '-':
             case '0':
             case '1':
@@ -448,9 +411,20 @@ public final class Fastjson2Parser extends StreamingParser {
             case '7':
             case '8':
             case '9':
-                return Token.NUMBER;
+                return JsonType.NUMBER;
             default:
-                return Token.UNKNOWN;
+                throw new IOException("expected value, but was " + ch);
+        }
+    }
+
+    private static boolean isValueStart(char ch) {
+        return ch == '{' || ch == '[' || ch == '"' || ch == 't' || ch == 'f'
+                || ch == 'n' || ch == '-' || (ch >= '0' && ch <= '9');
+    }
+
+    private void requireValue() {
+        if (!isValueStart(reader.current())) {
+            throw new BindingException("expected value, but was " + (reader.isEnd() ? "EOF" : reader.current()));
         }
     }
 

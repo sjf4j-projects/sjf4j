@@ -1,5 +1,9 @@
 package org.sjf4j.binding.contract;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.Binder;
@@ -24,16 +28,16 @@ public abstract class JsonBindingContract {
             StreamingGenerator generator = binding.createGenerator(output);
             try {
                 generator.start();
-                generator.writeObjectStart();
+                generator.beginObject();
                 generator.writeName("items");
-                generator.writeArrayStart();
+                generator.beginArray();
                 generator.writeIntValue(1);
                 generator.writeArraySeparator();
                 generator.writeStringValue("x");
-                generator.writeArrayEnd();
+                generator.endArray();
                 generator.writeName("ok", true);
                 generator.writeBoolean(true);
-                generator.writeObjectEnd();
+                generator.endObject();
                 generator.end();
 
             } finally {
@@ -44,15 +48,15 @@ public abstract class JsonBindingContract {
             StreamingParser parser = binding.createParser(new StringReader(output.toString()));
             try {
                 parser.start();
-                parser.readObjectStart();
+                assertTrue(parser.beginObject());
                 assertEquals("items", parser.nextName());
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(1, parser.readIntValue());
                 assertEquals("x", parser.readString());
-                parser.readArrayEnd();
+                assertFalse(parser.nextElement());
                 assertEquals("ok", parser.nextName());
                 assertTrue(parser.readBooleanValue());
-                parser.readObjectEnd();
+                assertNull(parser.nextName());
                 parser.end();
 
             } finally {
