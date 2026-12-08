@@ -1152,8 +1152,9 @@ public class JsonPath {
      * Writes the value only when the parent container of the final path segment
      * already exists.
      * <p>
-     * Missing parent containers return {@code null} without writing. Once the
-     * parent exists, the final write follows the same last-segment rules as
+     * Missing parents, Java null and empty Optional parents return {@code null}
+     * without writing. Native JSON null at the final parent rejects writing.
+     * Once the parent exists, the final write follows the same last-segment rules as
      * {@link #put(Object, Object)}, including its POJO property restrictions.
      *
      * @return the previous value when a write occurred and the target shape

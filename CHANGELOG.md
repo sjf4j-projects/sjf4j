@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reuse lazily compiled global schema plans in a fixed global planning environment.
 
 ### Breaking Changes
+- Structural path Ensure and conditional writes distinguish Java null/empty Optional from native JSON null. Native null is an existing scalar; Ensure does not replace it automatically. JSON encoding, mapping, validation and RFC patch null semantics remain unchanged.
 - Removed `ExternalNode.convertContainer()`; mapping cannot construct immutable external containers.
 - Removed `SchemaRegistry.contains()`; global schemas resolve their static references exclusively against global resources.
 

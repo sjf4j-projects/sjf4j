@@ -12,8 +12,10 @@ import java.lang.annotation.Target;
  * <p>
  * Method parameters follow {@link PutByPath}: root first, value last, and any
  * path placeholders in between. If an intermediate parent is missing or
- * {@code null}, the generated method returns {@code null} for non-void methods
- * or returns immediately for {@code void} methods. Once the parent exists, the
+ * Java {@code null}, or an empty Optional, the generated method returns
+ * {@code null} for non-void methods or returns immediately for {@code void}
+ * methods. Native JSON null at the final parent is an existing scalar and
+ * rejects writing. Once the parent exists, the
  * final write follows {@link PutByPath} semantics.</p>
  *
  * <p>This annotation is useful for optional object graphs: it never creates

@@ -211,12 +211,13 @@ class Jackson3NodeTest {
         assertTrue(object.get("a") instanceof ObjectNode);
         assertTrue(object.get("items") instanceof ArrayNode);
         ObjectNode nullObject = object("{\"a\":null}");
-        JsonPath.parse("$.a.b").ensurePut(nullObject, JsonNodeFactory.instance.stringNode("value"));
-        assertTrue(nullObject.get("a") instanceof ObjectNode);
+        assertThrows(NodeException.class, () -> JsonPath.parse("$.a.b").ensurePut(
+                nullObject, JsonNodeFactory.instance.stringNode("value")));
+        assertSame(NullNode.instance, nullObject.get("a"));
         nullObject.set("value", NullNode.instance);
-        assertNull(JsonPath.parse("$.value").ensurePutIfAbsent(
+        assertSame(NullNode.instance, JsonPath.parse("$.value").ensurePutIfAbsent(
                 nullObject, JsonNodeFactory.instance.stringNode("replacement")));
-        assertEquals("replacement", nullObject.get("value").stringValue());
+        assertSame(NullNode.instance, nullObject.get("value"));
     }
 
     @Test

@@ -1426,7 +1426,7 @@ public final class NodeWalker {
         _addInArray(node, value, false);
     }
 
-    /** Appends unless the parent is logical JSON null. Wrong shapes remain errors. */
+    /** Appends unless the parent is Java null or an empty Optional. Wrong shapes remain errors. */
     public static void addInArrayIfParentPresent(Object node, Object value) {
         _addInArray(node, value, true);
     }
