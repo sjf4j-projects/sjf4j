@@ -16,6 +16,7 @@ import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.processor.path.PathPlan.Step;
 import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.type.TypeKind;
@@ -76,12 +77,13 @@ final class PathEmitter {
                             missing);
         }
 
+        String access = emitReadAccess(out, names, resolved.needsReadAccess);
         String current = root;
 
         for (Step step : resolved.steps) {
-            current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing);
+            current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing, false);
             String next = names.newName(stepHint(step));
-            emitRead(out, step, current, next, names, ReadMode.STRICT, missing);
+            emitRead(out, step, current, next, names, ReadMode.TOLERANT, missing, access);
             current = next;
         }
 
@@ -159,15 +161,16 @@ final class PathEmitter {
                             missing);
         }
 
+        String access = emitReadAccess(out, names, resolved.needsReadAccess);
         String current = root;
 
         for (Step step : resolved.steps) {
-            current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing);
+            current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing, false);
             String next = names.newName(stepHint(step));
-            emitRead(out, step, current, next, names, ReadMode.STRICT, missing);
+            emitRead(out, step, current, next, names, ReadMode.TOLERANT, missing, access);
             current = next;
         }
-        current = readPresentOwner(out, names, resolved.target.resolved.ownerType(), current, missing);
+        current = readPresentOwner(out, names, resolved.target.resolved.ownerType(), current, missing, true);
 
         boolean needOld =
                 method.getReturnType().getKind() != TypeKind.VOID &&
@@ -201,7 +204,7 @@ final class PathEmitter {
                         JavaWriter.stringLiteral(root) +
                         ");");
 
-        String current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan));
+        String current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan), true);
 
         for (Step step : resolved.steps) {
             String next = names.newName(stepHint(step));
@@ -225,12 +228,13 @@ final class PathEmitter {
                 continue;
             }
 
-            emitRead(out, step, current, next, names, ReadMode.ENSURE, null);
+            emitRead(out, step, current, next, names, ReadMode.ENSURE, null, null);
 
             boolean wrapped = types.nodeKind(step.resultType).isOptional();
             if (wrapped) next = reads.unwrapOptional(out, names, step.resultType, next, false);
             if (!step.resultType.getKind().isPrimitive()) {
-                String absent = wrapped ? next + " == null" : reads.logicalNull(step.resultType, next);
+                TypeMirror contentType = wrapped ? context.access.readOwnerType(step.resultType) : step.resultType;
+                String absent = logicalNull(contentType, next);
                 out.beginBlock("if (" + absent + ")");
                 if (!step.resolved.access().writable()) {
                     emitReadonlyEnsureFailure(out, step);
@@ -239,9 +243,9 @@ final class PathEmitter {
                     out.line(next + " = " + creationExpression(step.creation) + ";");
                     emitWrite(out, step, current, next, null, names);
                 } else {
-                    TypeMirror contentType = types.optionalConstructionType(step.creationType);
+                    TypeMirror createdType = types.optionalConstructionType(step.creationType);
                     String created = names.newName("created");
-                    out.line(JavaExpressions.concreteType(types, contentType) + " " + created
+                    out.line(JavaExpressions.concreteType(types, createdType) + " " + created
                             + " = " + creationExpression(step.creation) + ";");
                     emitWrite(out, step, current,
                             NodeWriteEmitter.wrapOptional(types, step.creationType, created), null, names);
@@ -275,16 +279,37 @@ final class PathEmitter {
      * --------------------------------------------------------------
      */
 
-    /** Projects a present owner before direct access; missing roots cannot be replaced. */
+    /** Allocates presence metadata only for tolerant dynamic reads. */
+    private String emitReadAccess(JavaWriter out, NameAllocator names, boolean needed) {
+        if (!needed) return null;
+        String access = names.newName("access");
+        out.line("org.sjf4j.node.NodeWalker.Access " + access + " = new org.sjf4j.node.NodeWalker.Access();");
+        return access;
+    }
+
+    /** Projects typed wrappers. Tolerant dynamic reads own their shape checks. */
     private String readPresentOwner(JavaWriter out, NameAllocator names, TypeMirror type,
-                                    String owner, String missing) {
+                                    String owner, String missing, boolean writeParent) {
         if (types.nodeKind(type).isOptional()) {
             owner = reads.unwrapOptional(out, names, type, owner, true);
-            out.line("if (" + owner + " == null) " + missing);
-        } else if (types.isObject(type)) {
-            out.line("if (" + reads.logicalNull(type, owner) + ") " + missing);
+            type = context.access.readOwnerType(type);
+            out.line("if (" + (writeParent ? logicalNull(type, owner) : owner + " == null") + ") " + missing);
+        } else if (writeParent && types.isCompileTimeUnknown(type)) {
+            out.line("if (" + logicalNull(type, owner) + ") " + missing);
         }
         return owner;
+    }
+
+    /** Logical JSON null, including registered or locally resolved external nodes. */
+    private String logicalNull(TypeMirror type, String value) {
+        ExternalNodeMetadata adapter = context.metadata.externalNode(type);
+        if (adapter != null) {
+            return value + " == null || " + adapter.reference() + ".jsonType(" + value + ").isNull()";
+        }
+        if (types.isCompileTimeUnknown(type)) {
+            return "org.sjf4j.JsonType.of(" + value + ").isNull()";
+        }
+        return reads.logicalNull(type, value);
     }
 
     private void emitRead(
@@ -294,7 +319,8 @@ final class PathEmitter {
             String target,
             NameAllocator names,
             ReadMode mode,
-            String missing) {
+            String missing,
+            String readAccess) {
 
         TypeMirror type = step.resolved.access().readType();
 
@@ -348,7 +374,8 @@ final class PathEmitter {
             case EXTERNAL: {
                 NodeAccess access = step.resolved.access();
                 boolean index = isIndexStep(step);
-                checkExternalShape(out, step, access.externalAdapter(), owner, index);
+                checkExternalShape(out, step, access.externalAdapter(), owner, index,
+                        mode == ReadMode.TOLERANT ? missing : null);
                 String expression = index ? reads.index(access, owner, rawIndexExpression(step))
                         : reads.name(access, owner, nameExpression(step));
                 out.line(JavaExpressions.concreteType(types, type) + " " + target + " = " + expression + ";");
@@ -356,9 +383,18 @@ final class PathEmitter {
             }
 
             case DYNAMIC:
-                emitObjectResult(out, type, target, isIndexStep(step)
-                        ? reads.index(step.resolved.access(), owner, rawIndexExpression(step))
-                        : reads.name(step.resolved.access(), owner, nameExpression(step)));
+                if (mode == ReadMode.TOLERANT) {
+                    boolean index = isIndexStep(step);
+                    out.line("org.sjf4j.node.NodeWalker.tryAccessIn" + (index ? "Array" : "Object")
+                            + "(" + owner + ", " + (index ? rawIndexExpression(step) : nameExpression(step))
+                            + ", " + readAccess + ");");
+                    out.line("if (!" + readAccess + ".present) " + missing);
+                    emitObjectResult(out, type, target, readAccess + ".node");
+                } else {
+                    emitObjectResult(out, type, target, isIndexStep(step)
+                            ? reads.index(step.resolved.access(), owner, rawIndexExpression(step))
+                            : reads.name(step.resolved.access(), owner, nameExpression(step)));
+                }
                 break;
 
             default:
@@ -367,7 +403,7 @@ final class PathEmitter {
                                 step.resolved.access().kind());
         }
 
-        if (mode == ReadMode.STRICT &&
+        if (mode == ReadMode.TOLERANT &&
                 !type.getKind().isPrimitive()) {
 
             out.line(
@@ -743,22 +779,24 @@ final class PathEmitter {
 
     private void emitAppend(JavaWriter out, Step step, String owner, String value) {
         String adapter = step.resolved.access().externalAdapter();
-        if (adapter != null) checkExternalShape(out, step, adapter, owner, true);
+        if (adapter != null) checkExternalShape(out, step, adapter, owner, true, null);
         out.line(NodeWriteEmitter.append(step.resolved.access(), owner, value) + ";");
     }
 
-    private void checkExternalShape(JavaWriter out, Step step, String adapter, String owner, boolean index) {
+    private void checkExternalShape(JavaWriter out, Step step, String adapter, String owner,
+                                    boolean index, String missing) {
         if (!index && step.parameter != null) {
             out.line("org.sjf4j.util.Asserts.notNull(" + nameExpression(step) + ", \"key\");");
         }
         out.line("if (" + adapter + ".jsonType(" + owner + ") != org.sjf4j.JsonType."
-                + (index ? "ARRAY" : "OBJECT") + ") throw new org.sjf4j.exception.NodeException("
-                + JavaWriter.stringLiteral(index ? "expected array node" : "expected object node") + ");");
+                + (index ? "ARRAY" : "OBJECT") + ") "
+                + (missing != null ? missing : "throw new org.sjf4j.exception.NodeException("
+                + JavaWriter.stringLiteral(index ? "expected array node" : "expected object node") + ");"));
     }
 
     private void emitExternalWrite(JavaWriter out, Step step, String adapter, String owner, String value, String old) {
         boolean index = isIndexStep(step);
-        checkExternalShape(out, step, adapter, owner, index);
+        checkExternalShape(out, step, adapter, owner, index, null);
         if (!index) {
             emitOptionalOld(out, step, old, NodeWriteEmitter.name(step.resolved.access(), owner, nameExpression(step), value));
             return;
@@ -799,11 +837,19 @@ final class PathEmitter {
         }
 
         String old = names.newName("oldValue");
-        emitRead(out, target, owner, old, names, ReadMode.ENSURE, null);
+        emitRead(out, target, owner, old, names, ReadMode.ENSURE, null, null);
 
         TypeMirror oldType = target.resolved.access().readType();
-        boolean transparent = types.isObject(oldType) || types.nodeKind(oldType).isOptional();
-        out.beginBlock("if (" + (transparent ? "!(" + reads.logicalNull(oldType, old) + ")" : old + " != null") + ")");
+        TypeMirror contentType = context.access.readOwnerType(oldType);
+        String absent;
+        if (types.nodeKind(oldType).isOptional() && types.isCompileTimeUnknown(contentType)) {
+            String content = reads.unwrapOptional(out, names, oldType, old, false);
+            absent = logicalNull(contentType, content);
+        } else {
+            absent = logicalNull(oldType, old);
+        }
+        out.beginBlock("if (" + (absent.equals(old + " == null")
+                ? old + " != null" : "!(" + absent + ")") + ")");
 
         if (resolved.plan.method
                 .getReturnType()
@@ -1032,7 +1078,7 @@ final class PathEmitter {
     }
 
     private enum ReadMode {
-        STRICT,
+        TOLERANT,
         ENSURE
     }
 

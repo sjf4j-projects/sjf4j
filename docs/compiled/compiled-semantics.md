@@ -431,7 +431,12 @@ See [CompiledJdbcMapper][jdbcannotation].
 Compiled unit: typed path access and find traversal. Get/put support
 Name/Index/Param; find additionally supports wildcard, union, slice,
 descendant and filter. Unknown nodes use Y rather than whole JsonPath
-fallback. Unsupported static access, invalid path/signature, impossible
+fallback. Get and ordinary Put parent lookup use tolerant dynamic selection:
+a missing or inapplicable intermediate selector terminates lookup, without
+swallowing accessor exceptions. Once a write parent is present, the final
+structural write remains strict. Ensure uses strict intermediate access and
+logical JSON null to decide whether to materialize or replace a child;
+locally resolved external adapters remain direct calls. Unsupported static access, invalid path/signature, impossible
 write/ensure allocation and unsafe Map keys are E when detected. A find
 selector inapplicable to a known shape can correctly select nothing.
 Set supports wildcard/filter traversal, not index or slice selection; this
