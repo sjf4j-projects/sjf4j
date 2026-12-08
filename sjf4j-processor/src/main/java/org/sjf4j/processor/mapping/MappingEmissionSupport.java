@@ -46,13 +46,8 @@ final class MappingEmissionSupport {
                 || types.isObject(plan.primarySourceType()));
     }
 
-    /** Tests a resolved member without confusing a present null with absence. */
-    static String memberPresent(NodeAccess access, String owner, String name) {
-        return memberPresent(access, owner, name, false);
-    }
-
     /** A known external object root need not repeat its shape check. */
-    static String memberPresent(NodeAccess access, String owner, String name, boolean knownObject) {
+    private static String memberPresent(NodeAccess access, String owner, String name, boolean knownObject) {
         String key = JavaWriter.stringLiteral(name);
         switch (access.kind()) {
             case PROPERTY: return "true";
