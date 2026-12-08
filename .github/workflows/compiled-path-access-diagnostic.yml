@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [map, jsonnode, typed, direct]
+        group: [map, jsonnode, typed, direct, external]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,7 +37,7 @@ jobs:
         shell: bash
         env:
           GROUP: ${{ matrix.group }}
-          BASE: c84bdd32dac5032499e82fc8fe54df0d5c3ff673
+          BASE: ${{ matrix.group == 'external' && '1711627f98446083fa33933075b20a86e7c54927' || 'c84bdd32dac5032499e82fc8fe54df0d5c3ff673' }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
@@ -63,6 +63,73 @@ jobs:
                 args=('^org\.sjf4j\.testbench\.path\.CompiledNavigatorBenchmark\..*_(native|bytecodepath|jsonpath|compiledNavigator)$')
               elif [[ "$GROUP" == direct ]]; then
                 args=('^org\.sjf4j\.testbench\.path\.PathFullBenchmark\.(map|jsonnode|pojo)_direct_(runtime|jayway|compiled)$' -p sizeKb=10)
+              elif [[ "$GROUP" == external ]]; then
+                args=('^org\.sjf4j\.testbench\.path\.PathFullBenchmark\.jsonnode_(wildcard|filter|descendant|slice)_(runtime|jayway|compiled)\..*' -p "representation=$GROUP")
+              fi
+              java -jar "$JAR" "${args[@]}" -t 1 -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc -rf json -rff "$OUT/$variant/result.json" | tee "$OUT/$variant/result.log"
+            )
+            git worktree remove --force "$WORK"
+          done
+      - name: Report reference ratios and allocation
+        shell: bash
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os, pathlib, statistics
+          group = os.environ["GROUP"]
+          root = pathlib.Path("diagnostics") / group
+          scores, alloc, sizes = {}, {}, {}
+          for variant in ("base", "head"):
+              rows = json.loads((root / variant / "result.json").read_text())
+              scores[variant], alloc[variant] = {}, {}
+              for row in rows:
+                  method = row["benchmark"].rsplit(".", 1)[-1]
+                  key = (method, row.get("params", {}).get("wrapper", ""))
+                  raw = row["primaryMetric"]["rawData"]
+                  assert len(raw) == 2 and all(len(fork) == 3 for fork in raw), row
+                  scores[variant][key] = statistics.mean(statistics.mean(fork) for fork in raw)
+                  alloc[variant][key] = row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+              expected = 36 if group == "typed" else 8 if group == "direct" else 12 if group == "external" else 30
+              assert len(scores[variant]) == expected, (group, len(scores[variant]), expected)
+              sizes[variant] = int((root / variant / "jar-size.txt").read_text().strip())
+          assert scores["base"].keys() == scores["head"].keys()
+          growth = (sizes["head"] / sizes["base"] - 1) * 100
+          print(f"Core jar: {sizes['base']} -> {sizes['head']} bytes ({growth:+.2f}%)")
+          print("| Query | Wrapper | Reference | Base | Candidate | Change | Compiled B/op base -> candidate |")
+          print("|---|---|---|---:|---:|---:|---:|")
+          for key in sorted(scores["base"]):
+              method, wrapper = key
+              if group == "typed":
+                  if not method.endswith("_compiledNavigator"): continue
+                  prefix = method.removesuffix("compiledNavigator")
+                  references = ["native", "bytecodepath", "jsonpath"]
+              else:
+                  if not method.endswith("_compiled"): continue
+                  prefix = method.removesuffix("compiled")
+                  references = (["native", "runtime"] if group in ("map", "jsonnode") else
+                                ["jayway", "runtime"] if group in ("direct", "external") and not method.startswith("pojo_") else ["runtime"])
+              for reference in references:
+                  control = (prefix + reference, wrapper)
+                  a,b = (scores[v][control] / scores[v][key] for v in ("base", "head"))
+                  print(f"| {prefix.rstrip('_')} | {wrapper or '-'} | {reference} | {a:.3f}x | {b:.3f}x | {(b/a-1)*100:+.2f}% | {alloc['base'][key]:.1f} -> {alloc['head'][key]:.1f} |")
+          if group in ("map", "jsonnode"):
+              print("\n| Runtime query | Wrapper | Reference | Base | Candidate | Change | Runtime B/op base -> candidate |")
+              print("|---|---|---|---:|---:|---:|---:|")
+              for key in sorted(scores["base"]):
+                  method, wrapper = key
+                  if not method.endswith("_runtime"): continue
+                  control = (method.removesuffix("runtime") + "native", wrapper)
+                  a,b = (scores[v][control] / scores[v][key] for v in ("base", "head"))
+                  print(f"| {method.removesuffix('_runtime')} | {wrapper} | native | {a:.3f}x | {b:.3f}x | {(b/a-1)*100:+.2f}% | {alloc['base'][key]:.1f} -> {alloc['head'][key]:.1f} |")
+          assert growth <= 3
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compiled-path-access-${{ matrix.group }}-${{ github.run_id }}
+          path: diagnostics/
+ -p sizeKb=10)
               else
                 args=('^org\.sjf4j\.testbench\.path\.CompiledPathAccessBenchmark\..*' -p "representation=$GROUP")
               fi
