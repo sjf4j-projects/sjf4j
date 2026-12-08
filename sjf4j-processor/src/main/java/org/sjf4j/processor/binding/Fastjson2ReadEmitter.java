@@ -1,5 +1,6 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.streaming.ReadOperations;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.GeneratedClass;
 
@@ -20,52 +21,14 @@ import java.util.Map;
  * specialized. The slower generic matcher path is a separate generated helper
  * so it does not inflate the inlineable field-read loop.</p>
  */
-final class Fastjson2ReadEmitter implements NativeReadEmitter {
+final class Fastjson2ReadEmitter {
 
     private final BindingNames names;
+    private final ReadOperations operations;
 
-    Fastjson2ReadEmitter(BindingNames names) {
+    Fastjson2ReadEmitter(BindingNames names, ReadOperations operations) {
         this.names = names;
-    }
-
-    @Override
-    public void emitObjectStart(JavaWriter out, boolean insideObject) {
-        if (insideObject) {
-            out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
-        } else {
-            emitNativeStart(out, "OBJECT_START", "nextIfObjectStart");
-        }
-    }
-
-    @Override
-    public void emitArrayStart(JavaWriter out, boolean insideArray) {
-        if (insideArray) {
-            out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
-        } else {
-            emitNativeStart(out, "ARRAY_START", "nextIfArrayStart");
-        }
-    }
-
-    private void emitNativeStart(JavaWriter out, String kind, String startMethod) {
-        out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
-        out.beginBlock("if (!nativeParser." + startMethod + "())");
-        out.beginBlock("if (nativeParser.nextIfNull())");
-        out.line("return null;");
-        out.endBlock();
-        out.line("throw new org.sjf4j.exception.BindingException(\"expected token '"
-                + kind + "', but got \" + nativeParser.current());");
-        out.endBlock();
-    }
-
-    @Override
-    public void emitArrayLoopStart(JavaWriter out, BindingValue element) {
-        out.beginBlock("while (!nativeParser.nextIfArrayEnd())");
-    }
-
-    @Override
-    public String arrayElementReadExpression(BindingValue element, String normalRead) {
-        String nativeRead = nativeScalarRead(element);
-        return nativeRead != null ? nativeRead : normalRead;
+        this.operations = operations;
     }
 
     void emitProperties(JavaWriter out, BindingValue value, ReadEmitter reads, boolean creator) {
@@ -95,7 +58,7 @@ final class Fastjson2ReadEmitter implements NativeReadEmitter {
                 out.indent();
                 for (BindingProperty property : entry.getValue()) {
                     out.beginBlock("if (" + rawMatchCall(property.name()) + ")");
-                    String nativeRead = nativeScalarRead(property.value());
+                    String nativeRead = operations.nativeScalarRead(property.value().scalar(), property.value().primitive());
                     if (nativeRead != null) {
                         reads.emitPropertyReadExpression(out, property, "value", nativeRead);
                     } else {
@@ -145,39 +108,6 @@ final class Fastjson2ReadEmitter implements NativeReadEmitter {
         out.dedent();
         out.endBlock();
         out.endBlock();
-    }
-
-    /**
-     * Experimental native scalar path. Keep nullable wrappers, enums, custom
-     * conversions, containers and fallback on the existing StreamingParser
-     * contract. Raw name matching in the enclosing loop guarantees a pending
-     * value; the wrapper peek cache is already clear at this point.
-     */
-    private static String nativeScalarRead(BindingValue value) {
-        if (value.kind() == BindingValue.Kind.STRING) {
-            return "nativeParser.readString()";
-        }
-        if (!value.primitive()) {
-            return null;
-        }
-        switch (value.kind()) {
-            case BOOLEAN:
-                return "nativeParser.readBoolValue()";
-            case BYTE:
-                return "nativeParser.readInt8Value()";
-            case SHORT:
-                return "nativeParser.readInt16Value()";
-            case INT:
-                return "nativeParser.readInt32Value()";
-            case LONG:
-                return "nativeParser.readInt64Value()";
-            case FLOAT:
-                return "nativeParser.readFloatValue()";
-            case DOUBLE:
-                return "nativeParser.readDoubleValue()";
-            default:
-                return null;
-        }
     }
 
     String fallbackMethod(BindingValue value) {

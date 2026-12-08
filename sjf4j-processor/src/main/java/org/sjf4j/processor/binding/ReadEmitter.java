@@ -1,6 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.JsonType;
 import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.processor.streaming.ReadOperations;
 import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -22,10 +24,9 @@ final class ReadEmitter {
     private final BackendSpec backend;
     private final BindingNames names;
     private final boolean exactNumbers;
-    private final JacksonReadEmitter jackson;
     private final Jackson3NativeReadEmitter jackson3Native;
     private final Fastjson2ReadEmitter fastjson2;
-    private final NativeReadEmitter nativeRead;
+    private final ReadOperations operations;
 
     ReadEmitter(CompilationContext context, BackendSpec backend, BindingNames names,
                 boolean exactNumbers) {
@@ -33,12 +34,10 @@ final class ReadEmitter {
         this.backend = backend;
         this.names = names;
         this.exactNumbers = exactNumbers;
-        this.jackson = backend.backend() == Backend.JACKSON2 || backend.backend() == Backend.JACKSON3
-                ? new JacksonReadEmitter(backend.backend()) : null;
+        this.operations = ReadOperations.forBackend(backend.backend());
         this.jackson3Native = backend.backend() == Backend.JACKSON3 ? new Jackson3NativeReadEmitter(names) : null;
         this.fastjson2 = backend.backend() == Backend.FASTJSON2
-                ? new Fastjson2ReadEmitter(names) : null;
-        this.nativeRead = jackson != null ? jackson : fastjson2;
+                ? new Fastjson2ReadEmitter(names, operations) : null;
     }
 
     void registerEnums(BindingValue value) {
@@ -116,7 +115,7 @@ final class ReadEmitter {
 
         StringBuilder line = new StringBuilder();
         line.append("private static final ")
-                .append(jackson == null ? NAME_MATCHER : jackson.matcherFieldType(backend.matcherType()))
+                .append(operations.matcherFieldType(backend.matcherType()))
                 .append(' ')
                 .append(matcherFieldName(value))
                 .append(" = new ")
@@ -219,7 +218,7 @@ final class ReadEmitter {
             BindingValue child = subtype.compiled;
             out.line("case " + subtype.jsonType.name() + ":");
             out.indent();
-            if (nativeRead != null) nativeRead.prepareDispatchedValue(out, child);
+            operations.prepareDispatchedValue(out, nativeContainer(child));
             out.line("return " + readExpression(child, "parser") + ";");
             out.dedent();
         }
@@ -430,9 +429,9 @@ final class ReadEmitter {
             return;
         }
 
-        boolean nativeObject = nativeRead != null && !value.properties().isEmpty();
+        boolean nativeObject = operations.nativeContainers() && !value.properties().isEmpty();
         if (nativeObject) {
-            nativeRead.emitObjectStart(out, insideObject);
+            operations.emitObjectStart(out, insideObject);
         } else if (!insideObject) {
             emitObjectStart(out);
         }
@@ -450,7 +449,7 @@ final class ReadEmitter {
             }
 
             out.beginBlock("while ((nameIndex = "
-                    + (nativeObject && jackson != null ? jackson.nameMatchExpression(matcherFieldName(value))
+                    + (nativeObject ? operations.nameMatchExpression(matcherFieldName(value))
                     : "parser.nextNameMatch(" + matcherFieldName(value)
                     + (backend.usesExpectedNameMatch() ? ", expectedNameIndex" : "") + ")")
                     + ") != " + NAME_MATCHER + ".OBJECT_END)");
@@ -472,9 +471,9 @@ final class ReadEmitter {
     /** Compiled creator binding: typed arguments and deferred writable fields. */
     private void emitCreator(JavaWriter out, BindingValue value, boolean insideObject,
                              String consumedDiscriminator) {
-        boolean nativeObject = nativeRead != null && !value.properties().isEmpty();
+        boolean nativeObject = operations.nativeContainers() && !value.properties().isEmpty();
         if (nativeObject) {
-            nativeRead.emitObjectStart(out, insideObject);
+            operations.emitObjectStart(out, insideObject);
         } else if (!insideObject) {
             emitObjectStart(out);
         }
@@ -531,7 +530,7 @@ final class ReadEmitter {
             out.line("int nameIndex;");
             if (backend.usesExpectedNameMatch()) out.line("int expectedNameIndex = 0;");
             out.beginBlock("while ((nameIndex = "
-                    + (nativeObject && jackson != null ? jackson.nameMatchExpression(matcherFieldName(value))
+                    + (nativeObject ? operations.nameMatchExpression(matcherFieldName(value))
                     : "parser.nextNameMatch(" + matcherFieldName(value)
                     + (backend.usesExpectedNameMatch() ? ", expectedNameIndex" : "") + ")")
                     + ") != " + NAME_MATCHER + ".OBJECT_END)");
@@ -739,7 +738,7 @@ final class ReadEmitter {
         out.beginBlock("case ARRAY:");
         out.line("parser.beginArray();");
         out.line(type + " value = (" + type + ") " + adapter + ".createArrayNode(" + classLiteral + ");");
-        if (nativeRead != null) nativeRead.emitArrayStart(out, true);
+        if (operations.nativeContainers()) operations.emitArrayStart(out, true);
         emitArrayLoopStart(out, child);
         out.line(adapter + ".addInArray(value, " + arrayElementReadExpression(child) + ");");
         out.endBlock();
@@ -751,8 +750,7 @@ final class ReadEmitter {
     }
 
     private void emitArray(JavaWriter out, BindingValue value) {
-        if (nativeRead != null) nativeRead.emitArrayStart(out, false);
-        else emitArrayStart(out);
+        operations.emitArrayStart(out, false);
 
         String allocation = value.type().toString().replaceFirst("\\[\\]", "[8]");
         out.line(value.type() + " value = new " + allocation + ";");
@@ -769,8 +767,7 @@ final class ReadEmitter {
     }
 
     private void emitList(JavaWriter out, BindingValue value) {
-        if (nativeRead != null) nativeRead.emitArrayStart(out, false);
-        else emitArrayStart(out);
+        operations.emitArrayStart(out, false);
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, "") + ";");
         emitArrayLoopStart(out, value.elementValue());
@@ -781,8 +778,7 @@ final class ReadEmitter {
     }
 
     private void emitSet(JavaWriter out, BindingValue value) {
-        if (nativeRead != null) nativeRead.emitArrayStart(out, false);
-        else emitArrayStart(out);
+        operations.emitArrayStart(out, false);
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_SET, "") + ";");
         emitArrayLoopStart(out, value.elementValue());
@@ -805,31 +801,32 @@ final class ReadEmitter {
         out.line("return value;");
     }
 
-    private void emitArrayLoopStart(JavaWriter out, BindingValue element) {
-        if (nativeRead != null) {
-            nativeRead.emitArrayLoopStart(out, element);
-        } else {
-            out.beginBlock("while (parser.nextElement())");
+    /** Child cursor requirements are binding-plan facts, not backend operations. */
+    private static JsonType nativeContainer(BindingValue value) {
+        switch (value.kind()) {
+            case POJO:
+            case JOJO:
+                return value.properties().isEmpty() ? null : JsonType.OBJECT;
+            case ARRAY:
+            case LIST:
+            case SET:
+                return JsonType.ARRAY;
+            default:
+                return null;
         }
     }
 
+    private void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+        operations.emitArrayLoopStart(out, nativeContainer(element), element.scalar());
+    }
+
     private String arrayElementReadExpression(BindingValue element) {
-        String normalRead = readExpression(element, "parser");
-        return nativeRead != null
-                ? nativeRead.arrayElementReadExpression(element, normalRead)
-                : normalRead;
+        return operations.arrayElementReadExpression(element.scalar(), element.primitive(),
+                readExpression(element, "parser"));
     }
 
     private void emitObjectStart(JavaWriter out) {
-        out.beginBlock("if (!parser.beginObject())");
-        out.line("return null;");
-        out.endBlock();
-    }
-
-    private void emitArrayStart(JavaWriter out) {
-        out.beginBlock("if (!parser.beginArray())");
-        out.line("return null;");
-        out.endBlock();
+        operations.emitLogicalObjectStart(out);
     }
 
     /** Nullable raw readers preserve JSON null and existing ValueInfo decoding. */
@@ -854,59 +851,10 @@ final class ReadEmitter {
     private String readExpression(BindingValue value, String parser) {
         if (value.helperRequired()) return names.primaryHelper(value) + "(" + parser + ")";
 
+        ReadOperations.Scalar scalar = value.scalar();
+        if (scalar != null) return operations.scalarRead(parser, scalar, value.primitive(), exactNumbers);
+
         switch (value.kind()) {
-            case STRING:
-                return parser + ".readString()";
-
-            case CHARACTER:
-                return value.primitive()
-                        ? parser + ".readCharValue()"
-                        : parser + ".readChar()";
-
-            case BOOLEAN:
-                return value.primitive()
-                        ? parser + ".readBooleanValue()"
-                        : parser + ".readBoolean()";
-
-            case BYTE:
-                return value.primitive()
-                        ? parser + ".readByteValue()"
-                        : parser + ".readByte()";
-
-            case SHORT:
-                return value.primitive()
-                        ? parser + ".readShortValue()"
-                        : parser + ".readShort()";
-
-            case INT:
-                return value.primitive()
-                        ? parser + ".readIntValue()"
-                        : parser + ".readInt()";
-
-            case LONG:
-                return value.primitive()
-                        ? parser + ".readLongValue()"
-                        : parser + ".readLong()";
-
-            case FLOAT:
-                return value.primitive()
-                        ? parser + ".readFloatValue()"
-                        : parser + ".readFloat()";
-
-            case DOUBLE:
-                return value.primitive()
-                        ? parser + ".readDoubleValue()"
-                        : parser + ".readDouble()";
-
-            case NUMBER:
-                return parser + (exactNumbers ? ".readNumberExact()" : ".readNumber()");
-
-            case BIG_INTEGER:
-                return parser + ".readBigInteger()";
-
-            case BIG_DECIMAL:
-                return parser + ".readBigDecimal()";
-
             case VALUE_CODEC:
                 String rawReader = codecRawReader(value);
                 String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");

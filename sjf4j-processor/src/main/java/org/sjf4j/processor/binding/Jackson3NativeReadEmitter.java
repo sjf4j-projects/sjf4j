@@ -1,6 +1,7 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.streaming.Jackson3NativeReadOperations;
 import org.sjf4j.processor.type.CompiledNodeKind;
 
 import org.sjf4j.processor.code.NameHints;
@@ -22,7 +23,6 @@ import java.util.Set;
  */
 final class Jackson3NativeReadEmitter {
 
-    private static final String TOKEN = "tools.jackson.core.JsonToken";
     private static final String MATCHER = "tools.jackson.core.sym.PropertyNameMatcher";
 
     private final BindingNames names;
@@ -91,7 +91,7 @@ final class Jackson3NativeReadEmitter {
     }
 
     private void emitPojo(JavaWriter out, BindingValue value, ReadEmitter reads) {
-        emitContainerStart(out, "START_OBJECT");
+        Jackson3NativeReadOperations.emitContainerStart(out, "START_OBJECT");
         out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
                 java.util.Collections.emptyList(), false) + ";");
         out.line("int nameIndex;");
@@ -139,56 +139,18 @@ final class Jackson3NativeReadEmitter {
     }
 
     private void emitList(JavaWriter out, BindingValue value) {
-        emitContainerStart(out, "START_ARRAY");
+        Jackson3NativeReadOperations.emitContainerStart(out, "START_ARRAY");
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, "") + ";");
-        out.line(TOKEN + " elementToken;");
-        out.beginBlock("while ((elementToken = parser.nextToken()) != " + TOKEN + ".END_ARRAY)");
-        out.beginBlock("if (elementToken == null)");
-        out.line("throw new java.io.IOException(\"Unexpected EOF in array\");");
-        out.endBlock();
+        Jackson3NativeReadOperations.emitArrayLoopStart(out);
         out.line("value.add(" + readExpression(value.elementValue()) + ");");
         out.endBlock();
         out.line("return value;");
-    }
-
-    private static void emitContainerStart(JavaWriter out, String kind) {
-        out.line(TOKEN + " token = parser.currentToken();");
-        out.beginBlock("if (token == null || token == " + TOKEN + ".PROPERTY_NAME)");
-        out.line("token = parser.nextToken();");
-        out.endBlock();
-        out.beginBlock("if (token == " + TOKEN + ".VALUE_NULL)");
-        out.line("return null;");
-        out.endBlock();
-        out.beginBlock("if (token != " + TOKEN + "." + kind + ")");
-        out.line("throw new java.io.IOException(\"Expected " + kind + " but was \" + token);");
-        out.endBlock();
     }
 
     private String readExpression(BindingValue value) {
         if (value.helperRequired()) {
             return helperName(value) + "(parser)";
         }
-        String nullCheck = "parser.currentToken() == " + TOKEN + ".VALUE_NULL";
-        switch (value.kind()) {
-            case STRING:
-                return "org.sjf4j.backend.jackson3.binding.Jackson3NativeReadSupport.readString(parser)";
-            case BOOLEAN:
-                return value.primitive() ? "parser.getBooleanValue()"
-                        : "(" + nullCheck + " ? null : parser.getBooleanValue())";
-            case INT:
-                return value.primitive() ? "parser.getIntValue()"
-                        : "(" + nullCheck + " ? null : parser.getIntValue())";
-            case LONG:
-                return value.primitive() ? "parser.getLongValue()"
-                        : "(" + nullCheck + " ? null : parser.getLongValue())";
-            case FLOAT:
-                return value.primitive() ? "parser.getFloatValue()"
-                        : "(" + nullCheck + " ? null : parser.getFloatValue())";
-            case DOUBLE:
-                return value.primitive() ? "parser.getDoubleValue()"
-                        : "(" + nullCheck + " ? null : parser.getDoubleValue())";
-            default:
-                throw new AssertionError("Unsupported native Jackson3 scalar: " + value.kind());
-        }
+        return Jackson3NativeReadOperations.scalarRead(value.scalar(), value.primitive());
     }
 }

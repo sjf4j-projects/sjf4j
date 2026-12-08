@@ -1,4 +1,6 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.streaming;
+
+import org.sjf4j.JsonType;
 
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
@@ -7,17 +9,22 @@ import org.sjf4j.processor.code.JavaWriter;
  * Shared Jackson 2/3 native cursor generation. The processor selects the
  * concrete API names once; the generated code contains no backend dispatch.
  */
-final class JacksonReadEmitter implements NativeReadEmitter {
+final class JacksonReadOperations extends ReadOperations {
 
     private final boolean jackson2;
     private final String parserType;
     private final String tokenType;
 
-    JacksonReadEmitter(Backend backend) {
+    JacksonReadOperations(Backend backend) {
         jackson2 = backend == Backend.JACKSON2;
         String prefix = jackson2 ? "com.fasterxml.jackson.core." : "tools.jackson.core.";
         parserType = prefix + "JsonParser";
         tokenType = prefix + "JsonToken";
+    }
+
+    @Override
+    public boolean nativeContainers() {
+        return true;
     }
 
     @Override
@@ -30,11 +37,13 @@ final class JacksonReadEmitter implements NativeReadEmitter {
         emitNativeStart(out, "START_ARRAY", insideArray);
     }
 
-    String matcherFieldType(String nativeMatcher) {
+    @Override
+    public String matcherFieldType(String nativeMatcher) {
         return jackson2 ? nativeMatcher : "org.sjf4j.binding.NameMatcher";
     }
 
-    String nameMatchExpression(String matcherField) {
+    @Override
+    public String nameMatchExpression(String matcherField) {
         return jackson2
                 ? matcherField + ".matchNext(nativeParser, expectedNameIndex)"
                 : "parser.nextNameMatch(" + matcherField + ", expectedNameIndex)";
@@ -58,39 +67,24 @@ final class JacksonReadEmitter implements NativeReadEmitter {
         out.endBlock();
     }
 
-    /** Native container readers need the current token without wrapper lookahead. */
-    private static String nativeContainer(BindingValue value) {
-        switch (value.kind()) {
-            case POJO:
-            case JOJO:
-                return value.properties().isEmpty() ? null : "beginObject";
-            case ARRAY:
-            case LIST:
-            case SET:
-                return "beginArray";
-            default:
-                return null;
-        }
-    }
-
     @Override
-    public void prepareDispatchedValue(JavaWriter out, BindingValue value) {
-        String start = nativeContainer(value);
-        if (start != null) out.line("parser." + start + "();");
+    public void prepareDispatchedValue(JavaWriter out, JsonType nativeContainer) {
+        if (nativeContainer == JsonType.OBJECT) out.line("parser.beginObject();");
+        else if (nativeContainer == JsonType.ARRAY) out.line("parser.beginArray();");
     }
 
     /** Native array loops advance once. Wrapped scalar/runtime reads adopt that token. */
     @Override
-    public void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+    public void emitArrayLoopStart(JavaWriter out, JsonType nativeContainer, Scalar scalar) {
         out.beginBlock("while (nativeParser.nextToken() != " + tokenType + ".END_ARRAY)");
-        if (nativeContainer(element) == null && element.kind() != BindingValue.Kind.STRING) {
+        if (nativeContainer == null && scalar != Scalar.STRING) {
             out.line("parser.reuseCurrentToken();");
         }
     }
 
     @Override
-    public String arrayElementReadExpression(BindingValue element, String normalRead) {
-        return element.kind() == BindingValue.Kind.STRING
+    public String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
+        return scalar == Scalar.STRING
                 ? "parser.readCurrentString()" : normalRead;
     }
 }
