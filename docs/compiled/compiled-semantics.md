@@ -462,7 +462,7 @@ visitor implements both object and array callbacks and restores the parent
 frame after recursion, avoiding a capturing callback allocation per visited
 container. Name scans retain direct Map/List paths. Dynamic slices use bound indexed applicability instead
 of inspecting Set or Optional representations in generated source. Local
-ExternalNode adapters retain direct compiled calls. FilterCompiler selects exact-class guards and typed regex
+ExternalNode adapters retain direct compiled calls. Find and filter distinguish missing from present-null using direct adapter reads plus key membership or array bounds, without adapter-specific Access callbacks. FilterCompiler selects exact-class guards and typed regex
 specialization; emitters render those decisions without reclassifying nodes.
 These are compile-time plans, not generated runtime plan objects.
 

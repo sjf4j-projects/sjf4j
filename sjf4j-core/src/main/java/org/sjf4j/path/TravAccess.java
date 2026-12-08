@@ -120,7 +120,8 @@ public final class TravAccess extends NodeWalker.Access {
         node = null;
         present = false;
         if (info.externalNode != null) {
-            info.externalNode.accessForGetInObject(container, key, this);
+            node = info.externalNode.getInObject(container, key);
+            present = node != null || info.externalNode.containsInObject(container, key);
         } else {
             PropertyInfo property = info.pojoInfo.getPropertyNoAlias(key);
             if (property != null) {
@@ -147,7 +148,13 @@ public final class TravAccess extends NodeWalker.Access {
         }
         node = null;
         present = false;
-        info.externalNode.accessForGetInArray(container, idx, this);
+        node = info.externalNode.getInArray(container, idx);
+        if (node != null) {
+            present = true;
+        } else {
+            int size = info.externalNode.sizeInArray(container);
+            present = idx >= -size && idx < size;
+        }
     }
 
     /** Returns the bound array's size. Requires an ARRAY binding. */

@@ -3,7 +3,6 @@ package org.sjf4j.backend.jackson3.external;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
-import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 import org.sjf4j.util.Types;
@@ -208,25 +207,6 @@ public final class Jackson3Node implements ExternalNode<JsonNode, JsonNode> {
         ArrayNode array = _array(node);
         idx = _index(idx, array.size());
         return idx >= 0 && idx < array.size() ? array.get(idx) : null;
-    }
-
-    @Override
-    public void accessForGetInObject(JsonNode node, String key, NodeWalker.Access out) {
-        ObjectNode object = _object(node);
-        out.node = object.get(key);
-        out.present = object.get(key) != null;
-    }
-
-    @Override
-    public void accessForGetInArray(JsonNode node, int idx, NodeWalker.Access out) {
-        ArrayNode array = _array(node);
-        out.node = null;
-        out.present = false;
-        idx = _index(idx, array.size());
-        if (idx >= 0 && idx < array.size()) {
-            out.node = array.get(idx);
-            out.present = true;
-        }
     }
 
     @Override

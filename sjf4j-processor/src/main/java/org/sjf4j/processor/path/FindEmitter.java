@@ -400,34 +400,41 @@ final class FindEmitter {
                 out.endBlock();
                 return;
             }
+            String childType = JavaExpressions.boxedType(types, nodeAccess.readType());
             if (adapter != null) {
                 String shape = knownShape != null ? knownShape : names.newName("shape");
                 if (knownShape == null) {
                     out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + owner + ");");
                 }
                 out.beginBlock("if (" + shape + (name ? ".isObject()" : ".isArray()") + ")");
-                out.line(accessVar + ".node = null;");
-                out.line(accessVar + ".present = false;");
-            }
-            String accessOwner = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
-            String methodPrefix = adapter == null ? "tryAccessForGetIn" : "accessForGetIn";
-            if (name) {
-                String key = JavaWriter.stringLiteral(((PathSegment.Name) step.segment).name);
-                out.line(accessOwner + "." + methodPrefix + "Object(" + owner +
-                        ", " + key + ", " + accessVar + ");");
+                String argument = name ? JavaWriter.stringLiteral(((PathSegment.Name) step.segment).name)
+                        : Integer.toString(((PathSegment.Index) step.segment).index);
+                out.line(childType + " " + value + " = " + adapter + (name ? ".getInObject(" : ".getInArray(")
+                        + owner + ", " + argument + ");");
+                if (name) {
+                    out.beginBlock("if (" + value + " != null || " + adapter + ".containsInObject("
+                            + owner + ", " + argument + "))");
+                } else {
+                    String size = names.newName("size");
+                    out.line("int " + size + " = " + value + " == null ? " + adapter
+                            + ".sizeInArray(" + owner + ") : 0;");
+                    out.beginBlock("if (" + value + " != null || (" + argument + " >= -" + size
+                            + " && " + argument + " < " + size + "))");
+                }
+                emitStep(out, names, step.next, value, root, result, filters, descendants, accessVar);
+                out.endBlock();
+                out.endBlock();
             } else {
-                int index = ((PathSegment.Index) step.segment).index;
-                out.line(accessOwner + "." + methodPrefix + "Array(" + owner + ", " +
-                        index + ", " + accessVar + ");");
+                String argument = name ? JavaWriter.stringLiteral(((PathSegment.Name) step.segment).name)
+                        : Integer.toString(((PathSegment.Index) step.segment).index);
+                out.line("org.sjf4j.node.NodeWalker.tryAccessForGetIn" + (name ? "Object(" : "Array(")
+                        + owner + ", " + argument + ", " + accessVar + ");");
+                out.beginBlock("if (" + accessVar + ".present)");
+                out.line(childType + " " + value + " = " + (types.isObject(nodeAccess.readType()) ? "" : "(" + childType + ") ")
+                        + accessVar + ".node;");
+                emitStep(out, names, step.next, value, root, result, filters, descendants, accessVar);
+                out.endBlock();
             }
-            out.beginBlock("if (" + accessVar + ".present)");
-            String childType = JavaExpressions.boxedType(types, nodeAccess.readType());
-            out.line(childType + " " + value + " = " + (types.isObject(nodeAccess.readType()) ? "" : "(" + childType + ") ")
-                    + accessVar + ".node;");
-            emitStep(out, names, step.next, value, root, result,
-                    filters, descendants, accessVar);
-            out.endBlock();
-            if (adapter != null) out.endBlock();
             return;
         }
 

@@ -4,7 +4,6 @@ import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
 import org.sjf4j.Nodes;
 import org.sjf4j.exception.NodeException;
-import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 
@@ -49,9 +48,7 @@ import java.util.function.BiPredicate;
  * Array indexes normalize negative values with {@code size + index};
  * invalid gets return {@code null}, while invalid set/remove and indexed add
  * throw. Indexed add accepts normalized indexes from {@code 0} through
- * {@code size}. Access helpers distinguish missing from present JSON null. A
- * null array write index denotes append; existing indexes and {@code size} are
- * puttable.</p>
+ * {@code size}. Presence is determined by key membership or normalized array bounds.</p>
  *
  * <p>Supported mutations store Java {@code null} using the container's JSON
  * null representation; they must not remove the member or element instead.
@@ -186,25 +183,6 @@ public interface ExternalNode<N, C> {
     /** Returns the original child at an array index; Java null alone does not imply absence. */
     default C getInArray(N node, int idx) {
         throw unsupported("getInArray");
-    }
-
-    /** Fills {@code out} with gettable object-child metadata. */
-    default void accessForGetInObject(N node, String key, NodeWalker.Access out) {
-        C child = getInObject(node, key);
-        out.node = child;
-        out.present = child != null || containsInObject(node, key);
-    }
-
-    /** Fills {@code out} with gettable array-child metadata. */
-    default void accessForGetInArray(N node, int idx, NodeWalker.Access out) {
-        C child = getInArray(node, idx);
-        out.node = child;
-        if (child != null) {
-            out.present = true;
-        } else {
-            int size = sizeInArray(node);
-            out.present = idx >= -size && idx < size;
-        }
     }
 
     /** Associates a value with an object key and returns the previous value. */

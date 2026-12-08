@@ -224,8 +224,9 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(mapperSource.contains("Extensions.ADAPTER.getInObject("), mapperSource);
         assertTrue(mapperSource.contains("Extensions.ADAPTER.sizeInArray("), mapperSource);
         assertTrue(mapperSource.contains("Extensions.ADAPTER.getInArray("), mapperSource);
-        assertTrue(findSource.contains("Extensions.ADAPTER.accessForGetInObject("), findSource);
-        assertTrue(findSource.contains("Extensions.ADAPTER.accessForGetInArray("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.getInObject("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.containsInObject("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.getInArray("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.forEachObject("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.forEachArray("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.sizeInArray("), findSource);
@@ -278,6 +279,10 @@ class CompiledExternalNodeGenerationTest {
             assertEquals(java.util.List.of(object), finds.getMethod("matching", java.util.List.class).invoke(find, nodes));
             assertEquals(java.util.List.of(object, presentNull), finds.getMethod("present", java.util.List.class).invoke(find, nodes));
             assertEquals(java.util.List.of(array), finds.getMethod("indexed", java.util.List.class).invoke(find, nodes));
+            Object nullArray = node.getConstructor(boolean.class).newInstance(true);
+            paths.getMethod("append", node, Object.class).invoke(nav, nullArray, (Object) null);
+            assertEquals(java.util.Collections.singletonList(null), finds.getMethod("last", node).invoke(find, nullArray));
+            assertEquals(java.util.List.of(), finds.getMethod("last", node).invoke(find, node.getConstructor(boolean.class).newInstance(true)));
             assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));
         }
     }
@@ -339,7 +344,8 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(generated.contains("TreePaths.ADAPTER.getInArray("), generated);
         assertTrue(generated.contains("TreePaths.ADAPTER.addInArray("), generated);
         assertTrue(generated.contains("TreePaths.ADAPTER.setInArray("), generated);
-        assertTrue(generated.contains("TreePaths.ADAPTER.accessForGetInArray("), generated);
+        assertTrue(generated.contains("TreePaths.ADAPTER.sizeInArray("), generated);
+        assertFalse(generated.contains("ADAPTER.accessForGetIn"), generated);
         assertFalse(generated.contains("NodeWalker.getIn"), generated);
         assertFalse(generated.contains("NodeWalker.accessForGetIn"), generated);
         assertFalse(generated.contains("NodeWalker.forEach"), generated);

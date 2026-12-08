@@ -246,7 +246,7 @@ class Jackson2NodeTest {
         assertSame(array.get(1), node.getInArray(array, -1));
         assertNull(node.getInArray(array, -3));
         NodeWalker.Access access = new NodeWalker.Access();
-        node.accessForGetInArray(array, -1, access);
+        NodeWalker.accessForGetInArray(array, -1, access);
         assertTrue(access.present);
         NodeWalker.accessForPutInArray(array, array.getClass(), array.size(), access);
         assertTrue(access.puttable);
@@ -267,10 +267,10 @@ class Jackson2NodeTest {
         assertThrows(NodeException.class, () -> node.addInArray(array, "invalid"));
 
         ObjectNode object = object("{\"nil\":null}");
-        node.accessForGetInObject(object, "nil", access);
+        NodeWalker.accessForGetInObject(object, "nil", access);
         assertTrue(access.present);
         assertSame(NullNode.instance, access.node);
-        node.accessForGetInObject(object, "missing", access);
+        NodeWalker.accessForGetInObject(object, "missing", access);
         assertFalse(access.present);
         node.putInObject(object, "value", null);
         assertSame(NullNode.instance, object.get("value"));

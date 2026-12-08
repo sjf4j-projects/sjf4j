@@ -829,7 +829,8 @@ public final class NodeWalker {
             JsonType shape = strict || node instanceof JsonObject
                     ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
             if (shape == JsonType.OBJECT) {
-                ti.externalNode.accessForGetInObject(node, key, out);
+                out.node = ti.externalNode.getInObject(node, key);
+                out.present = out.node != null || ti.externalNode.containsInObject(node, key);
                 return;
             }
         }
@@ -1000,7 +1001,13 @@ public final class NodeWalker {
         if (ti.externalNode != null) {
             JsonType shape = strict ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
             if (shape == JsonType.ARRAY) {
-                ti.externalNode.accessForGetInArray(node, idx, out);
+                out.node = ti.externalNode.getInArray(node, idx);
+                if (out.node != null) {
+                    out.present = true;
+                } else {
+                    int size = ti.externalNode.sizeInArray(node);
+                    out.present = idx >= -size && idx < size;
+                }
                 return;
             }
         }

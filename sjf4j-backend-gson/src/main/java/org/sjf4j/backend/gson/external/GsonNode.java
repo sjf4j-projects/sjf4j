@@ -8,7 +8,6 @@ import com.google.gson.JsonPrimitive;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
-import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 import org.sjf4j.util.Types;
@@ -230,25 +229,6 @@ public final class GsonNode implements ExternalNode<JsonElement, JsonElement> {
         JsonArray array = _array(node);
         idx = idx < 0 ? array.size() + idx : idx;
         return idx >= 0 && idx < array.size() ? array.get(idx) : null;
-    }
-
-    @Override
-    public void accessForGetInObject(JsonElement node, String key, NodeWalker.Access out) {
-        JsonObject object = _object(node);
-        out.node = object.get(key);
-        out.present = object.has(key);
-    }
-
-    @Override
-    public void accessForGetInArray(JsonElement node, int idx, NodeWalker.Access out) {
-        JsonArray array = _array(node);
-        out.node = null;
-        out.present = false;
-        idx = idx < 0 ? array.size() + idx : idx;
-        if (idx >= 0 && idx < array.size()) {
-            out.node = array.get(idx);
-            out.present = true;
-        }
     }
 
     @Override

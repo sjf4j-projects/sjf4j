@@ -328,8 +328,7 @@ final class FindCompiler {
         if (step == null) return false;
         if (step.kind == FindPlan.Kind.FILTER
                 || (step.kind == FindPlan.Kind.READ && step.access != null
-                && (step.access.kind() == NodeAccess.Kind.EXTERNAL
-                    || (!bound && step.access.kind() == NodeAccess.Kind.DYNAMIC)))) return true;
+                && !bound && step.access.kind() == NodeAccess.Kind.DYNAMIC)) return true;
         for (FindPlan.Step alternative : step.alternatives) {
             if (needsAccess(alternative, step.kind == FindPlan.Kind.UNION && bound)) return true;
         }
