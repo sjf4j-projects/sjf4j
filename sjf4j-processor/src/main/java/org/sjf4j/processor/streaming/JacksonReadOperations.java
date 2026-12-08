@@ -22,8 +22,19 @@ final class JacksonReadOperations extends ReadOperations {
     }
 
     @Override
-    public boolean fullyNative() {
-        return !jackson2;
+    public ReadOperations nativeOperations() {
+        return jackson2 ? null : new Jackson3NativeReadOperations();
+    }
+
+    @Override
+    public boolean usesNameMatcher() {
+        return true;
+    }
+
+    @Override
+    public String matcherType() {
+        return jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher"
+                : "org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher";
     }
 
     @Override

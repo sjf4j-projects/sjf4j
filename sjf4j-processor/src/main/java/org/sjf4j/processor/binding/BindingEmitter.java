@@ -10,12 +10,10 @@ final class BindingEmitter {
     private final WriteEmitter writes;
     private final BindingHelperEmitter helpers;
     private boolean stringHelperEmitted;
-    private final BindingNames names;
     private boolean byteOrderFieldEmitted;
 
     BindingEmitter(CompilationContext context, BackendSpec backend, BindingNames names,
                    boolean includeNulls, boolean exactNumbers) {
-        this.names = names;
         this.reads = new ReadEmitter(context, backend, names, exactNumbers);
         this.writes = new WriteEmitter(backend, names, includeNulls);
         this.helpers = new BindingHelperEmitter(context, reads, writes, names);
@@ -24,7 +22,7 @@ final class BindingEmitter {
     void emitMethod(BindingCompiler.CompiledMethod method, GeneratedClass generated) {
         if (reads.packedNames() && !byteOrderFieldEmitted
                 && method.plan().direction() == BindingPlan.Direction.READ_FROM) {
-            String endianField = names.sharedField("FASTJSON2_LITTLE_ENDIAN");
+            String endianField = reads.packedNameGuardField();
             generated.addField(out -> reads.emitPackedNameGuard(out, endianField));
             byteOrderFieldEmitted = true;
         }
