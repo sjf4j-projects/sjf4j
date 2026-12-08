@@ -1514,9 +1514,15 @@ public class JsonPath {
      */
     <T> void _findAll(Object root, Object current, int startIdx, int endExclusive,
                       List<T> result, Function<Object, T> converter, TravAccess acc) {
+        _findAll(root, current, startIdx, endExclusive, result, converter, acc, false);
+    }
+
+    /** Reuses the caller's read fields; a nested binding requires a child frame. */
+    private <T> void _findAll(Object root, Object current, int startIdx, int endExclusive,
+                              List<T> result, Function<Object, T> converter, TravAccess acc, boolean nested) {
         Object node = current;
         for (int i = startIdx; i < endExclusive; i++) {
-            if (node ==  null) return;
+            if (node == null) return;
             PathSegment ps = segments[i];
             if (i == endExclusive - 1 && endExclusive == segments.length && ps instanceof PathSegment.Function) break;
             if (ps instanceof PathSegment.Name) {
@@ -1539,44 +1545,45 @@ public class JsonPath {
                 continue;
             }
             final int nextI = i + 1;
+            TravAccess trav = nested ? acc.child() : acc;
             if (ps instanceof PathSegment.Descendant) {
                 if (i + 1 >= segments.length) throw new NodeException("descendant '..' cannot appear at the end");
-                _findMatch(root, node, nextI, endExclusive, result, converter, acc);
+                _findMatch(root, node, nextI, endExclusive, result, converter, trav);
                 return;
             }
-            JsonType jt = acc.bind(node);
+            JsonType jt = trav.bind(node);
             if (ps instanceof PathSegment.Wildcard) {
                 if (jt.isObject()) {
-                    acc.forEachObject(
-                            (k, v) -> _findAll(root, v, nextI, endExclusive, result, converter, acc.child()));
+                    trav.forEachObject(
+                            (k, v) -> _findAll(root, v, nextI, endExclusive, result, converter, trav, true));
                 } else if (jt.isArray()) {
-                    acc.forEachArray(
-                            (j, v) -> _findAll(root, v, nextI, endExclusive, result, converter, acc.child()));
+                    trav.forEachArray(
+                            (j, v) -> _findAll(root, v, nextI, endExclusive, result, converter, trav, true));
                 }
             } else if (ps instanceof PathSegment.Filter) {
                 PathSegment.Filter filter = (PathSegment.Filter) ps;
                 if (jt.isArray()) {
-                    acc.forEachArray((j, v) -> {
-                        if (filter.filterExpr.evalTruth(root, v, acc.child())) {
-                            _findAll(root, v, nextI, endExclusive, result, converter, acc.child());
+                    trav.forEachArray((j, v) -> {
+                        if (filter.filterExpr.evalTruth(root, v, trav)) {
+                            _findAll(root, v, nextI, endExclusive, result, converter, trav, true);
                         }
                     });
                 } else if (jt.isObject()) {
-                    acc.forEachObject((k, v) -> {
-                        if (filter.filterExpr.evalTruth(root, v, acc.child())) {
-                            _findAll(root, v, nextI, endExclusive, result, converter, acc.child());
+                    trav.forEachObject((k, v) -> {
+                        if (filter.filterExpr.evalTruth(root, v, trav)) {
+                            _findAll(root, v, nextI, endExclusive, result, converter, trav, true);
                         }
                     });
-                } else if (filter.filterExpr.evalTruth(root, node, acc)) {
+                } else if (filter.filterExpr.evalTruth(root, node, trav)) {
                     continue;
                 }
             } else if (ps instanceof PathSegment.Slice) {
                 if (jt.isArray()) {
-                    int size = acc.sizeInArray();
-                    _findSlice(root, (PathSegment.Slice) ps, size, nextI, endExclusive, result, converter, acc);
+                    int size = trav.sizeInArray();
+                    _findSlice(root, (PathSegment.Slice) ps, size, nextI, endExclusive, result, converter, trav);
                 }
             } else if (ps instanceof PathSegment.Union) {
-                _findUnion(root, jt, (PathSegment.Union) ps, nextI, endExclusive, result, converter, acc);
+                _findUnion(root, jt, (PathSegment.Union) ps, nextI, endExclusive, result, converter, trav);
             } else {
                 throw new NodeException("unexpected path segment '" + ps + "'");
             }
@@ -1617,7 +1624,7 @@ public class JsonPath {
             acc.accessInArray(((PathSegment.Index) ps).index);
             if (acc.present) {
                 if (startIdx >= endExclusive) result.add(converter.apply(current));
-                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc.child());
+                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc, true);
             }
             acc.forEachArray((j, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
             return;
@@ -1626,8 +1633,8 @@ public class JsonPath {
             PathSegment.Filter filter = (PathSegment.Filter) ps;
             if (jt.isObject()) {
                 acc.forEachObject((k, v) -> {
-                    if (filter.filterExpr.evalTruth(root, v, acc.child())) {
-                        _findAll(root, v, startIdx + 1, endExclusive, result, converter, acc.child());
+                    if (filter.filterExpr.evalTruth(root, v, acc)) {
+                        _findAll(root, v, startIdx + 1, endExclusive, result, converter, acc, true);
                     }
                 });
                 acc.forEachObject((k, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
@@ -1635,8 +1642,8 @@ public class JsonPath {
             }
             if (jt.isArray()) {
                 acc.forEachArray((j, v) -> {
-                    if (filter.filterExpr.evalTruth(root, v, acc.child())) {
-                        _findAll(root, v, startIdx + 1, endExclusive, result, converter, acc.child());
+                    if (filter.filterExpr.evalTruth(root, v, acc)) {
+                        _findAll(root, v, startIdx + 1, endExclusive, result, converter, acc, true);
                     }
                 });
                 acc.forEachArray((j, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
@@ -1649,7 +1656,7 @@ public class JsonPath {
                     if (startIdx >= endExclusive) {
                         result.add(converter.apply(current));
                     } else {
-                        _findAll(root, v, startIdx + 1, endExclusive, result, converter, acc.child());
+                        _findAll(root, v, startIdx + 1, endExclusive, result, converter, acc, true);
                     }
                 }
             });
@@ -1663,7 +1670,7 @@ public class JsonPath {
                     if (startIdx >= endExclusive) {
                         result.add(converter.apply(current));
                     } else {
-                        _findAll(root, v, startIdx + 1, endExclusive, result, converter, acc.child());
+                        _findAll(root, v, startIdx + 1, endExclusive, result, converter, acc, true);
                     }
                 }
             });
@@ -1715,7 +1722,7 @@ public class JsonPath {
             acc.accessInObject(name);
             if (acc.present) {
                 if (startIdx >= endExclusive) result.add(converter.apply(current));
-                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc.child());
+                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc, true);
             }
             acc.forEachObject((k, v) -> _findName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
         } else if (jt.isArray()) {
@@ -1731,7 +1738,7 @@ public class JsonPath {
             for (PathSegment member : union.union) {
                 if (member instanceof PathSegment.Name) {
                     acc.accessInObject(((PathSegment.Name) member).name);
-                    if (acc.present) _findAll(root, acc.node, nextIdx, endExclusive, result, converter, acc.child());
+                    if (acc.present) _findAll(root, acc.node, nextIdx, endExclusive, result, converter, acc, true);
                 }
             }
         } else if (shape.isArray()) {
@@ -1741,7 +1748,7 @@ public class JsonPath {
                     int index = ((PathSegment.Index) member).index;
                     if (index < 0) index += size;
                     if (index >= 0 && index < size) {
-                        _findAll(root, acc.getInArray(index), nextIdx, endExclusive, result, converter, acc.child());
+                        _findAll(root, acc.getInArray(index), nextIdx, endExclusive, result, converter, acc, true);
                     }
                 } else if (member instanceof PathSegment.Slice) {
                     _findSlice(root, (PathSegment.Slice) member, size, nextIdx, endExclusive, result, converter, acc);
@@ -1761,13 +1768,13 @@ public class JsonPath {
             first = Math.min(Math.max(first, -1L), size - 1L);
             last = Math.min(Math.max(last, -1L), size - 1L);
             for (long j = first; j > last; j += step) {
-                _findAll(root, acc.getInArray((int) j), nextIdx, endExclusive, result, converter, acc.child());
+                _findAll(root, acc.getInArray((int) j), nextIdx, endExclusive, result, converter, acc, true);
             }
         } else {
             first = Math.min(Math.max(first, 0L), size);
             last = Math.min(Math.max(last, 0L), size);
             for (long j = first; j < last; j += step) {
-                _findAll(root, acc.getInArray((int) j), nextIdx, endExclusive, result, converter, acc.child());
+                _findAll(root, acc.getInArray((int) j), nextIdx, endExclusive, result, converter, acc, true);
             }
         }
     }

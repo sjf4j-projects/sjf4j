@@ -463,6 +463,23 @@ public class JsonPathTest {
     }
 
     @Test
+    public void nestedBindingsAndDirectSuffixesDoNotOverwriteParentContainers() {
+        JsonObject first = JsonObject.of("items", JsonArray.of(
+                JsonObject.of("name", "a"), JsonObject.of("name", "b")));
+        JsonObject second = JsonObject.of("items", JsonArray.of(
+                JsonObject.of("name", "c"), JsonObject.of("name", "d")));
+        Object root = Optional.of(JsonArray.of(first, second));
+        assertEquals(Arrays.asList("b", "a", "b", "d", "c", "d"),
+                JsonPath.parse("$[*].items[1,0,1].name").find(root, Object.class));
+        assertEquals(Arrays.asList("b", "a", "d", "c"),
+                JsonPath.parse("$[*].items[::-1].name").find(root, Object.class));
+        assertEquals(Arrays.asList("b", "d"),
+                JsonPath.parse("$[*].items[?(@.name == 'b' || @.name == 'd')].name").find(root, Object.class));
+        assertEquals(Arrays.asList("a", "b", "c", "d"),
+                JsonPath.parse("$[*]..name").find(root, Object.class));
+    }
+
+    @Test
     public void descendantNameTraversesNativeAndManagedContainersInOrder() {
         Map<String, Object> root = new java.util.LinkedHashMap<>();
         Map<String, Object> nested = new java.util.LinkedHashMap<>();
@@ -475,8 +492,8 @@ public class JsonPathTest {
                 new Object[]{JsonObject.of("name", "array")})));
         assertEquals(Arrays.asList("root", null, "managed", "jo", "array"),
                 JsonPath.parse("$..name").find(root, Object.class));
-        assertEquals(Arrays.asList("managed", "jo", "array"),
-                JsonPath.parse("$..children..name").find(root, Object.class).subList(1, 4));
+        assertEquals(Arrays.asList(null, "managed", "jo", "array"),
+                JsonPath.parse("$..children..name").find(root, Object.class));
     }
 
     @Test
