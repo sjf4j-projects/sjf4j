@@ -575,6 +575,9 @@ class NodeWalkerTest {
         Set<Object> set = new LinkedHashSet<>();
         NodeWalker.addInArray(set, "item");
         assertTrue(set.contains("item"));
+        assertEquals(1, NodeWalker.sizeInArray(set));
+        assertThrows(NodeException.class, () -> NodeWalker.containsInArray(set, 0));
+        assertThrows(NodeException.class, () -> Nodes.containsInArray(Optional.of(Optional.of(set)), -1));
         assertThrows(NodeException.class, () -> NodeWalker.setInArray(set, 0, "new"));
         assertThrows(NodeException.class, () -> NodeWalker.addInArray(set, 0, "new"));
         assertThrows(NodeException.class, () -> NodeWalker.removeInArray(set, 0));

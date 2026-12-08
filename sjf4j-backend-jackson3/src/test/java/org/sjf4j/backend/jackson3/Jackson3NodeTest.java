@@ -68,6 +68,7 @@ class Jackson3NodeTest {
         assertSame(NullNode.instance, nil.getNode(wrapped));
         assertSame(root.get("0").get(1), JsonPointer.parse("/0/1").getNode(wrapped));
         assertFalse(JsonPointer.parse("/0/0/1").contains(wrapped));
+        assertFalse(JsonPath.parse("$[0]").contains(wrapped));
         assertNull(JsonPath.parse("$[0]").getNode(wrapped));
         assertTrue(JsonPath.parse("$[0]").find(wrapped, Object.class).isEmpty());
         NodeWalker.Access access = new NodeWalker.Access();

@@ -1001,9 +1001,9 @@ public final class Nodes {
     }
 
     /**
-     * Returns whether an index is valid for an array node.
-     * <p>
+     * Returns whether an index is valid for an indexed array node.
      * Negative indexes are normalized against current size.
+     * Java Set does not support indexed access.
      */
     public static boolean containsInArray(Object node, int idx) {
         return NodeWalker.containsInArray(node, idx);

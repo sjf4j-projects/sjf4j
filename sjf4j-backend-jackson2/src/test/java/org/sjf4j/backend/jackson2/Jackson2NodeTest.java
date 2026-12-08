@@ -73,6 +73,8 @@ class Jackson2NodeTest {
         assertSame(NullNode.instance, JsonPath.parse("$.items[0].name").getNode(root));
         assertNull(JsonPath.parse("$.items[1].name").getNode(root));
         assertNull(JsonPath.parse("$.items.name").getNode(root));
+        assertFalse(JsonPath.parse("$.items.name").contains(root));
+        assertFalse(JsonPath.parse("$[0]").contains(root));
         assertNull(JsonPath.parse("$.items[2]").getNode(root));
         assertNull(JsonPointer.parse("/items/-").getNode(root));
         assertEquals(Arrays.asList(NullNode.instance),

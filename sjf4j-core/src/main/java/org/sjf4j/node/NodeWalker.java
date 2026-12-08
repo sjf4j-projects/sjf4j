@@ -586,11 +586,17 @@ public final class NodeWalker {
     }
 
     /**
-     * Returns whether an index is valid for an array node.
-     * <p>
+     * Returns whether an index is valid for an indexed array node.
      * Negative indexes are normalized against current size.
+     * Java Set does not support indexed access.
      */
     public static boolean containsInArray(Object node, int idx) {
+        while (node instanceof Optional<?>) {
+            node = ((Optional<?>) node).orElse(null);
+        }
+        if (node instanceof Set) {
+            throw new NodeException("Java Set does not support indexed access");
+        }
         int len = sizeInArray(node);
         idx = idx < 0 ? len + idx : idx;
         return idx >= 0 && idx < len;

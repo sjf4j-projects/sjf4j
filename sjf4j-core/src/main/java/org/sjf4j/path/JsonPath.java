@@ -1312,34 +1312,17 @@ public class JsonPath {
     }
 
     /**
-     * Returns true if the final path location exists, regardless of stored value.
-     * <p>
-     * For object segments this checks key presence; for array segments it checks
-     * index validity after negative-index normalization.
+     * Returns whether the addressed location exists, including a stored null.
+     * Uses the same traversal semantics as {@link #getNode(Object)}.
+     * Append-only positions are not readable locations. Getters may be invoked.
      */
     public boolean contains(Object container) {
         Asserts.notNull(container, "container");
-        if (segments.length == 1 && segments[0] instanceof PathSegment.Root) return true;
-        Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) return false;
-
-        PathSegment lastPs = segments[segments.length - 1];
-        if (lastPs instanceof PathSegment.Name) {
-            String name = ((PathSegment.Name) lastPs).name;
-            return NodeWalker.containsInObject(lastContainer, name);
-        } else if (lastPs instanceof PathSegment.Index) {
-            PathSegment.Index index = (PathSegment.Index) lastPs;
-            if (index.isObjectKey(lastContainer)) {
-                return NodeWalker.containsInObject(lastContainer, index.pointerRaw);
-            }
-            return NodeWalker.containsInArray(lastContainer, index.index);
-        } else if (lastPs instanceof PathSegment.Append) {
-            return ((PathSegment.Append) lastPs).isObjectKey(lastContainer)
-                    && NodeWalker.containsInObject(lastContainer, "-");
-        } else {
-            throw new NodeException("unsupported last path token '" + lastPs +
-                    "'; contains() expected Name or Index token");
+        PathSegment last = tail();
+        if (last instanceof PathSegment.Append && ((PathSegment.Append) last).pointerRaw == null) {
+            return false;
         }
+        return _findOne(container, 1, segments.length, new NodeWalker.Access()) != MISSING;
     }
 
     /*
@@ -1473,6 +1456,19 @@ public class JsonPath {
      * --------------------------------------------------------------
      */
 
+    /** Resolves a numeric Pointer token without repeatedly unwrapping its owner. */
+    private static void _accessPointerIndex(Object node, PathSegment.Index index, NodeWalker.Access acc) {
+        while (node instanceof Optional<?>) {
+            node = ((Optional<?>) node).orElse(null);
+        }
+        if (node instanceof Map || node instanceof JsonObject ||
+                (!(node instanceof List || node instanceof JsonArray) && JsonType.of(node).isObject())) {
+            NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
+        } else {
+            NodeWalker.tryAccessInArray(node, index.index, acc);
+        }
+    }
+
     /**
      * Finds a single match for the path (optionally stopping before the tail).
      * <p>
@@ -1494,10 +1490,10 @@ public class JsonPath {
                 node = acc.node;
             } else if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                if (index.isObjectKey(node)) {
-                    NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
-                } else {
+                if (index.pointerRaw == null) {
                     NodeWalker.tryAccessInArray(node, index.index, acc);
+                } else {
+                    _accessPointerIndex(node, index, acc);
                 }
                 if (!acc.present) return MISSING;
                 node = acc.node;
@@ -1550,10 +1546,10 @@ public class JsonPath {
             }
             if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                if (index.isObjectKey(node)) {
-                    NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
-                } else {
+                if (index.pointerRaw == null) {
                     NodeWalker.tryAccessInArray(node, index.index, acc);
+                } else {
+                    _accessPointerIndex(node, index, acc);
                 }
                 if (!acc.present) return;
                 node = acc.node;

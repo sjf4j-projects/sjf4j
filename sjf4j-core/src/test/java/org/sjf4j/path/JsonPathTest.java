@@ -400,12 +400,40 @@ public class JsonPathTest {
         assertNull(nil.getNode(wrapped));
         assertFalse(JsonPointer.parse("/0/0/1").contains(wrapped));
         assertFalse(JsonPointer.parse("/0/1/01").contains(wrapped));
+        assertFalse(JsonPath.parse("$[0]").contains(wrapped));
         assertNull(JsonPath.parse("$[0]").getNode(wrapped));
         assertTrue(JsonPath.parse("$[0]").find(wrapped, Object.class).isEmpty());
+        assertFalse(JsonPath.parse("$['0'][0][0]").contains(wrapped));
         assertNull(JsonPath.parse("$['0'][0][0]").getNode(wrapped));
         assertSame(stored, JsonPath.parse("$['0'][0]['01']").getNode(wrapped));
         assertFalse(JsonPointer.parse("/0").contains(Optional.empty()));
+        assertFalse(JsonPointer.parse("/0").contains(OptionalInt.of(1)));
         assertNull(JsonPointer.parse("/0").getNode(OptionalInt.of(1)));
+    }
+
+    @Test
+    public void containsUsesTheSamePresenceAsSingleLocationReads() {
+        Map<String, Object> object = new HashMap<>();
+        object.put("a", 1);
+        object.put("nil", null);
+        object.put("empty", Optional.empty());
+        object.put("array", Arrays.asList(null, Optional.empty()));
+        object.put("set", new LinkedHashSet<>(Collections.singletonList(1)));
+        for (String expr : Arrays.asList("$.a.b", "$.a.b.c", "$[0]", "$[0].a",
+                "$.array.name", "$.array.name.child", "$.missing", "$.empty.child",
+                "$.nil.child", "$.array[2]", "/a/0", "/a/0/0")) {
+            JsonPath path = JsonPath.parse(expr);
+            assertFalse(path.contains(object), expr);
+            assertTrue(path.find(object, Object.class).isEmpty(), expr);
+        }
+        for (String expr : Arrays.asList("$.nil", "$.empty", "$.array[0]", "$.array[-1]")) {
+            JsonPath path = JsonPath.parse(expr);
+            assertTrue(path.contains(object), expr);
+            assertFalse(path.hasNonNull(object), expr);
+        }
+        assertFalse(JsonPath.parse("$.array[+]").contains(object));
+        assertThrows(NodeException.class, () -> JsonPath.parse("$.set[0]").contains(object));
+        assertThrows(NodeException.class, () -> JsonPath.parse("$.set[0]").getNode(object));
     }
 
     @Test
