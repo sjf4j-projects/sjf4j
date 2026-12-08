@@ -76,12 +76,12 @@ final class WriteEmitter {
     boolean hasEnumFields() { return !enumFields.isEmpty(); }
 
     void emitEnumFields(JavaWriter out) {
-        for (Map.Entry<String, BindingValue> entry : enumFields.entrySet()) {
+        for (BindingValue value : enumFields.values()) {
             if (ops.bufferedOutput()) {
-                emitEnumField(out, entry.getValue(), ops.forOutput(true));
-                emitEnumField(out, entry.getValue(), ops.forOutput(false));
+                emitEnumField(out, value, ops.forOutput(true));
+                emitEnumField(out, value, ops.forOutput(false));
             } else {
-                emitEnumField(out, entry.getValue(), ops);
+                emitEnumField(out, value, ops);
             }
         }
     }
@@ -490,7 +490,7 @@ final class WriteEmitter {
     boolean requiresWriteHelper(BindingValue value) {
         return ops.nativeOutput() || fullyConcreteGraph(value, new HashSet<>())
                 || containsAdaptedValue(value, new HashSet<>());
-}
+    }
 
     /** Logical wrappers may need helpers for adapted descendants. */
     private boolean containsAdaptedValue(BindingValue value, Set<BindingValue> visited) {
