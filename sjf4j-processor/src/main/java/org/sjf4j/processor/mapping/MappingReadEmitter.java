@@ -32,63 +32,19 @@ final class MappingReadEmitter {
         this.logicalRootGuarded = logicalRootGuarded;
     }
 
-    boolean emitAutomaticPresenceGuard(
-            JavaWriter out,
-            MappingPlan plan,
-            MappingCompiler.Assignment assignment) {
-
-        if (assignment.rule() != null ||
-                assignment.value().kind() !=
-                        MappingCompiler.Value.Kind.READ) {
-
+    /** Automatic named reads must preserve target defaults for absent members. */
+    boolean requiresAutomaticPresence(MappingCompiler.Assignment assignment) {
+        if (assignment.rule() != null || assignment.value().kind() != MappingCompiler.Value.Kind.READ) {
             return false;
         }
-
-        MappingCompiler.Read read =
-                assignment.value()
-                        .read();
-
-        if (types.nodeKind(read.rootType()).isOptional()) return false;
-        if (read.steps()
-                .size() != 1 ||
-                !(read.steps()
-                        .get(0)
-                        .segment() instanceof
-                        PathSegment.Name)) {
-
+        MappingCompiler.Read read = assignment.value().read();
+        if (types.nodeKind(read.rootType()).isOptional() || read.steps().size() != 1
+                || !(read.steps().get(0).segment() instanceof PathSegment.Name)) {
             return false;
         }
-
-        NodeAccess access =
-                read.steps()
-                        .get(0)
-                        .access();
-
-        String source =
-                read.root()
-                        .getSimpleName()
-                        .toString();
-
-        if (access.kind() != NodeAccess.Kind.MAP && access.kind() != NodeAccess.Kind.JSON_OBJECT
-                && access.kind() != NodeAccess.Kind.EXTERNAL && access.kind() != NodeAccess.Kind.DYNAMIC) {
-            return false;
-        }
-        String member = ((PathSegment.Name) read.steps().get(0).segment()).name;
-        String present = MappingEmissionSupport.memberPresent(access, source, member,
-                source.equals(knownObjectRoot));
-
-        if (types.isObject(read.rootType()) && !logicalRootGuarded) {
-            present = "!(" + reads.logicalNull(read.rootType(), source) + ") && " + present;
-        } else if (!MappingEmissionSupport.rootKnownNonNull(plan)) {
-            present = source + " != null && " + present;
-        }
-
-        out.beginBlock(
-                "if (" +
-                        present +
-                        ")");
-
-        return true;
+        NodeAccess.Kind kind = read.steps().get(0).access().kind();
+        return kind == NodeAccess.Kind.MAP || kind == NodeAccess.Kind.JSON_OBJECT
+                || kind == NodeAccess.Kind.EXTERNAL || kind == NodeAccess.Kind.DYNAMIC;
     }
 
     /**
@@ -423,12 +379,8 @@ final class MappingReadEmitter {
                 String present = "true";
                 if (requirePresent) {
                     if (segment instanceof PathSegment.Name) {
-                        present = MappingEmissionSupport.memberPresent(access, current,
-                                ((PathSegment.Name) segment).name, current.equals(knownObjectRoot));
-                        if (access.kind() == NodeAccess.Kind.MAP || access.kind() == NodeAccess.Kind.JSON_OBJECT
-                                || access.kind() == NodeAccess.Kind.EXTERNAL || access.kind() == NodeAccess.Kind.DYNAMIC) {
-                            present = value + " != null || (" + present + ")";
-                        }
+                        present = MappingEmissionSupport.memberPresentAfterRead(access, current,
+                                ((PathSegment.Name) segment).name, current.equals(knownObjectRoot), value);
                     } else if (segment instanceof PathSegment.Index) {
                         int index = ((PathSegment.Index) segment).index;
                         String size = MappingEmissionSupport.sizeExpression(current, access.kind());
