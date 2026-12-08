@@ -15,13 +15,10 @@ import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.processor.path.PathPlan.Step;
 import org.sjf4j.processor.creator.CreatorEmitter;
-import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
-import java.util.ArrayList;
-import java.util.List;
 
 /** Emits direct Java source for fully compiled Get/Put path plans. */
 final class PathEmitter {
@@ -216,29 +213,44 @@ final class PathEmitter {
         String root = plan.root.getSimpleName().toString();
         String value = plan.value.getSimpleName().toString();
 
-        out.line(
-                "org.sjf4j.util.Asserts.notNull(" +
-                        root +
-                        ", " +
-                        JavaWriter.stringLiteral(root) +
-                        ");");
-
-        Step first = resolved.steps.isEmpty() ? resolved.target : resolved.steps.get(0);
-        boolean dynamicRoot = first.resolved.access().kind() == NodeAccess.Kind.DYNAMIC;
-        String current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan), !dynamicRoot);
-        if (dynamicRoot) out.line("if (org.sjf4j.util.Optionals.isNullOrEmpty(" + current + ")) " + putMissingThrow(plan));
+        String current = root;
+        if (types.nodeKind(plan.root.asType()).isOptional()) {
+            current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan), false);
+        }
+        String access = null;
+        boolean previousDynamic = false;
         for (int i = 0; i < resolved.steps.size(); i++) {
             Step step = resolved.steps.get(i);
+            String next = names.newName(stepHint(step));
             if (step.resolved.access().kind() == NodeAccess.Kind.DYNAMIC) {
-                int end = i + 1;
-                while (end < resolved.steps.size()
-                        && resolved.steps.get(end).resolved.access().kind() == NodeAccess.Kind.DYNAMIC) end++;
-                Step following = end < resolved.steps.size() ? resolved.steps.get(end) : resolved.target;
-                current = emitDynamicEnsure(out, resolved.steps.subList(i, end), following, current, names);
-                i = end - 1;
+                if (access == null) {
+                    access = names.newName("access");
+                    out.line("org.sjf4j.node.NodeWalker.Access " + access + " = new org.sjf4j.node.NodeWalker.Access();");
+                }
+                Step following = i + 1 < resolved.steps.size() ? resolved.steps.get(i + 1) : resolved.target;
+                boolean object = !isIndexStep(following);
+                boolean append = step.resolved.segment() instanceof PathSegment.Append;
+                boolean index = isIndexStep(step);
+                String selector = append ? "null" : index ? rawIndexExpression(step) : nameExpression(step);
+                String ownerType = previousDynamic
+                        ? "(" + access + ".type == Object.class ? " + current + ".getClass() : " + access + ".type)"
+                        : current + ".getClass()";
+                out.line("org.sjf4j.node.NodeWalker.putAccessIn" + (index ? "Array" : "Object")
+                        + "(" + current + ", " + ownerType + ", " + selector + ", " + access + ");");
+                if (append) {
+                    out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException(\"cannot append intermediate\");");
+                    out.line("Object " + next + " = org.sjf4j.node.NodeWalker.create"
+                            + (object ? "Object" : "Array") + "Node(" + access + ".type);");
+                    out.line("org.sjf4j.node.NodeWalker.addInArray(" + current + ", " + next + ");");
+                } else {
+                    out.line("Object " + next + " = org.sjf4j.path.PathSupport.ensureChild("
+                            + current + ", " + selector + ", " + object + ", " + access + ");");
+                }
+                previousDynamic = true;
+                current = next;
                 continue;
             }
-            String next = names.newName(stepHint(step));
+            previousDynamic = false;
 
             /*
              * Intermediate append creates a fresh child immediately.
@@ -265,7 +277,7 @@ final class PathEmitter {
             if (wrapped) next = reads.unwrapOptional(out, names, step.resultType, next, false);
             if (!step.resultType.getKind().isPrimitive()) {
                 TypeMirror contentType = wrapped ? context.access.readOwnerType(step.resultType) : step.resultType;
-                String absent = logicalNull(contentType, next);
+                String absent = reads.logicalNull(contentType, next);
                 out.beginBlock("if (" + absent + ")");
                 if (!step.resolved.access().writable()) {
                     emitReadonlyEnsureFailure(out, step);
@@ -304,52 +316,6 @@ final class PathEmitter {
         out.endBlock();
     }
 
-    /** Emits straight-line reads and one cold continuation for a dynamic run. */
-    private String emitDynamicEnsure(JavaWriter out, List<Step> steps, Step following,
-                                     String owner, NameAllocator names) {
-        String missing = names.newName("missing");
-        String label = names.newName("ensurePath");
-        List<String> owners = new ArrayList<>();
-        List<String> children = new ArrayList<>();
-        List<String> selectors = new ArrayList<>();
-        owners.add(owner);
-        for (Step step : steps) {
-            String child = names.newName(stepHint(step));
-            children.add(child);
-            out.line("Object " + child + " = null;");
-            selectors.add(step.resolved.segment() instanceof PathSegment.Append
-                    ? "org.sjf4j.path.PathSupport.APPEND" : isIndexStep(step) ? rawIndexExpression(step) : nameExpression(step));
-        }
-        out.line("int " + missing + " = 0;");
-        out.beginBlock(label + ":");
-        boolean append = false;
-        for (int i = 0; i < steps.size(); i++) {
-            Step step = steps.get(i);
-            String child = children.get(i);
-            if (i > 0) owners.add(children.get(i - 1));
-            if (!append) {
-                if (step.resolved.segment() instanceof PathSegment.Append) {
-                    out.line("break " + label + ";");
-                    append = true;
-                } else {
-                    out.line(child + " = org.sjf4j.node.NodeWalker.getIn"
-                            + (isIndexStep(step) ? "Array" : "Object") + "(" + owners.get(i) + ", "
-                            + selectors.get(i) + ");");
-                    out.line("if (org.sjf4j.JsonType.of(" + child + ").isNull()) break " + label + ";");
-                    out.line(missing + " = " + (i + 1) + ";");
-                }
-            }
-        }
-        out.endBlock();
-        String last = children.get(children.size() - 1);
-        out.beginBlock("if (" + missing + " != " + steps.size() + ")");
-        out.line(last + " = org.sjf4j.path.PathSupport.ensurePath(new Object[]{"
-                + String.join(", ", owners) + "}, new Object[]{" + String.join(", ", selectors)
-                + "}, " + missing + ", " + !isIndexStep(following) + ");");
-        out.endBlock();
-        return last;
-    }
-
     /*
      * --------------------------------------------------------------
      * Path Read
@@ -362,23 +328,11 @@ final class PathEmitter {
         if (types.nodeKind(type).isOptional()) {
             owner = reads.unwrapOptional(out, names, type, owner, true);
             type = context.access.readOwnerType(type);
-            out.line("if (" + (writeParent ? logicalNull(type, owner) : owner + " == null") + ") " + missing);
+            out.line("if (" + (writeParent ? reads.logicalNull(type, owner) : owner + " == null") + ") " + missing);
         } else if (writeParent && types.isCompileTimeUnknown(type)) {
-            out.line("if (" + logicalNull(type, owner) + ") " + missing);
+            out.line("if (" + reads.logicalNull(type, owner) + ") " + missing);
         }
         return owner;
-    }
-
-    /** Logical JSON null, including registered or locally resolved external nodes. */
-    private String logicalNull(TypeMirror type, String value) {
-        ExternalNodeMetadata adapter = context.metadata.externalNode(type);
-        if (adapter != null) {
-            return value + " == null || " + adapter.reference() + ".jsonType(" + value + ").isNull()";
-        }
-        if (types.isCompileTimeUnknown(type)) {
-            return "org.sjf4j.JsonType.of(" + value + ").isNull()";
-        }
-        return reads.logicalNull(type, value);
     }
 
     private void emitRead(
@@ -905,9 +859,9 @@ final class PathEmitter {
         String absent;
         if (types.nodeKind(oldType).isOptional() && types.isCompileTimeUnknown(contentType)) {
             String content = reads.unwrapOptional(out, names, oldType, old, false);
-            absent = logicalNull(contentType, content);
+            absent = reads.logicalNull(contentType, content);
         } else {
-            absent = logicalNull(oldType, old);
+            absent = reads.logicalNull(oldType, old);
         }
         out.beginBlock("if (" + (absent.equals(old + " == null")
                 ? old + " != null" : "!(" + absent + ")") + ")");

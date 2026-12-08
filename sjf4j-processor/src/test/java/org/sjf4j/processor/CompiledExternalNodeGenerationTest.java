@@ -370,12 +370,17 @@ class CompiledExternalNodeGenerationTest {
             paths.getMethod("items", tree, tree).invoke(nav, wrongRoot, first);
             assertEquals(null, paths.getMethod("last", tree).invoke(nav, wrongRoot));
             paths.getMethod("items", tree, tree).invoke(nav, wrongRoot, nil);
-            assertEquals(null, paths.getMethod("conditional", tree, tree).invoke(nav, wrongRoot, first));
+            assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> paths.getMethod("conditional", tree, tree).invoke(nav, wrongRoot, first));
             paths.getMethod("name", tree, tree).invoke(nav, wrongRoot, nil);
-            assertEquals(null, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, first));
-            assertEquals(first, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, nil));
+            assertEquals(nil, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, first));
+            assertEquals(nil, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, nil));
             paths.getMethod("detail", tree, tree).invoke(nav, wrongRoot, nil);
+            assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> paths.getMethod("ensureDetail", tree, tree).invoke(nav, wrongRoot, first));
+            paths.getMethod("detail", tree, tree).invoke(nav, wrongRoot, (Object) null);
             paths.getMethod("ensureDetail", tree, tree).invoke(nav, wrongRoot, first);
+            paths.getMethod("items", tree, tree).invoke(nav, wrongRoot, (Object) null);
             Object detail = ((Map<?,?>) tree.getField("fields").get(wrongRoot)).get("detail");
             assertEquals(first, ((Map<?,?>) tree.getField("fields").get(detail)).get("name"));
             paths.getMethod("ensureAppend", tree, tree).invoke(nav, wrongRoot, first);

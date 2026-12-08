@@ -38,19 +38,22 @@ class CompiledPathAccessTest {
 
     @Test
     void registeredExternalReadsAndConditionalWritesRespectShape() throws Exception {
-        for (String json : List.of("{}", "{\"data\":null}", "{\"data\":{}}", "{\"data\":5}", "{\"data\":[null]}")) {
+        for (String json : List.of("{}", "{\"data\":null}", "{\"data\":{}}", "{\"data\":5}")) {
             JsonNode root = MAPPER.readTree(json);
             assertEquals(path.getNode(root), paths.get(root));
             assertEquals(path.putIfParentPresent(root, "ignored"), paths.conditional(root, "ignored"));
             assertThrows(NodeException.class, () -> paths.put(root, "invalid"));
         }
-        JsonNode wrongParent = MAPPER.readTree("{\"data\":[7]}");
-        assertThrows(NodeException.class, () -> paths.conditional(wrongParent, "invalid"));
+        for (String json : List.of("{\"data\":[7]}", "{\"data\":[null]}")) {
+            JsonNode wrongParent = MAPPER.readTree(json);
+            assertThrows(NodeException.class, () -> paths.conditional(wrongParent, "invalid"));
+            assertThrows(NodeException.class, () -> path.putIfParentPresent(wrongParent, "invalid"));
+        }
     }
 
     @Test
-    void dynamicEnsureCreatesNativeExternalContainersAndHandlesJsonNull() throws Exception {
-        for (String json : List.of("{}", "{\"data\":null}", "{\"data\":[]}", "{\"data\":[null]}")) {
+    void dynamicEnsureCreatesMissingNativeContainersButPreservesNativeNull() throws Exception {
+        for (String json : List.of("{}", "{\"data\":[]}")) {
             ObjectNode runtime = (ObjectNode) MAPPER.readTree(json);
             ObjectNode compiled = runtime.deepCopy();
             path.ensurePut(runtime, TextNode.valueOf("first"));
@@ -58,9 +61,15 @@ class CompiledPathAccessTest {
             assertEquals(runtime, compiled);
             assertEquals(path.getNode(runtime), paths.get(compiled));
             ((ObjectNode) compiled.withArray("data").get(0)).putNull("name");
-            assertNull(paths.absent(compiled, TextNode.valueOf("second")));
-            assertEquals("second", compiled.path("data").path(0).path("name").asText());
-            assertEquals(compiled.path("data").path(0).path("name"), paths.absent(compiled, TextNode.valueOf("ignored")));
+            assertSame(NullNode.instance, paths.absent(compiled, TextNode.valueOf("second")));
+            assertSame(NullNode.instance, path.ensurePutIfAbsent(compiled, TextNode.valueOf("ignored")));
+            assertTrue(compiled.path("data").path(0).path("name").isNull());
+        }
+        for (String json : List.of("{\"data\":null}", "{\"data\":[null]}")) {
+            ObjectNode root = (ObjectNode) MAPPER.readTree(json);
+            assertThrows(NodeException.class, () -> paths.ensure(root, TextNode.valueOf("invalid")));
+            assertThrows(NodeException.class, () -> path.ensurePut(root, TextNode.valueOf("invalid")));
+            assertEquals(MAPPER.readTree(json), root);
         }
         ObjectNode compiled = MAPPER.createObjectNode();
         paths.append(compiled, TextNode.valueOf("appended"));
@@ -71,6 +80,8 @@ class CompiledPathAccessTest {
     void typedExternalSlotsUseRegisteredFactory() {
         Map<String,JsonNode> root = new LinkedHashMap<>();
         root.put("data", NullNode.instance);
+        assertThrows(NodeException.class, () -> paths.typedExternal(root, TextNode.valueOf("invalid")));
+        assertSame(NullNode.instance, root.remove("data"));
         paths.typedExternal(root, TextNode.valueOf("value"));
         assertEquals("value", root.get("data").path("name").asText());
     }
@@ -105,7 +116,7 @@ class CompiledPathAccessTest {
     public static class TypedGroups extends LinkedHashMap<String,List<List<Child>>> {}
 
     @Test
-    void deferredNativeTypesPreserveGenericChildrenWithoutReadingGetterTwice() {
+    void nativeTypesPreserveGenericChildrenWithoutReadingGetterTwice() {
         GenericParent root = new GenericParent();
         root.groups.add(new ArrayList<>());
         paths.generic(root, "first");
@@ -133,8 +144,8 @@ class CompiledPathAccessTest {
 
         ObjectNode external = MAPPER.createObjectNode();
         external.putNull("data");
-        assertNull(paths.conditionalIndex(external, TextNode.valueOf("ignored")));
-        paths.conditionalAppend(external, TextNode.valueOf("ignored"));
+        assertThrows(NodeException.class, () -> paths.conditionalIndex(external, TextNode.valueOf("ignored")));
+        assertThrows(NodeException.class, () -> paths.conditionalAppend(external, TextNode.valueOf("ignored")));
         assertTrue(external.path("data").isNull());
         external.put("data", 1);
         assertThrows(NodeException.class, () -> paths.conditionalIndex(external, TextNode.valueOf("invalid")));
@@ -142,9 +153,12 @@ class CompiledPathAccessTest {
     }
 
     @Test
-    void dynamicNullSlotIsReplacedButWrongShapeIsNot() {
+    void dynamicNativeNullAndWrongShapeAreNotReplaced() {
         Map<String,Object> root = new LinkedHashMap<>();
         root.put("data", NullNode.instance);
+        assertThrows(NodeException.class, () -> paths.ensure(root, "first"));
+        assertSame(NullNode.instance, root.get("data"));
+        root.put("data", Optional.empty());
         paths.ensure(root, "first");
         assertEquals("first", path.getNode(root));
         root.put("data", Set.of("wrong"));

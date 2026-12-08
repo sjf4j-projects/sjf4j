@@ -863,15 +863,6 @@ public final class NodeWalker {
      * whether public write APIs can create or replace content at this location.
      */
     public static void putAccessInObject(Object node, Type type, String key, Access out) {
-        _putAccessInObject(node, type, key, out, true);
-    }
-
-    /** Resolves write metadata without reading or invoking a property getter. */
-    public static void resolvePutAccessInObject(Object node, Type type, String key, Access out) {
-        _putAccessInObject(node, type, key, out, false);
-    }
-
-    private static void _putAccessInObject(Object node, Type type, String key, Access out, boolean read) {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
         Asserts.notNull(out, "out");
@@ -879,14 +870,14 @@ public final class NodeWalker {
         out.node = null;
         out.puttable = false;
         if (node instanceof Map) {
-            if (read) out.node = ((Map<?, ?>) node).get(key);
+            out.node = ((Map<?, ?>) node).get(key);
             out.type = Types.resolveTypeArgument(type, Map.class, 1);
             out.puttable = true;
             return;
         }
         if (node.getClass() == JsonObject.class) {
             JsonObject jo = (JsonObject) node;
-            if (read) out.node = jo.getNode(key);
+            out.node = jo.getNode(key);
             out.type = Object.class;
             out.puttable = true;
             return;
@@ -897,7 +888,7 @@ public final class NodeWalker {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
                 out.type = ti.externalNode.childType();
                 out.puttable = true;
-                if (read) out.node = ti.externalNode.getInObject(node, key);
+                out.node = ti.externalNode.getInObject(node, key);
                 return;
             }
         }
@@ -907,14 +898,14 @@ public final class NodeWalker {
                 out.type = propertyInfo.genericDependent
                         ? Types.resolveMemberType(type, ti.clazz, propertyInfo.type) : propertyInfo.type;
                 out.puttable = propertyInfo.settable;
-                if (read && propertyInfo.gettable) {
+                if (propertyInfo.gettable) {
                     out.node = propertyInfo.invokeGetter(node);
                 }
                 return;
             }
             if (ti.pojoInfo.isJojo) {
                 JsonObject jo = (JsonObject) node;
-                if (read) out.node = jo.getNode(key);
+                out.node = jo.getNode(key);
                 out.type = Object.class;
                 out.puttable = true;
                 return;
@@ -928,7 +919,7 @@ public final class NodeWalker {
             Object content = Optionals.unwrap(node, ti.optionalKind);
             Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
-            _putAccessInObject(content, contentType, key, out, read);
+            putAccessInObject(content, contentType, key, out);
             return;
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
@@ -1031,15 +1022,6 @@ public final class NodeWalker {
      * with {@code node == null}.
      */
     public static void putAccessInArray(Object node, Type type, Integer idx, Access out) {
-        _putAccessInArray(node, type, idx, out, true);
-    }
-
-    /** Resolves indexed write metadata without reading the current element. */
-    public static void resolvePutAccessInArray(Object node, Type type, Integer idx, Access out) {
-        _putAccessInArray(node, type, idx, out, false);
-    }
-
-    private static void _putAccessInArray(Object node, Type type, Integer idx, Access out, boolean read) {
         Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");
 
@@ -1055,7 +1037,7 @@ public final class NodeWalker {
             if (idx == size) {
                 return;
             } else if (idx >= 0 && idx < size) {
-                if (read) out.node = list.get(idx);
+                out.node = list.get(idx);
                 return;
             }
             out.puttable = false;
@@ -1069,7 +1051,7 @@ public final class NodeWalker {
             if (idx == size) {
                 return;
             } else if (idx >= 0 && idx < size) {
-                if (read) out.node = ja.getNode(idx);
+                out.node = ja.getNode(idx);
                 return;
             }
             out.puttable = false;
@@ -1082,7 +1064,7 @@ public final class NodeWalker {
                 int len = Array.getLength(node);
                 idx = idx < 0 ? len + idx : idx;
                 if (idx >= 0 && idx < len) {
-                    if (read) out.node = Array.get(node, idx);
+                    out.node = Array.get(node, idx);
                     return;
                 }
             }
@@ -1103,7 +1085,7 @@ public final class NodeWalker {
                     int size = ti.externalNode.sizeInArray(node);
                     int pos = idx < 0 ? size + idx : idx;
                     out.puttable = pos >= 0 && pos <= size;
-                    if (read && pos >= 0 && pos < size) out.node = ti.externalNode.getInArray(node, pos);
+                    if (pos >= 0 && pos < size) out.node = ti.externalNode.getInArray(node, pos);
                 }
                 return;
             }
@@ -1112,7 +1094,7 @@ public final class NodeWalker {
             Object content = Optionals.unwrap(node, ti.optionalKind);
             Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
-            _putAccessInArray(content, contentType, idx, out, read);
+            putAccessInArray(content, contentType, idx, out);
             return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
@@ -1205,7 +1187,7 @@ public final class NodeWalker {
         return _putInObject(node, key, value, false);
     }
 
-    /** Writes an object member unless its parent is logical JSON null. Wrong shapes remain errors. */
+    /** Writes an object member unless its parent is Java null or an empty Optional. Wrong shapes remain errors. */
     public static Object putInObjectIfParentPresent(Object node, String key, Object value) {
         Asserts.notNull(key, "key");
         return _putInObject(node, key, value, true);
@@ -1230,7 +1212,6 @@ public final class NodeWalker {
             if (shape == JsonType.OBJECT) {
                 return ti.externalNode.putInObject(node, key, value);
             }
-            if (skipNull && shape == JsonType.NULL) return null;
         }
         if (ti.pojoInfo != null) {
             PropertyInfo fi = ti.pojoInfo.getPropertyNoAlias(key);
@@ -1352,7 +1333,7 @@ public final class NodeWalker {
         return _putInArray(node, idx, value, true, false);
     }
 
-    /** Writes an indexed element unless its parent is logical JSON null. Wrong shapes remain errors. */
+    /** Writes an indexed element unless its parent is Java null or an empty Optional. Wrong shapes remain errors. */
     public static Object putInArrayIfParentPresent(Object node, int idx, Object value) {
         return _putInArray(node, idx, value, true, true);
     }
@@ -1426,7 +1407,6 @@ public final class NodeWalker {
                 }
                 return ti.externalNode.setInArray(node, idx, value);
             }
-            if (skipNull && shape == JsonType.NULL) return null;
         }
         if (ti.optionalKind != null) {
             Object content = Optionals.unwrap(node, ti.optionalKind);
@@ -1480,7 +1460,6 @@ public final class NodeWalker {
                 ti.externalNode.addInArray(node, value);
                 return;
             }
-            if (skipNull && shape == JsonType.NULL) return;
         }
         if (ti.optionalKind != null) {
             Object content = Optionals.unwrap(node, ti.optionalKind);

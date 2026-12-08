@@ -436,15 +436,13 @@ selection via `NodeWalker.tryGetInObject/Array` without an Access holder:
 a missing or inapplicable intermediate selector terminates lookup, without
 swallowing accessor exceptions. Once a write parent is present, the final
 structural write remains strict. Ensure uses strict intermediate access and
-logical JSON null to decide whether to materialize or replace a child.
+Java null and empty Optional to decide whether to materialize a child. Native JSON null is an existing scalar; it cannot be traversed or implicitly replaced.
 Dynamic intermediate creation uses Runtime write metadata, including the
 actual child type and writability, rather than assuming a Java Map/List.
 NodeWalker provides strict and tolerant value reads. External child creation
-uses the adapter's declared childType. Dynamic Ensure emits strict reads and
-explicit logical-null checks, with one PathSupport cold continuation. Only
-the missing suffix needs creation; prefix types resolve without reading
-members again. No holder or selector/owner array is allocated on the existing
-path.
+uses the adapter's declared childType. Dynamic Ensure uses one reusable Access
+holder for intermediate reads and declared types, and the same typed
+PathSupport.ensureChild operations as runtime Ensure.
 Known external child types use their native container factories; local
 adapters remain direct calls. Known ordinary Java types still use resolved
 constructors. Unsupported static access, invalid path/signature, impossible

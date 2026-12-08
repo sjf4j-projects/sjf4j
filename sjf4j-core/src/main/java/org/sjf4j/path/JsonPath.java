@@ -1173,7 +1173,9 @@ public class JsonPath {
      * This mutates existing addressed containers and any containers it creates.
      * Auto-creation is only supported for single paths made of root/name/index/
      * append segments. Missing containers are created based on inferred static
-     * type. Intermediate array indexes use {@link Nodes#putInArray(Object, int, Object)}
+     * type. Only Java null and empty Optional slots are materialized; native JSON null
+     * nodes are existing scalar nodes and cannot be traversed for writing.
+     * Intermediate array indexes use {@link Nodes#putInArray(Object, int, Object)}
      * semantics when a missing container is written back: existing indexes are
      * replaced and {@code index == size} appends for appendable arrays.
      * Once the parent container exists, the final write follows the same last-
@@ -1188,15 +1190,16 @@ public class JsonPath {
 
     /**
      * Ensures the final path location exists, and writes only when the current
-     * value is absent or JSON {@code null}.
+     * value is absent, Java {@code null}, or an empty Optional. Native JSON null
+     * nodes are existing values.
      * <p>
      * Missing parent containers are created using {@link #ensurePut(Object, Object)}.
      * For object-name and pointer-object-key targets, absent means the key is
-     * missing or currently maps to JSON {@code null}; an unknown ordinary POJO property
+     * missing or currently maps to Java {@code null} or an empty Optional; an unknown ordinary POJO property
      * fails rather than becoming a new member. For array-index targets, indexes
      * are normalized first; indexes greater than the current size fail, indexes
      * equal to the current size append, and existing indexes are replaced only
-     * when their current value is JSON {@code null}. Append targets always append.
+     * when their current value is Java {@code null} or an empty Optional. Append targets always append.
      *
      * @return {@code null} when a write happened at an absent/null location, or
      * the existing non-null value when no write was performed
@@ -1204,7 +1207,7 @@ public class JsonPath {
     public Object ensurePutIfAbsent(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) {
+        if (lastContainer == MISSING || Optionals.isNullOrEmpty(lastContainer)) {
             return ensurePut(container, value);
         }
 
@@ -1212,7 +1215,7 @@ public class JsonPath {
         if (lastPs instanceof PathSegment.Name) {
             String name = ((PathSegment.Name) lastPs).name;
             Object current = NodeWalker.getInObject(lastContainer, name);
-            if (JsonType.of(current).isNull()) {
+            if (Optionals.isNullOrEmpty(current)) {
                 NodeWalker.putInObject(lastContainer, name, value);
                 return null;
             }
@@ -1221,7 +1224,7 @@ public class JsonPath {
             PathSegment.Index index = (PathSegment.Index) lastPs;
             if (index.isObjectKey(lastContainer)) {
                 Object current = NodeWalker.getInObject(lastContainer, index.pointerRaw);
-                if (JsonType.of(current).isNull()) {
+                if (Optionals.isNullOrEmpty(current)) {
                     NodeWalker.putInObject(lastContainer, index.pointerRaw, value);
                     return null;
                 }
@@ -1237,7 +1240,7 @@ public class JsonPath {
                 return NodeWalker.putInArray(lastContainer, idx, value);
             }
             Object current = NodeWalker.getInArray(lastContainer, idx);
-            if (JsonType.of(current).isNull()) {
+            if (Optionals.isNullOrEmpty(current)) {
                 NodeWalker.putInArray(lastContainer, idx, value);
                 return null;
             }
@@ -1245,7 +1248,7 @@ public class JsonPath {
         } else if (lastPs instanceof PathSegment.Append) {
             if (((PathSegment.Append) lastPs).isObjectKey(lastContainer)) {
                 Object current = NodeWalker.getInObject(lastContainer, "-");
-                if (JsonType.of(current).isNull()) {
+                if (Optionals.isNullOrEmpty(current)) {
                     NodeWalker.putInObject(lastContainer, "-", value);
                     return null;
                 }
@@ -1911,7 +1914,7 @@ public class JsonPath {
             else NodeWalker.addInArray(lastContainer, value);
             return null;
         } else {
-            if (ifParentPresent && JsonType.of(lastContainer).isNull()) return null;
+            if (ifParentPresent && Optionals.isNullOrEmpty(lastContainer)) return null;
             throw new NodeException("unsupported last path segment '" + lastPs +
                     "'; " + opName + " expected Name, Index, or Append segment");
         }
@@ -1960,31 +1963,34 @@ public class JsonPath {
         boolean pointerPath = this instanceof JsonPointer || (raw != null && raw.startsWith("/"));
         for (int i = 1, len = segments.length - 1; i < len; i++) {
             PathSegment ps = segments[i];
-            JsonType shape = JsonType.of(owner);
             PathSegment next = segments[i + 1];
             boolean nextObject = next instanceof PathSegment.Name
                     && (!pointerPath || !"-".equals(((PathSegment.Name) next).name));
             boolean appendName = pointerPath && ps instanceof PathSegment.Name
-                    && "-".equals(((PathSegment.Name) ps).name) && shape.isArray();
-            Object selector;
+                    && "-".equals(((PathSegment.Name) ps).name) && JsonType.of(owner).isArray();
             if (type == Object.class) type = owner.getClass();
-            if (ps instanceof PathSegment.Name && !appendName && shape.isObject()) {
-                selector = ((PathSegment.Name) ps).name;
-                NodeWalker.putAccessInObject(owner, type, (String) selector, access);
-            } else if (ps instanceof PathSegment.Index && shape.isArray()) {
-                selector = ((PathSegment.Index) ps).index;
-                NodeWalker.putAccessInArray(owner, type, (Integer) selector, access);
-            } else if (ps instanceof PathSegment.Index && ((PathSegment.Index) ps).isObjectKey(shape)) {
-                selector = ((PathSegment.Index) ps).pointerRaw;
-                NodeWalker.putAccessInObject(owner, type, (String) selector, access);
-            } else if ((ps instanceof PathSegment.Append || appendName) && shape.isArray()) {
-                selector = PathSupport.APPEND;
+            if (ps instanceof PathSegment.Name && !appendName) {
+                String key = ((PathSegment.Name) ps).name;
+                NodeWalker.putAccessInObject(owner, type, key, access);
+                owner = PathSupport.ensureChild(owner, key, nextObject, access);
+            } else if (ps instanceof PathSegment.Index) {
+                PathSegment.Index index = (PathSegment.Index) ps;
+                if (index.isObjectKey(owner)) {
+                    NodeWalker.putAccessInObject(owner, type, index.pointerRaw, access);
+                    owner = PathSupport.ensureChild(owner, index.pointerRaw, nextObject, access);
+                } else {
+                    NodeWalker.putAccessInArray(owner, type, index.index, access);
+                    owner = PathSupport.ensureChild(owner, index.index, nextObject, access);
+                }
+            } else if (ps instanceof PathSegment.Append || appendName) {
                 NodeWalker.putAccessInArray(owner, type, null, access);
+                if (!access.puttable) throw new NodeException("cannot append intermediate");
+                Object child = nextObject ? NodeWalker.createObjectNode(access.type) : NodeWalker.createArrayNode(access.type);
+                NodeWalker.addInArray(owner, child);
+                owner = child;
             } else {
-                throw new NodeException("cannot ensure path segment '" + ps.rootedPathExpr() +
-                        "' on node type '" + type + "'");
+                throw new NodeException("unexpected path segment '" + ps + "'");
             }
-            owner = PathSupport.ensureChild(owner, selector, nextObject, access);
             type = access.type;
         }
         return owner;

@@ -30,7 +30,10 @@ import java.util.function.BiPredicate;
  * <p>Node arguments are non-null. Structural reads preserve the original
  * representation: a present JSON null may be Java {@code null} or a native
  * node classified as {@link JsonType#NULL}. Presence is independent of the
- * returned value. Adapters that classify native JSON null must implement all
+ * returned value. A native JSON null is an existing scalar for structural writes:
+ * Ensure does not replace it, and it is not a writable parent. JSON value
+ * classification, conversion and encoding still treat it as null.
+ * Adapters that classify native JSON null must implement all
  * three strict scalar extraction methods to return Java {@code null} for it.
  * Value factories never receive JSON null during mapping.
  * Invalid shapes and external write values throw {@link NodeException}.
