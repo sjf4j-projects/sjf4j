@@ -149,10 +149,9 @@ final class MappingValueEmitter {
                 && types.isObject(value.read().type()));
     }
 
-    /** Keeps missing reads and null-ignore distinct from a converted empty wrapper. */
-    String emitPresentValue(JavaWriter out, NameAllocator names, MappingPlan plan,
-                             MappingCompiler.Value value, GeneratedClass generated,
-                             String present, boolean constructorArgument) {
+    /** Reads the source once and computes the assignment's presence flag. */
+    String emitPresentSource(JavaWriter out, NameAllocator names, MappingPlan plan,
+                             MappingCompiler.Value value, String present, boolean constructorArgument) {
         MappingCompiler.Read read = value.read();
         String source = sourceReads.emitRead(out, names, read,
                 MappingEmissionSupport.rootKnownNonNull(plan), false, null, present, true);
@@ -161,6 +160,15 @@ final class MappingValueEmitter {
                 && !read.type().getKind().isPrimitive()) {
             out.line(present + " = " + present + " && !(" + reads.logicalNull(read.type(), source) + ");");
         }
+        return source;
+    }
+
+    /** Keeps missing constructor arguments distinct from a converted empty wrapper. */
+    String emitPresentValue(JavaWriter out, NameAllocator names, MappingPlan plan,
+                             MappingCompiler.Value value, GeneratedClass generated,
+                             String present, boolean constructorArgument) {
+        MappingCompiler.Read read = value.read();
+        String source = emitPresentSource(out, names, plan, value, present, constructorArgument);
         String converted = names.newName(convertedHint(read));
         out.line(JavaExpressions.boxedType(types, value.type()) + " " + converted + " = null;");
         out.beginBlock("if (" + present + ")");
