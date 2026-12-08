@@ -115,6 +115,18 @@ class CompiledPathAccessTest {
 
     public static class TypedGroups extends LinkedHashMap<String,List<List<Child>>> {}
 
+    public static class OptionalGroups {
+        private int reads;
+        private Optional<List<List<Child>>> groups = Optional.empty();
+        public Optional<List<List<Child>>> getGroups() {
+            reads++;
+            return groups;
+        }
+        public void setGroups(Optional<List<List<Child>>> groups) {
+            this.groups = groups;
+        }
+    }
+
     @Test
     void nativeTypesPreserveGenericChildrenWithoutReadingGetterTwice() {
         GenericParent root = new GenericParent();
@@ -139,6 +151,23 @@ class CompiledPathAccessTest {
         TypedGroups emptyMap = new TypedGroups();
         paths.generic(emptyMap, "created");
         assertEquals("created", emptyMap.get("groups").get(0).get(0).name);
+    }
+
+    @Test
+    void dynamicEnsurePreservesOptionalGenericTypesOnCreationAndExistingPaths() {
+        OptionalGroups root = new OptionalGroups();
+        paths.generic(root, "created");
+        assertEquals(1, root.reads);
+        Child child = root.groups.orElseThrow().get(0).get(0);
+        assertEquals("created", child.name);
+        paths.generic(root, "updated");
+        assertEquals(2, root.reads);
+        assertSame(child, root.groups.orElseThrow().get(0).get(0));
+        assertEquals("updated", child.name);
+        root.groups.orElseThrow().get(0).clear();
+        paths.generic(root, "recreated");
+        assertEquals(3, root.reads);
+        assertEquals("recreated", root.groups.orElseThrow().get(0).get(0).name);
     }
 
     @Test
