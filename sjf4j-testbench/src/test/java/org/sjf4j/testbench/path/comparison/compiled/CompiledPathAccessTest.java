@@ -130,6 +130,15 @@ class CompiledPathAccessTest {
         map.put("groups", new ArrayList<>(List.of(new ArrayList<Child>())));
         paths.generic(map, "first");
         assertEquals("first", map.get("groups").get(0).get(0).name);
+
+        GenericParent empty = new GenericParent();
+        paths.generic(empty, "created");
+        assertEquals(1, empty.reads);
+        assertEquals("created", empty.groups.get(0).get(0).name);
+
+        TypedGroups emptyMap = new TypedGroups();
+        paths.generic(emptyMap, "created");
+        assertEquals("created", emptyMap.get("groups").get(0).get(0).name);
     }
 
     @Test
