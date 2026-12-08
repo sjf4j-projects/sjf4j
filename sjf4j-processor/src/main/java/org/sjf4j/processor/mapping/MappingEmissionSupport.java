@@ -79,9 +79,7 @@ final class MappingEmissionSupport {
             String absent = new NodeReadEmitter(types).logicalNull(valueType, value);
             return policy == ObjectPolicy.PUT_IF_ABSENT ? absent : "!(" + absent + ")";
         }
-        String contains = map + ".containsKey(" + key + ")";
-        return policy == ObjectPolicy.PUT_IF_ABSENT ? "!" + contains + " || " + get + " == null"
-                : contains + " && " + get + " != null";
+        return policy == ObjectPolicy.PUT_IF_ABSENT ? get + " == null" : get + " != null";
     }
 
     static String sizeExpression(String owner, NodeAccess.Kind kind) {
