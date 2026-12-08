@@ -1,6 +1,5 @@
 package org.sjf4j.processor.binding;
 
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 
@@ -11,25 +10,22 @@ final class BindingEmitter {
     private final WriteEmitter writes;
     private final BindingHelperEmitter helpers;
     private boolean stringHelperEmitted;
-    private final boolean fastjson2;
     private final BindingNames names;
     private boolean byteOrderFieldEmitted;
 
     BindingEmitter(CompilationContext context, BackendSpec backend, BindingNames names,
                    boolean includeNulls, boolean exactNumbers) {
         this.names = names;
-        this.fastjson2 = backend.backend() == Backend.FASTJSON2;
         this.reads = new ReadEmitter(context, backend, names, exactNumbers);
         this.writes = new WriteEmitter(backend, names, includeNulls);
         this.helpers = new BindingHelperEmitter(context, reads, writes, names);
     }
 
     void emitMethod(BindingCompiler.CompiledMethod method, GeneratedClass generated) {
-        if (fastjson2 && !byteOrderFieldEmitted
+        if (reads.packedNames() && !byteOrderFieldEmitted
                 && method.plan().direction() == BindingPlan.Direction.READ_FROM) {
             String endianField = names.sharedField("FASTJSON2_LITTLE_ENDIAN");
-            generated.addField(out -> out.line("private static final boolean " + endianField + " = "
-                    + "java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.LITTLE_ENDIAN;"));
+            generated.addField(out -> reads.emitPackedNameGuard(out, endianField));
             byteOrderFieldEmitted = true;
         }
 

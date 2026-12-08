@@ -21,6 +21,22 @@ class ReadOperationsTest {
     }
 
     @Test
+    void logicalCursorExpressions() {
+        ReadOperations reads = ReadOperations.forBackend(Backend.SIMPLE);
+        assertEquals("p.peek()", reads.peek("p"));
+        assertEquals("p.readIfNull()", reads.readIfNull("p"));
+        assertEquals("p.nextName()", reads.nextName("p"));
+        assertEquals("p.currentName()", reads.currentName("p"));
+        assertEquals("p.readRaw(config)", reads.readRaw("p", "config"));
+        assertEquals("p.readRawObject(config)", reads.readRawObject("p", "config"));
+        assertEquals("p.readRawArray(config)", reads.readRawArray("p", "config"));
+        assertEquals("parser.nextNameMatch(matcher, 0)", reads.logicalNameMatch("matcher", "0"));
+        assertEquals("parser.nextNameMatch(matcher)", reads.logicalNameMatch("matcher", null));
+        assertFalse(reads.packedNames());
+        assertFalse(reads.nativeEnums());
+    }
+
+    @Test
     void nativeFastPaths() {
         ReadOperations jackson = ReadOperations.forBackend(Backend.JACKSON2);
         assertTrue(jackson.nativeContainers());
@@ -29,6 +45,8 @@ class ReadOperationsTest {
         assertEquals("matcher.matchNext(nativeParser, expectedNameIndex)", jackson.nameMatchExpression("matcher"));
         ReadOperations fastjson2 = ReadOperations.forBackend(Backend.FASTJSON2);
         assertTrue(fastjson2.nativeContainers());
+        assertTrue(fastjson2.packedNames());
+        assertTrue(fastjson2.nativeEnums());
         assertEquals("nativeParser.readInt32Value()", fastjson2.arrayElementReadExpression(Scalar.INT, true, "normal"));
         assertEquals("normal", fastjson2.arrayElementReadExpression(Scalar.INT, false, "normal"));
         assertEquals("normal", fastjson2.arrayElementReadExpression(null, false, "normal"));

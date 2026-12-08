@@ -23,8 +23,6 @@ import java.util.Set;
  */
 final class Jackson3NativeReadEmitter {
 
-    private static final String MATCHER = "tools.jackson.core.sym.PropertyNameMatcher";
-
     private final BindingNames names;
 
     Jackson3NativeReadEmitter(BindingNames names) {
@@ -76,7 +74,7 @@ final class Jackson3NativeReadEmitter {
     void emitHelper(JavaWriter out, BindingValue value, ReadEmitter reads) {
         out.blank();
         out.beginBlock("private " + value.type() + " " + helperName(value)
-                + "(tools.jackson.core.JsonParser parser) throws java.io.IOException");
+                + "(" + Jackson3NativeReadOperations.parserType() + " parser) throws java.io.IOException");
         switch (value.kind()) {
             case POJO:
                 emitPojo(out, value, reads);
@@ -94,28 +92,7 @@ final class Jackson3NativeReadEmitter {
         Jackson3NativeReadOperations.emitContainerStart(out, "START_OBJECT");
         out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
                 java.util.Collections.emptyList(), false) + ";");
-        out.line("int nameIndex;");
-        out.beginBlock("while ((nameIndex = parser.nextNameMatch("
-                + matcherFieldName(value) + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
-        // nextNameMatchAndToken was introduced in Jackson 3.3. Reproduce its
-        // successful-match semantics using the Jackson 3.1 API.
-        out.beginBlock("if (nameIndex >= 0)");
-        out.line("parser.nextToken();");
-        out.endBlock();
-
-        // Only primary names are part of the native quad matcher; aliases must
-        // still resolve through SJF4J's declared name metadata.
-        out.beginBlock("if (nameIndex == " + MATCHER + ".MATCH_UNKNOWN_NAME)");
-        out.line("int aliasIndex = " + reads.matcherFieldName(value)
-                + ".fallback(parser.currentName());");
-        out.beginBlock("if (aliasIndex < 0)");
-        out.line("parser.nextToken();");
-        out.line("parser.skipChildren();");
-        out.line("continue;");
-        out.endBlock();
-        out.line("nameIndex = aliasIndex;");
-        out.line("parser.nextToken();");
-        out.endBlock();
+        Jackson3NativeReadOperations.emitMatchedNameLoopStart(out, matcherFieldName(value), reads.matcherFieldName(value));
 
         // The switch default handles all unexpected matcher results, including
         // negative sentinel values other than MATCH_UNKNOWN_NAME.
@@ -131,7 +108,7 @@ final class Jackson3NativeReadEmitter {
         }
         out.line("default:");
         out.indent();
-        out.line("throw new java.io.IOException(\"Unexpected property matcher result \" + nameIndex);");
+        Jackson3NativeReadOperations.emitUnexpectedName(out);
         out.dedent();
         out.endBlock();
         out.endBlock();

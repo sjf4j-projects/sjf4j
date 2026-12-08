@@ -1,7 +1,6 @@
 package org.sjf4j.processor.streaming;
 
 import org.sjf4j.JsonType;
-
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
 
@@ -47,6 +46,14 @@ final class JacksonReadOperations extends ReadOperations {
         return jackson2
                 ? matcherField + ".matchNext(nativeParser, expectedNameIndex)"
                 : "parser.nextNameMatch(" + matcherField + ", expectedNameIndex)";
+    }
+
+    @Override
+    public void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
+        if (!jackson2) throw new UnsupportedOperationException("No native discriminator matcher");
+        out.line("private static final org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher "
+                + field + " = new org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher("
+                + JavaWriter.stringLiteral(key) + ");");
     }
 
     /** Enter from a field name, array element or document root, or adopt an open container. */

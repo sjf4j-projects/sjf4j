@@ -3,6 +3,10 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.streaming.ReadOperations;
+import org.sjf4j.processor.streaming.Jackson3NativeReadOperations;
+
+import java.util.ArrayList;
+import java.util.List;
 import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -18,7 +22,6 @@ import javax.lang.model.type.TypeMirror;
 final class ReadEmitter {
 
     private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
-    private static final String NAME_MATCHER = "org.sjf4j.binding.NameMatcher";
 
     private final CompilationContext context;
     private final BackendSpec backend;
@@ -36,7 +39,7 @@ final class ReadEmitter {
         this.exactNumbers = exactNumbers;
         this.operations = ReadOperations.forBackend(backend.backend());
         this.jackson3Native = backend.backend() == Backend.JACKSON3 ? new Jackson3NativeReadEmitter(names) : null;
-        this.fastjson2 = backend.backend() == Backend.FASTJSON2
+        this.fastjson2 = operations.packedNames()
                 ? new Fastjson2ReadEmitter(names, operations) : null;
     }
 
@@ -75,15 +78,15 @@ final class ReadEmitter {
                               String parser, NameAllocator names) {
         String result = names.newName("result");
 
-        out.line(parser + ".start();");
+        operations.emitDocumentStart(out, parser);
 
         String expression = nativeJackson3Input(plan) && value.helperRequired()
                 && supportsJackson3Native(value)
-                ? jackson3Native.helperName(value) + "(" + parser + ".nativeParser())"
+                ? jackson3Native.helperName(value) + "(" + Jackson3NativeReadOperations.nativeParser(parser) + ")"
                 : readExpression(value, parser);
         out.line(plan.valueType() + " " + result + " = " + expression + ";");
 
-        out.line(parser + ".end();");
+        operations.emitDocumentEnd(out, parser);
         out.line("return " + result + ";");
     }
 
@@ -113,38 +116,28 @@ final class ReadEmitter {
             return;
         }
 
-        StringBuilder line = new StringBuilder();
-        line.append("private static final ")
-                .append(operations.matcherFieldType(backend.matcherType()))
-                .append(' ')
-                .append(matcherFieldName(value))
-                .append(" = new ")
-                .append(backend.matcherType())
-                .append("(new String[]{");
-
-        for (int i = 0; i < value.properties().size(); i++) {
-            if (i > 0) line.append(", ");
-            line.append(JavaWriter.stringLiteral(value.properties().get(i).name()));
+        List<String> propertyNames = new ArrayList<>();
+        List<String[]> aliases = new ArrayList<>();
+        for (BindingProperty property : value.properties()) {
+            propertyNames.add(property.name());
+            aliases.add(property.aliases());
         }
-        line.append("}, new String[][]{");
-        for (int i = 0; i < value.properties().size(); i++) {
-            if (i > 0) line.append(", ");
-            line.append('{');
-            String[] aliases = value.properties().get(i).aliases();
-            for (int j = 0; j < aliases.length; j++) {
-                if (j > 0) line.append(", ");
-                line.append(JavaWriter.stringLiteral(aliases[j]));
-            }
-            line.append('}');
-        }
-        line.append("});");
-        out.line(line.toString());
+        operations.emitMatcherField(out, matcherFieldName(value), backend.matcherType(), propertyNames, aliases);
         if (supportsJackson3Native(value)) {
-            out.line("private static final tools.jackson.core.sym.PropertyNameMatcher "
-                    + jackson3Native.matcherFieldName(value) + " = "
-                    + "((org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher) "
-                    + matcherFieldName(value) + ").nativeMatcher();");
+            Jackson3NativeReadOperations.emitMatcherField(out, jackson3Native.matcherFieldName(value), matcherFieldName(value));
         }
+    }
+
+    void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
+        operations.emitDiscriminatorMatcher(out, field, key);
+    }
+
+    boolean packedNames() {
+        return operations.packedNames();
+    }
+
+    void emitPackedNameGuard(JavaWriter out, String field) {
+        operations.emitPackedNameGuard(out, field);
     }
 
     void emitHelper(JavaWriter out, BindingValue value) {
@@ -207,11 +200,11 @@ final class ReadEmitter {
     void emitOneOfJsonTypeRead(JavaWriter out, BindingValue value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
                 + "(" + backend.parserType() + " parser) throws java.io.IOException");
-        out.line("org.sjf4j.JsonType jsonType = parser.peek();");
+        out.line("org.sjf4j.JsonType jsonType = " + operations.peek("parser") + ";");
         out.beginBlock("switch (jsonType)");
         out.line("case NULL:");
         out.indent();
-        out.line("parser.readIfNull();");
+        out.line(operations.readIfNull("parser") + ";");
         out.line("return null;");
         out.dedent();
         for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
@@ -225,7 +218,7 @@ final class ReadEmitter {
         out.line("default:");
         out.indent();
         if (value.oneOfFallbackNull()) {
-            out.line("parser.skip();");
+            operations.emitSkip(out, "parser");
             out.line("return null;");
         } else {
             out.line("throw new org.sjf4j.exception.BindingException("
@@ -242,14 +235,12 @@ final class ReadEmitter {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
                 + "(" + backend.parserType() + " parser) throws java.io.IOException");
         if (value.oneOfFallbackNull()) {
-            out.beginBlock("if (parser.peek() != org.sjf4j.JsonType.OBJECT)");
-            out.line("parser.skip();");
+            out.beginBlock("if (" + operations.peek("parser") + " != org.sjf4j.JsonType.OBJECT)");
+            operations.emitSkip(out, "parser");
             out.line("return null;");
             out.endBlock();
         }
-        out.beginBlock("if (!parser.beginObject())");
-        out.line("return null;");
-        out.endBlock();
+        operations.emitLogicalObjectStart(out);
 
         // The usual discriminator-first layout allocates nothing for buffering.
         // Earlier names retain their actual JSON order for duplicate detection.
@@ -257,10 +248,11 @@ final class ReadEmitter {
         out.line("Object[] prefixValues = null;");
         out.line("int prefixSize = 0;");
         out.line("int nameIndex;");
-        out.beginBlock("while ((nameIndex = parser.nextNameMatch("
-                + names.field(value, "discriminator", BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER") + ", 0)) != " + NAME_MATCHER + ".OBJECT_END)");
+        out.beginBlock("while ((nameIndex = " + operations.logicalNameMatch(
+                names.field(value, "discriminator", BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER"), "0")
+                + ") != " + operations.nameEnd() + ")");
         out.beginBlock("if (nameIndex == 0)");
-        out.line("Object discriminator = parser.readRaw(" + readConfig() + ");");
+        out.line("Object discriminator = " + operations.readRaw("parser", readConfig()) + ";");
         out.beginBlock("if (discriminator != null)");
         out.beginBlock("switch (String.valueOf(discriminator))");
         for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
@@ -277,8 +269,8 @@ final class ReadEmitter {
         out.endBlock(); // switch
         out.endBlock(); // if non-null
         if (value.oneOfFallbackNull()) {
-            out.beginBlock("while (parser.nextName() != null)");
-            out.line("parser.skip();");
+            out.beginBlock("while (" + operations.nextName("parser") + " != null)");
+            operations.emitSkip(out, "parser");
             out.endBlock();
             out.line("return null;");
         } else {
@@ -301,8 +293,8 @@ final class ReadEmitter {
         out.line("prefixNames = java.util.Arrays.copyOf(prefixNames, prefixSize << 1);");
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
-        out.line("prefixNames[prefixSize] = parser.currentName();");
-        out.line("prefixValues[prefixSize++] = parser.readRaw(" + readConfig() + ");");
+        out.line("prefixNames[prefixSize] = " + operations.currentName("parser") + ";");
+        out.line("prefixValues[prefixSize++] = " + operations.readRaw("parser", readConfig()) + ";");
         out.endBlock(); // while
 
         if (value.oneOfFallbackNull()) {
@@ -443,21 +435,10 @@ final class ReadEmitter {
         if (fastjson2 != null && !value.properties().isEmpty()) {
             fastjson2.emitProperties(out, value, this, false);
         } else if (backend.usesNameMatcher() && !value.properties().isEmpty()) {
-            out.line("int nameIndex;");
-            if (backend.usesExpectedNameMatch()) {
-                out.line("int expectedNameIndex = 0;");
-            }
-
-            out.beginBlock("while ((nameIndex = "
-                    + (nativeObject ? operations.nameMatchExpression(matcherFieldName(value))
-                    : "parser.nextNameMatch(" + matcherFieldName(value)
-                    + (backend.usesExpectedNameMatch() ? ", expectedNameIndex" : "") + ")")
-                    + ") != " + NAME_MATCHER + ".OBJECT_END)");
-
+            operations.emitMatchedNameLoopStart(out, matcherFieldName(value), nativeObject, backend.usesExpectedNameMatch());
             emitMatchedPojoProperty(out, value, true, consumedDiscriminator);
         } else {
-            out.line("String name;");
-            out.beginBlock("while ((name = parser.nextName()) != null)");
+            operations.emitNameLoopStart(out);
 
             emitStringPojoProperty(out, value, consumedDiscriminator);
         }
@@ -527,17 +508,10 @@ final class ReadEmitter {
         if (fastjson2 != null && size != 0) {
             fastjson2.emitProperties(out, value, this, true);
         } else if (backend.usesNameMatcher() && size != 0) {
-            out.line("int nameIndex;");
-            if (backend.usesExpectedNameMatch()) out.line("int expectedNameIndex = 0;");
-            out.beginBlock("while ((nameIndex = "
-                    + (nativeObject ? operations.nameMatchExpression(matcherFieldName(value))
-                    : "parser.nextNameMatch(" + matcherFieldName(value)
-                    + (backend.usesExpectedNameMatch() ? ", expectedNameIndex" : "") + ")")
-                    + ") != " + NAME_MATCHER + ".OBJECT_END)");
+            operations.emitMatchedNameLoopStart(out, matcherFieldName(value), nativeObject, backend.usesExpectedNameMatch());
             emitMatchedPojoProperty(out, value, true, consumedDiscriminator);
         } else {
-            out.line("String name;");
-            out.beginBlock("while ((name = parser.nextName()) != null)");
+            operations.emitNameLoopStart(out);
             emitStringPojoProperty(out, value, consumedDiscriminator);
         }
         if (fastjson2 == null || size == 0) out.endBlock();
@@ -591,8 +565,8 @@ final class ReadEmitter {
 
         out.line("default:");
         out.indent();
-        emitDuplicateOneOfCheck(out, consumedDiscriminator, "parser.currentName()");
-        emitUnknownObjectProperty(out, value, "parser.currentName()");
+        emitDuplicateOneOfCheck(out, consumedDiscriminator, operations.currentName("parser"));
+        emitUnknownObjectProperty(out, value, operations.currentName("parser"));
         out.line("break;");
         out.dedent();
 
@@ -644,7 +618,7 @@ final class ReadEmitter {
     /** Only JOJO unknown members are dynamic; read-only declared names remain ignored. */
     void emitUnknownObjectProperty(JavaWriter out, BindingValue value, String nameExpression) {
         if (value.kind() != BindingValue.Kind.JOJO || !value.readDynamic()) {
-            out.line("parser.skip();");
+            operations.emitSkip(out, "parser");
             return;
         }
         out.line("String unknownName = " + nameExpression + ";");
@@ -655,7 +629,7 @@ final class ReadEmitter {
                 condition.append(JavaWriter.stringLiteral(name)).append(".equals(unknownName)");
             }
             out.beginBlock("if (" + condition + ")");
-            out.line("parser.skip();");
+            operations.emitSkip(out, "parser");
             out.endBlock(" else {");
             out.indent();
         }
@@ -664,7 +638,7 @@ final class ReadEmitter {
         out.line("dynamic = new java.util.LinkedHashMap<>();");
         out.line("org.sjf4j.InternalAccess.dynamicMembers(value, dynamic);");
         out.endBlock();
-        out.line("dynamic.put(unknownName, parser.readRaw(" + readConfig() + "));");
+        out.line("dynamic.put(unknownName, " + operations.readRaw("parser", readConfig()) + ");");
         if (!value.ignoredNames().isEmpty()) out.endBlock();
     }
 
@@ -716,27 +690,28 @@ final class ReadEmitter {
         String type = value.type().toString();
         String classLiteral = context.typeUtils.erasure(value.type()) + ".class";
         BindingValue child = value.elementValue();
-        out.beginBlock("switch (parser.peek())");
+        out.beginBlock("switch (" + operations.peek("parser") + ")");
         out.line("case NULL:");
         out.indent();
-        out.line("parser.readIfNull();");
+        out.line(operations.readIfNull("parser") + ";");
         out.line("return null;");
         out.dedent();
-        out.line("case STRING: return (" + type + ") " + adapter + ".createValueNode(parser.readString());");
-        out.line("case NUMBER: return (" + type + ") " + adapter + ".createValueNode(parser."
-                + (exactNumbers ? "readNumberExact()" : "readNumber()") + ");");
-        out.line("case BOOLEAN: return (" + type + ") " + adapter + ".createValueNode(parser.readBooleanValue());");
+        out.line("case STRING: return (" + type + ") " + adapter + ".createValueNode("
+                + operations.scalarRead("parser", ReadOperations.Scalar.STRING, false, exactNumbers) + ");");
+        out.line("case NUMBER: return (" + type + ") " + adapter + ".createValueNode("
+                + operations.scalarRead("parser", ReadOperations.Scalar.NUMBER, false, exactNumbers) + ");");
+        out.line("case BOOLEAN: return (" + type + ") " + adapter + ".createValueNode("
+                + operations.scalarRead("parser", ReadOperations.Scalar.BOOLEAN, true, exactNumbers) + ");");
         out.beginBlock("case OBJECT:");
-        out.line("parser.beginObject();");
+        operations.emitKnownContainerStart(out, JsonType.OBJECT);
         out.line(type + " value = (" + type + ") " + adapter + ".createObjectNode(" + classLiteral + ");");
-        out.line("String name;");
-        out.beginBlock("while ((name = parser.nextName()) != null)");
+        operations.emitNameLoopStart(out);
         out.line(adapter + ".putInObject(value, name, " + readExpression(child, "parser") + ");");
         out.endBlock();
         out.line("return value;");
         out.endBlock();
         out.beginBlock("case ARRAY:");
-        out.line("parser.beginArray();");
+        operations.emitKnownContainerStart(out, JsonType.ARRAY);
         out.line(type + " value = (" + type + ") " + adapter + ".createArrayNode(" + classLiteral + ");");
         if (operations.nativeContainers()) operations.emitArrayStart(out, true);
         emitArrayLoopStart(out, child);
@@ -793,8 +768,7 @@ final class ReadEmitter {
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.OBJECT_MAP, "") + ";");
 
-        out.line("String name;");
-        out.beginBlock("while ((name = parser.nextName()) != null)");
+        operations.emitNameLoopStart(out);
         out.line("value.put(name, " + readExpression(value.mapValue(), "parser") + ");");
 
         out.endBlock();
@@ -873,7 +847,7 @@ final class ReadEmitter {
                 // The selected codec owns its streaming path. Preserve the
                 // existing typed-raw fast path for ordinary ValueCodecs.
                 scalarRead = "(" + info + ".streamParser != null ? "
-                        + "(" + parser + ".readIfNull() ? null : "
+                        + "(" + operations.readIfNull(parser) + " ? null : "
                         + info + ".streamParser.read(" + parser + ")) : "
                         + scalarRead + ")";
                 boolean autoRead = value.valueFormat() == null && value.valuePattern() == null;
@@ -905,7 +879,7 @@ final class ReadEmitter {
                 return rawReadExpression(value, parser, false);
 
             case RUNTIME:
-                if (context.types.isObject(value.type())) return parser + ".readRaw(" + readConfig() + ")";
+                if (context.types.isObject(value.type())) return operations.readRaw(parser, readConfig());
                 return "(" + value.type() + ") " + STREAMING_IO + ".readNode(" + parser + ", "
                         + context.typeUtils.erasure(value.type()) + ".class, " + readConfig() + ")";
 
@@ -924,7 +898,7 @@ final class ReadEmitter {
      * assignable, but keep casts for concrete targets such as LinkedHashMap.
      */
     private String rawReadExpression(BindingValue value, String parser, boolean map) {
-        String expression = parser + (map ? ".readRawObject(" + readConfig() + ")" : ".readRawArray(" + readConfig() + ")");
+        String expression = map ? operations.readRawObject(parser, readConfig()) : operations.readRawArray(parser, readConfig());
         TypeElement container = context.elements.getTypeElement(
                 map ? "java.util.Map" : "java.util.List");
         TypeMirror object = context.elements.getTypeElement("java.lang.Object").asType();

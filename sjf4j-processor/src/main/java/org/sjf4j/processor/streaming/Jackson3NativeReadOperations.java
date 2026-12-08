@@ -6,6 +6,7 @@ import org.sjf4j.processor.code.JavaWriter;
 public final class Jackson3NativeReadOperations {
 
     private static final String TOKEN = "tools.jackson.core.JsonToken";
+    private static final String MATCHER = "tools.jackson.core.sym.PropertyNameMatcher";
 
     private Jackson3NativeReadOperations() {}
 
@@ -29,6 +30,54 @@ public final class Jackson3NativeReadOperations {
         out.beginBlock("if (elementToken == null)");
         out.line("throw new java.io.IOException(\"Unexpected EOF in array\");");
         out.endBlock();
+    }
+
+    /** Concrete parser type for a fully native helper. */
+    public static String parserType() {
+        return "tools.jackson.core.JsonParser";
+    }
+
+    public static String nativeParser(String wrapper) {
+        return wrapper + ".nativeParser()";
+    }
+
+    /** Emits a native matcher derived from the logical name metadata. */
+    public static void emitMatcherField(JavaWriter out, String field, String logicalMatcher) {
+        out.line("private static final tools.jackson.core.sym.PropertyNameMatcher "
+                + field + " = ((org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher) "
+                + logicalMatcher + ").nativeMatcher();");
+    }
+
+    /** Begins a native name loop with a pending value, including alias resolution and unknown-name skip. */
+    public static void emitMatchedNameLoopStart(JavaWriter out, String nativeMatcher, String logicalMatcher) {
+        out.line("int nameIndex;");
+        out.beginBlock("while ((nameIndex = parser.nextNameMatch("
+                + nativeMatcher + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
+        // nextNameMatchAndToken was introduced in Jackson 3.3. Reproduce its
+        // successful-match semantics using the Jackson 3.1 API.
+        out.beginBlock("if (nameIndex >= 0)");
+        out.line("parser.nextToken();");
+        out.endBlock();
+
+        // Only primary names are part of the native quad matcher; aliases must
+        // still resolve through SJF4J's declared name metadata.
+        out.beginBlock("if (nameIndex == " + MATCHER + ".MATCH_UNKNOWN_NAME)");
+        out.line("int aliasIndex = " + logicalMatcher
+                + ".fallback(parser.currentName());");
+        out.beginBlock("if (aliasIndex < 0)");
+        out.line("parser.nextToken();");
+        out.line("parser.skipChildren();");
+        out.line("continue;");
+        out.endBlock();
+        out.line("nameIndex = aliasIndex;");
+        out.line("parser.nextToken();");
+        out.endBlock();
+
+    }
+
+    /** Emits the unexpected matcher result branch. */
+    public static void emitUnexpectedName(JavaWriter out) {
+        out.line("throw new java.io.IOException(\"Unexpected property matcher result \" + nameIndex);");
     }
 
     /** Returns the native scalar expression for the current token. */
