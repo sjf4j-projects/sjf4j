@@ -1600,7 +1600,7 @@ public class JsonPath {
         if (current == null) return;
         PathSegment ps = segments[startIdx];
         if (ps instanceof PathSegment.Name) {
-            _findName(root, current, ((PathSegment.Name) ps).name, startIdx, endExclusive, result, converter, acc);
+            _findMatchName(root, current, ((PathSegment.Name) ps).name, startIdx, endExclusive, result, converter, acc);
             return;
         }
         JsonType jt = acc.bind(current);
@@ -1685,7 +1685,7 @@ public class JsonPath {
      * neither a container binding nor a separate frame: the local container
      * reference remains valid across recursion.
      */
-    private <T> void _findName(Object root, Object current, String name, int startIdx, int endExclusive,
+    private <T> void _findMatchName(Object root, Object current, String name, int startIdx, int endExclusive,
                                List<T> result, Function<Object, T> converter, TravAccess acc) {
         Object node = current;
         while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
@@ -1699,7 +1699,7 @@ public class JsonPath {
                 else _findAll(root, value, startIdx + 1, endExclusive, result, converter, acc);
             }
             for (Object child : map.values()) {
-                _findName(root, child, name, startIdx, endExclusive, result, converter, acc);
+                _findMatchName(root, child, name, startIdx, endExclusive, result, converter, acc);
             }
             return;
         }
@@ -1707,11 +1707,11 @@ public class JsonPath {
             List<?> list = (List<?>) node;
             if (list instanceof RandomAccess) {
                 for (int i = 0, size = list.size(); i < size; i++) {
-                    _findName(root, list.get(i), name, startIdx, endExclusive, result, converter, acc);
+                    _findMatchName(root, list.get(i), name, startIdx, endExclusive, result, converter, acc);
                 }
             } else {
                 for (Object child : list) {
-                    _findName(root, child, name, startIdx, endExclusive, result, converter, acc);
+                    _findMatchName(root, child, name, startIdx, endExclusive, result, converter, acc);
                 }
             }
             return;
@@ -1724,9 +1724,9 @@ public class JsonPath {
                 if (startIdx >= endExclusive) result.add(converter.apply(current));
                 else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc, true);
             }
-            acc.forEachObject((k, v) -> _findName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
+            acc.forEachObject((k, v) -> _findMatchName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
         } else if (jt.isArray()) {
-            acc.forEachArray((i, v) -> _findName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
+            acc.forEachArray((i, v) -> _findMatchName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
         }
     }
 
