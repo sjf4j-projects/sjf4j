@@ -1485,9 +1485,16 @@ public class JsonPath {
         if (ti.externalNode != null) {
             JsonType shape = ti.externalNode.nodeKind(node).jsonType();
             if (shape.isObject()) {
-                ti.externalNode.accessForGetInObject(node, index.pointerRaw, acc);
+                acc.node = ti.externalNode.getInObject(node, index.pointerRaw);
+                acc.present = acc.node != null || ti.externalNode.containsInObject(node, index.pointerRaw);
             } else if (shape.isArray()) {
-                ti.externalNode.accessForGetInArray(node, index.index, acc);
+                acc.node = ti.externalNode.getInArray(node, index.index);
+                if (acc.node != null) {
+                    acc.present = true;
+                } else {
+                    int size = ti.externalNode.sizeInArray(node);
+                    acc.present = index.index >= -size && index.index < size;
+                }
             }
         } else if (ti.pojoInfo != null) {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(index.pointerRaw);
