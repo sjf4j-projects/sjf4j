@@ -88,7 +88,7 @@ final class FindCompiler {
         this.rootType = root.asType();
         try {
             FindPlan.Step traversal = compilePath(root.asType(), segments, 1, elementType);
-            return new FindPlan(method, root, expression, elementType, traversal, needsAccess(traversal));
+            return new FindPlan(method, root, expression, elementType, traversal, needsAccess(traversal, false));
         } catch (CompileFailure e) {
             fail(method, generated, "@FindByPath path '" + expression + "': " + e.getMessage());
             return null;
@@ -323,15 +323,18 @@ final class FindCompiler {
     }
 
     // A query-local Access is also reused by filter path predicates.
-    private boolean needsAccess(FindPlan.Step step) {
+    // Bound descendant reads use their own depth-local frame.
+    private boolean needsAccess(FindPlan.Step step, boolean bound) {
         if (step == null) return false;
         if (step.kind == FindPlan.Kind.FILTER
                 || (step.kind == FindPlan.Kind.READ && step.access != null
-                && (step.access.kind() == NodeAccess.Kind.DYNAMIC || step.access.kind() == NodeAccess.Kind.EXTERNAL))) return true;
+                && (step.access.kind() == NodeAccess.Kind.EXTERNAL
+                    || (!bound && step.access.kind() == NodeAccess.Kind.DYNAMIC)))) return true;
         for (FindPlan.Step alternative : step.alternatives) {
-            if (needsAccess(alternative)) return true;
+            if (needsAccess(alternative, step.kind == FindPlan.Kind.UNION && bound)) return true;
         }
-        return needsAccess(step.next);
+        return needsAccess(step.next, step.kind == FindPlan.Kind.DESCENDANT
+                && (step.access == null || step.access.externalAdapter() == null));
     }
 
     private TypeMirror elementType(TypeMirror type, CompiledNodeKind kind, NodeAccess access,

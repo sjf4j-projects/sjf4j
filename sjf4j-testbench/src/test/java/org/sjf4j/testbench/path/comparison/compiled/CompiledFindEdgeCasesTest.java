@@ -9,6 +9,7 @@ import org.sjf4j.path.JsonPath;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -77,6 +78,15 @@ class CompiledFindEdgeCasesTest {
 
         @FindByPath("$.data..[0,'name'].title")
         List<Object> descendantMixedUnionThenTitle(Map<String, Object> root);
+
+        @FindByPath("$.data[::-1]")
+        List<Object> reverseSlice(Map<String, Object> root);
+
+        @FindByPath("$.data..['name',0]")
+        List<Object> mixedDescendant(Map<String, Object> root);
+
+        @FindByPath("$.data..name..title")
+        List<Object> nestedDescendant(Map<String, Object> root);
     }
 
     @CompiledNavigator
@@ -242,6 +252,23 @@ class CompiledFindEdgeCasesTest {
         CompiledComparisonSupport.assertEquivalent("descendant_mixed_union",
                 "$.data..[0,'name'].title", mixed,
                 paths.descendantMixedUnionThenTitle(mixed));
+    }
+
+    @Test
+    void boundTraversalRetainsParentAcrossNestedSelectors() {
+        Map<String, Object> first = new LinkedHashMap<>();
+        first.put("name", null);
+        first.put("child", Map.of("name", Map.of("title", "deep")));
+        Map<String, Object> root = Map.of("data", Optional.of(Optional.of(
+                new LinkedList<>(Arrays.asList(first, List.of("index"), 7, Optional.empty())))));
+        assertEquals(JsonPath.parse("$.data..name").find(root), paths.dynamicDescendantName(root));
+        assertEquals(JsonPath.parse("$.data..['name',0]").find(root), paths.mixedDescendant(root));
+        assertEquals(JsonPath.parse("$.data..name..title").find(root), paths.nestedDescendant(root));
+
+        Map<String, Object> array = Map.of("data", Optional.of(Arrays.asList("a", null, "c")));
+        assertMatches("$.data[::-1]", array, Arrays.asList("c", null, "a"), paths.reverseSlice(array));
+        Map<String, Object> set = Map.of("data", Optional.of(new LinkedHashSet<>(List.of("a", "c"))));
+        assertMatches("$.data[::-1]", set, List.of(), paths.reverseSlice(set));
     }
 
     private static void assertMatches(String path, Object root,

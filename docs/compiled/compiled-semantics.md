@@ -441,7 +441,13 @@ read access. Descendant traversal still visits children of Set. Indexed
 structural reads and writes remain strict.
 
 Find traversal strategy and query-local Access requirements are selected in
-FindCompiler. FilterCompiler selects exact-class guards and typed regex
+FindCompiler. Dynamic descendants bind one reusable traversal frame per depth,
+sharing the resolved shape between selection and traversal. A query-local
+visitor implements both object and array callbacks and restores the parent
+frame after recursion, avoiding a capturing callback allocation per visited
+container. Name scans retain direct Map/List paths. Dynamic slices use bound indexed applicability instead
+of inspecting Set or Optional representations in generated source. Local
+ExternalNode adapters retain direct compiled calls. FilterCompiler selects exact-class guards and typed regex
 specialization; emitters render those decisions without reclassifying nodes.
 These are compile-time plans, not generated runtime plan objects.
 
