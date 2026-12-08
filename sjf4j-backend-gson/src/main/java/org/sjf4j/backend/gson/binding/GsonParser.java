@@ -41,9 +41,7 @@ public final class GsonParser extends StreamingParser {
 
     @Override
     public JsonType peek() throws IOException {
-        JsonType type = _token(reader.peek());
-        if (type == JsonType.UNKNOWN) throw new IOException("expected value");
-        return type;
+        return valueType(reader.peek());
     }
 
     @Override
@@ -76,7 +74,9 @@ public final class GsonParser extends StreamingParser {
 
     @Override
     public boolean readIfNull() throws IOException {
-        if (reader.peek() != JsonToken.NULL) {
+        JsonToken token = reader.peek();
+        if (token != JsonToken.NULL) {
+            requireValue(token, "value");
             return false;
         }
         reader.nextNull();
@@ -85,11 +85,12 @@ public final class GsonParser extends StreamingParser {
 
     @Override
     public boolean nextElement() throws IOException {
-        if (reader.peek() == JsonToken.END_ARRAY) {
+        JsonToken token = reader.peek();
+        if (token == JsonToken.END_ARRAY) {
             reader.endArray();
             return false;
         }
-        if (!reader.hasNext()) throw new IOException("expected array element");
+        requireValue(token, "array element");
         return true;
     }
 
@@ -164,6 +165,7 @@ public final class GsonParser extends StreamingParser {
 
     @Override
     public void skip() throws IOException {
+        requireValue(reader.peek(), "value");
         reader.skipValue();
     }
 
@@ -241,18 +243,19 @@ public final class GsonParser extends StreamingParser {
         return value;
     }
 
-    private static JsonType _token(JsonToken token) {
+    private static void requireValue(JsonToken token, String name) throws IOException {
+        if (token == JsonToken.END_DOCUMENT || token == JsonToken.END_OBJECT
+                || token == JsonToken.END_ARRAY || token == JsonToken.NAME) {
+            throw new IOException("expected " + name + ", but was " + token);
+        }
+    }
+
+    private static JsonType valueType(JsonToken token) throws IOException {
         switch (token) {
             case BEGIN_OBJECT:
                 return JsonType.OBJECT;
-            case END_OBJECT:
-                return JsonType.UNKNOWN;
-            case NAME:
-                return JsonType.UNKNOWN;
             case BEGIN_ARRAY:
                 return JsonType.ARRAY;
-            case END_ARRAY:
-                return JsonType.UNKNOWN;
             case STRING:
                 return JsonType.STRING;
             case NUMBER:
@@ -261,10 +264,8 @@ public final class GsonParser extends StreamingParser {
                 return JsonType.BOOLEAN;
             case NULL:
                 return JsonType.NULL;
-            case END_DOCUMENT:
-                return JsonType.UNKNOWN;
             default:
-                return JsonType.UNKNOWN;
+                throw new IOException("expected value, but was " + token);
         }
     }
 }

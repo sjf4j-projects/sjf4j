@@ -496,8 +496,10 @@ public final class SimpleJsonParser extends StreamingParser {
 
     @Override
     public boolean readIfNull() throws IOException {
-        _prepareToken();
-        if (_peek() != 'n') return false;
+        boolean fieldName = _prepareToken();
+        int c = _peek();
+        if (fieldName || !_isValueStart(c)) throw _error("expected value", c);
+        if (c != 'n') return false;
 
         bufferedType = null;
         _prepareValuePathUnchecked();

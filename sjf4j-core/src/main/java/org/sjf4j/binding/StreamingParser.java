@@ -62,8 +62,9 @@ import java.time.ZonedDateTime;
  * }</pre>
  *
  * <p>Calls must follow the logical traversal order. Malformed input must
- * not be reported as a valid value or a normal container end. Recovery
- * after a read failure or invalid call sequence is not guaranteed.
+ * not be reported as a valid value or a normal container end. Operations
+ * that require a pending value fail if no value is available. Callers may
+ * catch parsing failures, but cursor recovery is not guaranteed.
  */
 public abstract class StreamingParser implements Closeable {
 
@@ -107,6 +108,8 @@ public abstract class StreamingParser implements Closeable {
      * Consumes the pending value if it is JSON null.
      *
      * @return true if null was consumed; false if the non-null value remains pending
+     * @throws IOException if the input is invalid or no value is available
+     * @throws BindingException if the pending value cannot be read
      */
     public abstract boolean readIfNull() throws IOException;
 

@@ -545,8 +545,8 @@ try {
                 assertTrue(parser.beginArray());
                 assertEquals("😀", parser.readString());
                 assertTrue(parser.readIfNull());
-                assertFalse(parser.readIfNull());
                 assertFalse(parser.nextElement());
+                parser.end();
 
             } finally {
                 parser.close();

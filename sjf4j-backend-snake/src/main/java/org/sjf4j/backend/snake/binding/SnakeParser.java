@@ -101,9 +101,11 @@ public final class SnakeParser extends StreamingParser {
     public boolean readIfNull() throws IOException {
         Event event = peekEvent();
         validateNode(event);
-        if (!(event instanceof ScalarEvent)) {
-            return false;
+        if (depth != 0 && scopes[depth - 1] == OBJECT_NAME) {
+            throw new IOException("expected value, not mapping key");
         }
+        if (event instanceof MappingStartEvent || event instanceof SequenceStartEvent) return false;
+        if (!(event instanceof ScalarEvent)) throw new IOException("expected value, but was " + event);
         ScalarEvent scalar = (ScalarEvent) event;
         if (scalarToken(scalar) != JsonType.NULL) {
             return false;

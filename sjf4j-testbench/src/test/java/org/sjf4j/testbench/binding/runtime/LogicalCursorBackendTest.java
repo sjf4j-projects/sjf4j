@@ -97,4 +97,64 @@ class LogicalCursorBackendTest {
             }
         }
     }
+
+    @Test
+    void valueOperationsRejectEndOfDocument() throws Exception {
+        for (Binder<?, ?> binder : backends()) {
+            try (StreamingParser parser = binder.createParser("null")) {
+                parser.start();
+                assertEquals(JsonType.NULL, parser.peek());
+                assertTrue(parser.readIfNull());
+                assertThrows(Exception.class, parser::peek);
+            }
+            try (StreamingParser parser = binder.createParser("null")) {
+                parser.start();
+                assertTrue(parser.readIfNull());
+                assertThrows(Exception.class, parser::readIfNull);
+            }
+            try (StreamingParser parser = binder.createParser("null")) {
+                parser.start();
+                assertTrue(parser.readIfNull());
+                assertThrows(Exception.class, parser::skip);
+            }
+        }
+    }
+
+    @Test
+    void valueOperationsRejectContainerEnd() throws Exception {
+        for (Binder<?, ?> binder : backends()) {
+            try (StreamingParser parser = binder.createParser("[]")) {
+                parser.start();
+                assertTrue(parser.beginArray());
+                assertThrows(Exception.class, parser::peek);
+            }
+            try (StreamingParser parser = binder.createParser("[]")) {
+                parser.start();
+                assertTrue(parser.beginArray());
+                assertThrows(Exception.class, parser::readIfNull);
+            }
+            try (StreamingParser parser = binder.createParser("{}")) {
+                parser.start();
+                assertTrue(parser.beginObject());
+                assertThrows(Exception.class, parser::peek);
+            }
+        }
+    }
+
+    @Test
+    void truncatedArrayDoesNotReportNormalEnd() {
+        for (Binder<?, ?> binder : backends()) {
+            assertThrows(Exception.class, () -> {
+                try (StreamingParser parser = binder.createParser("[1")) {
+                    parser.start();
+                    assertTrue(parser.beginArray());
+                    while (parser.nextElement()) {
+                        parser.readIntValue();
+                    }
+                    parser.end();
+                }
+            }, binder.getClass().getSimpleName());
+        }
+    }
+
 }

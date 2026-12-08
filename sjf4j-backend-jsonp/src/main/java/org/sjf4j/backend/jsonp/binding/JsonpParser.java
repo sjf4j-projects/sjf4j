@@ -56,9 +56,7 @@ public final class JsonpParser extends StreamingParser {
     }
     @Override
     public JsonType peek() throws IOException {
-        JsonType type = token(current);
-        if (type == JsonType.UNKNOWN) throw expected("value");
-        return type;
+        return valueType(current);
     }
 
     @Override
@@ -80,18 +78,21 @@ public final class JsonpParser extends StreamingParser {
             advance();
             return false;
         }
-        throw new BindingException("expected " + token(expected) + " or null, but was " + token(current));
+        throw new BindingException("expected " + (expected == JsonParser.Event.START_OBJECT ? "OBJECT" : "ARRAY")
+                + " or null, but was " + (current == null ? "EOF" : current));
     }
 
     @Override
-    public boolean readIfNull() {
-        return nextIf(JsonParser.Event.VALUE_NULL);
+    public boolean readIfNull() throws IOException {
+        if (nextIf(JsonParser.Event.VALUE_NULL)) return true;
+        requireValue("value");
+        return false;
     }
 
     @Override
     public boolean nextElement() throws IOException {
         if (nextIf(JsonParser.Event.END_ARRAY)) return false;
-        if (token(current) == JsonType.UNKNOWN) throw expected("array element");
+        requireValue("array element");
         return true;
     }
 
@@ -348,22 +349,24 @@ public final class JsonpParser extends StreamingParser {
         current = parser.hasNext() ? parser.next() : null;
     }
 
-    private static JsonType token(JsonParser.Event event) {
-        if (event == null) {
-            return JsonType.UNKNOWN;
+    private void requireValue(String name) throws IOException {
+        if (current == null || current == JsonParser.Event.KEY_NAME
+                || current == JsonParser.Event.END_OBJECT || current == JsonParser.Event.END_ARRAY) {
+            throw expected(name);
         }
+    }
+
+    private static JsonType valueType(JsonParser.Event event) throws IOException {
+        if (event == null) throw new IOException("expected value, but was EOF");
         switch (event) {
             case START_OBJECT: return JsonType.OBJECT;
-            case END_OBJECT: return JsonType.UNKNOWN;
-            case KEY_NAME: return JsonType.UNKNOWN;
             case START_ARRAY: return JsonType.ARRAY;
-            case END_ARRAY: return JsonType.UNKNOWN;
             case VALUE_STRING: return JsonType.STRING;
             case VALUE_NUMBER: return JsonType.NUMBER;
             case VALUE_TRUE:
             case VALUE_FALSE: return JsonType.BOOLEAN;
             case VALUE_NULL: return JsonType.NULL;
-            default: return JsonType.UNKNOWN;
+            default: throw new IOException("expected value, but was " + event);
         }
     }
 }

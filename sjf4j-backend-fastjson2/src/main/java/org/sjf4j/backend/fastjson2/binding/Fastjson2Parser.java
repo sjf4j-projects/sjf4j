@@ -102,9 +102,9 @@ public final class Fastjson2Parser extends StreamingParser {
     @Override
     public JsonType peek() throws IOException {
         if (peeked == null) {
-            peeked = reader.isEnd() ? JsonType.UNKNOWN : _token(reader.current());
+            if (reader.isEnd()) throw new IOException("expected value, but was EOF");
+            peeked = valueType(reader.current());
         }
-        if (peeked == JsonType.UNKNOWN) throw new IOException("expected value, but was " + reader.current());
         return peeked;
     }
 
@@ -289,6 +289,7 @@ public final class Fastjson2Parser extends StreamingParser {
     @Override
     public boolean readIfNull() {
         if (!reader.nextIfNull()) {
+            requireValue();
             return false;
         }
         peeked = null;
@@ -323,13 +324,17 @@ public final class Fastjson2Parser extends StreamingParser {
             peeked = null;
             return false;
         }
-        if (reader.isEnd() || reader.current() == '}') throw new IOException("expected array element");
+        if (!isValueStart(reader.current())) {
+            throw new IOException("expected array element, but was " + (reader.isEnd() ? "EOF" : reader.current()));
+        }
         return true;
     }
 
     @Override
     public void skip() throws IOException {
-        peek();
+        if (!isValueStart(reader.current())) {
+            throw new IOException("expected value, but was " + (reader.isEnd() ? "EOF" : reader.current()));
+        }
         peeked = null;
         reader.skipValue();
     }
@@ -382,16 +387,12 @@ public final class Fastjson2Parser extends StreamingParser {
         return value;
     }
 
-    private static JsonType _token(char ch) {
+    private static JsonType valueType(char ch) throws IOException {
         switch (ch) {
             case '{':
                 return JsonType.OBJECT;
-            case '}':
-                return JsonType.UNKNOWN;
             case '[':
                 return JsonType.ARRAY;
-            case ']':
-                return JsonType.UNKNOWN;
             case '"':
                 return JsonType.STRING;
             case 't':
@@ -412,7 +413,18 @@ public final class Fastjson2Parser extends StreamingParser {
             case '9':
                 return JsonType.NUMBER;
             default:
-                return JsonType.UNKNOWN;
+                throw new IOException("expected value, but was " + ch);
+        }
+    }
+
+    private static boolean isValueStart(char ch) {
+        return ch == '{' || ch == '[' || ch == '"' || ch == 't' || ch == 'f'
+                || ch == 'n' || ch == '-' || (ch >= '0' && ch <= '9');
+    }
+
+    private void requireValue() {
+        if (!isValueStart(reader.current())) {
+            throw new BindingException("expected value, but was " + (reader.isEnd() ? "EOF" : reader.current()));
         }
     }
 

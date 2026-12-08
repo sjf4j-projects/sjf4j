@@ -51,7 +51,8 @@ are private implementation details. A root value, a member selected by
 is pending until consumed.
 
 - `peek` returns the type without consuming the pending logical value; `readIfNull`
-  consumes it only when it is null.
+  consumes it only when it is null. Both require a pending value; neither
+  reports EOF, a member name or a container end as a value.
 - `beginObject` / `beginArray` enter the corresponding container and
   return true, consume a null and return false, or reject another type.
 - `nextName` / `nextNameMatch` and `nextElement` select a child without
@@ -60,7 +61,8 @@ is pending until consumed.
   pending value. Nested traversal consumes a complete container by reaching
   its end. A child must be consumed before selecting the next sibling.
 - `end` verifies document completion. The contract does not provide
-  recovery from malformed input or invalid caller sequencing.
+  recovery from malformed input or invalid caller sequencing. An unexpected
+  EOF or invalid value position fails with an exception, not a type sentinel.
 
 Runtime Binding and generated wrapper calls use the same value-oriented
 operations. Inspection returns a JSON type only for a pending value; EOF,

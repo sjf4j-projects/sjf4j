@@ -112,13 +112,7 @@ public final class Jackson3Parser extends StreamingParser {
 
     @Override
     public JsonType peek() throws IOException {
-        if (!prefetched) {
-            parser.nextToken();
-            prefetched = true;
-        }
-        JsonType type = token(parser.currentToken());
-        if (type == JsonType.UNKNOWN) throw expected("value", parser.currentToken());
-        return type;
+        return valueType(pendingToken());
     }
 
     @Override
@@ -150,20 +144,29 @@ public final class Jackson3Parser extends StreamingParser {
         prefetched = false;
         if (current == expected) return true;
         if (current == JsonToken.VALUE_NULL) return false;
-        throw new BindingException("expected " + token(expected) + " or null, but was " + (current == null ? "EOF" : current));
+        throw new BindingException("expected " + (expected == JsonToken.START_OBJECT ? "OBJECT" : "ARRAY")
+                + " or null, but was " + (current == null ? "EOF" : current));
     }
 
     @Override
     public boolean readIfNull() throws IOException {
-        return nextIf(JsonToken.VALUE_NULL);
+        JsonToken current = pendingToken();
+        if (current == JsonToken.VALUE_NULL) {
+            prefetched = false;
+            return true;
+        }
+        requireValue(current, "value");
+        return false;
     }
 
     @Override
     public boolean nextElement() throws IOException {
-        if (nextIf(JsonToken.END_ARRAY)) return false;
-        if (parser.currentToken() == null || token(parser.currentToken()) == JsonType.UNKNOWN) {
-            throw expected("array element", parser.currentToken());
+        JsonToken current = pendingToken();
+        if (current == JsonToken.END_ARRAY) {
+            prefetched = false;
+            return false;
         }
+        requireValue(current, "array element");
         return true;
     }
 
@@ -596,7 +599,7 @@ public final class Jackson3Parser extends StreamingParser {
     @Override
     public void skip() throws IOException {
         JsonToken current = nextValue();
-        if (token(current) == JsonType.UNKNOWN) throw expected("value", current);
+        requireValue(current, "value");
         parser.skipChildren();
     }
 
@@ -692,46 +695,45 @@ public final class Jackson3Parser extends StreamingParser {
         return parser.nextToken();
     }
 
-    /**
-     * On mismatch the physical cursor has already advanced, so retain that
-     * token for the next logical consuming operation.
-     */
-    private boolean nextIf(JsonToken expected) throws IOException {
-        if (prefetched) {
-            if (parser.currentToken() != expected) {
-                return false;
-            }
-            prefetched = false;
-            return true;
+    /** Returns the pending token, advancing the physical cursor only once. */
+    private JsonToken pendingToken() throws IOException {
+        if (!prefetched) {
+            parser.nextToken();
+            prefetched = true;
         }
+        return parser.currentToken();
+    }
 
-        JsonToken current = parser.nextToken();
-        if (current == expected) {
-            return true;
+    private static void requireValue(JsonToken token, String name) throws IOException {
+        if (token != null) {
+            switch (token) {
+                case START_OBJECT:
+                case START_ARRAY:
+                case VALUE_STRING:
+                case VALUE_NUMBER_INT:
+                case VALUE_NUMBER_FLOAT:
+                case VALUE_TRUE:
+                case VALUE_FALSE:
+                case VALUE_NULL:
+                    return;
+                default:
+                    break;
+            }
         }
-        prefetched = true;
-        return false;
+        throw expected(name, token);
     }
 
     private static IOException expected(String expected, JsonToken actual) {
         return new IOException("expected " + expected + ", but was " + (actual == null ? "EOF" : actual));
     }
 
-    private static JsonType token(JsonToken token) {
-        if (token == null) {
-            return JsonType.UNKNOWN;
-        }
+    private static JsonType valueType(JsonToken token) throws IOException {
+        if (token == null) throw expected("value", null);
         switch (token) {
             case START_OBJECT:
                 return JsonType.OBJECT;
-            case END_OBJECT:
-                return JsonType.UNKNOWN;
-            case PROPERTY_NAME:
-                return JsonType.UNKNOWN;
             case START_ARRAY:
                 return JsonType.ARRAY;
-            case END_ARRAY:
-                return JsonType.UNKNOWN;
             case VALUE_STRING:
                 return JsonType.STRING;
             case VALUE_NUMBER_INT:
@@ -743,7 +745,7 @@ public final class Jackson3Parser extends StreamingParser {
             case VALUE_NULL:
                 return JsonType.NULL;
             default:
-                return JsonType.UNKNOWN;
+                throw expected("value", token);
         }
     }
 }
