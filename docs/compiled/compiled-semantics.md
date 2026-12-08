@@ -431,7 +431,8 @@ See [CompiledJdbcMapper][jdbcannotation].
 Compiled unit: typed path access and find traversal. Get/put support
 Name/Index/Param; find additionally supports wildcard, union, slice,
 descendant and filter. Unknown nodes use Y rather than whole JsonPath
-fallback. Get and ordinary Put parent lookup use tolerant dynamic selection:
+fallback. Get and ordinary Put parent lookup use value-only tolerant dynamic
+selection via `NodeWalker.tryGetInObject/Array` without an Access holder:
 a missing or inapplicable intermediate selector terminates lookup, without
 swallowing accessor exceptions. Once a write parent is present, the final
 structural write remains strict. Ensure uses strict intermediate access and

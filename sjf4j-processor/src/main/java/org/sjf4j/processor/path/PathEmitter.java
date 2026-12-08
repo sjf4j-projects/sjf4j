@@ -76,13 +76,12 @@ final class PathEmitter {
                             missing);
         }
 
-        String access = emitReadAccess(out, names, resolved.needsReadAccess);
         String current = root;
 
         for (Step step : resolved.steps) {
             current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing, false);
             String next = names.newName(stepHint(step));
-            emitRead(out, step, current, next, names, ReadMode.TOLERANT, missing, access);
+            emitRead(out, step, current, next, names, ReadMode.TOLERANT, missing);
             current = next;
         }
 
@@ -160,13 +159,12 @@ final class PathEmitter {
                             missing);
         }
 
-        String access = emitReadAccess(out, names, resolved.needsReadAccess);
         String current = root;
 
         for (Step step : resolved.steps) {
             current = readPresentOwner(out, names, step.resolved.ownerType(), current, missing, false);
             String next = names.newName(stepHint(step));
-            emitRead(out, step, current, next, names, ReadMode.TOLERANT, missing, access);
+            emitRead(out, step, current, next, names, ReadMode.TOLERANT, missing);
             current = next;
         }
         current = readPresentOwner(out, names, resolved.target.resolved.ownerType(), current, missing, true);
@@ -241,7 +239,7 @@ final class PathEmitter {
                 continue;
             }
 
-            emitRead(out, step, current, next, names, ReadMode.ENSURE, null, null);
+            emitRead(out, step, current, next, names, ReadMode.ENSURE, null);
 
             boolean wrapped = types.nodeKind(step.resultType).isOptional();
             if (wrapped) next = reads.unwrapOptional(out, names, step.resultType, next, false);
@@ -313,14 +311,6 @@ final class PathEmitter {
      * --------------------------------------------------------------
      */
 
-    /** Allocates presence metadata only for tolerant dynamic reads. */
-    private String emitReadAccess(JavaWriter out, NameAllocator names, boolean needed) {
-        if (!needed) return null;
-        String access = names.newName("access");
-        out.line("org.sjf4j.node.NodeWalker.Access " + access + " = new org.sjf4j.node.NodeWalker.Access();");
-        return access;
-    }
-
     /** Projects typed wrappers. Tolerant dynamic reads own their shape checks. */
     private String readPresentOwner(JavaWriter out, NameAllocator names, TypeMirror type,
                                     String owner, String missing, boolean writeParent) {
@@ -353,8 +343,7 @@ final class PathEmitter {
             String target,
             NameAllocator names,
             ReadMode mode,
-            String missing,
-            String readAccess) {
+            String missing) {
 
         TypeMirror type = step.resolved.access().readType();
 
@@ -419,11 +408,9 @@ final class PathEmitter {
             case DYNAMIC:
                 if (mode == ReadMode.TOLERANT) {
                     boolean index = isIndexStep(step);
-                    out.line("org.sjf4j.node.NodeWalker.tryAccessIn" + (index ? "Array" : "Object")
-                            + "(" + owner + ", " + (index ? rawIndexExpression(step) : nameExpression(step))
-                            + ", " + readAccess + ");");
-                    out.line("if (!" + readAccess + ".present) " + missing);
-                    emitObjectResult(out, type, target, readAccess + ".node");
+                    emitObjectResult(out, type, target, "org.sjf4j.node.NodeWalker.tryGetIn"
+                            + (index ? "Array" : "Object") + "(" + owner + ", "
+                            + (index ? rawIndexExpression(step) : nameExpression(step)) + ")");
                 } else {
                     emitObjectResult(out, type, target, isIndexStep(step)
                             ? reads.index(step.resolved.access(), owner, rawIndexExpression(step))
@@ -871,7 +858,7 @@ final class PathEmitter {
         }
 
         String old = names.newName("oldValue");
-        emitRead(out, target, owner, old, names, ReadMode.ENSURE, null, null);
+        emitRead(out, target, owner, old, names, ReadMode.ENSURE, null);
 
         TypeMirror oldType = target.resolved.access().readType();
         TypeMirror contentType = context.access.readOwnerType(oldType);

@@ -50,6 +50,46 @@ class NodeWalkerTest {
     }
 
     @Test
+    void tolerantValueReadsCollapseAbsenceWithoutUnwrappingStoredChildren() {
+        Optional<String> stored = Optional.empty();
+        Map<String, Object> object = new HashMap<>();
+        object.put("value", stored);
+        object.put("nil", null);
+        assertSame(stored, NodeWalker.tryGetInObject(Optional.of(Optional.of(object)), "value"));
+        assertNull(NodeWalker.tryGetInObject(object, "nil"));
+        assertNull(NodeWalker.tryGetInObject(object, "missing"));
+        assertNull(NodeWalker.tryGetInObject(null, "value"));
+        assertNull(NodeWalker.tryGetInObject(Optional.of(Optional.empty()), "value"));
+        assertNull(NodeWalker.tryGetInObject(OptionalInt.of(1), "value"));
+        assertNull(NodeWalker.tryGetInObject(new JsonArray(), "value"));
+        assertNull(NodeWalker.tryGetInObject(new BoundValue("atomic"), "raw"));
+        assertEquals("visible", NodeWalker.tryGetInObject(new ReadWriteBean(), "readOnly"));
+        assertNull(NodeWalker.tryGetInObject(new ReadWriteBean(), "writeOnly"));
+        JsonObject json = new JsonObject();
+        json.put("value", stored);
+        assertSame(stored, NodeWalker.tryGetInObject(json, "value"));
+
+        List<Object> list = Arrays.asList(null, stored);
+        assertSame(stored, NodeWalker.tryGetInArray(Optional.of(Optional.of(list)), -1));
+        assertNull(NodeWalker.tryGetInArray(list, 0));
+        assertNull(NodeWalker.tryGetInArray(list, -3));
+        assertNull(NodeWalker.tryGetInArray(list, 2));
+        assertEquals(2, NodeWalker.tryGetInArray(new int[]{1, 2}, -1));
+        assertNull(NodeWalker.tryGetInArray(new int[]{1, 2}, 2));
+        JsonArray array = new JsonArray();
+        array.add(stored);
+        assertSame(stored, NodeWalker.tryGetInArray(array, -1));
+        assertNull(NodeWalker.tryGetInArray(null, 0));
+        assertNull(NodeWalker.tryGetInArray(Optional.empty(), 0));
+        assertNull(NodeWalker.tryGetInArray(Optional.of(new LinkedHashSet<>(list)), 0));
+        assertNull(NodeWalker.tryGetInArray(object, 0));
+        assertNull(NodeWalker.tryGetInArray(json, 0));
+        assertNull(NodeWalker.tryGetInArray(OptionalLong.of(1), 0));
+        assertThrows(NodeException.class, () -> NodeWalker.getInObject("scalar", "value"));
+        assertThrows(NodeException.class, () -> NodeWalker.getInArray(new LinkedHashSet<>(list), 0));
+    }
+
+    @Test
     void tolerantAccessUnwrapsOnlyTheOwnerAndPreservesStoredWrappers() {
         NodeWalker.Access access = new NodeWalker.Access();
         Map<String, Object> object = new HashMap<>();

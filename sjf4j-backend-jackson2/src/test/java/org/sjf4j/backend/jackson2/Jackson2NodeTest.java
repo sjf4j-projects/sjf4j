@@ -82,6 +82,13 @@ class Jackson2NodeTest {
         assertSame(root.get("items").get(1), JsonPath.parse("$.items[-1]").getNode(Optional.of(root)));
 
         NodeWalker.Access access = new NodeWalker.Access();
+        assertSame(NullNode.instance, NodeWalker.tryGetInObject(Optional.of(Optional.of(root)), "0"));
+        assertNull(NodeWalker.tryGetInObject(root, "missing"));
+        assertNull(NodeWalker.tryGetInObject(root.get("items"), "name"));
+        assertNull(NodeWalker.tryGetInObject(NullNode.instance, "name"));
+        assertSame(root.get("items").get(1), NodeWalker.tryGetInArray(Optional.of(root.get("items")), -1));
+        assertNull(NodeWalker.tryGetInArray(root.get("items"), 99));
+        assertNull(NodeWalker.tryGetInArray(root, 0));
         NodeWalker.tryAccessInObject(root, "0", access);
         assertTrue(access.present);
         assertSame(NullNode.instance, access.node);

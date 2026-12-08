@@ -606,27 +606,58 @@ public final class NodeWalker {
     public static Object getInObject(Object node, String key) {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
+        return _getInObject(node, key, true);
+    }
+
+    /**
+     * Reads an object member, returning null for missing members or non-object
+     * owners. Optional owners are transparent; stored child wrappers are retained.
+     * Getter and adapter errors propagate. Use {@link #tryAccessInObject} when
+     * present-null must be distinguished from missing.
+     */
+    public static Object tryGetInObject(Object node, String key) {
+        Asserts.notNull(key, "key");
+        return _getInObject(node, key, false);
+    }
+
+    private static Object _getInObject(Object node, String key, boolean strict) {
+        if (node == null) return null;
         if (node instanceof Map) {
             return ((Map<?, ?>) node).get(key);
         }
-        if (node instanceof JsonObject) {
+        if (node instanceof JsonObject && (strict || node.getClass() == JsonObject.class)) {
             return ((JsonObject) node).getNode(key);
+        }
+        if (!strict) {
+            if (node instanceof JsonArray) return null;
+            if (node instanceof Optional<?>) {
+                do {
+                    node = ((Optional<?>) node).orElse(null);
+                } while (node instanceof Optional<?>);
+                return _getInObject(node, key, false);
+            }
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
+            JsonType shape = strict || node instanceof JsonObject
+                    ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
+            if (shape == JsonType.OBJECT) {
                 return ti.externalNode.getInObject(node, key);
             }
         }
         if (ti.pojoInfo != null) {
-            PropertyInfo propertyInfo = ti.pojoInfo.getPropertyNoAlias(key);
-            return propertyInfo != null && propertyInfo.gettable ? propertyInfo.invokeGetter(node) : null;
+            PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
+            if (property != null) return property.gettable ? property.invokeGetter(node) : null;
+            return ti.pojoInfo.isJojo ? ((JsonObject) node).getNode(key) : null;
         }
-        if (ti.optionalKind != null) {
+        if (ti.optionalKind != null && strict) {
             return getInObject(Optionals.unwrap(node, ti.optionalKind), key);
         }
-        throw new NodeException("expected object node, but was " + Types.name(node));
+        if (strict || node instanceof JsonObject) {
+            throw new NodeException("expected object node, but was " + Types.name(node));
+        }
+        return null;
     }
 
     /**
@@ -648,18 +679,28 @@ public final class NodeWalker {
      * follows {@link JsonArray#getNode(int)}. The returned child value retains its stored
      * Java representation.
      */
-    @SuppressWarnings("unchecked")
     public static Object getInArray(Object node, int idx) {
         Asserts.notNull(node, "node");
+        return _getInArray(node, idx, true);
+    }
+
+    /**
+     * Reads an indexed element, returning null for missing elements or non-indexed
+     * owners (including Set). Negative indexes and transparent Optional owners
+     * are supported; stored child wrappers are retained. Adapter errors propagate.
+     * Use {@link #tryAccessInArray} when present-null must be distinguished from missing.
+     */
+    public static Object tryGetInArray(Object node, int idx) {
+        return _getInArray(node, idx, false);
+    }
+
+    private static Object _getInArray(Object node, int idx, boolean strict) {
+        if (node == null) return null;
         if (node instanceof List) {
-            List<Object> list = (List<Object>) node;
+            List<?> list = (List<?>) node;
             int size = list.size();
             idx = idx < 0 ? size + idx : idx;
-            if (idx < 0 || idx >= size) {
-                return null;
-            } else {
-                return list.get(idx);
-            }
+            return idx >= 0 && idx < size ? list.get(idx) : null;
         }
         if (node instanceof JsonArray) {
             return ((JsonArray) node).getNode(idx);
@@ -667,26 +708,34 @@ public final class NodeWalker {
         if (node.getClass().isArray()) {
             int len = Array.getLength(node);
             idx = idx < 0 ? len + idx : idx;
-            if (idx < 0 || idx >= len) {
-                return null;
-            } else {
-                return Array.get(node, idx);
-            }
+            return idx >= 0 && idx < len ? Array.get(node, idx) : null;
         }
         if (node instanceof Set) {
-            throw new NodeException("Java Set does not support indexed access");
+            if (strict) throw new NodeException("Java Set does not support indexed access");
+            return null;
+        }
+        if (!strict) {
+            if (node instanceof Map || node instanceof JsonObject) return null;
+            if (node instanceof Optional<?>) {
+                do {
+                    node = ((Optional<?>) node).orElse(null);
+                } while (node instanceof Optional<?>);
+                return _getInArray(node, idx, false);
+            }
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
+            JsonType shape = strict ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
+            if (shape == JsonType.ARRAY) {
                 return ti.externalNode.getInArray(node, idx);
             }
         }
-        if (ti.optionalKind != null) {
+        if (ti.optionalKind != null && strict) {
             return getInArray(Optionals.unwrap(node, ti.optionalKind), idx);
         }
-        throw new NodeException("expected array node, but was " + Types.name(node));
+        if (strict) throw new NodeException("expected array node, but was " + Types.name(node));
+        return null;
     }
 
     /**

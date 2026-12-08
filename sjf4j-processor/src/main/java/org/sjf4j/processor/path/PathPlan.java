@@ -21,13 +21,11 @@ abstract class PathPlan {
         final List<Step> steps;
 
         final TypeMirror resultType;
-        final boolean needsReadAccess;
 
         Get(NavigatorPlan.Get plan, List<Step> steps, TypeMirror resultType) {
             this.resultType = resultType;
             this.plan = plan;
             this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
-            this.needsReadAccess = hasDynamicSteps(steps);
         }
     }
 
@@ -35,16 +33,13 @@ abstract class PathPlan {
         final NavigatorPlan.Put plan;
         final List<Step> steps;
         final Step target;
-        final boolean needsReadAccess;
         final boolean needsEnsureAccess;
 
         Put(NavigatorPlan.Put plan, List<Step> steps, Step target) {
             this.plan = plan;
             this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
             this.target = target;
-            boolean dynamic = hasDynamicSteps(steps);
-            this.needsReadAccess = !plan.ensure && dynamic;
-            this.needsEnsureAccess = plan.ensure && dynamic;
+            this.needsEnsureAccess = plan.ensure && hasDynamicSteps(steps);
         }
     }
 

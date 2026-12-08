@@ -94,7 +94,7 @@ class CompiledSemanticsTest {
 
         String paths = compiled.generatedSource("fixture/Paths_Impl.java");
         assertTrue(paths.contains(".row"), paths);
-        assertTrue(paths.contains("NodeWalker.tryAccessInObject("), paths);
+        assertTrue(paths.contains("NodeWalker.tryGetInObject("), paths);
         assertFalse(paths.contains(".find("), paths);
 
         String check = compiled.generatedSource("fixture/Check_Impl.java");

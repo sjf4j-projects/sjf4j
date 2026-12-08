@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.NullNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.path.*;
@@ -49,17 +50,17 @@ class CompiledPathAccessTest {
         for (String json : List.of("{}", "{\"data\":null}", "{\"data\":[]}", "{\"data\":[null]}")) {
             ObjectNode runtime = (ObjectNode) MAPPER.readTree(json);
             ObjectNode compiled = runtime.deepCopy();
-            path.ensurePut(runtime, "first");
-            paths.ensure(compiled, "first");
+            path.ensurePut(runtime, TextNode.valueOf("first"));
+            paths.ensure(compiled, TextNode.valueOf("first"));
             assertEquals(runtime, compiled);
             assertEquals(path.getNode(runtime), paths.get(compiled));
             ((ObjectNode) compiled.withArray("data").get(0)).putNull("name");
-            assertNull(paths.absent(compiled, "second"));
+            assertNull(paths.absent(compiled, TextNode.valueOf("second")));
             assertEquals("second", compiled.path("data").path(0).path("name").asText());
-            assertEquals(compiled.path("data").path(0).path("name"), paths.absent(compiled, "ignored"));
+            assertEquals(compiled.path("data").path(0).path("name"), paths.absent(compiled, TextNode.valueOf("ignored")));
         }
         ObjectNode compiled = MAPPER.createObjectNode();
-        paths.append(compiled, "appended");
+        paths.append(compiled, TextNode.valueOf("appended"));
         assertEquals("appended", compiled.path("data").path(0).path("name").asText());
     }
 
@@ -67,7 +68,7 @@ class CompiledPathAccessTest {
     void typedExternalSlotsUseRegisteredFactory() {
         Map<String,JsonNode> root = new LinkedHashMap<>();
         root.put("data", NullNode.instance);
-        paths.typedExternal(root, "value");
+        paths.typedExternal(root, TextNode.valueOf("value"));
         assertEquals("value", root.get("data").path("name").asText());
     }
 
