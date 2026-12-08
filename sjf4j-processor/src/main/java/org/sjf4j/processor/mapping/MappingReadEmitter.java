@@ -354,8 +354,8 @@ final class MappingReadEmitter {
                 out.line("Object " + owner + " = org.sjf4j.util.Optionals.unwrapAll(" + current + ");");
                 current = owner;
             }
-            boolean dynamicPresence = last && finalReadFlag != null && requirePresent
-                    && access.kind() == NodeAccess.Kind.DYNAMIC;
+            boolean dynamicIndexPresence = last && finalReadFlag != null && requirePresent
+                    && access.kind() == NodeAccess.Kind.DYNAMIC && segment instanceof PathSegment.Index;
 
             if (guardParent) {
                 // An optional primitive constructor argument defaults to zero
@@ -372,7 +372,7 @@ final class MappingReadEmitter {
                         ? "!(" + reads.logicalNull(currentType, current) + ")"
                         : current + " != null") + ")");
 
-            } else if (dynamicPresence || segment instanceof
+            } else if (segment instanceof
                     PathSegment.Index) {
 
                 out.line(
@@ -382,21 +382,9 @@ final class MappingReadEmitter {
                                 " = null;");
             }
 
-            if (dynamicPresence) {
-                String metadata = names.newName("access");
-                out.line("org.sjf4j.node.NodeWalker.Access " + metadata
-                        + " = new org.sjf4j.node.NodeWalker.Access();");
-                if (segment instanceof PathSegment.Name) {
-                    out.line("org.sjf4j.node.NodeWalker.accessForGetInObject(" + current + ", "
-                            + JavaWriter.stringLiteral(((PathSegment.Name) segment).name) + ", " + metadata + ");");
-                } else {
-                    out.line("org.sjf4j.node.NodeWalker.accessForGetInArray(" + current + ", "
-                            + ((PathSegment.Index) segment).index + ", " + metadata + ");");
-                }
-                String raw = metadata + ".node";
-                out.line(value + " = " + (types.isObject(valueType) ? raw
-                        : JavaExpressions.cast(JavaExpressions.boxedType(types, valueType), raw)) + ";");
-                out.line(finalReadFlag + " = " + metadata + ".present;");
+            if (dynamicIndexPresence) {
+                emitDynamicIndexedPresence(out, names, current, value, valueType, access,
+                        ((PathSegment.Index) segment).index, finalReadFlag);
             } else if (segment instanceof
                     PathSegment.Index) {
 
@@ -431,14 +419,14 @@ final class MappingReadEmitter {
                 }
             }
 
-            if (!dynamicPresence && last && finalReadFlag != null) {
+            if (!dynamicIndexPresence && last && finalReadFlag != null) {
                 String present = "true";
                 if (requirePresent) {
                     if (segment instanceof PathSegment.Name) {
                         present = MappingEmissionSupport.memberPresent(access, current,
                                 ((PathSegment.Name) segment).name, current.equals(knownObjectRoot));
                         if (access.kind() == NodeAccess.Kind.MAP || access.kind() == NodeAccess.Kind.JSON_OBJECT
-                                || access.kind() == NodeAccess.Kind.EXTERNAL) {
+                                || access.kind() == NodeAccess.Kind.EXTERNAL || access.kind() == NodeAccess.Kind.DYNAMIC) {
                             present = value + " != null || (" + present + ")";
                         }
                     } else if (segment instanceof PathSegment.Index) {
@@ -478,6 +466,32 @@ final class MappingReadEmitter {
     /** The root guard proves only the root itself, never a property or indexed read. */
     boolean readKnownNonNull(MappingPlan plan, MappingCompiler.Read read) {
         return read.rootValue() && (read.rootType().getKind().isPrimitive() || MappingEmissionSupport.rootKnownNonNull(plan));
+    }
+
+    /** Avoid a result-holder allocation for the common dynamic List case. */
+    private void emitDynamicIndexedPresence(JavaWriter out, NameAllocator names, String owner,
+                                            String target, TypeMirror valueType, NodeAccess access,
+                                            int rawIndex, String present) {
+        String list = names.newName("list");
+        String size = names.newName("size");
+        String index = names.newName("index");
+        out.beginBlock("if (" + owner + " instanceof java.util.List)");
+        out.line("java.util.List<?> " + list + " = (java.util.List<?>) " + owner + ";");
+        out.line("int " + size + " = " + list + ".size();");
+        out.line("int " + index + " = " + (rawIndex < 0 ? size + " + " + rawIndex : Integer.toString(rawIndex)) + ";");
+        out.line(present + " = " + index + " >= 0 && " + index + " < " + size + ";");
+        out.beginBlock("if (" + present + ")");
+        String get = list + ".get(" + index + ")";
+        out.line(target + " = " + (types.isObject(valueType) ? get
+                : JavaExpressions.cast(JavaExpressions.boxedType(types, valueType), get)) + ";");
+        out.endBlock();
+        out.endBlock();
+        out.beginBlock("else");
+        out.line(target + " = "
+                + readExpression(owner, new PathSegment.Index(PathSegment.Root.INSTANCE, rawIndex), access) + ";");
+        out.line(present + " = " + target + " != null || org.sjf4j.node.NodeWalker.containsInArray("
+                + owner + ", " + rawIndex + ");");
+        out.endBlock();
     }
 
     private void emitIndexedRead(
