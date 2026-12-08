@@ -1757,6 +1757,12 @@ public class JsonPath {
         }
     }
 
+    /**
+     * Selects elements from the bound array in slice order and evaluates the
+     * remaining path for each selected element. Shared by direct, descendant
+     * and union slice selectors; normalizes omitted and negative bounds and
+     * clamps them to the array size for either direction of traversal.
+     */
     private <T> void _findSlice(Object root, PathSegment.Slice slice, int size, int nextIdx, int endExclusive,
                                  List<T> result, Function<Object, T> converter, TravAccess acc) {
         long step = slice.step == null ? 1 : slice.step;
