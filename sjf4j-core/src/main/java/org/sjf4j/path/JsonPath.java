@@ -13,6 +13,7 @@ import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Types;
 import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Asserts;
+import org.sjf4j.util.IdxConsumer;
 
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.RandomAccess;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
@@ -1600,7 +1602,8 @@ public class JsonPath {
         if (current == null) return;
         PathSegment ps = segments[startIdx];
         if (ps instanceof PathSegment.Name) {
-            _findMatchName(root, current, ((PathSegment.Name) ps).name, startIdx, endExclusive, result, converter, acc);
+            _findMatchName(current, new NameMatch<>(root, ((PathSegment.Name) ps).name,
+                    startIdx, endExclusive, result, converter), acc);
             return;
         }
         JsonType jt = acc.bind(current);
@@ -1681,25 +1684,23 @@ public class JsonPath {
     }
 
     /**
-     * Scans descendants for a member name. Native Map/List traversal needs
-     * neither a container binding nor a separate frame: the local container
-     * reference remains valid across recursion.
+     * Scans descendants for a member name. Native containers use local
+     * references; managed containers reuse one visitor across the scan.
      */
-    private <T> void _findMatchName(Object root, Object current, String name, int startIdx, int endExclusive,
-                               List<T> result, Function<Object, T> converter, TravAccess acc) {
+    private <T> void _findMatchName(Object current, NameMatch<T> match, TravAccess acc) {
         Object node = current;
         while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
         if (node == null || node instanceof Number || node instanceof String || node instanceof Boolean) return;
 
         if (node instanceof Map) {
             Map<?, ?> map = (Map<?, ?>) node;
-            Object value = map.get(name);
-            if (value != null || map.containsKey(name)) {
-                if (startIdx >= endExclusive) result.add(converter.apply(current));
-                else _findAll(root, value, startIdx + 1, endExclusive, result, converter, acc);
+            Object value = map.get(match.name);
+            if (value != null || map.containsKey(match.name)) {
+                if (match.startIdx >= match.endExclusive) match.result.add(match.converter.apply(current));
+                else _findAll(match.root, value, match.startIdx + 1, match.endExclusive, match.result, match.converter, acc);
             }
             for (Object child : map.values()) {
-                _findMatchName(root, child, name, startIdx, endExclusive, result, converter, acc);
+                _findMatchName(child, match, acc);
             }
             return;
         }
@@ -1707,11 +1708,11 @@ public class JsonPath {
             List<?> list = (List<?>) node;
             if (list instanceof RandomAccess) {
                 for (int i = 0, size = list.size(); i < size; i++) {
-                    _findMatchName(root, list.get(i), name, startIdx, endExclusive, result, converter, acc);
+                    _findMatchName(list.get(i), match, acc);
                 }
             } else {
                 for (Object child : list) {
-                    _findMatchName(root, child, name, startIdx, endExclusive, result, converter, acc);
+                    _findMatchName(child, match, acc);
                 }
             }
             return;
@@ -1719,14 +1720,55 @@ public class JsonPath {
 
         JsonType jt = acc.bind(node);
         if (jt.isObject()) {
-            acc.accessInObject(name);
+            acc.accessInObject(match.name);
             if (acc.present) {
-                if (startIdx >= endExclusive) result.add(converter.apply(current));
-                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc, true);
+                if (match.startIdx >= match.endExclusive) match.result.add(match.converter.apply(current));
+                else _findAll(match.root, acc.node, match.startIdx + 1, match.endExclusive, match.result, match.converter, acc, true);
             }
-            acc.forEachObject((k, v) -> _findMatchName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
-        } else if (jt.isArray()) {
-            acc.forEachArray((i, v) -> _findMatchName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
+        } else if (!jt.isArray()) {
+            return;
+        }
+        TravAccess previous = match.frame;
+        match.frame = acc;
+        try {
+            if (jt.isObject()) acc.forEachObject(match);
+            else acc.forEachArray(match);
+        } finally {
+            match.frame = previous;
+        }
+    }
+
+    /**
+     * Query-local recursive name visitor. One instance serves both object
+     * and array iteration, avoiding a capturing lambda per container.
+     */
+    private final class NameMatch<T> implements BiConsumer<String, Object>, IdxConsumer<Object> {
+        private final Object root;
+        private final String name;
+        private final int startIdx;
+        private final int endExclusive;
+        private final List<T> result;
+        private final Function<Object, T> converter;
+        private TravAccess frame;
+
+        private NameMatch(Object root, String name, int startIdx, int endExclusive,
+                          List<T> result, Function<Object, T> converter) {
+            this.root = root;
+            this.name = name;
+            this.startIdx = startIdx;
+            this.endExclusive = endExclusive;
+            this.result = result;
+            this.converter = converter;
+        }
+
+        @Override
+        public void accept(String key, Object value) {
+            _findMatchName(value, this, frame.child());
+        }
+
+        @Override
+        public void accept(int index, Object value) {
+            _findMatchName(value, this, frame.child());
         }
     }
 

@@ -480,6 +480,21 @@ public class JsonPathTest {
     }
 
     @Test
+    public void descendantNameVisitorRestoresParentAfterMixedContainerRecursion() {
+        JsonObject first = JsonObject.of("name", "first", "nested",
+                JsonObject.of("name", "nested"));
+        Map<String, Object> second = new java.util.LinkedHashMap<>();
+        second.put("name", "second");
+        second.put("children", Arrays.asList(JsonObject.of("name", "leaf")));
+        Object root = JsonObject.of("name", "root", "children",
+                JsonArray.of(first, Optional.of(second), JsonObject.of("name", "last")));
+        assertEquals(Arrays.asList("root", "first", "nested", "second", "leaf", "last"),
+                JsonPath.parse("$..name").find(root, Object.class));
+        assertEquals(Arrays.asList("first", "nested", "second", "leaf", "last", "leaf"),
+                JsonPath.parse("$..children..name").find(root, Object.class));
+    }
+
+    @Test
     public void descendantNameTraversesNativeAndManagedContainersInOrder() {
         Map<String, Object> root = new java.util.LinkedHashMap<>();
         Map<String, Object> nested = new java.util.LinkedHashMap<>();
