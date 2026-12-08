@@ -105,20 +105,6 @@ class JsonTypeTest {
     }
 
     @Test
-    void logicalNullPredicateMatchesShapeClassification() {
-        Object[] values = {null, Optional.empty(), Optional.of(Optional.empty()),
-                OptionalInt.empty(), OptionalLong.empty(), OptionalDouble.empty(),
-                OptionalInt.of(0), OptionalLong.of(0), OptionalDouble.of(0),
-                Optional.of(Optional.of("x")), new Object(), new PlainPojo(),
-                new ScalarValue(), new NumberValue(), new BooleanValue(), new MapValue(), new ListValue(),
-                new JsonObject(), new JsonArray(), new int[0], new Object[0],
-                Map.of(), List.of(), java.util.Set.of(), "x", 1, false, 'a', JsonType.NULL};
-        for (Object value : values) {
-            assertEquals(JsonType.of(value).isNull(), JsonType.isNull(value));
-        }
-    }
-
-    @Test
     void resolvesDeeplyNestedOptionalShapesWithoutRecursion() {
         Object value = OptionalDouble.of(1.5);
         Object empty = Optional.empty();

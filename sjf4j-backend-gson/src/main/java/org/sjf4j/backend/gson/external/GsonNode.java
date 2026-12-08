@@ -35,11 +35,6 @@ public final class GsonNode implements ExternalNode<JsonElement, JsonElement> {
     }
 
     @Override
-    public boolean hasUniformChildType() {
-        return true;
-    }
-
-    @Override
     public JsonType jsonType(JsonElement node) {
         if (node.isJsonNull()) return JsonType.NULL;
         if (node.isJsonObject()) return JsonType.OBJECT;
@@ -245,14 +240,6 @@ public final class GsonNode implements ExternalNode<JsonElement, JsonElement> {
     }
 
     @Override
-    public void putAccessInObject(JsonElement node, String key, NodeWalker.Access out) {
-        JsonObject object = _object(node);
-        out.node = object.get(key);
-        out.type = JsonElement.class;
-        out.puttable = true;
-    }
-
-    @Override
     public void getAccessInArray(JsonElement node, int idx, NodeWalker.Access out) {
         JsonArray array = _array(node);
         out.node = null;
@@ -261,21 +248,6 @@ public final class GsonNode implements ExternalNode<JsonElement, JsonElement> {
         if (idx >= 0 && idx < array.size()) {
             out.node = array.get(idx);
             out.present = true;
-        }
-    }
-
-    @Override
-    public void putAccessInArray(JsonElement node, Integer idx, NodeWalker.Access out) {
-        JsonArray array = _array(node);
-        out.type = JsonElement.class;
-        out.node = null;
-        out.puttable = true;
-        if (idx == null) return;
-        idx = idx < 0 ? array.size() + idx : idx;
-        if (idx >= 0 && idx < array.size()) {
-            out.node = array.get(idx);
-        } else if (idx != array.size()) {
-            out.puttable = false;
         }
     }
 

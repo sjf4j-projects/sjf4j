@@ -6,6 +6,7 @@ import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.NodeKind;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.external.ExternalNode;
 import org.sjf4j.meta.PojoInfo;
 import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
@@ -606,7 +607,7 @@ public final class NodeWalker {
     public static Object getInObject(Object node, String key) {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
-        return _getInObject(node, key, true);
+        return _getInObject(node, key, ReadMode.STRICT);
     }
 
     /**
@@ -617,44 +618,64 @@ public final class NodeWalker {
      */
     public static Object tryGetInObject(Object node, String key) {
         Asserts.notNull(key, "key");
-        return _getInObject(node, key, false);
+        return _getInObject(node, key, ReadMode.TOLERANT);
     }
 
-    private static Object _getInObject(Object node, String key, boolean strict) {
-        if (node == null) return null;
+    /**
+     * Strict structural read for path materialization. Missing and logical-null
+     * children become Java null; non-null children retain their representation.
+     */
+    public static Object getExistingInObject(Object node, String key) {
+        Asserts.notNull(key, "key");
+        return _getInObject(node, key, ReadMode.EXISTING);
+    }
+
+    private enum ReadMode { STRICT, TOLERANT, EXISTING }
+
+    private static Object _getInObject(Object node, String key, ReadMode mode) {
+        if (node == null) {
+            if (mode == ReadMode.EXISTING) throw new NodeException("missing object parent");
+            if (mode == ReadMode.STRICT) Asserts.notNull(node, "node");
+            return null;
+        }
         if (node instanceof Map) {
-            return ((Map<?, ?>) node).get(key);
+            Object child = ((Map<?, ?>) node).get(key);
+            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
         }
-        if (node instanceof JsonObject && (strict || node.getClass() == JsonObject.class)) {
-            return ((JsonObject) node).getNode(key);
+        if (node instanceof JsonObject && (mode == ReadMode.STRICT || node.getClass() == JsonObject.class)) {
+            Object child = ((JsonObject) node).getNode(key);
+            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
         }
-        if (!strict) {
-            if (node instanceof JsonArray) return null;
+        if (mode != ReadMode.STRICT) {
+            if (mode == ReadMode.TOLERANT && node instanceof JsonArray) return null;
             if (node instanceof Optional<?>) {
                 do {
                     node = ((Optional<?>) node).orElse(null);
                 } while (node instanceof Optional<?>);
-                return _getInObject(node, key, false);
+                return _getInObject(node, key, mode);
             }
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            JsonType shape = strict || node instanceof JsonObject
+            JsonType shape = mode != ReadMode.TOLERANT || node instanceof JsonObject
                     ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
             if (shape == JsonType.OBJECT) {
-                return ti.externalNode.getInObject(node, key);
+                Object child = ti.externalNode.getInObject(node, key);
+                return mode == ReadMode.EXISTING ? _existingChild(child, ti.externalNode) : child;
             }
         }
         if (ti.pojoInfo != null) {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
-            if (property != null) return property.gettable ? property.invokeGetter(node) : null;
-            return ti.pojoInfo.isJojo ? ((JsonObject) node).getNode(key) : null;
+            Object child = property != null
+                    ? (property.gettable ? property.invokeGetter(node) : null)
+                    : (ti.pojoInfo.isJojo ? ((JsonObject) node).getNode(key) : null);
+            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
         }
-        if (ti.optionalKind != null && strict) {
-            return getInObject(Optionals.unwrap(node, ti.optionalKind), key);
+        if (ti.optionalKind != null && mode != ReadMode.TOLERANT) {
+            return _getInObject(Optionals.unwrap(node, ti.optionalKind), key, mode);
         }
-        if (strict || node instanceof JsonObject) {
+        if (mode != ReadMode.TOLERANT || node instanceof JsonObject) {
             throw new NodeException("expected object node, but was " + Types.name(node));
         }
         return null;
@@ -681,7 +702,7 @@ public final class NodeWalker {
      */
     public static Object getInArray(Object node, int idx) {
         Asserts.notNull(node, "node");
-        return _getInArray(node, idx, true);
+        return _getInArray(node, idx, ReadMode.STRICT);
     }
 
     /**
@@ -691,51 +712,78 @@ public final class NodeWalker {
      * Use {@link #tryAccessInArray} when present-null must be distinguished from missing.
      */
     public static Object tryGetInArray(Object node, int idx) {
-        return _getInArray(node, idx, false);
+        return _getInArray(node, idx, ReadMode.TOLERANT);
     }
 
-    private static Object _getInArray(Object node, int idx, boolean strict) {
-        if (node == null) return null;
+    /** Indexed counterpart to {@link #getExistingInObject}. */
+    public static Object getExistingInArray(Object node, int idx) {
+        return _getInArray(node, idx, ReadMode.EXISTING);
+    }
+
+    private static Object _getInArray(Object node, int idx, ReadMode mode) {
+        if (node == null) {
+            if (mode == ReadMode.EXISTING) throw new NodeException("missing array parent");
+            if (mode == ReadMode.STRICT) Asserts.notNull(node, "node");
+            return null;
+        }
         if (node instanceof List) {
             List<?> list = (List<?>) node;
             int size = list.size();
             idx = idx < 0 ? size + idx : idx;
-            return idx >= 0 && idx < size ? list.get(idx) : null;
+            Object child = idx >= 0 && idx < size ? list.get(idx) : null;
+            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
         }
         if (node instanceof JsonArray) {
-            return ((JsonArray) node).getNode(idx);
+            Object child = ((JsonArray) node).getNode(idx);
+            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
         }
         if (node.getClass().isArray()) {
             int len = Array.getLength(node);
             idx = idx < 0 ? len + idx : idx;
-            return idx >= 0 && idx < len ? Array.get(node, idx) : null;
+            Object child = idx >= 0 && idx < len ? Array.get(node, idx) : null;
+            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
         }
         if (node instanceof Set) {
-            if (strict) throw new NodeException("Java Set does not support indexed access");
+            if (mode != ReadMode.TOLERANT) throw new NodeException("Java Set does not support indexed access");
             return null;
         }
-        if (!strict) {
-            if (node instanceof Map || node instanceof JsonObject) return null;
+        if (mode != ReadMode.STRICT) {
+            if (mode == ReadMode.TOLERANT && (node instanceof Map || node instanceof JsonObject)) return null;
             if (node instanceof Optional<?>) {
                 do {
                     node = ((Optional<?>) node).orElse(null);
                 } while (node instanceof Optional<?>);
-                return _getInArray(node, idx, false);
+                return _getInArray(node, idx, mode);
             }
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            JsonType shape = strict ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
+            JsonType shape = mode == ReadMode.TOLERANT
+                    ? ti.externalNode.nodeKind(node).jsonType() : ti.externalNode.jsonType(node);
             if (shape == JsonType.ARRAY) {
-                return ti.externalNode.getInArray(node, idx);
+                Object child = ti.externalNode.getInArray(node, idx);
+                return mode == ReadMode.EXISTING ? _existingChild(child, ti.externalNode) : child;
             }
         }
-        if (ti.optionalKind != null && strict) {
-            return getInArray(Optionals.unwrap(node, ti.optionalKind), idx);
+        if (ti.optionalKind != null && mode != ReadMode.TOLERANT) {
+            return _getInArray(Optionals.unwrap(node, ti.optionalKind), idx, mode);
         }
-        if (strict) throw new NodeException("expected array node, but was " + Types.name(node));
+        if (mode != ReadMode.TOLERANT) throw new NodeException("expected array node, but was " + Types.name(node));
         return null;
+    }
+
+    /** Normalizes null only for materialization reads, reusing a known native adapter. */
+    private static Object _existingChild(Object child, ExternalNode<Object, Object> adapter) {
+        Object content = child;
+        while (content instanceof Optional<?>) content = ((Optional<?>) content).orElse(null);
+        if (content == null) return null;
+        if (content instanceof Map || content instanceof List || content instanceof String
+                || content instanceof JsonObject || content instanceof JsonArray) return child;
+        if (adapter != null && adapter.nodeType().isInstance(content)) {
+            return adapter.nodeKind(content).isNull() ? null : child;
+        }
+        return JsonType.of(content).isNull() ? null : child;
     }
 
     /**
@@ -767,8 +815,8 @@ public final class NodeWalker {
         /** whether the child location currently exists, even when its value is null */
         public boolean present;
         /**
-         * Whether this child location supports writing or automatic container creation.
-         * False indicates a non-writable location, such as an undeclared POJO property.
+         * Whether the location is structurally addressable for writing or creation.
+         * Mutation itself may still fail, for example on an immutable container.
          */
         public boolean puttable;
     }
@@ -862,8 +910,16 @@ public final class NodeWalker {
      * The output describes the current child value, inferred static type, and
      * whether public write APIs can create or replace content at this location.
      */
-    @SuppressWarnings("unchecked")
     public static void putAccessInObject(Object node, Type type, String key, Access out) {
+        _putAccessInObject(node, type, key, out, true);
+    }
+
+    /** Resolves write metadata without reading or invoking a property getter. */
+    public static void resolvePutAccessInObject(Object node, Type type, String key, Access out) {
+        _putAccessInObject(node, type, key, out, false);
+    }
+
+    private static void _putAccessInObject(Object node, Type type, String key, Access out, boolean read) {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
         Asserts.notNull(out, "out");
@@ -871,15 +927,14 @@ public final class NodeWalker {
         out.node = null;
         out.puttable = false;
         if (node instanceof Map) {
-            Map<String, Object> map = (Map<String, Object>) node;
-            out.node = map.get(key);
+            if (read) out.node = ((Map<?, ?>) node).get(key);
             out.type = Types.resolveTypeArgument(type, Map.class, 1);
             out.puttable = true;
             return;
         }
         if (node.getClass() == JsonObject.class) {
             JsonObject jo = (JsonObject) node;
-            out.node = jo.getNode(key);
+            if (read) out.node = jo.getNode(key);
             out.type = Object.class;
             out.puttable = true;
             return;
@@ -888,7 +943,9 @@ public final class NodeWalker {
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
-                ti.externalNode.putAccessInObject(node, key, out);
+                out.type = ti.externalNode.childType();
+                out.puttable = true;
+                if (read) out.node = ti.externalNode.getInObject(node, key);
                 return;
             }
         }
@@ -898,14 +955,14 @@ public final class NodeWalker {
                 out.type = propertyInfo.genericDependent
                         ? Types.resolveMemberType(type, ti.clazz, propertyInfo.type) : propertyInfo.type;
                 out.puttable = propertyInfo.settable;
-                if (propertyInfo.gettable) {
+                if (read && propertyInfo.gettable) {
                     out.node = propertyInfo.invokeGetter(node);
                 }
                 return;
             }
             if (ti.pojoInfo.isJojo) {
                 JsonObject jo = (JsonObject) node;
-                out.node = jo.getNode(key);
+                if (read) out.node = jo.getNode(key);
                 out.type = Object.class;
                 out.puttable = true;
                 return;
@@ -919,7 +976,7 @@ public final class NodeWalker {
             Object content = Optionals.unwrap(node, ti.optionalKind);
             Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
-            putAccessInObject(content, contentType, key, out);
+            _putAccessInObject(content, contentType, key, out, read);
             return;
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
@@ -1021,8 +1078,16 @@ public final class NodeWalker {
      * If {@code idx == null}, it is treated as append-to-tail and remains puttable
      * with {@code node == null}.
      */
-    @SuppressWarnings("unchecked")
     public static void putAccessInArray(Object node, Type type, Integer idx, Access out) {
+        _putAccessInArray(node, type, idx, out, true);
+    }
+
+    /** Resolves indexed write metadata without reading the current element. */
+    public static void resolvePutAccessInArray(Object node, Type type, Integer idx, Access out) {
+        _putAccessInArray(node, type, idx, out, false);
+    }
+
+    private static void _putAccessInArray(Object node, Type type, Integer idx, Access out, boolean read) {
         Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");
 
@@ -1032,13 +1097,13 @@ public final class NodeWalker {
         if (node instanceof List) {
             out.type = Types.resolveTypeArgument(type, List.class, 0);
             if (idx == null) return;
-            List<Object> list = (List<Object>) node;
+            List<?> list = (List<?>) node;
             int size = list.size();
             idx = idx < 0 ? size + idx : idx;
             if (idx == size) {
                 return;
             } else if (idx >= 0 && idx < size) {
-                out.node = list.get(idx);
+                if (read) out.node = list.get(idx);
                 return;
             }
             out.puttable = false;
@@ -1052,7 +1117,7 @@ public final class NodeWalker {
             if (idx == size) {
                 return;
             } else if (idx >= 0 && idx < size) {
-                out.node = ja.getNode(idx);
+                if (read) out.node = ja.getNode(idx);
                 return;
             }
             out.puttable = false;
@@ -1065,7 +1130,7 @@ public final class NodeWalker {
                 int len = Array.getLength(node);
                 idx = idx < 0 ? len + idx : idx;
                 if (idx >= 0 && idx < len) {
-                    out.node = Array.get(node, idx);
+                    if (read) out.node = Array.get(node, idx);
                     return;
                 }
             }
@@ -1081,7 +1146,13 @@ public final class NodeWalker {
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
-                ti.externalNode.putAccessInArray(node, idx, out);
+                out.type = ti.externalNode.childType();
+                if (idx != null) {
+                    int size = ti.externalNode.sizeInArray(node);
+                    int pos = idx < 0 ? size + idx : idx;
+                    out.puttable = pos >= 0 && pos <= size;
+                    if (read && pos >= 0 && pos < size) out.node = ti.externalNode.getInArray(node, pos);
+                }
                 return;
             }
         }
@@ -1089,7 +1160,7 @@ public final class NodeWalker {
             Object content = Optionals.unwrap(node, ti.optionalKind);
             Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
-            putAccessInArray(content, contentType, idx, out);
+            _putAccessInArray(content, contentType, idx, out, read);
             return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
@@ -1192,7 +1263,7 @@ public final class NodeWalker {
     private static Object _putInObject(Object node, String key, Object value, boolean skipNull) {
         if (node == null) {
             if (skipNull) return null;
-            throw new NodeException("missing object parent");
+            throw new NullPointerException("'node' must not be null");
         }
         if (node instanceof Map) {
             return ((Map<String, Object>) node).put(key, value);
@@ -1350,7 +1421,7 @@ public final class NodeWalker {
     private static Object _putInArray(Object node, int idx, Object value, boolean allowAppend, boolean skipNull) {
         if (node == null) {
             if (skipNull) return null;
-            throw new NodeException("missing array parent");
+            throw new NullPointerException("'node' must not be null");
         }
         if (node instanceof List) {
             List<Object> list = (List<Object>) node;
@@ -1432,7 +1503,7 @@ public final class NodeWalker {
     private static void _addInArray(Object node, Object value, boolean skipNull) {
         if (node == null) {
             if (skipNull) return;
-            throw new NodeException("missing array parent");
+            throw new NullPointerException("'node' must not be null");
         }
         if (node instanceof List) {
             ((List<Object>) node).add(value);

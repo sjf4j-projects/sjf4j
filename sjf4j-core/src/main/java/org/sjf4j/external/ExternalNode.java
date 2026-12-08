@@ -20,7 +20,8 @@ import java.util.function.BiPredicate;
  *
  * <p>{@code N} is the adapted node type; {@code C} is the common type of
  * direct children. A homogeneous AST uses the same type for both, a
- * heterogeneous container may use {@code Object} for children, and a
+ * heterogeneous container may use {@code Object} for children. C also defines
+ * the type used when automatically creating missing children; a
  * scalar-only adapter uses {@code Object} for its unused child type.
  * An adapter need not support every JSON shape. Within one discovery scope,
  * adapter root types must not overlap: a node type may match only one adapter.
@@ -69,19 +70,8 @@ public interface ExternalNode<N, C> {
      */
     Class<N> nodeType();
 
-    /** Returns the common runtime type of direct children. */
+    /** Returns the declared type of direct children, including automatic creation. */
     Class<C> childType();
-
-    /**
-     * Whether structural reads and write-access reads agree for every child,
-     * and every writable child has exactly {@link #childType()} as its type.
-     * Opt in only for adapters with side-effect-free structural reads; Ensure
-     * may read again on the missing-child creation path. Other adapters use
-     * their full per-location write-access contract.
-     */
-    default boolean hasUniformChildType() {
-        return false;
-    }
 
     /** Returns the JSON-semantic type of {@code node}. */
     JsonType jsonType(N node);
@@ -202,14 +192,6 @@ public interface ExternalNode<N, C> {
         out.present = child != null || containsInObject(node, key);
     }
 
-    /**
-     * Fills {@code out} with settable object-child metadata. The writable type
-     * is normally {@link #childType()}, or a more specific member type.
-     */
-    default void putAccessInObject(N node, String key, NodeWalker.Access out) {
-        throw unsupported("putAccessInObject");
-    }
-
     /** Fills {@code out} with gettable array-child metadata. */
     default void getAccessInArray(N node, int idx, NodeWalker.Access out) {
         C child = getInArray(node, idx);
@@ -220,15 +202,6 @@ public interface ExternalNode<N, C> {
             int size = sizeInArray(node);
             out.present = idx >= -size && idx < size;
         }
-    }
-
-    /**
-     * Fills {@code out} with settable array-child metadata; null index means
-     * append. The writable type is normally {@link #childType()}, or a more
-     * specific element type.
-     */
-    default void putAccessInArray(N node, Integer idx, NodeWalker.Access out) {
-        throw unsupported("putAccessInArray");
     }
 
     /** Associates a value with an object key and returns the previous value. */

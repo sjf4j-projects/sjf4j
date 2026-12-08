@@ -39,11 +39,6 @@ public final class Jackson3Node implements ExternalNode<JsonNode, JsonNode> {
     }
 
     @Override
-    public boolean hasUniformChildType() {
-        return true;
-    }
-
-    @Override
     public JsonType jsonType(JsonNode node) {
         _node(node);
         if (node.isNull()) return JsonType.NULL;
@@ -223,13 +218,6 @@ public final class Jackson3Node implements ExternalNode<JsonNode, JsonNode> {
     }
 
     @Override
-    public void putAccessInObject(JsonNode node, String key, NodeWalker.Access out) {
-        out.node = _object(node).get(key);
-        out.type = JsonNode.class;
-        out.puttable = true;
-    }
-
-    @Override
     public void getAccessInArray(JsonNode node, int idx, NodeWalker.Access out) {
         ArrayNode array = _array(node);
         out.node = null;
@@ -238,21 +226,6 @@ public final class Jackson3Node implements ExternalNode<JsonNode, JsonNode> {
         if (idx >= 0 && idx < array.size()) {
             out.node = array.get(idx);
             out.present = true;
-        }
-    }
-
-    @Override
-    public void putAccessInArray(JsonNode node, Integer idx, NodeWalker.Access out) {
-        ArrayNode array = _array(node);
-        out.type = JsonNode.class;
-        out.node = null;
-        out.puttable = true;
-        if (idx == null) return;
-        idx = _index(idx, array.size());
-        if (idx >= 0 && idx < array.size()) {
-            out.node = array.get(idx);
-        } else if (idx != array.size()) {
-            out.puttable = false;
         }
     }
 

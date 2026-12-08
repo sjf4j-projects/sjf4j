@@ -317,7 +317,7 @@ class GsonNodeTest {
         node.getAccessInObject(object, "missing", access);
         assertFalse(access.present);
         assertNull(access.node);
-        node.putAccessInObject(object, "name", access);
+        NodeWalker.putAccessInObject(object, object.getClass(), "name", access);
         assertTrue(access.puttable);
         assertSame(JsonElement.class, access.type);
         assertEquals("value", ((JsonElement) access.node).getAsString());
@@ -336,21 +336,21 @@ class GsonNodeTest {
         assertFalse(access.present);
         assertNull(access.node);
         access.present = true;
-        node.putAccessInArray(array, 9, access);
+        NodeWalker.putAccessInArray(array, array.getClass(), 9, access);
         assertFalse(access.puttable);
         assertNull(access.node);
         assertSame(JsonElement.class, access.type);
         assertTrue(access.present);
-        node.putAccessInArray(array, null, access);
+        NodeWalker.putAccessInArray(array, array.getClass(), null, access);
         assertTrue(access.puttable);
         assertNull(access.node);
-        node.putAccessInArray(array, 0, access);
+        NodeWalker.putAccessInArray(array, array.getClass(), 0, access);
         assertTrue(access.puttable);
         assertTrue(((JsonElement) access.node).getAsBoolean());
-        node.putAccessInArray(array, 2, access);
+        NodeWalker.putAccessInArray(array, array.getClass(), 2, access);
         assertTrue(access.puttable);
         assertNull(access.node);
-        node.putAccessInArray(array, -1, access);
+        NodeWalker.putAccessInArray(array, array.getClass(), -1, access);
         assertTrue(access.puttable);
         assertEquals(2, ((JsonElement) access.node).getAsInt());
     }

@@ -2,26 +2,13 @@ package org.sjf4j.path;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.Nodes;
-import org.sjf4j.JsonArray;
-import org.sjf4j.JsonObject;
-import org.sjf4j.NodeKind;
 import org.sjf4j.exception.NodeException;
-import org.sjf4j.external.ExternalNode;
-import org.sjf4j.meta.TypeRegistry;
-import org.sjf4j.util.Asserts;
-import org.sjf4j.util.Optionals;
-import org.sjf4j.util.Types;
 import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.node.NodeWalker;
 
-import java.lang.reflect.Array;
-import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Type;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 
 /**
  * Shared path operations for generated navigators.
@@ -83,124 +70,52 @@ public final class PathSupport {
     }
 
     /**
-     * Reads an existing Ensure intermediate without resolving write metadata.
-     * Null indicates that the full Ensure operation is required, either for
-     * materialization or for a representation with per-member write types.
-     * Stored child wrappers are retained.
+     * Completes a partially read dynamic Ensure path. Only the cold path
+     * allocates the owner and selector arrays. Prefix owners have already
+     * been read; resolving their declared types never calls their getters.
+     * Selectors are member names, integer indexes, or null for append.
      */
-    public static Object readEnsureInObject(Object owner, String key) {
-        Asserts.notNull(key, "key");
-        while (owner instanceof Optional<?>) owner = ((Optional<?>) owner).orElse(null);
-        if (owner == null) return null;
-        Object child;
-        if (owner instanceof Map) {
-            child = ((Map<?, ?>) owner).get(key);
-        } else if (owner.getClass() == JsonObject.class) {
-            child = ((JsonObject) owner).getNode(key);
-        } else {
-            ExternalNode<Object, Object> adapter = TypeRegistry.registerTypeInfo(owner.getClass()).externalNode;
-            if (adapter == null || !adapter.hasUniformChildType()
-                    || adapter.jsonType(owner) != JsonType.OBJECT) return null;
-            child = adapter.getInObject(owner, key);
-            return existingExternalChild(adapter, child);
+    public static Object ensurePath(Object[] owners, Object[] selectors, int missing, boolean nextObject) {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Type type = Object.class;
+        Object owner = owners[0];
+        for (int i = 0; i < selectors.length; i++) {
+            if (i <= missing) owner = owners[i];
+            if (type == null || type == Object.class) type = owner.getClass();
+            Object selector = selectors[i];
+            if (i <= missing) {
+                if (selector instanceof String) {
+                    NodeWalker.resolvePutAccessInObject(owner, type, (String) selector, access);
+                } else {
+                    NodeWalker.resolvePutAccessInArray(owner, type, (Integer) selector, access);
+                }
+                if (i < missing) {
+                    type = access.type;
+                    continue;
+                }
+            } else {
+                if (selector instanceof String) {
+                    NodeWalker.putAccessInObject(owner, type, (String) selector, access);
+                } else {
+                    NodeWalker.putAccessInArray(owner, type, (Integer) selector, access);
+                }
+            }
+            boolean object = i + 1 < selectors.length ? selectors[i + 1] instanceof String : nextObject;
+            owner = ensureChild(owner, selector, object, access);
+            type = access.type;
         }
-        return JsonType.isNull(child) ? null : child;
+        return owner;
     }
 
-    /** Indexed counterpart to {@link #readEnsureInObject}; append always uses the cold path. */
-    public static Object readEnsureInArray(Object owner, int index) {
-        while (owner instanceof Optional<?>) owner = ((Optional<?>) owner).orElse(null);
-        if (owner == null) return null;
-        Object child;
-        if (owner instanceof List) {
-            List<?> list = (List<?>) owner;
-            int size = list.size();
-            int pos = index < 0 ? size + index : index;
-            child = pos >= 0 && pos < size ? list.get(pos) : null;
-        } else if (owner instanceof JsonArray) {
-            child = ((JsonArray) owner).getNode(index);
-        } else if (owner.getClass().isArray()) {
-            int size = Array.getLength(owner);
-            int pos = index < 0 ? size + index : index;
-            child = pos >= 0 && pos < size ? Array.get(owner, pos) : null;
-        } else {
-            ExternalNode<Object, Object> adapter = TypeRegistry.registerTypeInfo(owner.getClass()).externalNode;
-            if (adapter == null || !adapter.hasUniformChildType()
-                    || adapter.jsonType(owner) != JsonType.ARRAY) return null;
-            child = adapter.getInArray(owner, index);
-            return existingExternalChild(adapter, child);
-        }
-        return JsonType.isNull(child) ? null : child;
-    }
-
-    private static Object existingExternalChild(ExternalNode<Object, Object> adapter, Object child) {
-        if (child == null) return null;
-        // Uniform native ASTs can classify a child with the already-resolved adapter.
-        if (adapter.nodeType().isInstance(child)) {
-            return adapter.nodeKind(child).jsonType() == JsonType.NULL ? null : child;
-        }
-        return JsonType.isNull(child) ? null : child;
-    }
-
-    /**
-     * Resolves the child type of an already-read fast-path owner without
-     * re-reading its members. Called only when a later Ensure step needs type
-     * metadata; declared Optional and generic container types are preserved.
-     */
-    public static Type ensureChildType(Object owner, Type type, boolean indexed) {
-        while (owner instanceof Optional<?>) {
-            type = Optionals.contentType(type, NodeKind.OPTIONAL);
-            owner = ((Optional<?>) owner).orElse(null);
-        }
-        if (type == null || type == Object.class) type = owner.getClass();
-        if (owner instanceof Map) return Types.resolveTypeArgument(type, Map.class, 1);
-        if (owner instanceof List) return Types.resolveTypeArgument(type, List.class, 0);
-        if (owner.getClass() == JsonObject.class || owner instanceof JsonArray) return Object.class;
-        if (indexed && owner.getClass().isArray()) {
-            return type instanceof GenericArrayType ? ((GenericArrayType) type).getGenericComponentType()
-                    : owner.getClass().getComponentType();
-        }
-        ExternalNode<Object, Object> adapter = TypeRegistry.registerTypeInfo(owner.getClass()).externalNode;
-        if (adapter != null && adapter.hasUniformChildType()) return adapter.childType();
-        throw new NodeException("cannot resolve deferred ensure child type");
-    }
-
-    /**
-     * Performs the full object Ensure step and returns its child and declared
-     * type in a reusable holder. Only the slow path requires the holder.
-     */
-    public static NodeWalker.Access ensureInObject(Object owner, Type type, String key,
-                                                   boolean nextObject, NodeWalker.Access access) {
-        if (JsonType.isNull(owner)) throw new NodeException("missing ensure parent");
-        if (access == null) access = new NodeWalker.Access();
-        NodeWalker.putAccessInObject(owner, type, key, access);
-        if (JsonType.isNull(access.node)) {
-            if (!access.puttable) throw new NodeException("cannot create ensure member '" + key + "'");
-            Object child = createEnsureChild(access.type, nextObject);
-            NodeWalker.putInObject(owner, key, child);
-            access.node = child;
-        }
-        return access;
-    }
-
-    /** Performs the full indexed Ensure step; a null index means append. */
-    public static NodeWalker.Access ensureInArray(Object owner, Type type, Integer index,
-                                                  boolean nextObject, NodeWalker.Access access) {
-        if (JsonType.isNull(owner)) throw new NodeException("missing ensure parent");
-        if (access == null) access = new NodeWalker.Access();
-        NodeWalker.putAccessInArray(owner, type, index, access);
-        if (JsonType.isNull(access.node)) {
-            if (!access.puttable) throw new NodeException("cannot create ensure array element at " + index);
-            Object child = createEnsureChild(access.type, nextObject);
-            if (index == null) NodeWalker.addInArray(owner, child);
-            else NodeWalker.putInArray(owner, index, child);
-            access.node = child;
-        }
-        return access;
-    }
-
-    private static Object createEnsureChild(Type type, boolean object) {
-        return object ? NodeWalker.createObjectNode(type) : NodeWalker.createArrayNode(type);
+    /** Creates and stores a missing intermediate using resolved write metadata. */
+    static Object ensureChild(Object owner, Object selector, boolean object, NodeWalker.Access access) {
+        if (!JsonType.of(access.node).isNull()) return access.node;
+        if (!access.puttable) throw new NodeException("cannot create ensure child at " + selector);
+        Object child = object ? NodeWalker.createObjectNode(access.type) : NodeWalker.createArrayNode(access.type);
+        if (selector instanceof String) NodeWalker.putInObject(owner, (String) selector, child);
+        else if (selector == null) NodeWalker.addInArray(owner, child);
+        else NodeWalker.putInArray(owner, (Integer) selector, child);
+        return child;
     }
 
     // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.

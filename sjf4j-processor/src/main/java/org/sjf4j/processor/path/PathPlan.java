@@ -1,7 +1,6 @@
 package org.sjf4j.processor.path;
 
 import org.sjf4j.processor.access.ResolvedStep;
-import org.sjf4j.processor.access.NodeAccess;
 import org.sjf4j.processor.creator.CreatorPlan;
 
 import javax.lang.model.element.VariableElement;
@@ -33,21 +32,12 @@ abstract class PathPlan {
         final NavigatorPlan.Put plan;
         final List<Step> steps;
         final Step target;
-        final boolean needsEnsureAccess;
 
         Put(NavigatorPlan.Put plan, List<Step> steps, Step target) {
             this.plan = plan;
             this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
             this.target = target;
-            this.needsEnsureAccess = plan.ensure && hasDynamicSteps(steps);
         }
-    }
-
-    private static boolean hasDynamicSteps(List<Step> steps) {
-        for (Step step : steps) {
-            if (step.resolved.access().kind() == NodeAccess.Kind.DYNAMIC) return true;
-        }
-        return false;
     }
 
     /** A resolved access plus Navigator-specific parameter and Ensure semantics. */

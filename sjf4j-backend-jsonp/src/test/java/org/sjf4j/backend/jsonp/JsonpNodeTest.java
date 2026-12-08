@@ -249,12 +249,8 @@ class JsonpNodeTest {
         ExternalNode<JsonValue, JsonValue> node = node();
         JsonObject object = value("{}").asJsonObject();
         JsonArray array = value("[true]").asJsonArray();
-        NodeWalker.Access access = new NodeWalker.Access();
-
         assertUnsupported(() -> node.replaceAllInObject(object, (key, item) -> item));
         assertUnsupported(() -> node.removeIfInObject(object, (key, item) -> true));
-        assertUnsupported(() -> node.putAccessInObject(object, "key", access));
-        assertUnsupported(() -> node.putAccessInArray(array, 0, access));
         assertUnsupported(() -> node.putInObject(object, "key", JsonValue.TRUE));
         assertUnsupported(() -> node.setInArray(array, 0, JsonValue.FALSE));
         assertUnsupported(() -> node.addInArray(array, JsonValue.FALSE));

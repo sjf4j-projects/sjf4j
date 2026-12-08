@@ -39,11 +39,11 @@ class Jackson2NodeTest {
         JsonNode nil = adapter.getInObject(root, "nil");
         JsonNode items = adapter.getInObject(root, "items");
         assertSame(NullNode.instance, nil);
-        assertTrue(JsonType.isNull(nil));
-        assertTrue(JsonType.isNull(Optional.of(Optional.of(nil))));
-        assertFalse(JsonType.isNull(root));
-        assertFalse(JsonType.isNull(items));
-        assertFalse(JsonType.isNull(JsonNodeFactory.instance.textNode("null")));
+        assertTrue(JsonType.of(nil)).isNull();
+        assertTrue(JsonType.of(Optional.of(Optional.of(nil)))).isNull();
+        assertFalse(JsonType.of(root)).isNull();
+        assertFalse(JsonType.of(items)).isNull();
+        assertFalse(JsonType.of(JsonNodeFactory.instance.textNode("null"))).isNull();
         assertNull(adapter.getInObject(root, "missing"));
         assertTrue(adapter.containsInObject(root, "nil"));
         assertFalse(adapter.containsInObject(root, "missing"));
