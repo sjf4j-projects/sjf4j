@@ -371,27 +371,6 @@ final class PathEmitter {
         }
     }
 
-    /** Uses write metadata for unknown owners; creation follows the actual child representation. */
-    private void emitDynamicEnsure(JavaWriter out, Step step, Step following, String owner,
-                                   String next, String access, boolean previousDynamic, NameAllocator names) {
-        boolean append = step.resolved.segment() instanceof PathSegment.Append;
-        boolean index = isIndexStep(step);
-        String argument = append ? "null" : index ? rawIndexExpression(step) : nameExpression(step);
-        String ownerType = previousDynamic
-                ? "(" + access + ".type == Object.class ? " + owner + ".getClass() : " + access + ".type)"
-                : owner + ".getClass()";
-        out.line("org.sjf4j.node.NodeWalker.putAccessIn" + (index ? "Array" : "Object")
-                + "(" + owner + ", " + ownerType + ", " + argument + ", " + access + ");");
-        out.line("Object " + next + " = " + access + ".node;");
-        out.beginBlock("if (org.sjf4j.JsonType.of(" + next + ").isNull())");
-        out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException("
-                + JavaWriter.stringLiteral("Cannot create missing ensure intermediate '" + stepHint(step) + "'") + ");");
-        out.line(next + " = org.sjf4j.node.NodeWalker.create" + (isIndexStep(following) ? "Array" : "Object")
-                + "Node(" + access + ".type);");
-        emitWrite(out, step, owner, next, null, names);
-        out.endBlock();
-    }
-
     /*
      * --------------------------------------------------------------
      * Path Read

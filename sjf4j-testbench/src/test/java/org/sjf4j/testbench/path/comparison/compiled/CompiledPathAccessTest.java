@@ -93,7 +93,7 @@ class CompiledPathAccessTest {
 
     public static class GenericParent {
         private int reads;
-        public final List<List<Child>> groups = new ArrayList<>();
+        private final List<List<Child>> groups = new ArrayList<>();
         public List<List<Child>> getGroups() {
             reads++;
             return groups;
