@@ -723,113 +723,123 @@ public final class NodeWalker {
     }
 
     /**
-     * Reusable access state for multi-node traversal. The resolved container
-     * metadata is scratch state: callers must snapshot it before recursing.
-     * Single-location reads continue to use {@link Access}.
+     * Query-local access to a bound container. Inherited node/present fields
+     * describe the last child read, not the container. Recursive callers use
+     * {@link #child()} to preserve the parent binding.
      */
-    public static final class TraversalAccess extends Access {
-        public TypeInfo containerInfo;
-    }
+    public static final class TravAccess extends Access {
+        private Object container;
+        private TypeInfo info;
+        private TravAccess child;
 
-    /**
-     * Resolves a traversable container once, unwrapping native Optional layers.
-     * The physical container and its managed metadata are returned in {@code out};
-     * native containers need no metadata except JOJO member reads. Scalar and
-     * atomic codec values are not traversable. Only OBJECT and ARRAY results
-     * describe a resolved container; other results must not be used for scalar classification.
-     */
-    public static JsonType resolveTraversal(Object node, TraversalAccess out) {
-        out.containerInfo = null;
-        while (node != null) {
-            out.node = node;
-            NodeKind kind = NodeKind.plainOf(node.getClass());
-            if (kind != NodeKind.UNKNOWN) {
-                if (kind == NodeKind.OBJECT_JOJO) {
-                    out.containerInfo = TypeRegistry.registerTypeInfo(node.getClass());
+        /**
+         * Binds the underlying container and resolves its metadata once.
+         * Only OBJECT and ARRAY results permit container operations; other
+         * results do not describe a scalar's full logical classification.
+         */
+        public JsonType bind(Object node) {
+            this.node = null;
+            present = false;
+            container = null;
+            info = null;
+            while (node != null) {
+                NodeKind kind = NodeKind.plainOf(node.getClass());
+                if (kind != NodeKind.UNKNOWN) {
+                    if (kind == NodeKind.OBJECT_JOJO) {
+                        info = TypeRegistry.registerTypeInfo(node.getClass());
+                    }
+                    container = node;
+                    return kind.jsonType();
                 }
-                return kind.jsonType();
+                TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+                if (ti.valueSet != null || ti.oneOfInfo != null) return JsonType.UNKNOWN;
+                if (ti.externalNode != null) {
+                    container = node;
+                    info = ti;
+                    return ti.externalNode.nodeKind(node).jsonType();
+                }
+                if (ti.pojoInfo != null) {
+                    container = node;
+                    info = ti;
+                    return JsonType.OBJECT;
+                }
+                if (ti.optionalKind == NodeKind.OPTIONAL) {
+                    node = Optionals.unwrapAll(node);
+                    continue;
+                }
+                return JsonType.UNKNOWN;
             }
-            TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
-            if (ti.valueSet != null || ti.oneOfInfo != null) return JsonType.UNKNOWN;
-            if (ti.externalNode != null) {
-                out.containerInfo = ti;
-                return ti.externalNode.nodeKind(node).jsonType();
+            return JsonType.NULL;
+        }
+
+        /** Returns a lazily allocated frame reused by sequential child traversals. */
+        public TravAccess child() {
+            if (child == null) child = new TravAccess();
+            return child;
+        }
+
+        /** Returns whether the bound array uses an unordered Java Set. */
+        public boolean isSet() {
+            return container instanceof Set;
+        }
+
+        /** Visits members of the bound object. Requires an OBJECT binding. */
+        public void forEachObject(BiConsumer<String, Object> consumer) {
+            if (info == null || container instanceof JsonObject) {
+                NodeWalker.forEachObject(container, consumer);
+            } else if (info.externalNode != null) {
+                info.externalNode.forEachObject(container, consumer);
+            } else {
+                _forEachPojo(container, info.pojoInfo, consumer);
             }
-            if (ti.pojoInfo != null) {
-                out.containerInfo = ti;
-                return JsonType.OBJECT;
+        }
+
+        /** Visits elements of the bound array. Requires an ARRAY binding. */
+        public void forEachArray(IdxConsumer<Object> consumer) {
+            if (info == null || info.externalNode == null) {
+                NodeWalker.forEachArray(container, consumer);
+            } else {
+                info.externalNode.forEachArray(container, consumer);
             }
-            if (ti.optionalKind == NodeKind.OPTIONAL) {
-                node = Optionals.unwrapAll(node);
-                continue;
+        }
+
+        /** Reads a member and its presence. Requires an OBJECT binding. */
+        public void accessInObject(String key) {
+            if (info == null || (info.externalNode == null && info.pojoInfo == null)) {
+                NodeWalker.getAccessInObject(container, key, this);
+                return;
             }
-            return JsonType.UNKNOWN;
+            node = null;
+            present = false;
+            if (info.externalNode != null) {
+                info.externalNode.getAccessInObject(container, key, this);
+            } else {
+                _getPojoAccess(container, key, this, info.pojoInfo);
+            }
         }
-        out.node = null;
-        return JsonType.NULL;
-    }
 
-    /**
-     * Visits an already resolved object container using its cached metadata.
-     * Only call with the object and metadata from a successful traversal resolution.
-     */
-    public static void forEachObject(Object node, TypeInfo info, BiConsumer<String, Object> consumer) {
-        if (info == null || node instanceof JsonObject) {
-            forEachObject(node, consumer);
-        } else if (info.externalNode != null) {
-            info.externalNode.forEachObject(node, consumer);
-        } else {
-            _forEachPojo(node, info.pojoInfo, consumer);
+        /** Reads an element and its presence. Requires an ARRAY binding. */
+        public void accessInArray(int idx) {
+            if (info == null || info.externalNode == null) {
+                NodeWalker.getAccessInArray(container, idx, this);
+                return;
+            }
+            node = null;
+            present = false;
+            info.externalNode.getAccessInArray(container, idx, this);
         }
-    }
 
-    /**
-     * Visits an already resolved array container using its cached metadata.
-     */
-    public static void forEachArray(Object node, TypeInfo info, IdxConsumer<Object> consumer) {
-        if (info == null || info.externalNode == null) {
-            forEachArray(node, consumer);
-        } else {
-            info.externalNode.forEachArray(node, consumer);
+        /** Returns the bound array's size. Requires an ARRAY binding. */
+        public int sizeInArray() {
+            return info != null && info.externalNode != null
+                    ? info.externalNode.sizeInArray(container) : NodeWalker.sizeInArray(container);
         }
-    }
 
-    /** Reads a member of an already resolved object container. */
-    public static void getAccessInObject(Object node, String key, Access out, TypeInfo info) {
-        if (info == null || (info.externalNode == null && info.pojoInfo == null)) {
-            getAccessInObject(node, key, out);
-            return;
+        /** Reads an element without presence metadata. Requires an ARRAY binding. */
+        public Object getInArray(int idx) {
+            return info != null && info.externalNode != null
+                    ? info.externalNode.getInArray(container, idx) : NodeWalker.getInArray(container, idx);
         }
-        out.node = null;
-        out.present = false;
-        if (info.externalNode != null) {
-            info.externalNode.getAccessInObject(node, key, out);
-        } else {
-            _getPojoAccess(node, key, out, info.pojoInfo);
-        }
-    }
-
-    /** Reads an element and its presence from an already resolved array container. */
-    public static void getAccessInArray(Object node, int idx, Access out, TypeInfo info) {
-        if (info == null || info.externalNode == null) {
-            getAccessInArray(node, idx, out);
-            return;
-        }
-        out.node = null;
-        out.present = false;
-        info.externalNode.getAccessInArray(node, idx, out);
-    }
-
-    /** Returns the size of an already resolved array container. */
-    public static int sizeInArray(Object node, TypeInfo info) {
-        return info != null && info.externalNode != null
-                ? info.externalNode.sizeInArray(node) : sizeInArray(node);
-    }
-
-    /** Reads an element of an already resolved array container. */
-    public static Object getInArray(Object node, int idx, TypeInfo info) {
-        return info != null && info.externalNode != null
-                ? info.externalNode.getInArray(node, idx) : getInArray(node, idx);
     }
 
     /**

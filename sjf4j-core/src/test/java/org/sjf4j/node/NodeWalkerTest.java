@@ -44,14 +44,15 @@ class NodeWalkerTest {
 
     @Test
     void traversalResolutionKeepsAtomicValuesAndStoredWrappers() {
-        NodeWalker.TraversalAccess access = new NodeWalker.TraversalAccess();
+        NodeWalker.TravAccess access = new NodeWalker.TravAccess();
         Map<String, Object> object = new LinkedHashMap<>();
         Optional<String> value = Optional.of("child");
         object.put("name", value);
         Object root = Optional.of(Optional.of(object));
-        assertEquals(org.sjf4j.JsonType.OBJECT, NodeWalker.resolveTraversal(root, access));
-        assertSame(object, access.node);
-        assertNull(access.containerInfo);
+        assertEquals(org.sjf4j.JsonType.OBJECT, access.bind(root));
+        access.accessInObject("name");
+        assertTrue(access.present);
+        assertSame(value, access.node);
         assertEquals(java.util.Collections.singletonList(value), JsonPath.parse("$.*").find(root, Object.class));
         assertEquals(java.util.Collections.singletonList(value), JsonPath.parse("$..name").find(root, Object.class));
 
@@ -59,6 +60,35 @@ class NodeWalkerTest {
         assertTrue(JsonPath.parse("$.*").find(atomic, Object.class).isEmpty());
         assertTrue(JsonPath.parse("$..raw").find(atomic, Object.class).isEmpty());
         assertTrue(JsonPath.parse("$.*").find(Optional.empty(), Object.class).isEmpty());
+    }
+
+    @Test
+    void boundTraversalFramesKeepParentStateAcrossChildRebinding() {
+        NodeWalker.TravAccess access = new NodeWalker.TravAccess();
+        Map<String, Object> object = new LinkedHashMap<>();
+        List<Object> list = Arrays.asList("first", null);
+        object.put("items", list);
+        object.put("name", "parent");
+        assertEquals(org.sjf4j.JsonType.OBJECT, access.bind(object));
+        access.accessInObject("items");
+        assertSame(list, access.node);
+        NodeWalker.TravAccess child = access.child();
+        assertSame(child, access.child());
+        assertEquals(org.sjf4j.JsonType.ARRAY, child.bind(Optional.of(list)));
+        assertEquals(2, child.sizeInArray());
+        child.accessInArray(1);
+        assertTrue(child.present);
+        assertNull(child.node);
+        assertEquals("first", child.getInArray(0));
+        assertEquals(org.sjf4j.JsonType.NULL, child.bind(Optional.empty()));
+        assertFalse(child.present);
+        assertNull(child.node);
+        access.accessInObject("name");
+        assertTrue(access.present);
+        assertEquals("parent", access.node);
+        access.accessInObject("missing");
+        assertFalse(access.present);
+        assertNull(access.node);
     }
 
     @Test
