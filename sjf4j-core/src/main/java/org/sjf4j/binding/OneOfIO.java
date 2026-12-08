@@ -32,8 +32,8 @@ public final class OneOfIO {
      */
     public static Object readOneOf(StreamingParser parser, OneOfInfo oneOfInfo,
                                    NodeConfig config) throws IOException {
-        if (parser.peekToken() == StreamingParser.Token.NULL) {
-            parser.nextIfNull();
+        if (parser.peek() == JsonType.NULL) {
+            parser.readIfNull();
             return null;
         }
         return oneOfInfo.hasDiscriminator
@@ -43,14 +43,14 @@ public final class OneOfIO {
 
     static Object readOneOfByJsonType(StreamingParser parser, OneOfInfo oneOfInfo,
                                       NodeConfig config) throws IOException {
-        JsonType jsonType = parser.peekToken().jsonType();
+        JsonType jsonType = parser.peek();
         LazyTypeInfo target = oneOfInfo.lazyTypeInfoByJsonType(jsonType);
         if (target != null) {
             return StreamingIO.readNode(parser, target.clazz, target.clazz, target.get(), config);
         }
 
         if (oneOfInfo.fallbackNull) {
-            parser.skipNode();
+            parser.skip();
             return null;
         }
 
@@ -66,9 +66,9 @@ public final class OneOfIO {
         }
 
         final boolean fallbackNull = oneOfInfo.fallbackNull;
-        if (parser.peekToken().jsonType() != JsonType.OBJECT) {
+        if (parser.peek() != JsonType.OBJECT) {
             if (fallbackNull) {
-                parser.skipNode();
+                parser.skip();
                 return null;
             }
             throw new BindingException("node must be an object, when OneOf has a CURRENT discriminator");
@@ -96,7 +96,7 @@ public final class OneOfIO {
         int pendingSize = 0;
 
         NameMatcher matcher = _cacheDiscriminatorMatcher(parser, oneOfInfo);
-        parser.readObjectStart();
+        parser.beginObject();
         int index;
         while ((index = parser.nextNameMatch(matcher, 0)) != NameMatcher.OBJECT_END) {
             if (index == 0) {
@@ -228,7 +228,7 @@ public final class OneOfIO {
                 if (pi.isJojo && pi.readDynamic) {
                     state.acceptDynamic(parser.currentName(), parser.readRaw(config));
                 } else {
-                    parser.skipNode();
+                    parser.skip();
                 }
             }
             return state.finish();
@@ -253,12 +253,12 @@ public final class OneOfIO {
             } else if (pi.isJojo && pi.readDynamic) {
                 String key = parser.currentName();
                 if (pi.propertyLookup.containsKey(key)) {
-                    parser.skipNode();
+                    parser.skip();
                 } else {
                     state.acceptDynamic(key, parser.readRaw(config));
                 }
             } else {
-                parser.skipNode();
+                parser.skip();
             }
         }
 
@@ -278,7 +278,7 @@ public final class OneOfIO {
 
     private static void _skipRemainingObject(StreamingParser parser) throws IOException {
         while (parser.nextName() != null) {
-            parser.skipNode();
+            parser.skip();
         }
     }
 

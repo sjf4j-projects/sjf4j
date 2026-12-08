@@ -1,6 +1,7 @@
 package org.sjf4j.backend.jsonp.binding;
 
 import jakarta.json.stream.JsonParser;
+import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.binding.StreamingParser;
@@ -54,8 +55,10 @@ public final class JsonpParser extends StreamingParser {
         }
     }
     @Override
-    public Token peekToken() {
-        return token(current);
+    public JsonType peek() throws IOException {
+        JsonType type = token(current);
+        if (type == JsonType.UNKNOWN) throw expected("value");
+        return type;
     }
 
     @Override
@@ -81,52 +84,15 @@ public final class JsonpParser extends StreamingParser {
     }
 
     @Override
-    public boolean nextIfNull() {
+    public boolean readIfNull() {
         return nextIf(JsonParser.Event.VALUE_NULL);
     }
 
     @Override
-    public boolean nextIfObjectStart() {
-        return nextIf(JsonParser.Event.START_OBJECT);
-    }
-
-    @Override
-    public boolean nextIfObjectEnd() {
-        return nextIf(JsonParser.Event.END_OBJECT);
-    }
-
-    @Override
-    public boolean nextIfArrayStart() {
-        return nextIf(JsonParser.Event.START_ARRAY);
-    }
-
-    @Override
-    public boolean nextIfArrayEnd() {
-        return nextIf(JsonParser.Event.END_ARRAY);
-    }
-
-    @Override
-    public void readObjectStart() throws IOException {
-        require(JsonParser.Event.START_OBJECT, "object start");
-        advance();
-    }
-
-    @Override
-    public void readObjectEnd() throws IOException {
-        require(JsonParser.Event.END_OBJECT, "object end");
-        advance();
-    }
-
-    @Override
-    public void readArrayStart() throws IOException {
-        require(JsonParser.Event.START_ARRAY, "array start");
-        advance();
-    }
-
-    @Override
-    public void readArrayEnd() throws IOException {
-        require(JsonParser.Event.END_ARRAY, "array end");
-        advance();
+    public boolean nextElement() throws IOException {
+        if (nextIf(JsonParser.Event.END_ARRAY)) return false;
+        if (token(current) == JsonType.UNKNOWN) throw expected("array element");
+        return true;
     }
 
     @Override
@@ -143,7 +109,7 @@ public final class JsonpParser extends StreamingParser {
 
     @Override
     public String readString() throws IOException {
-        if (nextIfNull()) {
+        if (readIfNull()) {
             return null;
         }
         require(JsonParser.Event.VALUE_STRING, "string or null");
@@ -163,7 +129,7 @@ public final class JsonpParser extends StreamingParser {
     }
 
     private Number _readNumber(boolean exactNumbers) throws IOException {
-        if (nextIfNull()) {
+        if (readIfNull()) {
             return null;
         }
         require(JsonParser.Event.VALUE_NUMBER, "number or null");
@@ -227,7 +193,7 @@ public final class JsonpParser extends StreamingParser {
 
     @Override
     public BigInteger readBigInteger() throws IOException {
-        if (nextIfNull()) {
+        if (readIfNull()) {
             return null;
         }
         BigInteger value = Numbers.toBigInteger(number());
@@ -237,7 +203,7 @@ public final class JsonpParser extends StreamingParser {
 
     @Override
     public BigDecimal readBigDecimal() throws IOException {
-        if (nextIfNull()) {
+        if (readIfNull()) {
             return null;
         }
         BigDecimal value = number();
@@ -246,7 +212,7 @@ public final class JsonpParser extends StreamingParser {
     }
 
     @Override
-    public void skipNode() throws IOException {
+    public void skip() throws IOException {
         if (current == null) {
             throw expected("value");
         }
@@ -288,7 +254,7 @@ public final class JsonpParser extends StreamingParser {
                 advance();
                 return null;
             default:
-                throw new BindingException("unexpected token '" + peekToken() + "'");
+                throw new BindingException("unexpected token '" + (current == null ? "EOF" : current) + "'");
         }
     }
 
@@ -334,7 +300,7 @@ public final class JsonpParser extends StreamingParser {
     private List<Object> _readRawArray(NodeConfig config) throws IOException {
         advance();
         List<Object> value = new ArrayList<>();
-        while (!nextIfArrayEnd()) {
+        while (nextElement()) {
             value.add(readRaw(config));
         }
         return value;
@@ -375,29 +341,29 @@ public final class JsonpParser extends StreamingParser {
     }
 
     private IOException expected(String name) {
-        return new IOException("expected " + name + ", but was " + peekToken());
+        return new IOException("expected " + name + ", but was " + (current == null ? "EOF" : current));
     }
 
     private void advance() {
         current = parser.hasNext() ? parser.next() : null;
     }
 
-    private static Token token(JsonParser.Event event) {
+    private static JsonType token(JsonParser.Event event) {
         if (event == null) {
-            return Token.EOF;
+            return JsonType.UNKNOWN;
         }
         switch (event) {
-            case START_OBJECT: return Token.OBJECT_START;
-            case END_OBJECT: return Token.OBJECT_END;
-            case KEY_NAME: return Token.NAME;
-            case START_ARRAY: return Token.ARRAY_START;
-            case END_ARRAY: return Token.ARRAY_END;
-            case VALUE_STRING: return Token.STRING;
-            case VALUE_NUMBER: return Token.NUMBER;
+            case START_OBJECT: return JsonType.OBJECT;
+            case END_OBJECT: return JsonType.UNKNOWN;
+            case KEY_NAME: return JsonType.UNKNOWN;
+            case START_ARRAY: return JsonType.ARRAY;
+            case END_ARRAY: return JsonType.UNKNOWN;
+            case VALUE_STRING: return JsonType.STRING;
+            case VALUE_NUMBER: return JsonType.NUMBER;
             case VALUE_TRUE:
-            case VALUE_FALSE: return Token.BOOLEAN;
-            case VALUE_NULL: return Token.NULL;
-            default: return Token.UNKNOWN;
+            case VALUE_FALSE: return JsonType.BOOLEAN;
+            case VALUE_NULL: return JsonType.NULL;
+            default: return JsonType.UNKNOWN;
         }
     }
 }

@@ -76,7 +76,7 @@ public final class StreamingIO {
             /*
              * Do NOT probe null here.
              *
-             * A failed nextIfNull() would physically advance token-based
+             * A failed readIfNull() would physically advance token-based
              * parsers such as Jackson and force all following reads through
              * their prefetched path.
              *
@@ -196,7 +196,7 @@ public final class StreamingIO {
              * Preserve null semantics even for otherwise unsupported
              * reference targets.
              */
-            if (parser.nextIfNull()) {
+            if (parser.readIfNull()) {
                 return null;
             }
 
@@ -243,7 +243,7 @@ public final class StreamingIO {
         if (ti.externalNode != null) {
             // Binding must not silently fall back to Raw + Mapping.
             // JSON null still maps to Java null for reference targets.
-            if (parser.nextIfNull()) return null;
+            if (parser.readIfNull()) return null;
             throw new BindingException("streaming binding does not support external target type '" +
                     boxed.getName() + "'");
         }
@@ -256,7 +256,7 @@ public final class StreamingIO {
         if (ti.optionalKind != null) {
             return _readOptional(parser, type, ti.optionalKind, config);
         }
-        if (parser.nextIfNull()) {
+        if (parser.readIfNull()) {
             return null;
         }
         throw new BindingException("cannot read value into type '" + boxed.getName() + "'");
@@ -275,7 +275,7 @@ public final class StreamingIO {
                 return Optionals.wrap(parser.readDouble(), kind);
             case OPTIONAL:
                 // An explicit null represents an empty outer wrapper, even for nested Optional.
-                if (parser.nextIfNull()) return Optionals.wrap(null, kind);
+                if (parser.readIfNull()) return Optionals.wrap(null, kind);
                 return Optionals.wrap(readNode(parser, Optionals.contentType(type, kind), config), kind);
             default:
                 throw new BindingException("unsupported Optional kind '" + kind + "'");
@@ -293,9 +293,9 @@ public final class StreamingIO {
     public static Object readEnum(StreamingParser parser, Class<?> enumType,
                                   NodeConfig config) throws IOException {
 
-        StreamingParser.Token token = parser.peekToken();
-        if (token == StreamingParser.Token.NULL) {
-            parser.nextIfNull();
+        JsonType token = parser.peek();
+        if (token == JsonType.NULL) {
+            parser.readIfNull();
             return null;
         }
 
@@ -331,9 +331,9 @@ public final class StreamingIO {
                                       NodeConfig config) throws IOException {
         JsonType jsonType;
         if (valueSet.multiples) {
-            jsonType = parser.peekToken().jsonType();
+            jsonType = parser.peek();
             if (jsonType == JsonType.NULL) {
-                parser.nextIfNull();
+                parser.readIfNull();
                 return null;
             }
         } else {
@@ -346,7 +346,7 @@ public final class StreamingIO {
     public static Object readValueCodec(StreamingParser parser, ValueInfo valueInfo,
                                         NodeConfig config) throws IOException {
         if (valueInfo.streamParser != null) {
-            if (parser.nextIfNull()) return null;
+            if (parser.readIfNull()) return null;
             if (valueInfo.runtimeClazz != null && valueInfo.runtimeClazz != valueInfo.valueClazz) {
                 throw new BindingException("cannot decode value type '" + valueInfo.valueClazz.getName()
                         + "' as runtime subtype '" + valueInfo.runtimeClazz.getName() + "'");
@@ -460,7 +460,7 @@ public final class StreamingIO {
                 // Read-only declared members are not present in the settable
                 // matcher. They must not silently become dynamic members.
                 if (pojoInfo.propertyLookup.containsKey(name)) {
-                    parser.skipNode();
+                    parser.skip();
                     continue;
                 }
                 if (dynamic == null) {
@@ -473,7 +473,7 @@ public final class StreamingIO {
                 }
                 dynamic.put(name, parser.readRaw(config));
             } else {
-                parser.skipNode();
+                parser.skip();
             }
         }
 
@@ -512,7 +512,7 @@ public final class StreamingIO {
                         parentValue = value;
                     }
                 } else {
-                    parser.skipNode();
+                    parser.skip();
                 }
                 continue;
             }
@@ -551,7 +551,7 @@ public final class StreamingIO {
 
             PropertyInfo property = pojoInfo.creatorMatchProperties[index];
             if (property == null) {
-                parser.skipNode();
+                parser.skip();
                 continue;
             }
 
@@ -607,7 +607,7 @@ public final class StreamingIO {
              * Ordinary property.
              */
             if (!property.settable) {
-                parser.skipNode();
+                parser.skip();
                 continue;
             }
 

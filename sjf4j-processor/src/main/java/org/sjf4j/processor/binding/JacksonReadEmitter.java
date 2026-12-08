@@ -63,11 +63,11 @@ final class JacksonReadEmitter implements NativeReadEmitter {
         switch (value.kind()) {
             case POJO:
             case JOJO:
-                return value.properties().isEmpty() ? null : "readObjectStart";
+                return value.properties().isEmpty() ? null : "beginObject";
             case ARRAY:
             case LIST:
             case SET:
-                return "readArrayStart";
+                return "beginArray";
             default:
                 return null;
         }

@@ -36,7 +36,7 @@ import java.time.ZonedDateTime;
  * {@link #nextName()}, {@link #nextNameMatch(NameMatcher)} and
  * {@link #nextElement()} select a child or finish the container.
  * A selected child must be fully consumed before selecting another.
- * Scalar reads, raw reads and {@link #skipNode()} consume one complete
+ * Scalar reads, raw reads and {@link #skip()} consume one complete
  * pending value. Traversing a container to its end consumes that container.
  *
  * <p>Physical cursor position, lookahead and buffering are backend
@@ -56,7 +56,7 @@ import java.time.ZonedDateTime;
  *             bean.name = parser.readString();
  *             break;
  *         default:
- *             parser.skipNode();
+ *             parser.skip();
  *     }
  * }
  * }</pre>
@@ -101,14 +101,14 @@ public abstract class StreamingParser implements Closeable {
      * @throws IOException if the input is invalid or no value is available
      * @throws BindingException if the pending value cannot be read
      */
-    public abstract JsonType peekType() throws IOException;
+    public abstract JsonType peek() throws IOException;
 
     /**
      * Consumes the pending value if it is JSON null.
      *
      * @return true if null was consumed; false if the non-null value remains pending
      */
-    public abstract boolean nextIfNull() throws IOException;
+    public abstract boolean readIfNull() throws IOException;
 
 
     /**
@@ -149,7 +149,7 @@ public abstract class StreamingParser implements Closeable {
      *
      * <p>If another member is present, its name is consumed and its
      * corresponding value remains pending. The value must subsequently be
-     * consumed by a {@code readXxx()} method, {@link #skipNode()}, or another
+     * consumed by a {@code readXxx()} method, {@link #skip()}, or another
      * value-consuming operation.</p>
      *
      * <p>If the enclosing object ends instead, the object end is consumed and
@@ -314,7 +314,7 @@ public abstract class StreamingParser implements Closeable {
      * @return the value, or {@code null} for JSON {@code null}
      */
     public Long readLong() throws IOException {
-        return nextIfNull() ? null : readLongValue();
+        return readIfNull() ? null : readLongValue();
     }
 
     /**
@@ -324,7 +324,7 @@ public abstract class StreamingParser implements Closeable {
      * @return the value, or {@code null} for JSON {@code null}
      */
     public Integer readInt() throws IOException {
-        return nextIfNull() ? null : readIntValue();
+        return readIfNull() ? null : readIntValue();
     }
 
     /**
@@ -334,7 +334,7 @@ public abstract class StreamingParser implements Closeable {
      * @return the value, or {@code null} for JSON {@code null}
      */
     public Short readShort() throws IOException {
-        return nextIfNull() ? null : readShortValue();
+        return readIfNull() ? null : readShortValue();
     }
 
     /**
@@ -344,7 +344,7 @@ public abstract class StreamingParser implements Closeable {
      * @return the value, or {@code null} for JSON {@code null}
      */
     public Byte readByte() throws IOException {
-        return nextIfNull() ? null : readByteValue();
+        return readIfNull() ? null : readByteValue();
     }
 
     /**
@@ -354,7 +354,7 @@ public abstract class StreamingParser implements Closeable {
      * @return the value, or {@code null} for JSON {@code null}
      */
     public Double readDouble() throws IOException {
-        return nextIfNull() ? null : readDoubleValue();
+        return readIfNull() ? null : readDoubleValue();
     }
 
     /**
@@ -364,7 +364,7 @@ public abstract class StreamingParser implements Closeable {
      * @return the value, or {@code null} for JSON {@code null}
      */
     public Float readFloat() throws IOException {
-        return nextIfNull() ? null : readFloatValue();
+        return readIfNull() ? null : readFloatValue();
     }
 
     /**
@@ -374,7 +374,7 @@ public abstract class StreamingParser implements Closeable {
      * @return the value, or {@code null} for JSON {@code null}
      */
     public Boolean readBoolean() throws IOException {
-        return nextIfNull() ? null : readBooleanValue();
+        return readIfNull() ? null : readBooleanValue();
     }
 
     /**
@@ -384,7 +384,7 @@ public abstract class StreamingParser implements Closeable {
      * @return the value, or {@code null} for JSON {@code null}
      */
     public Character readChar() throws IOException {
-        return nextIfNull() ? null : readCharValue();
+        return readIfNull() ? null : readCharValue();
     }
 
 
@@ -458,7 +458,7 @@ public abstract class StreamingParser implements Closeable {
      * Consumes the complete pending value, including all descendants
      * of an object or array.
      */
-    public abstract void skipNode() throws IOException;
+    public abstract void skip() throws IOException;
 
 
     /**

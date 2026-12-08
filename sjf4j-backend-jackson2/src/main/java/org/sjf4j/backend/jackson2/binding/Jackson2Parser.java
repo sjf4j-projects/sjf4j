@@ -1,5 +1,6 @@
 package org.sjf4j.backend.jackson2.binding;
 
+import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.binding.NameMatcher;
@@ -42,7 +43,7 @@ import java.util.UUID;
  * where available. No lookahead flag is needed on that hot path.</p>
  *
  * <p>{@code prefetched} is used only for a failed conditional probe,
- * {@link #peekToken()}, or a parser supplied with an existing current token.
+ * {@link #peek()}, or a parser supplied with an existing current token.
  * Such a token has been fetched physically but remains unconsumed logically.</p>
  */
 public final class Jackson2Parser extends StreamingParser {
@@ -110,12 +111,14 @@ public final class Jackson2Parser extends StreamingParser {
     }
 
     @Override
-    public Token peekToken() throws IOException {
+    public JsonType peek() throws IOException {
         if (!prefetched) {
             parser.nextToken();
             prefetched = true;
         }
-        return token(parser.currentToken());
+        JsonType type = token(parser.currentToken());
+        if (type == JsonType.UNKNOWN) throw expected("value", parser.currentToken());
+        return type;
     }
 
     @Override
@@ -147,64 +150,21 @@ public final class Jackson2Parser extends StreamingParser {
         prefetched = false;
         if (current == expected) return true;
         if (current == JsonToken.VALUE_NULL) return false;
-        throw new BindingException("expected " + token(expected) + " or null, but was " + token(current));
+        throw new BindingException("expected " + token(expected) + " or null, but was " + (current == null ? "EOF" : current));
     }
 
     @Override
-    public boolean nextIfNull() throws IOException {
+    public boolean readIfNull() throws IOException {
         return nextIf(JsonToken.VALUE_NULL);
     }
 
     @Override
-    public boolean nextIfObjectStart() throws IOException {
-        return nextIf(JsonToken.START_OBJECT);
-    }
-
-    @Override
-    public boolean nextIfObjectEnd() throws IOException {
-        return nextIf(JsonToken.END_OBJECT);
-    }
-
-    @Override
-    public boolean nextIfArrayStart() throws IOException {
-        return nextIf(JsonToken.START_ARRAY);
-    }
-
-    @Override
-    public boolean nextIfArrayEnd() throws IOException {
-        return nextIf(JsonToken.END_ARRAY);
-    }
-
-    /* --------------------------------------------------------------
-     * Structural consumption
-     * -------------------------------------------------------------- */
-
-    @Override
-    public void readObjectStart() throws IOException {
-        if (!nextIfObjectStart()) {
-            throw expected(JsonToken.START_OBJECT.name(), parser.currentToken());
+    public boolean nextElement() throws IOException {
+        if (nextIf(JsonToken.END_ARRAY)) return false;
+        if (parser.currentToken() == null || token(parser.currentToken()) == JsonType.UNKNOWN) {
+            throw expected("array element", parser.currentToken());
         }
-    }
-
-    @Override
-    public void readObjectEnd() throws IOException {
-        if (!nextIfObjectEnd()) {
-            throw expected(JsonToken.END_OBJECT.name(), parser.currentToken());
-        }
-    }
-
-    @Override
-    public void readArrayStart() throws IOException {
-        if (!nextIfArrayStart()) {
-            throw expected(JsonToken.START_ARRAY.name(), parser.currentToken());
-        }
-    }
-
-    @Override
-    public void readArrayEnd() throws IOException {
-        if (!nextIfArrayEnd()) {
-            throw expected(JsonToken.END_ARRAY.name(), parser.currentToken());
-        }
+        return true;
     }
 
     /* --------------------------------------------------------------
@@ -635,8 +595,9 @@ public final class Jackson2Parser extends StreamingParser {
      * -------------------------------------------------------------- */
 
     @Override
-    public void skipNode() throws IOException {
-        nextValue();
+    public void skip() throws IOException {
+        JsonToken current = nextValue();
+        if (token(current) == JsonType.UNKNOWN) throw expected("value", current);
         parser.skipChildren();
     }
 
@@ -748,36 +709,36 @@ public final class Jackson2Parser extends StreamingParser {
     }
 
     private static IOException expected(String expected, JsonToken actual) {
-        return new IOException("expected " + expected + ", but was " + token(actual));
+        return new IOException("expected " + expected + ", but was " + (actual == null ? "EOF" : actual));
     }
 
-    private static Token token(JsonToken token) {
+    private static JsonType token(JsonToken token) {
         if (token == null) {
-            return Token.EOF;
+            return JsonType.UNKNOWN;
         }
         switch (token) {
             case START_OBJECT:
-                return Token.OBJECT_START;
+                return JsonType.OBJECT;
             case END_OBJECT:
-                return Token.OBJECT_END;
+                return JsonType.UNKNOWN;
             case FIELD_NAME:
-                return Token.NAME;
+                return JsonType.UNKNOWN;
             case START_ARRAY:
-                return Token.ARRAY_START;
+                return JsonType.ARRAY;
             case END_ARRAY:
-                return Token.ARRAY_END;
+                return JsonType.UNKNOWN;
             case VALUE_STRING:
-                return Token.STRING;
+                return JsonType.STRING;
             case VALUE_NUMBER_INT:
             case VALUE_NUMBER_FLOAT:
-                return Token.NUMBER;
+                return JsonType.NUMBER;
             case VALUE_TRUE:
             case VALUE_FALSE:
-                return Token.BOOLEAN;
+                return JsonType.BOOLEAN;
             case VALUE_NULL:
-                return Token.NULL;
+                return JsonType.NULL;
             default:
-                return Token.UNKNOWN;
+                return JsonType.UNKNOWN;
         }
     }
 }

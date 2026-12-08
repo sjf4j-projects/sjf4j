@@ -2,6 +2,7 @@ package org.sjf4j.backend.gson.binding;
 
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.binding.StreamingParser;
@@ -9,7 +10,6 @@ import org.sjf4j.exception.BindingException;
 import org.sjf4j.util.Numbers;
 import org.sjf4j.util.Asserts;
 
-import java.io.EOFException;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -40,12 +40,10 @@ public final class GsonParser extends StreamingParser {
     }
 
     @Override
-    public Token peekToken() throws IOException {
-        try {
-            return _token(reader.peek());
-        } catch (EOFException e) {
-            return Token.EOF;
-        }
+    public JsonType peek() throws IOException {
+        JsonType type = _token(reader.peek());
+        if (type == JsonType.UNKNOWN) throw new IOException("expected value");
+        return type;
     }
 
     @Override
@@ -77,7 +75,7 @@ public final class GsonParser extends StreamingParser {
     }
 
     @Override
-    public boolean nextIfNull() throws IOException {
+    public boolean readIfNull() throws IOException {
         if (reader.peek() != JsonToken.NULL) {
             return false;
         }
@@ -86,59 +84,13 @@ public final class GsonParser extends StreamingParser {
     }
 
     @Override
-    public boolean nextIfObjectStart() throws IOException {
-        if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+    public boolean nextElement() throws IOException {
+        if (reader.peek() == JsonToken.END_ARRAY) {
+            reader.endArray();
             return false;
         }
-        reader.beginObject();
+        if (!reader.hasNext()) throw new IOException("expected array element");
         return true;
-    }
-
-    @Override
-    public boolean nextIfObjectEnd() throws IOException {
-        if (reader.peek() != JsonToken.END_OBJECT) {
-            return false;
-        }
-        reader.endObject();
-        return true;
-    }
-
-    @Override
-    public boolean nextIfArrayStart() throws IOException {
-        if (reader.peek() != JsonToken.BEGIN_ARRAY) {
-            return false;
-        }
-        reader.beginArray();
-        return true;
-    }
-
-    @Override
-    public boolean nextIfArrayEnd() throws IOException {
-        if (reader.peek() != JsonToken.END_ARRAY) {
-            return false;
-        }
-        reader.endArray();
-        return true;
-    }
-
-    @Override
-    public void readObjectStart() throws IOException {
-        reader.beginObject();
-    }
-
-    @Override
-    public void readObjectEnd() throws IOException {
-        reader.endObject();
-    }
-
-    @Override
-    public void readArrayStart() throws IOException {
-        reader.beginArray();
-    }
-
-    @Override
-    public void readArrayEnd() throws IOException {
-        reader.endArray();
     }
 
     @Override
@@ -152,17 +104,17 @@ public final class GsonParser extends StreamingParser {
 
     @Override
     public String readString() throws IOException {
-        return nextIfNull() ? null : reader.nextString();
+        return readIfNull() ? null : reader.nextString();
     }
 
     @Override
     public Number readNumber() throws IOException {
-        return nextIfNull() ? null : Numbers.parseNumber(reader.nextString());
+        return readIfNull() ? null : Numbers.parseNumber(reader.nextString());
     }
 
     @Override
     public Number readNumberExact() throws IOException {
-        return nextIfNull() ? null : Numbers.parseNumberExact(reader.nextString());
+        return readIfNull() ? null : Numbers.parseNumberExact(reader.nextString());
     }
 
     @Override
@@ -202,16 +154,16 @@ public final class GsonParser extends StreamingParser {
 
     @Override
     public BigInteger readBigInteger() throws IOException {
-        return nextIfNull() ? null : new BigInteger(reader.nextString());
+        return readIfNull() ? null : new BigInteger(reader.nextString());
     }
 
     @Override
     public BigDecimal readBigDecimal() throws IOException {
-        return nextIfNull() ? null : new BigDecimal(reader.nextString());
+        return readIfNull() ? null : new BigDecimal(reader.nextString());
     }
 
     @Override
-    public void skipNode() throws IOException {
+    public void skip() throws IOException {
         reader.skipValue();
     }
 
@@ -289,30 +241,30 @@ public final class GsonParser extends StreamingParser {
         return value;
     }
 
-    private static Token _token(JsonToken token) {
+    private static JsonType _token(JsonToken token) {
         switch (token) {
             case BEGIN_OBJECT:
-                return Token.OBJECT_START;
+                return JsonType.OBJECT;
             case END_OBJECT:
-                return Token.OBJECT_END;
+                return JsonType.UNKNOWN;
             case NAME:
-                return Token.NAME;
+                return JsonType.UNKNOWN;
             case BEGIN_ARRAY:
-                return Token.ARRAY_START;
+                return JsonType.ARRAY;
             case END_ARRAY:
-                return Token.ARRAY_END;
+                return JsonType.UNKNOWN;
             case STRING:
-                return Token.STRING;
+                return JsonType.STRING;
             case NUMBER:
-                return Token.NUMBER;
+                return JsonType.NUMBER;
             case BOOLEAN:
-                return Token.BOOLEAN;
+                return JsonType.BOOLEAN;
             case NULL:
-                return Token.NULL;
+                return JsonType.NULL;
             case END_DOCUMENT:
-                return Token.EOF;
+                return JsonType.UNKNOWN;
             default:
-                return Token.UNKNOWN;
+                return JsonType.UNKNOWN;
         }
     }
 }
