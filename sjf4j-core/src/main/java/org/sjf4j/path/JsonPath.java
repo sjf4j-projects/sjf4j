@@ -1470,11 +1470,11 @@ public class JsonPath {
             node = ((Optional<?>) node).orElse(null);
         }
         if (node instanceof Map || node instanceof JsonObject) {
-            NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
+            NodeWalker.tryAccessForGetInObject(node, index.pointerRaw, acc);
             return;
         }
         if (node instanceof List || node instanceof JsonArray || node != null && node.getClass().isArray()) {
-            NodeWalker.tryAccessInArray(node, index.index, acc);
+            NodeWalker.tryAccessForGetInArray(node, index.index, acc);
             return;
         }
 
@@ -1485,9 +1485,9 @@ public class JsonPath {
         if (ti.externalNode != null) {
             JsonType shape = ti.externalNode.nodeKind(node).jsonType();
             if (shape.isObject()) {
-                ti.externalNode.getAccessInObject(node, index.pointerRaw, acc);
+                ti.externalNode.accessForGetInObject(node, index.pointerRaw, acc);
             } else if (shape.isArray()) {
-                ti.externalNode.getAccessInArray(node, index.index, acc);
+                ti.externalNode.accessForGetInArray(node, index.index, acc);
             }
         } else if (ti.pojoInfo != null) {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(index.pointerRaw);
@@ -1514,13 +1514,13 @@ public class JsonPath {
             if (node == null) return MISSING;
             PathSegment ps = segments[i];
             if (ps instanceof PathSegment.Name) {
-                NodeWalker.tryAccessInObject(node, ((PathSegment.Name) ps).name, acc);
+                NodeWalker.tryAccessForGetInObject(node, ((PathSegment.Name) ps).name, acc);
                 if (!acc.present) return MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
                 if (index.pointerRaw == null) {
-                    NodeWalker.tryAccessInArray(node, index.index, acc);
+                    NodeWalker.tryAccessForGetInArray(node, index.index, acc);
                 } else {
                     _accessPointerIndex(node, index, acc);
                 }
@@ -1529,7 +1529,7 @@ public class JsonPath {
             } else if (ps instanceof PathSegment.Append
                     && ((PathSegment.Append) ps).pointerRaw != null) {
                 // On objects, "-" is a member name; on arrays it is not a readable element.
-                NodeWalker.tryAccessInObject(node, "-", acc);
+                NodeWalker.tryAccessForGetInObject(node, "-", acc);
                 if (!acc.present) return MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Descendant) {
@@ -1568,7 +1568,7 @@ public class JsonPath {
             PathSegment ps = segments[i];
             if (i == endExclusive - 1 && endExclusive == segments.length && ps instanceof PathSegment.Function) break;
             if (ps instanceof PathSegment.Name) {
-                NodeWalker.tryAccessInObject(node, ((PathSegment.Name) ps).name, acc);
+                NodeWalker.tryAccessForGetInObject(node, ((PathSegment.Name) ps).name, acc);
                 if (!acc.present) return;
                 node = acc.node;
                 continue;
@@ -1576,7 +1576,7 @@ public class JsonPath {
             if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
                 if (index.pointerRaw == null) {
-                    NodeWalker.tryAccessInArray(node, index.index, acc);
+                    NodeWalker.tryAccessForGetInArray(node, index.index, acc);
                 } else {
                     _accessPointerIndex(node, index, acc);
                 }
@@ -1585,7 +1585,7 @@ public class JsonPath {
                 continue;
             }
             if (ps instanceof PathSegment.Append && ((PathSegment.Append) ps).pointerRaw != null) {
-                NodeWalker.tryAccessInObject(node, "-", acc);
+                NodeWalker.tryAccessForGetInObject(node, "-", acc);
                 if (!acc.present) return;
                 node = acc.node;
                 continue;
@@ -1975,18 +1975,18 @@ public class JsonPath {
             boolean append = ps instanceof PathSegment.Append || appendName;
             if (ps instanceof PathSegment.Name && !appendName) {
                 key = ((PathSegment.Name) ps).name;
-                NodeWalker.putAccessInObject(owner, type, key, access);
+                NodeWalker.accessForPutInObject(owner, type, key, access);
             } else if (ps instanceof PathSegment.Index) {
                 PathSegment.Index idx = (PathSegment.Index) ps;
                 if (idx.isObjectKey(owner)) {
                     key = idx.pointerRaw;
-                    NodeWalker.putAccessInObject(owner, type, key, access);
+                    NodeWalker.accessForPutInObject(owner, type, key, access);
                 } else {
                     index = idx.index;
-                    NodeWalker.putAccessInArray(owner, type, index, access);
+                    NodeWalker.accessForPutInArray(owner, type, index, access);
                 }
             } else if (append) {
-                NodeWalker.putAccessInArray(owner, type, null, access);
+                NodeWalker.accessForPutInArray(owner, type, null, access);
             } else {
                 throw new NodeException("unexpected path segment '" + ps + "'");
             }

@@ -30,7 +30,7 @@ public final class PathSupport {
             if (node == null || !JsonType.of(node).isObject()) {
                 return FilterExpr.PathExpr.NOTHING;
             }
-            NodeWalker.getAccessInObject(node, member, access);
+            NodeWalker.accessForGetInObject(node, member, access);
             if (!access.present) return FilterExpr.PathExpr.NOTHING;
             node = access.node;
         }
@@ -51,10 +51,10 @@ public final class PathSupport {
             JsonType type = JsonType.of(node);
             if (selector instanceof String) {
                 if (!type.isObject()) return FilterExpr.PathExpr.NOTHING;
-                NodeWalker.getAccessInObject(node, (String) selector, access);
+                NodeWalker.accessForGetInObject(node, (String) selector, access);
             } else {
                 if (!type.isArray()) return FilterExpr.PathExpr.NOTHING;
-                NodeWalker.getAccessInArray(node, (Integer) selector, access);
+                NodeWalker.accessForGetInArray(node, (Integer) selector, access);
             }
             if (!access.present) return FilterExpr.PathExpr.NOTHING;
             node = access.node;

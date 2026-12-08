@@ -230,7 +230,7 @@ final class FilterEmitter {
                         + (indexed ? ".isArray()" : ".isObject()") + ") return " + missing + ";");
                 out.line("access.node = null;");
                 out.line("access.present = false;");
-                out.line(adapter + (indexed ? ".getAccessInArray(" : ".getAccessInObject(")
+                out.line(adapter + (indexed ? ".accessForGetInArray(" : ".accessForGetInObject(")
                         + owner + ", " + selector + ", access);");
                 out.line("if (!access.present) return " + missing + ";");
                 String value = "filterValue" + i;

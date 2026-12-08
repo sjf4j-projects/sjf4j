@@ -211,14 +211,14 @@ public final class Jackson3Node implements ExternalNode<JsonNode, JsonNode> {
     }
 
     @Override
-    public void getAccessInObject(JsonNode node, String key, NodeWalker.Access out) {
+    public void accessForGetInObject(JsonNode node, String key, NodeWalker.Access out) {
         ObjectNode object = _object(node);
         out.node = object.get(key);
         out.present = object.get(key) != null;
     }
 
     @Override
-    public void getAccessInArray(JsonNode node, int idx, NodeWalker.Access out) {
+    public void accessForGetInArray(JsonNode node, int idx, NodeWalker.Access out) {
         ArrayNode array = _array(node);
         out.node = null;
         out.present = false;

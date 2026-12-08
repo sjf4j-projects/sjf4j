@@ -233,14 +233,14 @@ public final class GsonNode implements ExternalNode<JsonElement, JsonElement> {
     }
 
     @Override
-    public void getAccessInObject(JsonElement node, String key, NodeWalker.Access out) {
+    public void accessForGetInObject(JsonElement node, String key, NodeWalker.Access out) {
         JsonObject object = _object(node);
         out.node = object.get(key);
         out.present = object.has(key);
     }
 
     @Override
-    public void getAccessInArray(JsonElement node, int idx, NodeWalker.Access out) {
+    public void accessForGetInArray(JsonElement node, int idx, NodeWalker.Access out) {
         JsonArray array = _array(node);
         out.node = null;
         out.present = false;

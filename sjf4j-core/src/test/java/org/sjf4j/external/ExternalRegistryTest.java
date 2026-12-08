@@ -89,19 +89,19 @@ class ExternalRegistryTest {
         assertEquals(source, node.values);
         assertSame(source.get("items"), node.values.get("items"));
         NodeWalker.Access access = new NodeWalker.Access();
-        adapter.getAccessInObject(node, "nil", access);
+        adapter.accessForGetInObject(node, "nil", access);
         assertTrue(access.present);
         assertNull(access.node);
-        adapter.getAccessInObject(node, "missing", access);
+        adapter.accessForGetInObject(node, "missing", access);
         assertFalse(access.present);
         assertNull(access.node);
 
         TestExternalNode array = (TestExternalNode) NodeMapper.convert(
                 java.util.Arrays.asList(1, null), TestExternalNode.class, false, NodeConfig.DEFAULT);
-        adapter.getAccessInArray(array, -1, access);
+        adapter.accessForGetInArray(array, -1, access);
         assertTrue(access.present);
         assertNull(access.node);
-        adapter.getAccessInArray(array, 2, access);
+        adapter.accessForGetInArray(array, 2, access);
         assertFalse(access.present);
         assertNull(access.node);
 
@@ -196,7 +196,7 @@ class ExternalRegistryTest {
                 source, StringDocument.class, false, NodeConfig.DEFAULT);
         assertEquals("A", adapter.getInObject(result, "letter"));
         NodeWalker.Access access = new NodeWalker.Access();
-        adapter.getAccessInObject(result, "nil", access);
+        adapter.accessForGetInObject(result, "nil", access);
         assertTrue(access.present);
         assertNull(access.node);
     }

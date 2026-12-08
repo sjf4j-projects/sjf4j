@@ -612,7 +612,7 @@ public final class NodeWalker {
     /**
      * Reads an object member, returning null for missing members or non-object
      * owners. Optional owners are transparent; stored child wrappers are retained.
-     * Getter and adapter errors propagate. Use {@link #tryAccessInObject} when
+     * Getter and adapter errors propagate. Use {@link #tryAccessForGetInObject} when
      * present-null must be distinguished from missing.
      */
     public static Object tryGetInObject(Object node, String key) {
@@ -688,7 +688,7 @@ public final class NodeWalker {
      * Reads an indexed element, returning null for missing elements or non-indexed
      * owners (including Set). Negative indexes and transparent Optional owners
      * are supported; stored child wrappers are retained. Adapter errors propagate.
-     * Use {@link #tryAccessInArray} when present-null must be distinguished from missing.
+     * Use {@link #tryAccessForGetInArray} when present-null must be distinguished from missing.
      */
     public static Object tryGetInArray(Object node, int idx) {
         return _getInArray(node, idx, false);
@@ -754,8 +754,8 @@ public final class NodeWalker {
      * Callers typically reuse one instance across repeated lookups to avoid
      * allocating short-lived result wrappers.
      * <p>
-     * {@code getAccessIn*} and {@code tryAccessIn*} fill {@link #node} and
-     * {@link #present} for reads. {@code putAccessIn*} fills {@link #node},
+     * {@code accessForGetIn*} and {@code tryAccessForGetIn*} fill {@link #node} and
+     * {@link #present} for reads. {@code accessForPutIn*} fills {@link #node},
      * {@link #type}, and {@link #puttable} for writes and auto-create paths.
      * Fields not populated by the current operation must not be read.
      */
@@ -780,20 +780,20 @@ public final class NodeWalker {
       * semantics. Settable-only POJO properties are not gettable and therefore are
      * reported as absent.
      */
-    public static void getAccessInObject(Object node, String key, Access out) {
-        _accessInObject(node, key, out, true);
+    public static void accessForGetInObject(Object node, String key, Access out) {
+        _accessForGetInObject(node, key, out, true);
     }
 
     /**
      * Reads an object member, reporting non-object inputs as absent.
      * Present null values remain present; errors from getters or adapters propagate.
      */
-    public static void tryAccessInObject(Object node, String key, Access out) {
-        _accessInObject(node, key, out, false);
+    public static void tryAccessForGetInObject(Object node, String key, Access out) {
+        _accessForGetInObject(node, key, out, false);
     }
 
     @SuppressWarnings("unchecked")
-    private static void _accessInObject(Object node, String key, Access out, boolean strict) {
+    private static void _accessForGetInObject(Object node, String key, Access out, boolean strict) {
         if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
         Asserts.notNull(out, "out");
@@ -820,7 +820,7 @@ public final class NodeWalker {
                 do {
                     node = ((Optional<?>) node).orElse(null);
                 } while (node instanceof Optional<?>);
-                _accessInObject(node, key, out, false);
+                _accessForGetInObject(node, key, out, false);
                 return;
             }
         }
@@ -829,7 +829,7 @@ public final class NodeWalker {
             JsonType shape = strict || node instanceof JsonObject
                     ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
             if (shape == JsonType.OBJECT) {
-                ti.externalNode.getAccessInObject(node, key, out);
+                ti.externalNode.accessForGetInObject(node, key, out);
                 return;
             }
         }
@@ -847,7 +847,7 @@ public final class NodeWalker {
             return;
         }
         if (ti.optionalKind != null) {
-            if (strict) _accessInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
+            if (strict) _accessForGetInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
             return;
         }
         if (strict || node instanceof JsonObject) {
@@ -862,7 +862,7 @@ public final class NodeWalker {
      * The output describes the current child value, inferred static type, and
      * whether public write APIs can create or replace content at this location.
      */
-    public static void putAccessInObject(Object node, Type type, String key, Access out) {
+    public static void accessForPutInObject(Object node, Type type, String key, Access out) {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
         Asserts.notNull(out, "out");
@@ -919,7 +919,7 @@ public final class NodeWalker {
             Object content = Optionals.unwrap(node, ti.optionalKind);
             Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
-            putAccessInObject(content, contentType, key, out);
+            accessForPutInObject(content, contentType, key, out);
             return;
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
@@ -931,20 +931,20 @@ public final class NodeWalker {
      * The output distinguishes present-null from missing values under read
      * semantics. Negative indexes are normalized.
      */
-    public static void getAccessInArray(Object node, int idx, Access out) {
-        _accessInArray(node, idx, out, true);
+    public static void accessForGetInArray(Object node, int idx, Access out) {
+        _accessForGetInArray(node, idx, out, true);
     }
 
     /**
      * Reads an indexed array element, reporting non-indexed inputs as absent.
      * Present null values remain present; errors from adapters propagate.
      */
-    public static void tryAccessInArray(Object node, int idx, Access out) {
-        _accessInArray(node, idx, out, false);
+    public static void tryAccessForGetInArray(Object node, int idx, Access out) {
+        _accessForGetInArray(node, idx, out, false);
     }
 
     @SuppressWarnings("unchecked")
-    private static void _accessInArray(Object node, int idx, Access out, boolean strict) {
+    private static void _accessForGetInArray(Object node, int idx, Access out, boolean strict) {
         if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");
 
@@ -991,7 +991,7 @@ public final class NodeWalker {
                 do {
                     node = ((Optional<?>) node).orElse(null);
                 } while (node instanceof Optional<?>);
-                _accessInArray(node, idx, out, false);
+                _accessForGetInArray(node, idx, out, false);
                 return;
             }
         }
@@ -1000,12 +1000,12 @@ public final class NodeWalker {
         if (ti.externalNode != null) {
             JsonType shape = strict ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
             if (shape == JsonType.ARRAY) {
-                ti.externalNode.getAccessInArray(node, idx, out);
+                ti.externalNode.accessForGetInArray(node, idx, out);
                 return;
             }
         }
         if (ti.optionalKind != null) {
-            if (strict) _accessInArray(Optionals.unwrap(node, ti.optionalKind), idx, out, true);
+            if (strict) _accessForGetInArray(Optionals.unwrap(node, ti.optionalKind), idx, out, true);
             return;
         }
         if (strict) throw new NodeException("expected array node, but was " + Types.name(node));
@@ -1021,7 +1021,7 @@ public final class NodeWalker {
      * If {@code idx == null}, it is treated as append-to-tail and remains puttable
      * with {@code node == null}.
      */
-    public static void putAccessInArray(Object node, Type type, Integer idx, Access out) {
+    public static void accessForPutInArray(Object node, Type type, Integer idx, Access out) {
         Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");
 
@@ -1094,7 +1094,7 @@ public final class NodeWalker {
             Object content = Optionals.unwrap(node, ti.optionalKind);
             Type contentType = Optionals.contentType(type, ti.optionalKind);
             if (contentType == Object.class && content != null) contentType = content.getClass();
-            putAccessInArray(content, contentType, idx, out);
+            accessForPutInArray(content, contentType, idx, out);
             return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));

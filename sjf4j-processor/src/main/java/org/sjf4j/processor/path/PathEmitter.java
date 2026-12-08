@@ -235,7 +235,7 @@ final class PathEmitter {
                 String ownerType = previousDynamic
                         ? "(" + access + ".type == Object.class ? " + current + ".getClass() : " + access + ".type)"
                         : current + ".getClass()";
-                out.line("org.sjf4j.node.NodeWalker.putAccessIn" + (index ? "Array" : "Object")
+                out.line("org.sjf4j.node.NodeWalker.accessForPutIn" + (index ? "Array" : "Object")
                         + "(" + current + ", " + ownerType + ", " + selector + ", " + access + ");");
                 out.line("Object " + next + " = " + access + ".node;");
                 out.beginBlock("if (org.sjf4j.util.Optionals.isNullOrEmpty(" + next + "))");

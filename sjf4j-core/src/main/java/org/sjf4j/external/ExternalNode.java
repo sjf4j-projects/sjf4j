@@ -189,14 +189,14 @@ public interface ExternalNode<N, C> {
     }
 
     /** Fills {@code out} with gettable object-child metadata. */
-    default void getAccessInObject(N node, String key, NodeWalker.Access out) {
+    default void accessForGetInObject(N node, String key, NodeWalker.Access out) {
         C child = getInObject(node, key);
         out.node = child;
         out.present = child != null || containsInObject(node, key);
     }
 
     /** Fills {@code out} with gettable array-child metadata. */
-    default void getAccessInArray(N node, int idx, NodeWalker.Access out) {
+    default void accessForGetInArray(N node, int idx, NodeWalker.Access out) {
         C child = getInArray(node, idx);
         out.node = child;
         if (child != null) {

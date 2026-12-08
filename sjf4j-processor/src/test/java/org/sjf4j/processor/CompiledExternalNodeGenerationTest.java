@@ -43,7 +43,7 @@ class CompiledExternalNodeGenerationTest {
         String generated = result.generatedSource("fixture/Paths_Impl.java");
         assertTrue(generated.contains(".payload()"), generated);
         assertTrue(generated.contains("JsonType.of("), generated);
-        assertTrue(generated.contains("NodeWalker.tryAccessInObject("), generated);
+        assertTrue(generated.contains("NodeWalker.tryAccessForGetInObject("), generated);
         assertTrue(generated.contains("NodeWalker.forEachArray("), generated);
         assertFalse(generated.contains(".find("), generated);
     }
@@ -224,8 +224,8 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(mapperSource.contains("Extensions.ADAPTER.getInObject("), mapperSource);
         assertTrue(mapperSource.contains("Extensions.ADAPTER.sizeInArray("), mapperSource);
         assertTrue(mapperSource.contains("Extensions.ADAPTER.getInArray("), mapperSource);
-        assertTrue(findSource.contains("Extensions.ADAPTER.getAccessInObject("), findSource);
-        assertTrue(findSource.contains("Extensions.ADAPTER.getAccessInArray("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.accessForGetInObject("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.accessForGetInArray("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.forEachObject("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.forEachArray("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.sizeInArray("), findSource);
@@ -339,9 +339,9 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(generated.contains("TreePaths.ADAPTER.getInArray("), generated);
         assertTrue(generated.contains("TreePaths.ADAPTER.addInArray("), generated);
         assertTrue(generated.contains("TreePaths.ADAPTER.setInArray("), generated);
-        assertTrue(generated.contains("TreePaths.ADAPTER.getAccessInArray("), generated);
+        assertTrue(generated.contains("TreePaths.ADAPTER.accessForGetInArray("), generated);
         assertFalse(generated.contains("NodeWalker.getIn"), generated);
-        assertFalse(generated.contains("NodeWalker.getAccessIn"), generated);
+        assertFalse(generated.contains("NodeWalker.accessForGetIn"), generated);
         assertFalse(generated.contains("NodeWalker.forEach"), generated);
         assertTrue(generated.contains("TreePaths.ADAPTER.toString("), generated);
         try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {

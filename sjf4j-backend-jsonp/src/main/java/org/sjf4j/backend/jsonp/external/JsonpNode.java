@@ -182,14 +182,14 @@ public final class JsonpNode implements ExternalNode<JsonValue, JsonValue> {
     }
 
     @Override
-    public void getAccessInObject(JsonValue node, String key, NodeWalker.Access out) {
+    public void accessForGetInObject(JsonValue node, String key, NodeWalker.Access out) {
         JsonObject object = _object(node);
         out.node = object.get(key);
         out.present = object.containsKey(key);
     }
 
     @Override
-    public void getAccessInArray(JsonValue node, int idx, NodeWalker.Access out) {
+    public void accessForGetInArray(JsonValue node, int idx, NodeWalker.Access out) {
         JsonArray array = _array(node);
         out.node = null;
         out.present = false;

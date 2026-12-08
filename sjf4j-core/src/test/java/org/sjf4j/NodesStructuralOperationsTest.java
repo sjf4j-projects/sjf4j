@@ -178,42 +178,42 @@ class NodesStructuralOperationsTest {
         assertThrows(NoSuchElementException.class, emptyIterator::next);
 
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.putAccessInObject(bean, Bean.class, "name", access);
+        NodeWalker.accessForPutInObject(bean, Bean.class, "name", access);
         assertEquals("bean", access.node);
         assertTrue(access.puttable);
-        NodeWalker.putAccessInObject(dynamicBean, DynamicBean.class, "extra", access);
+        NodeWalker.accessForPutInObject(dynamicBean, DynamicBean.class, "extra", access);
         assertEquals(true, access.node);
         assertTrue(access.puttable);
-        NodeWalker.putAccessInObject(bean, Bean.class, "missing", access);
+        NodeWalker.accessForPutInObject(bean, Bean.class, "missing", access);
         assertNull(access.node);
         assertFalse(access.puttable);
         map.put("presentNull", null);
-        NodeWalker.putAccessInObject(map, null, "presentNull", access);
+        NodeWalker.accessForPutInObject(map, null, "presentNull", access);
         assertNull(access.node);
-        NodeWalker.getAccessInObject(map, "presentNull", access);
+        NodeWalker.accessForGetInObject(map, "presentNull", access);
         assertNull(access.node);
         assertTrue(access.present);
 
-        NodeWalker.putAccessInArray(Arrays.asList("x"),
+        NodeWalker.accessForPutInArray(Arrays.asList("x"),
                 new TypeReference<List<String>>() {}.getType(), 1, access);
         assertNull(access.node);
         assertTrue(access.puttable);
         assertEquals(String.class, access.type);
-        NodeWalker.putAccessInArray(Arrays.asList("x"),
+        NodeWalker.accessForPutInArray(Arrays.asList("x"),
                 new TypeReference<List<String>>() {}.getType(), null, access);
         assertNull(access.node);
         assertTrue(access.puttable);
         assertEquals(String.class, access.type);
-        NodeWalker.putAccessInArray(new int[]{1, 2}, int[].class, -1, access);
+        NodeWalker.accessForPutInArray(new int[]{1, 2}, int[].class, -1, access);
         assertEquals(2, access.node);
         assertTrue(access.puttable);
-        NodeWalker.putAccessInArray(new int[]{1, 2}, int[].class, 2, access);
+        NodeWalker.accessForPutInArray(new int[]{1, 2}, int[].class, 2, access);
         assertNull(access.node);
         assertFalse(access.puttable);
-        NodeWalker.getAccessInArray(Arrays.asList("x", null), 1, access);
+        NodeWalker.accessForGetInArray(Arrays.asList("x", null), 1, access);
         assertNull(access.node);
         assertTrue(access.present);
-        assertThrows(NodeException.class, () -> NodeWalker.putAccessInArray(
+        assertThrows(NodeException.class, () -> NodeWalker.accessForPutInArray(
                 new LinkedHashSet<>(Arrays.asList("a", "b")), null, 0, access));
 
         assertEquals("jack", Nodes.putInObject(map, "name", "map"));
@@ -303,10 +303,10 @@ class NodesStructuralOperationsTest {
         assertEquals("han", Nodes.getInObject(objectNode, "name", String.class));
 
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.putAccessInObject(objectNode, null, "name", access);
+        NodeWalker.accessForPutInObject(objectNode, null, "name", access);
         assertEquals("han", Nodes.asString(access.node));
         assertTrue(access.puttable);
-        NodeWalker.putAccessInObject(objectNode, null, "missing", access);
+        NodeWalker.accessForPutInObject(objectNode, null, "missing", access);
         assertNull(access.node);
 
         List<Integer> indexes = new ArrayList<>();
@@ -321,10 +321,10 @@ class NodesStructuralOperationsTest {
         assertEquals("x", Nodes.asString(iterator.next()));
         assertEquals(2, Nodes.toNumber(iterator.next()).intValue());
 
-        NodeWalker.putAccessInArray(arrayNode, null, 1, access);
+        NodeWalker.accessForPutInArray(arrayNode, null, 1, access);
         assertEquals(2, Nodes.toNumber(access.node).intValue());
         assertTrue(access.puttable);
-        NodeWalker.putAccessInArray(arrayNode, null, 9, access);
+        NodeWalker.accessForPutInArray(arrayNode, null, 9, access);
         assertNull(access.node);
 
         assertThrows(NodeException.class, () -> Nodes.copy(objectNode));
@@ -416,10 +416,10 @@ class NodesStructuralOperationsTest {
         assertEquals("secret-1", bean.peekWriteOnly());
 
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.putAccessInObject(bean, AccessModeBean.class, "writeOnly", access);
+        NodeWalker.accessForPutInObject(bean, AccessModeBean.class, "writeOnly", access);
         assertNull(access.node);
         assertTrue(access.puttable);
-        NodeWalker.getAccessInObject(bean, "writeOnly", access);
+        NodeWalker.accessForGetInObject(bean, "writeOnly", access);
         assertNull(access.node);
         assertFalse(access.present);
 

@@ -72,7 +72,7 @@ class Jackson3NodeTest {
         assertNull(JsonPath.parse("$[0]").getNode(wrapped));
         assertTrue(JsonPath.parse("$[0]").find(wrapped, Object.class).isEmpty());
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.tryAccessInArray(root, 0, access);
+        NodeWalker.tryAccessForGetInArray(root, 0, access);
         assertFalse(access.present);
         assertNull(access.node);
     }
@@ -150,14 +150,14 @@ class Jackson3NodeTest {
         assertSame(array.get(1), node.getInArray(array, -1));
         assertNull(node.getInArray(array, -3));
         NodeWalker.Access access = new NodeWalker.Access();
-        node.getAccessInArray(array, -1, access);
+        node.accessForGetInArray(array, -1, access);
         assertTrue(access.present);
-        NodeWalker.putAccessInArray(array, array.getClass(), array.size(), access);
+        NodeWalker.accessForPutInArray(array, array.getClass(), array.size(), access);
         assertTrue(access.puttable);
         assertNull(access.node);
-        NodeWalker.putAccessInArray(array, array.getClass(), 3, access);
+        NodeWalker.accessForPutInArray(array, array.getClass(), 3, access);
         assertFalse(access.puttable);
-        NodeWalker.putAccessInArray(array, array.getClass(), null, access);
+        NodeWalker.accessForPutInArray(array, array.getClass(), null, access);
         assertTrue(access.puttable);
 
         assertSame(array.get(1), node.setInArray(array, -1, null));
@@ -171,10 +171,10 @@ class Jackson3NodeTest {
         assertThrows(NodeException.class, () -> node.addInArray(array, "invalid"));
 
         ObjectNode object = object("{\"nil\":null}");
-        node.getAccessInObject(object, "nil", access);
+        node.accessForGetInObject(object, "nil", access);
         assertTrue(access.present);
         assertSame(NullNode.instance, access.node);
-        node.getAccessInObject(object, "missing", access);
+        node.accessForGetInObject(object, "missing", access);
         assertFalse(access.present);
         node.putInObject(object, "value", null);
         assertSame(NullNode.instance, object.get("value"));
