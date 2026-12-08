@@ -1,6 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.JsonType;
 import org.sjf4j.processor.creator.CreatorEmitter;
+import org.sjf4j.processor.streaming.Jackson3NativeReadOperations;
 import org.sjf4j.processor.type.CompiledNodeKind;
 
 import org.sjf4j.processor.code.NameHints;
@@ -21,9 +23,6 @@ import java.util.Set;
  * dynamic nodes, codecs, OneOf, and other advanced binding semantics.</p>
  */
 final class Jackson3NativeReadEmitter {
-
-    private static final String TOKEN = "tools.jackson.core.JsonToken";
-    private static final String MATCHER = "tools.jackson.core.sym.PropertyNameMatcher";
 
     private final BindingNames names;
 
@@ -76,7 +75,7 @@ final class Jackson3NativeReadEmitter {
     void emitHelper(JavaWriter out, BindingValue value, ReadEmitter reads) {
         out.blank();
         out.beginBlock("private " + value.type() + " " + helperName(value)
-                + "(tools.jackson.core.JsonParser parser) throws java.io.IOException");
+                + "(" + Jackson3NativeReadOperations.parserType() + " parser) throws java.io.IOException");
         switch (value.kind()) {
             case POJO:
                 emitPojo(out, value, reads);
@@ -91,31 +90,11 @@ final class Jackson3NativeReadEmitter {
     }
 
     private void emitPojo(JavaWriter out, BindingValue value, ReadEmitter reads) {
-        emitContainerStart(out, "START_OBJECT");
+        Jackson3NativeReadOperations.emitContainerStart(out, JsonType.OBJECT, "return null;");
         out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
                 java.util.Collections.emptyList(), false) + ";");
-        out.line("int nameIndex;");
-        out.beginBlock("while ((nameIndex = parser.nextNameMatch("
-                + matcherFieldName(value) + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
-        // nextNameMatchAndToken was introduced in Jackson 3.3. Reproduce its
-        // successful-match semantics using the Jackson 3.1 API.
-        out.beginBlock("if (nameIndex >= 0)");
-        out.line("parser.nextToken();");
-        out.endBlock();
-
-        // Only primary names are part of the native quad matcher; aliases must
-        // still resolve through SJF4J's declared name metadata.
-        out.beginBlock("if (nameIndex == " + MATCHER + ".MATCH_UNKNOWN_NAME)");
-        out.line("int aliasIndex = " + reads.matcherFieldName(value)
-                + ".fallback(parser.currentName());");
-        out.beginBlock("if (aliasIndex < 0)");
-        out.line("parser.nextToken();");
-        out.line("parser.skipChildren();");
-        out.line("continue;");
-        out.endBlock();
-        out.line("nameIndex = aliasIndex;");
-        out.line("parser.nextToken();");
-        out.endBlock();
+        Jackson3NativeReadOperations.emitMatchedNameLoopStart(out, matcherFieldName(value), reads.matcherFieldName(value),
+                () -> Jackson3NativeReadOperations.emitSkip(out));
 
         // The switch default handles all unexpected matcher results, including
         // negative sentinel values other than MATCH_UNKNOWN_NAME.
@@ -131,7 +110,7 @@ final class Jackson3NativeReadEmitter {
         }
         out.line("default:");
         out.indent();
-        out.line("throw new java.io.IOException(\"Unexpected property matcher result \" + nameIndex);");
+        Jackson3NativeReadOperations.emitUnexpectedName(out);
         out.dedent();
         out.endBlock();
         out.endBlock();
@@ -139,56 +118,18 @@ final class Jackson3NativeReadEmitter {
     }
 
     private void emitList(JavaWriter out, BindingValue value) {
-        emitContainerStart(out, "START_ARRAY");
+        Jackson3NativeReadOperations.emitContainerStart(out, JsonType.ARRAY, "return null;");
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, "") + ";");
-        out.line(TOKEN + " elementToken;");
-        out.beginBlock("while ((elementToken = parser.nextToken()) != " + TOKEN + ".END_ARRAY)");
-        out.beginBlock("if (elementToken == null)");
-        out.line("throw new java.io.IOException(\"Unexpected EOF in array\");");
-        out.endBlock();
+        Jackson3NativeReadOperations.emitArrayLoopStart(out);
         out.line("value.add(" + readExpression(value.elementValue()) + ");");
         out.endBlock();
         out.line("return value;");
-    }
-
-    private static void emitContainerStart(JavaWriter out, String kind) {
-        out.line(TOKEN + " token = parser.currentToken();");
-        out.beginBlock("if (token == null || token == " + TOKEN + ".PROPERTY_NAME)");
-        out.line("token = parser.nextToken();");
-        out.endBlock();
-        out.beginBlock("if (token == " + TOKEN + ".VALUE_NULL)");
-        out.line("return null;");
-        out.endBlock();
-        out.beginBlock("if (token != " + TOKEN + "." + kind + ")");
-        out.line("throw new java.io.IOException(\"Expected " + kind + " but was \" + token);");
-        out.endBlock();
     }
 
     private String readExpression(BindingValue value) {
         if (value.helperRequired()) {
             return helperName(value) + "(parser)";
         }
-        String nullCheck = "parser.currentToken() == " + TOKEN + ".VALUE_NULL";
-        switch (value.kind()) {
-            case STRING:
-                return "org.sjf4j.backend.jackson3.binding.Jackson3NativeReadSupport.readString(parser)";
-            case BOOLEAN:
-                return value.primitive() ? "parser.getBooleanValue()"
-                        : "(" + nullCheck + " ? null : parser.getBooleanValue())";
-            case INT:
-                return value.primitive() ? "parser.getIntValue()"
-                        : "(" + nullCheck + " ? null : parser.getIntValue())";
-            case LONG:
-                return value.primitive() ? "parser.getLongValue()"
-                        : "(" + nullCheck + " ? null : parser.getLongValue())";
-            case FLOAT:
-                return value.primitive() ? "parser.getFloatValue()"
-                        : "(" + nullCheck + " ? null : parser.getFloatValue())";
-            case DOUBLE:
-                return value.primitive() ? "parser.getDoubleValue()"
-                        : "(" + nullCheck + " ? null : parser.getDoubleValue())";
-            default:
-                throw new AssertionError("Unsupported native Jackson3 scalar: " + value.kind());
-        }
+        return Jackson3NativeReadOperations.scalarRead(value.scalar(), value.primitive());
     }
 }

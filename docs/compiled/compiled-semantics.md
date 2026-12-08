@@ -44,6 +44,17 @@ This is not a member-presence predicate.
 
 ### Logical streaming cursor
 
+The processor's `streaming.ReadOperations` selects logical wrapper or native
+cursor instructions at annotation processing time, independent of Binder plans.
+The operation surface includes logical type/null/skip/raw reads, name matching
+and metadata, container iteration, cursor handoff, packed-name dispatch and
+specialized scalar/enum reads. Packed dispatch accepts plain names and a
+compile-time callback; no Binding property or plan is passed to Streaming.
+`Jackson3NativeReadOperations` retains the fully native Jackson 3 cursor path.
+Generated code calls the concrete parser APIs directly; construction, property
+assignment, OneOf, codec selection and recursive helper planning remain in Binder.
+
+
 Runtime and future shared streaming code generation use a logical value
 cursor, not a physical token cursor. Backend lookahead and token position
 are private implementation details. A root value, a member selected by

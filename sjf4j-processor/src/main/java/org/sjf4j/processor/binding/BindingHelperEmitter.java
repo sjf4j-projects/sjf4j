@@ -58,14 +58,9 @@ final class BindingHelperEmitter {
             return;
         }
 
-        // Jackson2's compiled discriminator fast path uses SerializedString.
         String discriminator = names.field(value, "discriminator",
                 BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER");
-        generated.addField(out -> out.line(
-                "private static final org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher "
-                        + discriminator + " = new "
-                        + "org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher("
-                        + JavaWriter.stringLiteral(value.oneOfKey()) + ");"));
+        generated.addField(out -> reads.emitDiscriminatorMatcher(out, discriminator, value.oneOfKey()));
         generated.addHelper(names.primaryHelper(value), out -> reads.emitOneOfReadHelper(out, value));
         for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
             BindingValue compiled = value.oneOfSubtypes().get(i).compiled;

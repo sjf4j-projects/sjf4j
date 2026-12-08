@@ -3,6 +3,7 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.JsonType;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.processor.creator.CreatorPlan;
+import org.sjf4j.processor.streaming.ReadOperations;
 
 import javax.lang.model.type.TypeMirror;
 import java.util.Collections;
@@ -89,6 +90,25 @@ final class BindingValue {
 
     Kind kind() {
         return kind;
+    }
+
+    /** Returns the shared scalar operation for this binding kind, if any. */
+    ReadOperations.Scalar scalar() {
+        switch (kind) {
+            case STRING: return ReadOperations.Scalar.STRING;
+            case CHARACTER: return ReadOperations.Scalar.CHARACTER;
+            case BOOLEAN: return ReadOperations.Scalar.BOOLEAN;
+            case BYTE: return ReadOperations.Scalar.BYTE;
+            case SHORT: return ReadOperations.Scalar.SHORT;
+            case INT: return ReadOperations.Scalar.INT;
+            case LONG: return ReadOperations.Scalar.LONG;
+            case FLOAT: return ReadOperations.Scalar.FLOAT;
+            case DOUBLE: return ReadOperations.Scalar.DOUBLE;
+            case NUMBER: return ReadOperations.Scalar.NUMBER;
+            case BIG_INTEGER: return ReadOperations.Scalar.BIG_INTEGER;
+            case BIG_DECIMAL: return ReadOperations.Scalar.BIG_DECIMAL;
+            default: return null;
+        }
     }
 
     boolean primitive() {
