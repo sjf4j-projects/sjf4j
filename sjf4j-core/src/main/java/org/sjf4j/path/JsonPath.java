@@ -11,6 +11,7 @@ import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Types;
 import org.sjf4j.util.Optionals;
+import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.util.Asserts;
 
 import java.lang.reflect.Type;
@@ -947,7 +948,7 @@ public class JsonPath {
             return result;
         }
         List<T> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.to(n, clazz), new NodeWalker.Access());
+        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.to(n, clazz), new NodeWalker.TraversalAccess());
         return result;
     }
 
@@ -978,7 +979,7 @@ public class JsonPath {
             return result;
         }
         List<T> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.as(n, clazz), new NodeWalker.Access());
+        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.as(n, clazz), new NodeWalker.TraversalAccess());
         return result;
     }
 
@@ -1011,7 +1012,7 @@ public class JsonPath {
             return func.invoke(value);
         }
         List<Object> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, Function.identity(), new NodeWalker.Access());
+        _findAll(container, container, 1, segments.length, result, Function.identity(), new NodeWalker.TraversalAccess());
         if (result.isEmpty()) return ps instanceof PathSegment.Function ? null : result;
 
         if (ps instanceof PathSegment.Function) {
@@ -1266,7 +1267,7 @@ public class JsonPath {
             return 1;
         }
         ArrayList<Object> parents = new ArrayList<>();
-        _findAll(container, container, 1, segments.length - 1, parents, Function.identity(), new NodeWalker.Access());
+        _findAll(container, container, 1, segments.length - 1, parents, Function.identity(), new NodeWalker.TraversalAccess());
         int count = 0;
         for (int i = 0, len = parents.size(); i < len; i++) {
             Object parent = parents.get(i);
@@ -1485,7 +1486,9 @@ public class JsonPath {
             } else if (ps instanceof PathSegment.Descendant) {
                 if (i + 1 >= segments.length) throw new NodeException("descendant '..' cannot appear at the end");
                 List<Object> result = new ArrayList<>();
-                _findMatch(container, node, i + 1, endExclusive, result, Function.identity(), acc);
+                _findMatch(container, node, i + 1, endExclusive, result, Function.identity(),
+                        acc instanceof NodeWalker.TraversalAccess ? (NodeWalker.TraversalAccess) acc
+                                : new NodeWalker.TraversalAccess());
                 if (result.isEmpty()) {
                     return MISSING;
                 } else if (result.size() == 1) {
@@ -1508,7 +1511,7 @@ public class JsonPath {
      * Walks the path and collects matches up to {@code endExclusive}.
      */
     <T> void _findAll(Object root, Object current, int startIdx, int endExclusive,
-                      List<T> result, Function<Object, T> converter, NodeWalker.Access acc) {
+                      List<T> result, Function<Object, T> converter, NodeWalker.TraversalAccess acc) {
         Object node = current;
         for (int i = startIdx; i < endExclusive; i++) {
             if (node ==  null) return;
@@ -1533,20 +1536,46 @@ public class JsonPath {
                 node = acc.node;
                 continue;
             }
-            JsonType jt = JsonType.of(node);
             final int nextI = i + 1;
-            if (ps instanceof PathSegment.Wildcard) {
-                if (jt.isObject()) {
-                    NodeWalker.forEachObject(node,
-                            (k, v) -> _findAll(root, v, nextI, endExclusive, result, converter, acc));
-                } else if (jt.isArray()) {
-                    NodeWalker.forEachArray(node,
-                            (j, v) -> _findAll(root, v, nextI, endExclusive, result, converter, acc));
-                }
-            } else if (ps instanceof PathSegment.Descendant) {
+            if (ps instanceof PathSegment.Descendant) {
                 if (i + 1 >= segments.length) throw new NodeException("descendant '..' cannot appear at the end");
-                _findMatch(root, node, i + 1, endExclusive, result, converter, acc);
-            } else if (ps instanceof PathSegment.Slice) {
+                _findMatch(root, node, nextI, endExclusive, result, converter, acc);
+                return;
+            }
+            if (ps instanceof PathSegment.Wildcard || ps instanceof PathSegment.Filter) {
+                JsonType shape = NodeWalker.resolveTraversal(node, acc);
+                Object container = acc.node;
+                TypeInfo info = acc.containerInfo;
+                if (ps instanceof PathSegment.Wildcard) {
+                    if (shape.isObject()) {
+                        NodeWalker.forEachObject(container, info,
+                                (k, v) -> _findAll(root, v, nextI, endExclusive, result, converter, acc));
+                    } else if (shape.isArray()) {
+                        NodeWalker.forEachArray(container, info,
+                                (j, v) -> _findAll(root, v, nextI, endExclusive, result, converter, acc));
+                    }
+                } else {
+                    PathSegment.Filter filter = (PathSegment.Filter) ps;
+                    if (shape.isArray()) {
+                        NodeWalker.forEachArray(container, info, (j, v) -> {
+                            if (filter.filterExpr.evalTruth(root, v, acc)) {
+                                _findAll(root, v, nextI, endExclusive, result, converter, acc);
+                            }
+                        });
+                    } else if (shape.isObject()) {
+                        NodeWalker.forEachObject(container, info, (k, v) -> {
+                            if (filter.filterExpr.evalTruth(root, v, acc)) {
+                                _findAll(root, v, nextI, endExclusive, result, converter, acc);
+                            }
+                        });
+                    } else if (filter.filterExpr.evalTruth(root, node, acc)) {
+                        continue;
+                    }
+                }
+                return;
+            }
+            JsonType jt = JsonType.of(node);
+            if (ps instanceof PathSegment.Slice) {
                 PathSegment.Slice slicePt = (PathSegment.Slice) ps;
                 if (jt.isArray()) {
                     int size = NodeWalker.sizeInArray(node);
@@ -1573,25 +1602,6 @@ public class JsonPath {
                         }
                     }
                 }
-            } else if (ps instanceof PathSegment.Filter) {
-                PathSegment.Filter filterPt = (PathSegment.Filter) ps;
-                if (jt.isArray()) {
-                    NodeWalker.forEachArray(node, (j, v) -> {
-                        if (filterPt.filterExpr.evalTruth(root, v, acc)) {
-                            _findAll(root, v, nextI, endExclusive, result, converter, acc);
-                        }
-                    });
-                } else if (jt.isObject()) {
-                    NodeWalker.forEachObject(node, (k, v) -> {
-                        if (filterPt.filterExpr.evalTruth(root, v, acc)) {
-                            _findAll(root, v, nextI, endExclusive, result, converter, acc);
-                        }
-                    });
-                } else {
-                    if (filterPt.filterExpr.evalTruth(root, node, acc)) {
-                        continue;
-                    }
-                }
             } else {
                 throw new NodeException("unexpected path segment '" + ps + "'");
             }
@@ -1604,7 +1614,7 @@ public class JsonPath {
      * Recursively scans descendants and matches the next segment up to {@code endExclusive}.
      */
     <T> void _findMatch(Object root, Object current, int startIdx, int endExclusive,
-                                 List<T> result, Function<Object, T> converter, NodeWalker.Access acc) {
+                                 List<T> result, Function<Object, T> converter, NodeWalker.TraversalAccess acc) {
         if (current == null) return;
         PathSegment ps = segments[startIdx];
         JsonType jt = JsonType.of(current);
@@ -1713,7 +1723,7 @@ public class JsonPath {
     }
 
     private <T> void _findSlice(Object root, Object array, PathSegment.Slice slice, int size, int nextIdx, int endExclusive,
-                                 List<T> result, Function<Object, T> converter, NodeWalker.Access acc) {
+                                 List<T> result, Function<Object, T> converter, NodeWalker.TraversalAccess acc) {
         long step = slice.step == null ? 1 : slice.step;
         long first = slice.start == null ? (step < 0 ? size - 1L : 0L) : slice.start;
         long last = slice.end == null ? (step < 0 ? -1L : size) : slice.end;

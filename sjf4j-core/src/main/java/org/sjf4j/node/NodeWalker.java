@@ -75,10 +75,7 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
-            for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
-                Object value = propertyInfo.invokeGetter(node);
-                consumer.accept(propertyInfo.name, value);
-            }
+            _forEachPojo(node, ti.pojoInfo, consumer);
             return;
         }
         if (ti.optionalKind != null) {
@@ -88,6 +85,13 @@ public final class NodeWalker {
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
 
+
+    /** Visits the gettable properties of an already resolved POJO. */
+    private static void _forEachPojo(Object node, PojoInfo info, BiConsumer<String, Object> consumer) {
+        for (PropertyInfo propertyInfo : info.gettableProperties) {
+            consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(node));
+        }
+    }
 
     /**
      * Returns true if any gettable object entry matches the predicate.
@@ -703,7 +707,7 @@ public final class NodeWalker {
      * paths. {@code putAccess*} methods fill {@link #node}/{@link #type}/
      * {@link #puttable} for write and auto-create paths.
      */
-    public static final class Access {
+    public static class Access {
         /** child value (can be null) */
         public Object node;
         /** static Type of child resolved by the access helper */
@@ -716,6 +720,77 @@ public final class NodeWalker {
          * false means the container is locked (e.g. POJO without such field).
          */
         public boolean puttable;
+    }
+
+    /**
+     * Reusable access state for multi-node traversal. The resolved container
+     * metadata is scratch state: callers must snapshot it before recursing.
+     * Single-location reads continue to use {@link Access}.
+     */
+    public static final class TraversalAccess extends Access {
+        public TypeInfo containerInfo;
+    }
+
+    /**
+     * Resolves a traversable container once, unwrapping native Optional layers.
+     * The physical container and its managed metadata are returned in {@code out};
+     * native containers need no metadata except JOJO member reads. Scalar and
+     * atomic codec values are not traversable.
+     */
+    public static JsonType resolveTraversal(Object node, TraversalAccess out) {
+        out.containerInfo = null;
+        while (node != null) {
+            out.node = node;
+            NodeKind kind = NodeKind.plainOf(node.getClass());
+            if (kind != NodeKind.UNKNOWN) {
+                if (kind == NodeKind.OBJECT_JOJO) {
+                    out.containerInfo = TypeRegistry.registerTypeInfo(node.getClass());
+                }
+                return kind.jsonType();
+            }
+            TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+            if (ti.valueSet != null || ti.oneOfInfo != null) return JsonType.UNKNOWN;
+            if (ti.externalNode != null) {
+                out.containerInfo = ti;
+                return ti.externalNode.nodeKind(node).jsonType();
+            }
+            if (ti.pojoInfo != null) {
+                out.containerInfo = ti;
+                return JsonType.OBJECT;
+            }
+            if (ti.optionalKind == NodeKind.OPTIONAL) {
+                node = Optionals.unwrapAll(node);
+                continue;
+            }
+            return JsonType.UNKNOWN;
+        }
+        out.node = null;
+        return JsonType.NULL;
+    }
+
+    /**
+     * Visits an already resolved object container using its cached metadata.
+     * Only call with the object and metadata from a successful traversal resolution.
+     */
+    public static void forEachObject(Object node, TypeInfo info, BiConsumer<String, Object> consumer) {
+        if (info == null || node instanceof JsonObject) {
+            forEachObject(node, consumer);
+        } else if (info.externalNode != null) {
+            info.externalNode.forEachObject(node, consumer);
+        } else {
+            _forEachPojo(node, info.pojoInfo, consumer);
+        }
+    }
+
+    /**
+     * Visits an already resolved array container using its cached metadata.
+     */
+    public static void forEachArray(Object node, TypeInfo info, IdxConsumer<Object> consumer) {
+        if (info == null || info.externalNode == null) {
+            forEachArray(node, consumer);
+        } else {
+            info.externalNode.forEachArray(node, consumer);
+        }
     }
 
     /**
