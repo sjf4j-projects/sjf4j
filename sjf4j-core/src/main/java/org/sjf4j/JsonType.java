@@ -5,6 +5,8 @@ import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.meta.TypeInfo;
 
 import java.util.Map;
+import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -38,6 +40,27 @@ public enum JsonType {
         NodeKind kind = NodeKind.of(node);
         JsonType shape = kind.jsonType();
         return shape != UNKNOWN ? shape : _resolveUnknownShape(node, kind);
+    }
+
+    /**
+     * Tests logical JSON null without resolving a non-null value's complete
+     * shape. The result is equivalent to {@code of(node).isNull()}.
+     */
+    public static boolean isNull(Object node) {
+        while (node instanceof Optional<?>) {
+            node = ((Optional<?>) node).orElse(null);
+        }
+        if (node == null) return true;
+        if (node instanceof Map || node instanceof List || node instanceof String
+                || node instanceof Number || node instanceof Boolean || node instanceof JsonObject
+                || node instanceof JsonArray || node instanceof Set || node instanceof Character
+                || node instanceof Enum<?> || node.getClass().isArray()) return false;
+        if (node instanceof OptionalInt) return !((OptionalInt) node).isPresent();
+        if (node instanceof OptionalLong) return !((OptionalLong) node).isPresent();
+        if (node instanceof OptionalDouble) return !((OptionalDouble) node).isPresent();
+        TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        return ti.valueSet == null && ti.oneOfInfo == null && ti.externalNode != null
+                && ti.externalNode.nodeKind(node).jsonType() == NULL;
     }
 
     private static JsonType _resolveUnknownShape(Object node, NodeKind kind) {

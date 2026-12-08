@@ -28,6 +28,7 @@ class CompiledPathAccessTest {
         @EnsurePutIfAbsentByPath("$.data[0].name") Object absent(Object root, Object value);
         @EnsurePutByPath("$.child.name") Object pojo(Object root, Object value);
         @EnsurePutByPath("$.data.name") Object typedExternal(Map<String,JsonNode> root, Object value);
+        @EnsurePutByPath("$.groups[0][0].name") Object generic(Object root, Object value);
     }
 
     private final Paths paths = CompiledInstances.create(Paths.class);
@@ -88,6 +89,34 @@ class CompiledPathAccessTest {
         paths.pojo(root, "second");
         assertSame(child, root.child);
         assertEquals("second", child.name);
+    }
+
+    public static class GenericParent {
+        private int reads;
+        public final List<List<Child>> groups = new ArrayList<>();
+        public List<List<Child>> getGroups() {
+            reads++;
+            return groups;
+        }
+    }
+
+    public static class TypedGroups extends LinkedHashMap<String,List<List<Child>>> {}
+
+    @Test
+    void deferredNativeTypesPreserveGenericChildrenWithoutReadingGetterTwice() {
+        GenericParent root = new GenericParent();
+        root.groups.add(new ArrayList<>());
+        paths.generic(root, "first");
+        assertEquals(1, root.reads);
+        assertEquals("first", root.groups.get(0).get(0).name);
+        paths.generic(root, "second");
+        assertEquals(2, root.reads);
+        assertEquals("second", root.groups.get(0).get(0).name);
+
+        TypedGroups map = new TypedGroups();
+        map.put("groups", new ArrayList<>(List.of(new ArrayList<Child>())));
+        paths.generic(map, "first");
+        assertEquals("first", map.get("groups").get(0).get(0).name);
     }
 
     @Test
