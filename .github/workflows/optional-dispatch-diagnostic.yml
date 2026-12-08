@@ -38,7 +38,7 @@ jobs:
           GROUP: ${{ matrix.group }}
           BASE: 4e0207dde730ae9b8d452c1fe87125eef46de452
           CLASSIFICATION: c89711c34d639e4208eea8793edcc6c1e99bbd41
-          DIRECT: b1c81dc48b2a3e9e4a37631ec6d52438898f7347
+          DIRECT: f19bebcbc29dcaf1dab53f1c3efdb51b4efe9416
         run: |
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/diagnostics/$GROUP"
@@ -60,7 +60,7 @@ jobs:
               cd "$WORK"
               git rev-parse HEAD > "$OUT/$variant/sha.txt"
               ./gradlew :sjf4j-testbench:jmhJar :sjf4j-core:jar
-              find sjf4j-core/build/libs -maxdepth 1 -name '*.jar' -printf '%f %s bytes\n' > "$OUT/$variant/jar-size.txt"
+              find sjf4j-core/build/libs -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -printf '%f %s bytes\n' | tee "$OUT/$variant/jar-size.txt"
               ./gradlew --stop
               JAR=$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)
               test -n "$JAR"
@@ -111,6 +111,13 @@ jobs:
                   alloc[variant][key] = row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
           expected = {"jsonnode": 9, "map": 9, "pojo": 6, "jsonnode-control": 12, "schema": 6, "optional": 12}[group]
           assert all(len(scores[v]) == expected and scores[v].keys() == scores["base"].keys() for v in variants)
+          sizes = {}
+          for variant in variants:
+              jars = (root / variant / "jar-size.txt").read_text().splitlines()
+              assert len(jars) == 1, jars
+              sizes[variant] = int(jars[0].rsplit(" ", 2)[1])
+          growth = (sizes["direct"] / sizes["base"] - 1) * 100
+          print(f"Core jar: {sizes['base']} → {sizes['classification']} → {sizes['direct']} bytes ({growth:+.2f}%)")
           print(f"### {group}: Best 2 Mean, same-runner relative ratios")
           print("| Workload | Params | A | B | C | B/A change | C/B change | C/A change | B/op A → C |")
           print("|---|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -140,6 +147,7 @@ jobs:
               a, b, c = [scores[v][ref] / scores[v][key] for v in variants]
               label = ", ".join(f"{k}={v}" for k, v in params)
               print(f"| {method} | {label} | {a:.3f}x | {b:.3f}x | {c:.3f}x | {(b/a-1)*100:+.2f}% | {(c/b-1)*100:+.2f}% | {(c/a-1)*100:+.2f}% | {alloc['base'][key]:.1f} → {alloc['direct'][key]:.1f} |")
+          assert growth <= 3, f'Core jar exceeds 3% growth: {growth:+.2f}%'
           PY
       - name: Upload raw diagnostics
         if: always()
