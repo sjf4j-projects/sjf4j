@@ -1468,18 +1468,18 @@ public class JsonPath {
             if (node == null) return MISSING;
             PathSegment ps = segments[i];
             if (ps instanceof PathSegment.Name) {
-                NodeWalker.tryGetAccessInObject(node, ((PathSegment.Name) ps).name, acc);
+                NodeWalker.tryAccessInObject(node, ((PathSegment.Name) ps).name, acc);
                 if (!acc.present) return MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                NodeWalker.tryGetAccessInArray(node, index.index, index.pointerRaw, acc);
+                NodeWalker.tryAccessInArray(node, index.index, index.pointerRaw, acc);
                 if (!acc.present) return MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Append
                     && ((PathSegment.Append) ps).pointerRaw != null) {
                 // On objects, "-" is a member name; on arrays it is not a readable element.
-                NodeWalker.tryGetAccessInObject(node, "-", acc);
+                NodeWalker.tryAccessInObject(node, "-", acc);
                 if (!acc.present) return MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Descendant) {
@@ -1515,20 +1515,20 @@ public class JsonPath {
             PathSegment ps = segments[i];
             if (i == endExclusive - 1 && endExclusive == segments.length && ps instanceof PathSegment.Function) break;
             if (ps instanceof PathSegment.Name) {
-                NodeWalker.tryGetAccessInObject(node, ((PathSegment.Name) ps).name, acc);
+                NodeWalker.tryAccessInObject(node, ((PathSegment.Name) ps).name, acc);
                 if (!acc.present) return;
                 node = acc.node;
                 continue;
             }
             if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                NodeWalker.tryGetAccessInArray(node, index.index, index.pointerRaw, acc);
+                NodeWalker.tryAccessInArray(node, index.index, index.pointerRaw, acc);
                 if (!acc.present) return;
                 node = acc.node;
                 continue;
             }
             if (ps instanceof PathSegment.Append && ((PathSegment.Append) ps).pointerRaw != null) {
-                NodeWalker.tryGetAccessInObject(node, "-", acc);
+                NodeWalker.tryAccessInObject(node, "-", acc);
                 if (!acc.present) return;
                 node = acc.node;
                 continue;

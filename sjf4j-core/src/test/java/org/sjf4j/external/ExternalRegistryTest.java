@@ -137,7 +137,9 @@ class ExternalRegistryTest {
         for (Class<?> root : new Class<?>[]{Object.class, String.class, Boolean.class,
                 Integer.class, Number.class, Character.class, Void.class, Enum.class,
                 java.util.HashMap.class, ArrayList.class, java.util.HashSet.class,
-                org.sjf4j.JsonObject.class, org.sjf4j.JsonArray.class, String[].class}) {
+                org.sjf4j.JsonObject.class, org.sjf4j.JsonArray.class, String[].class,
+                java.util.Optional.class, java.util.OptionalInt.class,
+                java.util.OptionalLong.class, java.util.OptionalDouble.class}) {
             NodeException error = assertThrowsExactly(NodeException.class,
                     () -> ExternalRegistry.discover(java.util.Collections.singletonList(
                             () -> scalarAdapter(root))));

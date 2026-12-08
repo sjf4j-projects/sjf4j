@@ -16,6 +16,7 @@ import org.sjf4j.external.ExternalNode;
 import org.sjf4j.external.ExternalRegistry;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.path.JsonPath;
+import org.sjf4j.path.JsonPointer;
 import org.sjf4j.patch.Patches;
 
 import java.math.BigDecimal;
@@ -60,6 +61,33 @@ class Jackson2NodeTest {
 
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test
+    void directPathAndPointerHandleExternalShapesAndNulls() throws Exception {
+        ObjectNode root = object("{\"0\":null,\"-\":1,\"items\":[{\"name\":null},2]}");
+        assertSame(NullNode.instance, JsonPointer.parse("/0").getNode(root));
+        assertSame(root.get("-"), JsonPointer.parse("/-").getNode(root));
+        assertSame(NullNode.instance, JsonPath.parse("$.items[0].name").getNode(root));
+        assertNull(JsonPath.parse("$.items[1].name").getNode(root));
+        assertNull(JsonPath.parse("$.items.name").getNode(root));
+        assertNull(JsonPath.parse("$.items[2]").getNode(root));
+        assertNull(JsonPointer.parse("/items/-").getNode(root));
+        assertEquals(Arrays.asList(NullNode.instance),
+                JsonPath.parse("$.items[*].name").find(root, Object.class));
+        assertSame(root.get("items").get(1), JsonPath.parse("$.items[-1]").getNode(Optional.of(root)));
+
+        NodeWalker.Access access = new NodeWalker.Access();
+        NodeWalker.tryAccessInArray(root, 0, "0", access);
+        assertTrue(access.present);
+        assertSame(NullNode.instance, access.node);
+        NodeWalker.tryAccessInObject(root.get("items"), "name", access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        NodeWalker.tryAccessInArray(root, 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(root, 0, access));
+    }
 
     @Test
     void providerReturnsNativeAdapter() {

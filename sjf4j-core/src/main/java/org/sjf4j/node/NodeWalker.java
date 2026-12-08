@@ -726,19 +726,19 @@ public final class NodeWalker {
      * reported as absent.
      */
     public static void getAccessInObject(Object node, String key, Access out) {
-        _getAccessInObject(node, key, out, true);
+        _accessInObject(node, key, out, true);
     }
 
     /**
      * Reads an object member, reporting non-object inputs as absent.
      * Present null values remain present; errors from getters or adapters propagate.
      */
-    public static void tryGetAccessInObject(Object node, String key, Access out) {
-        _getAccessInObject(node, key, out, false);
+    public static void tryAccessInObject(Object node, String key, Access out) {
+        _accessInObject(node, key, out, false);
     }
 
     @SuppressWarnings("unchecked")
-    private static void _getAccessInObject(Object node, String key, Access out, boolean strict) {
+    private static void _accessInObject(Object node, String key, Access out, boolean strict) {
         if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
         Asserts.notNull(out, "out");
@@ -775,9 +775,9 @@ public final class NodeWalker {
         }
         if (ti.optionalKind != null) {
             if (strict) {
-                _getAccessInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
+                _accessInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
             } else if (ti.optionalKind == NodeKind.OPTIONAL) {
-                _getAccessInObject(Optionals.unwrapAll(node), key, out, false);
+                _accessInObject(Optionals.unwrapAll(node), key, out, false);
             }
             return;
         }
@@ -878,15 +878,15 @@ public final class NodeWalker {
      * semantics. Negative indexes are normalized.
      */
     public static void getAccessInArray(Object node, int idx, Access out) {
-        _getAccessInArray(node, idx, null, out, true);
+        _accessInArray(node, idx, null, out, true);
     }
 
     /**
      * Reads an array element, reporting non-array inputs as absent.
      * Indexed access to unordered sets remains unsupported.
      */
-    public static void tryGetAccessInArray(Object node, int idx, Access out) {
-        _getAccessInArray(node, idx, null, out, false);
+    public static void tryAccessInArray(Object node, int idx, Access out) {
+        _accessInArray(node, idx, null, out, false);
     }
 
     /**
@@ -894,12 +894,12 @@ public final class NodeWalker {
      * object member name. The container is classified only once.
      * A null pointerKey restricts access to arrays.
      */
-    public static void tryGetAccessInArray(Object node, int idx, String pointerKey, Access out) {
-        _getAccessInArray(node, idx, pointerKey, out, false);
+    public static void tryAccessInArray(Object node, int idx, String pointerKey, Access out) {
+        _accessInArray(node, idx, pointerKey, out, false);
     }
 
     @SuppressWarnings("unchecked")
-    private static void _getAccessInArray(Object node, int idx, String pointerKey, Access out, boolean strict) {
+    private static void _accessInArray(Object node, int idx, String pointerKey, Access out, boolean strict) {
         if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");
 
@@ -940,7 +940,7 @@ public final class NodeWalker {
         }
 
         if (!strict && (node instanceof Map || node instanceof JsonObject)) {
-            if (pointerKey != null) _getAccessInObject(node, pointerKey, out, false);
+            if (pointerKey != null) _accessInObject(node, pointerKey, out, false);
             return;
         }
 
@@ -962,9 +962,9 @@ public final class NodeWalker {
         }
         if (ti.optionalKind != null) {
             if (strict) {
-                _getAccessInArray(Optionals.unwrap(node, ti.optionalKind), idx, null, out, true);
+                _accessInArray(Optionals.unwrap(node, ti.optionalKind), idx, null, out, true);
             } else if (ti.optionalKind == NodeKind.OPTIONAL) {
-                _getAccessInArray(Optionals.unwrapAll(node), idx, pointerKey, out, false);
+                _accessInArray(Optionals.unwrapAll(node), idx, pointerKey, out, false);
             }
             return;
         }
