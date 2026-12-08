@@ -2,6 +2,7 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.streaming.WriteOperations;
+import org.sjf4j.processor.streaming.Scalar;
 import org.sjf4j.processor.code.NameAllocator;
 
 import java.util.Map;
@@ -171,7 +172,7 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Values {
                 } else {
                     out.beginBlock("");
                     out.line(child.type() + " " + item + " = " + expression + ";");
-                    ops.writeScalar(out, generator, nativeGenerator, org.sjf4j.processor.streaming.ReadOperations.Scalar.STRING,
+                    ops.writeScalar(out, generator, nativeGenerator, Scalar.STRING,
                             false, item + " == null ? null : " + item + ".toString()");
                     out.endBlock();
                 }

@@ -2,7 +2,6 @@ package org.sjf4j.processor.streaming;
 
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.annotation.binding.Backend;
-import org.sjf4j.processor.streaming.ReadOperations.Scalar;
 
 /** Compile-time output instructions, independent of the consumer's structural plan. */
 public class WriteOperations {
@@ -113,20 +112,17 @@ public class WriteOperations {
     /** Writes a logical scalar or a non-null native scalar. */
     public void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                             Scalar scalar, boolean primitive, String expression) {
-        String method;
+        String suffix = scalar.suffix;
         switch (scalar) {
-            case STRING: method = "writeString"; break;
-            case NUMBER: method = "writeNumber"; break;
-            case BIG_INTEGER: method = "writeBigInteger"; break;
-            case BIG_DECIMAL: method = "writeBigDecimal"; break;
-            case CHARACTER: method = "writeChar" + (primitive ? "Value" : ""); break;
-            case INT: method = "writeInt" + (primitive ? "Value" : ""); break;
+            case STRING:
+            case NUMBER:
+            case BIG_INTEGER:
+            case BIG_DECIMAL:
+                break;
             default:
-                String lower = scalar.name().toLowerCase(java.util.Locale.ROOT);
-                method = "write" + Character.toUpperCase(lower.charAt(0)) + lower.substring(1)
-                        + (primitive ? "Value" : "");
+                if (primitive) suffix += "Value";
         }
-        call(out, generator, method, expression);
+        call(out, generator, "write" + suffix, expression);
     }
 
     public void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {

@@ -3,7 +3,6 @@ package org.sjf4j.processor.streaming;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.streaming.ReadOperations.Scalar;
 
 import java.io.IOException;
 import java.io.StringWriter;

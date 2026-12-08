@@ -1,7 +1,6 @@
 package org.sjf4j.processor.streaming;
 
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.streaming.ReadOperations.Scalar;
 
 /** Fastjson2 native output instructions for a UTF-8 or UTF-16 writer. */
 final class Fastjson2WriteOperations extends NativeWriteOperations {

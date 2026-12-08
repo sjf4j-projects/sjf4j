@@ -1,7 +1,6 @@
 package org.sjf4j.processor.streaming;
 
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.streaming.ReadOperations.Scalar;
 
 /** Gson and JSON-P native output instructions. */
 final class OtherNativeWriteOperations extends NativeWriteOperations {
