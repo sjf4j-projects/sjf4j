@@ -75,7 +75,7 @@ class CompiledExternalNodeGenerationTest {
         assertFalse(generated.contains("if (current != null)"), generated);
         assertTrue(generated.contains("PathSupport.value("), generated);
         assertTrue(generated.contains("else if ("), generated);
-        assertFalse(generated.contains(".isObject() && !"), generated);
+        assertTrue(generated.contains("if (!shape.isObject() && !shape.isArray()) return;"), generated);
     }
 
     @Test
