@@ -1,11 +1,14 @@
 package org.sjf4j.testbench.path;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.path.*;
 import org.sjf4j.path.JsonPath;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -49,6 +52,33 @@ public class CompiledPathAccessBenchmark {
             throw new IllegalStateException("non-equivalent existing path fixture");
         }
     }
+
+    private Object nativeParent() {
+        Object current = root;
+        while (current instanceof Optional<?>) current = ((Optional<?>) current).orElse(null);
+        if (current instanceof Map) {
+            return ((List<?>) ((Map<?, ?>) current).get("items")).get(0);
+        }
+        return ((JsonNode) current).get("items").get(0);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object nativePut() {
+        Object parent = nativeParent();
+        if (parent instanceof Map) return ((Map<String, Object>) parent).put("name", value);
+        return ((ObjectNode) parent).replace("name", (JsonNode) value);
+    }
+
+    @Benchmark public Object get_native() {
+        Object parent = nativeParent();
+        return parent instanceof Map ? ((Map<?, ?>) parent).get("name") : ((JsonNode) parent).get("name");
+    }
+
+    // All benchmark fixtures have existing parents and a non-null leaf.
+    @Benchmark public Object put_native() { return nativePut(); }
+    @Benchmark public Object conditional_native() { return nativePut(); }
+    @Benchmark public Object ensure_native() { return nativePut(); }
+    @Benchmark public Object absent_native() { return get_native(); }
 
     @Benchmark public Object get_runtime() { return path.getNode(root); }
     @Benchmark public Object get_compiled() { return compiled.get(root); }

@@ -248,12 +248,12 @@ class Jackson2NodeTest {
         NodeWalker.Access access = new NodeWalker.Access();
         node.getAccessInArray(array, -1, access);
         assertTrue(access.present);
-        node.putAccessInArray(array, array.size(), access);
+        NodeWalker.putAccessInArray(array, array.getClass(), array.size(), access);
         assertTrue(access.puttable);
         assertNull(access.node);
-        node.putAccessInArray(array, 3, access);
+        NodeWalker.putAccessInArray(array, array.getClass(), 3, access);
         assertFalse(access.puttable);
-        node.putAccessInArray(array, null, access);
+        NodeWalker.putAccessInArray(array, array.getClass(), null, access);
         assertTrue(access.puttable);
 
         assertSame(array.get(1), node.setInArray(array, -1, null));

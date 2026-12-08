@@ -15,6 +15,7 @@ import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Types;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.util.IdxConsumer;
+import org.sjf4j.util.Optionals;
 
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
@@ -1141,10 +1142,10 @@ public class JsonPath {
     public Object put(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) {
+        if (lastContainer == MISSING || Optionals.isNullOrEmpty(lastContainer)) {
             throw new NodeException("cannot put value at path '" + this + "': parent container does not exist");
         }
-        return _putLast(lastContainer, segments[segments.length - 1], value, "put()");
+        return _putLast(lastContainer, segments[segments.length - 1], value, "put()", false);
     }
 
     /**
@@ -1161,8 +1162,8 @@ public class JsonPath {
     public Object putIfParentPresent(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) return null;
-        return _putLast(lastContainer, segments[segments.length - 1], value, "putIfParentPresent()");
+        if (lastContainer == MISSING) return null;
+        return _putLast(lastContainer, segments[segments.length - 1], value, "putIfParentPresent()", true);
     }
 
     /**
@@ -1182,7 +1183,7 @@ public class JsonPath {
     public Object ensurePut(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _ensureContainersInPath(container);
-        return _putLast(lastContainer, segments[segments.length - 1], value, "ensurePut()");
+        return _putLast(lastContainer, segments[segments.length - 1], value, "ensurePut()", false);
     }
 
     /**
@@ -1888,23 +1889,29 @@ public class JsonPath {
         }
     }
 
-    private Object _putLast(Object lastContainer, PathSegment lastPs, Object value, String opName) {
+    private Object _putLast(Object lastContainer, PathSegment lastPs, Object value, String opName, boolean ifParentPresent) {
         if (lastPs instanceof PathSegment.Name) {
             String name = ((PathSegment.Name) lastPs).name;
-            return NodeWalker.putInObject(lastContainer, name, value);
+            return ifParentPresent ? NodeWalker.putInObjectIfParentPresent(lastContainer, name, value)
+                    : NodeWalker.putInObject(lastContainer, name, value);
         } else if (lastPs instanceof PathSegment.Index) {
             PathSegment.Index index = (PathSegment.Index) lastPs;
             if (index.isObjectKey(lastContainer)) {
-                return NodeWalker.putInObject(lastContainer, index.pointerRaw, value);
+                return ifParentPresent ? NodeWalker.putInObjectIfParentPresent(lastContainer, index.pointerRaw, value)
+                        : NodeWalker.putInObject(lastContainer, index.pointerRaw, value);
             }
-            return NodeWalker.putInArray(lastContainer, index.index, value);
+            return ifParentPresent ? NodeWalker.putInArrayIfParentPresent(lastContainer, index.index, value)
+                    : NodeWalker.putInArray(lastContainer, index.index, value);
         } else if (lastPs instanceof PathSegment.Append) {
             if (((PathSegment.Append) lastPs).isObjectKey(lastContainer)) {
-                return NodeWalker.putInObject(lastContainer, "-", value);
+                return ifParentPresent ? NodeWalker.putInObjectIfParentPresent(lastContainer, "-", value)
+                        : NodeWalker.putInObject(lastContainer, "-", value);
             }
-            NodeWalker.addInArray(lastContainer, value);
+            if (ifParentPresent) NodeWalker.addInArrayIfParentPresent(lastContainer, value);
+            else NodeWalker.addInArray(lastContainer, value);
             return null;
         } else {
+            if (ifParentPresent && JsonType.of(lastContainer).isNull()) return null;
             throw new NodeException("unsupported last path segment '" + lastPs +
                     "'; " + opName + " expected Name, Index, or Append segment");
         }
