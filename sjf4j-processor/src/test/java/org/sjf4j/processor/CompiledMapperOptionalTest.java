@@ -520,4 +520,63 @@ class CompiledMapperOptionalTest {
         }
     }
 
+
+    @Test
+    void automaticAndRecursivePresenceReadOnce() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    Target create(Map<String,Object> source);
+                    void update(Target target, Map<String,Object> source);
+                    List<Nested> nested(List<Map<String,Object>> source);
+                    List<Item> records(List<Map<String,Object>> source);
+                    class Target { public String name = "initial"; }
+                    class Nested { public Optional<String> name = Optional.of("initial"); }
+                    record Item(Optional<String> name) {}
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        class CountingMap extends LinkedHashMap<String,Object> {
+            int reads;
+            int contains;
+            @Override public Object get(Object key) { reads++; return super.get(key); }
+            @Override public boolean containsKey(Object key) { contains++; return super.containsKey(key); }
+            void reset() { reads = 0; contains = 0; }
+            void verify(int shape) {
+                assertEquals(1, reads);
+                assertEquals(shape == 0 ? 0 : 1, contains);
+                reset();
+            }
+        }
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
+            Class<?> targetType = loader.loadClass("fixture.Mapper$Target");
+            Object mapper = mapperType.getConstructor().newInstance();
+            for (int shape = 0; shape < 3; shape++) {
+                CountingMap source = new CountingMap();
+                if (shape < 2) source.put("name", shape == 0 ? "Ada" : null);
+                String expected = shape == 0 ? "Ada" : shape == 1 ? null : "initial";
+                Object target = mapperType.getMethod("create", Map.class).invoke(mapper, source);
+                assertEquals(expected, targetType.getField("name").get(target));
+                source.verify(shape);
+                target = targetType.getConstructor().newInstance();
+                mapperType.getMethod("update", targetType, Map.class).invoke(mapper, target, source);
+                assertEquals(expected, targetType.getField("name").get(target));
+                source.verify(shape);
+                Object nested = ((List<?>) mapperType.getMethod("nested", List.class)
+                        .invoke(mapper, List.of(source))).get(0);
+                assertEquals(Optional.ofNullable(expected), nested.getClass().getField("name").get(nested));
+                source.verify(shape);
+                Object record = ((List<?>) mapperType.getMethod("records", List.class)
+                        .invoke(mapper, List.of(source))).get(0);
+                assertEquals(shape == 2 ? null : Optional.ofNullable(expected),
+                        record.getClass().getMethod("name").invoke(record));
+                source.verify(shape);
+            }
+        }
+    }
+
 }
