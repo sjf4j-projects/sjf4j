@@ -43,6 +43,25 @@ import static org.sjf4j.fixture.PojoPersonFixture.JSON_DATA;
 class NodeWalkerTest {
 
     @Test
+    void traversalResolutionKeepsAtomicValuesAndStoredWrappers() {
+        NodeWalker.TraversalAccess access = new NodeWalker.TraversalAccess();
+        Map<String, Object> object = new LinkedHashMap<>();
+        Optional<String> value = Optional.of("child");
+        object.put("name", value);
+        Object root = Optional.of(Optional.of(object));
+        assertEquals(org.sjf4j.JsonType.OBJECT, NodeWalker.resolveTraversal(root, access));
+        assertSame(object, access.node);
+        assertNull(access.containerInfo);
+        assertEquals(java.util.Collections.singletonList(value), JsonPath.parse("$.*").find(root, Object.class));
+        assertEquals(java.util.Collections.singletonList(value), JsonPath.parse("$..name").find(root, Object.class));
+
+        Object atomic = new BoundValue("atomic");
+        assertTrue(JsonPath.parse("$.*").find(atomic, Object.class).isEmpty());
+        assertTrue(JsonPath.parse("$..raw").find(atomic, Object.class).isEmpty());
+        assertTrue(JsonPath.parse("$.*").find(Optional.empty(), Object.class).isEmpty());
+    }
+
+    @Test
     void tolerantDirectAccessPreservesPresenceAndStrictErrors() {
         NodeWalker.Access access = new NodeWalker.Access();
         Map<String, Object> object = new HashMap<>();

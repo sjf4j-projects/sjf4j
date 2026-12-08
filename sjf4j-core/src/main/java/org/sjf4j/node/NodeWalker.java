@@ -735,7 +735,8 @@ public final class NodeWalker {
      * Resolves a traversable container once, unwrapping native Optional layers.
      * The physical container and its managed metadata are returned in {@code out};
      * native containers need no metadata except JOJO member reads. Scalar and
-     * atomic codec values are not traversable.
+     * atomic codec values are not traversable. Only OBJECT and ARRAY results
+     * describe a resolved container; other results must not be used for scalar classification.
      */
     public static JsonType resolveTraversal(Object node, TraversalAccess out) {
         out.containerInfo = null;

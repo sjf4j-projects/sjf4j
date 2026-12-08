@@ -1601,7 +1601,7 @@ public class JsonPath {
             NodeWalker.forEachArray(container, info, (j, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc));
             return;
         }
-        if (ps instanceof PathSegment.Union && jt.isContainer()) {
+        if (ps instanceof PathSegment.Union && (jt.isObject() || jt.isArray())) {
             _findUnion(root, container, info, jt, (PathSegment.Union) ps,
                     startIdx + 1, endExclusive, result, converter, acc);
             if (jt.isObject()) {
