@@ -380,7 +380,7 @@ class CompiledExternalNodeGenerationTest {
             assertEquals(first, ((Map<?,?>) tree.getField("fields").get(detail)).get("name"));
             paths.getMethod("ensureAppend", tree, tree).invoke(nav, wrongRoot, first);
             Object items = ((Map<?,?>) tree.getField("fields").get(wrongRoot)).get("items");
-            Object appended = ((List<?>) tree.getField("elements").get(items)).get(0);
+            Object appended = ((java.util.List<?>) tree.getField("elements").get(items)).get(0);
             assertEquals(first, ((Map<?,?>) tree.getField("fields").get(appended)).get("name"));
             Object firstDetail = constructor.newInstance(false);
             Object nilDetail = constructor.newInstance(false);
