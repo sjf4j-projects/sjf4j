@@ -88,7 +88,7 @@ final class FindCompiler {
         this.rootType = root.asType();
         try {
             FindPlan.Step traversal = compilePath(root.asType(), segments, 1, elementType);
-            return new FindPlan(method, root, expression, elementType, traversal, needsAccess(traversal));
+            return new FindPlan(method, root, expression, elementType, traversal, needsAccess(traversal, false));
         } catch (CompileFailure e) {
             fail(method, generated, "@FindByPath path '" + expression + "': " + e.getMessage());
             return null;
@@ -324,10 +324,6 @@ final class FindCompiler {
 
     // A query-local Access is also reused by filter path predicates.
     // Bound descendant reads use their own depth-local frame.
-    private boolean needsAccess(FindPlan.Step step) {
-        return needsAccess(step, false);
-    }
-
     private boolean needsAccess(FindPlan.Step step, boolean bound) {
         if (step == null) return false;
         if (step.kind == FindPlan.Kind.FILTER
