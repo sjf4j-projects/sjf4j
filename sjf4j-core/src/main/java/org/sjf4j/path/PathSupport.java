@@ -171,6 +171,7 @@ public final class PathSupport {
      */
     public static NodeWalker.Access ensureInObject(Object owner, Type type, String key,
                                                    boolean nextObject, NodeWalker.Access access) {
+        if (JsonType.isNull(owner)) throw new NodeException("missing ensure parent");
         if (access == null) access = new NodeWalker.Access();
         NodeWalker.putAccessInObject(owner, type, key, access);
         if (JsonType.isNull(access.node)) {
@@ -185,6 +186,7 @@ public final class PathSupport {
     /** Performs the full indexed Ensure step; a null index means append. */
     public static NodeWalker.Access ensureInArray(Object owner, Type type, Integer index,
                                                   boolean nextObject, NodeWalker.Access access) {
+        if (JsonType.isNull(owner)) throw new NodeException("missing ensure parent");
         if (access == null) access = new NodeWalker.Access();
         NodeWalker.putAccessInArray(owner, type, index, access);
         if (JsonType.isNull(access.node)) {

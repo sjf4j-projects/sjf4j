@@ -218,7 +218,9 @@ final class PathEmitter {
                         JavaWriter.stringLiteral(root) +
                         ");");
 
-        String current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan), true);
+        Step first = resolved.steps.isEmpty() ? resolved.target : resolved.steps.get(0);
+        boolean dynamicRoot = first.resolved.access().kind() == NodeAccess.Kind.DYNAMIC;
+        String current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan), !dynamicRoot);
         String access = null;
         if (resolved.needsEnsureAccess) {
             access = names.newName("access");
