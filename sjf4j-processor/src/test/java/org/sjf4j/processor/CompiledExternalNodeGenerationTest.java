@@ -63,7 +63,11 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(result.success, result.diagnostics());
 
         String generated = result.generatedSource("fixture/Paths_Impl.java");
-        assertEquals(1, generated.split(java.util.regex.Pattern.quote("JsonType.of(current)"), -1).length - 1, generated);
+        assertEquals(1, generated.split(java.util.regex.Pattern.quote("trav.bind(current)"), -1).length - 1, generated);
+        assertTrue(generated.contains("trav.accessInObject("), generated);
+        assertTrue(generated.contains("trav.forEachObject("), generated);
+        assertTrue(generated.contains("trav.child()"), generated);
+        assertFalse(generated.contains("JsonType.of(current)"), generated);
         assertFalse(generated.contains("if (current != null)"), generated);
         assertTrue(generated.contains("PathSupport.value("), generated);
         assertTrue(generated.contains("else if ("), generated);

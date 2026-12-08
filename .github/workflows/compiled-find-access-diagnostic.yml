@@ -1,0 +1,105 @@
+# Temporary same-runner diagnosis of compiled Find; remove after acceptance.
+name: Compiled Find Access Quick (JDK 25)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/compiled-find-access-diagnostic.yml"
+      - "sjf4j-processor/**"
+      - "sjf4j-testbench/**"
+permissions:
+  contents: read
+concurrency:
+  group: compiled-find-access-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'refactor/compiled-find-bound-traversal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [map, jsonnode, pojo]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compare pre-574, main and candidate on the same runner
+        shell: bash
+        env:
+          GROUP: ${{ matrix.group }}
+          BEFORE: 783c9c1fce1a0a1beaacf192a7c45c856c14191c
+          BASE: 68f245c8cd062b9ea74eed47a4724c83488a8d8f
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/diagnostics/$GROUP"
+          mkdir -p "$OUT"
+          { lscpu; java -version 2>&1; printf 'before=%s\nbase=%s\nhead=%s\n' "$BEFORE" "$BASE" "$HEAD"; } > "$OUT/runner.txt"
+          for variant in before base head; do
+            case "$variant" in before) sha="$BEFORE";; base) sha="$BASE";; head) sha="$HEAD";; esac
+            WORK="$RUNNER_TEMP/compiled-find-$variant"
+            git worktree add --detach "$WORK" "$sha"
+            mkdir -p "$OUT/$variant"
+            (
+              cd "$WORK"
+              ./gradlew :sjf4j-testbench:jmhJar :sjf4j-core:jar
+              find sjf4j-core/build/libs -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -printf '%s\n' > "$OUT/$variant/jar-size.txt"
+              ./gradlew --stop
+              JAR=$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)
+              test -n "$JAR"
+              methods='jayway|runtime|compiled'
+              if [[ "$GROUP" == pojo ]]; then methods='runtime|compiled'; fi
+              java -jar "$JAR" "^org\\.sjf4j\\.testbench\\.path\\.PathFullBenchmark\\.${GROUP}_(direct|wildcard|filter|slice|descendant)_($methods)$" -p sizeKb=10 -t 1 -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc -rf json -rff "$OUT/$variant/result.json" | tee "$OUT/$variant/result.log"
+            )
+            git worktree remove --force "$WORK"
+          done
+      - name: Report reference ratios and allocation
+        shell: bash
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os, pathlib, statistics
+          group = os.environ["GROUP"]
+          root = pathlib.Path("diagnostics") / group
+          variants = ("before", "base", "head")
+          scores, alloc, sizes = {}, {}, {}
+          for variant in variants:
+              rows = json.loads((root / variant / "result.json").read_text())
+              scores[variant], alloc[variant] = {}, {}
+              for row in rows:
+                  key = row["benchmark"].rsplit(".", 1)[-1]
+                  raw = row["primaryMetric"]["rawData"]
+                  assert len(raw) == 2 and all(len(fork) == 3 for fork in raw)
+                  scores[variant][key] = statistics.mean(statistics.mean(fork) for fork in raw)
+                  alloc[variant][key] = row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+              assert len(scores[variant]) == (10 if group == "pojo" else 15)
+              sizes[variant] = int((root / variant / "jar-size.txt").read_text().strip())
+          assert scores["before"].keys() == scores["base"].keys() == scores["head"].keys()
+          growth = (sizes["head"] / sizes["base"] - 1) * 100
+          print(f"Core jar: {sizes['base']} -> {sizes['head']} bytes ({growth:+.2f}%)")
+          print("| Query | Method/reference | Pre-574 | Main | Candidate | Candidate/Main | Candidate/Pre-574 | B/op main -> candidate |")
+          print("|---|---|---:|---:|---:|---:|---:|---:|")
+          for query in ("direct", "wildcard", "filter", "slice", "descendant"):
+              methods = ("compiled",) if group == "pojo" else ("runtime", "compiled")
+              reference = "runtime" if group == "pojo" else "jayway"
+              for method in methods:
+                  prefix = f"{group}_{query}_"
+                  key = prefix + method
+                  a,b,c = (scores[v][prefix+reference] / scores[v][key] for v in variants)
+                  print(f"| {query} | {method}/{reference} | {a:.3f}x | {b:.3f}x | {c:.3f}x | {(c/b-1)*100:+.2f}% | {(c/a-1)*100:+.2f}% | {alloc['base'][key]:.1f} -> {alloc['head'][key]:.1f} |")
+          assert growth <= 3
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compiled-find-access-${{ matrix.group }}-${{ github.run_id }}
+          path: diagnostics/
