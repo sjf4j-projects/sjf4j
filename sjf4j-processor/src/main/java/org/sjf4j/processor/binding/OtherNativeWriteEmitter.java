@@ -1,7 +1,7 @@
 package org.sjf4j.processor.binding;
 
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.WriteOperations;
 import org.sjf4j.processor.code.NameAllocator;
 
 /**
@@ -9,29 +9,20 @@ import org.sjf4j.processor.code.NameAllocator;
  * traversal. Only native token operations differ; generated code does not
  * depend on StructuralWriteEmitter at runtime.
  */
-final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations {
-
-    private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
+final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Values {
 
     private final BackendSpec backend;
     private final BindingNames names;
     private final WriteEmitter writes;
     private final StructuralWriteEmitter structures;
+    private final WriteOperations ops;
 
     OtherNativeWriteEmitter(BackendSpec backend, BindingNames names, WriteEmitter writes) {
         this.backend = backend;
         this.names = names;
         this.writes = writes;
-        this.structures = new StructuralWriteEmitter(this, names);
-    }
-
-    private boolean gson() {
-        return backend.backend() == Backend.GSON;
-    }
-
-    private String generatorType() {
-        return gson() ? "com.google.gson.stream.JsonWriter"
-                : "jakarta.json.stream.JsonGenerator";
+        this.ops = WriteOperations.forBackend(backend.backend());
+        this.structures = new StructuralWriteEmitter(this, ops, names);
     }
 
     /** Handles Gson/JSON-P root scalars without the streaming-only emitter. */
@@ -39,7 +30,7 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
                   String generator, NameAllocator names) {
         if (value.helperRequired()) {
             out.beginBlock("if (" + expression + " == null)");
-            out.line(generator + ".writeNull();");
+            ops.writeLogicalNull(out, generator);
             out.endBlock(" else {");
             out.indent();
             out.line(this.names.primaryHelper(value) + "(" + generator + ", " + expression + ");");
@@ -49,7 +40,7 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
 
         String nativeGenerator = names.newName("nativeGenerator");
         if (StructuralWriteEmitter.needsNativeValue(value, backend.backend(), false)) {
-            out.line(generatorType() + " " + nativeGenerator + " = " + generator + ".nativeGenerator();");
+            ops.emitNativeGenerator(out, generator, nativeGenerator);
         }
         emitValue(out, value, expression, generator, nativeGenerator, names);
     }
@@ -60,7 +51,7 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
                 + backend.generatorType() + " generator, " + value.type()
                 + " value) throws java.io.IOException");
         if (StructuralWriteEmitter.needsNativeGenerator(value, backend.backend())) {
-            out.line(generatorType() + " nativeGenerator = generator.nativeGenerator();");
+            ops.emitNativeGenerator(out, "generator", "nativeGenerator");
         }
         structures.emitHelperBody(out, value);
         out.endBlock();
@@ -73,44 +64,13 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
     public String runtimeConfig() { return writes.runtimeConfig(); }
 
     @Override
-    public void startObject(JavaWriter out) {
-        out.line("nativeGenerator." + (gson() ? "beginObject" : "writeStartObject") + "();");
-    }
-
-    @Override
-    public void endObject(JavaWriter out) {
-        out.line("nativeGenerator." + (gson() ? "endObject" : "writeEnd") + "();");
-    }
-
-    @Override
-    public void startArray(JavaWriter out) {
-        out.line("nativeGenerator." + (gson() ? "beginArray" : "writeStartArray") + "();");
-    }
-
-    @Override
-    public void endArray(JavaWriter out) {
-        out.line("nativeGenerator." + (gson() ? "endArray" : "writeEnd") + "();");
-    }
-
-    @Override
-    public void writeNull(JavaWriter out) {
-        out.line("nativeGenerator." + (gson() ? "nullValue" : "writeNull") + "();");
-    }
-
-    @Override
     public void writePropertyName(JavaWriter out, BindingValue owner, int index) {
-        writeDynamicName(out, JavaWriter.stringLiteral(owner.properties().get(index).name()));
-    }
-
-    @Override
-    public void writeDynamicName(JavaWriter out, String expression) {
-        out.line("nativeGenerator." + (gson() ? "name" : "writeKey") + "(" + expression + ");");
+        ops.writeName(out, owner.properties().get(index).name(), null);
     }
 
     @Override
     public void writeRuntimeValue(JavaWriter out, String expression) {
-        out.line(STREAMING_IO + ".writeNode(generator, " + expression
-                + ", " + writes.runtimeConfig() + ");");
+        ops.writeRuntimeValue(out, "generator", expression, writes.runtimeConfig());
     }
 
     @Override
@@ -124,7 +84,6 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
             out.line(this.names.primaryHelper(value) + "(generator, " + expression + ");");
             return;
         }
-        String method = gson() ? "value" : "write";
         switch (value.kind()) {
             case VALUE_CODEC:
                 CodecWriteEmitter.emit(out, value, expression, "generator", null,
@@ -133,38 +92,12 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
             case RUNTIME:
                 writeRuntimeValue(out, expression);
                 return;
-            case NUMBER:
-                out.line("generator.writeNumber(" + expression + ");");
-                return;
             case ENUM:
-                out.line("nativeGenerator." + method + "(" + expression + ".name());");
-                return;
-            case STRING:
-                out.line("nativeGenerator." + method + "(" + expression + ");");
-                return;
-            case CHARACTER:
-                out.line("nativeGenerator." + method + "(" + expression + ".toString());");
-                return;
-            case BOOLEAN:
-            case BYTE:
-            case SHORT:
-            case INT:
-            case LONG:
-            case FLOAT:
-            case DOUBLE:
-            case BIG_INTEGER:
-            case BIG_DECIMAL:
-                String arg = expression;
-                if (!gson() && (value.kind() == BindingValue.Kind.BYTE
-                        || value.kind() == BindingValue.Kind.SHORT)) {
-                    arg += ".intValue()";
-                } else if (value.kind() == BindingValue.Kind.FLOAT) {
-                    arg += ".doubleValue()";
-                }
-                out.line("nativeGenerator." + method + "(" + arg + ");");
+                ops.writeEnum(out, "generator", "nativeGenerator", expression, null);
                 return;
             default:
-                throw new AssertionError(value.kind());
+                if (value.scalar() == null) throw new AssertionError(value.kind());
+                ops.writeScalar(out, "generator", "nativeGenerator", value.scalar(), value.primitive(), expression);
         }
     }
 
@@ -174,7 +107,7 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
         String item = names == null ? "item" : names.newName("item");
         if (child.helperRequired()) {
             out.beginBlock("if (" + expression + " == null)");
-            out.line(generator + ".writeNull();");
+            ops.writeLogicalNull(out, generator);
             out.endBlock(" else {");
             out.indent();
             out.line(this.names.primaryHelper(child) + "(" + generator + ", " + expression + ");");
@@ -182,7 +115,6 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
             return;
         }
 
-        String method = gson() ? "value" : "write";
         if (child.kind() == BindingValue.Kind.STRING) {
             out.line(this.names.sharedHelper("writeString") + "(" + nativeGenerator + ", " + expression + ");");
             return;
@@ -192,25 +124,27 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
                 CodecWriteEmitter.emit(out, child, expression, generator, null, backend.backend(), this.names, writes.runtimeConfig());
                 return;
             case RUNTIME:
-                out.line(STREAMING_IO + ".writeNode(" + generator + ", " + expression
-                        + ", " + writes.runtimeConfig() + ");");
+                ops.writeRuntimeValue(out, generator, expression, writes.runtimeConfig());
                 return;
             case NUMBER:
-                out.line(generator + ".writeNumber(" + expression + ");");
+                ops.writeScalar(out, generator, nativeGenerator, child.scalar(), child.primitive(), expression);
                 return;
             case ENUM:
             case CHARACTER:
                 if (child.primitive()) {
-                    out.line(nativeGenerator + "." + method + "(Character.toString(" + expression + "));");
+                    ops.writeScalar(out, generator, nativeGenerator, child.scalar(), true, expression);
                 } else {
                     out.beginBlock("");
                     out.line(child.type() + " " + item + " = " + expression + ";");
                     out.beginBlock("if (" + item + " == null)");
-                    out.line(nativeGenerator + "." + (gson() ? "nullValue" : "writeNull") + "();");
+                    ops.writeNull(out, nativeGenerator);
                     out.endBlock(" else {");
                     out.indent();
-                    out.line(nativeGenerator + "." + method + "(" + item + "."
-                            + (child.kind() == BindingValue.Kind.ENUM ? "name()" : "toString()") + ");");
+                    if (child.kind() == BindingValue.Kind.ENUM) {
+                        ops.writeEnum(out, generator, nativeGenerator, item, null);
+                    } else {
+                        ops.writeScalar(out, generator, nativeGenerator, child.scalar(), false, item);
+                    }
                     out.endBlock();
                     out.endBlock();
                 }
@@ -220,30 +154,15 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Operations
         }
 
         if (child.primitive()) {
-            String arg = expression;
-            if (!gson() && (child.kind() == BindingValue.Kind.BYTE
-                    || child.kind() == BindingValue.Kind.SHORT)) {
-                arg = "(int) (" + expression + ")";
-            } else if (!gson() && child.kind() == BindingValue.Kind.FLOAT) {
-                arg = "(double) (" + expression + ")";
-            }
-            out.line(nativeGenerator + "." + method + "(" + arg + ");");
+            ops.writeScalar(out, generator, nativeGenerator, child.scalar(), true, expression);
         } else {
             out.beginBlock("");
             out.line(child.type() + " " + item + " = " + expression + ";");
             out.beginBlock("if (" + item + " == null)");
-            out.line(nativeGenerator + "." + (gson() ? "nullValue" : "writeNull") + "();");
+            ops.writeNull(out, nativeGenerator);
             out.endBlock(" else {");
             out.indent();
-            String arg = item;
-            if (!gson() && (child.kind() == BindingValue.Kind.BYTE
-                    || child.kind() == BindingValue.Kind.SHORT)) {
-                arg = item + ".intValue()";
-            } else if (child.kind() == BindingValue.Kind.FLOAT) {
-                // Preserve the previous widening semantics for boxed floats.
-                arg = item + ".doubleValue()";
-            }
-            out.line(nativeGenerator + "." + method + "(" + arg + ");");
+            ops.writeScalar(out, generator, nativeGenerator, child.scalar(), false, item);
             out.endBlock();
             out.endBlock();
         }

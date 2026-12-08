@@ -6,6 +6,7 @@ import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.WriteOperations;
 
 /**
  * Shared compile-time traversal templates for structural nodes.
@@ -19,46 +20,24 @@ import org.sjf4j.processor.code.JavaWriter;
  */
 final class StructuralWriteEmitter {
 
-    interface Operations {
-        void startObject(JavaWriter out);
-        void endObject(JavaWriter out);
-        void startArray(JavaWriter out);
-        void endArray(JavaWriter out);
-        void writeNull(JavaWriter out);
+    interface Values {
         void writePropertyName(JavaWriter out, BindingValue owner, int index);
-        default boolean supportsStringMember() { return false; }
-        default void writeStringMember(JavaWriter out, BindingValue owner, int index,
-                                       String expression) { throw new UnsupportedOperationException(); }
-        void writeDynamicName(JavaWriter out, String expression);
+        default void writeStringMember(JavaWriter out, BindingValue owner, int index, String expression) {
+            throw new UnsupportedOperationException("No fused string member");
+        }
         void writeValue(JavaWriter out, BindingValue value, String expression);
-        /** Writes a value already known to be non-null at this call site. */
         void writeNonNullValue(JavaWriter out, BindingValue value, String expression);
         void writeRuntimeValue(JavaWriter out, String expression);
         boolean includeNulls();
         String runtimeConfig();
-
-        /** The streaming writer already accepts nullable scalar and helper inputs. */
-        default boolean writesNullableValues() { return false; }
-
-        /** Preserve the sequential streaming loop instead of adding a RandomAccess branch. */
-        default boolean indexedListTraversal() { return true; }
-
-        // Jackson writes delimiters automatically. Backends with explicit
-        // separators may override these compile-time hooks; counters are then
-        // generated only for those backends.
-        default boolean explicitObjectSeparators() { return false; }
-        default boolean explicitArraySeparators() { return false; }
-        default void beforeObjectMember(JavaWriter out, String ordinal) {}
-        default void beforeObjectMember(JavaWriter out, int ordinal) {
-            if (ordinal > 0) beforeObjectMember(out, Integer.toString(ordinal));
-        }
-        default void beforeArrayElement(JavaWriter out, String ordinal) {}
     }
 
-    private final Operations ops;
+    private final Values values;
+    private final WriteOperations ops;
     private final BindingNames names;
 
-    StructuralWriteEmitter(Operations ops, BindingNames names) {
+    StructuralWriteEmitter(Values values, WriteOperations ops, BindingNames names) {
+        this.values = values;
         this.ops = ops;
         this.names = names;
     }
@@ -100,7 +79,7 @@ final class StructuralWriteEmitter {
         switch (value.kind()) {
             case JSON_OBJECT:
             case JSON_ARRAY:
-                ops.writeRuntimeValue(out, "value");
+                values.writeRuntimeValue(out, "value");
                 break;
             case ONE_OF:
                 emitOneOf(out, value);
@@ -130,24 +109,24 @@ final class StructuralWriteEmitter {
         NameAllocator locals = names.propertyLocals("generator", "nativeGenerator", "value",
                 "memberCount", "entry", "dynamicValue", "item", "element", "codecValue",
                 "rawValue", "encoded");
-        ops.startObject(out);
-        if (ops.explicitObjectSeparators() && !ops.includeNulls()) out.line("int memberCount = 0;");
+        ops.beginObject(out);
+        if (ops.explicitObjectSeparators() && !values.includeNulls()) out.line("int memberCount = 0;");
         int index = 0;
         for (BindingProperty property : value.properties()) {
             BindingValue child = property.value();
             boolean stringMember = child.kind() == BindingValue.Kind.STRING
                     && ops.supportsStringMember();
             String expr = WriteEmitter.propertyExpression(property, "value");
-            if (ops.includeNulls() && ops.writesNullableValues()) {
+            if (values.includeNulls() && ops.writesNullableValues()) {
                 // All declared names are present. Keep streaming writes straight-line,
                 // including the existing null-aware generator/helper calls.
                 emitPropertyName(out, value, index++);
-                ops.writeValue(out, child, expr);
+                values.writeValue(out, child, expr);
                 continue;
             }
             if (property.constantString() != null && !stringMember) {
                 emitPropertyName(out, value, index);
-                ops.writeNonNullValue(out, child, expr);
+                values.writeNonNullValue(out, child, expr);
                 index++;
                 continue;
             }
@@ -157,8 +136,8 @@ final class StructuralWriteEmitter {
                 out.line(child.type() + " " + propertyVar + " = " + expr + ";");
                 expr = propertyVar;
                 if (!stringMember && (nonNullScalar(child) || child.helperRequired()
-                        || (!ops.includeNulls() && child.isCodec()))) {
-                    if (ops.includeNulls()) {
+                        || (!values.includeNulls() && child.isCodec()))) {
+                    if (values.includeNulls()) {
                         out.beginBlock("if (" + propertyVar + " == null)");
                         emitPropertyName(out, value, index);
                         ops.writeNull(out);
@@ -168,12 +147,12 @@ final class StructuralWriteEmitter {
                         out.beginBlock("if (" + propertyVar + " != null)");
                     }
                     emitPropertyName(out, value, index);
-                    ops.writeNonNullValue(out, child, expr);
+                    values.writeNonNullValue(out, child, expr);
                     out.endBlock();
                     index++;
                     continue;
                 }
-                if (!stringMember && !ops.includeNulls()) {
+                if (!stringMember && !values.includeNulls()) {
                     out.beginBlock("if (" + propertyVar + " != null)");
                 }
             }
@@ -182,29 +161,29 @@ final class StructuralWriteEmitter {
                 beforeProperty(out, index);
             }
             if (stringMember) {
-                ops.writeStringMember(out, value, index, expr);
+                values.writeStringMember(out, value, index, expr);
             } else {
                 emitPropertyName(out, value, index);
-                ops.writeValue(out, child, expr);
+                values.writeValue(out, child, expr);
             }
-            if (!child.primitive() && !stringMember && !ops.includeNulls()) out.endBlock();
+            if (!child.primitive() && !stringMember && !values.includeNulls()) out.endBlock();
             index++;
         }
 
         if (value.kind() == BindingValue.Kind.JOJO && value.writeDynamic()) {
-            if (ops.explicitObjectSeparators() && ops.includeNulls()) {
+            if (ops.explicitObjectSeparators() && values.includeNulls()) {
                 out.line("int memberCount = " + index + ";");
             }
             out.beginBlock("for (java.util.Map.Entry<String, Object> entry : "
                     + "value.dynamicMembers().entrySet())");
             out.line("Object dynamicValue = entry.getValue();");
-            if (!ops.includeNulls()) out.beginBlock("if (dynamicValue != null)");
+            if (!values.includeNulls()) out.beginBlock("if (dynamicValue != null)");
             if (ops.explicitObjectSeparators()) {
                 ops.beforeObjectMember(out, "memberCount++");
             }
-            ops.writeDynamicName(out, "entry.getKey()");
-            ops.writeRuntimeValue(out, "dynamicValue");
-            if (!ops.includeNulls()) out.endBlock();
+            ops.writeName(out, "entry.getKey()");
+            values.writeRuntimeValue(out, "dynamicValue");
+            if (!values.includeNulls()) out.endBlock();
             out.endBlock();
         }
         ops.endObject(out);
@@ -212,11 +191,11 @@ final class StructuralWriteEmitter {
 
     private void emitPropertyName(JavaWriter out, BindingValue owner, int index) {
         if (ops.explicitObjectSeparators()) beforeProperty(out, index);
-        ops.writePropertyName(out, owner, index);
+        values.writePropertyName(out, owner, index);
     }
 
     private void beforeProperty(JavaWriter out, int index) {
-        if (ops.includeNulls()) ops.beforeObjectMember(out, index);
+        if (values.includeNulls()) ops.beforeObjectMember(out, index);
         else ops.beforeObjectMember(out, "memberCount++");
     }
 
@@ -243,10 +222,10 @@ final class StructuralWriteEmitter {
 
     /** Java arrays use statically resolved element writes, without runtime dispatch. */
     private void emitArray(JavaWriter out, BindingValue value) {
-        ops.startArray(out);
+        ops.beginArray(out);
         out.beginBlock("for (int i = 0; i < value.length; i++)");
         if (ops.explicitArraySeparators()) ops.beforeArrayElement(out, "i");
-        ops.writeValue(out, value.elementValue(), "value[i]");
+        values.writeValue(out, value.elementValue(), "value[i]");
         out.endBlock();
         ops.endArray(out);
     }
@@ -257,15 +236,15 @@ final class StructuralWriteEmitter {
             emitIterable(out, value);
             return;
         }
-        ops.startArray(out);
+        ops.beginArray(out);
         out.beginBlock("if (value instanceof java.util.RandomAccess)");
         out.beginBlock("for (int i = 0, n = value.size(); i < n; i++)");
         if (ops.explicitArraySeparators()) ops.beforeArrayElement(out, "i");
         if (value.elementValue().helperRequired()) {
             out.line(value.elementValue().type() + " element = value.get(i);");
-            ops.writeValue(out, value.elementValue(), "element");
+            values.writeValue(out, value.elementValue(), "element");
         } else {
-            ops.writeValue(out, value.elementValue(), "value.get(i)");
+            values.writeValue(out, value.elementValue(), "value.get(i)");
         }
         out.endBlock();
         out.endBlock(" else {");
@@ -275,42 +254,42 @@ final class StructuralWriteEmitter {
         if (ops.explicitArraySeparators()) {
             ops.beforeArrayElement(out, "elementCount++");
         }
-        ops.writeValue(out, value.elementValue(), "element");
+        values.writeValue(out, value.elementValue(), "element");
         out.endBlock();
         out.endBlock();
         ops.endArray(out);
     }
 
     private void emitIterable(JavaWriter out, BindingValue value) {
-        ops.startArray(out);
+        ops.beginArray(out);
         if (ops.explicitArraySeparators()) out.line("int elementCount = 0;");
         out.beginBlock("for (" + value.elementValue().type() + " element : value)");
         if (ops.explicitArraySeparators()) {
             ops.beforeArrayElement(out, "elementCount++");
         }
-        ops.writeValue(out, value.elementValue(), "element");
+        values.writeValue(out, value.elementValue(), "element");
         out.endBlock();
         ops.endArray(out);
     }
 
     private void emitMap(JavaWriter out, BindingValue value) {
-        ops.startObject(out);
+        ops.beginObject(out);
         if (ops.explicitObjectSeparators()) out.line("int memberCount = 0;");
         out.beginBlock("for (java.util.Map.Entry<?, ?> entry : value.entrySet())");
         out.line("Object mapValue = entry.getValue();");
-        if (!ops.includeNulls()) out.beginBlock("if (mapValue != null)");
+        if (!values.includeNulls()) out.beginBlock("if (mapValue != null)");
         if (ops.explicitObjectSeparators()) {
             ops.beforeObjectMember(out, "memberCount++");
         }
-        ops.writeDynamicName(out, "(String) entry.getKey()");
+        ops.writeName(out, "(String) entry.getKey()");
         String mapExpression = "java.lang.Object".equals(value.mapValue().type().toString())
                 ? "mapValue" : "((" + value.mapValue().type() + ") mapValue)";
-        if (ops.includeNulls()) {
-            ops.writeValue(out, value.mapValue(), mapExpression);
+        if (values.includeNulls()) {
+            values.writeValue(out, value.mapValue(), mapExpression);
         } else {
-            ops.writeNonNullValue(out, value.mapValue(), mapExpression);
+            values.writeNonNullValue(out, value.mapValue(), mapExpression);
         }
-        if (!ops.includeNulls()) out.endBlock();
+        if (!values.includeNulls()) out.endBlock();
         out.endBlock();
         ops.endObject(out);
     }
@@ -333,15 +312,15 @@ final class StructuralWriteEmitter {
             out.beginBlock("if (actualClass == " + type + ".class)");
             if (subtype.cachedPojo) {
                 out.line("org.sjf4j.binding.StreamingIO.writePojo(generator, value, "
-                        + metadata + ", " + ops.runtimeConfig() + ");");
+                        + metadata + ", " + values.runtimeConfig() + ");");
             } else {
-                ops.writeNonNullValue(out, subtype.compiled, "((" + type + ") value)");
+                values.writeNonNullValue(out, subtype.compiled, "((" + type + ") value)");
             }
             out.line("return;");
             out.endBlock();
         }
 
         // Preserve runtime handling for unknown or inaccessible subtypes.
-        ops.writeRuntimeValue(out, "value");
+        values.writeRuntimeValue(out, "value");
     }
 }

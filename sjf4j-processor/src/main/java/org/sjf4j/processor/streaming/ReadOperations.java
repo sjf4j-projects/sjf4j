@@ -13,19 +13,6 @@ import java.util.function.IntConsumer;
  */
 public class ReadOperations {
 
-    /** Scalar operation independent of any consumer's binding plan. */
-    public enum Scalar {
-        STRING("String"), CHARACTER("Char"), BOOLEAN("Boolean"), BYTE("Byte"),
-        SHORT("Short"), INT("Int"), LONG("Long"), FLOAT("Float"), DOUBLE("Double"),
-        NUMBER("Number"), BIG_INTEGER("BigInteger"), BIG_DECIMAL("BigDecimal");
-
-        private final String suffix;
-
-        Scalar(String suffix) {
-            this.suffix = suffix;
-        }
-    }
-
     /** Selects the cursor strategy at compile time. */
     public static ReadOperations forBackend(Backend backend) {
         switch (backend) {

@@ -2,6 +2,7 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.WriteOperations;
 
 /** Generates a selected-Codec streaming path with raw-type-specialized fallback. */
 final class CodecWriteEmitter {
@@ -15,20 +16,21 @@ final class CodecWriteEmitter {
     }
 
     static boolean needsNativeWriter(BindingValue value, Backend backend, boolean knownNonNull) {
-        if (backend != Backend.JACKSON2 && backend != Backend.JACKSON3
-                && backend != Backend.FASTJSON2) return false;
-        return !knownNonNull || (value.codecRawType() != null
-                && nativeWrite(value.codecRawType().toString(), backend, true) != null);
+        WriteOperations ops = WriteOperations.forBackend(backend);
+        return ops.nativeCodecWriter() && (!knownNonNull || (value.codecRawType() != null
+                && ops.codecRawMethod(value.codecRawType().toString(), true) != null));
     }
 
     static void emit(JavaWriter out, BindingValue value, String expression,
                      String generator, String nativeWriter, Backend backend, BindingNames names,
                      String runtimeConfig, boolean knownNonNull) {
+        WriteOperations ops = WriteOperations.forBackend(backend);
         out.beginBlock("");
         out.line(value.type() + " codecValue = " + expression + ";");
         if (!knownNonNull) {
             out.beginBlock("if (codecValue == null)");
-            out.line((nativeWriter == null ? generator : nativeWriter) + ".writeNull();");
+            if (nativeWriter == null) ops.writeLogicalNull(out, generator);
+            else ops.writeNull(out, nativeWriter);
             out.endBlock(" else {");
             out.indent();
         }
@@ -39,90 +41,23 @@ final class CodecWriteEmitter {
         out.endBlock(" else {");
         out.indent();
         String method = value.codecRawType() == null ? null
-                : nativeWrite(value.codecRawType().toString(), backend, nativeWriter != null);
+                : ops.codecRawMethod(value.codecRawType().toString(), nativeWriter != null);
         if (method == null) {
-            out.line(generator + ".writeRaw(" + info + ".valueToRaw(codecValue), " + runtimeConfig + ");");
+            ops.writeRaw(out, generator, info + ".valueToRaw(codecValue)", runtimeConfig);
         } else {
             out.line("Object rawValue = " + info + ".valueToRaw(codecValue);");
             out.beginBlock("if (" + info + ".rawClazz == "
                     + value.codecRawType() + ".class)");
-            out.line((nativeWriter == null ? generator : nativeWriter) + "." + method
-                    + "(" + rawArgument(value.codecRawType().toString(), backend,
-                            nativeWriter != null) + ");");
+            ops.writeCodecRaw(out, generator, nativeWriter, value.codecRawType().toString());
             out.endBlock(" else {");
             out.indent();
             // A different registered codec may use a different raw type.
             // Do not force the compiler's selected shape.
-            out.line(generator + ".writeRaw(rawValue, " + runtimeConfig + ");");
+            ops.writeRaw(out, generator, "rawValue", runtimeConfig);
             out.endBlock();
         }
         out.endBlock();
         if (!knownNonNull) out.endBlock();
         out.endBlock();
-    }
-
-    private static String nativeWrite(String raw, Backend backend, boolean nativeWriter) {
-        if (!nativeWriter) {
-            switch (raw) {
-                case "java.lang.String": return "writeStringValue";
-                case "java.lang.Boolean": return "writeBooleanValue";
-                case "java.lang.Byte": return "writeByteValue";
-                case "java.lang.Short": return "writeShortValue";
-                case "java.lang.Integer": return "writeIntValue";
-                case "java.lang.Long": return "writeLongValue";
-                case "java.lang.Float": return "writeFloatValue";
-                case "java.lang.Double": return "writeDoubleValue";
-                case "java.math.BigInteger": return "writeBigIntegerValue";
-                case "java.math.BigDecimal": return "writeBigDecimalValue";
-                case "java.lang.Number": return "writeNumberValue";
-                default: return null;
-            }
-        }
-        if (backend == Backend.FASTJSON2) {
-            switch (raw) {
-                case "java.lang.String": return "writeString";
-                case "java.lang.Boolean": return "writeBool";
-                case "java.lang.Byte": return "writeInt8";
-                case "java.lang.Short": return "writeInt16";
-                case "java.lang.Integer": return "writeInt32";
-                case "java.lang.Long": return "writeInt64";
-                case "java.lang.Float": return "writeFloat";
-                case "java.lang.Double": return "writeDouble";
-                case "java.math.BigInteger": return "writeBigInt";
-                case "java.math.BigDecimal": return "writeDecimal";
-                default: return null;
-            }
-        }
-        if (backend == Backend.JACKSON2 || backend == Backend.JACKSON3) {
-            switch (raw) {
-                case "java.lang.String": return "writeString";
-                case "java.lang.Boolean": return "writeBoolean";
-                case "java.lang.Byte":
-                case "java.lang.Short":
-                case "java.lang.Integer":
-                case "java.lang.Long":
-                case "java.lang.Float":
-                case "java.lang.Double":
-                case "java.math.BigInteger":
-                case "java.math.BigDecimal": return "writeNumber";
-                default: return null;
-            }
-        }
-        return null;
-    }
-
-    private static String rawArgument(String raw, Backend backend, boolean nativeWriter) {
-        String value = "((" + raw + ") rawValue)";
-        if (raw.equals("java.lang.Byte") || raw.equals("java.lang.Short")) {
-            if (nativeWriter && (backend == Backend.JACKSON2 || backend == Backend.JACKSON3)) return value + ".intValue()";
-            return value + "." + (raw.equals("java.lang.Byte")
-                    ? "byteValue()" : "shortValue()");
-        }
-        if (raw.equals("java.lang.Integer")) return value + ".intValue()";
-        if (raw.equals("java.lang.Long")) return value + ".longValue()";
-        if (raw.equals("java.lang.Float")) return value + ".floatValue()";
-        if (raw.equals("java.lang.Double")) return value + ".doubleValue()";
-        if (raw.equals("java.lang.Boolean")) return value + ".booleanValue()";
-        return value;
     }
 }

@@ -9,7 +9,6 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import org.sjf4j.annotation.binding.Backend;
-import org.sjf4j.processor.streaming.ReadOperations.Scalar;
 
 import static org.junit.jupiter.api.Assertions.*;
 

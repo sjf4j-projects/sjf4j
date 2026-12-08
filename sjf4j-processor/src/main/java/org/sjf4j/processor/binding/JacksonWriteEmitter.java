@@ -1,7 +1,8 @@
 package org.sjf4j.processor.binding;
 
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.WriteOperations;
+import org.sjf4j.processor.streaming.Scalar;
 import org.sjf4j.processor.code.NameAllocator;
 
 import java.util.Map;
@@ -14,52 +15,30 @@ import java.util.Map;
  * child changes only that child's emission; it never changes the parent's
  * POJO/List/Set/Map implementation or the helper signature.
  */
-final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
-
-    private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
+final class JacksonWriteEmitter implements StructuralWriteEmitter.Values {
 
     private final BackendSpec backend;
     private final WriteEmitter writes;
     private final StructuralWriteEmitter structures;
+    private final WriteOperations ops;
 
     JacksonWriteEmitter(BackendSpec backend, WriteEmitter writes) {
         this.backend = backend;
         this.writes = writes;
-        this.structures = new StructuralWriteEmitter(this, writes.naming());
+        this.ops = WriteOperations.forBackend(backend.backend());
+        this.structures = new StructuralWriteEmitter(this, ops, writes.naming());
     }
 
     /** Cache enum values in the native Jackson serialized-string format. */
     void emitEnumFields(JavaWriter out, Map<String, BindingValue> enumFields) {
-        String encoded = backend.backend() == Backend.JACKSON2
-                ? "com.fasterxml.jackson.core.io.SerializedString"
-                : "tools.jackson.core.io.SerializedString";
         for (Map.Entry<String, BindingValue> entry : enumFields.entrySet()) {
             String type = entry.getKey();
             BindingValue enumValue = entry.getValue();
             String field = writes.enumField(enumValue);
             String init = writes.naming().enumHelper(enumValue.type(), "writeInit",
                     "init" + BindingNames.simpleType(enumValue.type()) + "Enum");
-            out.line("private static final " + encoded + "[] " + field
-                    + " = " + init + "();");
-            out.beginBlock("private static " + encoded + "[] " + init + "()");
-            out.line(type + "[] constants = " + type + ".values();");
-            out.line(encoded + "[] result = new " + encoded + "[constants.length];");
-            out.beginBlock("for (" + type + " constant : constants)");
-            out.line("result[constant.ordinal()] = new " + encoded + "(constant.name());");
-            out.endBlock();
-            out.line("return result;");
-            out.endBlock();
+            ops.emitEnumField(out, type, field, init);
         }
-    }
-
-    private boolean jackson2() {
-        return backend.backend() == Backend.JACKSON2;
-    }
-
-    private String generatorType() {
-        return jackson2()
-                ? "com.fasterxml.jackson.core.JsonGenerator"
-                : "tools.jackson.core.JsonGenerator";
     }
 
     /** Writes a root scalar or delegates a root structural value. */
@@ -67,7 +46,7 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
                   String generator, NameAllocator names) {
         if (value.helperRequired()) {
             out.beginBlock("if (" + expression + " == null)");
-            out.line(generator + ".writeNull();");
+            ops.writeLogicalNull(out, generator);
             out.endBlock(" else {");
             out.indent();
             out.line(writes.naming().primaryHelper(value) + "(" + generator + ", " + expression + ");");
@@ -76,7 +55,7 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
         }
         String nativeGenerator = names.newName("nativeGenerator");
         if (StructuralWriteEmitter.needsNativeValue(value, backend.backend(), false)) {
-            out.line(generatorType() + " " + nativeGenerator + " = " + generator + ".nativeGenerator();");
+            ops.emitNativeGenerator(out, generator, nativeGenerator);
         }
         emitValue(out, value, expression, generator, nativeGenerator, names.newName("item"));
     }
@@ -90,7 +69,7 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
                 + backend.generatorType() + " generator, " + value.type()
                 + " value) throws java.io.IOException");
         if (StructuralWriteEmitter.needsNativeGenerator(value, backend.backend())) {
-            out.line(generatorType() + " nativeGenerator = generator.nativeGenerator();");
+            ops.emitNativeGenerator(out, "generator", "nativeGenerator");
         }
         structures.emitHelperBody(out, value);
         out.endBlock();
@@ -105,50 +84,13 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
     public String runtimeConfig() { return writes.runtimeConfig(); }
 
     @Override
-    public void startObject(JavaWriter out) {
-        out.line("nativeGenerator.writeStartObject();");
-    }
-
-    @Override
-    public void endObject(JavaWriter out) {
-        out.line("nativeGenerator.writeEndObject();");
-    }
-
-    @Override
-    public void startArray(JavaWriter out) {
-        out.line("nativeGenerator.writeStartArray();");
-    }
-
-    @Override
-    public void endArray(JavaWriter out) {
-        out.line("nativeGenerator.writeEndArray();");
-    }
-
-    @Override
-    public void writeNull(JavaWriter out) {
-        out.line("nativeGenerator.writeNull();");
-    }
-
-    @Override
     public void writePropertyName(JavaWriter out, BindingValue owner, int index) {
-        out.line("nativeGenerator." + (jackson2() ? "writeFieldName" : "writeName") + "("
-                + writes.compiledNameField(owner, index) + ".serializedName);");
+        ops.writeName(out, owner.properties().get(index).name(), writes.compiledNameField(owner, index));
     }
 
     @Override
-    public boolean supportsStringMember() { return true; }
-
-    @Override
-    public void writeStringMember(JavaWriter out, BindingValue owner, int index,
-                                  String expression) {
-        out.line(writes.stringMemberHelper() + "(nativeGenerator, " + writes.compiledNameField(owner, index)
-                + ".serializedName, " + expression + ");");
-    }
-
-    @Override
-    public void writeDynamicName(JavaWriter out, String expression) {
-        out.line("nativeGenerator." + (jackson2() ? "writeFieldName" : "writeName")
-                + "(" + expression + ");");
+    public void writeStringMember(JavaWriter out, BindingValue owner, int index, String expression) {
+        ops.writeStringMember(out, writes.stringMemberHelper(), writes.compiledNameField(owner, index), expression);
     }
 
     @Override
@@ -170,41 +112,18 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
             case RUNTIME:
                 writeRuntimeValue(out, expression);
                 return;
-            case NUMBER:
-                out.line("generator.writeNumber(" + expression + ");");
-                return;
-            case STRING:
-                out.line("nativeGenerator.writeString(" + expression + ");");
-                return;
             case ENUM:
-                out.line("nativeGenerator.writeString(" + writes.enumField(value)
-                        + "[" + expression + ".ordinal()]);");
-                return;
-            case CHARACTER:
-                out.line("nativeGenerator.writeString(" + expression + ".toString());");
-                return;
-            case BOOLEAN:
-                out.line("nativeGenerator.writeBoolean(" + expression + ");");
-                return;
-            case BYTE:
-            case SHORT:
-            case INT:
-            case LONG:
-            case FLOAT:
-            case DOUBLE:
-            case BIG_INTEGER:
-            case BIG_DECIMAL:
-                out.line("nativeGenerator.writeNumber(" + expression + ");");
+                ops.writeEnum(out, "generator", "nativeGenerator", expression, writes.enumField(value));
                 return;
             default:
-                throw new AssertionError(value.kind());
+                if (value.scalar() == null) throw new AssertionError(value.kind());
+                ops.writeScalar(out, "generator", "nativeGenerator", value.scalar(), value.primitive(), expression);
         }
     }
 
     @Override
     public void writeRuntimeValue(JavaWriter out, String expression) {
-        out.line(STREAMING_IO + ".writeNode(generator, " + expression
-                + ", " + writes.runtimeConfig() + ");");
+        ops.writeRuntimeValue(out, "generator", expression, writes.runtimeConfig());
     }
 
     /**
@@ -216,7 +135,7 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
                            String generator, String nativeGenerator, String item) {
         if (child.helperRequired()) {
             out.beginBlock("if (" + expression + " == null)");
-            out.line(generator + ".writeNull();");
+            ops.writeLogicalNull(out, generator);
             out.endBlock(" else {");
             out.indent();
             out.line(writes.naming().primaryHelper(child) + "(" + generator + ", " + expression + ");");
@@ -228,33 +147,33 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
                 CodecWriteEmitter.emit(out, child, expression, generator, nativeGenerator, backend.backend(), writes.naming(), writes.runtimeConfig());
                 return;
             case RUNTIME:
-                out.line(STREAMING_IO + ".writeNode(" + generator + ", "
-                        + expression + ", " + writes.runtimeConfig() + ");");
+                ops.writeRuntimeValue(out, generator, expression, writes.runtimeConfig());
                 return;
             case STRING:
                 out.line(writes.stringHelper() + "(" + nativeGenerator + ", " + expression + ");");
                 return;
             case NUMBER:
-                out.line(generator + ".writeNumber(" + expression + ");");
+                ops.writeScalar(out, generator, nativeGenerator, child.scalar(), child.primitive(), expression);
                 return;
             case ENUM:
                 out.beginBlock("");
                 out.line(child.type() + " " + item + " = " + expression + ";");
                 out.beginBlock("if (" + item + " == null)");
-                out.line(nativeGenerator + ".writeNull();");
+                ops.writeNull(out, nativeGenerator);
                 out.endBlock(" else {");
                 out.indent();
-                out.line(nativeGenerator + ".writeString(" + writes.enumField(child) + "[" + item + ".ordinal()]);");
+                ops.writeEnum(out, generator, nativeGenerator, item, writes.enumField(child));
                 out.endBlock();
                 out.endBlock();
                 return;
             case CHARACTER:
                 if (child.primitive()) {
-                    out.line(nativeGenerator + ".writeString(Character.toString(" + expression + "));");
+                    ops.writeScalar(out, generator, nativeGenerator, child.scalar(), true, expression);
                 } else {
                     out.beginBlock("");
                     out.line(child.type() + " " + item + " = " + expression + ";");
-                    out.line(nativeGenerator + ".writeString(" + item + " == null ? null : " + item + ".toString());");
+                    ops.writeScalar(out, generator, nativeGenerator, Scalar.STRING,
+                            false, item + " == null ? null : " + item + ".toString()");
                     out.endBlock();
                 }
                 return;
@@ -262,34 +181,17 @@ final class JacksonWriteEmitter implements StructuralWriteEmitter.Operations {
                 break;
         }
 
-        String method;
-        switch (child.kind()) {
-            case BOOLEAN:
-                method = "writeBoolean";
-                break;
-            case BYTE:
-            case SHORT:
-            case INT:
-            case LONG:
-            case FLOAT:
-            case DOUBLE:
-            case BIG_INTEGER:
-            case BIG_DECIMAL:
-                method = "writeNumber";
-                break;
-            default:
-                throw new AssertionError("Unsupported Jackson value " + child.kind());
-        }
+        if (child.scalar() == null) throw new AssertionError(child.kind());
         if (child.primitive()) {
-            out.line(nativeGenerator + "." + method + "(" + expression + ");");
+            ops.writeScalar(out, generator, nativeGenerator, child.scalar(), true, expression);
         } else {
             out.beginBlock("");
             out.line(child.type() + " " + item + " = " + expression + ";");
             out.beginBlock("if (" + item + " == null)");
-            out.line(nativeGenerator + ".writeNull();");
+            ops.writeNull(out, nativeGenerator);
             out.endBlock(" else {");
             out.indent();
-            out.line(nativeGenerator + "." + method + "(" + item + ");");
+            ops.writeScalar(out, generator, nativeGenerator, child.scalar(), false, item);
             out.endBlock();
             out.endBlock();
         }

@@ -2,6 +2,7 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.processor.streaming.ReadOperations;
+import org.sjf4j.processor.streaming.Scalar;
 
 import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.CompilationContext;
@@ -761,11 +762,11 @@ final class ReadEmitter {
         out.line("return null;");
         out.dedent();
         out.line("case STRING: return (" + type + ") " + adapter + ".createValueNode("
-                + operations.scalarRead("parser", ReadOperations.Scalar.STRING, false, exactNumbers) + ");");
+                + operations.scalarRead("parser", Scalar.STRING, false, exactNumbers) + ");");
         out.line("case NUMBER: return (" + type + ") " + adapter + ".createValueNode("
-                + operations.scalarRead("parser", ReadOperations.Scalar.NUMBER, false, exactNumbers) + ");");
+                + operations.scalarRead("parser", Scalar.NUMBER, false, exactNumbers) + ");");
         out.line("case BOOLEAN: return (" + type + ") " + adapter + ".createValueNode("
-                + operations.scalarRead("parser", ReadOperations.Scalar.BOOLEAN, true, exactNumbers) + ");");
+                + operations.scalarRead("parser", Scalar.BOOLEAN, true, exactNumbers) + ");");
         out.beginBlock("case OBJECT:");
         operations.emitKnownContainerStart(out, JsonType.OBJECT);
         out.line(type + " value = (" + type + ") " + adapter + ".createObjectNode(" + classLiteral + ");");
@@ -861,20 +862,20 @@ final class ReadEmitter {
     }
 
     /** Nullable raw readers preserve JSON null and existing ValueInfo decoding. */
-    private ReadOperations.Scalar codecRawScalar(BindingValue value) {
+    private Scalar codecRawScalar(BindingValue value) {
         if (value.codecRawType() == null) return null;
         switch (value.codecRawType().toString()) {
-            case "java.lang.String": return ReadOperations.Scalar.STRING;
-            case "java.lang.Boolean": return ReadOperations.Scalar.BOOLEAN;
-            case "java.lang.Integer": return ReadOperations.Scalar.INT;
-            case "java.lang.Long": return ReadOperations.Scalar.LONG;
-            case "java.lang.Double": return ReadOperations.Scalar.DOUBLE;
-            case "java.lang.Float": return ReadOperations.Scalar.FLOAT;
-            case "java.lang.Short": return ReadOperations.Scalar.SHORT;
-            case "java.lang.Byte": return ReadOperations.Scalar.BYTE;
-            case "java.math.BigInteger": return ReadOperations.Scalar.BIG_INTEGER;
-            case "java.math.BigDecimal": return ReadOperations.Scalar.BIG_DECIMAL;
-            case "java.lang.Number": return ReadOperations.Scalar.NUMBER;
+            case "java.lang.String": return Scalar.STRING;
+            case "java.lang.Boolean": return Scalar.BOOLEAN;
+            case "java.lang.Integer": return Scalar.INT;
+            case "java.lang.Long": return Scalar.LONG;
+            case "java.lang.Double": return Scalar.DOUBLE;
+            case "java.lang.Float": return Scalar.FLOAT;
+            case "java.lang.Short": return Scalar.SHORT;
+            case "java.lang.Byte": return Scalar.BYTE;
+            case "java.math.BigInteger": return Scalar.BIG_INTEGER;
+            case "java.math.BigDecimal": return Scalar.BIG_DECIMAL;
+            case "java.lang.Number": return Scalar.NUMBER;
             default: return null;
         }
     }
@@ -889,13 +890,13 @@ final class ReadEmitter {
             return helper + "(" + parser + ")";
         }
 
-        ReadOperations.Scalar scalar = value.scalar();
+        Scalar scalar = value.scalar();
         if (scalar != null) return cursor.scalarRead(parser, scalar, value.primitive(), exactNumbers);
         if (cursor.nativeOnly()) throw new AssertionError("Unsupported native read kind " + value.kind());
 
         switch (value.kind()) {
             case VALUE_CODEC:
-                ReadOperations.Scalar rawScalar = codecRawScalar(value);
+                Scalar rawScalar = codecRawScalar(value);
                 String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
                 String runtimeRead = STREAMING_IO + ".readValueCodec(" + parser + ", "
                         + info + ", " + readConfig() + ")";

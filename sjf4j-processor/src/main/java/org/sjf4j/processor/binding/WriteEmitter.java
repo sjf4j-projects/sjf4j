@@ -3,6 +3,7 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.WriteOperations;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
 
@@ -17,6 +18,7 @@ import java.util.Set;
 final class WriteEmitter {
 
     private final BackendSpec backend;
+    private final WriteOperations ops;
     private final BindingNames names;
     private final boolean includeNulls;
     private final Fastjson2WriteEmitter fastjson2;
@@ -28,6 +30,7 @@ final class WriteEmitter {
 
     WriteEmitter(BackendSpec backend, BindingNames names, boolean includeNulls) {
         this.backend = backend;
+        this.ops = WriteOperations.forBackend(backend.backend());
         this.names = names;
         this.includeNulls = includeNulls;
         this.streaming = new StreamingWriteEmitter(backend, names, this);
@@ -113,7 +116,7 @@ final class WriteEmitter {
     }
 
     boolean usesCompiledNames() {
-        return backend.usesCompiledNames();
+        return ops.usesCompiledNames();
     }
 
     void prepareCompiledNames(BindingValue value) {
@@ -129,9 +132,7 @@ final class WriteEmitter {
         int index = 0;
         for (BindingProperty property : value.properties()) {
             String field = compiledNameField(value, index++);
-            out.line("private static final " + backend.compiledNameType() + " " +
-                    field + " = new " + backend.compiledNameType() + "(" +
-                    JavaWriter.stringLiteral(property.name()) + ");");
+            ops.emitCompiledName(out, field, property.name());
         }
     }
 
@@ -239,15 +240,14 @@ final class WriteEmitter {
 
     private void emitWriteBody(JavaWriter out, BindingValue value, String source,
                                String generator, NameAllocator names) {
-        out.line(generator + ".start();");
+        ops.start(out, generator);
 
         // A root codec owns its raw representation; its raw writer applies
         // the configured null policy. Other streaming-only roots retain the
         // existing whole-root fallback rules.
         if (!usesNativeStructure() && !value.isCodec()
                 && (!includeNulls || !streaming.requiresWriteHelper(value))) {
-            out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", "
-                    + source + ", " + runtimeConfig() + ");");
+            ops.writeRuntimeValue(out, generator, source, runtimeConfig());
         } else if (isJackson()) {
             jackson.emitRoot(out, value, source, generator, names);
         } else if (isGsonOrJsonp()) {
@@ -256,7 +256,7 @@ final class WriteEmitter {
             streaming.writeValue(out, value, generator, source);
         }
 
-        out.line(generator + ".end();");
+        ops.end(out, generator);
     }
 
     void registerHelpers(GeneratedClass generated, BindingValue value) {
@@ -290,8 +290,7 @@ final class WriteEmitter {
     }
 
     private boolean usesNativeStructure() {
-        return isJackson() || isGsonOrJsonp()
-                || backend.backend() == Backend.FASTJSON2;
+        return ops.nativeOutput();
     }
 
     String stringHelper() {
@@ -357,65 +356,11 @@ final class WriteEmitter {
     }
 
     private void emitStringHelper(JavaWriter out) {
-        String generator;
-        String writeString;
-        String writeNull;
-        switch (backend.backend()) {
-            case JACKSON2:
-                generator = "com.fasterxml.jackson.core.JsonGenerator";
-                writeString = "writeString";
-                writeNull = "writeNull";
-                break;
-            case JACKSON3:
-                generator = "tools.jackson.core.JsonGenerator";
-                writeString = "writeString";
-                writeNull = "writeNull";
-                break;
-            case FASTJSON2:
-                generator = "com.alibaba.fastjson2.JSONWriter";
-                writeString = "writeString";
-                writeNull = "writeNull";
-                break;
-            case GSON:
-                generator = "com.google.gson.stream.JsonWriter";
-                writeString = "value";
-                writeNull = "nullValue";
-                break;
-            case JSONP:
-                generator = "jakarta.json.stream.JsonGenerator";
-                writeString = "write";
-                writeNull = "writeNull";
-                break;
-            default:
-                throw new AssertionError(backend.backend());
-        }
-        // Native JSON backends pass their existing generator directly.
-        out.beginBlock("private static void " + stringHelper() + "(" + generator
-                + " nativeGenerator, String value) throws java.io.IOException");
-        out.beginBlock("if (value == null)");
-        out.line("nativeGenerator." + writeNull + "();");
-        out.endBlock(" else {");
-        out.indent();
-        out.line("nativeGenerator." + writeString + "(value);");
-        out.endBlock();
-        out.endBlock();
-
+        ops.emitStringHelper(out, stringHelper());
     }
 
     private void emitStringMemberHelper(JavaWriter out, String helper) {
-        boolean jackson2 = backend.backend() == Backend.JACKSON2;
-        String generator = jackson2 ? "com.fasterxml.jackson.core.JsonGenerator"
-                : "tools.jackson.core.JsonGenerator";
-        String nameType = jackson2 ? "com.fasterxml.jackson.core.SerializableString"
-                : "tools.jackson.core.io.SerializedString";
-        String nameMethod = jackson2 ? "writeFieldName" : "writeName";
-        out.beginBlock("private static void " + helper + "(" + generator
-                + " nativeGenerator, " + nameType + " name, String value) throws java.io.IOException");
-        if (!includeNulls) out.beginBlock("if (value != null)");
-        out.line("nativeGenerator." + nameMethod + "(name);");
-        out.line("nativeGenerator.writeString(value);");
-        if (!includeNulls) out.endBlock();
-        out.endBlock();
+        ops.emitStringMemberHelper(out, helper, includeNulls);
     }
 
     static String propertyExpression(BindingProperty property, String owner) {

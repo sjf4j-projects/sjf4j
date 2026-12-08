@@ -55,6 +55,13 @@ collection traversal for logical, hybrid and fully native cursor strategies.
 A fully native strategy is selected only if the entire recursive read plan is
 supported; the native path does not introduce generated runtime dispatch.
 `Jackson3NativeReadOperations` retains the fully native Jackson 3 cursor path.
+
+`streaming.WriteOperations` owns output token, separator, encoded-name,
+scalar, enum and typed-raw write generation. Native strategies retain their
+concrete generator APIs, including Jackson fused string members and Fastjson2
+UTF-8/UTF-16 encoded names. `StructuralWriteEmitter` owns Binding traversal
+and null inclusion; its value callbacks select helpers, codecs and runtime
+fallbacks. No Binding plan is passed to the streaming operations.
 Generated code calls the concrete parser APIs directly; construction, property
 assignment, OneOf, codec selection and recursive helper planning remain in Binder.
 
