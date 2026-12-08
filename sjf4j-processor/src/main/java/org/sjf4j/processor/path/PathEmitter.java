@@ -167,17 +167,34 @@ final class PathEmitter {
             emitRead(out, step, current, next, names, ReadMode.TOLERANT, missing);
             current = next;
         }
-        current = readPresentOwner(out, names, resolved.target.resolved.ownerType(), current, missing, true);
+        boolean dynamicTarget = resolved.target.resolved.access().kind() == NodeAccess.Kind.DYNAMIC;
+        current = readPresentOwner(out, names, resolved.target.resolved.ownerType(), current, missing, !dynamicTarget);
 
         boolean needOld =
                 method.getReturnType().getKind() != TypeKind.VOID &&
                         resolved.target.oldType != null;
 
         String old = needOld ? names.newName("oldValue") : null;
-        emitWrite(out, resolved.target, current, value, old, names);
+        if (dynamicTarget && plan.ifParentPresent) {
+            emitConditionalDynamicWrite(out, resolved.target, current, value, old);
+        } else {
+            emitWrite(out, resolved.target, current, value, old, names);
+        }
         emitOldReturn(out, method, old, resolved.target.oldType);
 
         out.endBlock();
+    }
+
+    /** Combines final parent-null handling and structural dispatch in the same write. */
+    private void emitConditionalDynamicWrite(JavaWriter out, Step step, String owner, String value, String old) {
+        if (step.resolved.segment() instanceof PathSegment.Append) {
+            out.line("org.sjf4j.node.NodeWalker.addInArrayIfParentPresent(" + owner + ", " + value + ");");
+        } else {
+            boolean index = isIndexStep(step);
+            emitOptionalObjectOld(out, step, old, "org.sjf4j.node.NodeWalker.putIn"
+                    + (index ? "Array" : "Object") + "IfParentPresent(" + owner + ", "
+                    + (index ? rawIndexExpression(step) : nameExpression(step)) + ", " + value + ")");
+        }
     }
 
     private void emitEnsurePut(

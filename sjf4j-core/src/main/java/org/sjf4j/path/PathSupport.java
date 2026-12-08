@@ -27,8 +27,8 @@ import java.util.Optional;
  * Shared path operations for generated navigators.
  *
  * <p>Generated navigators provide precomputed path segments, avoiding
- * runtime JSONPath parsing and FilterExpr interpretation. Object and array access
- * retain the same present-null versus absent semantics as JSONPath.</p>
+ * runtime JSONPath parsing and FilterExpr interpretation. Filter access retains
+ * present-null versus absent; Ensure reads defer creation and write metadata.</p>
  */
 public final class PathSupport {
     private PathSupport() {

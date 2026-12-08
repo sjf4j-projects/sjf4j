@@ -1176,10 +1176,25 @@ public final class NodeWalker {
      * POJO property writes do not read back the old value and therefore return
      * {@code null}.
      */
-    @SuppressWarnings("unchecked")
     public static Object putInObject(Object node, String key, Object value) {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
+        return _putInObject(node, key, value, false);
+    }
+
+    /** Writes an object member unless its parent is logical JSON null. Wrong shapes remain errors. */
+    public static Object putInObjectIfParentPresent(Object node, String key, Object value) {
+        Asserts.notNull(key, "key");
+        return _putInObject(node, key, value, true);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object _putInObject(Object node, String key, Object value, boolean skipNull) {
+        while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
+        if (node == null) {
+            if (skipNull) return null;
+            throw new NodeException("missing object parent");
+        }
         if (node instanceof Map) {
             return ((Map<String, Object>) node).put(key, value);
         }
@@ -1189,9 +1204,11 @@ public final class NodeWalker {
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            if (ti.externalNode.jsonType(node) == JsonType.OBJECT) {
+            JsonType shape = ti.externalNode.jsonType(node);
+            if (shape == JsonType.OBJECT) {
                 return ti.externalNode.putInObject(node, key, value);
             }
+            if (skipNull && shape == JsonType.NULL) return null;
         }
         if (ti.pojoInfo != null) {
             PropertyInfo fi = ti.pojoInfo.getPropertyNoAlias(key);
@@ -1207,7 +1224,7 @@ public final class NodeWalker {
             }
         }
         if (ti.optionalKind != null) {
-            return putInObject(Optionals.unwrap(node, ti.optionalKind), key, value);
+            return _putInObject(Optionals.unwrap(node, ti.optionalKind), key, value, skipNull);
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
     }
@@ -1307,7 +1324,13 @@ public final class NodeWalker {
      * @return the previous value at the index when replacing, or {@code null} when appending
      */
     public static Object putInArray(Object node, int idx, Object value) {
-        return _putInArray(node, idx, value, true);
+        Asserts.notNull(node, "node");
+        return _putInArray(node, idx, value, true, false);
+    }
+
+    /** Writes an indexed element unless its parent is logical JSON null. Wrong shapes remain errors. */
+    public static Object putInArrayIfParentPresent(Object node, int idx, Object value) {
+        return _putInArray(node, idx, value, true, true);
     }
 
     /**
@@ -1318,12 +1341,17 @@ public final class NodeWalker {
      * supported.
      */
     public static Object setInArray(Object node, int idx, Object value) {
-        return _putInArray(node, idx, value, false);
+        Asserts.notNull(node, "node");
+        return _putInArray(node, idx, value, false, false);
     }
 
     @SuppressWarnings("unchecked")
-    private static Object _putInArray(Object node, int idx, Object value, boolean allowAppend) {
-        Asserts.notNull(node, "node");
+    private static Object _putInArray(Object node, int idx, Object value, boolean allowAppend, boolean skipNull) {
+        while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
+        if (node == null) {
+            if (skipNull) return null;
+            throw new NodeException("missing array parent");
+        }
         if (node instanceof List) {
             List<Object> list = (List<Object>) node;
             int size = list.size();
@@ -1367,16 +1395,18 @@ public final class NodeWalker {
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
+            JsonType shape = ti.externalNode.jsonType(node);
+            if (shape == JsonType.ARRAY) {
                 if (allowAppend && ti.externalNode.sizeInArray(node) == idx) {
                     ti.externalNode.addInArray(node, value);
                     return null;
                 }
                 return ti.externalNode.setInArray(node, idx, value);
             }
+            if (skipNull && shape == JsonType.NULL) return null;
         }
         if (ti.optionalKind != null) {
-            return _putInArray(Optionals.unwrap(node, ti.optionalKind), idx, value, allowAppend);
+            return _putInArray(Optionals.unwrap(node, ti.optionalKind), idx, value, allowAppend, skipNull);
         }
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
@@ -1386,9 +1416,23 @@ public final class NodeWalker {
      * <p>
      * Java arrays are fixed-size and therefore not appendable.
      */
-    @SuppressWarnings("unchecked")
     public static void addInArray(Object node, Object value) {
         Asserts.notNull(node, "node");
+        _addInArray(node, value, false);
+    }
+
+    /** Appends unless the parent is logical JSON null. Wrong shapes remain errors. */
+    public static void addInArrayIfParentPresent(Object node, Object value) {
+        _addInArray(node, value, true);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void _addInArray(Object node, Object value, boolean skipNull) {
+        while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
+        if (node == null) {
+            if (skipNull) return;
+            throw new NodeException("missing array parent");
+        }
         if (node instanceof List) {
             ((List<Object>) node).add(value);
             return;
@@ -1407,13 +1451,15 @@ public final class NodeWalker {
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            if (ti.externalNode.jsonType(node) == JsonType.ARRAY) {
+            JsonType shape = ti.externalNode.jsonType(node);
+            if (shape == JsonType.ARRAY) {
                 ti.externalNode.addInArray(node, value);
                 return;
             }
+            if (skipNull && shape == JsonType.NULL) return;
         }
         if (ti.optionalKind != null) {
-            addInArray(Optionals.unwrap(node, ti.optionalKind), value);
+            _addInArray(Optionals.unwrap(node, ti.optionalKind), value, skipNull);
             return;
         }
         throw new NodeException("expected array node, but was " + Types.name(node));

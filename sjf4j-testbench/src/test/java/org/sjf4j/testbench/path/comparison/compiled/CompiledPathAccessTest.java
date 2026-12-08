@@ -29,6 +29,8 @@ class CompiledPathAccessTest {
         @EnsurePutByPath("$.child.name") Object pojo(Object root, Object value);
         @EnsurePutByPath("$.data.name") Object typedExternal(Map<String,JsonNode> root, Object value);
         @EnsurePutByPath("$.groups[0][0].name") Object generic(Object root, Object value);
+        @PutIfParentPresentByPath("$.data[0]") Object conditionalIndex(Object root, Object value);
+        @PutIfParentPresentByPath("$.data[+]") void conditionalAppend(Object root, Object value);
     }
 
     private final Paths paths = CompiledInstances.create(Paths.class);
@@ -117,6 +119,26 @@ class CompiledPathAccessTest {
         map.put("groups", new ArrayList<>(List.of(new ArrayList<Child>())));
         paths.generic(map, "first");
         assertEquals("first", map.get("groups").get(0).get(0).name);
+    }
+
+    @Test
+    void dynamicFinalWritesSkipOnlyNullParents() {
+        Map<String,Object> root = new LinkedHashMap<>();
+        root.put("data", Optional.of(Optional.empty()));
+        assertNull(paths.conditionalIndex(root, "ignored"));
+        paths.conditionalAppend(root, "ignored");
+        root.put("data", List.of(Optional.empty()));
+        assertNull(paths.conditional(root, "ignored"));
+        assertThrows(NodeException.class, () -> paths.put(root, "invalid"));
+
+        ObjectNode external = MAPPER.createObjectNode();
+        external.putNull("data");
+        assertNull(paths.conditionalIndex(external, TextNode.valueOf("ignored")));
+        paths.conditionalAppend(external, TextNode.valueOf("ignored"));
+        assertTrue(external.path("data").isNull());
+        external.put("data", 1);
+        assertThrows(NodeException.class, () -> paths.conditionalIndex(external, TextNode.valueOf("invalid")));
+        assertThrows(NodeException.class, () -> paths.conditionalAppend(external, TextNode.valueOf("invalid")));
     }
 
     @Test
