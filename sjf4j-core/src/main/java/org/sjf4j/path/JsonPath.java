@@ -7,6 +7,8 @@ import org.sjf4j.exception.NodeException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Nodes;
+import org.sjf4j.meta.TypeInfo;
+import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.node.TravAccess;
 import org.sjf4j.regex.RegexEngine;
@@ -1457,16 +1459,33 @@ public class JsonPath {
      * --------------------------------------------------------------
      */
 
-    /** Resolves a numeric Pointer token without repeatedly unwrapping its owner. */
+    /** Resolves a numeric Pointer token; external owners reuse the resolved adapter and shape. */
     private static void _accessPointerIndex(Object node, PathSegment.Index index, NodeWalker.Access acc) {
         while (node instanceof Optional<?>) {
             node = ((Optional<?>) node).orElse(null);
         }
-        if (node instanceof Map || node instanceof JsonObject ||
-                (!(node instanceof List || node instanceof JsonArray) && JsonType.of(node).isObject())) {
+        if (node instanceof Map || node instanceof JsonObject) {
             NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
-        } else {
+            return;
+        }
+        if (node instanceof List || node instanceof JsonArray || node != null && node.getClass().isArray()) {
             NodeWalker.tryAccessInArray(node, index.index, acc);
+            return;
+        }
+
+        acc.node = null;
+        acc.present = false;
+        if (node == null || node instanceof Set) return;
+        TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.externalNode != null) {
+            JsonType shape = ti.externalNode.nodeKind(node).jsonType();
+            if (shape.isObject()) {
+                ti.externalNode.getAccessInObject(node, index.pointerRaw, acc);
+            } else if (shape.isArray()) {
+                ti.externalNode.getAccessInArray(node, index.index, acc);
+            }
+        } else if (ti.pojoInfo != null) {
+            NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
         }
     }
 
