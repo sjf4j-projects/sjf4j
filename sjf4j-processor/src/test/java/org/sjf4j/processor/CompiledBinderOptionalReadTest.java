@@ -38,6 +38,7 @@ class CompiledBinderOptionalReadTest {
                         @Read Map<String,OptionalInt> numbers(String input);
                         @Read Optional<Child>[] array(String input);
                         @Read Optional<Child> child(byte[] input);
+                        @Read Optional raw(String input);
                         @Read Creator creator(String input);
                         class Child { public int id; }
                         class Bean {
@@ -54,6 +55,10 @@ class CompiledBinderOptionalReadTest {
             String source = result.generatedSource("fixture/Binder_Impl.java");
             assertTrue(source.contains("Optional.ofNullable("), source);
             assertTrue(source.contains("OptionalInt.of("), source);
+            if ("JACKSON3".equals(backend)) {
+                assertTrue(source.contains(".nativeParser())"), source);
+                assertTrue(source.contains("getIntValue()"), source);
+            }
             try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
                 Class<?> impl = loader.loadClass("fixture.Binder_Impl");
                 Class<?> beanType = loader.loadClass("fixture.Binder$Bean");
@@ -76,6 +81,7 @@ class CompiledBinderOptionalReadTest {
                 }
                 assertEquals(Optional.empty(), impl.getMethod("bean", String.class).invoke(binder, "null"));
                 assertEquals(Optional.empty(), impl.getMethod("nested", String.class).invoke(binder, "null"));
+                assertEquals(Optional.of("raw"), impl.getMethod("raw", String.class).invoke(binder, "\"raw\""));
                 assertEquals(Optional.of(Optional.of(7)), impl.getMethod("nested", String.class).invoke(binder, "7"));
                 assertEquals(OptionalInt.of(0), impl.getMethod("number", String.class).invoke(binder, "0"));
                 assertEquals(OptionalInt.empty(), impl.getMethod("number", String.class).invoke(binder, "null"));
@@ -100,5 +106,21 @@ class CompiledBinderOptionalReadTest {
                 assertNull(missing.getClass().getMethod("child").invoke(missing));
             }
         }
+    }
+
+    @Test
+    void rejectsUnsupportedDirectComposition() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Binder.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.binding.*;
+                @CompiledBinder(backend=Backend.SIMPLE) public interface Binder {
+                    @Read Optional<UUID> read(String input);
+                }
+                """), CodegenProcessor.class);
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("Direct Optional composition with OneOf, ValueCodec or ExternalNode"),
+                result.diagnostics());
     }
 }

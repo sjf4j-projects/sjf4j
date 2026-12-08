@@ -330,7 +330,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
 | N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
 | N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
-| N17 | Native Optional wrappers | ? | ? | D typed value conversion and source/target paths; Y dynamic content; E Optional root target update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | D/Y/F according to content schema plan |
+| N17 | Native Optional wrappers | D wrapper with ordinary recursive content plan; E unresolved target or direct OneOf/Codec/ExternalNode composition | E typed Optional write (pending) | D typed value conversion and source/target paths; Y dynamic content; E Optional root target update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | D/Y/F according to content schema plan |
 
 Mapper supports root create and property/element Optional conversion, including
 recursive wrapper and content conversion. Assignable wrapper reuse retains
@@ -442,6 +442,15 @@ A known explicit codec may initialize Runtime metadata; unregistered formats
 can fail during initialization or execution. See B01-B08 for current
 OneOf exceptions to normal POJO eligibility. Unknown nodes delegate at
 their own value boundary, not automatically at the document root.
+
+Optional read plans resolve one native wrapper layer at a time. Explicit
+JSON null produces an empty outer wrapper; a present value delegates to
+its ordinary content plan and is wrapped directly. Missing POJO members
+retain their initial value; missing Creator arguments retain the ordinary
+Java default (null for an Optional reference). Primitive wrappers consume
+non-null scalar values without boxing. Wrapper and fully native cursors use
+the shared pending-null check and cursor handoff contract. Direct composition
+with OneOf, ValueCodec or ExternalNode is not supported in this stage.
 
 ### CompiledMapper
 
@@ -651,7 +660,7 @@ Current overrides to the semantic matrix:
 | JSON Type OneOf | All seven backends compile dispatch where B01 applies |
 | CURRENT key OneOf | Jackson2 implements B03-B05; other backends use F value |
 | Java array write | Native JSON backends direct; Simple/Snake delegate |
-| Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see StreamingWriteEmitter graph checks |
+| Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see WriteEmitter graph checks |
 | Fastjson2 write | F whole write if native writer features disallow raw-name fast path |
 
 JSON AUTO selection occurs at compile time: Jackson3, Jackson2, Gson,
@@ -720,7 +729,7 @@ mode and defined composition boundary, not that every cell becomes D.
 | --- | --- |
 | Shared model | [CompilationContext][context], [TypeSystem][types], [CompiledMetadata][metadata], [PropertyResolver][properties], [NodeAccessResolver][access] |
 | Binding | [BindingCompiler][binding], [ReadEmitter][read], [BindingHelperEmitter][bindinghelper], [WriteEmitter][write] |
-| Backend realization | [BackendCatalog][backends], [StreamingWriteEmitter][streamwrite], [Fastjson2WriteEmitter][fastwrite] |
+| Backend realization | [BackendCatalog][backends], [ReadOperations][readops], [WriteOperations][writeops] |
 | Mapping | [ConverterResolver][converter], [ConversionCompiler][conversion], [ConversionEmitter][conversionemitter], [MappingCompiler][mapping] |
 | JDBC | [JdbcCompiler][jdbc], [JdbcEmitter][jdbcemitter] |
 | Navigating | [NavigatorMethodAnalyzer][navanalyzer], [PathCompiler][pathcompiler], [FindCompiler][find], [FilterCompiler][filter], [FindEmitter][findemitter] |
@@ -735,8 +744,8 @@ mode and defined composition boundary, not that every cell becomes D.
 [read]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/ReadEmitter.java
 [bindinghelper]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingHelperEmitter.java
 [write]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/WriteEmitter.java
-[streamwrite]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/StreamingWriteEmitter.java
-[fastwrite]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/Fastjson2WriteEmitter.java
+[readops]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/ReadOperations.java
+[writeops]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/WriteOperations.java
 [backends]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BackendCatalog.java
 [converter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConverterResolver.java
 [conversion]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConversionCompiler.java
