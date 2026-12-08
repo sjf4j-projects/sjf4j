@@ -32,63 +32,19 @@ final class MappingReadEmitter {
         this.logicalRootGuarded = logicalRootGuarded;
     }
 
-    boolean emitAutomaticPresenceGuard(
-            JavaWriter out,
-            MappingPlan plan,
-            MappingCompiler.Assignment assignment) {
-
-        if (assignment.rule() != null ||
-                assignment.value().kind() !=
-                        MappingCompiler.Value.Kind.READ) {
-
+    /** Automatic named reads must preserve target defaults for absent members. */
+    boolean requiresAutomaticPresence(MappingCompiler.Assignment assignment) {
+        if (assignment.rule() != null || assignment.value().kind() != MappingCompiler.Value.Kind.READ) {
             return false;
         }
-
-        MappingCompiler.Read read =
-                assignment.value()
-                        .read();
-
-        if (types.nodeKind(read.rootType()).isOptional()) return false;
-        if (read.steps()
-                .size() != 1 ||
-                !(read.steps()
-                        .get(0)
-                        .segment() instanceof
-                        PathSegment.Name)) {
-
+        MappingCompiler.Read read = assignment.value().read();
+        if (types.nodeKind(read.rootType()).isOptional() || read.steps().size() != 1
+                || !(read.steps().get(0).segment() instanceof PathSegment.Name)) {
             return false;
         }
-
-        NodeAccess access =
-                read.steps()
-                        .get(0)
-                        .access();
-
-        String source =
-                read.root()
-                        .getSimpleName()
-                        .toString();
-
-        if (access.kind() != NodeAccess.Kind.MAP && access.kind() != NodeAccess.Kind.JSON_OBJECT
-                && access.kind() != NodeAccess.Kind.EXTERNAL && access.kind() != NodeAccess.Kind.DYNAMIC) {
-            return false;
-        }
-        String member = ((PathSegment.Name) read.steps().get(0).segment()).name;
-        String present = MappingEmissionSupport.memberPresent(access, source, member,
-                source.equals(knownObjectRoot));
-
-        if (types.isObject(read.rootType()) && !logicalRootGuarded) {
-            present = "!(" + reads.logicalNull(read.rootType(), source) + ") && " + present;
-        } else if (!MappingEmissionSupport.rootKnownNonNull(plan)) {
-            present = source + " != null && " + present;
-        }
-
-        out.beginBlock(
-                "if (" +
-                        present +
-                        ")");
-
-        return true;
+        NodeAccess.Kind kind = read.steps().get(0).access().kind();
+        return kind == NodeAccess.Kind.MAP || kind == NodeAccess.Kind.JSON_OBJECT
+                || kind == NodeAccess.Kind.EXTERNAL || kind == NodeAccess.Kind.DYNAMIC;
     }
 
     /**
@@ -346,6 +302,17 @@ final class MappingReadEmitter {
                     valueType.getKind().isPrimitive() &&
                     !(segment instanceof PathSegment.Index);
 
+            // Project an unknown intermediate owner once. Keep stored leaf
+            // wrappers unchanged and retain strict Mapping access for wrong shapes.
+            boolean projectedOwner = dynamicOwner && guardParent && !first;
+            if (projectedOwner) {
+                String owner = names.newName("owner");
+                out.line("Object " + owner + " = org.sjf4j.util.Optionals.unwrapAll(" + current + ");");
+                current = owner;
+            }
+            boolean dynamicIndexPresence = last && finalReadFlag != null && requirePresent
+                    && access.kind() == NodeAccess.Kind.DYNAMIC && segment instanceof PathSegment.Index;
+
             if (guardParent) {
                 // An optional primitive constructor argument defaults to zero
                 // (or false), while a boxed/reference result propagates null.
@@ -357,7 +324,7 @@ final class MappingReadEmitter {
                                 (primitiveLast ? MappingEmissionSupport.primitiveDefault(valueType.getKind()) : "null") +
                                 ";");
 
-                out.beginBlock("if (" + (dynamicOwner
+                out.beginBlock("if (" + (dynamicOwner && !projectedOwner
                         ? "!(" + reads.logicalNull(currentType, current) + ")"
                         : current + " != null") + ")");
 
@@ -371,7 +338,10 @@ final class MappingReadEmitter {
                                 " = null;");
             }
 
-            if (segment instanceof
+            if (dynamicIndexPresence) {
+                emitDynamicIndexedPresence(out, names, current, value, valueType, access,
+                        ((PathSegment.Index) segment).index, finalReadFlag);
+            } else if (segment instanceof
                     PathSegment.Index) {
 
                 emitIndexedRead(
@@ -405,12 +375,12 @@ final class MappingReadEmitter {
                 }
             }
 
-            if (last && finalReadFlag != null) {
+            if (!dynamicIndexPresence && last && finalReadFlag != null) {
                 String present = "true";
                 if (requirePresent) {
                     if (segment instanceof PathSegment.Name) {
-                        present = MappingEmissionSupport.memberPresent(access, current,
-                                ((PathSegment.Name) segment).name, current.equals(knownObjectRoot));
+                        present = MappingEmissionSupport.memberPresentAfterRead(access, current,
+                                ((PathSegment.Name) segment).name, current.equals(knownObjectRoot), value);
                     } else if (segment instanceof PathSegment.Index) {
                         int index = ((PathSegment.Index) segment).index;
                         String size = MappingEmissionSupport.sizeExpression(current, access.kind());
@@ -448,6 +418,32 @@ final class MappingReadEmitter {
     /** The root guard proves only the root itself, never a property or indexed read. */
     boolean readKnownNonNull(MappingPlan plan, MappingCompiler.Read read) {
         return read.rootValue() && (read.rootType().getKind().isPrimitive() || MappingEmissionSupport.rootKnownNonNull(plan));
+    }
+
+    /** Avoid a result-holder allocation for the common dynamic List case. */
+    private void emitDynamicIndexedPresence(JavaWriter out, NameAllocator names, String owner,
+                                            String target, TypeMirror valueType, NodeAccess access,
+                                            int rawIndex, String present) {
+        String list = names.newName("list");
+        String size = names.newName("size");
+        String index = names.newName("index");
+        out.beginBlock("if (" + owner + " instanceof java.util.List)");
+        out.line("java.util.List<?> " + list + " = (java.util.List<?>) " + owner + ";");
+        out.line("int " + size + " = " + list + ".size();");
+        out.line("int " + index + " = " + (rawIndex < 0 ? size + " + " + rawIndex : Integer.toString(rawIndex)) + ";");
+        out.line(present + " = " + index + " >= 0 && " + index + " < " + size + ";");
+        out.beginBlock("if (" + present + ")");
+        String get = list + ".get(" + index + ")";
+        out.line(target + " = " + (types.isObject(valueType) ? get
+                : JavaExpressions.cast(JavaExpressions.boxedType(types, valueType), get)) + ";");
+        out.endBlock();
+        out.endBlock();
+        out.beginBlock("else");
+        out.line(target + " = "
+                + readExpression(owner, new PathSegment.Index(PathSegment.Root.INSTANCE, rawIndex), access) + ";");
+        out.line(present + " = " + target + " != null || org.sjf4j.node.NodeWalker.containsInArray("
+                + owner + ", " + rawIndex + ");");
+        out.endBlock();
     }
 
     private void emitIndexedRead(

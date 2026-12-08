@@ -445,4 +445,138 @@ class CompiledMapperOptionalTest {
         assertTrue(result.diagnostics().contains("Optional target content type is not writable"),
                 result.diagnostics());
     }
+
+    @Test
+    void dynamicWrappedPathReadsLeafAndPresenceOnce() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.Map;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    @Mapping(target="name", source="$.child.name")
+                    @Mapping(target="city", source="$.items[-1]")
+                    Target map(Map<String,Object> source);
+                    class Target {
+                        public Object name = "initial";
+                        public Object city = "initial";
+                    }
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertFalse(generated.contains("new org.sjf4j.node.NodeWalker.Access()"), generated);
+
+        class CountingMap extends LinkedHashMap<String,Object> {
+            int reads;
+            int contains;
+            @Override public Object get(Object key) { reads++; return super.get(key); }
+            @Override public boolean containsKey(Object key) { contains++; return super.containsKey(key); }
+        }
+        class CountingList extends ArrayList<Object> {
+            int reads;
+            int sizes;
+            @Override public Object get(int index) { reads++; return super.get(index); }
+            @Override public int size() { sizes++; return super.size(); }
+        }
+
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Mapper_Impl");
+            Object mapper = type.getConstructor().newInstance();
+            java.lang.reflect.Method method = type.getMethod("map", Map.class);
+            for (int shape = 0; shape < 3; shape++) {
+                CountingMap child = new CountingMap();
+                CountingList items = new CountingList();
+                if (shape < 2) {
+                    child.put("name", shape == 0 ? "Ada" : null);
+                    items.add(shape == 0 ? "London" : null);
+                }
+                Object target = method.invoke(mapper, Map.of(
+                        "child", Optional.of(Optional.of(child)),
+                        "items", Optional.of(items)));
+                assertEquals(shape == 0 ? "Ada" : shape == 1 ? null : "initial",
+                        target.getClass().getField("name").get(target));
+                assertEquals(shape == 0 ? "London" : shape == 1 ? null : "initial",
+                        target.getClass().getField("city").get(target));
+                assertEquals(1, child.reads);
+                assertEquals(shape == 0 ? 0 : 1, child.contains);
+                assertEquals(1, items.sizes);
+                assertEquals(shape < 2 ? 1 : 0, items.reads);
+            }
+            // Non-List indexed owners use the strict NodeWalker fallback.
+            Object arrayNull = method.invoke(mapper, Map.of("items", new Object[]{null}));
+            assertNull(arrayNull.getClass().getField("city").get(arrayNull));
+            Object arrayMissing = method.invoke(mapper, Map.of("items", new Object[0]));
+            assertEquals("initial", arrayMissing.getClass().getField("city").get(arrayMissing));
+
+            Object target = method.invoke(mapper, Map.of("child", Optional.empty(),
+                    "items", Optional.of(Optional.empty())));
+            assertEquals("initial", target.getClass().getField("name").get(target));
+            assertEquals("initial", target.getClass().getField("city").get(target));
+            InvocationTargetException ex = assertThrows(InvocationTargetException.class,
+                    () -> method.invoke(mapper, Map.of("child", Optional.of(List.of()))));
+            assertInstanceOf(org.sjf4j.exception.NodeException.class, ex.getCause());
+        }
+    }
+
+
+    @Test
+    void automaticAndRecursivePresenceReadOnce() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    Target create(Map<String,Object> source);
+                    void update(Target target, Map<String,Object> source);
+                    List<Nested> nested(List<Map<String,Object>> source);
+                    List<Item> records(List<Map<String,Object>> source);
+                    class Target { public String name = "initial"; }
+                    class Nested { public Optional<String> name = Optional.of("initial"); }
+                    record Item(Optional<String> name) {}
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        class CountingMap extends LinkedHashMap<String,Object> {
+            int reads;
+            int contains;
+            @Override public Object get(Object key) { reads++; return super.get(key); }
+            @Override public boolean containsKey(Object key) { contains++; return super.containsKey(key); }
+            void reset() { reads = 0; contains = 0; }
+            void verify(int shape) {
+                assertEquals(1, reads);
+                assertEquals(shape == 0 ? 0 : 1, contains);
+                reset();
+            }
+        }
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
+            Class<?> targetType = loader.loadClass("fixture.Mapper$Target");
+            Object mapper = mapperType.getConstructor().newInstance();
+            for (int shape = 0; shape < 3; shape++) {
+                CountingMap source = new CountingMap();
+                if (shape < 2) source.put("name", shape == 0 ? "Ada" : null);
+                String expected = shape == 0 ? "Ada" : shape == 1 ? null : "initial";
+                Object target = mapperType.getMethod("create", Map.class).invoke(mapper, source);
+                assertEquals(expected, targetType.getField("name").get(target));
+                source.verify(shape);
+                target = targetType.getConstructor().newInstance();
+                mapperType.getMethod("update", targetType, Map.class).invoke(mapper, target, source);
+                assertEquals(expected, targetType.getField("name").get(target));
+                source.verify(shape);
+                Object nested = ((List<?>) mapperType.getMethod("nested", List.class)
+                        .invoke(mapper, List.of(source))).get(0);
+                assertEquals(Optional.ofNullable(expected), nested.getClass().getField("name").get(nested));
+                source.verify(shape);
+                Object record = ((List<?>) mapperType.getMethod("records", List.class)
+                        .invoke(mapper, List.of(source))).get(0);
+                assertEquals(shape == 2 ? null : Optional.ofNullable(expected),
+                        record.getClass().getMethod("name").invoke(record));
+                source.verify(shape);
+            }
+        }
+    }
+
 }

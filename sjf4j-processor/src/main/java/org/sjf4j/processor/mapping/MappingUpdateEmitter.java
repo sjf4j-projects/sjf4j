@@ -37,7 +37,8 @@ final class MappingUpdateEmitter {
             MappingCompiler.CompiledMethod compiled,
             MappingCompiler.Assignment assignment,
             String target,
-            GeneratedClass generated) {
+            GeneratedClass generated,
+            boolean automaticPresence) {
 
         MappingPlan plan =
                 compiled.plan();
@@ -52,9 +53,9 @@ final class MappingUpdateEmitter {
 
         NodeAccess access = destination.propertyAccess();
 
-        boolean wrappedOwner = mapped.read().hasTransparentOwner(types);
+        boolean requirePresence = automaticPresence || mapped.read().hasTransparentOwner(types);
         String source;
-        if (wrappedOwner) {
+        if (requirePresence) {
             String present = names.newName("sourcePresent");
             out.line("boolean " + present + " = false;");
             source = sourceReads.emitRead(out, names, mapped.read(),
@@ -159,7 +160,7 @@ final class MappingUpdateEmitter {
 
         out.endBlock();
         out.endBlock();
-        if (wrappedOwner) out.endBlock();
+        if (requirePresence) out.endBlock();
 
         return true;
     }

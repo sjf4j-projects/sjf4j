@@ -46,13 +46,8 @@ final class MappingEmissionSupport {
                 || types.isObject(plan.primarySourceType()));
     }
 
-    /** Tests a resolved member without confusing a present null with absence. */
-    static String memberPresent(NodeAccess access, String owner, String name) {
-        return memberPresent(access, owner, name, false);
-    }
-
     /** A known external object root need not repeat its shape check. */
-    static String memberPresent(NodeAccess access, String owner, String name, boolean knownObject) {
+    private static String memberPresent(NodeAccess access, String owner, String name, boolean knownObject) {
         String key = JavaWriter.stringLiteral(name);
         switch (access.kind()) {
             case PROPERTY: return "true";
@@ -64,6 +59,13 @@ final class MappingEmissionSupport {
             case DYNAMIC: return "org.sjf4j.node.NodeWalker.containsInObject(" + owner + ", " + key + ")";
             default: throw new IllegalArgumentException("not a named member: " + access.kind());
         }
+    }
+
+    /** Only a physically null value needs a separate presence check. */
+    static String memberPresentAfterRead(NodeAccess access, String owner, String name,
+                                         boolean knownObject, String value) {
+        String present = memberPresent(access, owner, name, knownObject);
+        return "true".equals(present) ? present : value + " != null || (" + present + ")";
     }
 
     /** The conditional Map policies test the existing logical value, not its wrapper. */
@@ -79,9 +81,7 @@ final class MappingEmissionSupport {
             String absent = new NodeReadEmitter(types).logicalNull(valueType, value);
             return policy == ObjectPolicy.PUT_IF_ABSENT ? absent : "!(" + absent + ")";
         }
-        String contains = map + ".containsKey(" + key + ")";
-        return policy == ObjectPolicy.PUT_IF_ABSENT ? "!" + contains + " || " + get + " == null"
-                : contains + " && " + get + " != null";
+        return policy == ObjectPolicy.PUT_IF_ABSENT ? get + " == null" : get + " != null";
     }
 
     static String sizeExpression(String owner, NodeAccess.Kind kind) {

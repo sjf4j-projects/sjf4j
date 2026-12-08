@@ -200,8 +200,7 @@ public final class MappingEmitter {
                 compiled.assignments()) {
 
             boolean presentValue = valueEmitter.requiresPresentValue(plan, assignment.value(), false);
-            boolean presentOnly = !presentValue && sourceReads.emitAutomaticPresenceGuard(
-                    out, plan, assignment);
+            boolean automaticPresence = !presentValue && sourceReads.requiresAutomaticPresence(assignment);
 
             if (updates.emitDirectMapUpdate(
                     out,
@@ -209,12 +208,8 @@ public final class MappingEmitter {
                     compiled,
                     assignment,
                     target,
-                    generated)) {
-
-                if (presentOnly) {
-                    out.endBlock();
-                }
-
+                    generated,
+                    automaticPresence)) {
                 continue;
             }
 
@@ -223,11 +218,15 @@ public final class MappingEmitter {
             // Keep locals when a nullable value is tested and written (IGNORE).
             String value = sourceReads.inlineDirectPropertyRead(plan, assignment);
             String present = null;
-            if (presentValue) {
+            if (presentValue || automaticPresence) {
                 present = names.newName("sourcePresent");
                 out.line("boolean " + present + " = false;");
-                value = valueEmitter.emitPresentValue(out, names, plan, assignment.value(), generated, present, false);
+                MappingCompiler.Value mapped = assignment.value();
+                MappingCompiler.Read read = mapped.read();
+                String raw = valueEmitter.emitPresentSource(out, names, plan, mapped, present, false);
                 out.beginBlock("if (" + present + ")");
+                value = conversions.emit(out, names, plan, mapped.conversion(), raw,
+                        read.type(), mapped.type(), sourceReads.readKnownNonNull(plan, read), generated);
             } else if (value == null) {
                 value = valueEmitter.emitValue(out, names, plan, assignment.value(), generated);
             }
@@ -241,9 +240,6 @@ public final class MappingEmitter {
                     value);
 
             if (present != null) out.endBlock();
-            if (presentOnly) {
-                out.endBlock();
-            }
         }
 
         MappingDynamicEmitter.emitDynamicSources(
