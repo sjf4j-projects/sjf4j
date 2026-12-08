@@ -106,7 +106,10 @@ class NavigatorOperationsIntegrationTest {
         String generated = result.generatedSource("testcase/Paths_Impl.java");
         assertTrue(generated.contains("NodeWalker.tryGetInArray("), generated);
         assertTrue(generated.contains("NodeWalker.putAccessInObject("), generated);
-        assertTrue(generated.contains("PathSupport.ensureChild("), generated);
+        assertFalse(generated.contains("PathSupport.ensureChild("), generated);
+        assertTrue(generated.contains("NodeWalker.putAccessInArray("), generated);
+        assertTrue(generated.contains("NodeWalker.createArrayNode("), generated);
+        assertTrue(generated.contains("NodeWalker.createObjectNode("), generated);
         assertTrue(generated.contains("NodeWalker.getInArray("), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = loader.loadClass("testcase.Paths_Impl");

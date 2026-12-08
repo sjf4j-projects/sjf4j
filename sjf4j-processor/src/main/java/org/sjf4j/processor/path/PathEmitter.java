@@ -237,15 +237,18 @@ final class PathEmitter {
                         : current + ".getClass()";
                 out.line("org.sjf4j.node.NodeWalker.putAccessIn" + (index ? "Array" : "Object")
                         + "(" + current + ", " + ownerType + ", " + selector + ", " + access + ");");
+                out.line("Object " + next + " = " + access + ".node;");
+                out.beginBlock("if (org.sjf4j.util.Optionals.isNullOrEmpty(" + next + "))");
+                out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException(\"cannot create intermediate\");");
+                out.line(next + " = org.sjf4j.node.NodeWalker.create"
+                        + (object ? "Object" : "Array") + "Node(" + access + ".type);");
                 if (append) {
-                    out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException(\"cannot append intermediate\");");
-                    out.line("Object " + next + " = org.sjf4j.node.NodeWalker.create"
-                            + (object ? "Object" : "Array") + "Node(" + access + ".type);");
                     out.line("org.sjf4j.node.NodeWalker.addInArray(" + current + ", " + next + ");");
                 } else {
-                    out.line("Object " + next + " = org.sjf4j.path.PathSupport.ensureChild("
-                            + current + ", " + selector + ", " + object + ", " + access + ");");
+                    out.line("org.sjf4j.node.NodeWalker.putIn" + (index ? "Array" : "Object")
+                            + "(" + current + ", " + selector + ", " + next + ");");
                 }
+                out.endBlock();
                 previousDynamic = true;
                 current = next;
                 continue;

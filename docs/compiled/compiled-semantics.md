@@ -441,8 +441,9 @@ Dynamic intermediate creation uses Runtime write metadata, including the
 actual child type and writability, rather than assuming a Java Map/List.
 NodeWalker provides strict and tolerant value reads. External child creation
 uses the adapter's declared childType. Dynamic Ensure uses one reusable Access
-holder for intermediate reads and declared types, and the same typed
-PathSupport.ensureChild operations as runtime Ensure.
+holder for intermediate reads and declared types, followed by direct
+missing-child checks, container creation and writes. Runtime Ensure follows
+the same access contract.
 Known external child types use their native container factories; local
 adapters remain direct calls. Known ordinary Java types still use resolved
 constructors. Unsupported static access, invalid path/signature, impossible

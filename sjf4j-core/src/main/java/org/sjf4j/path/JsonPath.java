@@ -1970,28 +1970,35 @@ public class JsonPath {
             boolean appendName = pointerPath && ps instanceof PathSegment.Name
                     && "-".equals(((PathSegment.Name) ps).name) && JsonType.of(owner).isArray();
             if (type == Object.class) type = owner.getClass();
+            String key = null;
+            Integer index = null;
+            boolean append = ps instanceof PathSegment.Append || appendName;
             if (ps instanceof PathSegment.Name && !appendName) {
-                String key = ((PathSegment.Name) ps).name;
+                key = ((PathSegment.Name) ps).name;
                 NodeWalker.putAccessInObject(owner, type, key, access);
-                owner = PathSupport.ensureChild(owner, key, nextObject, access);
             } else if (ps instanceof PathSegment.Index) {
-                PathSegment.Index index = (PathSegment.Index) ps;
-                if (index.isObjectKey(owner)) {
-                    NodeWalker.putAccessInObject(owner, type, index.pointerRaw, access);
-                    owner = PathSupport.ensureChild(owner, index.pointerRaw, nextObject, access);
+                PathSegment.Index idx = (PathSegment.Index) ps;
+                if (idx.isObjectKey(owner)) {
+                    key = idx.pointerRaw;
+                    NodeWalker.putAccessInObject(owner, type, key, access);
                 } else {
-                    NodeWalker.putAccessInArray(owner, type, index.index, access);
-                    owner = PathSupport.ensureChild(owner, index.index, nextObject, access);
+                    index = idx.index;
+                    NodeWalker.putAccessInArray(owner, type, index, access);
                 }
-            } else if (ps instanceof PathSegment.Append || appendName) {
+            } else if (append) {
                 NodeWalker.putAccessInArray(owner, type, null, access);
-                if (!access.puttable) throw new NodeException("cannot append intermediate");
-                Object child = nextObject ? NodeWalker.createObjectNode(access.type) : NodeWalker.createArrayNode(access.type);
-                NodeWalker.addInArray(owner, child);
-                owner = child;
             } else {
                 throw new NodeException("unexpected path segment '" + ps + "'");
             }
+            Object child = access.node;
+            if (Optionals.isNullOrEmpty(child)) {
+                if (!access.puttable) throw new NodeException("cannot create intermediate at '" + ps + "'");
+                child = nextObject ? NodeWalker.createObjectNode(access.type) : NodeWalker.createArrayNode(access.type);
+                if (append) NodeWalker.addInArray(owner, child);
+                else if (index != null) NodeWalker.putInArray(owner, index, child);
+                else NodeWalker.putInObject(owner, key, child);
+            }
+            owner = child;
             type = access.type;
         }
         return owner;

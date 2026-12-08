@@ -2,12 +2,10 @@ package org.sjf4j.path;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.Nodes;
-import org.sjf4j.exception.NodeException;
 import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.node.NodeWalker;
-import org.sjf4j.util.Optionals;
 
 
 /**
@@ -15,7 +13,7 @@ import org.sjf4j.util.Optionals;
  *
  * <p>Generated navigators provide precomputed path segments, avoiding
  * runtime JSONPath parsing and FilterExpr interpretation. Filter access retains
- * present-null versus absent; Ensure shares intermediate creation.</p>
+ * present-null versus absent.</p>
  */
 public final class PathSupport {
     private PathSupport() {
@@ -67,24 +65,6 @@ public final class PathSupport {
     /** A path predicate tests presence, including values null, false and zero. */
     public static boolean exists(Object current, String[] members, NodeWalker.Access access) {
         return members.length == 0 || value(current, members, access) != FilterExpr.PathExpr.NOTHING;
-    }
-
-    /** Returns the existing object member or creates a missing intermediate. */
-    public static Object ensureChild(Object owner, String key, boolean object, NodeWalker.Access access) {
-        if (!Optionals.isNullOrEmpty(access.node)) return access.node;
-        if (!access.puttable) throw new NodeException("cannot create child '" + key + "'");
-        Object child = object ? NodeWalker.createObjectNode(access.type) : NodeWalker.createArrayNode(access.type);
-        NodeWalker.putInObject(owner, key, child);
-        return child;
-    }
-
-    /** Returns the existing indexed element or creates a missing intermediate. */
-    public static Object ensureChild(Object owner, int index, boolean object, NodeWalker.Access access) {
-        if (!Optionals.isNullOrEmpty(access.node)) return access.node;
-        if (!access.puttable) throw new NodeException("cannot create child at index " + index);
-        Object child = object ? NodeWalker.createObjectNode(access.type) : NodeWalker.createArrayNode(access.type);
-        NodeWalker.putInArray(owner, index, child);
-        return child;
     }
 
     // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.
