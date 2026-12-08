@@ -226,7 +226,7 @@ final class MappingReadEmitter {
             MappingCompiler.Read read,
             boolean rootKnownNonNull,
             boolean primitiveDirect) {
-        return emitRead(out, names, read, rootKnownNonNull, primitiveDirect, null, null);
+        return emitRead(out, names, read, rootKnownNonNull, primitiveDirect, null);
     }
 
     String emitRead(
@@ -236,23 +236,27 @@ final class MappingReadEmitter {
             boolean rootKnownNonNull,
             boolean primitiveDirect,
             String finalName) {
-        return emitRead(out, names, read, rootKnownNonNull, primitiveDirect, finalName, null);
+        return emitRead(out, names, read, rootKnownNonNull, primitiveDirect, finalName, null, ReadMode.VALUE);
     }
 
-    String emitRead(
-            JavaWriter out,
-            NameAllocator names,
-            MappingCompiler.Read read,
-            boolean rootKnownNonNull,
-            boolean primitiveDirect,
-            String finalName,
-            String finalReadFlag) {
-        return emitRead(out, names, read, rootKnownNonNull, primitiveDirect, finalName, finalReadFlag, false);
+    /** Reads a value and records whether its final owner was reached. */
+    String emitReachedRead(JavaWriter out, NameAllocator names, MappingCompiler.Read read,
+                           boolean rootKnownNonNull, boolean primitiveDirect, String reached) {
+        return emitRead(out, names, read, rootKnownNonNull, primitiveDirect, null,
+                reached, reached == null ? ReadMode.VALUE : ReadMode.REACHED);
     }
 
-    String emitRead(JavaWriter out, NameAllocator names, MappingCompiler.Read read,
-                    boolean rootKnownNonNull, boolean primitiveDirect, String finalName,
-                    String finalReadFlag, boolean requirePresent) {
+    /** Reads a value and records physical member or index presence. */
+    String emitPresentRead(JavaWriter out, NameAllocator names, MappingCompiler.Read read,
+                           boolean rootKnownNonNull, String present) {
+        return emitRead(out, names, read, rootKnownNonNull, false, null, present, ReadMode.PRESENT);
+    }
+
+    private enum ReadMode { VALUE, REACHED, PRESENT }
+
+    private String emitRead(JavaWriter out, NameAllocator names, MappingCompiler.Read read,
+                            boolean rootKnownNonNull, boolean primitiveDirect, String finalName,
+                            String finalReadFlag, ReadMode mode) {
 
         String current =
                 read.root()
@@ -272,7 +276,8 @@ final class MappingReadEmitter {
             NodeAccess access =
                     step.access();
 
-            if (types.nodeKind(currentType).isOptional()) {
+            boolean projectedOwner = types.nodeKind(currentType).isOptional();
+            if (projectedOwner) {
                 current = reads.unwrapOptional(out, names, currentType, current, first && rootKnownNonNull);
                 currentType = types.boxed(access.ownerType());
                 first = false;
@@ -297,20 +302,19 @@ final class MappingReadEmitter {
             boolean dynamicOwner = types.isObject(currentType);
             boolean guardParent = dynamicOwner && !(first && logicalRootGuarded)
                     || !parentPrimitive && !(first && rootKnownNonNull);
-            boolean primitiveLast = primitiveDirect &&
-                    step == read.steps().get(read.steps().size() - 1) &&
+            boolean primitiveLast = primitiveDirect && last &&
                     valueType.getKind().isPrimitive() &&
                     !(segment instanceof PathSegment.Index);
 
             // Project an unknown intermediate owner once. Keep stored leaf
             // wrappers unchanged and retain strict Mapping access for wrong shapes.
-            boolean projectedOwner = dynamicOwner && guardParent && !first;
-            if (projectedOwner) {
+            if (!projectedOwner && dynamicOwner && guardParent && !first) {
                 String owner = names.newName("owner");
                 out.line("Object " + owner + " = org.sjf4j.util.Optionals.unwrapAll(" + current + ");");
                 current = owner;
+                projectedOwner = true;
             }
-            boolean dynamicIndexPresence = last && finalReadFlag != null && requirePresent
+            boolean dynamicIndexPresence = last && mode == ReadMode.PRESENT
                     && access.kind() == NodeAccess.Kind.DYNAMIC && segment instanceof PathSegment.Index;
 
             if (guardParent) {
@@ -375,9 +379,9 @@ final class MappingReadEmitter {
                 }
             }
 
-            if (!dynamicIndexPresence && last && finalReadFlag != null) {
+            if (!dynamicIndexPresence && last && mode != ReadMode.VALUE) {
                 String present = "true";
-                if (requirePresent) {
+                if (mode == ReadMode.PRESENT) {
                     if (segment instanceof PathSegment.Name) {
                         present = MappingEmissionSupport.memberPresentAfterRead(access, current,
                                 ((PathSegment.Name) segment).name, current.equals(knownObjectRoot), value);
