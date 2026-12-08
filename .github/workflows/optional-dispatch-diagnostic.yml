@@ -1,5 +1,5 @@
 # Temporary diagnostic; remove after reviewing the traversal performance gate.
-name: Path Traversal A-B-C-D (JDK 25)
+name: Path Traversal Bound Access A-D-E (JDK 25)
 
 on:
   pull_request:
@@ -37,20 +37,18 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
           BASE: 15faae21269da2b75b5b8af5125b3aa7fad841f1
-          WILDCARD: e5c802d38f417b1bd80ad2ed60f12dfa1fff264b
-          SLICE: 524dd8915d4695a665ffa1b596937795d841bc66
-          DESCENDANT: e02e8cfff17d64dcc3af0811e6ec64582ed5ed30
+          SNAPSHOT: e02e8cfff17d64dcc3af0811e6ec64582ed5ed30
+          BOUND: 5f6786a31f3e4d373d5c9ed6859fe976dff33fdf
         run: |
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/diagnostics/$GROUP"
           mkdir -p "$OUT"
           { lscpu; java -version 2>&1; uname -a; } > "$OUT/runner.txt"
-          for variant in base wildcard slice descendant; do
+          for variant in base snapshot bound; do
             case "$variant" in
               base) sha="$BASE" ;;
-              wildcard) sha="$WILDCARD" ;;
-              slice) sha="$SLICE" ;;
-              descendant) sha="$DESCENDANT" ;;
+              snapshot) sha="$SNAPSHOT" ;;
+              bound) sha="$BOUND" ;;
             esac
             WORK="$RUNNER_TEMP/traversal-$variant"
             git worktree add --detach "$WORK" "$sha"
@@ -90,7 +88,7 @@ jobs:
           import json, os, pathlib, statistics
           group = os.environ["GROUP"]
           root = pathlib.Path("diagnostics") / group
-          variants = ("base", "wildcard", "slice", "descendant")
+          variants = ("base", "snapshot", "bound")
           scores, alloc, sizes = {}, {}, {}
           for variant in variants:
               rows = json.loads((root / variant / "result.json").read_text())
@@ -106,11 +104,11 @@ jobs:
               sizes[variant] = int(jars[0].rsplit(" ", 2)[1])
           expected = 20 if group == "optional" else (10 if group == "pojo" else 15)
           assert all(len(scores[v]) == expected and scores[v].keys() == scores["base"].keys() for v in variants)
-          growth = (sizes["descendant"] / sizes["base"] - 1) * 100
+          growth = (sizes["bound"] / sizes["base"] - 1) * 100
           print("Core jar: " + " → ".join(str(sizes[v]) for v in variants) + f" bytes ({growth:+.2f}%)")
           print(f"### {group}: Best 2 Mean, same-runner relative ratios")
-          print("| Workload | Params | A | B | C | D | B/A | C/B | D/C | D/A | Own speed D/A | B/op A → D |")
-          print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+          print("| Workload | Params | A | D | E | D/A | E/D | E/A | Own speed E/D | B/op A → D → E |")
+          print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
           for key in sorted(scores["base"]):
               method, params = key
               if group == "optional":
@@ -127,17 +125,17 @@ jobs:
                       if mode == "jayway":
                           continue
                       ref = (stem + "_jayway", params)
-              a, b, c, d = [scores[v][ref] / scores[v][key] for v in variants]
+              a, d, e = [scores[v][ref] / scores[v][key] for v in variants]
               label = ", ".join(f"{k}={v}" for k, v in params)
-              own = (scores["base"][key] / scores["descendant"][key] - 1) * 100
-              print(f"| {method} | {label} | {a:.3f}x | {b:.3f}x | {c:.3f}x | {d:.3f}x | {(b/a-1)*100:+.2f}% | {(c/b-1)*100:+.2f}% | {(d/c-1)*100:+.2f}% | {(d/a-1)*100:+.2f}% | {own:+.2f}% | {alloc['base'][key]:.1f} → {alloc['descendant'][key]:.1f} |")
+              own = (scores["snapshot"][key] / scores["bound"][key] - 1) * 100
+              print(f"| {method} | {label} | {a:.3f}x | {d:.3f}x | {e:.3f}x | {(d/a-1)*100:+.2f}% | {(e/d-1)*100:+.2f}% | {(e/a-1)*100:+.2f}% | {own:+.2f}% | {alloc['base'][key]:.1f} → {alloc['snapshot'][key]:.1f} → {alloc['bound'][key]:.1f} |")
           assert growth <= 3, f'Core jar exceeds 3% growth: {growth:+.2f}%'
           PY
       - name: Upload raw diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: traversal-${{ matrix.group }}-${{ github.run_id }}
+          name: traversal-bound-${{ matrix.group }}-${{ github.run_id }}
           path: diagnostics/
           retention-days: 30
           if-no-files-found: warn
