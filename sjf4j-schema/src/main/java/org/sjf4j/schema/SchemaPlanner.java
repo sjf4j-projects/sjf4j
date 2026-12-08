@@ -8,6 +8,7 @@ import org.sjf4j.util.Asserts;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -578,8 +579,9 @@ public final class SchemaPlanner {
         int size = Nodes.sizeInArray(arrayNode);
         context.checkRemainingSchemas(size);
         SchemaPlan[] planArr = new SchemaPlan[size];
+        Iterator<Object> items = Nodes.iteratorInArray(arrayNode);
         for (int i = 0; i < size; i++) {
-            Object subNode = Nodes.getInArray(arrayNode, i);
+            Object subNode = items.next();
             PathSegment ccps = new PathSegment.Index(cps, i);
             planArr[i] = _buildPlanFromNode(subNode, resource, ccps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
         }

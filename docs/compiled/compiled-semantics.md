@@ -263,7 +263,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N07 | Plain JsonArray | Y structural read | D/Y or F per writer | D/Y shallow projection/update | E row/structural column | Y element access | Y |
 | N08 | JAJO (JsonArray subtype) | E current Binder kind | E current Binder kind | D/Y shallow projection/update | E row/structural column | D/Y element access | D/Y |
 | N09 | Map<String,T> | D typed values; Y raw Map | D typed values | D typed mapping; Y dynamic source entries | D/Y only Map<String,Object> row; E other structural column | D/Y keys/values | D/Y |
-| N10 | List<T>, Set<T> | D typed elements; Y raw List | D typed elements | D typed mapping | E row/structural column | D/Y; E unsupported Set index/slice | D/Y |
+| N10 | List<T>, Set<T> | D typed elements; Y raw List | D typed elements | D typed mapping | E row/structural column | D/Y; D empty Find for Set index/slice; E indexed structural get/write | D/Y |
 | N11 | Java array | D typed elements | D; streaming backend override | D typed mapping / bounded update | E structural row/column except byte[] column D | D | D/Y |
 | N12 | Raw Map/List/Set | D/Y according to declared container | D traversal, dynamic children | D reuse / Y untyped members | Map<String,Object> row only; E other structural targets | D/Y | Y children |
 | N13 | Object / unknown representation | Y raw Object; F typed unknown | F value | Y scalar or supported dynamic structural source; F selected conversions | Y column; E row | Y | Y |

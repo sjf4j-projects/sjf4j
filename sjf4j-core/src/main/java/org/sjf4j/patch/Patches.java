@@ -4,11 +4,14 @@ import org.sjf4j.JsonType;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.Nodes;
+import org.sjf4j.exception.NodeException;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.path.JsonPointer;
 import org.sjf4j.path.PathSegment;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Patch utilities for OBNT documents: RFC 7386 JSON Merge Patch, indexed deep
@@ -36,7 +39,10 @@ public final class Patches {
      * Use {@code deepCopy=true} when composite patch values should not be shared by
      * reference.</p>
      *
-     * <p>Fixed-size Java arrays cannot be truncated and fail with {@code NodeException}.
+     * <p>Set is not an indexed array: array-to-array merges reject Set on either side,
+     * and a Set patch cannot supply positional array-patch semantics, even when empty.
+     * Optional wrappers do not change this restriction. Fixed-size Java arrays cannot
+     * be truncated and fail with {@code NodeException}.
      * If you need RFC 7386 semantics instead (array replace and object {@code null}
      * means remove), use {@link #mergePatch(Object, Object)}.</p>
      */
@@ -69,6 +75,8 @@ public final class Patches {
                 }
             });
         } else if (targetJt.isArray() && patchJt.isArray()) {
+            _requireIndexedArray(target);
+            _requireIndexedArray(patch);
             int patchSize = Nodes.sizeInArray(patch);
             boolean truncate = patchSize > 0 && JsonType.of(Nodes.getInArray(patch, patchSize - 1)).isNull();
             int size = truncate ? patchSize - 1 : patchSize;
@@ -110,6 +118,7 @@ public final class Patches {
      * because they are only meaningful for array-to-array merge.
      */
     private static Object _normalizeArrayPatch(Object patch, boolean deepCopy) {
+        _requireIndexedArray(patch);
         int size = Nodes.sizeInArray(patch);
         if (size == 0 || !JsonType.of(Nodes.getInArray(patch, size - 1)).isNull()) {
             return deepCopy ? Sjf4j.global().deepCopy(patch) : patch;
@@ -119,6 +128,13 @@ public final class Patches {
             Nodes.removeInArray(value, i - 1);
         }
         return value;
+    }
+
+    /** Rejects unordered, non-indexed array representations before positional processing. */
+    private static void _requireIndexedArray(Object node) {
+        if (Optionals.unwrapAll(node) instanceof Set) {
+            throw new NodeException("Java Set does not support indexed merge");
+        }
     }
 
     /**
@@ -186,7 +202,9 @@ public final class Patches {
      * reference values from {@code target}; the returned document is not a
      * detached copy of them. Applying the result requires a target representation
      * that supports every emitted mutation; Java arrays, sets, and POJO member
-     * removal cannot be assumed to support them.
+     * removal cannot be assumed to support them. Set values are compared as JSON
+     * arrays in encounter order, but are replaced as a whole rather than addressed
+     * by index, including when wrapped in Optional.
      */
     public static List<PatchOperation> diff(Object source, Object target) {
         List<PatchOperation> operations = new ArrayList<>();
@@ -225,7 +243,9 @@ public final class Patches {
                        operations.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.fromLast(cps), v, null));
                    }
                 });
-            } else if (sourceJt.isArray() && targetJt.isArray()) {
+            } else if (sourceJt.isArray() && targetJt.isArray()
+                    && !(Optionals.unwrapAll(source) instanceof Set)
+                    && !(Optionals.unwrapAll(target) instanceof Set)) {
                 int sourceSize = Nodes.sizeInArray(source);
                 int targetSize = Nodes.sizeInArray(target);
                 int size = Math.min(sourceSize, targetSize);

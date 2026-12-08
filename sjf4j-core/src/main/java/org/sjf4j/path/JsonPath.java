@@ -7,6 +7,7 @@ import org.sjf4j.exception.NodeException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Nodes;
+import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.node.NodeWalker;
@@ -1485,7 +1486,11 @@ public class JsonPath {
                 ti.externalNode.getAccessInArray(node, index.index, acc);
             }
         } else if (ti.pojoInfo != null) {
-            NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
+            PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(index.pointerRaw);
+            if (property != null && property.gettable) {
+                acc.node = property.invokeGetter(node);
+                acc.present = true;
+            }
         }
     }
 
