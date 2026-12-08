@@ -124,14 +124,14 @@ class ExactNumbersBackendTest {
             if (binder instanceof Fastjson2Binder) continue;
             try (StreamingParser parser = binder.createParser(json)) {
                 parser.start();
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals(1.25d, parser.readNumber());
                 assertDecimal(DECIMAL, parser.readNumberExact());
                 checkRaw(parser.readRawObject(NodeConfig.EXACT_NUMBERS));
                 assertEquals(List.of(1.25d), parser.readRawArray(NodeConfig.DEFAULT));
                 assertEquals(1.25d, parser.readNumber());
                 assertNull(parser.readNumberExact());
-                assertTrue(parser.nextIfArrayEnd());
+                assertFalse(parser.nextElement());
                 parser.end();
             }
         }

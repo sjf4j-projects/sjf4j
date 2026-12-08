@@ -50,7 +50,7 @@ class SimpleJsonBinderTest {
             SimpleJsonParser parser = binding.createParser("null");
             try {
                 assertInstanceOf(SimpleJsonParser.class, parser);
-                parser.nextIfNull();
+                parser.readIfNull();
                 parser.end();
 
             } finally {

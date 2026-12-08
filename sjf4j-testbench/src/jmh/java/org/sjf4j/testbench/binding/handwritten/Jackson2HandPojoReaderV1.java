@@ -30,16 +30,16 @@ public final class Jackson2HandPojoReaderV1 {
 
     public static User readUser(Jackson2Parser parser) throws IOException {
         parser.start();
-        if (parser.nextIfNull()) {
+        if (!parser.beginObject()) {
             parser.end();
             return null;
         }
 
         User user = new User();
-        parser.readObjectStart();
+
         int expected = 0;
-        while (!parser.nextIfObjectEnd()) {
-            int field = parser.nextNameMatch(USER_FIELDS, expected);
+        int field;
+        while ((field = parser.nextNameMatch(USER_FIELDS, expected)) != NameMatcher.OBJECT_END) {
             switch (field) {
                 case 0:
                     user.setId(parser.readLongValue());
@@ -111,7 +111,7 @@ public final class Jackson2HandPojoReaderV1 {
                     user.setFriends(readFriends(parser));
                     break;
                 default:
-                    parser.skipNode();
+                    parser.skip();
                     break;
             }
             expected = field == expected && expected + 1 < 23
@@ -122,15 +122,15 @@ public final class Jackson2HandPojoReaderV1 {
     }
 
     private static Address readAddress(Jackson2Parser parser) throws IOException {
-        if (parser.nextIfNull()) {
+        if (!parser.beginObject()) {
             return null;
         }
 
         Address address = new Address();
-        parser.readObjectStart();
+
         int expected = 0;
-        while (!parser.nextIfObjectEnd()) {
-            int field = parser.nextNameMatch(ADDRESS_FIELDS, expected);
+        int field;
+        while ((field = parser.nextNameMatch(ADDRESS_FIELDS, expected)) != NameMatcher.OBJECT_END) {
             switch (field) {
                 case 0:
                     address.setStreet(readString(parser));
@@ -148,7 +148,7 @@ public final class Jackson2HandPojoReaderV1 {
                     address.setCountry(readString(parser));
                     break;
                 default:
-                    parser.skipNode();
+                    parser.skip();
                     break;
             }
             expected = field == expected && expected + 1 < 5
@@ -158,41 +158,41 @@ public final class Jackson2HandPojoReaderV1 {
     }
 
     private static List<String> readStrings(Jackson2Parser parser) throws IOException {
-        if (parser.nextIfNull()) {
+        if (!parser.beginArray()) {
             return null;
         }
 
         List<String> strings = new ArrayList<>();
-        parser.readArrayStart();
-        while (!parser.nextIfArrayEnd()) {
+
+        while (parser.nextElement()) {
             strings.add(readString(parser));
         }
         return strings;
     }
 
     private static List<Friend> readFriends(Jackson2Parser parser) throws IOException {
-        if (parser.nextIfNull()) {
+        if (!parser.beginArray()) {
             return null;
         }
 
         List<Friend> friends = new ArrayList<>();
-        parser.readArrayStart();
-        while (!parser.nextIfArrayEnd()) {
+
+        while (parser.nextElement()) {
             friends.add(readFriend(parser));
         }
         return friends;
     }
 
     private static Friend readFriend(Jackson2Parser parser) throws IOException {
-        if (parser.nextIfNull()) {
+        if (!parser.beginObject()) {
             return null;
         }
 
         Friend friend = new Friend();
-        parser.readObjectStart();
+
         int expected = 0;
-        while (!parser.nextIfObjectEnd()) {
-            int field = parser.nextNameMatch(FRIEND_FIELDS, expected);
+        int field;
+        while ((field = parser.nextNameMatch(FRIEND_FIELDS, expected)) != NameMatcher.OBJECT_END) {
             switch (field) {
                 case 0:
                     friend.setId(parser.readLongValue());
@@ -207,7 +207,7 @@ public final class Jackson2HandPojoReaderV1 {
                     friend.setClose(parser.readBooleanValue());
                     break;
                 default:
-                    parser.skipNode();
+                    parser.skip();
                     break;
             }
             expected = field == expected && expected + 1 < 4

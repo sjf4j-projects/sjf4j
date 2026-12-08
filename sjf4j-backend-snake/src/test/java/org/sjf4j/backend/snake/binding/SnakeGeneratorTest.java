@@ -101,7 +101,7 @@ class SnakeGeneratorTest {
         {
             SnakeParser parser = parser(binder, output.toString());
             try {
-                parser.readArrayStart();
+                assertTrue(parser.beginArray());
                 assertEquals("", parser.readString());
                 assertEquals("null", parser.readString());
                 assertEquals("~", parser.readString());
@@ -118,8 +118,8 @@ class SnakeGeneratorTest {
                 assertEquals('x', parser.readCharValue());
                 assertEquals(new BigInteger("12345678901234567890"), parser.readBigInteger());
                 assertEquals(new BigDecimal("7.25"), parser.readBigDecimal());
-                assertTrue(parser.nextIfNull());
-                parser.readArrayEnd();
+                assertTrue(parser.readIfNull());
+                assertFalse(parser.nextElement());
                 parser.end();
 
             } finally {

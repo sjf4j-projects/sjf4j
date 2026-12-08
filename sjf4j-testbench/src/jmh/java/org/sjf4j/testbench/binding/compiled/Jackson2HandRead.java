@@ -176,7 +176,7 @@ final class Jackson2HandRead {
         require(parser.currentToken(), JsonToken.START_ARRAY);
         String[] value = new String[8];
         int size = 0;
-        while (!wrapped.nextIfArrayEnd()) {
+        while (wrapped.nextElement()) {
             if (size == value.length) value = Arrays.copyOf(value, size << 1);
             value[size++] = wrapped.readString();
         }
@@ -200,7 +200,7 @@ final class Jackson2HandRead {
         require(parser.currentToken(), JsonToken.START_ARRAY);
         long[] value = new long[8];
         int size = 0;
-        while (!wrapped.nextIfArrayEnd()) {
+        while (wrapped.nextElement()) {
             if (size == value.length) value = Arrays.copyOf(value, size << 1);
             value[size++] = wrapped.readLongValue();
         }
@@ -221,7 +221,7 @@ final class Jackson2HandRead {
         if (parser.currentToken() == JsonToken.VALUE_NULL) return null;
         require(parser.currentToken(), JsonToken.START_ARRAY);
         List<String> result = new ArrayList<>();
-        while (!wrapped.nextIfArrayEnd()) {
+        while (wrapped.nextElement()) {
             result.add(wrapped.readString());
         }
         return result;
