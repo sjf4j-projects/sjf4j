@@ -1,0 +1,85 @@
+# Temporary source inspection for 4.4.2; no production changes.
+name: Compiled Path Generated Source
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/compiled-path-source-diagnostic.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'refactor/compiled-path-access-contract'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Generate baseline and candidate sources
+        shell: bash
+        env:
+          BASE: c84bdd32dac5032499e82fc8fe54df0d5c3ff673
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/source-diagnostics"
+          mkdir -p "$OUT"
+          for variant in base head; do
+            sha="$HEAD"
+            if [[ "$variant" == base ]]; then sha="$BASE"; fi
+            WORK="$RUNNER_TEMP/source-$variant"
+            git worktree add --detach "$WORK" "$sha"
+            mkdir -p "$OUT/$variant"
+            (
+              cd "$WORK"
+              if [[ "$variant" == base ]]; then
+                git show "$HEAD:sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/CompiledPathAccessBenchmark.java" > sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/CompiledPathAccessBenchmark.java
+              fi
+              ./gradlew :sjf4j-testbench:compileJmhJava
+              find sjf4j-testbench/build/generated -type f \( -name 'PathFullBenchmark*Paths_Impl.java' -o -name 'CompiledPathAccessBenchmark*Paths_Impl.java' -o -name 'CompiledNavigatorBenchmark*CompiledNavigators_Impl.java' \) -exec cp {} "$OUT/$variant/" \;
+              test "$(find "$OUT/$variant" -name '*.java' | wc -l)" -eq 5
+            )
+            git worktree remove --force "$WORK"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import difflib, re
+          root = Path("source-diagnostics")
+          for variant in ("base", "head"):
+              print(f"===== {variant} =====")
+              for file in sorted((root / variant).glob("*.java")):
+                  print(f"===== {file.name} =====")
+                  source = file.read_text()
+                  if file.name.startswith("PathFullBenchmark"):
+                      start = re.search(r"(?m)^    public .*\bdirect\(", source).start()
+                      end = source.index("\n    }", start) + len("\n    }")
+                      print(source[start:end])
+                  else:
+                      print(source)
+          for base in sorted((root / "base").glob("*.java")):
+              head = root / "head" / base.name
+              diff = "".join(difflib.unified_diff(base.read_text().splitlines(True), head.read_text().splitlines(True), fromfile=str(base), tofile=str(head)))
+              (root / (base.stem + ".diff")).write_text(diff)
+              print(diff)
+          PY
+      - name: Inspect failing parity tests
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          ./gradlew :sjf4j-testbench:test --tests '*CompiledPathAccessTest'
+          rc=$?
+          find sjf4j-testbench/build/test-results/test -name '*CompiledPathAccessTest*.xml' -print -exec cat {} \;
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compiled-path-generated-source-${{ github.run_id }}
+          path: source-diagnostics/
