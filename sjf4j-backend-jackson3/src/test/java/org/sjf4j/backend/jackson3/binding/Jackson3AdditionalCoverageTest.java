@@ -98,13 +98,13 @@ class Jackson3AdditionalCoverageTest {
     void writesNumericSubtypes() throws Exception {
         StringWriter output = new StringWriter();
         try (Jackson3Generator generator = new Jackson3Binder().createGenerator(output)) {
-            generator.writeArrayStart();
+            generator.beginArray();
             generator.writeNumberValue(7L);
             generator.writeNumberValue(2.5d);
             generator.writeNumberValue((short) 3);
             generator.writeNumberValue((byte) 4);
             generator.writeNumberValue(1.25f);
-            generator.writeArrayEnd();
+            generator.endArray();
         }
         assertEquals("[7,2.5,3,4,1.25]", output.toString());
     }

@@ -1252,7 +1252,7 @@ public final class StreamingIO {
                 generator.writeBooleanValue(external.toBoolean(node));
                 return;
             case OBJECT:
-                generator.writeObjectStart();
+                generator.beginObject();
                 int count = 0;
                 boolean nativeChildren = !config.includeNulls
                         && external.nodeType() == external.childType();
@@ -1266,10 +1266,10 @@ public final class StreamingIO {
                     count++;
                     _writeNode(generator, value, TypeInfo.NONE, config);
                 }
-                generator.writeObjectEnd();
+                generator.endObject();
                 return;
             case ARRAY:
-                generator.writeArrayStart();
+                generator.beginArray();
                 int size = external.sizeInArray(node);
                 for (int i = 0; i < size; i++) {
                     if (i > 0) {
@@ -1277,7 +1277,7 @@ public final class StreamingIO {
                     }
                     _writeNode(generator, external.getInArray(node, i), TypeInfo.NONE, config);
                 }
-                generator.writeArrayEnd();
+                generator.endArray();
                 return;
             default:
                 throw new BindingException("unsupported external node type '" + Types.name(node) + "'");
@@ -1293,7 +1293,7 @@ public final class StreamingIO {
 
     public static void writeMap(StreamingGenerator generator, Map<?, ?> map, TypeInfo valueTi,
                                 NodeConfig config) throws IOException {
-        generator.writeObjectStart();
+        generator.beginObject();
         int count = 0;
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             Object value = entry.getValue();
@@ -1304,13 +1304,13 @@ public final class StreamingIO {
             count++;
             _writeNode(generator, value, valueTi, config);
         }
-        generator.writeObjectEnd();
+        generator.endObject();
     }
 
 
     public static void writeJsonObject(StreamingGenerator generator, JsonObject object,
                                        NodeConfig config) throws IOException {
-        generator.writeObjectStart();
+        generator.beginObject();
         int count = 0;
         for (Map.Entry<String, Object> entry : object.entrySet()) {
             Object value = entry.getValue();
@@ -1321,7 +1321,7 @@ public final class StreamingIO {
             count++;
             _writeNode(generator, value, TypeInfo.NONE, config);
         }
-        generator.writeObjectEnd();
+        generator.endObject();
     }
 
 
@@ -1333,7 +1333,7 @@ public final class StreamingIO {
 
     public static void writeList(StreamingGenerator generator, List<?> list, TypeInfo elementTi,
                                  NodeConfig config) throws IOException {
-        generator.writeArrayStart();
+        generator.beginArray();
         if (list instanceof RandomAccess) {
             for (int i = 0, size = list.size(); i < size; i++) {
                 if (i > 0) {
@@ -1352,26 +1352,26 @@ public final class StreamingIO {
                 _writeNode(generator, value, elementTi, config);
             }
         }
-        generator.writeArrayEnd();
+        generator.endArray();
     }
 
 
     public static void writeJsonArray(StreamingGenerator generator, JsonArray array,
                                       NodeConfig config) throws IOException {
-        generator.writeArrayStart();
+        generator.beginArray();
         for (int i = 0, size = array.size(); i < size; i++) {
             if (i > 0) {
                 generator.writeArraySeparator();
             }
             _writeNode(generator, array.getNode(i), TypeInfo.NONE, config);
         }
-        generator.writeArrayEnd();
+        generator.endArray();
     }
 
 
     public static void writeSet(StreamingGenerator generator, Set<?> set, TypeInfo elementTi,
                                 NodeConfig config) throws IOException {
-        generator.writeArrayStart();
+        generator.beginArray();
         boolean separated = false;
         for (Object value : set) {
             if (separated) {
@@ -1381,7 +1381,7 @@ public final class StreamingIO {
             }
             _writeNode(generator, value, elementTi, config);
         }
-        generator.writeArrayEnd();
+        generator.endArray();
     }
 
 
@@ -1393,7 +1393,7 @@ public final class StreamingIO {
 
     public static void writeArray(StreamingGenerator generator, Object node, Class<?> clazz, TypeInfo compTi,
                                   NodeConfig config) throws IOException {
-        generator.writeArrayStart();
+        generator.beginArray();
         if (clazz == boolean[].class) {
             boolean[] array = (boolean[]) node;
             for (int i = 0; i < array.length; i++) {
@@ -1452,7 +1452,7 @@ public final class StreamingIO {
                 _writeNode(generator, array[i], compTi, config);
             }
         }
-        generator.writeArrayEnd();
+        generator.endArray();
     }
 
 
@@ -1464,7 +1464,7 @@ public final class StreamingIO {
 
     public static void writePojo(StreamingGenerator generator, Object node, PojoInfo pojoInfo,
                                  NodeConfig config) throws IOException {
-        generator.writeObjectStart();
+        generator.beginObject();
         PropertyGenerator[] propertyGenerators = pojoInfo.propertyGenerators;
         CompiledName[] compiledNames = generator.compiledNames(pojoInfo);
         int count = 0;
@@ -1490,7 +1490,7 @@ public final class StreamingIO {
                 }
             }
         }
-        generator.writeObjectEnd();
+        generator.endObject();
     }
 
 

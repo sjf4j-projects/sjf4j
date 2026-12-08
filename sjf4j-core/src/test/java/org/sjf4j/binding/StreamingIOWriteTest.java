@@ -299,13 +299,13 @@ class StreamingIOWriteTest {
         }
 
         @Override
-        public void writeObjectStart() {}
+        public void beginObject() {}
         @Override
-        public void writeObjectEnd() {}
+        public void endObject() {}
         @Override
-        public void writeArrayStart() {}
+        public void beginArray() {}
         @Override
-        public void writeArrayEnd() {}
+        public void endArray() {}
         @Override
         public void writeName(String name) {}
         @Override

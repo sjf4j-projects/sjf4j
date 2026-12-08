@@ -29,21 +29,21 @@ class SnakeGeneratorTest {
             SnakeGenerator generator = binder.createGenerator(output);
             try {
                 generator.start();
-                generator.writeObjectStart();
+                generator.beginObject();
                 generator.writeName(new CompiledName("nullLike"));
                 generator.writeStringValue("null");
                 generator.writeName("nested");
-                generator.writeObjectStart();
+                generator.beginObject();
                 generator.writeName("booleanLike");
                 generator.writeStringValue("true");
                 generator.writeName("values");
-                generator.writeArrayStart();
+                generator.beginArray();
                 generator.writeStringValue("123");
                 generator.writeStringValue("~");
                 generator.writeStringValue("hello: world");
-                generator.writeArrayEnd();
-                generator.writeObjectEnd();
-                generator.writeObjectEnd();
+                generator.endArray();
+                generator.endObject();
+                generator.endObject();
                 generator.end();
 
             } finally {
@@ -72,7 +72,7 @@ class SnakeGeneratorTest {
             SnakeGenerator generator = binder.createGenerator(output);
             try {
                 generator.start();
-                generator.writeArrayStart();
+                generator.beginArray();
                 generator.writeStringValue("");
                 generator.writeStringValue("null");
                 generator.writeStringValue("~");
@@ -90,7 +90,7 @@ class SnakeGeneratorTest {
                 generator.writeNumberValue(new BigInteger("12345678901234567890"));
                 generator.writeNumberValue(new BigDecimal("7.25"));
                 generator.writeNull();
-                generator.writeArrayEnd();
+                generator.endArray();
                 generator.end();
 
             } finally {

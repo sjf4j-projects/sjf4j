@@ -76,22 +76,22 @@ public final class Fastjson2Generator extends StreamingGenerator {
     }
 
     @Override
-    public void writeObjectStart() {
+    public void beginObject() {
         writer.startObject();
     }
 
     @Override
-    public void writeObjectEnd() {
+    public void endObject() {
         writer.endObject();
     }
 
     @Override
-    public void writeArrayStart() {
+    public void beginArray() {
         writer.startArray();
     }
 
     @Override
-    public void writeArrayEnd() {
+    public void endArray() {
         writer.endArray();
     }
 

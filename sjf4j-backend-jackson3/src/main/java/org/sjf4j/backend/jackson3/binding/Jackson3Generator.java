@@ -42,22 +42,22 @@ public final class Jackson3Generator extends StreamingGenerator {
      */
 
     @Override
-    public void writeObjectStart() throws IOException {
+    public void beginObject() throws IOException {
         generator.writeStartObject();
     }
 
     @Override
-    public void writeObjectEnd() throws IOException {
+    public void endObject() throws IOException {
         generator.writeEndObject();
     }
 
     @Override
-    public void writeArrayStart() throws IOException {
+    public void beginArray() throws IOException {
         generator.writeStartArray();
     }
 
     @Override
-    public void writeArrayEnd() throws IOException {
+    public void endArray() throws IOException {
         generator.writeEndArray();
     }
 

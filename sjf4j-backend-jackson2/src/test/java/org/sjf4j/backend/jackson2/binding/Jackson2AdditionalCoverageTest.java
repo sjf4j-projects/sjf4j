@@ -95,7 +95,7 @@ class Jackson2AdditionalCoverageTest {
         StringWriter output = new StringWriter();
         UUID uuid = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
         try (Jackson2Generator generator = new Jackson2Binder().createGenerator(output)) {
-            generator.writeArrayStart();
+            generator.beginArray();
             generator.writeNumberValue(7L);
             generator.writeNumberValue(2.5d);
             generator.writeNumberValue((short) 3);
@@ -103,7 +103,7 @@ class Jackson2AdditionalCoverageTest {
             generator.writeNumberValue(1.25f);
             generator.writeUuid(uuid);
             generator.writeUuid(null);
-            generator.writeArrayEnd();
+            generator.endArray();
         }
         assertEquals("[7,2.5,3,4,1.25,\"" + uuid + "\",null]", output.toString());
     }

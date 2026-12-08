@@ -28,16 +28,16 @@ public abstract class JsonBindingContract {
             StreamingGenerator generator = binding.createGenerator(output);
             try {
                 generator.start();
-                generator.writeObjectStart();
+                generator.beginObject();
                 generator.writeName("items");
-                generator.writeArrayStart();
+                generator.beginArray();
                 generator.writeIntValue(1);
                 generator.writeArraySeparator();
                 generator.writeStringValue("x");
-                generator.writeArrayEnd();
+                generator.endArray();
                 generator.writeName("ok", true);
                 generator.writeBoolean(true);
-                generator.writeObjectEnd();
+                generator.endObject();
                 generator.end();
 
             } finally {

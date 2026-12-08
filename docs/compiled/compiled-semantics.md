@@ -50,7 +50,7 @@ are private implementation details. A root value, a member selected by
 `nextName` / `nextNameMatch`, or an element selected by `nextElement`
 is pending until consumed.
 
-- `peek` does not consume the pending logical token; `readIfNull`
+- `peek` returns the type without consuming the pending logical value; `readIfNull`
   consumes it only when it is null.
 - `beginObject` / `beginArray` enter the corresponding container and
   return true, consume a null and return false, or reject another type.
@@ -68,6 +68,11 @@ member names and container ends are not value types. Native generated
 readers retain their specialized physical cursor paths. Streaming code
 generation must own all native/wrapper handoffs; upper-level operation
 emitters must not depend on physical lookahead.
+
+The generator uses the corresponding `beginObject` / `beginArray` and
+explicit `endObject` / `endArray` scope operations. Unlike a reader, the
+generator chooses when a container ends. Value and name writes retain the
+`write` prefix; native output operations and separator handling are unchanged.
 
 ### Compile-time type and codec queries
 

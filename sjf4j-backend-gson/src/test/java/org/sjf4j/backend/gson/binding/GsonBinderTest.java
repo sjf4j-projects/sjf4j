@@ -72,10 +72,10 @@ class GsonBinderTest {
             try {
                 assertTrue(nativeWriter.getSerializeNulls());
 
-                generator.writeObjectStart();
+                generator.beginObject();
                 generator.writeName("value");
                 generator.writeNull();
-                generator.writeObjectEnd();
+                generator.endObject();
                 generator.end();
 
             } finally {

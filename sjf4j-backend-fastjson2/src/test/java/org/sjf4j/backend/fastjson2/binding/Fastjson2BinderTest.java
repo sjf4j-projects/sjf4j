@@ -308,7 +308,7 @@ class Fastjson2BinderTest {
         {
             Fastjson2Generator generator = utf8 ? binder.createGeneratorUtf8() : binder.createGenerator();
             try {
-                generator.writeObjectStart();
+                generator.beginObject();
                 if (prepared) generator.writeName(generator.createCompiledName(name));
                 else generator.writeName(name);
                 generator.writeString("héllo");
@@ -316,7 +316,7 @@ class Fastjson2BinderTest {
                 if (prepared) generator.writeName(generator.createCompiledName("tail"));
                 else generator.writeName("tail");
                 generator.writeNull();
-                generator.writeObjectEnd();
+                generator.endObject();
                 return utf8 ? new String(generator.toBytes(), StandardCharsets.UTF_8) : generator.toString();
 
             } finally {

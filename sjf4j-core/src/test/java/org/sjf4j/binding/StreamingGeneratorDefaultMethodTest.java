@@ -61,7 +61,7 @@ class StreamingGeneratorDefaultMethodTest {
             super(Backend.AUTO);
         }
 
-        public void writeObjectStart() {} public void writeObjectEnd() {} public void writeArrayStart() {} public void writeArrayEnd() {}
+        public void beginObject() {} public void endObject() {} public void beginArray() {} public void endArray() {}
         public void writeName(String name) {
             events.add("name:" + name);
         }

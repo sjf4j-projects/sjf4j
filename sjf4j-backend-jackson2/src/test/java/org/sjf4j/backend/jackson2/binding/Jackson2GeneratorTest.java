@@ -18,7 +18,7 @@ class Jackson2GeneratorTest {
         StringWriter output = new StringWriter();
         Jackson2Binder binder = new Jackson2Binder(new JsonFactory());
         Jackson2Generator generator = binder.createGenerator(output);
-        generator.writeArrayStart();
+        generator.beginArray();
         generator.writeString("text");
         generator.writeCharValue('x');
         generator.writeLongValue(1L);
@@ -35,7 +35,7 @@ class Jackson2GeneratorTest {
         generator.writeNumber(null);
         generator.writeBigInteger(null);
         generator.writeBigDecimal(null);
-        generator.writeArrayEnd();
+        generator.endArray();
         generator.end();
         generator.flush();
 
@@ -50,7 +50,7 @@ class Jackson2GeneratorTest {
         Jackson2Generator generator = binder.createGenerator(output);
         Jackson2CompiledName text = new Jackson2CompiledName("te\"xt");
         Jackson2CompiledName number = new Jackson2CompiledName("number");
-        generator.writeObjectStart();
+        generator.beginObject();
         generator.writeName(text);
         generator.writeString("value");
         generator.writeName(number);
@@ -61,7 +61,7 @@ class Jackson2GeneratorTest {
         generator.writeString(null);
         generator.writeName(new Jackson2CompiledName("nullValue"));
         generator.writeNull();
-        generator.writeObjectEnd();
+        generator.endObject();
         generator.close();
 
         assertEquals("{\"te\\\"xt\":\"value\",\"number\":42,\"decimal\":1.20,\"nullable\":null,\"nullValue\":null}", output.toString());
@@ -72,12 +72,12 @@ class Jackson2GeneratorTest {
         StringWriter output = new StringWriter();
         Jackson2Binder binder = new Jackson2Binder(new JsonFactory());
         try (Jackson2Generator generator = binder.createGenerator(output)) {
-            generator.writeArrayStart();
+            generator.beginArray();
             generator.writeUuid(new UUID(0L, 0L));
             generator.writeUuid(new UUID(-1L, -1L));
             generator.writeUuid(UUID.fromString("123e4567-e89b-12d3-a456-426614174000"));
             generator.writeUuid(null);
-            generator.writeArrayEnd();
+            generator.endArray();
         }
 
         assertEquals("[\"00000000-0000-0000-0000-000000000000\","

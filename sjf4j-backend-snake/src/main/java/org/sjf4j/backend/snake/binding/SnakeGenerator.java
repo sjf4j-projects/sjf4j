@@ -73,7 +73,7 @@ public final class SnakeGenerator extends StreamingGenerator {
      * Starts object scope as mapping event.
      */
     @Override
-    public void writeObjectStart() throws IOException {
+    public void beginObject() throws IOException {
         emitter.emit(new MappingStartEvent(null, null, true, null, null,
                 options.getDefaultFlowStyle()));
     }
@@ -82,7 +82,7 @@ public final class SnakeGenerator extends StreamingGenerator {
      * Ends object scope.
      */
     @Override
-    public void writeObjectEnd() throws IOException {
+    public void endObject() throws IOException {
         emitter.emit(new MappingEndEvent(null, null));
     }
 
@@ -90,7 +90,7 @@ public final class SnakeGenerator extends StreamingGenerator {
      * Starts array scope as sequence event.
      */
     @Override
-    public void writeArrayStart() throws IOException {
+    public void beginArray() throws IOException {
         emitter.emit(new SequenceStartEvent(null, null, true, null, null,
                 options.getDefaultFlowStyle()));
     }
@@ -99,7 +99,7 @@ public final class SnakeGenerator extends StreamingGenerator {
      * Ends array scope.
      */
     @Override
-    public void writeArrayEnd() throws IOException {
+    public void endArray() throws IOException {
         emitter.emit(new SequenceEndEvent(null, null));
     }
 

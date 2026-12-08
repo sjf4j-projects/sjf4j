@@ -28,22 +28,22 @@ public final class GsonGenerator extends StreamingGenerator {
     public JsonWriter nativeGenerator() { return writer; }
 
     @Override
-    public void writeObjectStart() throws IOException {
+    public void beginObject() throws IOException {
         writer.beginObject();
     }
 
     @Override
-    public void writeObjectEnd() throws IOException {
+    public void endObject() throws IOException {
         writer.endObject();
     }
 
     @Override
-    public void writeArrayStart() throws IOException {
+    public void beginArray() throws IOException {
         writer.beginArray();
     }
 
     @Override
-    public void writeArrayEnd() throws IOException {
+    public void endArray() throws IOException {
         writer.endArray();
     }
 

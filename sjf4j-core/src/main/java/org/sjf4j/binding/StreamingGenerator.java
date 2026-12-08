@@ -64,16 +64,16 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
      */
 
     /** Begins an object value. */
-    public abstract void writeObjectStart() throws IOException;
+    public abstract void beginObject() throws IOException;
 
     /** Ends the current object. */
-    public abstract void writeObjectEnd() throws IOException;
+    public abstract void endObject() throws IOException;
 
     /** Begins an array value. */
-    public abstract void writeArrayStart() throws IOException;
+    public abstract void beginArray() throws IOException;
 
     /** Ends the current array. */
-    public abstract void writeArrayEnd() throws IOException;
+    public abstract void endArray() throws IOException;
 
     public void writeObjectSeparator() throws IOException {
     }
@@ -323,7 +323,7 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
         } else if (raw instanceof Number) {
             writeNumberValue((Number) raw);
         } else if (raw instanceof Map) {
-            writeObjectStart();
+            beginObject();
             int count = 0;
             for (Map.Entry<?, ?> entry : ((Map<?, ?>) raw).entrySet()) {
                 Object child = entry.getValue();
@@ -331,10 +331,10 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
                 writeName((String) entry.getKey(), count++ > 0);
                 writeRaw(child, config);
             }
-            writeObjectEnd();
+            endObject();
         } else if (raw instanceof List) {
             List<?> list = (List<?>) raw;
-            writeArrayStart();
+            beginArray();
             if (list instanceof RandomAccess) {
                 for (int i = 0, size = list.size(); i < size; i++) {
                     if (i > 0) writeArraySeparator();
@@ -347,7 +347,7 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
                     writeRaw(child, config);
                 }
             }
-            writeArrayEnd();
+            endArray();
         } else {
             throw new BindingException("unsupported raw JSON node type '" + Types.name(raw) + "'");
         }

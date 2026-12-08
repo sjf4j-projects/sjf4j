@@ -17,9 +17,9 @@ class JsonpGeneratorTest {
         StringWriter output = new StringWriter();
         JsonpGenerator generator = new JsonpBinder().createGenerator(output);
 
-        generator.writeObjectStart();
+        generator.beginObject();
         generator.writeName("values");
-        generator.writeArrayStart();
+        generator.beginArray();
         generator.writeStringValue("text");
         generator.writeCharValue('x');
         generator.writeLongValue(1L);
@@ -34,8 +34,8 @@ class JsonpGeneratorTest {
         generator.writeNumberValue(new AtomicInteger(8));
         generator.writeString(null);
         generator.writeNumber(null);
-        generator.writeArrayEnd();
-        generator.writeObjectEnd();
+        generator.endArray();
+        generator.endObject();
         generator.end();
         generator.flush();
 
@@ -49,12 +49,12 @@ class JsonpGeneratorTest {
         StringWriter output = new StringWriter();
         JsonpGenerator generator = new JsonpBinder().createGenerator(output);
 
-        generator.writeObjectStart();
+        generator.beginObject();
         generator.writeName(new CompiledName("te\"xt"));
         generator.writeString("value");
         generator.writeName(new CompiledName("number"));
         generator.writeIntValue(42);
-        generator.writeObjectEnd();
+        generator.endObject();
         generator.close();
 
         assertEquals("{\"te\\\"xt\":\"value\",\"number\":42}", output.toString());
