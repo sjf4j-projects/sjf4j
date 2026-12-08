@@ -4,7 +4,6 @@ import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
 import org.sjf4j.Nodes;
 import org.sjf4j.exception.NodeException;
-import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 
@@ -20,7 +19,8 @@ import java.util.function.BiPredicate;
  *
  * <p>{@code N} is the adapted node type; {@code C} is the common type of
  * direct children. A homogeneous AST uses the same type for both, a
- * heterogeneous container may use {@code Object} for children, and a
+ * heterogeneous container may use {@code Object} for children. C also defines
+ * the type used when automatically creating missing children; a
  * scalar-only adapter uses {@code Object} for its unused child type.
  * An adapter need not support every JSON shape. Within one discovery scope,
  * adapter root types must not overlap: a node type may match only one adapter.
@@ -29,7 +29,10 @@ import java.util.function.BiPredicate;
  * <p>Node arguments are non-null. Structural reads preserve the original
  * representation: a present JSON null may be Java {@code null} or a native
  * node classified as {@link JsonType#NULL}. Presence is independent of the
- * returned value. Adapters that classify native JSON null must implement all
+ * returned value. A native JSON null is an existing scalar for structural writes:
+ * Ensure does not replace it, and it is not a writable parent. JSON value
+ * classification, conversion and encoding still treat it as null.
+ * Adapters that classify native JSON null must implement all
  * three strict scalar extraction methods to return Java {@code null} for it.
  * Value factories never receive JSON null during mapping.
  * Invalid shapes and external write values throw {@link NodeException}.
@@ -45,9 +48,7 @@ import java.util.function.BiPredicate;
  * Array indexes normalize negative values with {@code size + index};
  * invalid gets return {@code null}, while invalid set/remove and indexed add
  * throw. Indexed add accepts normalized indexes from {@code 0} through
- * {@code size}. Access helpers distinguish missing from present JSON null. A
- * null array write index denotes append; existing indexes and {@code size} are
- * puttable.</p>
+ * {@code size}. Presence is determined by key membership or normalized array bounds.</p>
  *
  * <p>Supported mutations store Java {@code null} using the container's JSON
  * null representation; they must not remove the member or element instead.
@@ -69,7 +70,7 @@ public interface ExternalNode<N, C> {
      */
     Class<N> nodeType();
 
-    /** Returns the common runtime type of direct children. */
+    /** Returns the declared type of direct children, including automatic creation. */
     Class<C> childType();
 
     /** Returns the JSON-semantic type of {@code node}. */
@@ -182,42 +183,6 @@ public interface ExternalNode<N, C> {
     /** Returns the original child at an array index; Java null alone does not imply absence. */
     default C getInArray(N node, int idx) {
         throw unsupported("getInArray");
-    }
-
-    /** Fills {@code out} with gettable object-child metadata. */
-    default void getAccessInObject(N node, String key, NodeWalker.Access out) {
-        C child = getInObject(node, key);
-        out.node = child;
-        out.present = child != null || containsInObject(node, key);
-    }
-
-    /**
-     * Fills {@code out} with settable object-child metadata. The writable type
-     * is normally {@link #childType()}, or a more specific member type.
-     */
-    default void putAccessInObject(N node, String key, NodeWalker.Access out) {
-        throw unsupported("putAccessInObject");
-    }
-
-    /** Fills {@code out} with gettable array-child metadata. */
-    default void getAccessInArray(N node, int idx, NodeWalker.Access out) {
-        C child = getInArray(node, idx);
-        out.node = child;
-        if (child != null) {
-            out.present = true;
-        } else {
-            int size = sizeInArray(node);
-            out.present = idx >= -size && idx < size;
-        }
-    }
-
-    /**
-     * Fills {@code out} with settable array-child metadata; null index means
-     * append. The writable type is normally {@link #childType()}, or a more
-     * specific element type.
-     */
-    default void putAccessInArray(N node, Integer idx, NodeWalker.Access out) {
-        throw unsupported("putAccessInArray");
     }
 
     /** Associates a value with an object key and returns the previous value. */

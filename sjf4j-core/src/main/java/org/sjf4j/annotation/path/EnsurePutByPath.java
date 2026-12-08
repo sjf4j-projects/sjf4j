@@ -13,8 +13,10 @@ import java.lang.annotation.Target;
  * Method parameters follow {@link PutByPath}. Missing intermediate object-like
  * nodes are allocated as {@code LinkedHashMap}, {@code JsonObject}, concrete map
  * or POJO types as appropriate; array-like nodes are allocated as
- * {@code ArrayList}, {@code JsonArray}, or concrete list types. Concrete
- * intermediate types must have an accessible no-argument constructor. The final
+ * {@code ArrayList}, {@code JsonArray}, or concrete list types. Only Java
+ * {@code null} and empty Optional slots are materialized; native JSON null
+ * is an existing scalar. Concrete Java intermediate types require a supported
+ * constructor; external types use their native container factories. The final
  * write returns the previous value when available; append targets return
  * {@code null}.</p>
  *

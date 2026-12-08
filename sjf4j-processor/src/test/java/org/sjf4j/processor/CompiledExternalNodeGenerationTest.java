@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,7 +43,7 @@ class CompiledExternalNodeGenerationTest {
         String generated = result.generatedSource("fixture/Paths_Impl.java");
         assertTrue(generated.contains(".payload()"), generated);
         assertTrue(generated.contains("JsonType.of("), generated);
-        assertTrue(generated.contains("NodeWalker.tryAccessInObject("), generated);
+        assertTrue(generated.contains("NodeWalker.tryAccessForGetInObject("), generated);
         assertTrue(generated.contains("NodeWalker.forEachArray("), generated);
         assertFalse(generated.contains(".find("), generated);
     }
@@ -223,8 +224,9 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(mapperSource.contains("Extensions.ADAPTER.getInObject("), mapperSource);
         assertTrue(mapperSource.contains("Extensions.ADAPTER.sizeInArray("), mapperSource);
         assertTrue(mapperSource.contains("Extensions.ADAPTER.getInArray("), mapperSource);
-        assertTrue(findSource.contains("Extensions.ADAPTER.getAccessInObject("), findSource);
-        assertTrue(findSource.contains("Extensions.ADAPTER.getAccessInArray("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.getInObject("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.containsInObject("), findSource);
+        assertTrue(findSource.contains("Extensions.ADAPTER.getInArray("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.forEachObject("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.forEachArray("), findSource);
         assertTrue(findSource.contains("Extensions.ADAPTER.sizeInArray("), findSource);
@@ -277,6 +279,10 @@ class CompiledExternalNodeGenerationTest {
             assertEquals(java.util.List.of(object), finds.getMethod("matching", java.util.List.class).invoke(find, nodes));
             assertEquals(java.util.List.of(object, presentNull), finds.getMethod("present", java.util.List.class).invoke(find, nodes));
             assertEquals(java.util.List.of(array), finds.getMethod("indexed", java.util.List.class).invoke(find, nodes));
+            Object nullArray = node.getConstructor(boolean.class).newInstance(true);
+            paths.getMethod("append", node, Object.class).invoke(nav, nullArray, (Object) null);
+            assertEquals(java.util.Collections.singletonList(null), finds.getMethod("last", node).invoke(find, nullArray));
+            assertEquals(java.util.List.of(), finds.getMethod("last", node).invoke(find, node.getConstructor(boolean.class).newInstance(true)));
             assertEquals(null, org.sjf4j.external.ExternalRegistry.resolve(node));
         }
     }
@@ -312,11 +318,17 @@ class CompiledExternalNodeGenerationTest {
                 + "return i < 0 || i >= node.elements.size() ? null : node.elements.get(i); } "
                 + "public Tree setInArray(Tree node,int index,Object value) { "
                 + "return node.elements.set(index < 0 ? node.elements.size()+index : index,(Tree)value); } "
-                + "public void addInArray(Tree node,Object value) { node.elements.add((Tree)value); } }; "
+                + "public void addInArray(Tree node,Object value) { node.elements.add((Tree)value); } "
+                + "public Tree createObjectNode(Class<?> type) { return new Tree(false); } "
+                + "public Tree createArrayNode(Class<?> type) { return new Tree(true); } }; "
+                + "@EnsurePutByPath(\"$.detail.name\") Tree ensureDetail(Tree root, Tree value); "
+                + "@EnsurePutByPath(\"$.items[+].name\") Tree ensureAppend(Tree root, Tree value); "
                 + "@PutByPath(\"$.items\") Tree items(Tree root, Tree items); "
                 + "@PutByPath(\"$.items[+]\") void append(Tree root, Tree value); "
                 + "@PutByPath(\"$.items[-1]\") Tree replace(Tree root, Tree value); "
                 + "@GetByPath(\"$.items[-1]\") Tree last(Tree root); "
+                + "@PutIfParentPresentByPath(\"$.items[-1]\") Tree conditional(Tree root, Tree value); "
+                + "@EnsurePutIfAbsentByPath(\"$.name\") Tree absent(Tree root, Tree value); "
                 + "@FindByPath(\"$.items[-1]\") List<Tree> find(Tree root); "
                 + "@PutByPath(\"$.detail\") Tree detail(Tree root,Tree value); "
                 + "@PutByPath(\"$.name\") Tree name(Tree root,Tree value); "
@@ -332,9 +344,10 @@ class CompiledExternalNodeGenerationTest {
         assertTrue(generated.contains("TreePaths.ADAPTER.getInArray("), generated);
         assertTrue(generated.contains("TreePaths.ADAPTER.addInArray("), generated);
         assertTrue(generated.contains("TreePaths.ADAPTER.setInArray("), generated);
-        assertTrue(generated.contains("TreePaths.ADAPTER.getAccessInArray("), generated);
+        assertTrue(generated.contains("TreePaths.ADAPTER.sizeInArray("), generated);
+        assertFalse(generated.contains("ADAPTER.accessForGetIn"), generated);
         assertFalse(generated.contains("NodeWalker.getIn"), generated);
-        assertFalse(generated.contains("NodeWalker.getAccessIn"), generated);
+        assertFalse(generated.contains("NodeWalker.accessForGetIn"), generated);
         assertFalse(generated.contains("NodeWalker.forEach"), generated);
         assertTrue(generated.contains("TreePaths.ADAPTER.toString("), generated);
         try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
@@ -359,6 +372,28 @@ class CompiledExternalNodeGenerationTest {
 
             Object first = tree.getConstructor(String.class).newInstance("first");
             Object nil = tree.getConstructor(String.class).newInstance((Object) null);
+            assertEquals(null, paths.getMethod("last", tree).invoke(nav, first));
+            Object wrongRoot = constructor.newInstance(false);
+            paths.getMethod("items", tree, tree).invoke(nav, wrongRoot, first);
+            assertEquals(null, paths.getMethod("last", tree).invoke(nav, wrongRoot));
+            paths.getMethod("items", tree, tree).invoke(nav, wrongRoot, nil);
+            assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> paths.getMethod("conditional", tree, tree).invoke(nav, wrongRoot, first));
+            paths.getMethod("name", tree, tree).invoke(nav, wrongRoot, nil);
+            assertEquals(nil, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, first));
+            assertEquals(nil, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, nil));
+            paths.getMethod("detail", tree, tree).invoke(nav, wrongRoot, nil);
+            assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> paths.getMethod("ensureDetail", tree, tree).invoke(nav, wrongRoot, first));
+            paths.getMethod("detail", tree, tree).invoke(nav, wrongRoot, (Object) null);
+            paths.getMethod("ensureDetail", tree, tree).invoke(nav, wrongRoot, first);
+            paths.getMethod("items", tree, tree).invoke(nav, wrongRoot, (Object) null);
+            Object detail = ((Map<?,?>) tree.getField("fields").get(wrongRoot)).get("detail");
+            assertEquals(first, ((Map<?,?>) tree.getField("fields").get(detail)).get("name"));
+            paths.getMethod("ensureAppend", tree, tree).invoke(nav, wrongRoot, first);
+            Object items = ((Map<?,?>) tree.getField("fields").get(wrongRoot)).get("items");
+            Object appended = ((java.util.List<?>) tree.getField("elements").get(items)).get(0);
+            assertEquals(first, ((Map<?,?>) tree.getField("fields").get(appended)).get("name"));
             Object firstDetail = constructor.newInstance(false);
             Object nilDetail = constructor.newInstance(false);
             Object missing = constructor.newInstance(false);

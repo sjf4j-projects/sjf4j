@@ -11,7 +11,6 @@ import jakarta.json.JsonValue;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
-import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 import org.sjf4j.util.Types;
@@ -179,25 +178,6 @@ public final class JsonpNode implements ExternalNode<JsonValue, JsonValue> {
         JsonArray array = _array(node);
         idx = _index(idx, array.size());
         return idx >= 0 && idx < array.size() ? array.get(idx) : null;
-    }
-
-    @Override
-    public void getAccessInObject(JsonValue node, String key, NodeWalker.Access out) {
-        JsonObject object = _object(node);
-        out.node = object.get(key);
-        out.present = object.containsKey(key);
-    }
-
-    @Override
-    public void getAccessInArray(JsonValue node, int idx, NodeWalker.Access out) {
-        JsonArray array = _array(node);
-        out.node = null;
-        out.present = false;
-        idx = _index(idx, array.size());
-        if (idx >= 0 && idx < array.size()) {
-            out.node = array.get(idx);
-            out.present = true;
-        }
     }
 
     @Override

@@ -168,7 +168,7 @@ public final class Types {
             this.type = type;
             this.target = target;
             this.index = index;
-            this.hash = Objects.hash(type, target, index);
+            this.hash = 31 * (31 * type.hashCode() + target.hashCode()) + index;
         }
 
         @Override
@@ -191,6 +191,10 @@ public final class Types {
      */
     public static Type resolveTypeArgument(Type type, Class<?> target, int index) {
         if (type == null || type == Object.class) return Object.class;
+        if (target == Map.class && (type == HashMap.class || type == java.util.LinkedHashMap.class)
+                || target == java.util.List.class && type == java.util.ArrayList.class) {
+            return Object.class;
+        }
         if (type instanceof ParameterizedType) {
             ParameterizedType pt = ((ParameterizedType) type);
             if (pt.getRawType() == target) {

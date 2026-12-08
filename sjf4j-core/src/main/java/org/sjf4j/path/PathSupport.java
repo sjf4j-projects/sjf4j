@@ -7,12 +7,13 @@ import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.node.NodeWalker;
 
+
 /**
- * Direct evaluation of statically known filter member and index paths.
+ * Shared path operations for generated navigators.
  *
  * <p>Generated navigators provide precomputed path segments, avoiding
- * runtime JSONPath parsing and FilterExpr interpretation. Object and array access
- * retain the same present-null versus absent semantics as JSONPath.</p>
+ * runtime JSONPath parsing and FilterExpr interpretation. Filter access retains
+ * present-null versus absent.</p>
  */
 public final class PathSupport {
     private PathSupport() {
@@ -29,7 +30,7 @@ public final class PathSupport {
             if (node == null || !JsonType.of(node).isObject()) {
                 return FilterExpr.PathExpr.NOTHING;
             }
-            NodeWalker.getAccessInObject(node, member, access);
+            NodeWalker.accessForGetInObject(node, member, access);
             if (!access.present) return FilterExpr.PathExpr.NOTHING;
             node = access.node;
         }
@@ -50,10 +51,10 @@ public final class PathSupport {
             JsonType type = JsonType.of(node);
             if (selector instanceof String) {
                 if (!type.isObject()) return FilterExpr.PathExpr.NOTHING;
-                NodeWalker.getAccessInObject(node, (String) selector, access);
+                NodeWalker.accessForGetInObject(node, (String) selector, access);
             } else {
                 if (!type.isArray()) return FilterExpr.PathExpr.NOTHING;
-                NodeWalker.getAccessInArray(node, (Integer) selector, access);
+                NodeWalker.accessForGetInArray(node, (Integer) selector, access);
             }
             if (!access.present) return FilterExpr.PathExpr.NOTHING;
             node = access.node;

@@ -50,25 +50,71 @@ class NodeWalkerTest {
     }
 
     @Test
+    void tolerantValueReadsCollapseAbsenceWithoutUnwrappingStoredChildren() {
+        Optional<String> stored = Optional.empty();
+        Map<String, Object> object = new HashMap<>();
+        object.put("value", stored);
+        object.put("nil", null);
+        assertSame(stored, NodeWalker.tryGetInObject(Optional.of(Optional.of(object)), "value"));
+        assertNull(NodeWalker.tryGetInObject(object, "nil"));
+        assertNull(NodeWalker.tryGetInObject(object, "missing"));
+        assertNull(NodeWalker.tryGetInObject(null, "value"));
+        assertNull(NodeWalker.tryGetInObject(Optional.of(Optional.empty()), "value"));
+        assertNull(NodeWalker.tryGetInObject(OptionalInt.of(1), "value"));
+        assertNull(NodeWalker.tryGetInObject(new JsonArray(), "value"));
+        assertNull(NodeWalker.tryGetInObject(new BoundValue("atomic"), "raw"));
+        assertEquals("visible", NodeWalker.tryGetInObject(new ReadWriteBean(), "readOnly"));
+        assertNull(NodeWalker.tryGetInObject(new ReadWriteBean(), "writeOnly"));
+        DynamicObject dynamic = new DynamicObject();
+        dynamic.put("dynamic", stored);
+        assertSame(stored, NodeWalker.tryGetInObject(dynamic, "dynamic"));
+        assertNull(NodeWalker.tryGetInObject(dynamic, "missing"));
+        assertNull(NodeWalker.tryGetInArray(dynamic, 0));
+        assertNull(NodeWalker.tryGetInObject(Optional.of(OptionalInt.of(3)), "value"));
+        JsonObject json = new JsonObject();
+        json.put("value", stored);
+        assertSame(stored, NodeWalker.tryGetInObject(json, "value"));
+
+        List<Object> list = Arrays.asList(null, stored);
+        assertSame(stored, NodeWalker.tryGetInArray(Optional.of(Optional.of(list)), -1));
+        assertNull(NodeWalker.tryGetInArray(list, 0));
+        assertNull(NodeWalker.tryGetInArray(list, -3));
+        assertNull(NodeWalker.tryGetInArray(list, 2));
+        assertEquals(2, NodeWalker.tryGetInArray(new int[]{1, 2}, -1));
+        assertNull(NodeWalker.tryGetInArray(new int[]{1, 2}, 2));
+        JsonArray array = new JsonArray();
+        array.add(stored);
+        assertSame(stored, NodeWalker.tryGetInArray(array, -1));
+        assertNull(NodeWalker.tryGetInArray(null, 0));
+        assertNull(NodeWalker.tryGetInArray(Optional.empty(), 0));
+        assertNull(NodeWalker.tryGetInArray(Optional.of(new LinkedHashSet<>(list)), 0));
+        assertNull(NodeWalker.tryGetInArray(object, 0));
+        assertNull(NodeWalker.tryGetInArray(json, 0));
+        assertNull(NodeWalker.tryGetInArray(OptionalLong.of(1), 0));
+        assertThrows(NodeException.class, () -> NodeWalker.getInObject("scalar", "value"));
+        assertThrows(NodeException.class, () -> NodeWalker.getInArray(new LinkedHashSet<>(list), 0));
+    }
+
+    @Test
     void tolerantAccessUnwrapsOnlyTheOwnerAndPreservesStoredWrappers() {
         NodeWalker.Access access = new NodeWalker.Access();
         Map<String, Object> object = new HashMap<>();
         Optional<String> stored = Optional.empty();
         object.put("0", stored);
         Object wrapped = Optional.of(Optional.of(object));
-        NodeWalker.tryAccessInObject(wrapped, "0", access);
+        NodeWalker.tryAccessForGetInObject(wrapped, "0", access);
         assertTrue(access.present);
         assertSame(stored, access.node);
-        NodeWalker.tryAccessInArray(wrapped, 0, access);
+        NodeWalker.tryAccessForGetInArray(wrapped, 0, access);
         assertFalse(access.present);
         assertNull(access.node);
-        NodeWalker.tryAccessInArray(Optional.of(Optional.of(Arrays.asList(stored))), 0, access);
+        NodeWalker.tryAccessForGetInArray(Optional.of(Optional.of(Arrays.asList(stored))), 0, access);
         assertTrue(access.present);
         assertSame(stored, access.node);
-        NodeWalker.tryAccessInObject(Optional.of(Optional.empty()), "0", access);
+        NodeWalker.tryAccessForGetInObject(Optional.of(Optional.empty()), "0", access);
         assertFalse(access.present);
         assertNull(access.node);
-        NodeWalker.tryAccessInArray(Optional.of(OptionalInt.of(3)), 0, access);
+        NodeWalker.tryAccessForGetInArray(Optional.of(OptionalInt.of(3)), 0, access);
         assertFalse(access.present);
         assertNull(access.node);
     }
@@ -80,42 +126,42 @@ class NodeWalkerTest {
         object.put("0", null);
         object.put("-", Optional.empty());
         Object wrapped = Optional.of(Optional.of(object));
-        NodeWalker.tryAccessInObject(wrapped, "0", access);
+        NodeWalker.tryAccessForGetInObject(wrapped, "0", access);
         assertTrue(access.present);
         assertNull(access.node);
-        NodeWalker.tryAccessInObject(wrapped, "-", access);
+        NodeWalker.tryAccessForGetInObject(wrapped, "-", access);
         assertTrue(access.present);
         assertSame(object.get("-"), access.node);
-        NodeWalker.tryAccessInArray(wrapped, 0, access);
+        NodeWalker.tryAccessForGetInArray(wrapped, 0, access);
         assertFalse(access.present);
         assertNull(access.node);
-        NodeWalker.tryAccessInObject(OptionalInt.of(3), "0", access);
+        NodeWalker.tryAccessForGetInObject(OptionalInt.of(3), "0", access);
         assertFalse(access.present);
-        NodeWalker.tryAccessInObject(Optional.empty(), "0", access);
+        NodeWalker.tryAccessForGetInObject(Optional.empty(), "0", access);
         assertFalse(access.present);
-        NodeWalker.tryAccessInArray(Arrays.asList(1, null), -1, access);
+        NodeWalker.tryAccessForGetInArray(Arrays.asList(1, null), -1, access);
         assertTrue(access.present);
         assertNull(access.node);
-        NodeWalker.tryAccessInArray(new int[]{1, 2}, 2, access);
+        NodeWalker.tryAccessForGetInArray(new int[]{1, 2}, 2, access);
         assertFalse(access.present);
-        NodeWalker.tryAccessInObject(Arrays.asList(1), "0", access);
+        NodeWalker.tryAccessForGetInObject(Arrays.asList(1), "0", access);
         assertFalse(access.present);
-        NodeWalker.tryAccessInObject(new BoundValue("atomic"), "raw", access);
+        NodeWalker.tryAccessForGetInObject(new BoundValue("atomic"), "raw", access);
         assertFalse(access.present);
-        NodeWalker.tryAccessInObject(new ReadWriteBean(), "readOnly", access);
+        NodeWalker.tryAccessForGetInObject(new ReadWriteBean(), "readOnly", access);
         assertTrue(access.present);
         assertEquals("visible", access.node);
-        NodeWalker.tryAccessInObject(new ReadWriteBean(), "writeOnly", access);
+        NodeWalker.tryAccessForGetInObject(new ReadWriteBean(), "writeOnly", access);
         assertFalse(access.present);
-        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(object, 0, access));
-        assertThrows(NodeException.class, () -> NodeWalker.getAccessInObject("scalar", "x", access));
-        NodeWalker.tryAccessInArray(new LinkedHashSet<>(), 0, access);
-        assertFalse(access.present);
-        assertNull(access.node);
-        NodeWalker.tryAccessInArray(Optional.of(new LinkedHashSet<>(Arrays.asList(1, 2))), -1, access);
+        assertThrows(NodeException.class, () -> NodeWalker.accessForGetInArray(object, 0, access));
+        assertThrows(NodeException.class, () -> NodeWalker.accessForGetInObject("scalar", "x", access));
+        NodeWalker.tryAccessForGetInArray(new LinkedHashSet<>(), 0, access);
         assertFalse(access.present);
         assertNull(access.node);
-        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(new LinkedHashSet<>(), 0, access));
+        NodeWalker.tryAccessForGetInArray(Optional.of(new LinkedHashSet<>(Arrays.asList(1, 2))), -1, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertThrows(NodeException.class, () -> NodeWalker.accessForGetInArray(new LinkedHashSet<>(), 0, access));
     }
 
     @Test
@@ -383,9 +429,9 @@ class NodeWalkerTest {
         assertEquals(Arrays.asList("$"), walkPaths(set, NodeWalker.WalkTarget.ARRAY, -1));
 
         NodeWalker.Access access = new NodeWalker.Access();
-        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(set, 0, access));
-        assertThrows(NodeException.class, () -> NodeWalker.putAccessInArray(set, null, 0, access));
-        NodeWalker.putAccessInArray(set, null, null, access);
+        assertThrows(NodeException.class, () -> NodeWalker.accessForGetInArray(set, 0, access));
+        assertThrows(NodeException.class, () -> NodeWalker.accessForPutInArray(set, null, 0, access));
+        NodeWalker.accessForPutInArray(set, null, null, access);
         assertTrue(access.puttable);
         assertNull(access.node);
     }
@@ -395,48 +441,48 @@ class NodeWalkerTest {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("empty", null);
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.getAccessInObject(map, "empty", access);
+        NodeWalker.accessForGetInObject(map, "empty", access);
         assertTrue(access.present);
         assertNull(access.node);
-        NodeWalker.getAccessInObject(map, "missing", access);
+        NodeWalker.accessForGetInObject(map, "missing", access);
         assertFalse(access.present);
-        NodeWalker.putAccessInObject(map, new TypeReference<Map<String, Integer>>() {}.getType(),
+        NodeWalker.accessForPutInObject(map, new TypeReference<Map<String, Integer>>() {}.getType(),
                 "empty", access);
         assertTrue(access.puttable);
         assertEquals(Integer.class, access.type);
 
         JsonObject json = JsonObject.of("empty", null);
-        NodeWalker.getAccessInObject(json, "empty", access);
+        NodeWalker.accessForGetInObject(json, "empty", access);
         assertTrue(access.present);
-        NodeWalker.getAccessInObject(json, "missing", access);
+        NodeWalker.accessForGetInObject(json, "missing", access);
         assertFalse(access.present);
-        NodeWalker.putAccessInObject(json, null, "missing", access);
+        NodeWalker.accessForPutInObject(json, null, "missing", access);
         assertTrue(access.puttable);
         assertEquals(Object.class, access.type);
 
         ReadWriteBean bean = new ReadWriteBean();
         bean.setWriteOnly("secret");
-        NodeWalker.getAccessInObject(bean, "readOnly", access);
+        NodeWalker.accessForGetInObject(bean, "readOnly", access);
         assertTrue(access.present);
         assertEquals("visible", access.node);
-        NodeWalker.putAccessInObject(bean, ReadWriteBean.class, "readOnly", access);
+        NodeWalker.accessForPutInObject(bean, ReadWriteBean.class, "readOnly", access);
         assertFalse(access.puttable);
         assertEquals(String.class, access.type);
-        NodeWalker.getAccessInObject(bean, "writeOnly", access);
+        NodeWalker.accessForGetInObject(bean, "writeOnly", access);
         assertFalse(access.present);
-        NodeWalker.putAccessInObject(bean, ReadWriteBean.class, "writeOnly", access);
+        NodeWalker.accessForPutInObject(bean, ReadWriteBean.class, "writeOnly", access);
         assertTrue(access.puttable);
         assertNull(access.node);
         assertEquals(String.class, access.type);
-        NodeWalker.putAccessInObject(bean, ReadWriteBean.class, "missing", access);
+        NodeWalker.accessForPutInObject(bean, ReadWriteBean.class, "missing", access);
         assertFalse(access.puttable);
         assertNull(access.node);
 
         DynamicObject dynamic = new DynamicObject();
         dynamic.put("extra", null);
-        NodeWalker.getAccessInObject(dynamic, "extra", access);
+        NodeWalker.accessForGetInObject(dynamic, "extra", access);
         assertTrue(access.present);
-        NodeWalker.putAccessInObject(dynamic, DynamicObject.class, "extra", access);
+        NodeWalker.accessForPutInObject(dynamic, DynamicObject.class, "extra", access);
         assertTrue(access.puttable);
         assertEquals(Object.class, access.type);
     }
@@ -445,43 +491,77 @@ class NodeWalkerTest {
     void arrayAccessNormalizesIndexesAndDistinguishesAppendFromMissing() {
         NodeWalker.Access access = new NodeWalker.Access();
         List<String> list = new ArrayList<>(Arrays.asList("one", null));
-        NodeWalker.getAccessInArray(list, -1, access);
+        NodeWalker.accessForGetInArray(list, -1, access);
         assertTrue(access.present);
         assertNull(access.node);
-        NodeWalker.getAccessInArray(list, -3, access);
+        NodeWalker.accessForGetInArray(list, -3, access);
         assertFalse(access.present);
-        NodeWalker.putAccessInArray(list, new TypeReference<List<String>>() {}.getType(), 2, access);
+        NodeWalker.accessForPutInArray(list, new TypeReference<List<String>>() {}.getType(), 2, access);
         assertTrue(access.puttable);
         assertEquals(String.class, access.type);
         assertNull(access.node);
-        NodeWalker.putAccessInArray(list, null, 3, access);
+        NodeWalker.accessForPutInArray(list, null, 3, access);
         assertFalse(access.puttable);
-        NodeWalker.putAccessInArray(list, null, -2, access);
+        NodeWalker.accessForPutInArray(list, null, -2, access);
         assertTrue(access.puttable);
         assertEquals("one", access.node);
 
         JsonArray json = JsonArray.of("one", null);
-        NodeWalker.getAccessInArray(json, -1, access);
+        NodeWalker.accessForGetInArray(json, -1, access);
         assertTrue(access.present);
         assertNull(access.node);
-        NodeWalker.getAccessInArray(json, 2, access);
+        NodeWalker.accessForGetInArray(json, 2, access);
         assertFalse(access.present);
-        NodeWalker.putAccessInArray(json, null, 2, access);
+        NodeWalker.accessForPutInArray(json, null, 2, access);
         assertTrue(access.puttable);
-        NodeWalker.putAccessInArray(json, null, -3, access);
+        NodeWalker.accessForPutInArray(json, null, -3, access);
         assertFalse(access.puttable);
 
         int[] primitive = {4, 5};
-        NodeWalker.getAccessInArray(primitive, -1, access);
+        NodeWalker.accessForGetInArray(primitive, -1, access);
         assertTrue(access.present);
         assertEquals(5, access.node);
-        NodeWalker.putAccessInArray(primitive, int[].class, -1, access);
+        NodeWalker.accessForPutInArray(primitive, int[].class, -1, access);
         assertEquals(int.class, access.type);
         assertEquals(5, access.node);
         assertTrue(access.puttable);
-        NodeWalker.putAccessInArray(primitive, int[].class, null, access);
+        NodeWalker.accessForPutInArray(primitive, int[].class, null, access);
         assertFalse(access.puttable);
-        NodeWalker.putAccessInArray(primitive, int[].class, 2, access);
+        NodeWalker.accessForPutInArray(primitive, int[].class, 2, access);
+        assertFalse(access.puttable);
+    }
+
+    @Test
+    void metadataOnlyWriteAccessDoesNotReadChildren() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Map<String, String> map = new LinkedHashMap<String, String>() {
+            @Override public String get(Object key) {
+                throw new AssertionError("unexpected member read");
+            }
+        };
+        map.put("value", "stored");
+        access.node = "stale";
+        NodeWalker.accessForPutInObject(map, new TypeReference<Map<String, String>>() {}.getType(),
+                "value", access, false);
+        assertTrue(access.puttable);
+        assertEquals(String.class, access.type);
+        assertNull(access.node);
+
+        List<String> list = new ArrayList<String>() {
+            @Override public String get(int index) {
+                throw new AssertionError("unexpected element read");
+            }
+        };
+        list.add("stored");
+        Type type = new TypeReference<List<String>>() {}.getType();
+        access.node = "stale";
+        NodeWalker.accessForPutInArray(list, type, -1, access, false);
+        assertTrue(access.puttable);
+        assertEquals(String.class, access.type);
+        assertNull(access.node);
+        NodeWalker.accessForPutInArray(list, type, 1, access, false);
+        assertTrue(access.puttable);
+        NodeWalker.accessForPutInArray(list, type, 2, access, false);
         assertFalse(access.puttable);
     }
 
@@ -493,13 +573,13 @@ class NodeWalkerTest {
         assertThrows(NodeException.class, () -> NodeWalker.sizeInObject(42));
         assertThrows(NodeException.class, () -> NodeWalker.keySetInObject(42));
         assertThrows(NodeException.class, () -> NodeWalker.entrySetInObject(42));
-        assertThrows(NodeException.class, () -> NodeWalker.getAccessInObject(42, "key", access));
-        assertThrows(NodeException.class, () -> NodeWalker.putAccessInObject(42, null, "key", access));
+        assertThrows(NodeException.class, () -> NodeWalker.accessForGetInObject(42, "key", access));
+        assertThrows(NodeException.class, () -> NodeWalker.accessForPutInObject(42, null, "key", access));
         assertThrows(NodeException.class, () -> NodeWalker.forEachArray("scalar", (index, value) -> {}));
         assertThrows(NodeException.class, () -> NodeWalker.anyMatchInArray("scalar", (index, value) -> true));
         assertThrows(NodeException.class, () -> NodeWalker.sizeInArray("scalar"));
-        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray("scalar", 0, access));
-        assertThrows(NodeException.class, () -> NodeWalker.putAccessInArray("scalar", null, 0, access));
+        assertThrows(NodeException.class, () -> NodeWalker.accessForGetInArray("scalar", 0, access));
+        assertThrows(NodeException.class, () -> NodeWalker.accessForPutInArray("scalar", null, 0, access));
     }
 
     @Test
@@ -626,10 +706,10 @@ class NodeWalkerTest {
         NodeWalker.Access access = new NodeWalker.Access();
         access.type = String.class;
         access.puttable = true;
-        NodeWalker.getAccessInObject(wrapped, "empty", access);
+        NodeWalker.accessForGetInObject(wrapped, "empty", access);
         assertTrue(access.present);
         assertSame(empty, access.node);
-        NodeWalker.getAccessInObject(wrapped, "missing", access);
+        NodeWalker.accessForGetInObject(wrapped, "missing", access);
         assertFalse(access.present);
         assertNull(access.node);
         assertSame(String.class, access.type);
@@ -646,7 +726,7 @@ class NodeWalkerTest {
         assertEquals(1, NodeWalker.getInObject(Optional.of(JsonObject.of("x", 1)), "x"));
         DynamicObject dynamic = new DynamicObject();
         dynamic.put("extra", 2);
-        NodeWalker.getAccessInObject(Optional.of(dynamic), "extra", access);
+        NodeWalker.accessForGetInObject(Optional.of(dynamic), "extra", access);
         assertTrue(access.present);
         assertEquals(2, access.node);
     }
@@ -675,10 +755,10 @@ class NodeWalkerTest {
         assertEquals(1, calls.get());
 
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.getAccessInArray(wrapped, -1, access);
+        NodeWalker.accessForGetInArray(wrapped, -1, access);
         assertTrue(access.present);
         assertSame(empty, access.node);
-        NodeWalker.getAccessInArray(wrapped, 2, access);
+        NodeWalker.accessForGetInArray(wrapped, 2, access);
         assertFalse(access.present);
         assertNull(access.node);
 
@@ -688,7 +768,7 @@ class NodeWalkerTest {
         assertEquals(2, NodeWalker.sizeInArray(set));
         assertTrue(NodeWalker.anyMatchInArray(set, (i, child) -> i == 1 && child.equals(2)));
         assertThrows(NodeException.class, () -> NodeWalker.getInArray(set, 0));
-        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(set, 0, access));
+        assertThrows(NodeException.class, () -> NodeWalker.accessForGetInArray(set, 0, access));
     }
 
     @Test
@@ -850,7 +930,7 @@ class NodeWalkerTest {
         Object wrapped = Optional.of(Optional.of(map));
         Type mapType = new TypeReference<Optional<Optional<Map<String, Optional<ReadWriteBean>>>>>() {}.getType();
         Type childType = new TypeReference<Optional<ReadWriteBean>>() {}.getType();
-        NodeWalker.putAccessInObject(wrapped, mapType, "child", access);
+        NodeWalker.accessForPutInObject(wrapped, mapType, "child", access);
         assertTrue(access.puttable);
         assertSame(map.get("child"), access.node);
         assertEquals(childType, access.type);
@@ -861,13 +941,13 @@ class NodeWalkerTest {
 
         GenericOptionalBean<ReadWriteBean> bean = new GenericOptionalBean<>();
         Type beanType = new TypeReference<Optional<GenericOptionalBean<ReadWriteBean>>>() {}.getType();
-        NodeWalker.putAccessInObject(Optional.of(bean), beanType, "child", access);
+        NodeWalker.accessForPutInObject(Optional.of(bean), beanType, "child", access);
         assertTrue(access.puttable);
         assertEquals(childType, access.type);
 
         List<Object> list = new ArrayList<>();
         Type listType = new TypeReference<Optional<List<Optional<ReadWriteBean>>>>() {}.getType();
-        NodeWalker.putAccessInArray(Optional.of(list), listType, null, access);
+        NodeWalker.accessForPutInArray(Optional.of(list), listType, null, access);
         assertTrue(access.puttable);
         assertNull(access.node);
         assertEquals(childType, access.type);
@@ -875,21 +955,21 @@ class NodeWalkerTest {
         assertTrue(((Optional<?>) list.get(0)).get() instanceof ReadWriteBean);
 
         Type setType = new TypeReference<Optional<Set<Optional<ReadWriteBean>>>>() {}.getType();
-        NodeWalker.putAccessInArray(Optional.of(new LinkedHashSet<>()), setType, null, access);
+        NodeWalker.accessForPutInArray(Optional.of(new LinkedHashSet<>()), setType, null, access);
         assertTrue(access.puttable);
         assertEquals(childType, access.type);
 
         Optional<?>[] array = {Optional.empty()};
         Type arrayType = new TypeReference<Optional<Optional<ReadWriteBean>[]>>() {}.getType();
-        NodeWalker.putAccessInArray(Optional.of(array), arrayType, 0, access);
+        NodeWalker.accessForPutInArray(Optional.of(array), arrayType, 0, access);
         assertTrue(access.puttable);
         assertEquals(childType, access.type);
         NodeWalker.setInArray(Optional.of(array), 0, NodeWalker.createObjectNode(access.type));
         assertTrue(array[0].get() instanceof ReadWriteBean);
-        NodeWalker.putAccessInArray(Optional.of(array), arrayType, 1, access);
+        NodeWalker.accessForPutInArray(Optional.of(array), arrayType, 1, access);
         assertFalse(access.puttable);
 
-        NodeWalker.putAccessInObject(Optional.of(map), Object.class, "child", access);
+        NodeWalker.accessForPutInObject(Optional.of(map), Object.class, "child", access);
         assertTrue(access.puttable);
         assertSame(created, access.node);
         assertEquals(Object.class, Types.rawClazz(access.type));
@@ -921,13 +1001,13 @@ class NodeWalkerTest {
     void rawOwnerPutAccessPreservesDeclaredUpperBounds() {
         BoundedBean<JsonObject> bean = new BoundedBean<>();
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.putAccessInObject(bean, BoundedBean.class, "child", access);
+        NodeWalker.accessForPutInObject(bean, BoundedBean.class, "child", access);
         assertEquals(JsonObject.class, Types.rawClazz(access.type));
 
         JsonPath.parse("$.child.name").ensurePut(bean, "test");
         assertEquals("test", bean.child.getNode("name"));
 
-        NodeWalker.putAccessInObject(Optional.of(bean), Optional.class, "optionalChild", access);
+        NodeWalker.accessForPutInObject(Optional.of(bean), Optional.class, "optionalChild", access);
         assertEquals(Optional.class, Types.rawClazz(access.type));
         assertEquals(JsonObject.class,
                 Types.rawClazz(Types.resolveTypeArgument(access.type, Optional.class, 0)));
@@ -945,8 +1025,8 @@ class NodeWalkerTest {
         NodeWalker.Access access = new NodeWalker.Access();
         assertThrows(NullPointerException.class, () -> NodeWalker.putInObject(empty, "x", 1));
         assertThrows(NullPointerException.class, () -> NodeWalker.addInArray(empty, 1));
-        assertThrows(NullPointerException.class, () -> NodeWalker.putAccessInObject(empty, Optional.class, "x", access));
-        assertThrows(NullPointerException.class, () -> NodeWalker.putAccessInArray(empty, Optional.class, 0, access));
+        assertThrows(NullPointerException.class, () -> NodeWalker.accessForPutInObject(empty, Optional.class, "x", access));
+        assertThrows(NullPointerException.class, () -> NodeWalker.accessForPutInArray(empty, Optional.class, 0, access));
         assertThrows(NodeException.class, () -> NodeWalker.putInObject(OptionalInt.of(1), "x", 2));
         assertThrows(NodeException.class, () -> NodeWalker.addInArray(OptionalDouble.of(1), 2));
     }
