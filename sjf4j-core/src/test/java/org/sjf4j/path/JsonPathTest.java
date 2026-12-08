@@ -400,11 +400,12 @@ public class JsonPathTest {
         assertNull(nil.getNode(wrapped));
         assertFalse(JsonPointer.parse("/0/0/1").contains(wrapped));
         assertFalse(JsonPointer.parse("/0/1/01").contains(wrapped));
-        assertFalse(JsonPath.parse("$[0]").contains(wrapped));
-        assertFalse(JsonPath.parse("$['0'][0][0]").contains(wrapped));
+        assertNull(JsonPath.parse("$[0]").getNode(wrapped));
+        assertTrue(JsonPath.parse("$[0]").find(wrapped, Object.class).isEmpty());
+        assertNull(JsonPath.parse("$['0'][0][0]").getNode(wrapped));
         assertSame(stored, JsonPath.parse("$['0'][0]['01']").getNode(wrapped));
         assertFalse(JsonPointer.parse("/0").contains(Optional.empty()));
-        assertFalse(JsonPointer.parse("/0").contains(OptionalInt.of(1)));
+        assertNull(JsonPointer.parse("/0").getNode(OptionalInt.of(1)));
     }
 
     @Test
