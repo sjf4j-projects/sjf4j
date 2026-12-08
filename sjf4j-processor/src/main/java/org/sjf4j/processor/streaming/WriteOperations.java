@@ -17,6 +17,7 @@ public class WriteOperations {
             case JSONP:
                 return new OtherNativeWriteOperations(backend == Backend.GSON);
             case SIMPLE:
+                return new WriteOperations("org.sjf4j.binding.CompiledName", true);
             case SNAKE:
                 return new WriteOperations("org.sjf4j.binding.CompiledName");
             default:
@@ -29,9 +30,41 @@ public class WriteOperations {
     }
 
     private final String compiledNameType;
+    private final boolean characterBuffer;
 
     WriteOperations(String compiledNameType) {
+        this(compiledNameType, false);
+    }
+
+    WriteOperations(String compiledNameType, boolean characterBuffer) {
         this.compiledNameType = compiledNameType;
+        this.characterBuffer = characterBuffer;
+    }
+
+    /** Whether byte output is cheaper through a character buffer. */
+    public boolean characterBuffer() { return characterBuffer; }
+
+    /** Whether output must be accumulated before publishing to a caller-owned sink. */
+    public boolean bufferedOutput() { return false; }
+
+    /** Selects the output mode; most backends share one strategy for all sinks. */
+    public WriteOperations forOutput(boolean utf8) { return this; }
+
+    /** A suffix for independently generated output-mode helpers and fields. */
+    public String modeSuffix() { return ""; }
+
+    public boolean encodedEnums() { return false; }
+
+    /** Native helper nulls may use the native writer if it is already required. */
+    public void writeHelperNull(JavaWriter out, String generator, String nativeGenerator) {
+        writeLogicalNull(out, generator);
+    }
+
+    /** Whether the native character conversion accepts a nullable value in a single call. */
+    public boolean nullableCharacter() { return false; }
+
+    public void writeNullableCharacter(JavaWriter out, String nativeGenerator, String expression) {
+        throw new UnsupportedOperationException("No nullable character write");
     }
 
     public boolean usesCompiledNames() { return compiledNameType != null; }
@@ -62,6 +95,10 @@ public class WriteOperations {
     }
 
     public void flushBufferedOutput(JavaWriter out, String nativeGenerator, String target) {
+        throw new UnsupportedOperationException("No buffered output");
+    }
+
+    public String bufferedResult(String generator, boolean utf8) {
         throw new UnsupportedOperationException("No buffered output");
     }
 
