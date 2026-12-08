@@ -954,10 +954,11 @@ public final class ConversionEmitter
                     && property.conversion().kind() == ConversionCompiler.CompiledConversion.Kind.DIRECT
                     && types.isObject(property.source().readType());
             if (presence) {
-                String present = MappingEmissionSupport.memberPresent(property.source(), source, property.name());
+                String raw = emitAccessRead(out, names, source, property.name(), property.source(), property.conversion());
+                String present = MappingEmissionSupport.memberPresentAfterRead(property.source(), source,
+                        property.name(), adapter != null, raw);
                 boolean guarded = !"true".equals(present);
                 if (guarded) out.beginBlock("if (" + present + ")");
-                String raw = emitAccessRead(out, names, source, property.name(), property.source(), property.conversion());
                 boolean ignoreNull = property.ignoreNull && !property.source().readType().getKind().isPrimitive();
                 if (ignoreNull) {
                     out.beginBlock("if (!(" + reads.logicalNull(property.source().readType(), raw) + "))");
@@ -1011,9 +1012,10 @@ public final class ConversionEmitter
             TypeMirror type = argument.conversion().targetType();
             String value = names.newName("argument");
             out.line(JavaExpressions.boxedType(types, type) + " " + value + " = null;");
-            out.beginBlock("if (" + MappingEmissionSupport.memberPresent(argument.source(), source, argument.name()) + ")");
-            String converted = emitStructuralValue(out, names, source, argument.name(),
-                    argument.source(), argument.conversion());
+            String raw = emitAccessRead(out, names, source, argument.name(), argument.source(), argument.conversion());
+            out.beginBlock("if (" + MappingEmissionSupport.memberPresentAfterRead(argument.source(), source,
+                    argument.name(), conversion.shape.sourceReference() != null, raw) + ")");
+            String converted = emit(out, names, argument.conversion(), raw);
             out.line(value + " = " + converted + ";");
             out.endBlock();
             values.add(type.getKind().isPrimitive()
