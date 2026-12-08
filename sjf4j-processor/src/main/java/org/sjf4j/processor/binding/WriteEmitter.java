@@ -1,9 +1,10 @@
 package org.sjf4j.processor.binding;
 
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.streaming.WriteOperations;
+import org.sjf4j.processor.code.NameHints;
+import org.sjf4j.processor.streaming.Scalar;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
 
@@ -21,10 +22,8 @@ final class WriteEmitter {
     private final WriteOperations ops;
     private final BindingNames names;
     private final boolean includeNulls;
-    private final Fastjson2WriteEmitter fastjson2;
-    private final JacksonWriteEmitter jackson;
-    private final OtherNativeWriteEmitter other;
-    private final StreamingWriteEmitter streaming;
+    private boolean byteOutput;
+    private boolean characterOutput;
 
     private final Map<String, BindingValue> enumFields = new LinkedHashMap<>();
 
@@ -33,34 +32,10 @@ final class WriteEmitter {
         this.ops = WriteOperations.forBackend(backend.backend());
         this.names = names;
         this.includeNulls = includeNulls;
-        this.streaming = new StreamingWriteEmitter(backend, names, this);
-        switch (backend.backend()) {
-            case FASTJSON2:
-                fastjson2 = new Fastjson2WriteEmitter(this);
-                jackson = null;
-                other = null;
-                break;
-            case JACKSON2:
-            case JACKSON3:
-                fastjson2 = null;
-                jackson = new JacksonWriteEmitter(backend, this);
-                other = null;
-                break;
-            case GSON:
-            case JSONP:
-                fastjson2 = null;
-                jackson = null;
-                other = new OtherNativeWriteEmitter(backend, names, this);
-                break;
-            default:
-                fastjson2 = null;
-                jackson = null;
-                other = null;
-        }
     }
 
     void registerEnums(BindingValue root) {
-        if (jackson == null && fastjson2 == null) return;
+        if (!ops.encodedEnums()) return;
         Set<BindingValue> seen = Collections.newSetFromMap(
                 new IdentityHashMap<>());
         registerEnums(root, seen);
@@ -79,21 +54,15 @@ final class WriteEmitter {
         for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) registerEnums(subtype.compiled, seen);
     }
 
-    String enumField(BindingValue value) {
+    private String enumField(BindingValue value, WriteOperations cursor) {
+        if (!cursor.encodedEnums()) return null;
         if (!enumFields.containsKey(value.type().toString()))
             throw new IllegalStateException("Unregistered Enum: " + value.type());
-        return names.enumField(value.type(), "encoded", BindingNames.fieldType(value.type()) + "_ENUM");
-    }
-
-    String enumField(BindingValue value, String mode) {
-        if (!enumFields.containsKey(value.type().toString()))
-            throw new IllegalStateException("Unregistered Enum: " + value.type());
-        return names.enumField(value.type(), "encoded:" + mode,
-                BindingNames.fieldType(value.type()) + "_ENUM_" + BindingNames.upperSnake(mode));
-    }
-
-    BindingNames naming() {
-        return names;
+        String mode = cursor.modeSuffix();
+        return mode.isEmpty()
+                ? names.enumField(value.type(), "encoded", BindingNames.fieldType(value.type()) + "_ENUM")
+                : names.enumField(value.type(), "encoded:" + mode,
+                        BindingNames.fieldType(value.type()) + "_ENUM_" + BindingNames.upperSnake(mode));
     }
 
     boolean includeNulls() {
@@ -107,12 +76,30 @@ final class WriteEmitter {
     boolean hasEnumFields() { return !enumFields.isEmpty(); }
 
     void emitEnumFields(JavaWriter out) {
-        if (fastjson2 != null) fastjson2.emitEnumFields(out, enumFields);
-        else if (jackson != null) jackson.emitEnumFields(out, enumFields);
+        for (BindingValue value : enumFields.values()) {
+            if (ops.bufferedOutput()) {
+                emitEnumField(out, value, ops.forOutput(true));
+                emitEnumField(out, value, ops.forOutput(false));
+            } else {
+                emitEnumField(out, value, ops);
+            }
+        }
+    }
+
+    private void emitEnumField(JavaWriter out, BindingValue value, WriteOperations cursor) {
+        String mode = cursor.modeSuffix();
+        String field = enumField(value, cursor);
+        String init = names.enumHelper(value.type(), mode.isEmpty() ? "writeInit" : "init:" + mode,
+                "init" + BindingNames.simpleType(value.type()) + mode + "Enum");
+        cursor.emitEnumField(out, value.type().toString(), field, init);
     }
 
     void registerWriteOutput(BindingPlan.WriteOutput output) {
-        if (fastjson2 != null) fastjson2.registerWriteOutput(output);
+        if (output == BindingPlan.WriteOutput.BYTES || output == BindingPlan.WriteOutput.OUTPUT_STREAM) {
+            byteOutput = true;
+        } else {
+            characterOutput = true;
+        }
     }
 
     boolean usesCompiledNames() {
@@ -147,11 +134,11 @@ final class WriteEmitter {
 
         NameAllocator names = NameAllocator.forMethod(plan.method().declaration());
 
-        if (backend.backend() == Backend.FASTJSON2) {
+        if (ops.bufferedOutput()) {
             String target = plan.writeOutput() == BindingPlan.WriteOutput.WRITER
                     || plan.writeOutput() == BindingPlan.WriteOutput.OUTPUT_STREAM
                     ? BindingSource.parameterName(plan, 1) : null;
-            fastjson2.emitMethod(out, compiled.value(), source, target, plan.writeOutput(), names);
+            emitBufferedMethod(out, compiled.value(), source, target, plan.writeOutput(), names);
             BindingSource.endOverride(out, plan);
             return;
         }
@@ -204,9 +191,7 @@ final class WriteEmitter {
 
         // Streaming character backends are faster when they produce UTF-8
         // from the finished String instead of using OutputStreamWriter.
-        boolean chars = backend.backend() == Backend.GSON
-                || backend.backend() == Backend.SIMPLE
-                || backend.backend() == Backend.JSONP;
+        boolean chars = ops.characterBuffer();
 
         String sinkType = chars ? "org.sjf4j.binding.PooledStringWriter"
                 : "org.sjf4j.binding.PooledByteArrayOutputStream";
@@ -245,52 +230,184 @@ final class WriteEmitter {
         // A root codec owns its raw representation; its raw writer applies
         // the configured null policy. Other streaming-only roots retain the
         // existing whole-root fallback rules.
-        if (!usesNativeStructure() && !value.isCodec()
-                && (!includeNulls || !streaming.requiresWriteHelper(value))) {
+        if (!ops.nativeOutput() && !value.isCodec()
+                && (!includeNulls || !requiresWriteHelper(value))) {
             ops.writeRuntimeValue(out, generator, source, runtimeConfig());
-        } else if (isJackson()) {
-            jackson.emitRoot(out, value, source, generator, names);
-        } else if (isGsonOrJsonp()) {
-            other.emitRoot(out, value, source, generator, names);
         } else {
-            streaming.writeValue(out, value, generator, source);
+            String nativeGenerator = null;
+            String item = "item";
+            if (ops.nativeOutput()) {
+                if (!value.helperRequired()) {
+                    nativeGenerator = names.newName("nativeGenerator");
+                    if (StructuralWriteEmitter.needsNativeValue(value, ops, false)) {
+                        ops.emitNativeGenerator(out, generator, nativeGenerator);
+                    }
+                }
+                item = names.newName("item");
+            }
+            emitValue(out, value, source, generator, nativeGenerator, item, ops, false);
         }
 
         ops.end(out, generator);
     }
 
+    /** Buffer-backed native outputs publish only after successful serialization. */
+    private void emitBufferedMethod(JavaWriter out, BindingValue value, String source, String target,
+                                    BindingPlan.WriteOutput output, NameAllocator locals) {
+        boolean utf8 = output == BindingPlan.WriteOutput.BYTES
+                || output == BindingPlan.WriteOutput.OUTPUT_STREAM;
+        WriteOperations cursor = ops.forOutput(utf8);
+        String generator = locals.newName("generator");
+        String nativeGenerator = locals.newName("nativeGenerator");
+        out.beginBlock("try (" + cursor.bufferedGeneratorType() + " "
+                + generator + " = this.binder." + cursor.createBufferedGenerator() + ")");
+        cursor.emitNativeGenerator(out, generator, nativeGenerator);
+
+        out.beginBlock("if (!" + cursor.supportsEncodedNames(nativeGenerator) + ")");
+        cursor.start(out, generator);
+        cursor.writeRuntimeValue(out, generator, source, runtimeConfig());
+        cursor.end(out, generator);
+        emitBufferedResult(out, cursor, generator, nativeGenerator, target, output, true);
+        out.endBlock();
+
+        emitValue(out, value, source, generator, nativeGenerator, locals.newName("item"), cursor, false);
+        emitBufferedResult(out, cursor, generator, nativeGenerator, target, output, false);
+        out.endBlock();
+    }
+
+    private void emitBufferedResult(JavaWriter out, WriteOperations cursor, String generator,
+                                    String nativeGenerator, String target,
+                                    BindingPlan.WriteOutput output, boolean fallback) {
+        switch (output) {
+            case STRING:
+            case BYTES:
+                out.line("return " + cursor.bufferedResult(generator, output == BindingPlan.WriteOutput.BYTES) + ";");
+                break;
+            case WRITER:
+            case OUTPUT_STREAM:
+                cursor.flushBufferedOutput(out, nativeGenerator, target);
+                if (fallback) out.line("return;");
+                break;
+            default:
+                throw new AssertionError(output);
+        }
+    }
+
     void registerHelpers(GeneratedClass generated, BindingValue value) {
-        if (fastjson2 != null) {
-            fastjson2.registerHelpers(generated, value);
+        if (ops.bufferedOutput()) {
+            if (byteOutput) registerHelper(generated, value, ops.forOutput(true));
+            if (characterOutput) registerHelper(generated, value, ops.forOutput(false));
         } else {
-            generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value));
+            registerHelper(generated, value, ops);
         }
     }
 
-    private void emitHelper(JavaWriter out, BindingValue value) {
-        if (isJackson()) {
-            jackson.emitHelper(out, value);
+    private void registerHelper(GeneratedClass generated, BindingValue value, WriteOperations cursor) {
+        generated.addHelper(helperName(value, cursor), out -> emitHelper(out, value, cursor));
+    }
+
+    private String helperName(BindingValue value, WriteOperations cursor) {
+        String mode = cursor.modeSuffix();
+        return mode.isEmpty() ? names.primaryHelper(value)
+                : names.helper(value, "write:" + mode, "write" + NameHints.type(value.type()) + mode);
+    }
+
+    private void emitHelper(JavaWriter out, BindingValue value, WriteOperations cursor) {
+        String generatorType = cursor.bufferedOutput() ? cursor.bufferedGeneratorType() : backend.generatorType();
+        out.beginBlock("private void " + helperName(value, cursor) + "(" + generatorType + " generator, "
+                + value.type() + " value) throws java.io.IOException");
+        if (cursor.nativeOutput()) {
+            if (StructuralWriteEmitter.needsNativeGenerator(value, cursor)) {
+                cursor.emitNativeGenerator(out, "generator", "nativeGenerator");
+            }
+        } else if (value.kind() != BindingValue.Kind.JSON_OBJECT
+                && value.kind() != BindingValue.Kind.JSON_ARRAY) {
+            out.beginBlock("if (value == null)");
+            cursor.writeNull(out);
+            out.line("return;");
+            out.endBlock();
+        }
+        new StructuralWriteEmitter(this, cursor, names).emitHelperBody(out, value);
+        out.endBlock();
+    }
+
+    void writeValue(JavaWriter out, BindingValue value, String expression, WriteOperations cursor) {
+        emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, false);
+    }
+
+    void writeNonNullValue(JavaWriter out, BindingValue value, String expression, WriteOperations cursor) {
+        // Logical wrappers retain their existing null-aware calls.
+        emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, cursor.nativeOutput());
+    }
+
+    /** Shared leaf and helper dispatch. All decisions are made during annotation processing. */
+    private void emitValue(JavaWriter out, BindingValue value, String expression, String generator,
+                           String nativeGenerator, String item, WriteOperations cursor, boolean knownNonNull) {
+        if (value.helperRequired()) {
+            if (!requiresWriteHelper(value)) {
+                cursor.writeRuntimeValue(out, generator, expression, runtimeConfig());
+                return;
+            }
+            boolean guard = cursor.nativeOutput() && !knownNonNull;
+            if (guard) {
+                out.beginBlock("if (" + expression + " == null)");
+                cursor.writeHelperNull(out, generator, nativeGenerator);
+                out.endBlock(" else {");
+                out.indent();
+            }
+            out.line(helperName(value, cursor) + "(" + generator + ", " + expression + ");");
+            if (guard) out.endBlock();
             return;
         }
-        if (isGsonOrJsonp()) {
-            other.emitHelper(out, value);
+        switch (value.kind()) {
+            case VALUE_CODEC:
+                CodecWriteEmitter.emit(out, value, expression, generator,
+                        cursor.nativeCodecWriter() ? nativeGenerator : null, cursor, names, runtimeConfig(), knownNonNull);
+                return;
+            case RUNTIME:
+            case JSON_OBJECT:
+            case JSON_ARRAY:
+                cursor.writeRuntimeValue(out, generator, expression, runtimeConfig());
+                return;
+            default:
+                break;
+        }
+
+        Scalar scalar = value.scalar();
+        boolean enumeration = value.kind() == BindingValue.Kind.ENUM;
+        if (scalar == null && !enumeration) throw new AssertionError("Unsupported write kind " + value.kind());
+        if (!enumeration && (!cursor.nativeOutput() || knownNonNull || value.primitive() || scalar == Scalar.NUMBER)) {
+            cursor.writeScalar(out, generator, nativeGenerator, scalar, value.primitive(), expression);
             return;
         }
-        streaming.emitHelper(out, value);
-    }
+        if (scalar == Scalar.STRING) {
+            out.line(stringHelper() + "(" + nativeGenerator + ", " + expression + ");");
+            return;
+        }
+        if (enumeration && knownNonNull) {
+            cursor.writeEnum(out, generator, nativeGenerator, expression, enumField(value, cursor));
+            return;
+        }
 
-    private boolean isJackson() {
-        return backend.backend() == Backend.JACKSON2
-                || backend.backend() == Backend.JACKSON3;
-    }
-
-    private boolean isGsonOrJsonp() {
-        return backend.backend() == Backend.GSON
-                || backend.backend() == Backend.JSONP;
-    }
-
-    private boolean usesNativeStructure() {
-        return ops.nativeOutput();
+        // Evaluate a nullable native scalar (or Enum) once, as before.
+        out.beginBlock("");
+        String type = scalar == Scalar.CHARACTER && cursor.bufferedOutput() ? "Character" : value.type().toString();
+        out.line(type + " " + item + " = " + expression + ";");
+        if (scalar == Scalar.CHARACTER && cursor.nullableCharacter()) {
+            cursor.writeNullableCharacter(out, nativeGenerator, item);
+        } else {
+            out.beginBlock("if (" + item + " == null)");
+            cursor.writeNull(out, cursor.nativeOutput() ? nativeGenerator : generator);
+            out.endBlock(" else {");
+            out.indent();
+            if (enumeration) {
+                cursor.writeEnum(out, generator, nativeGenerator, item, enumField(value, cursor));
+            } else {
+                cursor.writeScalar(out, generator, nativeGenerator, scalar, false, item);
+            }
+            out.endBlock();
+        }
+        out.endBlock();
     }
 
     String stringHelper() {
@@ -304,13 +421,13 @@ final class WriteEmitter {
 
     void prepareStringHelpers() {
         stringHelper();
-        if (isJackson()) {
+        if (ops.supportsStringMember()) {
             stringMemberHelper();
         }
     }
 
     boolean needsStringHelper(BindingValue value) {
-        return usesNativeStructure()
+        return ops.nativeOutput()
                 && value.direction() == BindingPlan.Direction.WRITE_TO
                 && containsString(value, new HashSet<>());
     }
@@ -323,7 +440,7 @@ final class WriteEmitter {
             case VALUE_CODEC:
                 // Jackson raw String codecs also emit _writeString, even when
                 // no ordinary String property occurs in the compiled graph.
-                return isJackson() && value.codecRawType() != null
+                return ops.supportsStringMember() && value.codecRawType() != null
                         && "java.lang.String".equals(value.codecRawType().toString());
             case ONE_OF:
                 for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
@@ -349,7 +466,7 @@ final class WriteEmitter {
 
     void registerStringHelpers(GeneratedClass generated) {
         generated.addHelper(stringHelper(), this::emitStringHelper);
-        if (isJackson()) {
+        if (ops.supportsStringMember()) {
             String helper = stringMemberHelper();
             generated.addHelper(helper, out -> emitStringMemberHelper(out, helper));
         }
@@ -369,10 +486,60 @@ final class WriteEmitter {
                 : JavaWriter.stringLiteral(property.constantString());
     }
 
-    /** Delegates streaming-only helper eligibility to the streaming emitter. */
+    /** Preserves logical-wrapper helper eligibility and whole-root fallback. */
     boolean requiresWriteHelper(BindingValue value) {
-        return usesNativeStructure() || streaming.requiresWriteHelper(value);
+        return ops.nativeOutput() || fullyConcreteGraph(value, new HashSet<>())
+                || containsAdaptedValue(value, new HashSet<>());
     }
 
+    /** Logical wrappers may need helpers for adapted descendants. */
+    private boolean containsAdaptedValue(BindingValue value, Set<BindingValue> visited) {
+        if (!visited.add(value)) return false;
+        switch (value.kind()) {
+            case VALUE_CODEC:
+            case ONE_OF:
+            case JOJO:
+            case JSON_OBJECT:
+            case JSON_ARRAY:
+                return true;
+            case POJO:
+                for (BindingProperty property : value.properties()) {
+                    if (containsAdaptedValue(property.value(), visited)) return true;
+                }
+                return false;
+            case LIST:
+            case SET:
+                return containsAdaptedValue(value.elementValue(), visited);
+            case MAP:
+                return containsAdaptedValue(value.mapValue(), visited);
+            default:
+                return false;
+        }
+    }
 
+    private boolean fullyConcreteGraph(BindingValue value, Set<BindingValue> visited) {
+        if (!visited.add(value)) return true;
+        switch (value.kind()) {
+            case RUNTIME:
+            case ONE_OF:
+            case NUMBER:
+            case VALUE_CODEC:
+            case JOJO:
+            case JSON_OBJECT:
+            case JSON_ARRAY:
+                return false;
+            case POJO:
+                for (BindingProperty p : value.properties()) {
+                    if (!fullyConcreteGraph(p.value(), visited)) return false;
+                }
+                return true;
+            case LIST:
+            case SET:
+                return fullyConcreteGraph(value.elementValue(), visited);
+            case MAP:
+                return fullyConcreteGraph(value.mapValue(), visited);
+            default:
+                return true;
+        }
+    }
 }

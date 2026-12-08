@@ -13,6 +13,12 @@ final class JacksonWriteOperations extends NativeWriteOperations {
         this.prefix = jackson2 ? "com.fasterxml.jackson.core." : "tools.jackson.core.";
     }
 
+    @Override public boolean encodedEnums() { return true; }
+    @Override public boolean nullableCharacter() { return true; }
+    @Override public void writeNullableCharacter(JavaWriter out, String nativeGenerator, String expression) {
+        call(out, nativeGenerator, "writeString", expression + " == null ? null : " + expression + ".toString()");
+    }
+
     @Override public String nativeGeneratorType() { return prefix + "JsonGenerator"; }
     @Override public void beginObject(JavaWriter out) { call(out, "nativeGenerator", "writeStartObject", ""); }
     @Override public void endObject(JavaWriter out) { call(out, "nativeGenerator", "writeEndObject", ""); }

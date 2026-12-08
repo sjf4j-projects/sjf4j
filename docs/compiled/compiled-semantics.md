@@ -60,8 +60,12 @@ supported; the native path does not introduce generated runtime dispatch.
 scalar, enum and typed-raw write generation. Native strategies retain their
 concrete generator APIs, including Jackson fused string members and Fastjson2
 UTF-8/UTF-16 encoded names. `StructuralWriteEmitter` owns Binding traversal
-and null inclusion; its value callbacks select helpers, codecs and runtime
-fallbacks. No Binding plan is passed to the streaming operations.
+and null inclusion; `WriteEmitter` owns the shared value dispatch, recursive
+helpers, codec selection and runtime fallback for all output strategies.
+The same structure and leaf generation handles logical and native writers.
+Output mode capabilities preserve buffered publication, native scalar writes
+and pre-encoded names without a new runtime dispatch layer. No Binding plan
+is passed to the streaming operations.
 Generated code calls the concrete parser APIs directly; construction, property
 assignment, OneOf, codec selection and recursive helper planning remain in Binder.
 

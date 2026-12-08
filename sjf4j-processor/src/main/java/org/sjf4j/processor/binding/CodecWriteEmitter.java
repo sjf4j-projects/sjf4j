@@ -1,6 +1,5 @@
 package org.sjf4j.processor.binding;
 
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.streaming.WriteOperations;
 
@@ -9,22 +8,14 @@ final class CodecWriteEmitter {
 
     private CodecWriteEmitter() {}
 
-    static void emit(JavaWriter out, BindingValue value, String expression,
-                     String generator, String nativeWriter, Backend backend, BindingNames names,
-                     String runtimeConfig) {
-        emit(out, value, expression, generator, nativeWriter, backend, names, runtimeConfig, false);
-    }
-
-    static boolean needsNativeWriter(BindingValue value, Backend backend, boolean knownNonNull) {
-        WriteOperations ops = WriteOperations.forBackend(backend);
+    static boolean needsNativeWriter(BindingValue value, WriteOperations ops, boolean knownNonNull) {
         return ops.nativeCodecWriter() && (!knownNonNull || (value.codecRawType() != null
                 && ops.codecRawMethod(value.codecRawType().toString(), true) != null));
     }
 
     static void emit(JavaWriter out, BindingValue value, String expression,
-                     String generator, String nativeWriter, Backend backend, BindingNames names,
+                     String generator, String nativeWriter, WriteOperations ops, BindingNames names,
                      String runtimeConfig, boolean knownNonNull) {
-        WriteOperations ops = WriteOperations.forBackend(backend);
         out.beginBlock("");
         out.line(value.type() + " codecValue = " + expression + ";");
         if (!knownNonNull) {

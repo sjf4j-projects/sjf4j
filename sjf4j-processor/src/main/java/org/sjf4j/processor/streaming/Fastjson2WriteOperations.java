@@ -9,6 +9,19 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         super("org.sjf4j.backend.fastjson2.binding.Fastjson2CompiledName");
         this.utf8 = utf8;
     }
+    @Override public boolean bufferedOutput() { return true; }
+    @Override public boolean encodedEnums() { return true; }
+    @Override public String modeSuffix() { return utf8 ? "Utf8" : "Utf16"; }
+    @Override public WriteOperations forOutput(boolean utf8) {
+        return this.utf8 == utf8 ? this : new Fastjson2WriteOperations(utf8);
+    }
+    @Override public void writeHelperNull(JavaWriter out, String generator, String nativeGenerator) {
+        writeNull(out, nativeGenerator);
+    }
+    @Override public String bufferedResult(String generator, boolean utf8) {
+        return generator + (utf8 ? ".toBytes()" : ".toString()");
+    }
+
     @Override public String nativeGeneratorType() { return "com.alibaba.fastjson2.JSONWriter"; }
     @Override public void beginObject(JavaWriter out) { call(out, "nativeGenerator", "startObject", ""); }
     @Override public void endObject(JavaWriter out) { call(out, "nativeGenerator", "endObject", ""); }

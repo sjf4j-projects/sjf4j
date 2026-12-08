@@ -6,6 +6,7 @@ import org.sjf4j.processor.code.JavaWriter;
 final class OtherNativeWriteOperations extends NativeWriteOperations {
     private final boolean gson;
     OtherNativeWriteOperations(boolean gson) { super(null); this.gson = gson; }
+    @Override public boolean characterBuffer() { return true; }
     @Override public String nativeGeneratorType() {
         return gson ? "com.google.gson.stream.JsonWriter" : "jakarta.json.stream.JsonGenerator";
     }
