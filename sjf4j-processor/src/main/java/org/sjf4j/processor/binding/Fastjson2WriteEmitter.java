@@ -73,22 +73,17 @@ final class Fastjson2WriteEmitter {
         String nativeGenerator = names.newName("nativeGenerator");
         // Never attach the caller-owned destination before serialization succeeds.
         // close() flushes attached writers even if a compiled helper throws.
-        String create = utf8 ? "createGeneratorUtf8()" : "createGenerator()";
-
-        out.beginBlock("try (org.sjf4j.backend.fastjson2.binding.Fastjson2Generator "
-                + generator + " = this.binder." + create + ")");
+        out.beginBlock("try (" + ops.bufferedGeneratorType() + " "
+                + generator + " = this.binder." + ops.createBufferedGenerator() + ")");
         ops.emitNativeGenerator(out, generator, nativeGenerator);
 
         // Raw field-name shortcuts depend on writer features. The fallback
         // must use the annotation-fixed config, not binder.writeNodeAsXxx(),
         // because a caller-injected Binder may use a different null policy.
-        out.beginBlock("if (!org.sjf4j.backend.fastjson2.binding.Fastjson2Binder."
-                + (utf8 ? "supportsRawUtf8Names(" : "supportsRawUtf16Names(")
-                + nativeGenerator + "))");
-        out.line(generator + ".start();");
-        out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", "
-                + source + ", " + writes.runtimeConfig() + ");");
-        out.line(generator + ".end();");
+        out.beginBlock("if (!" + ops.supportsEncodedNames(nativeGenerator) + ")");
+        ops.start(out, generator);
+        ops.writeRuntimeValue(out, generator, source, writes.runtimeConfig());
+        ops.end(out, generator);
         switch (output) {
             case STRING:
                 out.line("return " + generator + ".toString();");
@@ -98,7 +93,7 @@ final class Fastjson2WriteEmitter {
                 break;
             case WRITER:
             case OUTPUT_STREAM:
-                out.line(nativeGenerator + ".flushTo(" + target + ");");
+                ops.flushBufferedOutput(out, nativeGenerator, target);
                 out.line("return;");
                 break;
             default:
@@ -128,7 +123,7 @@ final class Fastjson2WriteEmitter {
             case WRITER:
             case OUTPUT_STREAM:
                 // Commit only after the entire JSON value was written successfully.
-                out.line(nativeGenerator + ".flushTo(" + target + ");");
+                ops.flushBufferedOutput(out, nativeGenerator, target);
                 break;
             default:
                 throw new AssertionError(output);
@@ -192,8 +187,7 @@ final class Fastjson2WriteEmitter {
 
         @Override
         public void writeRuntimeValue(JavaWriter out, String expression) {
-            out.line("org.sjf4j.binding.StreamingIO.writeNode(generator, "
-                    + expression + ", " + writes.runtimeConfig() + ");");
+            ops.writeRuntimeValue(out, "generator", expression, writes.runtimeConfig());
         }
 
     }
@@ -201,7 +195,7 @@ final class Fastjson2WriteEmitter {
     /** Every structural helper has the same (generator, value) signature. */
     private void emitNativeHelper(JavaWriter out, BindingValue value, FastjsonMode mode) {
         out.beginBlock("private void " + fastjsonHelperName(value, mode)
-                + "(org.sjf4j.backend.fastjson2.binding.Fastjson2Generator generator, "
+                + "(" + WriteOperations.fastjson2(mode == FastjsonMode.UTF8).bufferedGeneratorType() + " generator, "
                 + value.type() + " value) throws java.io.IOException");
         if (StructuralWriteEmitter.needsNativeGenerator(value, Backend.FASTJSON2)) {
             WriteOperations.fastjson2(mode == FastjsonMode.UTF8).emitNativeGenerator(out, "generator", "nativeGenerator");
@@ -237,8 +231,7 @@ final class Fastjson2WriteEmitter {
             case RUNTIME:
             case JSON_OBJECT:
             case JSON_ARRAY:
-                out.line("org.sjf4j.binding.StreamingIO.writeNode("
-                        + generator + ", " + expression + ", " + writes.runtimeConfig() + ");");
+                ops.writeRuntimeValue(out, generator, expression, writes.runtimeConfig());
                 return;
             case NUMBER:
                 ops.writeScalar(out, generator, nativeGenerator, value.scalar(), value.primitive(), expression);

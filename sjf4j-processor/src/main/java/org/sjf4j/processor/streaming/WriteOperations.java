@@ -49,6 +49,23 @@ public class WriteOperations {
                 + compiledNameType + "(" + JavaWriter.stringLiteral(name) + ");");
     }
 
+    /** Buffered native output capabilities (used by Fastjson2). */
+    public String bufferedGeneratorType() {
+        throw new UnsupportedOperationException("No buffered generator");
+    }
+
+    public String createBufferedGenerator() {
+        throw new UnsupportedOperationException("No buffered generator");
+    }
+
+    public String supportsEncodedNames(String nativeGenerator) {
+        throw new UnsupportedOperationException("No encoded-name guard");
+    }
+
+    public void flushBufferedOutput(JavaWriter out, String nativeGenerator, String target) {
+        throw new UnsupportedOperationException("No buffered output");
+    }
+
     public String nativeGeneratorType() {
         throw new UnsupportedOperationException("No native generator");
     }
@@ -142,6 +159,52 @@ public class WriteOperations {
 
     public final void writeRuntimeValue(JavaWriter out, String generator, String expression, String config) {
         out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", " + expression + ", " + config + ");");
+    }
+
+    /** Wrapper null writes remain valid even when the consumer uses native scalar operations. */
+    public final void writeLogicalNull(JavaWriter out, String generator) {
+        call(out, generator, "writeNull", "");
+    }
+
+    /** Typed raw conversion fast path; null means use the generic raw writer. */
+    public String codecRawMethod(String raw, boolean nativeWriter) {
+        if (nativeWriter) return null;
+        switch (raw) {
+            case "java.lang.String": return "writeStringValue";
+            case "java.lang.Boolean": return "writeBooleanValue";
+            case "java.lang.Byte": return "writeByteValue";
+            case "java.lang.Short": return "writeShortValue";
+            case "java.lang.Integer": return "writeIntValue";
+            case "java.lang.Long": return "writeLongValue";
+            case "java.lang.Float": return "writeFloatValue";
+            case "java.lang.Double": return "writeDoubleValue";
+            case "java.math.BigInteger": return "writeBigIntegerValue";
+            case "java.math.BigDecimal": return "writeBigDecimalValue";
+            case "java.lang.Number": return "writeNumberValue";
+            default: return null;
+        }
+    }
+
+    public boolean nativeCodecWriter() { return false; }
+
+    public String codecRawArgument(String raw, boolean nativeWriter) {
+        String value = "((" + raw + ") rawValue)";
+        switch (raw) {
+            case "java.lang.Byte": return value + ".byteValue()";
+            case "java.lang.Short": return value + ".shortValue()";
+            case "java.lang.Integer": return value + ".intValue()";
+            case "java.lang.Long": return value + ".longValue()";
+            case "java.lang.Float": return value + ".floatValue()";
+            case "java.lang.Double": return value + ".doubleValue()";
+            case "java.lang.Boolean": return value + ".booleanValue()";
+            default: return value;
+        }
+    }
+
+    public final void writeCodecRaw(JavaWriter out, String generator, String nativeWriter, String raw) {
+        boolean useNative = nativeWriter != null;
+        call(out, useNative ? nativeWriter : generator,
+                codecRawMethod(raw, useNative), codecRawArgument(raw, useNative));
     }
 
     protected static void call(JavaWriter out, String generator, String method, String arguments) {

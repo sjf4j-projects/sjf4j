@@ -13,8 +13,6 @@ import java.util.Set;
  */
 final class StreamingWriteEmitter implements StructuralWriteEmitter.Values {
 
-    private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
-
     private final BackendSpec backend;
     private final BindingNames names;
     private final WriteEmitter writes;
@@ -63,7 +61,7 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Values {
 
     @Override
     public void writeRuntimeValue(JavaWriter out, String expression) {
-        out.line(STREAMING_IO + ".writeNode(generator, " + expression + ", " + runtimeConfig() + ");");
+        ops.writeRuntimeValue(out, "generator", expression, runtimeConfig());
     }
 
     void writeValue(JavaWriter out, BindingValue value, String generator, String expression) {
@@ -71,8 +69,7 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Values {
             // Dynamic containers without adapted descendants have no generated
             // helper. A mixed compiled parent can still reach them.
             if (!requiresWriteHelper(value)) {
-                out.line(STREAMING_IO + ".writeNode(" + generator + ", "
-                        + expression + ", " + writes.runtimeConfig() + ");");
+                ops.writeRuntimeValue(out, generator, expression, writes.runtimeConfig());
                 return;
             }
             // All remaining helpers use the same (generator, value) convention.
@@ -101,8 +98,7 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Values {
                 return;
 
             case RUNTIME:
-                out.line(STREAMING_IO + ".writeNode(" + generator + ", "
-                        + expression + ", " + writes.runtimeConfig() + ");");
+                ops.writeRuntimeValue(out, generator, expression, writes.runtimeConfig());
                 return;
 
             default:

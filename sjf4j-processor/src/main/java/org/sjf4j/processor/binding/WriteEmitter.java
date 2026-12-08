@@ -247,8 +247,7 @@ final class WriteEmitter {
         // existing whole-root fallback rules.
         if (!usesNativeStructure() && !value.isCodec()
                 && (!includeNulls || !streaming.requiresWriteHelper(value))) {
-            out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", "
-                    + source + ", " + runtimeConfig() + ");");
+            ops.writeRuntimeValue(out, generator, source, runtimeConfig());
         } else if (isJackson()) {
             jackson.emitRoot(out, value, source, generator, names);
         } else if (isGsonOrJsonp()) {
@@ -291,8 +290,7 @@ final class WriteEmitter {
     }
 
     private boolean usesNativeStructure() {
-        return isJackson() || isGsonOrJsonp()
-                || backend.backend() == Backend.FASTJSON2;
+        return ops.nativeOutput();
     }
 
     String stringHelper() {

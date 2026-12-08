@@ -75,4 +75,30 @@ final class JacksonWriteOperations extends NativeWriteOperations {
         if (!includeNulls) out.endBlock();
         out.endBlock();
     }
+
+    @Override public boolean nativeCodecWriter() { return true; }
+
+    @Override public String codecRawMethod(String raw, boolean nativeWriter) {
+        if (!nativeWriter) return super.codecRawMethod(raw, false);
+        switch (raw) {
+            case "java.lang.String": return "writeString";
+            case "java.lang.Boolean": return "writeBoolean";
+            case "java.lang.Byte":
+            case "java.lang.Short":
+            case "java.lang.Integer":
+            case "java.lang.Long":
+            case "java.lang.Float":
+            case "java.lang.Double":
+            case "java.math.BigInteger":
+            case "java.math.BigDecimal": return "writeNumber";
+            default: return null;
+        }
+    }
+
+    @Override public String codecRawArgument(String raw, boolean nativeWriter) {
+        if (nativeWriter && ("java.lang.Byte".equals(raw) || "java.lang.Short".equals(raw))) {
+            return "((" + raw + ") rawValue).intValue()";
+        }
+        return super.codecRawArgument(raw, nativeWriter);
+    }
 }

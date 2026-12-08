@@ -11,8 +11,6 @@ import org.sjf4j.processor.code.NameAllocator;
  */
 final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Values {
 
-    private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
-
     private final BackendSpec backend;
     private final BindingNames names;
     private final WriteEmitter writes;
@@ -32,7 +30,7 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Values {
                   String generator, NameAllocator names) {
         if (value.helperRequired()) {
             out.beginBlock("if (" + expression + " == null)");
-            out.line(generator + ".writeNull();");
+            ops.writeLogicalNull(out, generator);
             out.endBlock(" else {");
             out.indent();
             out.line(this.names.primaryHelper(value) + "(" + generator + ", " + expression + ");");
@@ -72,8 +70,7 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Values {
 
     @Override
     public void writeRuntimeValue(JavaWriter out, String expression) {
-        out.line(STREAMING_IO + ".writeNode(generator, " + expression
-                + ", " + writes.runtimeConfig() + ");");
+        ops.writeRuntimeValue(out, "generator", expression, writes.runtimeConfig());
     }
 
     @Override
@@ -110,7 +107,7 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Values {
         String item = names == null ? "item" : names.newName("item");
         if (child.helperRequired()) {
             out.beginBlock("if (" + expression + " == null)");
-            out.line(generator + ".writeNull();");
+            ops.writeLogicalNull(out, generator);
             out.endBlock(" else {");
             out.indent();
             out.line(this.names.primaryHelper(child) + "(" + generator + ", " + expression + ");");
@@ -127,8 +124,7 @@ final class OtherNativeWriteEmitter implements StructuralWriteEmitter.Values {
                 CodecWriteEmitter.emit(out, child, expression, generator, null, backend.backend(), this.names, writes.runtimeConfig());
                 return;
             case RUNTIME:
-                out.line(STREAMING_IO + ".writeNode(" + generator + ", " + expression
-                        + ", " + writes.runtimeConfig() + ");");
+                ops.writeRuntimeValue(out, generator, expression, writes.runtimeConfig());
                 return;
             case NUMBER:
                 ops.writeScalar(out, generator, nativeGenerator, child.scalar(), child.primitive(), expression);

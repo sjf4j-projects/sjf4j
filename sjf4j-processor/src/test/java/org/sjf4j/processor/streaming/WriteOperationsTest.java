@@ -1,0 +1,91 @@
+package org.sjf4j.processor.streaming;
+
+import org.junit.jupiter.api.Test;
+import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.ReadOperations.Scalar;
+
+import java.io.IOException;
+import java.io.StringWriter;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class WriteOperationsTest {
+
+    @Test
+    void logicalOutputUsesExplicitSeparators() throws IOException {
+        WriteOperations ops = WriteOperations.forBackend(Backend.SIMPLE);
+        StringWriter source = new StringWriter();
+        try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+            out.beginBlock("class Generated");
+            out.beginBlock("void write()");
+            ops.beginObject(out);
+            ops.beforeObjectMember(out, "memberCount++");
+            ops.writeName(out, "name", "NAME");
+            ops.writeScalar(out, "generator", null, Scalar.INT, true, "value");
+            ops.endObject(out);
+            out.endBlock();
+            out.endBlock();
+        }
+        String code = source.toString();
+        assertTrue(code.contains("generator.beginObject();"));
+        assertTrue(code.contains("if (memberCount++ > 0)"));
+        assertTrue(code.contains("generator.writeObjectSeparator();"));
+        assertTrue(code.contains("generator.writeName(NAME);"));
+        assertTrue(code.contains("generator.writeIntValue(value);"));
+        assertTrue(code.contains("generator.endObject();"));
+        assertTrue(ops.writesNullableValues());
+        assertFalse(ops.indexedListTraversal());
+    }
+
+    @Test
+    void nativeNamesAndScalarsKeepConcreteCalls() throws IOException {
+        StringWriter source = new StringWriter();
+        try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+            out.beginBlock("class Generated");
+            out.beginBlock("void write()");
+            WriteOperations j2 = WriteOperations.forBackend(Backend.JACKSON2);
+            WriteOperations j3 = WriteOperations.forBackend(Backend.JACKSON3);
+            WriteOperations f8 = WriteOperations.fastjson2(true);
+            WriteOperations f16 = WriteOperations.fastjson2(false);
+            WriteOperations jsonp = WriteOperations.forBackend(Backend.JSONP);
+            j2.writeName(out, "id", "ID");
+            j3.writeName(out, "id", "ID");
+            j3.writeStringMember(out, "writeMember", "ID", "value");
+            f8.writeName(out, "abcdefghi", "ID");
+            f8.writeName(out, "名字", "ID");
+            f16.writeName(out, "名字", "ID");
+            f8.beforeArrayElement(out, "i");
+            f8.writeScalar(out, "generator", "nativeGenerator", Scalar.INT, false, "value");
+            jsonp.writeScalar(out, "generator", "nativeGenerator", Scalar.FLOAT, true, "value");
+            out.endBlock();
+            out.endBlock();
+        }
+        String code = source.toString();
+        assertTrue(code.contains("nativeGenerator.writeFieldName(ID.serializedName);"));
+        assertTrue(code.contains("nativeGenerator.writeName(ID.serializedName);"));
+        assertTrue(code.contains("writeMember(nativeGenerator, ID.serializedName, value);"));
+        assertTrue(code.contains("nativeGenerator.writeName9Raw(ID.rawName0, (int) ID.rawName1);"));
+        assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf8);"));
+        assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf16);"));
+        assertTrue(code.contains("if (i != 0)"));
+        assertTrue(code.contains("nativeGenerator.writeComma();"));
+        assertTrue(code.contains("nativeGenerator.writeInt32(value.intValue());"));
+        assertTrue(code.contains("nativeGenerator.write((double) (value));"));
+        assertFalse(WriteOperations.fastjson2(true).explicitObjectSeparators());
+        assertTrue(WriteOperations.fastjson2(true).explicitArraySeparators());
+    }
+
+    @Test
+    void codecRawKeepsNativeAndWrapperPaths() {
+        WriteOperations jackson = WriteOperations.forBackend(Backend.JACKSON3);
+        WriteOperations fastjson = WriteOperations.fastjson2(true);
+        assertEquals("writeNumber", jackson.codecRawMethod("java.lang.Byte", true));
+        assertEquals("((java.lang.Byte) rawValue).intValue()", jackson.codecRawArgument("java.lang.Byte", true));
+        assertEquals("writeInt8", fastjson.codecRawMethod("java.lang.Byte", true));
+        assertEquals("((java.lang.Byte) rawValue).byteValue()", fastjson.codecRawArgument("java.lang.Byte", true));
+        assertEquals("writeByteValue", fastjson.codecRawMethod("java.lang.Byte", false));
+        assertNull(fastjson.codecRawMethod("java.lang.Number", true));
+        assertFalse(WriteOperations.forBackend(Backend.GSON).nativeCodecWriter());
+    }
+}

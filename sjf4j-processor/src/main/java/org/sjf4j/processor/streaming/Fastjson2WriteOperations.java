@@ -105,4 +105,40 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         out.line("return result;");
         out.endBlock();
     }
+
+    @Override public boolean nativeCodecWriter() { return true; }
+
+    @Override public String codecRawMethod(String raw, boolean nativeWriter) {
+        if (!nativeWriter) return super.codecRawMethod(raw, false);
+        switch (raw) {
+            case "java.lang.String": return "writeString";
+            case "java.lang.Boolean": return "writeBool";
+            case "java.lang.Byte": return "writeInt8";
+            case "java.lang.Short": return "writeInt16";
+            case "java.lang.Integer": return "writeInt32";
+            case "java.lang.Long": return "writeInt64";
+            case "java.lang.Float": return "writeFloat";
+            case "java.lang.Double": return "writeDouble";
+            case "java.math.BigInteger": return "writeBigInt";
+            case "java.math.BigDecimal": return "writeDecimal";
+            default: return null;
+        }
+    }
+
+    @Override public String bufferedGeneratorType() {
+        return "org.sjf4j.backend.fastjson2.binding.Fastjson2Generator";
+    }
+
+    @Override public String createBufferedGenerator() {
+        return utf8 ? "createGeneratorUtf8()" : "createGenerator()";
+    }
+
+    @Override public String supportsEncodedNames(String nativeGenerator) {
+        return "org.sjf4j.backend.fastjson2.binding.Fastjson2Binder."
+                + (utf8 ? "supportsRawUtf8Names(" : "supportsRawUtf16Names(") + nativeGenerator + ")";
+    }
+
+    @Override public void flushBufferedOutput(JavaWriter out, String nativeGenerator, String target) {
+        call(out, nativeGenerator, "flushTo", target);
+    }
 }
