@@ -66,6 +66,13 @@ final class MappingEmissionSupport {
         }
     }
 
+    /** Only a physically null value needs a separate presence check. */
+    static String memberPresentAfterRead(NodeAccess access, String owner, String name,
+                                         boolean knownObject, String value) {
+        String present = memberPresent(access, owner, name, knownObject);
+        return "true".equals(present) ? present : value + " != null || (" + present + ")";
+    }
+
     /** The conditional Map policies test the existing logical value, not its wrapper. */
     static String mapEntryCondition(JavaWriter out, NameAllocator names, TypeSystem types,
                                     TypeMirror mapType, String map, String key, ObjectPolicy policy) {
