@@ -381,6 +381,33 @@ public class JsonPathTest {
     }
 
     @Test
+    public void numericPointerTokensResolveByContainerShape() {
+        Map<String, Object> object = new HashMap<>();
+        Optional<String> stored = Optional.of("value");
+        object.put("01", stored);
+        object.put("0", null);
+        Object array = Optional.of(Arrays.asList(Optional.of(object)));
+        Map<String, Object> root = new HashMap<>();
+        root.put("0", array);
+        Object wrapped = Optional.of(Optional.of(root));
+
+        JsonPointer member = JsonPointer.parse("/0/0/01");
+        assertSame(stored, member.getNode(wrapped));
+        assertTrue(member.contains(wrapped));
+        assertEquals(Collections.singletonList(stored), member.find(wrapped, Object.class));
+        JsonPointer nil = JsonPointer.parse("/0/0/0");
+        assertTrue(nil.contains(wrapped));
+        assertNull(nil.getNode(wrapped));
+        assertFalse(JsonPointer.parse("/0/0/1").contains(wrapped));
+        assertFalse(JsonPointer.parse("/0/1/01").contains(wrapped));
+        assertFalse(JsonPath.parse("$[0]").contains(wrapped));
+        assertFalse(JsonPath.parse("$['0'][0][0]").contains(wrapped));
+        assertSame(stored, JsonPath.parse("$['0'][0]['01']").getNode(wrapped));
+        assertFalse(JsonPointer.parse("/0").contains(Optional.empty()));
+        assertFalse(JsonPointer.parse("/0").contains(OptionalInt.of(1)));
+    }
+
+    @Test
     public void jsonPointerDashTargetsObjectKeysButAppendsToArrays() {
         JsonPointer dash = JsonPointer.parse("/-");
         assertTrue(dash.isAppend());

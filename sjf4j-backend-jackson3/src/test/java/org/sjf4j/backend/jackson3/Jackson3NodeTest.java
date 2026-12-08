@@ -9,6 +9,7 @@ import org.sjf4j.external.ExternalNode;
 import org.sjf4j.external.ExternalRegistry;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.path.JsonPath;
+import org.sjf4j.path.JsonPointer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -57,6 +58,22 @@ class Jackson3NodeTest {
 
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test
+    void numericPointerTokensDistinguishObjectKeysAndArrayIndexes() throws Exception {
+        ObjectNode root = object("{\"0\":[{\"01\":null},2]}");
+        Object wrapped = Optional.of(Optional.of(root));
+        JsonPointer nil = JsonPointer.parse("/0/0/01");
+        assertTrue(nil.contains(wrapped));
+        assertSame(NullNode.instance, nil.getNode(wrapped));
+        assertSame(root.get("0").get(1), JsonPointer.parse("/0/1").getNode(wrapped));
+        assertFalse(JsonPointer.parse("/0/0/1").contains(wrapped));
+        assertFalse(JsonPath.parse("$[0]").contains(wrapped));
+        NodeWalker.Access access = new NodeWalker.Access();
+        NodeWalker.tryAccessInArray(root, 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+    }
 
     @Test
     void multiNodeQueriesPreserveSelectorOrderAndNativeNodes() throws Exception {

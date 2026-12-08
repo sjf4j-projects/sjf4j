@@ -717,9 +717,8 @@ public final class NodeWalker {
         /** whether the child location currently exists, even when its value is null */
         public boolean present;
         /**
-         * Indicates whether public Nodes/JsonPath write operations can put or
-         * auto-create at this location.
-         * false means the container is locked (e.g. POJO without such field).
+         * Whether this child location supports writing or automatic container creation.
+         * False indicates a non-writable location, such as an undeclared POJO property.
          */
         public boolean puttable;
     }
@@ -892,7 +891,7 @@ public final class NodeWalker {
      * semantics. Negative indexes are normalized.
      */
     public static void getAccessInArray(Object node, int idx, Access out) {
-        _accessInArray(node, idx, null, out, true);
+        _accessInArray(node, idx, out, true);
     }
 
     /**
@@ -900,20 +899,11 @@ public final class NodeWalker {
      * Java Set does not support indexed access.
      */
     public static void tryAccessInArray(Object node, int idx, Access out) {
-        _accessInArray(node, idx, null, out, false);
-    }
-
-    /**
-     * Reads an array index or, for a numeric JSON Pointer token, its original
-     * object member name. The container is classified only once.
-     * A null pointerKey restricts access to arrays.
-     */
-    public static void tryAccessInArray(Object node, int idx, String pointerKey, Access out) {
-        _accessInArray(node, idx, pointerKey, out, false);
+        _accessInArray(node, idx, out, false);
     }
 
     @SuppressWarnings("unchecked")
-    private static void _accessInArray(Object node, int idx, String pointerKey, Access out, boolean strict) {
+    private static void _accessInArray(Object node, int idx, Access out, boolean strict) {
         if (strict) Asserts.notNull(node, "node");
         Asserts.notNull(out, "out");
 
@@ -954,15 +944,12 @@ public final class NodeWalker {
         }
 
         if (!strict) {
-            if (node instanceof Map || node instanceof JsonObject) {
-                if (pointerKey != null) _accessInObject(node, pointerKey, out, false);
-                return;
-            }
+            if (node instanceof Map || node instanceof JsonObject) return;
             if (node instanceof Optional<?>) {
                 do {
                     node = ((Optional<?>) node).orElse(null);
                 } while (node instanceof Optional<?>);
-                _accessInArray(node, idx, pointerKey, out, false);
+                _accessInArray(node, idx, out, false);
                 return;
             }
         }
@@ -974,17 +961,9 @@ public final class NodeWalker {
                 ti.externalNode.getAccessInArray(node, idx, out);
                 return;
             }
-            if (pointerKey != null && shape == JsonType.OBJECT) {
-                ti.externalNode.getAccessInObject(node, pointerKey, out);
-                return;
-            }
-        }
-        if (pointerKey != null && ti.pojoInfo != null) {
-            _accessPojo(node, pointerKey, out, ti.pojoInfo);
-            return;
         }
         if (ti.optionalKind != null) {
-            if (strict) _accessInArray(Optionals.unwrap(node, ti.optionalKind), idx, null, out, true);
+            if (strict) _accessInArray(Optionals.unwrap(node, ti.optionalKind), idx, out, true);
             return;
         }
         if (strict) throw new NodeException("expected array node, but was " + Types.name(node));

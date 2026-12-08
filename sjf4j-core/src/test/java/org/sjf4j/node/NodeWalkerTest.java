@@ -59,9 +59,9 @@ class NodeWalkerTest {
         NodeWalker.tryAccessInObject(wrapped, "0", access);
         assertTrue(access.present);
         assertSame(stored, access.node);
-        NodeWalker.tryAccessInArray(wrapped, 0, "0", access);
-        assertTrue(access.present);
-        assertSame(stored, access.node);
+        NodeWalker.tryAccessInArray(wrapped, 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
         NodeWalker.tryAccessInArray(Optional.of(Optional.of(Arrays.asList(stored))), 0, access);
         assertTrue(access.present);
         assertSame(stored, access.node);
@@ -80,7 +80,7 @@ class NodeWalkerTest {
         object.put("0", null);
         object.put("-", Optional.empty());
         Object wrapped = Optional.of(Optional.of(object));
-        NodeWalker.tryAccessInArray(wrapped, 0, "0", access);
+        NodeWalker.tryAccessInObject(wrapped, "0", access);
         assertTrue(access.present);
         assertNull(access.node);
         NodeWalker.tryAccessInObject(wrapped, "-", access);

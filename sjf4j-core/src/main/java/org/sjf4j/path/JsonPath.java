@@ -1494,7 +1494,11 @@ public class JsonPath {
                 node = acc.node;
             } else if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                NodeWalker.tryAccessInArray(node, index.index, index.pointerRaw, acc);
+                if (index.isObjectKey(node)) {
+                    NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
+                } else {
+                    NodeWalker.tryAccessInArray(node, index.index, acc);
+                }
                 if (!acc.present) return MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Append
@@ -1546,7 +1550,11 @@ public class JsonPath {
             }
             if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                NodeWalker.tryAccessInArray(node, index.index, index.pointerRaw, acc);
+                if (index.isObjectKey(node)) {
+                    NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
+                } else {
+                    NodeWalker.tryAccessInArray(node, index.index, acc);
+                }
                 if (!acc.present) return;
                 node = acc.node;
                 continue;
