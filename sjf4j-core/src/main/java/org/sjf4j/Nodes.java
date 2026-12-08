@@ -1131,8 +1131,9 @@ public final class Nodes {
     /**
      * Inserts a value at the given index of an array node.
      * <p>
-     * Indexed insert is supported by List/JsonArray only. Set and Java array
-     * inputs are rejected because they are unordered or fixed-size.
+     * Indexed insertion is supported by List, JsonArray and external arrays
+     * that implement it. Java Set has no indexed access, and Java arrays
+     * have fixed size.
      */
     public static void addInArray(Object node, int idx, Object value) {
         NodeWalker.addInArray(node, idx, value);

@@ -673,7 +673,7 @@ public final class NodeWalker {
             }
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot call getInArray() on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -897,7 +897,7 @@ public final class NodeWalker {
 
     /**
      * Reads an array element, reporting non-array inputs as absent.
-     * Indexed access to unordered sets remains unsupported.
+     * Java Set does not support indexed access.
      */
     public static void tryAccessInArray(Object node, int idx, Access out) {
         _accessInArray(node, idx, null, out, false);
@@ -950,7 +950,7 @@ public final class NodeWalker {
             return;
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot call getAccessInArray() on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         if (!strict) {
@@ -1054,7 +1054,7 @@ public final class NodeWalker {
         if (node instanceof Set) {
             out.type = Types.resolveTypeArgument(type, Set.class, 0);
             if (idx == null) return;
-            throw new NodeException("cannot call putAccessInArray() on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -1341,7 +1341,7 @@ public final class NodeWalker {
             throw new NodeException("cannot set at index " + idx + " in Java array of size " + len);
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot set by index on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -1401,8 +1401,9 @@ public final class NodeWalker {
     /**
      * Inserts a value at the given index of an array node.
      * <p>
-     * Indexed insert is supported by List/JsonArray only. Set and Java array
-     * inputs are rejected because they are unordered or fixed-size.
+     * Indexed insertion is supported by List, JsonArray and external arrays
+     * that implement it. Java Set has no indexed access, and Java arrays
+     * have fixed size.
      */
     @SuppressWarnings("unchecked")
     public static void addInArray(Object node, int idx, Object value) {
@@ -1421,7 +1422,7 @@ public final class NodeWalker {
             throw new NodeException("cannot insert into a Java array");
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot call addInArray() with an index on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -1460,7 +1461,7 @@ public final class NodeWalker {
                     " from Java array of component type '" + node.getClass().getComponentType().getName() + "'");
         }
         if (node instanceof Set) {
-            throw new NodeException("cannot call removeInArray() on an unordered Java Set");
+            throw new NodeException("Java Set does not support indexed access");
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
