@@ -1,4 +1,5 @@
 package org.sjf4j.binding;
+
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.binding.Backend;
@@ -28,29 +29,25 @@ import java.time.OffsetTime;
 import java.time.ZonedDateTime;
 
 /**
- * Streaming parser for JSON-semantic structured data.
+ * Logical value cursor for JSON-semantic structured data.
  *
- * <p>The parser operates on a logical stream of object, array, and value
- * tokens. Backend implementations may use different physical parser states
- * internally as long as they preserve the semantics defined by this
- * interface.</p>
+ * <p>After {@link #start()}, the root value is pending. A successful
+ * {@link #beginObject()} or {@link #beginArray()} enters its container;
+ * {@link #nextName()}, {@link #nextNameMatch(NameMatcher)} and
+ * {@link #nextElement()} select a child or finish the container.
+ * A selected child must be fully consumed before selecting another.
+ * Scalar reads, raw reads and {@link #skipNode()} consume one complete
+ * pending value. Traversing a container to its end consumes that container.
  *
- * <p>Logical value cursor: the root, a selected object member, or an array
- * element is pending until a value-consuming operation completes. A scalar
- * read or skip consumes exactly one value; a successful container entry
- * consumes its start, and traversal consumes its end. Physical lookahead is
- * private to the backend. No caller may infer physical cursor position from
- * a logical operation.</p>
+ * <p>Physical cursor position, lookahead and buffering are backend
+ * implementation details. Inspecting a pending value must not consume it.
+ * No physical cursor state is exposed by this contract.
  *
- * <p>Member-name traversal and value consumption are deliberately
- * separated. For example:</p>
- *
+ * <p>For example:
  * <pre>{@code
  * if (!parser.beginObject()) return null;
- *
  * int index;
  * while ((index = parser.nextNameMatch(matcher)) != NameMatcher.OBJECT_END) {
- *
  *     switch (index) {
  *         case 0:
  *             bean.id = parser.readIntValue();
@@ -64,10 +61,9 @@ import java.time.ZonedDateTime;
  * }
  * }</pre>
  *
- * <p>{@link #nextName()} and {@link #nextNameMatch(NameMatcher)} consume
- * a member name but do not consume its value. The corresponding value
- * remains pending until consumed by a {@code readXxx()} method,
- * {@link #skipNode()}, or another value-consuming operation.</p>
+ * <p>Calls must follow the logical traversal order. Malformed input must
+ * not be reported as a valid value or a normal container end. Recovery
+ * after a read failure or invalid call sequence is not guaranteed.
  */
 public abstract class StreamingParser implements Closeable {
 
@@ -79,55 +75,6 @@ public abstract class StreamingParser implements Closeable {
         this.backend = backend;
     }
 
-    /**
-     * Logical token types exposed by the streaming parser.
-     *
-     * <p>These tokens describe the SJF4J reader state rather than the
-     * physical token state of a backend parser.</p>
-     */
-    public enum Token {
-        EOF,
-        UNKNOWN,
-
-        OBJECT_START,
-        OBJECT_END,
-        NAME,
-
-        ARRAY_START,
-        ARRAY_END,
-
-        STRING,
-        NUMBER,
-        BOOLEAN,
-        NULL;
-
-        /**
-         * Returns the JSON-semantic type represented by this token.
-         *
-         * <p>Tokens that do not themselves represent a JSON value, such as
-         * {@link #NAME}, {@link #OBJECT_END}, and {@link #ARRAY_END}, map to
-         * {@link JsonType#UNKNOWN}.</p>
-         */
-        public JsonType jsonType() {
-            switch (this) {
-                case OBJECT_START:
-                    return JsonType.OBJECT;
-                case ARRAY_START:
-                    return JsonType.ARRAY;
-                case STRING:
-                    return JsonType.STRING;
-                case NUMBER:
-                    return JsonType.NUMBER;
-                case BOOLEAN:
-                    return JsonType.BOOLEAN;
-                case NULL:
-                    return JsonType.NULL;
-                default:
-                    return JsonType.UNKNOWN;
-            }
-        }
-    }
-
     protected NameMatcher createNameMatcher(PropertyInfo[] settableProperties) {
         return new NameMatcher(settableProperties);
     }
@@ -137,161 +84,62 @@ public abstract class StreamingParser implements Closeable {
         return new NameMatcher(names);
     }
 
-    /**
-     * Prepares this reader to consume one document.
-     *
-     * <p>The root value is not consumed.</p>
-     */
+    /** Prepares one document, leaving its root value pending. */
     public void start() throws IOException {
     }
 
-    /**
-     * Completes the current document after its root value has been consumed.
-     *
-     * <p>The default implementation verifies that the logical input has
-     * reached the end of the document.</p>
-     */
+    /** Verifies that the root has been consumed and the document has ended. */
     public abstract void end() throws IOException;
 
 
     /**
-     * Returns the next logical token without consuming it.
+     * Returns the JSON type of the pending value without consuming it.
      *
-     * <p>This method exposes the logical state of this reader, not
-     * necessarily the current physical token of the underlying parser.</p>
+     * <p>Only the six JSON value types are valid results. A structural end
+     * or absent value is not JSON null or a value of unknown type.
      *
-     * <p>It is primarily intended for dynamic or runtime dispatch.
-     * Generated binding code should normally prefer specialized operations
-     * such as {@link #readIntValue()}, {@link #readString()}, and
-     * {@link #nextNameMatch(NameMatcher)} so that backend-specific fast
-     * paths remain available.</p>
+     * @throws IOException if the input is invalid or no value is available
+     * @throws BindingException if the pending value cannot be read
      */
-    public abstract Token peekToken() throws IOException;
-
+    public abstract JsonType peekType() throws IOException;
 
     /**
-     * Consumes a {@code null} value when it is next.
+     * Consumes the pending value if it is JSON null.
      *
-     * <p>If the next logical value is not {@code null}, this method returns
-     * {@code false} without consuming input.</p>
-     *
-     * @return {@code true} if {@code null} was consumed
+     * @return true if null was consumed; false if the non-null value remains pending
      */
     public abstract boolean nextIfNull() throws IOException;
 
+
     /**
-     * Enters a pending object, or consumes a pending JSON null.
+     * Enters the pending object or consumes JSON null.
      *
-     * @return true for an entered object, false for a consumed null
+     * @return true if the object was entered; false if null was consumed
      * @throws BindingException if the pending value is neither object nor null
      */
-    public boolean beginObject() throws IOException {
-        if (nextIfObjectStart()) return true;
-        if (nextIfNull()) return false;
-        throw new BindingException("expected object or null, but was " + peekToken());
-    }
+    public abstract boolean beginObject() throws IOException;
 
     /**
-     * Enters a pending array, or consumes a pending JSON null.
+     * Enters the pending array or consumes JSON null.
      *
-     * @return true for an entered array, false for a consumed null
+     * @return true if the array was entered; false if null was consumed
      * @throws BindingException if the pending value is neither array nor null
      */
-    public boolean beginArray() throws IOException {
-        if (nextIfArrayStart()) return true;
-        if (nextIfNull()) return false;
-        throw new BindingException("expected array or null, but was " + peekToken());
-    }
+    public abstract boolean beginArray() throws IOException;
+
 
     /**
-     * Selects the next element of an entered array, leaving its value pending.
-     * When the array ends, consumes its end and returns false. A selected
-     * element, including null, must be consumed before selecting another.
+     * Selects the next array element, leaving its value pending.
+     *
+     * @return true if an element exists (including JSON null);
+     *         false if the array end was consumed
      */
-    public boolean nextElement() throws IOException {
-        return !nextIfArrayEnd();
-    }
+    public abstract boolean nextElement() throws IOException;
 
     /**
-     * Consumes an object start when it is next.
+     * Selects the next object member, leaving its value pending.
      *
-     * <p>If the next logical token is not an object start, this method
-     * returns {@code false} without consuming input.</p>
-     *
-     * @return {@code true} if an object start was consumed
-     */
-    public abstract boolean nextIfObjectStart() throws IOException;
-
-    /**
-     * Consumes the end of the current object when it is next.
-     *
-     * <p>If another member follows, this method returns {@code false}
-     * without consuming the member name.</p>
-     *
-     * @return {@code true} if the object end was consumed
-     */
-    public abstract boolean nextIfObjectEnd() throws IOException;
-
-    /**
-     * Consumes an array start when it is next.
-     *
-     * <p>If the next logical token is not an array start, this method
-     * returns {@code false} without consuming input.</p>
-     *
-     * @return {@code true} if an array start was consumed
-     */
-    public abstract boolean nextIfArrayStart() throws IOException;
-
-    /**
-     * Consumes the end of the current array when it is next.
-     *
-     * <p>If another array element follows, this method returns {@code false}
-     * without consuming that element.</p>
-     *
-     * @return {@code true} if the array end was consumed
-     */
-    public abstract boolean nextIfArrayEnd() throws IOException;
-
-
-    /**
-     * Consumes the start of an object.
-     *
-     * @throws IOException if the next logical token is not an object start
-     */
-    public abstract void readObjectStart() throws IOException;
-
-    /**
-     * Consumes the end of the current object.
-     *
-     * @throws IOException if the next logical token is not an object end
-     */
-    public abstract void readObjectEnd() throws IOException;
-
-    /**
-     * Consumes the start of an array.
-     *
-     * @throws IOException if the next logical token is not an array start
-     */
-    public abstract void readArrayStart() throws IOException;
-
-    /**
-     * Consumes the end of the current array.
-     *
-     * @throws IOException if the next logical token is not an array end
-     */
-    public abstract void readArrayEnd() throws IOException;
-
-
-    /**
-     * Consumes and returns the next member name.
-     *
-     * <p>If the current object has ended, the object end is consumed and
-     * {@code null} is returned.</p>
-     *
-     * <p>When a member name is returned, its corresponding value remains
-     * pending and must subsequently be consumed.</p>
-     *
-     * @return the next member name, or {@code null} when the current object ends
+     * @return the member name, or null if the object end was consumed
      */
     public abstract String nextName() throws IOException;
 
@@ -344,7 +192,8 @@ public abstract class StreamingParser implements Closeable {
     }
 
     /**
-     * Returns the current member name while its value is pending.
+     * Returns the member name selected by the last successful name match
+     * while its value is still pending.
      *
      * <p>Native matchers may retrieve the name directly from their parser,
      * avoiding String materialization for matched properties.</p>
@@ -556,8 +405,6 @@ public abstract class StreamingParser implements Closeable {
     public abstract BigDecimal readBigDecimal() throws IOException;
 
 
-
-
     /** Reads a canonical UUID, with a backend override when direct decoding is available. */
     public UUID readUuid() throws IOException {
         String value = readString();
@@ -607,13 +454,9 @@ public abstract class StreamingParser implements Closeable {
     }
 
 
-
     /**
-     * Consumes exactly one complete logical value.
-     *
-     * <p>The value may be a scalar, object, or array. When called after
-     * {@link #nextName()} or {@link #nextNameMatch(NameMatcher)}, this
-     * method consumes the pending value of that member.</p>
+     * Consumes the complete pending value, including all descendants
+     * of an object or array.
      */
     public abstract void skipNode() throws IOException;
 
