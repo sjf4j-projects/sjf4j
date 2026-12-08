@@ -269,19 +269,19 @@ class GsonNodeTest {
     }
 
     @Test
-    void ensurePutReplacesGsonJsonNullIntermediateContainers() {
+    void ensurePutRejectsGsonJsonNullIntermediateContainers() {
         JsonObject object = JsonParser.parseString("{\"a\":null}").getAsJsonObject();
         JsonArray array = JsonParser.parseString("[null]").getAsJsonArray();
 
-        JsonPath.parse("$.a.b").ensurePut(object, new JsonPrimitive("object"));
-        JsonPath.parse("$[0].b").ensurePut(array, new JsonPrimitive("array"));
+        assertThrows(NodeException.class, () -> JsonPath.parse("$.a.b").ensurePut(object, new JsonPrimitive("object")));
+        assertThrows(NodeException.class, () -> JsonPath.parse("$[0].b").ensurePut(array, new JsonPrimitive("array")));
 
-        assertEquals("object", object.getAsJsonObject("a").get("b").getAsString());
-        assertEquals("array", array.get(0).getAsJsonObject().get("b").getAsString());
+        assertSame(JsonNull.INSTANCE, object.get("a"));
+        assertSame(JsonNull.INSTANCE, array.get(0));
     }
 
     @Test
-    void ensurePutIfAbsentReplacesGsonJsonNull() {
+    void ensurePutIfAbsentPreservesGsonJsonNull() {
         JsonObject object = new JsonObject();
         object.add("value", JsonNull.INSTANCE);
         object.add("pointer", JsonNull.INSTANCE);
@@ -289,12 +289,12 @@ class GsonNodeTest {
         array.add(JsonNull.INSTANCE);
         object.add("array", array);
 
-        assertNull(JsonPath.parse("$.value").ensurePutIfAbsent(object, new JsonPrimitive("name")));
-        assertNull(JsonPath.parse("/pointer").ensurePutIfAbsent(object, new JsonPrimitive("key")));
-        assertNull(JsonPath.parse("$.array[0]").ensurePutIfAbsent(object, new JsonPrimitive("index")));
-        assertEquals("name", object.get("value").getAsString());
-        assertEquals("key", object.get("pointer").getAsString());
-        assertEquals("index", array.get(0).getAsString());
+        assertSame(JsonNull.INSTANCE, JsonPath.parse("$.value").ensurePutIfAbsent(object, new JsonPrimitive("name")));
+        assertSame(JsonNull.INSTANCE, JsonPath.parse("/pointer").ensurePutIfAbsent(object, new JsonPrimitive("key")));
+        assertSame(JsonNull.INSTANCE, JsonPath.parse("$.array[0]").ensurePutIfAbsent(object, new JsonPrimitive("index")));
+        assertSame(JsonNull.INSTANCE, object.get("value"));
+        assertSame(JsonNull.INSTANCE, object.get("pointer"));
+        assertSame(JsonNull.INSTANCE, array.get(0));
     }
 
     @Test
@@ -306,51 +306,51 @@ class GsonNodeTest {
 
         access.type = String.class;
         access.puttable = true;
-        node.getAccessInObject(object, "name", access);
+        NodeWalker.accessForGetInObject(object, "name", access);
         assertTrue(access.present);
         assertEquals("value", ((JsonElement) access.node).getAsString());
         assertSame(String.class, access.type);
         assertTrue(access.puttable);
-        node.getAccessInObject(object, "nil", access);
+        NodeWalker.accessForGetInObject(object, "nil", access);
         assertTrue(access.present);
         assertTrue(((JsonElement) access.node).isJsonNull());
-        node.getAccessInObject(object, "missing", access);
+        NodeWalker.accessForGetInObject(object, "missing", access);
         assertFalse(access.present);
         assertNull(access.node);
-        node.putAccessInObject(object, "name", access);
+        NodeWalker.accessForPutInObject(object, object.getClass(), "name", access);
         assertTrue(access.puttable);
         assertSame(JsonElement.class, access.type);
         assertEquals("value", ((JsonElement) access.node).getAsString());
 
         access.type = String.class;
         access.puttable = true;
-        node.getAccessInArray(array, -1, access);
+        NodeWalker.accessForGetInArray(array, -1, access);
         assertTrue(access.present);
         assertEquals(2, ((JsonElement) access.node).getAsInt());
         assertSame(String.class, access.type);
         assertTrue(access.puttable);
-        node.getAccessInArray(array, 2, access);
+        NodeWalker.accessForGetInArray(array, 2, access);
         assertFalse(access.present);
         assertNull(access.node);
-        node.getAccessInArray(array, -3, access);
+        NodeWalker.accessForGetInArray(array, -3, access);
         assertFalse(access.present);
         assertNull(access.node);
         access.present = true;
-        node.putAccessInArray(array, 9, access);
+        NodeWalker.accessForPutInArray(array, array.getClass(), 9, access);
         assertFalse(access.puttable);
         assertNull(access.node);
         assertSame(JsonElement.class, access.type);
         assertTrue(access.present);
-        node.putAccessInArray(array, null, access);
+        NodeWalker.accessForPutInArray(array, array.getClass(), null, access);
         assertTrue(access.puttable);
         assertNull(access.node);
-        node.putAccessInArray(array, 0, access);
+        NodeWalker.accessForPutInArray(array, array.getClass(), 0, access);
         assertTrue(access.puttable);
         assertTrue(((JsonElement) access.node).getAsBoolean());
-        node.putAccessInArray(array, 2, access);
+        NodeWalker.accessForPutInArray(array, array.getClass(), 2, access);
         assertTrue(access.puttable);
         assertNull(access.node);
-        node.putAccessInArray(array, -1, access);
+        NodeWalker.accessForPutInArray(array, array.getClass(), -1, access);
         assertTrue(access.puttable);
         assertEquals(2, ((JsonElement) access.node).getAsInt());
     }

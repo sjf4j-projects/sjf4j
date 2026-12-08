@@ -465,7 +465,26 @@ See [CompiledJdbcMapper][jdbcannotation].
 Compiled unit: typed path access and find traversal. Get/put support
 Name/Index/Param; find additionally supports wildcard, union, slice,
 descendant and filter. Unknown nodes use Y rather than whole JsonPath
-fallback. Unsupported static access, invalid path/signature, impossible
+fallback. Get and ordinary Put parent lookup use value-only tolerant dynamic
+selection via `NodeWalker.tryGetInObject/Array` without an Access holder:
+a missing or inapplicable intermediate selector terminates lookup, without
+swallowing accessor exceptions. Once a write parent is present, the final
+structural write remains strict. Ensure probes intermediate values and uses
+strict write access for materialization. Java null and empty Optional denote
+structural absence; native JSON null is an existing scalar and cannot be
+traversed or implicitly replaced.
+Dynamic intermediate creation uses Runtime write metadata, including the
+actual child type and writability, rather than assuming a Java Map/List.
+NodeWalker provides strict and tolerant value reads. External child creation
+uses the adapter's declared child type. Dynamic Ensure uses value-only
+intermediate reads on the existing-container path.
+A missing child enters a single slow continuation per consecutive dynamic run.
+It resolves write metadata once per selector using one Access, reuses already-read
+owners without invoking getters again, and creates and writes missing children.
+Runtime Ensure retains its single-pass write-metadata traversal.
+Known external child types use their native container factories; local
+adapters remain direct calls. Known ordinary Java types still use resolved
+constructors. Unsupported static access, invalid path/signature, impossible
 write/ensure allocation and unsafe Map keys are E when detected. A find
 selector inapplicable to a known shape can correctly select nothing.
 Set supports wildcard/filter traversal, not index or slice selection; this
@@ -481,7 +500,10 @@ visitor implements both object and array callbacks and restores the parent
 frame after recursion, avoiding a capturing callback allocation per visited
 container. Name scans retain direct Map/List paths. Dynamic slices use bound indexed applicability instead
 of inspecting Set or Optional representations in generated source. Local
-ExternalNode adapters retain direct compiled calls. FilterCompiler selects exact-class guards and typed regex
+ExternalNode adapters retain direct compiled calls. Find and filter distinguish
+missing from present-null using direct adapter reads plus key membership or
+array bounds, without adapter-specific Access callbacks. FilterCompiler selects
+exact-class guards and typed regex
 specialization; emitters render those decisions without reclassifying nodes.
 These are compile-time plans, not generated runtime plan objects.
 

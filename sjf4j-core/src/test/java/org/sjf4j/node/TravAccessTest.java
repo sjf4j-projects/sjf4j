@@ -54,7 +54,7 @@ class TravAccessTest {
         assertSame(list, access.node);
 
         // A direct read can share the result fields without rebinding.
-        NodeWalker.tryAccessInArray(list, 0, access);
+        NodeWalker.tryAccessForGetInArray(list, 0, access);
         assertEquals("first", access.node);
         access.accessInObject("name");
         assertEquals("parent", access.node);

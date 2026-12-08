@@ -95,7 +95,7 @@ class JsonpNodeTest {
         assertEquals(2, ((JsonNumber) Nodes.getInArray(array, -1)).intValue());
 
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.getAccessInObject(object, "nil", access);
+        NodeWalker.accessForGetInObject(object, "nil", access);
         assertTrue(access.present);
         assertSame(JsonValue.NULL, access.node);
 
@@ -208,10 +208,10 @@ class JsonpNodeTest {
         JsonArray array = object.getJsonArray("items");
         NodeWalker.Access access = new NodeWalker.Access();
 
-        node.getAccessInObject(object, "nil", access);
+        NodeWalker.accessForGetInObject(object, "nil", access);
         assertTrue(access.present);
         assertSame(JsonValue.NULL, access.node);
-        node.getAccessInObject(object, "missing", access);
+        NodeWalker.accessForGetInObject(object, "missing", access);
         assertFalse(access.present);
         assertNull(access.node);
 
@@ -219,10 +219,10 @@ class JsonpNodeTest {
         assertSame(array.get(0), node.getInArray(array, -2));
         assertNull(node.getInArray(array, -3));
         assertNull(node.getInArray(array, 2));
-        node.getAccessInArray(array, -1, access);
+        NodeWalker.accessForGetInArray(array, -1, access);
         assertTrue(access.present);
         assertSame(array.get(1), access.node);
-        node.getAccessInArray(array, 2, access);
+        NodeWalker.accessForGetInArray(array, 2, access);
         assertFalse(access.present);
         assertNull(access.node);
     }
@@ -249,12 +249,8 @@ class JsonpNodeTest {
         ExternalNode<JsonValue, JsonValue> node = node();
         JsonObject object = value("{}").asJsonObject();
         JsonArray array = value("[true]").asJsonArray();
-        NodeWalker.Access access = new NodeWalker.Access();
-
         assertUnsupported(() -> node.replaceAllInObject(object, (key, item) -> item));
         assertUnsupported(() -> node.removeIfInObject(object, (key, item) -> true));
-        assertUnsupported(() -> node.putAccessInObject(object, "key", access));
-        assertUnsupported(() -> node.putAccessInArray(array, 0, access));
         assertUnsupported(() -> node.putInObject(object, "key", JsonValue.TRUE));
         assertUnsupported(() -> node.setInArray(array, 0, JsonValue.FALSE));
         assertUnsupported(() -> node.addInArray(array, JsonValue.FALSE));

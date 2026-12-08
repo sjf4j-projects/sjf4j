@@ -228,15 +228,21 @@ final class FilterEmitter {
                 String selector = indexed ? plan.selectors[i].toString() : JavaWriter.stringLiteral(plan.members[i]);
                 out.line("if (" + owner + " == null || !" + adapter + ".jsonType(" + owner + ")"
                         + (indexed ? ".isArray()" : ".isObject()") + ") return " + missing + ";");
-                out.line("access.node = null;");
-                out.line("access.present = false;");
-                out.line(adapter + (indexed ? ".getAccessInArray(" : ".getAccessInObject(")
-                        + owner + ", " + selector + ", access);");
-                out.line("if (!access.present) return " + missing + ";");
                 String value = "filterValue" + i;
                 String child = javaType(member.readType());
-                out.line(child + " " + value + " = " + (types.isObject(member.readType()) ? "" : "(" + child + ") ")
-                        + "access.node;");
+                out.line(child + " " + value + " = " + adapter + (indexed ? ".getInArray(" : ".getInObject(")
+                        + owner + ", " + selector + ");");
+                if (indexed) {
+                    out.beginBlock("if (" + value + " == null)");
+                    String size = names.newName("size");
+                    out.line("int " + size + " = " + adapter + ".sizeInArray(" + owner + ");");
+                    out.line("if (" + selector + " < -" + size + " || " + selector + " >= " + size
+                            + ") return " + missing + ";");
+                    out.endBlock();
+                } else {
+                    out.line("if (" + value + " == null && !" + adapter + ".containsInObject("
+                            + owner + ", " + selector + ")) return " + missing + ";");
+                }
                 if (i + 1 < prefix.length) out.line("if (" + value + " == null) return " + missing + ";");
                 owner = value;
                 ownerType = member.readType();

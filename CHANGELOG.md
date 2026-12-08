@@ -10,9 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Reuse lazily compiled global schema plans in a fixed global planning environment.
+- Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
 
 ### Breaking Changes
+- Structural path Ensure and conditional writes distinguish Java null/empty Optional from native JSON null. Native null is an existing scalar; Ensure does not replace it automatically. JSON encoding, mapping, validation and RFC patch null semantics remain unchanged.
 - Removed `ExternalNode.convertContainer()`; mapping cannot construct immutable external containers.
+- Removed `ExternalNode.getAccessInObject/Array` and `putAccessInObject/Array`. Adapters provide native reads, key membership, array size and `childType()` instead; NodeWalker owns access metadata.
+- Renamed NodeWalker `getAccessIn*`, `tryAccessIn*` and `putAccessIn*` to `accessForGetIn*`, `tryAccessForGetIn*` and `accessForPutIn*`. Regenerate CompiledNavigator implementations.
 - Removed `SchemaRegistry.contains()`; global schemas resolve their static references exclusively against global resources.
 
 

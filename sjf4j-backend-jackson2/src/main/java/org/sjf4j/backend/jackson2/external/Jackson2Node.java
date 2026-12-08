@@ -11,7 +11,6 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
-import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 import org.sjf4j.util.Types;
@@ -230,47 +229,6 @@ public final class Jackson2Node implements ExternalNode<JsonNode, JsonNode> {
         ArrayNode array = _array(node);
         idx = _index(idx, array.size());
         return idx >= 0 && idx < array.size() ? array.get(idx) : null;
-    }
-
-    @Override
-    public void getAccessInObject(JsonNode node, String key, NodeWalker.Access out) {
-        ObjectNode object = _object(node);
-        out.node = object.get(key);
-        out.present = object.has(key);
-    }
-
-    @Override
-    public void putAccessInObject(JsonNode node, String key, NodeWalker.Access out) {
-        out.node = _object(node).get(key);
-        out.type = JsonNode.class;
-        out.puttable = true;
-    }
-
-    @Override
-    public void getAccessInArray(JsonNode node, int idx, NodeWalker.Access out) {
-        ArrayNode array = _array(node);
-        out.node = null;
-        out.present = false;
-        idx = _index(idx, array.size());
-        if (idx >= 0 && idx < array.size()) {
-            out.node = array.get(idx);
-            out.present = true;
-        }
-    }
-
-    @Override
-    public void putAccessInArray(JsonNode node, Integer idx, NodeWalker.Access out) {
-        ArrayNode array = _array(node);
-        out.type = JsonNode.class;
-        out.node = null;
-        out.puttable = true;
-        if (idx == null) return;
-        idx = _index(idx, array.size());
-        if (idx >= 0 && idx < array.size()) {
-            out.node = array.get(idx);
-        } else if (idx != array.size()) {
-            out.puttable = false;
-        }
     }
 
     @Override

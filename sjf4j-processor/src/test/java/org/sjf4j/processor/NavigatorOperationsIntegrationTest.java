@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class NavigatorOperationsIntegrationTest {
 
@@ -67,7 +69,8 @@ class NavigatorOperationsIntegrationTest {
         ));
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("testcase/Paths_Impl.java");
-        assertTrue(generated.contains("NodeWalker.getInObject("), generated);
+        assertTrue(generated.contains("NodeWalker.tryGetInObject("), generated);
+        assertFalse(generated.contains("NodeWalker.Access"), generated);
         assertTrue(generated.contains("NodeWalker.putInObject("), generated);
         assertFalse(generated.contains("org.sjf4j.Nodes."), generated);
 
@@ -80,6 +83,75 @@ class NavigatorOperationsIntegrationTest {
             assertEquals("before", impl.getMethod("write", Object.class, Object.class)
                     .invoke(navigator, source, "after"));
             assertEquals("after", source.get("name"));
+        }
+    }
+
+    @Test
+    void dynamicReadsAndParentLookupAreTolerantButWritesRemainStrict() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "testcase/Paths.java", """
+                package testcase;
+                import org.sjf4j.annotation.path.*;
+                @CompiledNavigator public interface Paths {
+                    @GetByPath("$.data[0].name") Object get(Object root);
+                    @GetByPath("$.data[0]") Object index(Object root);
+                    @PutByPath("$.data[0].name") Object put(Object root, Object value);
+                    @PutIfParentPresentByPath("$.data[0].name") Object conditional(Object root, Object value);
+                    @EnsurePutByPath("$.data[0].name") Object ensure(Object root, Object value);
+                    @EnsurePutIfAbsentByPath("$.data[0]") Object absent(Object root, Object value);
+                    @EnsurePutIfAbsentByPath("$.data") Object absentName(Object root, Object value);
+                }
+                """));
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("testcase/Paths_Impl.java");
+        assertTrue(generated.contains("NodeWalker.tryGetInArray("), generated);
+        assertTrue(generated.contains("NodeWalker.accessForPutInObject("), generated);
+        assertTrue(generated.contains("NodeWalker.tryGetInObject("), generated);
+        assertTrue(generated.contains(", access, false);"), generated);
+        String ensureSource = generated.substring(generated.indexOf("public Object ensure("),
+                generated.indexOf("\n    }", generated.indexOf("public Object ensure(")));
+        assertEquals(1, ensureSource.split("new NodeWalker.Access\\(\\)", -1).length - 1, ensureSource);
+        assertFalse(generated.contains("PathSupport.ensureChild("), generated);
+        assertTrue(generated.contains("NodeWalker.accessForPutInArray("), generated);
+        assertTrue(generated.contains("NodeWalker.createArrayNode("), generated);
+        assertTrue(generated.contains("NodeWalker.createObjectNode("), generated);
+        assertTrue(generated.contains("NodeWalker.getInArray("), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("testcase.Paths_Impl");
+            Object nav = impl.getConstructor().newInstance();
+            java.lang.reflect.Method get = impl.getMethod("get", Object.class);
+            java.lang.reflect.Method index = impl.getMethod("index", Object.class);
+            java.lang.reflect.Method conditional = impl.getMethod("conditional", Object.class, Object.class);
+            java.lang.reflect.Method put = impl.getMethod("put", Object.class, Object.class);
+            java.lang.reflect.Method ensure = impl.getMethod("ensure", Object.class, Object.class);
+            java.lang.reflect.Method absent = impl.getMethod("absent", Object.class, Object.class);
+            java.lang.reflect.Method absentName = impl.getMethod("absentName", Object.class, Object.class);
+            for (Object wrong : List.of(7, Map.of(), java.util.Set.of("x"),
+                    java.util.Optional.of(java.util.Optional.of(java.util.Set.of("x"))))) {
+                Map<String,Object> root = new HashMap<>();
+                root.put("data", wrong);
+                assertNull(get.invoke(nav, root));
+                assertNull(index.invoke(nav, root));
+                assertNull(conditional.invoke(nav, root, "ignored"));
+                assertInstanceOf(org.sjf4j.exception.NodeException.class,
+                        assertThrows(java.lang.reflect.InvocationTargetException.class,
+                                () -> put.invoke(nav, root, "invalid")).getCause());
+                assertInstanceOf(org.sjf4j.exception.NodeException.class,
+                        assertThrows(java.lang.reflect.InvocationTargetException.class,
+                                () -> ensure.invoke(nav, root, "invalid")).getCause());
+                assertEquals(wrong, root.get("data"));
+            }
+            Map<String,Object> root = new HashMap<>();
+            root.put("data", new ArrayList<>(java.util.Arrays.asList((Object) null)));
+            assertNull(absent.invoke(nav, root, "first"));
+            assertEquals("first", absent.invoke(nav, root, "second"));
+            root.put("data", java.util.Optional.empty());
+            assertNull(absentName.invoke(nav, root, "replacement"));
+            assertEquals("replacement", root.get("data"));
+            root.put("data", new ArrayList<>(List.of(7)));
+            assertInstanceOf(org.sjf4j.exception.NodeException.class,
+                    assertThrows(java.lang.reflect.InvocationTargetException.class,
+                            () -> conditional.invoke(nav, root, "invalid")).getCause());
         }
     }
 
