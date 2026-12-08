@@ -317,6 +317,8 @@ class CompiledExternalNodeGenerationTest {
                 + "@PutByPath(\"$.items[+]\") void append(Tree root, Tree value); "
                 + "@PutByPath(\"$.items[-1]\") Tree replace(Tree root, Tree value); "
                 + "@GetByPath(\"$.items[-1]\") Tree last(Tree root); "
+                + "@PutIfParentPresentByPath(\"$.items[-1]\") Tree conditional(Tree root, Tree value); "
+                + "@EnsurePutIfAbsentByPath(\"$.name\") Tree absent(Tree root, Tree value); "
                 + "@FindByPath(\"$.items[-1]\") List<Tree> find(Tree root); "
                 + "@PutByPath(\"$.detail\") Tree detail(Tree root,Tree value); "
                 + "@PutByPath(\"$.name\") Tree name(Tree root,Tree value); "
@@ -359,6 +361,15 @@ class CompiledExternalNodeGenerationTest {
 
             Object first = tree.getConstructor(String.class).newInstance("first");
             Object nil = tree.getConstructor(String.class).newInstance((Object) null);
+            assertEquals(null, paths.getMethod("last", tree).invoke(nav, first));
+            Object wrongRoot = constructor.newInstance(false);
+            paths.getMethod("items", tree, tree).invoke(nav, wrongRoot, first);
+            assertEquals(null, paths.getMethod("last", tree).invoke(nav, wrongRoot));
+            paths.getMethod("items", tree, tree).invoke(nav, wrongRoot, nil);
+            assertEquals(null, paths.getMethod("conditional", tree, tree).invoke(nav, wrongRoot, first));
+            paths.getMethod("name", tree, tree).invoke(nav, wrongRoot, nil);
+            assertEquals(null, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, first));
+            assertEquals(first, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, nil));
             Object firstDetail = constructor.newInstance(false);
             Object nilDetail = constructor.newInstance(false);
             Object missing = constructor.newInstance(false);

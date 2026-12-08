@@ -205,9 +205,23 @@ final class PathEmitter {
                         ");");
 
         String current = readPresentOwner(out, names, plan.root.asType(), root, putMissingThrow(plan), true);
-
-        for (Step step : resolved.steps) {
+        String access = null;
+        if (resolved.needsEnsureAccess) {
+            access = names.newName("access");
+            out.line("org.sjf4j.node.NodeWalker.Access " + access + " = new org.sjf4j.node.NodeWalker.Access();");
+        }
+        boolean previousDynamic = false;
+        for (int i = 0; i < resolved.steps.size(); i++) {
+            Step step = resolved.steps.get(i);
             String next = names.newName(stepHint(step));
+            if (step.resolved.access().kind() == NodeAccess.Kind.DYNAMIC) {
+                Step following = i + 1 < resolved.steps.size() ? resolved.steps.get(i + 1) : resolved.target;
+                emitDynamicEnsure(out, step, following, current, next, access, previousDynamic, names);
+                current = next;
+                previousDynamic = true;
+                continue;
+            }
+            previousDynamic = false;
 
             /*
              * Intermediate append creates a fresh child immediately.
@@ -270,6 +284,27 @@ final class PathEmitter {
             emitOldReturn(out, method, old, resolved.target.oldType);
         }
 
+        out.endBlock();
+    }
+
+    /** Uses write metadata for unknown owners; creation follows the actual child representation. */
+    private void emitDynamicEnsure(JavaWriter out, Step step, Step following, String owner,
+                                   String next, String access, boolean previousDynamic, NameAllocator names) {
+        boolean append = step.resolved.segment() instanceof PathSegment.Append;
+        boolean index = isIndexStep(step);
+        String argument = append ? "null" : index ? rawIndexExpression(step) : nameExpression(step);
+        String ownerType = previousDynamic
+                ? "(" + access + ".type == Object.class ? " + owner + ".getClass() : " + access + ".type)"
+                : owner + ".getClass()";
+        out.line("org.sjf4j.node.NodeWalker.putAccessIn" + (index ? "Array" : "Object")
+                + "(" + owner + ", " + ownerType + ", " + argument + ", " + access + ");");
+        out.line("Object " + next + " = " + access + ".node;");
+        out.beginBlock("if (org.sjf4j.JsonType.of(" + next + ").isNull())");
+        out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException("
+                + JavaWriter.stringLiteral("Cannot create missing ensure intermediate '" + stepHint(step) + "'") + ");");
+        out.line(next + " = org.sjf4j.node.NodeWalker.create" + (isIndexStep(following) ? "Array" : "Object")
+                + "Node(" + access + ".type);");
+        emitWrite(out, step, owner, next, null, names);
         out.endBlock();
     }
 

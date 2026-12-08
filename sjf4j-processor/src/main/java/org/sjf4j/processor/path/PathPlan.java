@@ -27,7 +27,7 @@ abstract class PathPlan {
             this.resultType = resultType;
             this.plan = plan;
             this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
-            this.needsReadAccess = needsReadAccess(steps);
+            this.needsReadAccess = hasDynamicSteps(steps);
         }
     }
 
@@ -36,16 +36,19 @@ abstract class PathPlan {
         final List<Step> steps;
         final Step target;
         final boolean needsReadAccess;
+        final boolean needsEnsureAccess;
 
         Put(NavigatorPlan.Put plan, List<Step> steps, Step target) {
             this.plan = plan;
             this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
             this.target = target;
-            this.needsReadAccess = !plan.ensure && needsReadAccess(steps);
+            boolean dynamic = hasDynamicSteps(steps);
+            this.needsReadAccess = !plan.ensure && dynamic;
+            this.needsEnsureAccess = plan.ensure && dynamic;
         }
     }
 
-    private static boolean needsReadAccess(List<Step> steps) {
+    private static boolean hasDynamicSteps(List<Step> steps) {
         for (Step step : steps) {
             if (step.resolved.access().kind() == NodeAccess.Kind.DYNAMIC) return true;
         }

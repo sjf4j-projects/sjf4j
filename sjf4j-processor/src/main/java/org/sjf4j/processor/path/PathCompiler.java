@@ -360,6 +360,8 @@ final class PathCompiler {
 
         for (int i = 0; i < steps.size(); i++) {
             Step step = steps.get(i);
+            // Runtime write metadata determines the actual child type for dynamic owners.
+            if (step.resolved.access().kind() == NodeAccess.Kind.DYNAMIC) continue;
 
             PathSegment next =
                     i + 1 < steps.size()
