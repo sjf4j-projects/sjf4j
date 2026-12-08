@@ -59,6 +59,9 @@ final class Jackson3NativeReadOperations extends ReadOperations {
     @Override
     public void emitNullCheck(JavaWriter out, String onNull) {
         emitPendingToken(out);
+        out.beginBlock("if (token == null || token == " + TOKEN + ".END_OBJECT || token == " + TOKEN + ".END_ARRAY)");
+        out.line("throw new java.io.IOException(\"Expected value but was \" + token);");
+        out.endBlock();
         out.beginBlock("if (token == " + TOKEN + ".VALUE_NULL)");
         out.line(onNull);
         out.endBlock();
@@ -68,9 +71,6 @@ final class Jackson3NativeReadOperations extends ReadOperations {
         out.line(TOKEN + " token = parser.currentToken();");
         out.beginBlock("if (token == null || token == " + TOKEN + ".PROPERTY_NAME)");
         out.line("token = parser.nextToken();");
-        out.endBlock();
-        out.beginBlock("if (token == null || token == " + TOKEN + ".END_OBJECT || token == " + TOKEN + ".END_ARRAY)");
-        out.line("throw new java.io.IOException(\"Expected value but was \" + token);");
         out.endBlock();
     }
 
