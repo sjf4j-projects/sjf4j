@@ -18,28 +18,28 @@ final class Fastjson2ReadOperations extends ReadOperations {
     }
 
     @Override
-    public void emitObjectStart(JavaWriter out, boolean insideObject) {
+    public void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
         if (insideObject) {
             out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
         } else {
-            emitNativeStart(out, "OBJECT_START", "nextIfObjectStart");
+            emitNativeStart(out, "OBJECT_START", "nextIfObjectStart", onNull);
         }
     }
 
     @Override
-    public void emitArrayStart(JavaWriter out, boolean insideArray) {
+    public void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
         if (insideArray) {
             out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
         } else {
-            emitNativeStart(out, "ARRAY_START", "nextIfArrayStart");
+            emitNativeStart(out, "ARRAY_START", "nextIfArrayStart", onNull);
         }
     }
 
-    private void emitNativeStart(JavaWriter out, String kind, String startMethod) {
+    private void emitNativeStart(JavaWriter out, String kind, String startMethod, String onNull) {
         out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
         out.beginBlock("if (!nativeParser." + startMethod + "())");
         out.beginBlock("if (nativeParser.nextIfNull())");
-        out.line("return null;");
+        out.line(onNull);
         out.endBlock();
         out.line("throw new org.sjf4j.exception.BindingException(\"expected token '"
                 + kind + "', but got \" + nativeParser.current());");

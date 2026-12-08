@@ -22,18 +22,23 @@ final class JacksonReadOperations extends ReadOperations {
     }
 
     @Override
+    public boolean fullyNative() {
+        return !jackson2;
+    }
+
+    @Override
     public boolean nativeContainers() {
         return true;
     }
 
     @Override
-    public void emitObjectStart(JavaWriter out, boolean insideObject) {
-        emitNativeStart(out, "START_OBJECT", insideObject);
+    public void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
+        emitNativeStart(out, "START_OBJECT", insideObject, onNull);
     }
 
     @Override
-    public void emitArrayStart(JavaWriter out, boolean insideArray) {
-        emitNativeStart(out, "START_ARRAY", insideArray);
+    public void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
+        emitNativeStart(out, "START_ARRAY", insideArray, onNull);
     }
 
     @Override
@@ -57,16 +62,16 @@ final class JacksonReadOperations extends ReadOperations {
     }
 
     /** Enter from a field name, array element or document root, or adopt an open container. */
-    private void emitNativeStart(JavaWriter out, String kind, boolean inside) {
+    private void emitNativeStart(JavaWriter out, String kind, boolean inside, String onNull) {
         out.line(parserType + " nativeParser = parser.nativeParser();");
         if (inside) return;
         out.beginBlock("if (nativeParser.currentToken() != " + tokenType + "." + kind + ")");
         out.beginBlock("if (nativeParser.currentToken() == " + tokenType + ".VALUE_NULL)");
-        out.line("return null;");
+        out.line(onNull);
         out.endBlock();
         out.beginBlock("if (nativeParser.nextToken() != " + tokenType + "." + kind + ")");
         out.beginBlock("if (nativeParser.currentToken() == " + tokenType + ".VALUE_NULL)");
-        out.line("return null;");
+        out.line(onNull);
         out.endBlock();
         out.line("throw new java.io.IOException(\"expected " + kind
                 + " but was \" + nativeParser.currentToken());");

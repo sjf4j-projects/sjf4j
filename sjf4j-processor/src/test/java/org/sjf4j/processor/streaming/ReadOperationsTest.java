@@ -1,6 +1,14 @@
 package org.sjf4j.processor.streaming;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.JsonType;
+import org.sjf4j.processor.code.JavaWriter;
+
+import java.io.StringWriter;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.streaming.ReadOperations.Scalar;
 
@@ -37,9 +45,75 @@ class ReadOperationsTest {
     }
 
     @Test
+    void callerOwnsNullBranch() throws IOException {
+        for (Backend backend : Arrays.asList(Backend.SIMPLE, Backend.JACKSON2, Backend.JACKSON3, Backend.FASTJSON2)) {
+            StringWriter source = new StringWriter();
+            try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+                out.beginBlock("class Generated");
+                out.beginBlock("void read()");
+                ReadOperations.forBackend(backend).emitObjectStart(out, false, "return;");
+                out.endBlock();
+                out.endBlock();
+            }
+            assertTrue(source.toString().contains("return;"), backend.name());
+            assertFalse(source.toString().contains("return null;"), backend.name());
+        }
+    }
+
+    @Test
+    void packedNamesKeepOrderAndFallback() throws IOException {
+        ReadOperations reads = ReadOperations.forBackend(Backend.FASTJSON2);
+        StringWriter source = new StringWriter();
+        List<Integer> matched = new ArrayList<>();
+        try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+            out.beginBlock("class Generated");
+            out.beginBlock("void read()");
+            reads.emitPackedObjectLoopStart(out);
+            reads.emitPackedNameDispatch(out, Arrays.asList("abcA", "abcB", "x", "你好", "id"), "littleEndian",
+                    index -> {
+                        matched.add(index);
+                        out.line("read" + index + "();");
+                    });
+            out.line("fallback();");
+            out.endBlock();
+            out.endBlock();
+            out.endBlock();
+        }
+        assertEquals(Arrays.asList(0, 1, 4), matched);
+        String generated = source.toString();
+        assertTrue(generated.contains("nativeParser.getRawInt()"));
+        assertTrue(generated.contains("nativeParser.nextIfName4Match4("));
+        assertTrue(generated.contains("nativeParser.nextIfName4Match2("));
+        assertTrue(generated.contains("fallback();"));
+        assertFalse(generated.contains("read2();"));
+    }
+
+    @Test
+    void nativeJackson3MatcherAndNull() throws IOException {
+        StringWriter source = new StringWriter();
+        try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+            out.beginBlock("class Generated");
+            out.beginBlock("void read()");
+            Jackson3NativeReadOperations.emitContainerStart(out, JsonType.OBJECT, "return;");
+            Jackson3NativeReadOperations.emitMatchedNameLoopStart(out, "nativeMatcher", "logicalMatcher",
+                    () -> out.line("unknown();"));
+            out.endBlock();
+            out.endBlock();
+            out.endBlock();
+        }
+        String generated = source.toString();
+        assertTrue(generated.contains("logicalMatcher.fallback(parser.currentName())"));
+        assertTrue(generated.contains("unknown();"));
+        assertTrue(generated.contains("return;"));
+        assertFalse(generated.contains("return null;"));
+    }
+
+    @Test
     void nativeFastPaths() {
         ReadOperations jackson = ReadOperations.forBackend(Backend.JACKSON2);
         assertTrue(jackson.nativeContainers());
+        assertFalse(jackson.fullyNative());
+        assertTrue(ReadOperations.forBackend(Backend.JACKSON3).fullyNative());
         assertEquals("parser.readCurrentString()", jackson.arrayElementReadExpression(Scalar.STRING, false, "normal"));
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.INT, true, "normal"));
         assertEquals("matcher.matchNext(nativeParser, expectedNameIndex)", jackson.nameMatchExpression("matcher"));

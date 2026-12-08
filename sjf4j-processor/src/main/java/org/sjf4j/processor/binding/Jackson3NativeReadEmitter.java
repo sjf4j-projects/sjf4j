@@ -1,5 +1,6 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.JsonType;
 import org.sjf4j.processor.creator.CreatorEmitter;
 import org.sjf4j.processor.streaming.Jackson3NativeReadOperations;
 import org.sjf4j.processor.type.CompiledNodeKind;
@@ -89,10 +90,11 @@ final class Jackson3NativeReadEmitter {
     }
 
     private void emitPojo(JavaWriter out, BindingValue value, ReadEmitter reads) {
-        Jackson3NativeReadOperations.emitContainerStart(out, "START_OBJECT");
+        Jackson3NativeReadOperations.emitContainerStart(out, JsonType.OBJECT, "return null;");
         out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
                 java.util.Collections.emptyList(), false) + ";");
-        Jackson3NativeReadOperations.emitMatchedNameLoopStart(out, matcherFieldName(value), reads.matcherFieldName(value));
+        Jackson3NativeReadOperations.emitMatchedNameLoopStart(out, matcherFieldName(value), reads.matcherFieldName(value),
+                () -> Jackson3NativeReadOperations.emitSkip(out));
 
         // The switch default handles all unexpected matcher results, including
         // negative sentinel values other than MATCH_UNKNOWN_NAME.
@@ -116,7 +118,7 @@ final class Jackson3NativeReadEmitter {
     }
 
     private void emitList(JavaWriter out, BindingValue value) {
-        Jackson3NativeReadOperations.emitContainerStart(out, "START_ARRAY");
+        Jackson3NativeReadOperations.emitContainerStart(out, JsonType.ARRAY, "return null;");
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, "") + ";");
         Jackson3NativeReadOperations.emitArrayLoopStart(out);
         out.line("value.add(" + readExpression(value.elementValue()) + ");");

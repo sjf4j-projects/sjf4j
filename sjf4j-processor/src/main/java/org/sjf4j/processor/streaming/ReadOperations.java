@@ -41,33 +41,38 @@ public class ReadOperations {
 
     ReadOperations() {}
 
+    /** Whether fully native helpers are available in addition to wrapper helpers. */
+    public boolean fullyNative() {
+        return false;
+    }
+
     /** Whether specialized object and array cursor operations are available. */
     public boolean nativeContainers() {
         return false;
     }
 
-    /** Enters a logical object, returning null from the generated helper for JSON null. */
-    public final void emitLogicalObjectStart(JavaWriter out) {
+    /** Enters a logical object, emitting the caller's null branch for JSON null. */
+    public final void emitLogicalObjectStart(JavaWriter out, String onNull) {
         out.beginBlock("if (!parser.beginObject())");
-        out.line("return null;");
+        out.line(onNull);
         out.endBlock();
     }
 
-    /** Enters a logical array, returning null from the generated helper for JSON null. */
-    public final void emitLogicalArrayStart(JavaWriter out) {
+    /** Enters a logical array, emitting the caller's null branch for JSON null. */
+    public final void emitLogicalArrayStart(JavaWriter out, String onNull) {
         out.beginBlock("if (!parser.beginArray())");
-        out.line("return null;");
+        out.line(onNull);
         out.endBlock();
     }
 
     /** Enters or adopts an already-open object. */
-    public void emitObjectStart(JavaWriter out, boolean insideObject) {
-        if (!insideObject) emitLogicalObjectStart(out);
+    public void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
+        if (!insideObject) emitLogicalObjectStart(out, onNull);
     }
 
     /** Enters or adopts an already-open array. */
-    public void emitArrayStart(JavaWriter out, boolean insideArray) {
-        if (!insideArray) emitLogicalArrayStart(out);
+    public void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
+        if (!insideArray) emitLogicalArrayStart(out, onNull);
     }
 
     /** Transfers a peeked value to a child native container reader when required. */

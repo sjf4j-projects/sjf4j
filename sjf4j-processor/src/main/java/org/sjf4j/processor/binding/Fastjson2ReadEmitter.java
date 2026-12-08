@@ -25,10 +25,12 @@ final class Fastjson2ReadEmitter {
 
     private final BindingNames names;
     private final ReadOperations operations;
+    private final String parserType;
 
-    Fastjson2ReadEmitter(BindingNames names, ReadOperations operations) {
+    Fastjson2ReadEmitter(BindingNames names, ReadOperations operations, String parserType) {
         this.names = names;
         this.operations = operations;
+        this.parserType = parserType;
     }
 
     void emitProperties(JavaWriter out, BindingValue value, ReadEmitter reads, boolean creator) {
@@ -56,7 +58,7 @@ final class Fastjson2ReadEmitter {
 
     void emitFallback(JavaWriter out, BindingValue value, ReadEmitter reads) {
         out.beginBlock("private void " + fallbackMethod(value)
-                + "(org.sjf4j.backend.fastjson2.binding.Fastjson2Parser parser, "
+                + "(" + parserType + " parser, "
                 + value.type() + " value) throws java.io.IOException");
         out.line("int nameIndex = " + operations.logicalNameMatch(reads.matcherFieldName(value), null) + ";");
         out.beginBlock("switch (nameIndex)");

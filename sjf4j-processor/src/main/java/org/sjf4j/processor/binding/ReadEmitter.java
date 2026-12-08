@@ -1,7 +1,6 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.streaming.ReadOperations;
 import org.sjf4j.processor.streaming.Jackson3NativeReadOperations;
 
@@ -38,9 +37,9 @@ final class ReadEmitter {
         this.names = names;
         this.exactNumbers = exactNumbers;
         this.operations = ReadOperations.forBackend(backend.backend());
-        this.jackson3Native = backend.backend() == Backend.JACKSON3 ? new Jackson3NativeReadEmitter(names) : null;
+        this.jackson3Native = operations.fullyNative() ? new Jackson3NativeReadEmitter(names) : null;
         this.fastjson2 = operations.packedNames()
-                ? new Fastjson2ReadEmitter(names, operations) : null;
+                ? new Fastjson2ReadEmitter(names, operations, backend.parserType()) : null;
     }
 
     void registerEnums(BindingValue value) {
@@ -240,7 +239,7 @@ final class ReadEmitter {
             out.line("return null;");
             out.endBlock();
         }
-        operations.emitLogicalObjectStart(out);
+        operations.emitLogicalObjectStart(out, "return null;");
 
         // The usual discriminator-first layout allocates nothing for buffering.
         // Earlier names retain their actual JSON order for duplicate detection.
@@ -423,7 +422,7 @@ final class ReadEmitter {
 
         boolean nativeObject = operations.nativeContainers() && !value.properties().isEmpty();
         if (nativeObject) {
-            operations.emitObjectStart(out, insideObject);
+            operations.emitObjectStart(out, insideObject, "return null;");
         } else if (!insideObject) {
             emitObjectStart(out);
         }
@@ -454,7 +453,7 @@ final class ReadEmitter {
                              String consumedDiscriminator) {
         boolean nativeObject = operations.nativeContainers() && !value.properties().isEmpty();
         if (nativeObject) {
-            operations.emitObjectStart(out, insideObject);
+            operations.emitObjectStart(out, insideObject, "return null;");
         } else if (!insideObject) {
             emitObjectStart(out);
         }
@@ -713,7 +712,7 @@ final class ReadEmitter {
         out.beginBlock("case ARRAY:");
         operations.emitKnownContainerStart(out, JsonType.ARRAY);
         out.line(type + " value = (" + type + ") " + adapter + ".createArrayNode(" + classLiteral + ");");
-        if (operations.nativeContainers()) operations.emitArrayStart(out, true);
+        if (operations.nativeContainers()) operations.emitArrayStart(out, true, "return null;");
         emitArrayLoopStart(out, child);
         out.line(adapter + ".addInArray(value, " + arrayElementReadExpression(child) + ");");
         out.endBlock();
@@ -725,7 +724,7 @@ final class ReadEmitter {
     }
 
     private void emitArray(JavaWriter out, BindingValue value) {
-        operations.emitArrayStart(out, false);
+        operations.emitArrayStart(out, false, "return null;");
 
         String allocation = value.type().toString().replaceFirst("\\[\\]", "[8]");
         out.line(value.type() + " value = new " + allocation + ";");
@@ -742,7 +741,7 @@ final class ReadEmitter {
     }
 
     private void emitList(JavaWriter out, BindingValue value) {
-        operations.emitArrayStart(out, false);
+        operations.emitArrayStart(out, false, "return null;");
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_LIST, "") + ";");
         emitArrayLoopStart(out, value.elementValue());
@@ -753,7 +752,7 @@ final class ReadEmitter {
     }
 
     private void emitSet(JavaWriter out, BindingValue value) {
-        operations.emitArrayStart(out, false);
+        operations.emitArrayStart(out, false, "return null;");
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.ARRAY_SET, "") + ";");
         emitArrayLoopStart(out, value.elementValue());
@@ -800,24 +799,24 @@ final class ReadEmitter {
     }
 
     private void emitObjectStart(JavaWriter out) {
-        operations.emitLogicalObjectStart(out);
+        operations.emitLogicalObjectStart(out, "return null;");
     }
 
     /** Nullable raw readers preserve JSON null and existing ValueInfo decoding. */
-    private String codecRawReader(BindingValue value) {
+    private ReadOperations.Scalar codecRawScalar(BindingValue value) {
         if (value.codecRawType() == null) return null;
         switch (value.codecRawType().toString()) {
-            case "java.lang.String": return "readString";
-            case "java.lang.Boolean": return "readBoolean";
-            case "java.lang.Integer": return "readInt";
-            case "java.lang.Long": return "readLong";
-            case "java.lang.Double": return "readDouble";
-            case "java.lang.Float": return "readFloat";
-            case "java.lang.Short": return "readShort";
-            case "java.lang.Byte": return "readByte";
-            case "java.math.BigInteger": return "readBigInteger";
-            case "java.math.BigDecimal": return "readBigDecimal";
-            case "java.lang.Number": return exactNumbers ? "readNumberExact" : "readNumber";
+            case "java.lang.String": return ReadOperations.Scalar.STRING;
+            case "java.lang.Boolean": return ReadOperations.Scalar.BOOLEAN;
+            case "java.lang.Integer": return ReadOperations.Scalar.INT;
+            case "java.lang.Long": return ReadOperations.Scalar.LONG;
+            case "java.lang.Double": return ReadOperations.Scalar.DOUBLE;
+            case "java.lang.Float": return ReadOperations.Scalar.FLOAT;
+            case "java.lang.Short": return ReadOperations.Scalar.SHORT;
+            case "java.lang.Byte": return ReadOperations.Scalar.BYTE;
+            case "java.math.BigInteger": return ReadOperations.Scalar.BIG_INTEGER;
+            case "java.math.BigDecimal": return ReadOperations.Scalar.BIG_DECIMAL;
+            case "java.lang.Number": return ReadOperations.Scalar.NUMBER;
             default: return null;
         }
     }
@@ -830,18 +829,18 @@ final class ReadEmitter {
 
         switch (value.kind()) {
             case VALUE_CODEC:
-                String rawReader = codecRawReader(value);
+                ReadOperations.Scalar rawScalar = codecRawScalar(value);
                 String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
                 String runtimeRead = STREAMING_IO + ".readValueCodec(" + parser + ", "
                         + info + ", " + readConfig() + ")";
                 String scalarRead;
-                if (rawReader == null) {
+                if (rawScalar == null) {
                     scalarRead = runtimeRead;
                 } else {
                     String rawClass = value.codecRawType().toString();
                     scalarRead = "(" + info + ".rawClazz == "
                             + rawClass + ".class ? " + info
-                            + ".rawToValue(" + parser + "." + rawReader + "()) : "
+                            + ".rawToValue(" + operations.scalarRead(parser, rawScalar, false, exactNumbers) + ") : "
                             + runtimeRead + ")";
                 }
                 // The selected codec owns its streaming path. Preserve the

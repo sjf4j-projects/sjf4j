@@ -1,5 +1,6 @@
 package org.sjf4j.processor.streaming;
 
+import org.sjf4j.JsonType;
 import org.sjf4j.processor.code.JavaWriter;
 
 /** Cursor operations for generated helpers that own a native Jackson 3 parser. */
@@ -10,13 +11,20 @@ public final class Jackson3NativeReadOperations {
 
     private Jackson3NativeReadOperations() {}
 
-    public static void emitContainerStart(JavaWriter out, String kind) {
+    /** Enters the requested native container or emits the caller's null branch. */
+    public static void emitContainerStart(JavaWriter out, JsonType type, String onNull) {
+        String kind;
+        switch (type) {
+            case OBJECT: kind = "START_OBJECT"; break;
+            case ARRAY: kind = "START_ARRAY"; break;
+            default: throw new IllegalArgumentException("Not a container: " + type);
+        }
         out.line(TOKEN + " token = parser.currentToken();");
         out.beginBlock("if (token == null || token == " + TOKEN + ".PROPERTY_NAME)");
         out.line("token = parser.nextToken();");
         out.endBlock();
         out.beginBlock("if (token == " + TOKEN + ".VALUE_NULL)");
-        out.line("return null;");
+        out.line(onNull);
         out.endBlock();
         out.beginBlock("if (token != " + TOKEN + "." + kind + ")");
         out.line("throw new java.io.IOException(\"Expected " + kind + " but was \" + token);");
@@ -49,7 +57,7 @@ public final class Jackson3NativeReadOperations {
     }
 
     /** Begins a native name loop with a pending value, including alias resolution and unknown-name skip. */
-    public static void emitMatchedNameLoopStart(JavaWriter out, String nativeMatcher, String logicalMatcher) {
+    public static void emitMatchedNameLoopStart(JavaWriter out, String nativeMatcher, String logicalMatcher, Runnable unknownName) {
         out.line("int nameIndex;");
         out.beginBlock("while ((nameIndex = parser.nextNameMatch("
                 + nativeMatcher + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
@@ -66,13 +74,18 @@ public final class Jackson3NativeReadOperations {
                 + ".fallback(parser.currentName());");
         out.beginBlock("if (aliasIndex < 0)");
         out.line("parser.nextToken();");
-        out.line("parser.skipChildren();");
+        unknownName.run();
         out.line("continue;");
         out.endBlock();
         out.line("nameIndex = aliasIndex;");
         out.line("parser.nextToken();");
         out.endBlock();
 
+    }
+
+    /** Skips the current native value, including its descendants. */
+    public static void emitSkip(JavaWriter out) {
+        out.line("parser.skipChildren();");
     }
 
     /** Emits the unexpected matcher result branch. */
