@@ -1,6 +1,7 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.WriteOperations;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -10,7 +11,7 @@ import java.util.Set;
  * is shared with the native writers; helper eligibility and root fallback
  * remain unchanged.
  */
-final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
+final class StreamingWriteEmitter implements StructuralWriteEmitter.Values {
 
     private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
 
@@ -18,12 +19,14 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
     private final BindingNames names;
     private final WriteEmitter writes;
     private final StructuralWriteEmitter structures;
+    private final WriteOperations ops;
 
     StreamingWriteEmitter(BackendSpec backend, BindingNames names, WriteEmitter writes) {
         this.backend = backend;
         this.names = names;
         this.writes = writes;
-        this.structures = new StructuralWriteEmitter(this, names);
+        this.ops = WriteOperations.forBackend(backend.backend());
+        this.structures = new StructuralWriteEmitter(this, ops, names);
     }
 
     void emitHelper(JavaWriter out, BindingValue value) {
@@ -43,36 +46,9 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
     public String runtimeConfig() { return writes.runtimeConfig(); }
 
     @Override
-    public boolean writesNullableValues() { return true; }
-
-    @Override
-    public boolean indexedListTraversal() { return false; }
-
-    @Override
-    public void startObject(JavaWriter out) { out.line("generator.beginObject();"); }
-
-    @Override
-    public void endObject(JavaWriter out) { out.line("generator.endObject();"); }
-
-    @Override
-    public void startArray(JavaWriter out) { out.line("generator.beginArray();"); }
-
-    @Override
-    public void endArray(JavaWriter out) { out.line("generator.endArray();"); }
-
-    @Override
-    public void writeNull(JavaWriter out) { out.line("generator.writeNull();"); }
-
-    @Override
     public void writePropertyName(JavaWriter out, BindingValue owner, int index) {
-        out.line("generator.writeName(" + (backend.usesCompiledNames()
-                ? writes.compiledNameField(owner, index)
-                : JavaWriter.stringLiteral(owner.properties().get(index).name())) + ");");
-    }
-
-    @Override
-    public void writeDynamicName(JavaWriter out, String expression) {
-        out.line("generator.writeName(" + expression + ");");
+        ops.writeName(out, owner.properties().get(index).name(),
+                ops.usesCompiledNames() ? writes.compiledNameField(owner, index) : null);
     }
 
     @Override
@@ -90,31 +66,6 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
         out.line(STREAMING_IO + ".writeNode(generator, " + expression + ", " + runtimeConfig() + ");");
     }
 
-    @Override
-    public boolean explicitObjectSeparators() { return true; }
-
-    @Override
-    public boolean explicitArraySeparators() { return true; }
-
-    @Override
-    public void beforeObjectMember(JavaWriter out, int ordinal) {
-        if (ordinal > 0) out.line("generator.writeObjectSeparator();");
-    }
-
-    @Override
-    public void beforeObjectMember(JavaWriter out, String ordinal) {
-        out.beginBlock("if (" + ordinal + " > 0)");
-        out.line("generator.writeObjectSeparator();");
-        out.endBlock();
-    }
-
-    @Override
-    public void beforeArrayElement(JavaWriter out, String ordinal) {
-        out.beginBlock("if (" + ordinal + " > 0)");
-        out.line("generator.writeArraySeparator();");
-        out.endBlock();
-    }
-
     void writeValue(JavaWriter out, BindingValue value, String generator, String expression) {
         if (value.helperRequired()) {
             // Dynamic containers without adapted descendants have no generated
@@ -129,66 +80,22 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
             return;
         }
 
+        if (value.scalar() != null) {
+            ops.writeScalar(out, generator, null, value.scalar(), value.primitive(), expression);
+            return;
+        }
         switch (value.kind()) {
             case VALUE_CODEC:
                 CodecWriteEmitter.emit(out, value, expression, generator, null, backend.backend(), names, writes.runtimeConfig());
                 return;
-            case STRING:
-                out.line(generator + ".writeString(" + expression + ");");
-                return;
-
-            case CHARACTER:
-                emitPrimitiveOrBoxed(out, value, generator, expression, "Char");
-                return;
-
-            case BOOLEAN:
-                emitPrimitiveOrBoxed(out, value, generator, expression, "Boolean");
-                return;
-
-            case BYTE:
-                emitPrimitiveOrBoxed(out, value, generator, expression, "Byte");
-                return;
-
-            case SHORT:
-                emitPrimitiveOrBoxed(out, value, generator, expression, "Short");
-                return;
-
-            case INT:
-                emitPrimitiveOrBoxed(out, value, generator, expression, "Int");
-                return;
-
-            case LONG:
-                emitPrimitiveOrBoxed(out, value, generator, expression, "Long");
-                return;
-
-            case FLOAT:
-                emitPrimitiveOrBoxed(out, value, generator, expression, "Float");
-                return;
-
-            case DOUBLE:
-                emitPrimitiveOrBoxed(out, value, generator, expression, "Double");
-                return;
-
-            case NUMBER:
-                out.line(generator + ".writeNumber(" + expression + ");");
-                return;
-
-            case BIG_INTEGER:
-                out.line(generator + ".writeBigInteger(" + expression + ");");
-                return;
-
-            case BIG_DECIMAL:
-                out.line(generator + ".writeBigDecimal(" + expression + ");");
-                return;
-
             case ENUM:
                 out.beginBlock("");
                 out.line(value.type() + " item = " + expression + ";");
                 out.beginBlock("if (item == null)");
-                out.line(generator + ".writeNull();");
+                ops.writeNull(out, generator);
                 out.endBlock(" else {");
                 out.indent();
-                out.line(generator + ".writeStringValue(item.name());");
+                ops.writeEnum(out, generator, null, "item", null);
                 out.endBlock();
                 out.endBlock();
                 return;
@@ -203,15 +110,9 @@ final class StreamingWriteEmitter implements StructuralWriteEmitter.Operations {
         }
     }
 
-    private void emitPrimitiveOrBoxed(JavaWriter out, BindingValue value, String generator,
-                                      String expression, String suffix) {
-        out.line(generator + (value.primitive()
-                ? ".write" + suffix + "Value(" : ".write" + suffix + "(") + expression + ");");
-    }
-
     private void emitNullReturn(JavaWriter out) {
         out.beginBlock("if (value == null)");
-        out.line("generator.writeNull();");
+        ops.writeNull(out);
         out.line("return;");
         out.endBlock();
     }

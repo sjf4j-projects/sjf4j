@@ -4,6 +4,7 @@ import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.WriteOperations;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
 
@@ -38,25 +39,10 @@ final class Fastjson2WriteEmitter {
             BindingValue enumValue = entry.getValue();
             for (boolean utf8 : new boolean[]{true, false}) {
                 String suffix = utf8 ? "Utf8" : "Utf16";
-                String elementType = utf8 ? "byte" : "char";
                 String field = writes.enumField(enumValue, suffix);
                 String method = writes.naming().enumHelper(enumValue.type(), "init:" + suffix,
                         "init" + BindingNames.simpleType(enumValue.type()) + suffix + "Enum");
-                out.line("private static final " + elementType + "[][] " + field
-                        + " = " + method + "();");
-                out.beginBlock("private static " + elementType + "[][] " + method + "()");
-                out.line(type + "[] constants = " + type + ".values();");
-                out.line(elementType + "[][] result = new " + elementType + "[constants.length][];");
-                out.line("org.sjf4j.binding.simple.SimpleJsonBinder jsonStrings = "
-                        + "new org.sjf4j.binding.simple.SimpleJsonBinder();");
-                out.beginBlock("for (" + type + " constant : constants)");
-                out.line("String quoted = jsonStrings.writeNodeAsString(constant.name());");
-                out.line("result[constant.ordinal()] = " + (utf8
-                        ? "quoted.getBytes(java.nio.charset.StandardCharsets.UTF_8);"
-                        : "quoted.toCharArray();"));
-                out.endBlock();
-                out.line("return result;");
-                out.endBlock();
+                WriteOperations.fastjson2(utf8).emitEnumField(out, type, field, method);
             }
         }
     }
@@ -76,22 +62,13 @@ final class Fastjson2WriteEmitter {
         }
     }
 
-    private static boolean fixedRawName(String name) {
-        int length = name.length();
-        if (length < 2 || length > 16) return false;
-        for (int i = 0; i < length; i++) {
-            char c = name.charAt(i);
-            if (c < 0x20 || c > 0x7E || c == '"' || c == '\\') return false;
-        }
-        return true;
-    }
-
     /** Emits Fastjson2 code through one buffer shared by native and codec writes. */
     void emitMethod(JavaWriter out, BindingValue value, String source, String target,
                     BindingPlan.WriteOutput output, NameAllocator names) {
         boolean utf8 = output == BindingPlan.WriteOutput.BYTES
                 || output == BindingPlan.WriteOutput.OUTPUT_STREAM;
         FastjsonMode mode = utf8 ? FastjsonMode.UTF8 : FastjsonMode.UTF16;
+        WriteOperations ops = WriteOperations.fastjson2(utf8);
         String generator = names.newName("generator");
         String nativeGenerator = names.newName("nativeGenerator");
         // Never attach the caller-owned destination before serialization succeeds.
@@ -100,7 +77,7 @@ final class Fastjson2WriteEmitter {
 
         out.beginBlock("try (org.sjf4j.backend.fastjson2.binding.Fastjson2Generator "
                 + generator + " = this.binder." + create + ")");
-        out.line("com.alibaba.fastjson2.JSONWriter " + nativeGenerator + " = " + generator + ".nativeGenerator();");
+        ops.emitNativeGenerator(out, generator, nativeGenerator);
 
         // Raw field-name shortcuts depend on writer features. The fallback
         // must use the annotation-fixed config, not binder.writeNodeAsXxx(),
@@ -131,7 +108,7 @@ final class Fastjson2WriteEmitter {
 
         if (value.helperRequired()) {
             out.beginBlock("if (" + source + " == null)");
-            out.line(nativeGenerator + ".writeNull();");
+            ops.writeNull(out, nativeGenerator);
             out.endBlock(" else {");
             out.indent();
             out.line(fastjsonHelperName(value, mode) + "("
@@ -164,24 +141,14 @@ final class Fastjson2WriteEmitter {
                 "write" + NameHints.type(value.type()) + mode.suffix);
     }
 
-    private String fastjsonNameExpr(String name, FastjsonMode mode) {
-        switch (mode) {
-            case UTF8: return name + ".rawNameUtf8";
-            case UTF16: return name + ".rawNameUtf16";
-            default: throw new AssertionError(mode);
-        }
-    }
-
-    private void emitFastjsonName(JavaWriter out, String name) {
-        out.line("nativeGenerator.writeNameRaw(" + name + ");");
-    }
-
     /** Structural code is shared; a mode-specific APT adapter emits native tokens. */
-    private final class ModeOperations implements StructuralWriteEmitter.Operations {
+    private final class ModeOperations implements StructuralWriteEmitter.Values {
         private final FastjsonMode mode;
+        private final WriteOperations ops;
 
         ModeOperations(FastjsonMode mode) {
             this.mode = mode;
+            this.ops = WriteOperations.fastjson2(mode == FastjsonMode.UTF8);
         }
 
         @Override
@@ -191,41 +158,8 @@ final class Fastjson2WriteEmitter {
         public String runtimeConfig() { return writes.runtimeConfig(); }
 
         @Override
-        public void startObject(JavaWriter out) { out.line("nativeGenerator.startObject();"); }
-
-        @Override
-        public void endObject(JavaWriter out) { out.line("nativeGenerator.endObject();"); }
-
-        @Override
-        public void startArray(JavaWriter out) { out.line("nativeGenerator.startArray();"); }
-
-        @Override
-        public void endArray(JavaWriter out) { out.line("nativeGenerator.endArray();"); }
-
-        @Override
-        public void writeNull(JavaWriter out) { out.line("nativeGenerator.writeNull();"); }
-
-        // writeNameRaw/writeNameXRaw and writeName(String) insert object-member
-        // separators themselves. Adding writeComma() here would corrupt JSON.
-        @Override
         public void writePropertyName(JavaWriter out, BindingValue owner, int index) {
-            BindingProperty property = owner.properties().get(index);
-            String field = writes.compiledNameField(owner, index);
-            if (fixedRawName(property.name())) {
-                int length = property.name().length();
-                String args = field + ".rawName0";
-                if (length == 9) args += ", (int) " + field + ".rawName1";
-                else if (length > 9) args += ", " + field + ".rawName1";
-                out.line("nativeGenerator.writeName" + length + "Raw(" + args + ");");
-            } else {
-                emitFastjsonName(out, fastjsonNameExpr(field, mode));
-            }
-        }
-
-        @Override
-        public void writeDynamicName(JavaWriter out, String expression) {
-            out.line("nativeGenerator.writeName(" + expression + ");");
-            out.line("nativeGenerator.writeColon();");
+            ops.writeName(out, owner.properties().get(index).name(), writes.compiledNameField(owner, index));
         }
 
         @Override
@@ -247,39 +181,12 @@ final class Fastjson2WriteEmitter {
                 case RUNTIME:
                     writeRuntimeValue(out, expression);
                     return;
-                case NUMBER:
-                    out.line("generator.writeNumber(" + expression + ");");
-                    return;
-                case STRING:
-                    out.line("nativeGenerator.writeString(" + expression + ");");
-                    return;
-                case CHARACTER:
-                    out.line("nativeGenerator.writeString(" + expression + ".toString());");
-                    return;
                 case ENUM:
-                    String field = writes.enumField(value, mode.suffix);
-                    if (mode == FastjsonMode.UTF8) {
-                        out.line("nativeGenerator.writeRaw(" + field + "[" + expression + ".ordinal()]);");
-                    } else {
-                        out.line("char[] encoded = " + field + "[" + expression + ".ordinal()];");
-                        out.line("nativeGenerator.writeRaw(encoded, 0, encoded.length);");
-                    }
-                    return;
-                case BOOLEAN:
-                case BYTE:
-                case SHORT:
-                case INT:
-                case LONG:
-                case FLOAT:
-                case DOUBLE:
-                case BIG_INTEGER:
-                case BIG_DECIMAL:
-                    String arg = fastjsonUnboxArgument(value.type().toString())
-                            .replace("value", expression);
-                    out.line("nativeGenerator." + fastjsonWriteMethod(value.kind()) + "(" + arg + ");");
+                    ops.writeEnum(out, "generator", "nativeGenerator", expression, writes.enumField(value, mode.suffix));
                     return;
                 default:
-                    throw new AssertionError(value.kind());
+                    if (value.scalar() == null) throw new AssertionError(value.kind());
+                    ops.writeScalar(out, "generator", "nativeGenerator", value.scalar(), value.primitive(), expression);
             }
         }
 
@@ -289,15 +196,6 @@ final class Fastjson2WriteEmitter {
                     + expression + ", " + writes.runtimeConfig() + ");");
         }
 
-        @Override
-        public boolean explicitArraySeparators() { return true; }
-
-        @Override
-        public void beforeArrayElement(JavaWriter out, String ordinal) {
-            out.beginBlock("if (" + ordinal + " != 0)");
-            out.line("nativeGenerator.writeComma();");
-            out.endBlock();
-        }
     }
 
     /** Every structural helper has the same (generator, value) signature. */
@@ -306,40 +204,12 @@ final class Fastjson2WriteEmitter {
                 + "(org.sjf4j.backend.fastjson2.binding.Fastjson2Generator generator, "
                 + value.type() + " value) throws java.io.IOException");
         if (StructuralWriteEmitter.needsNativeGenerator(value, Backend.FASTJSON2)) {
-            out.line("com.alibaba.fastjson2.JSONWriter nativeGenerator = generator.nativeGenerator();");
+            WriteOperations.fastjson2(mode == FastjsonMode.UTF8).emitNativeGenerator(out, "generator", "nativeGenerator");
         }
-        StructuralWriteEmitter structure = new StructuralWriteEmitter(new ModeOperations(mode), writes.naming());
+        ModeOperations values = new ModeOperations(mode);
+        StructuralWriteEmitter structure = new StructuralWriteEmitter(values, values.ops, writes.naming());
         structure.emitHelperBody(out, value);
         out.endBlock();
-    }
-
-    private String fastjsonWriteMethod(BindingValue.Kind kind) {
-        switch (kind) {
-            case STRING: return "writeString";
-            case BOOLEAN: return "writeBool";
-            case BYTE: return "writeInt8";
-            case SHORT: return "writeInt16";
-            case INT: return "writeInt32";
-            case LONG: return "writeInt64";
-            case FLOAT: return "writeFloat";
-            case DOUBLE: return "writeDouble";
-            case BIG_INTEGER: return "writeBigInt";
-            case BIG_DECIMAL: return "writeDecimal";
-            default: throw new AssertionError(kind);
-        }
-    }
-
-    private String fastjsonUnboxArgument(String type) {
-        switch (type) {
-            case "java.lang.Boolean": return "value.booleanValue()";
-            case "java.lang.Byte": return "value.byteValue()";
-            case "java.lang.Short": return "value.shortValue()";
-            case "java.lang.Integer": return "value.intValue()";
-            case "java.lang.Long": return "value.longValue()";
-            case "java.lang.Float": return "value.floatValue()";
-            case "java.lang.Double": return "value.doubleValue()";
-            default: return "value";
-        }
     }
 
     private void emitNativeValue(JavaWriter out, BindingValue value,
@@ -349,9 +219,10 @@ final class Fastjson2WriteEmitter {
 
     private void emitNativeValue(JavaWriter out, BindingValue value,
             String expression, FastjsonMode mode, String nativeGenerator, String generator, String item) {
+        WriteOperations ops = WriteOperations.fastjson2(mode == FastjsonMode.UTF8);
         if (value.helperRequired()) {
             out.beginBlock("if (" + expression + " == null)");
-            out.line(nativeGenerator + ".writeNull();");
+            ops.writeNull(out, nativeGenerator);
             out.endBlock(" else {");
             out.indent();
             out.line(fastjsonHelperName(value, mode) + "(" + generator + ", " + expression + ");");
@@ -370,22 +241,22 @@ final class Fastjson2WriteEmitter {
                         + generator + ", " + expression + ", " + writes.runtimeConfig() + ");");
                 return;
             case NUMBER:
-                out.line(generator + ".writeNumber(" + expression + ");");
+                ops.writeScalar(out, generator, nativeGenerator, value.scalar(), value.primitive(), expression);
                 return;
             case STRING:
                 out.line(writes.stringHelper() + "(" + nativeGenerator + ", " + expression + ");");
                 return;
             case CHARACTER:
                 if (value.primitive()) {
-                    out.line(nativeGenerator + ".writeString(Character.toString(" + expression + "));");
+                    ops.writeScalar(out, generator, nativeGenerator, value.scalar(), true, expression);
                 } else {
                     out.beginBlock("");
                     out.line("Character " + item + " = " + expression + ";");
                     out.beginBlock("if (" + item + " == null)");
-                    out.line(nativeGenerator + ".writeNull();");
+                    ops.writeNull(out, nativeGenerator);
                     out.endBlock(" else {");
                     out.indent();
-                    out.line(nativeGenerator + ".writeString(" + item + ".toString());");
+                    ops.writeScalar(out, generator, nativeGenerator, value.scalar(), false, item);
                     out.endBlock();
                     out.endBlock();
                 }
@@ -394,16 +265,10 @@ final class Fastjson2WriteEmitter {
                 out.beginBlock("");
                 out.line(value.type() + " " + item + " = " + expression + ";");
                 out.beginBlock("if (" + item + " == null)");
-                out.line(nativeGenerator + ".writeNull();");
+                ops.writeNull(out, nativeGenerator);
                 out.endBlock(" else {");
                 out.indent();
-                String field = writes.enumField(value, mode.suffix);
-                if (mode == FastjsonMode.UTF8) {
-                    out.line(nativeGenerator + ".writeRaw(" + field + "[" + item + ".ordinal()]);");
-                } else {
-                    out.line("char[] encoded = " + field + "[" + item + ".ordinal()];");
-                    out.line(nativeGenerator + ".writeRaw(encoded, 0, encoded.length);");
-                }
+                ops.writeEnum(out, generator, nativeGenerator, item, writes.enumField(value, mode.suffix));
                 out.endBlock();
                 out.endBlock();
                 return;
@@ -411,18 +276,17 @@ final class Fastjson2WriteEmitter {
                 break;
         }
 
-        String method = fastjsonWriteMethod(value.kind());
+        if (value.scalar() == null) throw new AssertionError(value.kind());
         if (value.primitive()) {
-            out.line(nativeGenerator + "." + method + "(" + expression + ");");
+            ops.writeScalar(out, generator, nativeGenerator, value.scalar(), true, expression);
         } else {
             out.beginBlock("");
             out.line(value.type() + " " + item + " = " + expression + ";");
             out.beginBlock("if (" + item + " == null)");
-            out.line(nativeGenerator + ".writeNull();");
+            ops.writeNull(out, nativeGenerator);
             out.endBlock(" else {");
             out.indent();
-            String arg = fastjsonUnboxArgument(value.type().toString()).replace("value", item);
-            out.line(nativeGenerator + "." + method + "(" + arg + ");");
+            ops.writeScalar(out, generator, nativeGenerator, value.scalar(), false, item);
             out.endBlock();
             out.endBlock();
         }
