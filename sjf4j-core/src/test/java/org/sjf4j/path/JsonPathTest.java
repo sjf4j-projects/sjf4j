@@ -463,6 +463,23 @@ public class JsonPathTest {
     }
 
     @Test
+    public void descendantNameTraversesNativeAndManagedContainersInOrder() {
+        Map<String, Object> root = new java.util.LinkedHashMap<>();
+        Map<String, Object> nested = new java.util.LinkedHashMap<>();
+        nested.put("name", null);
+        nested.put("other", JsonObject.of("name", "managed"));
+        root.put("name", "root");
+        root.put("children", new java.util.LinkedList<>(Arrays.asList(
+                Optional.of(Optional.of(nested)),
+                JsonObject.of("name", "jo"),
+                new Object[]{JsonObject.of("name", "array")})));
+        assertEquals(Arrays.asList("root", null, "managed", "jo", "array"),
+                JsonPath.parse("$..name").find(root, Object.class));
+        assertEquals(Arrays.asList("managed", "jo", "array"),
+                JsonPath.parse("$..children..name").find(root, Object.class).subList(1, 4));
+    }
+
+    @Test
     public void descendantSliceAndUnionPreserveSelectorOrderAndDuplicates() {
         assertEquals(Arrays.asList(JsonArray.of(4, 5, 6, 7), 3, 1, 7, 5),
                 JsonPath.parse("$..[3:0:-2]").find(JsonArray.of(JsonArray.of(0, 1, 2, 3), JsonArray.of(4, 5, 6, 7))));

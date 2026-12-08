@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.RandomAccess;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -1590,6 +1592,10 @@ public class JsonPath {
                                  List<T> result, Function<Object, T> converter, TravAccess acc) {
         if (current == null) return;
         PathSegment ps = segments[startIdx];
+        if (ps instanceof PathSegment.Name) {
+            _findName(root, current, ((PathSegment.Name) ps).name, startIdx, endExclusive, result, converter, acc);
+            return;
+        }
         JsonType jt = acc.bind(current);
         if (ps instanceof PathSegment.Slice && jt.isArray()) {
             int size = acc.sizeInArray();
@@ -1605,15 +1611,6 @@ public class JsonPath {
             } else {
                 acc.forEachArray((j, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
             }
-            return;
-        }
-        if (ps instanceof PathSegment.Name && jt.isObject()) {
-            acc.accessInObject(((PathSegment.Name) ps).name);
-            if (acc.present) {
-                if (startIdx >= endExclusive) result.add(converter.apply(current));
-                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc.child());
-            }
-            acc.forEachObject((k, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
             return;
         }
         if (ps instanceof PathSegment.Index && jt.isArray() && !acc.isSet()) {
@@ -1673,6 +1670,56 @@ public class JsonPath {
             acc.forEachArray((j, v) -> {
                 _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child());
             });
+        }
+    }
+
+    /**
+     * Scans descendants for a member name. Native Map/List traversal needs
+     * neither a container binding nor a separate frame: the local container
+     * reference remains valid across recursion.
+     */
+    private <T> void _findName(Object root, Object current, String name, int startIdx, int endExclusive,
+                               List<T> result, Function<Object, T> converter, TravAccess acc) {
+        Object node = current;
+        while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
+        if (node == null || node instanceof Number || node instanceof String || node instanceof Boolean) return;
+
+        if (node instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) node;
+            Object value = map.get(name);
+            if (value != null || map.containsKey(name)) {
+                if (startIdx >= endExclusive) result.add(converter.apply(current));
+                else _findAll(root, value, startIdx + 1, endExclusive, result, converter, acc);
+            }
+            for (Object child : map.values()) {
+                _findName(root, child, name, startIdx, endExclusive, result, converter, acc);
+            }
+            return;
+        }
+        if (node instanceof List) {
+            List<?> list = (List<?>) node;
+            if (list instanceof RandomAccess) {
+                for (int i = 0, size = list.size(); i < size; i++) {
+                    _findName(root, list.get(i), name, startIdx, endExclusive, result, converter, acc);
+                }
+            } else {
+                for (Object child : list) {
+                    _findName(root, child, name, startIdx, endExclusive, result, converter, acc);
+                }
+            }
+            return;
+        }
+
+        JsonType jt = acc.bind(node);
+        if (jt.isObject()) {
+            acc.accessInObject(name);
+            if (acc.present) {
+                if (startIdx >= endExclusive) result.add(converter.apply(current));
+                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc.child());
+            }
+            acc.forEachObject((k, v) -> _findName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
+        } else if (jt.isArray()) {
+            acc.forEachArray((i, v) -> _findName(root, v, name, startIdx, endExclusive, result, converter, acc.child()));
         }
     }
 
