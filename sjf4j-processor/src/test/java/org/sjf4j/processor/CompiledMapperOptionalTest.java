@@ -465,6 +465,9 @@ class CompiledMapperOptionalTest {
                 """), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
 
+        String generated = result.generatedSource("fixture/Mapper_Impl.java");
+        assertFalse(generated.contains("new org.sjf4j.node.NodeWalker.Access()"), generated);
+
         class CountingMap extends LinkedHashMap<String,Object> {
             int reads;
             int contains;
@@ -501,6 +504,12 @@ class CompiledMapperOptionalTest {
                 assertEquals(1, items.sizes);
                 assertEquals(shape < 2 ? 1 : 0, items.reads);
             }
+            // Non-List indexed owners use the strict NodeWalker fallback.
+            Object arrayNull = method.invoke(mapper, Map.of("items", new Object[]{null}));
+            assertNull(arrayNull.getClass().getField("city").get(arrayNull));
+            Object arrayMissing = method.invoke(mapper, Map.of("items", new Object[0]));
+            assertEquals("initial", arrayMissing.getClass().getField("city").get(arrayMissing));
+
             Object target = method.invoke(mapper, Map.of("child", Optional.empty(),
                     "items", Optional.of(Optional.empty())));
             assertEquals("initial", target.getClass().getField("name").get(target));
