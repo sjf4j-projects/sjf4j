@@ -65,10 +65,10 @@ class PathSupportTest {
     void coldContinuationCreatesOnlyMissingSuffix() {
         Map<String,Object> root = new LinkedHashMap<>();
         Object child = PathSupport.ensurePath(new Object[]{root, null},
-                new Object[]{"items", null}, 0, true);
+                new Object[]{"items", PathSupport.APPEND}, 0, true);
         assertSame(((List<?>) root.get("items")).get(0), child);
         Object appended = PathSupport.ensurePath(new Object[]{root, root.get("items")},
-                new Object[]{"items", null}, 1, true);
+                new Object[]{"items", PathSupport.APPEND}, 1, true);
         assertSame(((List<?>) root.get("items")).get(1), appended);
         assertThrows(NodeException.class, () -> PathSupport.ensurePath(
                 new Object[]{Set.of()}, new Object[]{0}, 0, true));

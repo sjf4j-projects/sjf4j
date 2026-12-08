@@ -318,7 +318,7 @@ final class PathEmitter {
             children.add(child);
             out.line("Object " + child + " = null;");
             selectors.add(step.resolved.segment() instanceof PathSegment.Append
-                    ? "null" : isIndexStep(step) ? rawIndexExpression(step) : nameExpression(step));
+                    ? "org.sjf4j.path.PathSupport.APPEND" : isIndexStep(step) ? rawIndexExpression(step) : nameExpression(step));
         }
         out.line("int " + missing + " = 0;");
         out.beginBlock(label + ":");

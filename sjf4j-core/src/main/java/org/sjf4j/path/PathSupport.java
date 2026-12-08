@@ -69,11 +69,14 @@ public final class PathSupport {
         return members.length == 0 || value(current, members, access) != FilterExpr.PathExpr.NOTHING;
     }
 
+    /** Append selector for a generated Ensure continuation. */
+    public static final Object APPEND = new Object();
+
     /**
      * Completes a partially read dynamic Ensure path. Only the cold path
      * allocates the owner and selector arrays. Prefix owners have already
      * been read; resolving their declared types never calls their getters.
-     * Selectors are member names, integer indexes, or null for append.
+     * Selectors are member names, integer indexes, or {@link #APPEND}.
      */
     public static Object ensurePath(Object[] owners, Object[] selectors, int missing, boolean nextObject) {
         NodeWalker.Access access = new NodeWalker.Access();
@@ -83,38 +86,39 @@ public final class PathSupport {
             if (i <= missing) owner = owners[i];
             if (type == null || type == Object.class) type = owner.getClass();
             Object selector = selectors[i];
+            boolean indexed = selector == APPEND || selector instanceof Integer;
             if (i <= missing) {
-                if (selector instanceof String) {
-                    NodeWalker.resolvePutAccessInObject(owner, type, (String) selector, access);
+                if (indexed) {
+                    NodeWalker.resolvePutAccessInArray(owner, type, selector == APPEND ? null : (Integer) selector, access);
                 } else {
-                    NodeWalker.resolvePutAccessInArray(owner, type, (Integer) selector, access);
+                    NodeWalker.resolvePutAccessInObject(owner, type, (String) selector, access);
                 }
                 if (i < missing) {
                     type = access.type;
                     continue;
                 }
+            } else if (indexed) {
+                NodeWalker.putAccessInArray(owner, type, selector == APPEND ? null : (Integer) selector, access);
             } else {
-                if (selector instanceof String) {
-                    NodeWalker.putAccessInObject(owner, type, (String) selector, access);
-                } else {
-                    NodeWalker.putAccessInArray(owner, type, (Integer) selector, access);
-                }
+                NodeWalker.putAccessInObject(owner, type, (String) selector, access);
             }
-            boolean object = i + 1 < selectors.length ? selectors[i + 1] instanceof String : nextObject;
+            Object following = i + 1 < selectors.length ? selectors[i + 1] : null;
+            boolean object = i + 1 < selectors.length
+                    ? following != APPEND && !(following instanceof Integer) : nextObject;
             owner = ensureChild(owner, selector, object, access);
             type = access.type;
         }
         return owner;
     }
 
-    /** Creates and stores a missing intermediate using resolved write metadata. */
+    /** Returns an existing child or creates and stores a missing one using write metadata. */
     static Object ensureChild(Object owner, Object selector, boolean object, NodeWalker.Access access) {
         if (!JsonType.of(access.node).isNull()) return access.node;
         if (!access.puttable) throw new NodeException("cannot create ensure child at " + selector);
         Object child = object ? NodeWalker.createObjectNode(access.type) : NodeWalker.createArrayNode(access.type);
-        if (selector instanceof String) NodeWalker.putInObject(owner, (String) selector, child);
-        else if (selector == null) NodeWalker.addInArray(owner, child);
-        else NodeWalker.putInArray(owner, (Integer) selector, child);
+        if (selector == APPEND) NodeWalker.addInArray(owner, child);
+        else if (selector instanceof Integer) NodeWalker.putInArray(owner, (Integer) selector, child);
+        else NodeWalker.putInObject(owner, (String) selector, child);
         return child;
     }
 

@@ -781,7 +781,7 @@ public final class NodeWalker {
         if (content instanceof Map || content instanceof List || content instanceof String
                 || content instanceof JsonObject || content instanceof JsonArray) return child;
         if (adapter != null && adapter.nodeType().isInstance(content)) {
-            return adapter.nodeKind(content).isNull() ? null : child;
+            return adapter.jsonType(content).isNull() ? null : child;
         }
         return JsonType.of(content).isNull() ? null : child;
     }
