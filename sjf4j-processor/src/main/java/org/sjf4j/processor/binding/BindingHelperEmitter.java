@@ -209,7 +209,7 @@ final class BindingHelperEmitter {
             reads.matcherFieldName(value);
             generated.addField(out -> reads.emitNameMatcherField(out, value));
         }
-        // Register the Fastjson2 fallback helper before source emission.
+        // Reserve the packed-name fallback helper before source emission.
         reads.prepareHelperNames(value);
         reads.registerHelpers(generated, value);
     }

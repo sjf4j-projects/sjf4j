@@ -41,9 +41,54 @@ public class ReadOperations {
 
     ReadOperations() {}
 
-    /** Whether fully native helpers are available in addition to wrapper helpers. */
-    public boolean fullyNative() {
+    /** Returns the optional fully native cursor strategy for this backend. */
+    public ReadOperations nativeOperations() {
+        return null;
+    }
+
+    /** Whether this strategy owns the native parser rather than a wrapper. */
+    public boolean nativeOnly() {
         return false;
+    }
+
+    /** Whether the native strategy can read this scalar without a wrapper. */
+    public boolean supportsScalar(Scalar scalar) {
+        return false;
+    }
+
+    /** Concrete parser type for a native-only helper. */
+    public String nativeParserType() {
+        throw new UnsupportedOperationException("No native parser");
+    }
+
+    /** Obtains the native parser from its wrapper. */
+    public String nativeParser(String wrapper) {
+        throw new UnsupportedOperationException("No native parser");
+    }
+
+    /** Emits the native matcher derived from the logical matcher. */
+    public void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
+        throw new UnsupportedOperationException("No native matcher");
+    }
+
+    /** Emits an invalid matcher-result branch for a native-only cursor. */
+    public void emitUnexpectedName(JavaWriter out) {
+        throw new UnsupportedOperationException("No native matcher");
+    }
+
+    /** Whether this cursor uses compiled property-name matching. */
+    public boolean usesNameMatcher() {
+        return false;
+    }
+
+    /** Whether matching maintains the next expected property index. */
+    public boolean usesExpectedNameMatch() {
+        return usesNameMatcher();
+    }
+
+    /** Concrete matcher constructor type. */
+    public String matcherType() {
+        throw new UnsupportedOperationException("No compiled name matcher");
     }
 
     /** Whether specialized object and array cursor operations are available. */
@@ -126,7 +171,7 @@ public class ReadOperations {
     }
 
     /** Skips exactly one logical value. */
-    public final void emitSkip(JavaWriter out, String parser) {
+    public void emitSkip(JavaWriter out, String parser) {
         out.line(parser + ".skip();");
     }
 
@@ -161,8 +206,9 @@ public class ReadOperations {
     }
 
     /** Starts a matched object loop on the selected cursor. */
-    public final void emitMatchedNameLoopStart(JavaWriter out, String matcher, boolean nativeObject,
-                                               boolean expected) {
+    public void emitMatchedNameLoopStart(JavaWriter out, String matcher, String nativeMatcher,
+                                         boolean nativeObject, Runnable unknownName) {
+        boolean expected = usesExpectedNameMatch();
         out.line("int nameIndex;");
         if (expected) out.line("int expectedNameIndex = 0;");
         String match = nativeObject ? nameMatchExpression(matcher)
@@ -223,6 +269,11 @@ public class ReadOperations {
         return false;
     }
 
+    /** Suggested generated field name for the packed-name guard. */
+    public String packedNameGuardHint() {
+        throw new UnsupportedOperationException("No packed name guard");
+    }
+
     /** Emits the backend's byte-order guard field. */
     public void emitPackedNameGuard(JavaWriter out, String field) {
         throw new UnsupportedOperationException("No packed name guard");
@@ -256,7 +307,7 @@ public class ReadOperations {
     }
 
     /** Returns the logical scalar read expression for a concrete parser. */
-    public final String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
+    public String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         String suffix = scalar.suffix;
         switch (scalar) {
             case NUMBER:

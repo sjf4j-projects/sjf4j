@@ -1,89 +1,27 @@
 package org.sjf4j.processor.binding;
 
-import org.sjf4j.processor.streaming.ReadOperations;
-import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.ReadOperations;
 
 import javax.lang.model.type.TypeMirror;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.Set;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/**
- * Fastjson2 compiled read generation for POJO field names and Enum values.
- *
- * <p>Object construction, member assignment, value conversion and recursive
- * helpers remain owned by {@link ReadEmitter}. Only raw name recognition is
- * specialized. The slower generic matcher path is a separate generated helper
- * so it does not inflate the inlineable field-read loop.</p>
- */
-final class Fastjson2ReadEmitter {
+/** Discovers enum types and registers their specialized streaming read helpers. */
+final class EnumReadEmitter {
 
     private final BindingNames names;
     private final ReadOperations operations;
-    private final String parserType;
+    private final Map<String, TypeMirror> enums = new LinkedHashMap<>();
 
-    Fastjson2ReadEmitter(BindingNames names, ReadOperations operations, String parserType) {
+    EnumReadEmitter(BindingNames names, ReadOperations operations) {
         this.names = names;
         this.operations = operations;
-        this.parserType = parserType;
     }
-
-    void emitProperties(JavaWriter out, BindingValue value, ReadEmitter reads, boolean creator) {
-        operations.emitPackedObjectLoopStart(out);
-        List<String> propertyNames = new ArrayList<>();
-        for (BindingProperty property : value.properties()) propertyNames.add(property.name());
-        operations.emitPackedNameDispatch(out, propertyNames, names.sharedField("FASTJSON2_LITTLE_ENDIAN"), index -> {
-            BindingProperty property = value.properties().get(index);
-            String nativeRead = operations.nativeScalarRead(property.value().scalar(), property.value().primitive());
-            if (nativeRead != null) {
-                reads.emitPropertyReadExpression(out, property, "value", nativeRead);
-            } else {
-                reads.emitPropertyRead(out, property, "value", "parser");
-            }
-        });
-
-        if (creator) {
-            out.line("int nameIndex = " + operations.logicalNameMatch(reads.matcherFieldName(value), null) + ";");
-            reads.emitMatchedPojoProperty(out, value, false);
-        } else {
-            out.line(fallbackMethod(value) + "(parser, value);");
-        }
-        out.endBlock();
-    }
-
-    void emitFallback(JavaWriter out, BindingValue value, ReadEmitter reads) {
-        out.beginBlock("private void " + fallbackMethod(value)
-                + "(" + parserType + " parser, "
-                + value.type() + " value) throws java.io.IOException");
-        out.line("int nameIndex = " + operations.logicalNameMatch(reads.matcherFieldName(value), null) + ";");
-        out.beginBlock("switch (nameIndex)");
-        int i = 0;
-        for (BindingProperty property : value.properties()) {
-            out.line("case " + i++ + ":");
-            out.indent();
-            reads.emitPropertyRead(out, property, "value", "parser");
-            out.line("break;");
-            out.dedent();
-        }
-        out.line("default:");
-        out.indent();
-        reads.emitUnknownObjectProperty(out, value, operations.currentName("parser"));
-        out.line("break;");
-        out.dedent();
-        out.endBlock();
-        out.endBlock();
-    }
-
-    String fallbackMethod(BindingValue value) {
-        return names.helper(value, "fallback", "read" + BindingNames.simpleType(value.type()) + "Fallback");
-    }
-
-    private final Map<String, TypeMirror> enums = new LinkedHashMap<>();
 
     void register(BindingValue root) {
         Set<BindingValue> seen = Collections.newSetFromMap(

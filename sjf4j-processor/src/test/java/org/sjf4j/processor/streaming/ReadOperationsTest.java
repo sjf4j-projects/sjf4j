@@ -1,7 +1,6 @@
 package org.sjf4j.processor.streaming;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.JsonType;
 import org.sjf4j.processor.code.JavaWriter;
 
 import java.io.StringWriter;
@@ -90,12 +89,13 @@ class ReadOperationsTest {
 
     @Test
     void nativeJackson3MatcherAndNull() throws IOException {
+        ReadOperations nativeReads = ReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
         StringWriter source = new StringWriter();
         try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
             out.beginBlock("class Generated");
             out.beginBlock("void read()");
-            Jackson3NativeReadOperations.emitContainerStart(out, JsonType.OBJECT, "return;");
-            Jackson3NativeReadOperations.emitMatchedNameLoopStart(out, "nativeMatcher", "logicalMatcher",
+            nativeReads.emitObjectStart(out, false, "return;");
+            nativeReads.emitMatchedNameLoopStart(out, "logicalMatcher", "nativeMatcher", true,
                     () -> out.line("unknown();"));
             out.endBlock();
             out.endBlock();
@@ -112,8 +112,13 @@ class ReadOperationsTest {
     void nativeFastPaths() {
         ReadOperations jackson = ReadOperations.forBackend(Backend.JACKSON2);
         assertTrue(jackson.nativeContainers());
-        assertFalse(jackson.fullyNative());
-        assertTrue(ReadOperations.forBackend(Backend.JACKSON3).fullyNative());
+        assertNull(jackson.nativeOperations());
+        ReadOperations nativeReads = ReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
+        assertNotNull(nativeReads);
+        assertTrue(nativeReads.nativeOnly());
+        assertTrue(nativeReads.supportsScalar(Scalar.INT));
+        assertFalse(nativeReads.supportsScalar(Scalar.CHARACTER));
+        assertFalse(nativeReads.usesExpectedNameMatch());
         assertEquals("parser.readCurrentString()", jackson.arrayElementReadExpression(Scalar.STRING, false, "normal"));
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.INT, true, "normal"));
         assertEquals("matcher.matchNext(nativeParser, expectedNameIndex)", jackson.nameMatchExpression("matcher"));
@@ -124,6 +129,6 @@ class ReadOperationsTest {
         assertEquals("nativeParser.readInt32Value()", fastjson2.arrayElementReadExpression(Scalar.INT, true, "normal"));
         assertEquals("normal", fastjson2.arrayElementReadExpression(Scalar.INT, false, "normal"));
         assertEquals("normal", fastjson2.arrayElementReadExpression(null, false, "normal"));
-        assertEquals("parser.getIntValue()", Jackson3NativeReadOperations.scalarRead(Scalar.INT, true));
+        assertEquals("parser.getIntValue()", nativeReads.scalarRead("parser", Scalar.INT, true, false));
     }
 }

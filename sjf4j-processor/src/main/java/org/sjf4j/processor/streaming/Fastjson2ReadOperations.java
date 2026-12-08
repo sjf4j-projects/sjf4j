@@ -93,6 +93,21 @@ final class Fastjson2ReadOperations extends ReadOperations {
 
 
     @Override
+    public boolean usesNameMatcher() {
+        return true;
+    }
+
+    @Override
+    public String matcherType() {
+        return "org.sjf4j.backend.fastjson2.binding.Fastjson2NameMatcher";
+    }
+
+    @Override
+    public String packedNameGuardHint() {
+        return "FASTJSON2_LITTLE_ENDIAN";
+    }
+
+    @Override
     public boolean packedNames() {
         return true;
     }
