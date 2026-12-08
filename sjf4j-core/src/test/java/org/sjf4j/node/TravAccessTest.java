@@ -5,6 +5,7 @@ import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.path.TravAccess;
 
 import java.util.ArrayList;
 import java.util.Arrays;

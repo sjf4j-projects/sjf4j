@@ -1,10 +1,12 @@
-package org.sjf4j.node;
+package org.sjf4j.path;
 
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
+import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.meta.TypeRegistry;
+import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.Optionals;
 
@@ -90,7 +92,9 @@ public final class TravAccess extends NodeWalker.Access {
         } else if (info.externalNode != null) {
             info.externalNode.forEachObject(container, consumer);
         } else {
-            NodeWalker._forEachPojo(container, info.pojoInfo, consumer);
+            for (PropertyInfo propertyInfo : info.pojoInfo.gettableProperties) {
+                consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(container));
+            }
         }
     }
 
@@ -118,7 +122,16 @@ public final class TravAccess extends NodeWalker.Access {
         if (info.externalNode != null) {
             info.externalNode.getAccessInObject(container, key, this);
         } else {
-            NodeWalker._accessPojo(container, key, this, info.pojoInfo);
+            PropertyInfo property = info.pojoInfo.getPropertyNoAlias(key);
+            if (property != null) {
+                if (!property.gettable) return;
+                node = property.invokeGetter(container);
+                present = true;
+            } else if (info.pojoInfo.isJojo) {
+                JsonObject jo = (JsonObject) container;
+                node = jo.getNode(key);
+                present = node != null || jo.containsKey(key);
+            }
         }
     }
 

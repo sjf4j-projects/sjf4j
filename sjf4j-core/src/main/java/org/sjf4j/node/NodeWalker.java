@@ -76,7 +76,9 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
-            _forEachPojo(node, ti.pojoInfo, consumer);
+            for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
+                consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(node));
+            }
             return;
         }
         if (ti.optionalKind != null) {
@@ -84,14 +86,6 @@ public final class NodeWalker {
             return;
         }
         throw new NodeException("expected object node, but was " + Types.name(node));
-    }
-
-
-    /** Visits gettable properties using resolved POJO metadata. */
-    static void _forEachPojo(Object node, PojoInfo info, BiConsumer<String, Object> consumer) {
-        for (PropertyInfo propertyInfo : info.gettableProperties) {
-            consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(node));
-        }
     }
 
     /**
@@ -791,7 +785,16 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
-            _accessPojo(node, key, out, ti.pojoInfo);
+            PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
+            if (property != null) {
+                if (!property.gettable) return;
+                out.node = property.invokeGetter(node);
+                out.present = true;
+            } else if (ti.pojoInfo.isJojo) {
+                JsonObject jo = (JsonObject) node;
+                out.node = jo.getNode(key);
+                out.present = out.node != null || jo.containsKey(key);
+            }
             return;
         }
         if (ti.optionalKind != null) {
@@ -803,24 +806,6 @@ public final class NodeWalker {
         }
     }
 
-    /**
-     * Reads a POJO member using resolved metadata. The caller must clear
-     * the child value and presence before invoking this helper.
-     */
-    static void _accessPojo(Object node, String key, Access out, PojoInfo pi) {
-        PropertyInfo propertyInfo = pi.getPropertyNoAlias(key);
-        if (propertyInfo != null) {
-            if (!propertyInfo.gettable) return;
-            out.node = propertyInfo.invokeGetter(node);
-            out.present = true;
-            return;
-        }
-        if (pi.isJojo) {
-            JsonObject jo = (JsonObject) node;
-            out.node = jo.getNode(key);
-            out.present = out.node != null || jo.containsKey(key);
-        }
-    }
 
     /**
      * Resolves settable object-child access and fills {@link Access} with node/type metadata.

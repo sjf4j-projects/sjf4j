@@ -11,7 +11,6 @@ import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.node.NodeWalker;
-import org.sjf4j.node.TravAccess;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Types;
 import org.sjf4j.util.Asserts;
