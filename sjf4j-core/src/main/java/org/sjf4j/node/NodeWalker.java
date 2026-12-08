@@ -6,7 +6,6 @@ import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.NodeKind;
 import org.sjf4j.exception.NodeException;
-import org.sjf4j.external.ExternalNode;
 import org.sjf4j.meta.PojoInfo;
 import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
@@ -607,7 +606,7 @@ public final class NodeWalker {
     public static Object getInObject(Object node, String key) {
         Asserts.notNull(node, "node");
         Asserts.notNull(key, "key");
-        return _getInObject(node, key, ReadMode.STRICT);
+        return _getInObject(node, key, true);
     }
 
     /**
@@ -618,64 +617,44 @@ public final class NodeWalker {
      */
     public static Object tryGetInObject(Object node, String key) {
         Asserts.notNull(key, "key");
-        return _getInObject(node, key, ReadMode.TOLERANT);
+        return _getInObject(node, key, false);
     }
 
-    /**
-     * Strict structural read for path materialization. Missing and logical-null
-     * children become Java null; non-null children retain their representation.
-     */
-    public static Object getExistingInObject(Object node, String key) {
-        Asserts.notNull(key, "key");
-        return _getInObject(node, key, ReadMode.EXISTING);
-    }
-
-    private enum ReadMode { STRICT, TOLERANT, EXISTING }
-
-    private static Object _getInObject(Object node, String key, ReadMode mode) {
-        if (node == null) {
-            if (mode == ReadMode.EXISTING) throw new NodeException("missing object parent");
-            if (mode == ReadMode.STRICT) Asserts.notNull(node, "node");
-            return null;
-        }
+    private static Object _getInObject(Object node, String key, boolean strict) {
+        if (node == null) return null;
         if (node instanceof Map) {
-            Object child = ((Map<?, ?>) node).get(key);
-            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
+            return ((Map<?, ?>) node).get(key);
         }
-        if (node instanceof JsonObject && (mode == ReadMode.STRICT || node.getClass() == JsonObject.class)) {
-            Object child = ((JsonObject) node).getNode(key);
-            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
+        if (node instanceof JsonObject && (strict || node.getClass() == JsonObject.class)) {
+            return ((JsonObject) node).getNode(key);
         }
-        if (mode != ReadMode.STRICT) {
-            if (mode == ReadMode.TOLERANT && node instanceof JsonArray) return null;
+        if (!strict) {
+            if (node instanceof JsonArray) return null;
             if (node instanceof Optional<?>) {
                 do {
                     node = ((Optional<?>) node).orElse(null);
                 } while (node instanceof Optional<?>);
-                return _getInObject(node, key, mode);
+                return _getInObject(node, key, false);
             }
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            JsonType shape = mode != ReadMode.TOLERANT || node instanceof JsonObject
+            JsonType shape = strict || node instanceof JsonObject
                     ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
             if (shape == JsonType.OBJECT) {
-                Object child = ti.externalNode.getInObject(node, key);
-                return mode == ReadMode.EXISTING ? _existingChild(child, ti.externalNode) : child;
+                return ti.externalNode.getInObject(node, key);
             }
         }
         if (ti.pojoInfo != null) {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
-            Object child = property != null
-                    ? (property.gettable ? property.invokeGetter(node) : null)
-                    : (ti.pojoInfo.isJojo ? ((JsonObject) node).getNode(key) : null);
-            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
+            if (property != null) return property.gettable ? property.invokeGetter(node) : null;
+            return ti.pojoInfo.isJojo ? ((JsonObject) node).getNode(key) : null;
         }
-        if (ti.optionalKind != null && mode != ReadMode.TOLERANT) {
-            return _getInObject(Optionals.unwrap(node, ti.optionalKind), key, mode);
+        if (ti.optionalKind != null && strict) {
+            return getInObject(Optionals.unwrap(node, ti.optionalKind), key);
         }
-        if (mode != ReadMode.TOLERANT || node instanceof JsonObject) {
+        if (strict || node instanceof JsonObject) {
             throw new NodeException("expected object node, but was " + Types.name(node));
         }
         return null;
@@ -702,7 +681,7 @@ public final class NodeWalker {
      */
     public static Object getInArray(Object node, int idx) {
         Asserts.notNull(node, "node");
-        return _getInArray(node, idx, ReadMode.STRICT);
+        return _getInArray(node, idx, true);
     }
 
     /**
@@ -712,78 +691,51 @@ public final class NodeWalker {
      * Use {@link #tryAccessInArray} when present-null must be distinguished from missing.
      */
     public static Object tryGetInArray(Object node, int idx) {
-        return _getInArray(node, idx, ReadMode.TOLERANT);
+        return _getInArray(node, idx, false);
     }
 
-    /** Indexed counterpart to {@link #getExistingInObject}. */
-    public static Object getExistingInArray(Object node, int idx) {
-        return _getInArray(node, idx, ReadMode.EXISTING);
-    }
-
-    private static Object _getInArray(Object node, int idx, ReadMode mode) {
-        if (node == null) {
-            if (mode == ReadMode.EXISTING) throw new NodeException("missing array parent");
-            if (mode == ReadMode.STRICT) Asserts.notNull(node, "node");
-            return null;
-        }
+    private static Object _getInArray(Object node, int idx, boolean strict) {
+        if (node == null) return null;
         if (node instanceof List) {
             List<?> list = (List<?>) node;
             int size = list.size();
             idx = idx < 0 ? size + idx : idx;
-            Object child = idx >= 0 && idx < size ? list.get(idx) : null;
-            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
+            return idx >= 0 && idx < size ? list.get(idx) : null;
         }
         if (node instanceof JsonArray) {
-            Object child = ((JsonArray) node).getNode(idx);
-            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
+            return ((JsonArray) node).getNode(idx);
         }
         if (node.getClass().isArray()) {
             int len = Array.getLength(node);
             idx = idx < 0 ? len + idx : idx;
-            Object child = idx >= 0 && idx < len ? Array.get(node, idx) : null;
-            return mode == ReadMode.EXISTING ? _existingChild(child, null) : child;
+            return idx >= 0 && idx < len ? Array.get(node, idx) : null;
         }
         if (node instanceof Set) {
-            if (mode != ReadMode.TOLERANT) throw new NodeException("Java Set does not support indexed access");
+            if (strict) throw new NodeException("Java Set does not support indexed access");
             return null;
         }
-        if (mode != ReadMode.STRICT) {
-            if (mode == ReadMode.TOLERANT && (node instanceof Map || node instanceof JsonObject)) return null;
+        if (!strict) {
+            if (node instanceof Map || node instanceof JsonObject) return null;
             if (node instanceof Optional<?>) {
                 do {
                     node = ((Optional<?>) node).orElse(null);
                 } while (node instanceof Optional<?>);
-                return _getInArray(node, idx, mode);
+                return _getInArray(node, idx, false);
             }
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
-            JsonType shape = mode == ReadMode.TOLERANT
-                    ? ti.externalNode.nodeKind(node).jsonType() : ti.externalNode.jsonType(node);
+            JsonType shape = strict ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType();
             if (shape == JsonType.ARRAY) {
-                Object child = ti.externalNode.getInArray(node, idx);
-                return mode == ReadMode.EXISTING ? _existingChild(child, ti.externalNode) : child;
+                return ti.externalNode.getInArray(node, idx);
             }
         }
-        if (ti.optionalKind != null && mode != ReadMode.TOLERANT) {
-            return _getInArray(Optionals.unwrap(node, ti.optionalKind), idx, mode);
+        if (ti.optionalKind != null && strict) {
+            return getInArray(Optionals.unwrap(node, ti.optionalKind), idx);
         }
-        if (mode != ReadMode.TOLERANT) throw new NodeException("expected array node, but was " + Types.name(node));
+        if (strict) throw new NodeException("expected array node, but was " + Types.name(node));
         return null;
-    }
-
-    /** Normalizes null only for materialization reads, reusing a known native adapter. */
-    private static Object _existingChild(Object child, ExternalNode<Object, Object> adapter) {
-        Object content = child;
-        while (content instanceof Optional<?>) content = ((Optional<?>) content).orElse(null);
-        if (content == null) return null;
-        if (content instanceof Map || content instanceof List || content instanceof String
-                || content instanceof JsonObject || content instanceof JsonArray) return child;
-        if (adapter != null && adapter.nodeType().isInstance(content)) {
-            return adapter.jsonType(content).isNull() ? null : child;
-        }
-        return JsonType.of(content).isNull() ? null : child;
     }
 
     /**

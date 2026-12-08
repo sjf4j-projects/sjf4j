@@ -1,10 +1,7 @@
 package org.sjf4j.path;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.JsonArray;
-import org.sjf4j.JsonObject;
 import org.sjf4j.exception.NodeException;
-import org.sjf4j.node.NodeWalker;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,31 +13,6 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PathSupportTest {
-
-    @Test
-    void existingReadsPreserveStoredRepresentations() {
-        Map<String, Object> map = new LinkedHashMap<>();
-        Optional<String> value = Optional.of("value");
-        map.put("value", value);
-        map.put("empty", Optional.empty());
-        assertSame(value, NodeWalker.getExistingInObject(Optional.of(Optional.of(map)), "value"));
-        assertNull(NodeWalker.getExistingInObject(map, "empty"));
-        assertNull(NodeWalker.getExistingInObject(map, "missing"));
-        assertThrows(NodeException.class, () -> NodeWalker.getExistingInObject(null, "value"));
-
-        JsonObject object = new JsonObject();
-        object.put("value", value);
-        assertSame(value, NodeWalker.getExistingInObject(object, "value"));
-        JsonArray array = new JsonArray();
-        array.add(value);
-        assertSame(value, NodeWalker.getExistingInArray(array, -1));
-        assertSame(value, NodeWalker.getExistingInArray(Optional.of(List.of(value)), -1));
-        assertEquals(3, NodeWalker.getExistingInArray(new int[]{3}, 0));
-        assertNull(NodeWalker.getExistingInArray(List.of(value), 1));
-        assertNull(NodeWalker.getExistingInArray(new int[0], 0));
-        assertThrows(NodeException.class, () -> NodeWalker.getExistingInArray(Set.of(value), 0));
-        assertThrows(NodeException.class, () -> NodeWalker.getExistingInArray(Optional.empty(), 0));
-    }
 
     static class TypedMap extends LinkedHashMap<String, List<Optional<Child>>> {}
     public static class Child {

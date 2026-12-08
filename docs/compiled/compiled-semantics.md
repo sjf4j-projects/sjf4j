@@ -439,10 +439,10 @@ structural write remains strict. Ensure uses strict intermediate access and
 logical JSON null to decide whether to materialize or replace a child.
 Dynamic intermediate creation uses Runtime write metadata, including the
 actual child type and writability, rather than assuming a Java Map/List.
-NodeWalker shares strict, tolerant and materialization value reads. External
-child creation uses the adapter's declared childType. Dynamic Ensure emits
-straight-line existing-child reads and one PathSupport cold continuation:
-only the missing suffix needs creation; prefix types resolve without reading
+NodeWalker provides strict and tolerant value reads. External child creation
+uses the adapter's declared childType. Dynamic Ensure emits strict reads and
+explicit logical-null checks, with one PathSupport cold continuation. Only
+the missing suffix needs creation; prefix types resolve without reading
 members again. No holder or selector/owner array is allocated on the existing
 path.
 Known external child types use their native container factories; local

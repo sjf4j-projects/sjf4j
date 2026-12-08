@@ -71,7 +71,6 @@ class NavigatorOperationsIntegrationTest {
         String generated = result.generatedSource("testcase/Paths_Impl.java");
         assertTrue(generated.contains("NodeWalker.tryGetInObject("), generated);
         assertFalse(generated.contains("NodeWalker.Access"), generated);
-        assertFalse(generated.contains("Optionals.isNullOrEmpty("), generated);
         assertTrue(generated.contains("NodeWalker.putInObject("), generated);
         assertFalse(generated.contains("org.sjf4j.Nodes."), generated);
 
@@ -106,7 +105,7 @@ class NavigatorOperationsIntegrationTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("testcase/Paths_Impl.java");
         assertTrue(generated.contains("NodeWalker.tryGetInArray("), generated);
-        assertTrue(generated.contains("NodeWalker.getExistingInObject("), generated);
+        assertTrue(generated.contains("NodeWalker.getInObject("), generated);
         assertTrue(generated.contains("PathSupport.ensurePath("), generated);
         assertTrue(generated.contains("NodeWalker.getInArray("), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {

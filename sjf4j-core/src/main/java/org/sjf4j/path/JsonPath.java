@@ -1211,8 +1211,8 @@ public class JsonPath {
         PathSegment lastPs = segments[segments.length - 1];
         if (lastPs instanceof PathSegment.Name) {
             String name = ((PathSegment.Name) lastPs).name;
-            Object current = NodeWalker.getExistingInObject(lastContainer, name);
-            if (current == null) {
+            Object current = NodeWalker.getInObject(lastContainer, name);
+            if (JsonType.of(current).isNull()) {
                 NodeWalker.putInObject(lastContainer, name, value);
                 return null;
             }
@@ -1220,8 +1220,8 @@ public class JsonPath {
         } else if (lastPs instanceof PathSegment.Index) {
             PathSegment.Index index = (PathSegment.Index) lastPs;
             if (index.isObjectKey(lastContainer)) {
-                Object current = NodeWalker.getExistingInObject(lastContainer, index.pointerRaw);
-                if (current == null) {
+                Object current = NodeWalker.getInObject(lastContainer, index.pointerRaw);
+                if (JsonType.of(current).isNull()) {
                     NodeWalker.putInObject(lastContainer, index.pointerRaw, value);
                     return null;
                 }
@@ -1236,16 +1236,16 @@ public class JsonPath {
             if (idx == size) {
                 return NodeWalker.putInArray(lastContainer, idx, value);
             }
-            Object current = NodeWalker.getExistingInArray(lastContainer, idx);
-            if (current == null) {
+            Object current = NodeWalker.getInArray(lastContainer, idx);
+            if (JsonType.of(current).isNull()) {
                 NodeWalker.putInArray(lastContainer, idx, value);
                 return null;
             }
             return current;
         } else if (lastPs instanceof PathSegment.Append) {
             if (((PathSegment.Append) lastPs).isObjectKey(lastContainer)) {
-                Object current = NodeWalker.getExistingInObject(lastContainer, "-");
-                if (current == null) {
+                Object current = NodeWalker.getInObject(lastContainer, "-");
+                if (JsonType.of(current).isNull()) {
                     NodeWalker.putInObject(lastContainer, "-", value);
                     return null;
                 }
