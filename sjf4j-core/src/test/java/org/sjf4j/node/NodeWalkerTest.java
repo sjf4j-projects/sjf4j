@@ -92,6 +92,30 @@ class NodeWalkerTest {
     }
 
     @Test
+    void tolerantAccessUnwrapsOnlyTheOwnerAndPreservesStoredWrappers() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Map<String, Object> object = new HashMap<>();
+        Optional<String> stored = Optional.empty();
+        object.put("0", stored);
+        Object wrapped = Optional.of(Optional.of(object));
+        NodeWalker.tryAccessInObject(wrapped, "0", access);
+        assertTrue(access.present);
+        assertSame(stored, access.node);
+        NodeWalker.tryAccessInArray(wrapped, 0, "0", access);
+        assertTrue(access.present);
+        assertSame(stored, access.node);
+        NodeWalker.tryAccessInArray(Optional.of(Optional.of(Arrays.asList(stored))), 0, access);
+        assertTrue(access.present);
+        assertSame(stored, access.node);
+        NodeWalker.tryAccessInObject(Optional.of(Optional.empty()), "0", access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        NodeWalker.tryAccessInArray(Optional.of(OptionalInt.of(3)), 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+    }
+
+    @Test
     void tolerantDirectAccessPreservesPresenceAndStrictErrors() {
         NodeWalker.Access access = new NodeWalker.Access();
         Map<String, Object> object = new HashMap<>();

@@ -27,6 +27,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.RandomAccess;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -763,7 +764,16 @@ public final class NodeWalker {
             return;
         }
 
-        if (!strict && node instanceof JsonArray) return;
+        if (!strict) {
+            if (node instanceof JsonArray) return;
+            if (node instanceof Optional<?>) {
+                do {
+                    node = ((Optional<?>) node).orElse(null);
+                } while (node instanceof Optional<?>);
+                _accessInObject(node, key, out, false);
+                return;
+            }
+        }
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
         if (ti.externalNode != null) {
             JsonType shape = strict || node instanceof JsonObject
@@ -778,11 +788,7 @@ public final class NodeWalker {
             return;
         }
         if (ti.optionalKind != null) {
-            if (strict) {
-                _accessInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
-            } else if (ti.optionalKind == NodeKind.OPTIONAL) {
-                _accessInObject(Optionals.unwrapAll(node), key, out, false);
-            }
+            if (strict) _accessInObject(Optionals.unwrap(node, ti.optionalKind), key, out, true);
             return;
         }
         if (strict || node instanceof JsonObject) {
@@ -943,9 +949,18 @@ public final class NodeWalker {
             throw new NodeException("cannot call getAccessInArray() on an unordered Java Set");
         }
 
-        if (!strict && (node instanceof Map || node instanceof JsonObject)) {
-            if (pointerKey != null) _accessInObject(node, pointerKey, out, false);
-            return;
+        if (!strict) {
+            if (node instanceof Map || node instanceof JsonObject) {
+                if (pointerKey != null) _accessInObject(node, pointerKey, out, false);
+                return;
+            }
+            if (node instanceof Optional<?>) {
+                do {
+                    node = ((Optional<?>) node).orElse(null);
+                } while (node instanceof Optional<?>);
+                _accessInArray(node, idx, pointerKey, out, false);
+                return;
+            }
         }
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
@@ -965,11 +980,7 @@ public final class NodeWalker {
             return;
         }
         if (ti.optionalKind != null) {
-            if (strict) {
-                _accessInArray(Optionals.unwrap(node, ti.optionalKind), idx, null, out, true);
-            } else if (ti.optionalKind == NodeKind.OPTIONAL) {
-                _accessInArray(Optionals.unwrapAll(node), idx, pointerKey, out, false);
-            }
+            if (strict) _accessInArray(Optionals.unwrap(node, ti.optionalKind), idx, null, out, true);
             return;
         }
         if (strict) throw new NodeException("expected array node, but was " + Types.name(node));
