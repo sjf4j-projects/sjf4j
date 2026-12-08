@@ -346,6 +346,17 @@ final class MappingReadEmitter {
                     valueType.getKind().isPrimitive() &&
                     !(segment instanceof PathSegment.Index);
 
+            // Project an unknown intermediate owner once. Keep stored leaf
+            // wrappers unchanged and retain strict Mapping access for wrong shapes.
+            boolean projectedOwner = dynamicOwner && guardParent && !first;
+            if (projectedOwner) {
+                String owner = names.newName("owner");
+                out.line("Object " + owner + " = org.sjf4j.util.Optionals.unwrapAll(" + current + ");");
+                current = owner;
+            }
+            boolean dynamicPresence = last && finalReadFlag != null && requirePresent
+                    && access.kind() == NodeAccess.Kind.DYNAMIC;
+
             if (guardParent) {
                 // An optional primitive constructor argument defaults to zero
                 // (or false), while a boxed/reference result propagates null.
@@ -357,11 +368,11 @@ final class MappingReadEmitter {
                                 (primitiveLast ? MappingEmissionSupport.primitiveDefault(valueType.getKind()) : "null") +
                                 ";");
 
-                out.beginBlock("if (" + (dynamicOwner
+                out.beginBlock("if (" + (dynamicOwner && !projectedOwner
                         ? "!(" + reads.logicalNull(currentType, current) + ")"
                         : current + " != null") + ")");
 
-            } else if (segment instanceof
+            } else if (dynamicPresence || segment instanceof
                     PathSegment.Index) {
 
                 out.line(
@@ -371,7 +382,22 @@ final class MappingReadEmitter {
                                 " = null;");
             }
 
-            if (segment instanceof
+            if (dynamicPresence) {
+                String metadata = names.newName("access");
+                out.line("org.sjf4j.node.NodeWalker.Access " + metadata
+                        + " = new org.sjf4j.node.NodeWalker.Access();");
+                if (segment instanceof PathSegment.Name) {
+                    out.line("org.sjf4j.node.NodeWalker.accessForGetInObject(" + current + ", "
+                            + JavaWriter.stringLiteral(((PathSegment.Name) segment).name) + ", " + metadata + ");");
+                } else {
+                    out.line("org.sjf4j.node.NodeWalker.accessForGetInArray(" + current + ", "
+                            + ((PathSegment.Index) segment).index + ", " + metadata + ");");
+                }
+                String raw = metadata + ".node";
+                out.line(value + " = " + (types.isObject(valueType) ? raw
+                        : JavaExpressions.cast(JavaExpressions.boxedType(types, valueType), raw)) + ";");
+                out.line(finalReadFlag + " = " + metadata + ".present;");
+            } else if (segment instanceof
                     PathSegment.Index) {
 
                 emitIndexedRead(
@@ -405,12 +431,16 @@ final class MappingReadEmitter {
                 }
             }
 
-            if (last && finalReadFlag != null) {
+            if (!dynamicPresence && last && finalReadFlag != null) {
                 String present = "true";
                 if (requirePresent) {
                     if (segment instanceof PathSegment.Name) {
                         present = MappingEmissionSupport.memberPresent(access, current,
                                 ((PathSegment.Name) segment).name, current.equals(knownObjectRoot));
+                        if (access.kind() == NodeAccess.Kind.MAP || access.kind() == NodeAccess.Kind.JSON_OBJECT
+                                || access.kind() == NodeAccess.Kind.EXTERNAL) {
+                            present = value + " != null || (" + present + ")";
+                        }
                     } else if (segment instanceof PathSegment.Index) {
                         int index = ((PathSegment.Index) segment).index;
                         String size = MappingEmissionSupport.sizeExpression(current, access.kind());
