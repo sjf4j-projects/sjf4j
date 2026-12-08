@@ -10,6 +10,7 @@ import org.sjf4j.processor.type.TypeSystem;
 
 import org.sjf4j.processor.path.PathPlan.Step;
 import org.sjf4j.processor.creator.CreatorPlan;
+import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
@@ -369,11 +370,9 @@ final class PathCompiler {
                             : target.resolved.segment();
 
             if (step.resolved.segment() instanceof PathSegment.Append) {
-                CreatorPlan creation = resolveContainerCreation(step.resultType, next,
-                        plan.pathParameters, plan.method, generated);
-
-                if (creation == null) return false;
-                steps.set(i, step.withCreation(creation, step.resultType));
+                Step created = planCreation(step, step.resultType, next, plan, generated);
+                if (created == null) return false;
+                steps.set(i, created);
 
                 continue;
             }
@@ -388,11 +387,9 @@ final class PathCompiler {
 
             if (createType == null) return false;
 
-            CreatorPlan creation = resolveContainerCreation(createType, next,
-                    plan.pathParameters, plan.method, generated);
-
-            if (creation == null) return false;
-            steps.set(i, step.withCreation(creation, createType));
+            Step created = planCreation(step, createType, next, plan, generated);
+            if (created == null) return false;
+            steps.set(i, created);
         }
 
         return true;
@@ -512,7 +509,7 @@ final class PathCompiler {
                 : write ? access.writeType() : access.readType();
         TypeMirror oldType = access == null || segment instanceof PathSegment.Append ? null
                 : access.readable() ? access.readType() : types.objectType();
-        return new Step(resolved, parameter, resultType, oldType, null);
+        return new Step(resolved, parameter, resultType, oldType, null, null, null, false);
     }
 
     /*
@@ -521,15 +518,17 @@ final class PathCompiler {
      * --------------------------------------------------------------
      */
 
-    private CreatorPlan resolveContainerCreation(
-            TypeMirror type,
-            PathSegment next,
-            Map<String, VariableElement> parameters,
-            ExecutableElement method,
-            GeneratedClass generated) {
-
-        return creators.resolveEnsure(type, isObjectSegment(next, parameters),
-                problem -> error(method, generated, problem));
+    private Step planCreation(Step step, TypeMirror type, PathSegment next,
+                              NavigatorPlan.Put plan, GeneratedClass generated) {
+        boolean objectShape = isObjectSegment(next, plan.pathParameters);
+        TypeMirror content = types.optionalConstructionType(type);
+        if (content != null && types.isExternalNode(content) && types.isFullyConcrete(content)) {
+            ExternalNodeMetadata adapter = context.metadata.externalNode(content);
+            return step.withCreation(null, type, adapter == null ? null : adapter.reference(), objectShape);
+        }
+        CreatorPlan creation = creators.resolveEnsure(type, objectShape,
+                problem -> error(plan.method, generated, problem));
+        return creation == null ? null : step.withCreation(creation, type, null, objectShape);
     }
 
     private boolean isObjectSegment(

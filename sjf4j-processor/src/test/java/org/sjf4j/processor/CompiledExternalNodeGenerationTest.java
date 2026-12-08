@@ -312,7 +312,11 @@ class CompiledExternalNodeGenerationTest {
                 + "return i < 0 || i >= node.elements.size() ? null : node.elements.get(i); } "
                 + "public Tree setInArray(Tree node,int index,Object value) { "
                 + "return node.elements.set(index < 0 ? node.elements.size()+index : index,(Tree)value); } "
-                + "public void addInArray(Tree node,Object value) { node.elements.add((Tree)value); } }; "
+                + "public void addInArray(Tree node,Object value) { node.elements.add((Tree)value); } "
+                + "public Tree createObjectNode(Class<?> type) { return new Tree(false); } "
+                + "public Tree createArrayNode(Class<?> type) { return new Tree(true); } }; "
+                + "@EnsurePutByPath(\"$.detail.name\") Tree ensureDetail(Tree root, Tree value); "
+                + "@EnsurePutByPath(\"$.items[+].name\") Tree ensureAppend(Tree root, Tree value); "
                 + "@PutByPath(\"$.items\") Tree items(Tree root, Tree items); "
                 + "@PutByPath(\"$.items[+]\") void append(Tree root, Tree value); "
                 + "@PutByPath(\"$.items[-1]\") Tree replace(Tree root, Tree value); "
@@ -370,6 +374,14 @@ class CompiledExternalNodeGenerationTest {
             paths.getMethod("name", tree, tree).invoke(nav, wrongRoot, nil);
             assertEquals(null, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, first));
             assertEquals(first, paths.getMethod("absent", tree, tree).invoke(nav, wrongRoot, nil));
+            paths.getMethod("detail", tree, tree).invoke(nav, wrongRoot, nil);
+            paths.getMethod("ensureDetail", tree, tree).invoke(nav, wrongRoot, first);
+            Object detail = ((Map<?,?>) tree.getField("fields").get(wrongRoot)).get("detail");
+            assertEquals(first, ((Map<?,?>) tree.getField("fields").get(detail)).get("name"));
+            paths.getMethod("ensureAppend", tree, tree).invoke(nav, wrongRoot, first);
+            Object items = ((Map<?,?>) tree.getField("fields").get(wrongRoot)).get("items");
+            Object appended = ((List<?>) tree.getField("elements").get(items)).get(0);
+            assertEquals(first, ((Map<?,?>) tree.getField("fields").get(appended)).get("name"));
             Object firstDetail = constructor.newInstance(false);
             Object nilDetail = constructor.newInstance(false);
             Object missing = constructor.newInstance(false);

@@ -26,6 +26,7 @@ class CompiledPathAccessTest {
         @EnsurePutByPath("$.data[+].name") Object append(Object root, Object value);
         @EnsurePutIfAbsentByPath("$.data[0].name") Object absent(Object root, Object value);
         @EnsurePutByPath("$.child.name") Object pojo(Object root, Object value);
+        @EnsurePutByPath("$.data.name") Object typedExternal(Map<String,JsonNode> root, Object value);
     }
 
     private final Paths paths = CompiledInstances.create(Paths.class);
@@ -60,6 +61,14 @@ class CompiledPathAccessTest {
         ObjectNode compiled = MAPPER.createObjectNode();
         paths.append(compiled, "appended");
         assertEquals("appended", compiled.path("data").path(0).path("name").asText());
+    }
+
+    @Test
+    void typedExternalSlotsUseRegisteredFactory() {
+        Map<String,JsonNode> root = new LinkedHashMap<>();
+        root.put("data", NullNode.instance);
+        paths.typedExternal(root, "value");
+        assertEquals("value", root.get("data").path("name").asText());
     }
 
     public static class Parent {

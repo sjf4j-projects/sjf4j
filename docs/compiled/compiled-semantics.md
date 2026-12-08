@@ -435,8 +435,12 @@ fallback. Get and ordinary Put parent lookup use tolerant dynamic selection:
 a missing or inapplicable intermediate selector terminates lookup, without
 swallowing accessor exceptions. Once a write parent is present, the final
 structural write remains strict. Ensure uses strict intermediate access and
-logical JSON null to decide whether to materialize or replace a child;
-locally resolved external adapters remain direct calls. Unsupported static access, invalid path/signature, impossible
+logical JSON null to decide whether to materialize or replace a child.
+Dynamic intermediate creation uses Runtime write metadata, including the
+actual child type and writability, rather than assuming a Java Map/List.
+Known external child types use their native container factories; local
+adapters remain direct calls. Known ordinary Java types still use resolved
+constructors. Unsupported static access, invalid path/signature, impossible
 write/ensure allocation and unsafe Map keys are E when detected. A find
 selector inapplicable to a known shape can correctly select nothing.
 Set supports wildcard/filter traversal, not index or slice selection; this

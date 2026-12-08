@@ -63,15 +63,15 @@ abstract class PathPlan {
         final TypeMirror oldType;
         final CreatorPlan creation;
         final TypeMirror creationType;
+        final String creationAdapter;
+        final boolean objectCreation;
 
         Step(ResolvedStep resolved, VariableElement parameter, TypeMirror resultType,
-             TypeMirror oldType, CreatorPlan creation) {
-            this(resolved, parameter, resultType, oldType, creation, null);
-        }
-
-        private Step(ResolvedStep resolved, VariableElement parameter, TypeMirror resultType,
-                     TypeMirror oldType, CreatorPlan creation, TypeMirror creationType) {
+             TypeMirror oldType, CreatorPlan creation, TypeMirror creationType,
+             String creationAdapter, boolean objectCreation) {
             this.creationType = creationType;
+            this.creationAdapter = creationAdapter;
+            this.objectCreation = objectCreation;
             this.resolved = resolved;
             this.parameter = parameter;
             this.resultType = resultType;
@@ -79,8 +79,10 @@ abstract class PathPlan {
             this.creation = creation;
         }
 
-        Step withCreation(CreatorPlan creation, TypeMirror creationType) {
-            return new Step(resolved, parameter, resultType, oldType, creation, creationType);
+        Step withCreation(CreatorPlan creation, TypeMirror creationType,
+                          String creationAdapter, boolean objectCreation) {
+            return new Step(resolved, parameter, resultType, oldType, creation, creationType,
+                    creationAdapter, objectCreation);
         }
     }
 

@@ -14,7 +14,6 @@ import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.processor.path.PathPlan.Step;
-import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.creator.CreatorEmitter;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
 
@@ -232,7 +231,7 @@ final class PathEmitter {
                                 " " +
                                 next +
                                 " = " +
-                                creationExpression(step.creation) +
+                                creationExpression(step) +
                                 ";");
 
                 emitWrite(out, step, current,
@@ -254,13 +253,13 @@ final class PathEmitter {
                     emitReadonlyEnsureFailure(out, step);
                 } else if (!wrapped && types.isAssignableBoxedGeneric(
                         step.resultType, step.resolved.access().writeType())) {
-                    out.line(next + " = " + creationExpression(step.creation) + ";");
+                    out.line(next + " = " + creationExpression(step) + ";");
                     emitWrite(out, step, current, next, null, names);
                 } else {
                     TypeMirror createdType = types.optionalConstructionType(step.creationType);
                     String created = names.newName("created");
                     out.line(JavaExpressions.concreteType(types, createdType) + " " + created
-                            + " = " + creationExpression(step.creation) + ";");
+                            + " = " + creationExpression(step) + ";");
                     emitWrite(out, step, current,
                             NodeWriteEmitter.wrapOptional(types, step.creationType, created), null, names);
                     out.line(next + " = " + created + ";");
@@ -904,8 +903,13 @@ final class PathEmitter {
         emitNullReturn(out, resolved.plan.method);
     }
 
-    private String creationExpression(CreatorPlan creation) {
-        return CreatorEmitter.inferredNoArgs(creation, context.typeUtils);
+    private String creationExpression(Step step) {
+        if (step.creation != null) return CreatorEmitter.inferredNoArgs(step.creation, context.typeUtils);
+        TypeMirror content = types.optionalConstructionType(step.creationType);
+        String owner = step.creationAdapter == null ? "org.sjf4j.node.NodeWalker" : step.creationAdapter;
+        return JavaExpressions.cast(JavaExpressions.concreteType(types, content),
+                owner + ".create" + (step.objectCreation ? "Object" : "Array")
+                        + "Node(" + context.typeUtils.erasure(content) + ".class)");
     }
 
     /*
