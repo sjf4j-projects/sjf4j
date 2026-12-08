@@ -65,6 +65,12 @@ class NodeWalkerTest {
         assertNull(NodeWalker.tryGetInObject(new BoundValue("atomic"), "raw"));
         assertEquals("visible", NodeWalker.tryGetInObject(new ReadWriteBean(), "readOnly"));
         assertNull(NodeWalker.tryGetInObject(new ReadWriteBean(), "writeOnly"));
+        DynamicObject dynamic = new DynamicObject();
+        dynamic.put("dynamic", stored);
+        assertSame(stored, NodeWalker.tryGetInObject(dynamic, "dynamic"));
+        assertNull(NodeWalker.tryGetInObject(dynamic, "missing"));
+        assertNull(NodeWalker.tryGetInArray(dynamic, 0));
+        assertNull(NodeWalker.tryGetInObject(Optional.of(OptionalInt.of(3)), "value"));
         JsonObject json = new JsonObject();
         json.put("value", stored);
         assertSame(stored, NodeWalker.tryGetInObject(json, "value"));

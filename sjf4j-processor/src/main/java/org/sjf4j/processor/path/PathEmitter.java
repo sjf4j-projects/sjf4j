@@ -301,15 +301,24 @@ final class PathEmitter {
         if (!append) {
             String container = index ? "java.util.List" : "java.util.Map";
             out.beginBlock("if (" + owner + " instanceof " + container + ")");
-            out.line(next + " = org.sjf4j.node.NodeWalker.getIn" + (index ? "Array" : "Object")
-                    + "(" + owner + ", " + argument + ");");
-            out.beginBlock("if (org.sjf4j.JsonType.isNull(" + next + "))");
+            String size = null;
+            String position = null;
             if (index) {
-                String size = names.newName("size");
-                String position = names.newName("position");
-                out.line("int " + size + " = ((java.util.List<?>) " + owner + ").size();");
+                String list = names.newName("list");
+                size = names.newName("size");
+                position = names.newName("position");
+                out.line("java.util.List<?> " + list + " = (java.util.List<?>) " + owner + ";");
+                out.line("int " + size + " = " + list + ".size();");
                 out.line("int " + position + " = " + argument + ";");
                 out.line("if (" + position + " < 0) " + position + " += " + size + ";");
+                out.line(next + " = " + position + " >= 0 && " + position + " < " + size
+                        + " ? " + list + ".get(" + position + ") : null;");
+            } else {
+                if (step.parameter != null) out.line("org.sjf4j.util.Asserts.notNull(" + argument + ", \"key\");");
+                out.line(next + " = ((java.util.Map<?, ?>) " + owner + ").get(" + argument + ");");
+            }
+            out.beginBlock("if (org.sjf4j.JsonType.isNull(" + next + "))");
+            if (index) {
                 out.line("if (" + position + " < 0 || " + position + " > " + size
                         + ") throw new org.sjf4j.exception.NodeException(\"Invalid ensure index\");");
             }
@@ -325,7 +334,7 @@ final class PathEmitter {
         out.line("org.sjf4j.node.NodeWalker.putAccessIn" + (index ? "Array" : "Object")
                 + "(" + owner + ", " + ownerType + ", " + argument + ", " + access + ");");
         out.line(next + " = " + access + ".node;");
-        out.line(type + " = " + access + ".type;");
+        out.line(type + " = " + access + ".type == null ? Object.class : " + access + ".type;");
         out.beginBlock("if (org.sjf4j.JsonType.isNull(" + next + "))");
         out.line("if (!" + access + ".puttable) throw new org.sjf4j.exception.NodeException("
                 + JavaWriter.stringLiteral("Cannot create missing ensure intermediate '" + stepHint(step) + "'") + ");");
