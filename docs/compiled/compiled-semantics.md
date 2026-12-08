@@ -50,24 +50,24 @@ are private implementation details. A root value, a member selected by
 `nextName` / `nextNameMatch`, or an element selected by `nextElement`
 is pending until consumed.
 
-- `peekToken` does not consume the pending logical token; `nextIfNull`
+- `peek` does not consume the pending logical token; `readIfNull`
   consumes it only when it is null.
 - `beginObject` / `beginArray` enter the corresponding container and
   return true, consume a null and return false, or reject another type.
 - `nextName` / `nextNameMatch` and `nextElement` select a child without
   consuming its value, or consume the enclosing end marker and report end.
-- A typed scalar read, `readRaw` or `skipNode` consumes one complete
+- A typed scalar read, `readRaw` or `skip` consumes one complete
   pending value. Nested traversal consumes a complete container by reaching
   its end. A child must be consumed before selecting the next sibling.
 - `end` verifies document completion. The contract does not provide
   recovery from malformed input or invalid caller sequencing.
 
-Runtime Binding uses the fused container and element operations. Existing
-strict/conditional token operations remain during the Compiled migration,
-not as a second recommended traversal model. Native generated readers
-continue to use their existing cursor paths until the code-generation layer
-is migrated and verified. That layer must own all native/wrapper handoffs;
-upper-level operation emitters must not depend on physical lookahead.
+Runtime Binding and generated wrapper calls use the same value-oriented
+operations. Inspection returns a JSON type only for a pending value; EOF,
+member names and container ends are not value types. Native generated
+readers retain their specialized physical cursor paths. Streaming code
+generation must own all native/wrapper handoffs; upper-level operation
+emitters must not depend on physical lookahead.
 
 ### Compile-time type and codec queries
 

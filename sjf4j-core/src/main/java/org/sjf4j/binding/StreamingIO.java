@@ -299,11 +299,11 @@ public final class StreamingIO {
             return null;
         }
 
-        if (token == StreamingParser.Token.STRING) {
+        if (token == JsonType.STRING) {
             return Enum.valueOf((Class<? extends Enum>) enumType, parser.readString());
         }
 
-        if (token == StreamingParser.Token.NUMBER) {
+        if (token == JsonType.NUMBER) {
             int ordinal = parser.readIntValue();
             Enum[] values = ((Class<? extends Enum>) enumType).getEnumConstants();
             if (ordinal >= 0 && ordinal < values.length) {
