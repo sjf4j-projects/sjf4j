@@ -11,7 +11,6 @@ import org.sjf4j.node.NodeWalker;
 import org.sjf4j.node.TravAccess;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Types;
-import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.util.IdxConsumer;
 
@@ -951,8 +950,10 @@ public class JsonPath {
             if (value != MISSING) result.add(Nodes.to(value, clazz));
             return result;
         }
+
         List<T> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.to(n, clazz), new TravAccess());
+        _findAll(container, container, 1, segments.length, result,
+                (n) -> Nodes.to(n, clazz), new TravAccess(), false);
         return result;
     }
 
@@ -982,8 +983,10 @@ public class JsonPath {
             if (value != MISSING) result.add(Nodes.as(value, clazz));
             return result;
         }
+
         List<T> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, (n) -> Nodes.as(n, clazz), new TravAccess());
+        _findAll(container, container, 1, segments.length, result,
+                (n) -> Nodes.as(n, clazz), new TravAccess(), false);
         return result;
     }
 
@@ -1015,8 +1018,10 @@ public class JsonPath {
             PathSegment.Function func = (PathSegment.Function) ps;
             return func.invoke(value);
         }
+
         List<Object> result = new ArrayList<>();
-        _findAll(container, container, 1, segments.length, result, Function.identity(), new TravAccess());
+        _findAll(container, container, 1, segments.length, result,
+                Function.identity(), new TravAccess(), false);
         if (result.isEmpty()) return ps instanceof PathSegment.Function ? null : result;
 
         if (ps instanceof PathSegment.Function) {
@@ -1036,8 +1041,11 @@ public class JsonPath {
         Object value = null;
         try {
             value = _eval(container);
-            if (!singleGet && !(tail() instanceof PathSegment.Function) && value instanceof List && ((List<?>) value).size() == 1
-                    && !Collection.class.isAssignableFrom(clazz) && clazz != JsonArray.class && !clazz.isArray()) {
+            if (!singleGet
+                    && !(tail() instanceof PathSegment.Function)
+                    && value instanceof List && ((List<?>) value).size() == 1
+                    && !Collection.class.isAssignableFrom(clazz)
+                    && clazz != JsonArray.class && !clazz.isArray()) {
                 value = ((List<?>) value).get(0);
             }
             return Nodes.to(value, clazz);
@@ -1080,8 +1088,11 @@ public class JsonPath {
         Object value = null;
         try {
             value = eval(container);
-            if (!singleGet && !(tail() instanceof PathSegment.Function) && value instanceof List && ((List<?>) value).size() == 1
-                    && !Collection.class.isAssignableFrom(clazz) && clazz != JsonArray.class && !clazz.isArray()) {
+            if (!singleGet
+                    && !(tail() instanceof PathSegment.Function)
+                    && value instanceof List && ((List<?>) value).size() == 1
+                    && !Collection.class.isAssignableFrom(clazz)
+                    && clazz != JsonArray.class && !clazz.isArray()) {
                 value = ((List<?>) value).get(0);
             }
             return Nodes.as(value, clazz);
@@ -1192,6 +1203,7 @@ public class JsonPath {
         if (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) {
             return ensurePut(container, value);
         }
+
         PathSegment lastPs = segments[segments.length - 1];
         if (lastPs instanceof PathSegment.Name) {
             String name = ((PathSegment.Name) lastPs).name;
@@ -1270,8 +1282,11 @@ public class JsonPath {
             _computeLast(parent, lastPs, computer);
             return 1;
         }
+
         ArrayList<Object> parents = new ArrayList<>();
-        _findAll(container, container, 1, segments.length - 1, parents, Function.identity(), new TravAccess());
+        _findAll(container, container, 1, segments.length - 1, parents,
+                Function.identity(), new TravAccess(), false);
+
         int count = 0;
         for (int i = 0, len = parents.size(); i < len; i++) {
             Object parent = parents.get(i);
@@ -1307,6 +1322,7 @@ public class JsonPath {
         if (segments.length == 1 && segments[0] instanceof PathSegment.Root) return true;
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
         if (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) return false;
+
         PathSegment lastPs = segments[segments.length - 1];
         if (lastPs instanceof PathSegment.Name) {
             String name = ((PathSegment.Name) lastPs).name;
@@ -1491,8 +1507,7 @@ public class JsonPath {
                 if (i + 1 >= segments.length) throw new NodeException("descendant '..' cannot appear at the end");
                 List<Object> result = new ArrayList<>();
                 _findMatch(container, node, i + 1, endExclusive, result, Function.identity(),
-                        acc instanceof TravAccess ? ((TravAccess) acc).child()
-                                : new TravAccess());
+                        acc instanceof TravAccess ? ((TravAccess) acc).child() : new TravAccess());
                 if (result.isEmpty()) {
                     return MISSING;
                 } else if (result.size() == 1) {
@@ -1509,14 +1524,6 @@ public class JsonPath {
             }
         }
         return node;
-    }
-
-    /**
-     * Walks the path and collects matches up to {@code endExclusive}.
-     */
-    <T> void _findAll(Object root, Object current, int startIdx, int endExclusive,
-                      List<T> result, Function<Object, T> converter, TravAccess acc) {
-        _findAll(root, current, startIdx, endExclusive, result, converter, acc, false);
     }
 
     /**
@@ -1695,15 +1702,23 @@ public class JsonPath {
      */
     private <T> void _findMatchName(Object current, NameMatch<T> match, TravAccess acc) {
         Object node = current;
-        while (node instanceof Optional<?>) node = ((Optional<?>) node).orElse(null);
-        if (node == null || node instanceof Number || node instanceof String || node instanceof Boolean) return;
+        while (node instanceof Optional<?>) {
+            node = ((Optional<?>) node).orElse(null);
+        }
+        if (node == null || node instanceof Number || node instanceof String || node instanceof Boolean) {
+            return;
+        }
 
         if (node instanceof Map) {
             Map<?, ?> map = (Map<?, ?>) node;
             Object value = map.get(match.name);
             if (value != null || map.containsKey(match.name)) {
-                if (match.startIdx >= match.endExclusive) match.result.add(match.converter.apply(current));
-                else _findAll(match.root, value, match.startIdx + 1, match.endExclusive, match.result, match.converter, acc);
+                if (match.startIdx >= match.endExclusive) {
+                    match.result.add(match.converter.apply(current));
+                } else {
+                    _findAll(match.root, value, match.startIdx + 1, match.endExclusive,
+                            match.result, match.converter, acc, false);
+                }
             }
             for (Object child : map.values()) {
                 _findMatchName(child, match, acc);
@@ -1728,8 +1743,12 @@ public class JsonPath {
         if (jt.isObject()) {
             acc.accessInObject(match.name);
             if (acc.present) {
-                if (match.startIdx >= match.endExclusive) match.result.add(match.converter.apply(current));
-                else _findAll(match.root, acc.node, match.startIdx + 1, match.endExclusive, match.result, match.converter, acc, true);
+                if (match.startIdx >= match.endExclusive) {
+                    match.result.add(match.converter.apply(current));
+                } else {
+                    _findAll(match.root, acc.node, match.startIdx + 1, match.endExclusive,
+                            match.result, match.converter, acc, true);
+                }
             }
         } else if (!jt.isArray()) {
             return;
