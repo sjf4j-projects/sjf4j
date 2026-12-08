@@ -108,3 +108,41 @@ isolated comparison against `c1943ac` shows descendant +1.4%, direct +2.6%,
 and slice -0.1%. Do not attribute all variation to JIT without evidence.
 Retain the simplified adapter contract; revisit these cases with a matching
 Full baseline or a material hot-path change.
+
+### Compiled Mapping presence and Optional paths — PR #581
+
+[Final same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48097487696):
+benchmark-only baseline `fbcaee4`, candidate `c0fd7b9`, 54 cases.
+These are focused diagnostics, not accepted Full baselines. The Native
+controls know the fixture representation; the Jackson control uses
+`textValue()` rather than the adapter's strict scalar conversion.
+
+All cases retain baseline B/op. Relative Native / Compiled ratio changes
+(present / null / missing):
+
+| Case | Present | Null | Missing |
+| --- | ---: | ---: | ---: |
+| Map | +45.8% | +13.3% | -7.0% |
+| Object | +38.6% | +15.1% | +17.2% |
+| ExternalNode | +36.9% | +49.8% | -44.0% |
+| Dynamic path | -3.5% | -9.8% | -10.2% |
+| Optional path | +180.2% | +175.9% | +228.9% |
+| Optional creator | +9.9% | +4.3% | -1.6% |
+| POJO | -18.5% | -5.5% | +2.5% |
+| PUT_IF_ABSENT | +4.4% | +3.2% | +9.2% |
+| PUT_IF_PRESENT | +8.2% | +14.4% | -24.9% |
+
+The [first candidate](https://github.com/sjf4j-projects/sjf4j/actions/runs/48091153400)
+added 48 B/op from two Access holders per dynamic mapping; the
+[second candidate](https://github.com/sjf4j-projects/sjf4j/actions/runs/48093679605)
+removed that allocation and retained the Optional gains. Keep the
+allocation-free value-first lookup and direct List bounds path.
+The remaining declines above are accepted for this stage without
+additional isolation; their causes are not all established. A missing
+external member now entails a get and a contains check rather than
+contains alone. Do not weaken adapter conversion semantics to match
+the native benchmark.
+
+Use the Mapping Access Diagnostics workflow manually with an explicit
+`baseline_ref` containing the same benchmark for subsequent A/B runs.
+Do not automatically compare unrelated PRs against the historical SHA.

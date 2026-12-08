@@ -58,8 +58,8 @@ final class MappingUpdateEmitter {
         if (requirePresence) {
             String present = names.newName("sourcePresent");
             out.line("boolean " + present + " = false;");
-            source = sourceReads.emitRead(out, names, mapped.read(),
-                    MappingEmissionSupport.rootKnownNonNull(plan), false, null, present, true);
+            source = sourceReads.emitPresentRead(out, names, mapped.read(),
+                    MappingEmissionSupport.rootKnownNonNull(plan), present);
             out.beginBlock("if (" + present + ")");
         } else {
             source = sourceReads.emitRead(out, names, mapped.read(),

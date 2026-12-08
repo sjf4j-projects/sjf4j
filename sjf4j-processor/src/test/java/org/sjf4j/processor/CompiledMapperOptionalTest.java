@@ -579,4 +579,46 @@ class CompiledMapperOptionalTest {
         }
     }
 
+
+    @Test
+    void typedIndexedPresenceUsesOneBoundsCheck() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Mapper.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    @Mapping(target="name", source="$[-1]")
+                    Target last(List<String> source);
+                    @Mapping(target="name", source="$[0]")
+                    Target first(String[] source);
+                    class Target { public Optional<String> name = Optional.of("initial"); }
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        class CountingList extends ArrayList<String> {
+            int sizes;
+            int reads;
+            @Override public int size() { sizes++; return super.size(); }
+            @Override public String get(int index) { reads++; return super.get(index); }
+        }
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Mapper_Impl");
+            Object mapper = type.getConstructor().newInstance();
+            for (int shape = 0; shape < 3; shape++) {
+                CountingList list = new CountingList();
+                if (shape < 2) list.add(shape == 0 ? "Ada" : null);
+                Optional<String> expected = shape == 2 ? Optional.of("initial")
+                        : Optional.ofNullable(shape == 0 ? "Ada" : null);
+                Object target = type.getMethod("last", List.class).invoke(mapper, list);
+                assertEquals(expected, target.getClass().getField("name").get(target));
+                assertEquals(1, list.sizes);
+                assertEquals(shape < 2 ? 1 : 0, list.reads);
+                String[] array = shape == 2 ? new String[0] : new String[]{shape == 0 ? "Ada" : null};
+                target = type.getMethod("first", String[].class).invoke(mapper, (Object) array);
+                assertEquals(expected, target.getClass().getField("name").get(target));
+            }
+        }
+    }
+
 }

@@ -5,7 +5,6 @@ on:
     paths:
       - ".github/workflows/mapping-access-diagnostics.yml"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/mapping/MappingAccessBenchmark.java"
-      - "sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/**"
   workflow_dispatch:
     inputs:
       baseline_ref:
@@ -21,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      BASELINE_REF: ${{ github.event_name == 'pull_request' && 'fbcaee4b1678977f3e87ca6eee67568c830b07df' || inputs.baseline_ref || '' }}
+      BASELINE_REF: ${{ inputs.baseline_ref || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v6

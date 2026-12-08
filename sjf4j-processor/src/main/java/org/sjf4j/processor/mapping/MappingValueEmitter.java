@@ -99,8 +99,8 @@ final class MappingValueEmitter {
                     out.line("boolean " + reached + " = false;");
                 }
 
-                String source = sourceReads.emitRead(out, names, read, MappingEmissionSupport.rootKnownNonNull(plan),
-                        primitiveDirect, null, reached);
+                String source = sourceReads.emitReachedRead(out, names, read, MappingEmissionSupport.rootKnownNonNull(plan),
+                        primitiveDirect, reached);
 
                 if (reached != null) {
                     String converted = names.newName(convertedHint(read));
@@ -153,8 +153,8 @@ final class MappingValueEmitter {
     String emitPresentSource(JavaWriter out, NameAllocator names, MappingPlan plan,
                              MappingCompiler.Value value, String present, boolean constructorArgument) {
         MappingCompiler.Read read = value.read();
-        String source = sourceReads.emitRead(out, names, read,
-                MappingEmissionSupport.rootKnownNonNull(plan), false, null, present, true);
+        String source = sourceReads.emitPresentRead(out, names, read,
+                MappingEmissionSupport.rootKnownNonNull(plan), present);
         if (read.rootValue()) out.line(present + " = true;");
         if (!constructorArgument && ignoresLogicalSourceNull(plan, value)
                 && !read.type().getKind().isPrimitive()) {
@@ -164,7 +164,7 @@ final class MappingValueEmitter {
     }
 
     /** Keeps missing constructor arguments distinct from a converted empty wrapper. */
-    String emitPresentValue(JavaWriter out, NameAllocator names, MappingPlan plan,
+    private String emitPresentValue(JavaWriter out, NameAllocator names, MappingPlan plan,
                              MappingCompiler.Value value, GeneratedClass generated,
                              String present, boolean constructorArgument) {
         MappingCompiler.Read read = value.read();
