@@ -106,33 +106,7 @@ final class FindEmitter {
         String shape = names.newName("shape");
         out.line("org.sjf4j.JsonType " + shape + " = " + (adapter == null ? "org.sjf4j.JsonType.of" : adapter + ".jsonType") + "(current);");
         FindPlan.Step selector = descendant.next;
-        if (adapter == null && selector.kind == FindPlan.Kind.READ
-                && selector.segment instanceof PathSegment.Index) {
-            // Ordinary indexed reads reject Set, but descendant selection
-            // matches positions in iteration order, as runtime _findMatch does.
-            out.beginBlock("if (current instanceof java.util.Set || current instanceof java.util.Optional && "
-                    + "org.sjf4j.util.Optionals.unwrapAll(current) instanceof java.util.Set)");
-            int requested = ((PathSegment.Index) selector.segment).index;
-            String target = names.newName("target");
-            String position = requested < 0
-                    ? "org.sjf4j.node.NodeWalker.sizeInArray(current) + (" + requested + ")"
-                    : Integer.toString(requested);
-            out.line("int " + target + " = " + position + ";");
-            String index = names.newName("index");
-            String child = names.newName("child");
-            out.beginBlock("org.sjf4j.node.NodeWalker.forEachArray(current, (" +
-                    index + ", " + child + ") ->");
-            out.beginBlock("if (" + index + " == " + target + ")");
-            emitStep(out, names, selector.next, child, "root", "result",
-                    filters, descendants, "access");
-            out.endBlock();
-            out.endBlock(");");
-            out.endBlock();
-            out.beginBlock("else");
-            emitStep(out, names, selector, "current", "root", "result",
-                    filters, descendants, "access", true, shape);
-            out.endBlock();
-        } else if (selector.kind == FindPlan.Kind.FILTER
+        if (selector.kind == FindPlan.Kind.FILTER
                 || selector.kind == FindPlan.Kind.UNION) {
             // Descendant selection only applies filters/unions to containers.
             // A direct scalar filter retains the ordinary selection behavior.
@@ -309,24 +283,24 @@ final class FindEmitter {
         if (nodeAccess.kind() == NodeAccess.Kind.DYNAMIC || nodeAccess.kind() == NodeAccess.Kind.EXTERNAL) {
             boolean name = step.segment instanceof PathSegment.Name;
             String adapter = nodeAccess.externalAdapter();
-            String shape = knownShape != null ? knownShape : names.newName("shape");
-            if (knownShape == null) {
-                out.line("org.sjf4j.JsonType " + shape + " = "
-                        + (adapter == null ? "org.sjf4j.JsonType.of(" : adapter + ".jsonType(") + owner + ");");
-            }
-            out.beginBlock("if (" + shape + (name ? ".isObject()" : ".isArray()") + ")");
             if (adapter != null) {
+                String shape = knownShape != null ? knownShape : names.newName("shape");
+                if (knownShape == null) {
+                    out.line("org.sjf4j.JsonType " + shape + " = " + adapter + ".jsonType(" + owner + ");");
+                }
+                out.beginBlock("if (" + shape + (name ? ".isObject()" : ".isArray()") + ")");
                 out.line(accessVar + ".node = null;");
                 out.line(accessVar + ".present = false;");
             }
             String accessOwner = adapter == null ? "org.sjf4j.node.NodeWalker" : adapter;
+            String methodPrefix = adapter == null ? "tryAccessIn" : "getAccessIn";
             if (name) {
                 String key = JavaWriter.stringLiteral(((PathSegment.Name) step.segment).name);
-                out.line(accessOwner + ".getAccessInObject(" + owner +
+                out.line(accessOwner + "." + methodPrefix + "Object(" + owner +
                         ", " + key + ", " + accessVar + ");");
             } else {
                 int index = ((PathSegment.Index) step.segment).index;
-                out.line(accessOwner + ".getAccessInArray(" + owner + ", " +
+                out.line(accessOwner + "." + methodPrefix + "Array(" + owner + ", " +
                         index + ", " + accessVar + ");");
             }
             out.beginBlock("if (" + accessVar + ".present)");
@@ -336,7 +310,7 @@ final class FindEmitter {
             emitStep(out, names, step.next, value, root, result,
                     filters, descendants, accessVar);
             out.endBlock();
-            out.endBlock();
+            if (adapter != null) out.endBlock();
             return;
         }
 
@@ -427,9 +401,13 @@ final class FindEmitter {
                         filters, descendants, accessVar, item);
                 out.endBlock();
             }
-            out.beginBlock((slice ? "if (" : "else if (") + shape + ".isArray())");
+            String indexed = slice && adapter == null
+                    ? " && !(" + owner + " instanceof java.util.Set || " + owner
+                        + " instanceof java.util.Optional && org.sjf4j.util.Optionals.unwrapAll("
+                        + owner + ") instanceof java.util.Set)"
+                    : "";
+            out.beginBlock((slice ? "if (" : "else if (") + shape + ".isArray()" + indexed + ")");
             if (slice) {
-                // NodeWalker preserves runtime bounds and Set-index rejection semantics.
                 emitIndexedSelection(out, names, step, owner, root, result,
                         filters, descendants, accessVar, item, true);
             } else {

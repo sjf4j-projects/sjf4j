@@ -50,6 +50,7 @@ import java.util.function.Function;
  * locations while retaining present null matches. Untyped query results preserve
  * stored Java values; typed overloads convert them to the requested type. Navigation
  * and expression evaluation use JSON-semantic shapes without replacing the stored representation.
+ * Sets support traversal, but index and slice selectors do not select Set members.
  *
  * <p>Writes mutate only addressed containers in the supplied graph; they do not
  * replace a root reference. Object writes upsert {@link Map}/{@link JsonObject}
@@ -1595,7 +1596,7 @@ public class JsonPath {
                     continue;
                 }
             } else if (ps instanceof PathSegment.Slice) {
-                if (jt.isArray()) {
+                if (jt.isArray() && trav.isIndexed()) {
                     int size = trav.sizeInArray();
                     _findSlice(root, (PathSegment.Slice) ps, size, nextI, endExclusive, result, converter, trav);
                 }
@@ -1624,8 +1625,10 @@ public class JsonPath {
         }
         JsonType jt = acc.bind(current);
         if (ps instanceof PathSegment.Slice && jt.isArray()) {
-            int size = acc.sizeInArray();
-            _findSlice(root, (PathSegment.Slice) ps, size, startIdx + 1, endExclusive, result, converter, acc);
+            if (acc.isIndexed()) {
+                int size = acc.sizeInArray();
+                _findSlice(root, (PathSegment.Slice) ps, size, startIdx + 1, endExclusive, result, converter, acc);
+            }
             acc.forEachArray((j, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
             return;
         }
@@ -1639,11 +1642,13 @@ public class JsonPath {
             }
             return;
         }
-        if (ps instanceof PathSegment.Index && jt.isArray() && acc.isIndexed()) {
-            acc.accessInArray(((PathSegment.Index) ps).index);
-            if (acc.present) {
-                if (startIdx >= endExclusive) result.add(converter.apply(current));
-                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc, true);
+        if (ps instanceof PathSegment.Index && jt.isArray()) {
+            if (acc.isIndexed()) {
+                acc.accessInArray(((PathSegment.Index) ps).index);
+                if (acc.present) {
+                    if (startIdx >= endExclusive) result.add(converter.apply(current));
+                    else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc, true);
+                }
             }
             acc.forEachArray((j, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
             return;
@@ -1816,7 +1821,7 @@ public class JsonPath {
                     if (acc.present) _findAll(root, acc.node, nextIdx, endExclusive, result, converter, acc, true);
                 }
             }
-        } else if (shape.isArray()) {
+        } else if (shape.isArray() && acc.isIndexed()) {
             int size = acc.sizeInArray();
             for (PathSegment member : union.union) {
                 if (member instanceof PathSegment.Index) {

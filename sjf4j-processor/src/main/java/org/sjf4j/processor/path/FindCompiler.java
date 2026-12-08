@@ -163,6 +163,9 @@ final class FindCompiler {
             throw invalid("cannot traverse logical value type " + owner);
         }
         if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Index) {
+            if (segment instanceof PathSegment.Index && ownerKind == CompiledNodeKind.ARRAY_SET) {
+                return FindPlan.Step.empty(owner);
+            }
             NodeAccess access;
             if (segment instanceof PathSegment.Name) {
                 access = context.access.resolveName(owner, ((PathSegment.Name) segment).name);
@@ -200,7 +203,7 @@ final class FindCompiler {
             CompiledNodeKind kind = ownerKind;
             boolean slice = segment instanceof PathSegment.Slice;
             if (slice && kind == CompiledNodeKind.ARRAY_SET) {
-                throw invalid("Set does not support indexed slice selection");
+                return FindPlan.Step.empty(owner);
             }
             NodeAccess iteration;
             if (kind == CompiledNodeKind.OBJECT_MAP || kind == CompiledNodeKind.OBJECT_JSON_OBJECT

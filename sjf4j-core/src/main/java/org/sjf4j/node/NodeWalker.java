@@ -901,8 +901,8 @@ public final class NodeWalker {
     }
 
     /**
-     * Reads an array element, reporting non-array inputs as absent.
-     * Java Set does not support indexed access.
+     * Reads an indexed array element, reporting non-indexed inputs as absent.
+     * Present null values remain present; errors from adapters propagate.
      */
     public static void tryAccessInArray(Object node, int idx, Access out) {
         _accessInArray(node, idx, out, false);
@@ -946,7 +946,8 @@ public final class NodeWalker {
             return;
         }
         if (node instanceof Set) {
-            throw new NodeException("Java Set does not support indexed access");
+            if (strict) throw new NodeException("Java Set does not support indexed access");
+            return;
         }
 
         if (!strict) {
