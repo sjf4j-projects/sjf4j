@@ -808,6 +808,17 @@ public final class NodeWalker {
         }
     }
 
+    /** Reads an element and its presence from an already resolved array container. */
+    public static void getAccessInArray(Object node, int idx, Access out, TypeInfo info) {
+        if (info == null || info.externalNode == null) {
+            getAccessInArray(node, idx, out);
+            return;
+        }
+        out.node = null;
+        out.present = false;
+        info.externalNode.getAccessInArray(node, idx, out);
+    }
+
     /** Returns the size of an already resolved array container. */
     public static int sizeInArray(Object node, TypeInfo info) {
         return info != null && info.externalNode != null
