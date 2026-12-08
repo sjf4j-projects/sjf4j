@@ -82,7 +82,7 @@ class CompiledOptionalReadTest {
             assertEquals(List.of("Ada", "Grace"), impl.getMethod("presentAges", List.class).invoke(paths, items));
             assertEquals(List.of(Optional.empty()), impl.getMethod("emptyFilter", Optional.class).invoke(paths, Optional.empty()));
             assertEquals(Arrays.asList(20, null), impl.getMethod("descendants", Optional.class).invoke(paths, Optional.of(items)));
-            assertEquals(List.of("x"), impl.getMethod("setDescendants", Optional.class)
+            assertEquals(List.of(), impl.getMethod("setDescendants", Optional.class)
                     .invoke(paths, Optional.of(Map.of("set", Optional.of(Set.of("x"))))));
 
             List<Optional<String>> values = List.of(Optional.of("a"), Optional.empty(), Optional.of("c"));

@@ -66,10 +66,15 @@ class Jackson2NodeTest {
     void directPathAndPointerHandleExternalShapesAndNulls() throws Exception {
         ObjectNode root = object("{\"0\":null,\"-\":1,\"items\":[{\"name\":null},2]}");
         assertSame(NullNode.instance, JsonPointer.parse("/0").getNode(root));
+        assertTrue(JsonPointer.parse("/0").contains(Optional.of(root)));
+        assertSame(root.get("items").get(1), JsonPointer.parse("/items/1").getNode(Optional.of(Optional.of(root))));
+        assertFalse(JsonPointer.parse("/items/2").contains(root));
         assertSame(root.get("-"), JsonPointer.parse("/-").getNode(root));
         assertSame(NullNode.instance, JsonPath.parse("$.items[0].name").getNode(root));
         assertNull(JsonPath.parse("$.items[1].name").getNode(root));
         assertNull(JsonPath.parse("$.items.name").getNode(root));
+        assertFalse(JsonPath.parse("$.items.name").contains(root));
+        assertFalse(JsonPath.parse("$[0]").contains(root));
         assertNull(JsonPath.parse("$.items[2]").getNode(root));
         assertNull(JsonPointer.parse("/items/-").getNode(root));
         assertEquals(Arrays.asList(NullNode.instance),
@@ -77,7 +82,7 @@ class Jackson2NodeTest {
         assertSame(root.get("items").get(1), JsonPath.parse("$.items[-1]").getNode(Optional.of(root)));
 
         NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.tryAccessInArray(root, 0, "0", access);
+        NodeWalker.tryAccessInObject(root, "0", access);
         assertTrue(access.present);
         assertSame(NullNode.instance, access.node);
         NodeWalker.tryAccessInObject(root.get("items"), "name", access);

@@ -7,6 +7,8 @@ import org.sjf4j.exception.NodeException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Nodes;
+import org.sjf4j.meta.TypeInfo;
+import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.node.TravAccess;
 import org.sjf4j.regex.RegexEngine;
@@ -50,6 +52,7 @@ import java.util.function.Function;
  * locations while retaining present null matches. Untyped query results preserve
  * stored Java values; typed overloads convert them to the requested type. Navigation
  * and expression evaluation use JSON-semantic shapes without replacing the stored representation.
+ * Sets support traversal, but index and slice selectors do not select Set members.
  *
  * <p>Writes mutate only addressed containers in the supplied graph; they do not
  * replace a root reference. Object writes upsert {@link Map}/{@link JsonObject}
@@ -1312,34 +1315,17 @@ public class JsonPath {
     }
 
     /**
-     * Returns true if the final path location exists, regardless of stored value.
-     * <p>
-     * For object segments this checks key presence; for array segments it checks
-     * index validity after negative-index normalization.
+     * Returns whether the addressed location exists, including a stored null.
+     * Uses the same traversal semantics as {@link #getNode(Object)}.
+     * Append-only positions are not readable locations. Getters may be invoked.
      */
     public boolean contains(Object container) {
         Asserts.notNull(container, "container");
-        if (segments.length == 1 && segments[0] instanceof PathSegment.Root) return true;
-        Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) return false;
-
-        PathSegment lastPs = segments[segments.length - 1];
-        if (lastPs instanceof PathSegment.Name) {
-            String name = ((PathSegment.Name) lastPs).name;
-            return NodeWalker.containsInObject(lastContainer, name);
-        } else if (lastPs instanceof PathSegment.Index) {
-            PathSegment.Index index = (PathSegment.Index) lastPs;
-            if (index.isObjectKey(lastContainer)) {
-                return NodeWalker.containsInObject(lastContainer, index.pointerRaw);
-            }
-            return NodeWalker.containsInArray(lastContainer, index.index);
-        } else if (lastPs instanceof PathSegment.Append) {
-            return ((PathSegment.Append) lastPs).isObjectKey(lastContainer)
-                    && NodeWalker.containsInObject(lastContainer, "-");
-        } else {
-            throw new NodeException("unsupported last path token '" + lastPs +
-                    "'; contains() expected Name or Index token");
+        PathSegment last = tail();
+        if (last instanceof PathSegment.Append && ((PathSegment.Append) last).pointerRaw == null) {
+            return false;
         }
+        return _findOne(container, 1, segments.length, new NodeWalker.Access()) != MISSING;
     }
 
     /*
@@ -1473,6 +1459,36 @@ public class JsonPath {
      * --------------------------------------------------------------
      */
 
+    /** Resolves a numeric Pointer token; external owners reuse the resolved adapter and shape. */
+    private static void _accessPointerIndex(Object node, PathSegment.Index index, NodeWalker.Access acc) {
+        while (node instanceof Optional<?>) {
+            node = ((Optional<?>) node).orElse(null);
+        }
+        if (node instanceof Map || node instanceof JsonObject) {
+            NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
+            return;
+        }
+        if (node instanceof List || node instanceof JsonArray || node != null && node.getClass().isArray()) {
+            NodeWalker.tryAccessInArray(node, index.index, acc);
+            return;
+        }
+
+        acc.node = null;
+        acc.present = false;
+        if (node == null || node instanceof Set) return;
+        TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+        if (ti.externalNode != null) {
+            JsonType shape = ti.externalNode.nodeKind(node).jsonType();
+            if (shape.isObject()) {
+                ti.externalNode.getAccessInObject(node, index.pointerRaw, acc);
+            } else if (shape.isArray()) {
+                ti.externalNode.getAccessInArray(node, index.index, acc);
+            }
+        } else if (ti.pojoInfo != null) {
+            NodeWalker.tryAccessInObject(node, index.pointerRaw, acc);
+        }
+    }
+
     /**
      * Finds a single match for the path (optionally stopping before the tail).
      * <p>
@@ -1494,7 +1510,11 @@ public class JsonPath {
                 node = acc.node;
             } else if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                NodeWalker.tryAccessInArray(node, index.index, index.pointerRaw, acc);
+                if (index.pointerRaw == null) {
+                    NodeWalker.tryAccessInArray(node, index.index, acc);
+                } else {
+                    _accessPointerIndex(node, index, acc);
+                }
                 if (!acc.present) return MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Append
@@ -1546,7 +1566,11 @@ public class JsonPath {
             }
             if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
-                NodeWalker.tryAccessInArray(node, index.index, index.pointerRaw, acc);
+                if (index.pointerRaw == null) {
+                    NodeWalker.tryAccessInArray(node, index.index, acc);
+                } else {
+                    _accessPointerIndex(node, index, acc);
+                }
                 if (!acc.present) return;
                 node = acc.node;
                 continue;
@@ -1591,7 +1615,7 @@ public class JsonPath {
                     continue;
                 }
             } else if (ps instanceof PathSegment.Slice) {
-                if (jt.isArray()) {
+                if (jt.isArray() && trav.isIndexed()) {
                     int size = trav.sizeInArray();
                     _findSlice(root, (PathSegment.Slice) ps, size, nextI, endExclusive, result, converter, trav);
                 }
@@ -1620,8 +1644,10 @@ public class JsonPath {
         }
         JsonType jt = acc.bind(current);
         if (ps instanceof PathSegment.Slice && jt.isArray()) {
-            int size = acc.sizeInArray();
-            _findSlice(root, (PathSegment.Slice) ps, size, startIdx + 1, endExclusive, result, converter, acc);
+            if (acc.isIndexed()) {
+                int size = acc.sizeInArray();
+                _findSlice(root, (PathSegment.Slice) ps, size, startIdx + 1, endExclusive, result, converter, acc);
+            }
             acc.forEachArray((j, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
             return;
         }
@@ -1635,11 +1661,13 @@ public class JsonPath {
             }
             return;
         }
-        if (ps instanceof PathSegment.Index && jt.isArray() && acc.isIndexed()) {
-            acc.accessInArray(((PathSegment.Index) ps).index);
-            if (acc.present) {
-                if (startIdx >= endExclusive) result.add(converter.apply(current));
-                else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc, true);
+        if (ps instanceof PathSegment.Index && jt.isArray()) {
+            if (acc.isIndexed()) {
+                acc.accessInArray(((PathSegment.Index) ps).index);
+                if (acc.present) {
+                    if (startIdx >= endExclusive) result.add(converter.apply(current));
+                    else _findAll(root, acc.node, startIdx + 1, endExclusive, result, converter, acc, true);
+                }
             }
             acc.forEachArray((j, v) -> _findMatch(root, v, startIdx, endExclusive, result, converter, acc.child()));
             return;
@@ -1812,7 +1840,7 @@ public class JsonPath {
                     if (acc.present) _findAll(root, acc.node, nextIdx, endExclusive, result, converter, acc, true);
                 }
             }
-        } else if (shape.isArray()) {
+        } else if (shape.isArray() && acc.isIndexed()) {
             int size = acc.sizeInArray();
             for (PathSegment member : union.union) {
                 if (member instanceof PathSegment.Index) {

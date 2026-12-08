@@ -42,7 +42,7 @@ class CompiledExternalNodeGenerationTest {
         String generated = result.generatedSource("fixture/Paths_Impl.java");
         assertTrue(generated.contains(".payload()"), generated);
         assertTrue(generated.contains("JsonType.of("), generated);
-        assertTrue(generated.contains("NodeWalker.getAccessInObject("), generated);
+        assertTrue(generated.contains("NodeWalker.tryAccessInObject("), generated);
         assertTrue(generated.contains("NodeWalker.forEachArray("), generated);
         assertFalse(generated.contains(".find("), generated);
     }

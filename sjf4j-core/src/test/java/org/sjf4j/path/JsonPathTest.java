@@ -240,11 +240,11 @@ public class JsonPathTest {
         Set<Object> set = new LinkedHashSet<>(Arrays.asList(OptionalInt.of(5), Optional.empty()));
         assertEquals(Arrays.asList(OptionalInt.of(5), Optional.empty()),
                 JsonPath.parse("$[*]").find(Optional.of(set), Object.class));
-        assertEquals(JsonPath.parse("$..[0]").find(set, Object.class),
-                JsonPath.parse("$..[0]").find(Optional.of(set), Object.class));
+        assertTrue(JsonPath.parse("$..[0]").find(set, Object.class).isEmpty());
+        assertTrue(JsonPath.parse("$..[0]").find(Optional.of(set), Object.class).isEmpty());
         assertEquals(Collections.singletonList(1),
                 JsonPath.parse("$..[0]").find(Optional.of(Arrays.asList(1, 2)), Object.class));
-        assertThrows(NodeException.class, () -> JsonPath.parse("$[0]").getNode(Optional.of(set)));
+        assertNull(JsonPath.parse("$[0]").getNode(Optional.of(set)));
     }
 
     @Test
@@ -378,6 +378,62 @@ public class JsonPathTest {
         assertEquals("second", target.getString("0"));
         assertEquals("second", JsonPath.parse("/0").removeIfPresent(target));
         assertFalse(target.containsKey("0"));
+    }
+
+    @Test
+    public void numericPointerTokensResolveByContainerShape() {
+        Map<String, Object> object = new HashMap<>();
+        Optional<String> stored = Optional.of("value");
+        object.put("01", stored);
+        object.put("0", null);
+        Object array = Optional.of(Arrays.asList(Optional.of(object)));
+        Map<String, Object> root = new HashMap<>();
+        root.put("0", array);
+        Object wrapped = Optional.of(Optional.of(root));
+
+        JsonPointer member = JsonPointer.parse("/0/0/01");
+        assertSame(stored, member.getNode(wrapped));
+        assertTrue(member.contains(wrapped));
+        assertEquals(Collections.singletonList(stored), member.find(wrapped, Object.class));
+        JsonPointer nil = JsonPointer.parse("/0/0/0");
+        assertTrue(nil.contains(wrapped));
+        assertNull(nil.getNode(wrapped));
+        assertFalse(JsonPointer.parse("/0/0/1").contains(wrapped));
+        assertFalse(JsonPointer.parse("/0/1/01").contains(wrapped));
+        assertFalse(JsonPath.parse("$[0]").contains(wrapped));
+        assertNull(JsonPath.parse("$[0]").getNode(wrapped));
+        assertTrue(JsonPath.parse("$[0]").find(wrapped, Object.class).isEmpty());
+        assertFalse(JsonPath.parse("$['0'][0][0]").contains(wrapped));
+        assertNull(JsonPath.parse("$['0'][0][0]").getNode(wrapped));
+        assertSame(stored, JsonPath.parse("$['0'][0]['01']").getNode(wrapped));
+        assertFalse(JsonPointer.parse("/0").contains(Optional.empty()));
+        assertFalse(JsonPointer.parse("/0").contains(OptionalInt.of(1)));
+        assertNull(JsonPointer.parse("/0").getNode(OptionalInt.of(1)));
+    }
+
+    @Test
+    public void containsUsesTheSamePresenceAsSingleLocationReads() {
+        Map<String, Object> object = new HashMap<>();
+        object.put("a", 1);
+        object.put("nil", null);
+        object.put("empty", Optional.empty());
+        object.put("array", Arrays.asList(null, Optional.empty()));
+        object.put("set", new LinkedHashSet<>(Collections.singletonList(1)));
+        for (String expr : Arrays.asList("$.a.b", "$.a.b.c", "$[0]", "$[0].a",
+                "$.array.name", "$.array.name.child", "$.missing", "$.empty.child",
+                "$.nil.child", "$.array[2]", "/a/0", "/a/0/0")) {
+            JsonPath path = JsonPath.parse(expr);
+            assertFalse(path.contains(object), expr);
+            assertTrue(path.find(object, Object.class).isEmpty(), expr);
+        }
+        for (String expr : Arrays.asList("$.nil", "$.empty", "$.array[0]", "$.array[-1]")) {
+            JsonPath path = JsonPath.parse(expr);
+            assertTrue(path.contains(object), expr);
+            assertFalse(path.hasNonNull(object), expr);
+        }
+        assertFalse(JsonPath.parse("$.array[+]").contains(object));
+        assertFalse(JsonPath.parse("$.set[0]").contains(object));
+        assertNull(JsonPath.parse("$.set[0]").getNode(object));
     }
 
     @Test
@@ -541,11 +597,22 @@ public class JsonPathTest {
     }
 
     @Test
-    public void descendantIndexesIterateSets() {
+    public void setIndexSelectorsMatchOnlyIndexedDescendants() {
         Set<Object> values = new LinkedHashSet<>(Arrays.asList("first", "last"));
-
-        assertEquals(Arrays.asList("first"), JsonPath.parse("$..[0]").find(values));
-        assertEquals(Arrays.asList("last"), JsonPath.parse("$..[-1]").find(values));
+        for (Object root : Arrays.asList(values, Optional.of(Optional.of(values)), Collections.emptySet())) {
+            for (String expr : Arrays.asList("$[0]", "$[-1]", "$[0,1]", "$[0:2]", "$[::-1]",
+                    "$..[0]", "$..[-1]", "$..[0,1]", "$..[0:2]", "/0")) {
+                assertTrue(JsonPath.parse(expr).find(root).isEmpty(), expr);
+            }
+            assertFalse(JsonPath.parse("$[0]").contains(root));
+        }
+        assertEquals(Arrays.asList("first", "last"), JsonPath.parse("$[*]").find(values));
+        Set<Object> nested = new LinkedHashSet<>(Arrays.asList(Arrays.asList("a", "b"), Arrays.asList("c", "d")));
+        assertEquals(Arrays.asList("a", "c"), JsonPath.parse("$..[0]").find(nested));
+        assertEquals(Arrays.asList("b", "d"), JsonPath.parse("$..[-1]").find(nested));
+        assertEquals(Arrays.asList("b", "a", "d", "c"), JsonPath.parse("$..[1,0]").find(nested));
+        assertEquals(Arrays.asList("a", "b", "c", "d"), JsonPath.parse("$..[0:2]").find(nested));
+        assertThrows(NodeException.class, () -> JsonPath.parse("$[0]").put(values, "new"));
     }
 
     @Test

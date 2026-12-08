@@ -59,9 +59,9 @@ class NodeWalkerTest {
         NodeWalker.tryAccessInObject(wrapped, "0", access);
         assertTrue(access.present);
         assertSame(stored, access.node);
-        NodeWalker.tryAccessInArray(wrapped, 0, "0", access);
-        assertTrue(access.present);
-        assertSame(stored, access.node);
+        NodeWalker.tryAccessInArray(wrapped, 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
         NodeWalker.tryAccessInArray(Optional.of(Optional.of(Arrays.asList(stored))), 0, access);
         assertTrue(access.present);
         assertSame(stored, access.node);
@@ -80,7 +80,7 @@ class NodeWalkerTest {
         object.put("0", null);
         object.put("-", Optional.empty());
         Object wrapped = Optional.of(Optional.of(object));
-        NodeWalker.tryAccessInArray(wrapped, 0, "0", access);
+        NodeWalker.tryAccessInObject(wrapped, "0", access);
         assertTrue(access.present);
         assertNull(access.node);
         NodeWalker.tryAccessInObject(wrapped, "-", access);
@@ -109,7 +109,13 @@ class NodeWalkerTest {
         assertFalse(access.present);
         assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(object, 0, access));
         assertThrows(NodeException.class, () -> NodeWalker.getAccessInObject("scalar", "x", access));
-        assertThrows(NodeException.class, () -> NodeWalker.tryAccessInArray(new LinkedHashSet<>(), 0, access));
+        NodeWalker.tryAccessInArray(new LinkedHashSet<>(), 0, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        NodeWalker.tryAccessInArray(Optional.of(new LinkedHashSet<>(Arrays.asList(1, 2))), -1, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertThrows(NodeException.class, () -> NodeWalker.getAccessInArray(new LinkedHashSet<>(), 0, access));
     }
 
     @Test
@@ -575,6 +581,9 @@ class NodeWalkerTest {
         Set<Object> set = new LinkedHashSet<>();
         NodeWalker.addInArray(set, "item");
         assertTrue(set.contains("item"));
+        assertEquals(1, NodeWalker.sizeInArray(set));
+        assertThrows(NodeException.class, () -> NodeWalker.containsInArray(set, 0));
+        assertThrows(NodeException.class, () -> Nodes.containsInArray(Optional.of(Optional.of(set)), -1));
         assertThrows(NodeException.class, () -> NodeWalker.setInArray(set, 0, "new"));
         assertThrows(NodeException.class, () -> NodeWalker.addInArray(set, 0, "new"));
         assertThrows(NodeException.class, () -> NodeWalker.removeInArray(set, 0));

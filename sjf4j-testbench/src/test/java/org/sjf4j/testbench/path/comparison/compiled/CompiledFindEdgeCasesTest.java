@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.annotation.path.FindByPath;
-import org.sjf4j.exception.NodeException;
 import org.sjf4j.path.JsonPath;
 
 import java.util.Arrays;
@@ -12,10 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Hand-authored regression cases for dynamically typed OBNT selectors and
@@ -48,6 +47,15 @@ class CompiledFindEdgeCasesTest {
 
         @FindByPath("$.data[1:2]")
         List<Object> dynamicSetSlice(Map<String, Object> root);
+
+        @FindByPath("$.data[1,0]")
+        List<Object> dynamicSetUnion(Map<String, Object> root);
+
+        @FindByPath("$.data..[1,0]")
+        List<Object> descendantUnion(Map<String, Object> root);
+
+        @FindByPath("$.data..[0:2]")
+        List<Object> descendantSlice(Map<String, Object> root);
 
         @FindByPath("$.data..[0].name")
         List<Object> descendantIndexThenName(Map<String, Object> root);
@@ -147,34 +155,40 @@ class CompiledFindEdgeCasesTest {
     }
 
     @Test
-    void dynamicSetIndexedOperationsMatchRuntimeRejection() {
+    void dynamicSetIndexedOperationsSelectNothing() {
         Set<Object> set = new LinkedHashSet<>(List.of("first", "second"));
-        Map<String, Object> root = Map.of("data", set);
-        assertThrows(NodeException.class, () -> JsonPath.parse("$.data[0]").find(root));
-        assertThrows(NodeException.class, () -> paths.dynamicSetIndex(root));
-        assertThrows(NodeException.class, () -> JsonPath.parse("$.data[1:2]").find(root));
-        assertThrows(NodeException.class, () -> paths.dynamicSetSlice(root));
+        for (Object data : List.of(set, Optional.of(Optional.of(set)), Set.of())) {
+            Map<String, Object> root = Map.of("data", data);
+            assertMatches("$.data[0]", root, List.of(), paths.dynamicSetIndex(root));
+            assertMatches("$.data[1:2]", root, List.of(), paths.dynamicSetSlice(root));
+            assertMatches("$.data[1,0]", root, List.of(), paths.dynamicSetUnion(root));
+        }
     }
 
     @Test
-    void descendantIndexSelectsSetMembersByIterationPosition() {
+    void descendantIndexSkipsSetPositionsButTraversesChildren() {
         Set<Object> set = new LinkedHashSet<>(List.of("first", "second"));
         Map<String, Object> root = Map.of("data", set);
-
-        assertMatches("$.data..[0]", root, List.of("first"), paths.descendantSetFirst(root));
-        assertMatches("$.data..[-1]", root, List.of("second"), paths.descendantSetLast(root));
+        assertMatches("$.data..[0]", root, List.of(), paths.descendantSetFirst(root));
+        assertMatches("$.data..[-1]", root, List.of(), paths.descendantSetLast(root));
 
         Set<Object> objects = new LinkedHashSet<>(List.of(
-                Map.of("name", "first"), Map.of("name", "second")));
-        Map<String, Object> nested = Map.of("data", objects);
+                List.of(Map.of("name", "first"), Map.of("name", "second")),
+                List.of(Map.of("name", "third"))));
+        Map<String, Object> nested = Map.of("data", Optional.of(objects));
         assertMatches("$.data..[0].name", nested,
-                List.of("first"), paths.descendantIndexThenName(nested));
+                List.of("first", "third"), paths.descendantIndexThenName(nested));
 
         Map<String, Object> mixed = new LinkedHashMap<>();
         mixed.put("list", List.of("list-first", "list-second"));
         mixed.put("set", set);
         assertMatches("$..[0]", mixed,
-                List.of("list-first", "first"), paths.descendantFirstAcrossContainers(mixed));
+                List.of("list-first"), paths.descendantFirstAcrossContainers(mixed));
+
+        Map<String, Object> arrays = Map.of("data", new LinkedHashSet<>(List.of(
+                List.of("a", "b"), List.of("c", "d"))));
+        assertMatches("$.data..[1,0]", arrays, List.of("b", "a", "d", "c"), paths.descendantUnion(arrays));
+        assertMatches("$.data..[0:2]", arrays, List.of("a", "b", "c", "d"), paths.descendantSlice(arrays));
     }
 
     @Test
