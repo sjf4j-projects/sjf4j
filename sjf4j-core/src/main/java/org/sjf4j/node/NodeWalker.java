@@ -793,6 +793,33 @@ public final class NodeWalker {
         }
     }
 
+    /** Reads a member of an already resolved object container. */
+    public static void getAccessInObject(Object node, String key, Access out, TypeInfo info) {
+        if (info == null || (info.externalNode == null && info.pojoInfo == null)) {
+            getAccessInObject(node, key, out);
+            return;
+        }
+        out.node = null;
+        out.present = false;
+        if (info.externalNode != null) {
+            info.externalNode.getAccessInObject(node, key, out);
+        } else {
+            _getPojoAccess(node, key, out, info.pojoInfo);
+        }
+    }
+
+    /** Returns the size of an already resolved array container. */
+    public static int sizeInArray(Object node, TypeInfo info) {
+        return info != null && info.externalNode != null
+                ? info.externalNode.sizeInArray(node) : sizeInArray(node);
+    }
+
+    /** Reads an element of an already resolved array container. */
+    public static Object getInArray(Object node, int idx, TypeInfo info) {
+        return info != null && info.externalNode != null
+                ? info.externalNode.getInArray(node, idx) : getInArray(node, idx);
+    }
+
     /**
      * Resolves gettable object-child access and fills {@link Access}.
      * <p>
