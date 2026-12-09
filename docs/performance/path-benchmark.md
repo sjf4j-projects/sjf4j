@@ -102,7 +102,7 @@ The figures below are measured query latency on pre-parsed data and precompiled 
 | Slice | `$.store.book[1:4].title` | 10KB | 605.95 | 146.87 | 96.61 | 4.13× | 6.27× |
 | Slice | `$.store.book[1:4].title` | 100KB | 660.60 | 140.11 | 87.43 | 4.71× | 7.56× |
 
-#### POJO
+#### POJO (Jayway does not support this input)
 
 | Query | JSONPath | Size | Runtime | Compiled | Runtime / Compiled |
 | --- | --- | ---: | ---: | ---: | ---: |
