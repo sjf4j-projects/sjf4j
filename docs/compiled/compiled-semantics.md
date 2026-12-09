@@ -78,14 +78,16 @@ adapters retain their direct structural and strict scalar contracts.
 The processor's `streaming.ReadOperations` selects logical wrapper or native
 cursor instructions at annotation processing time, independent of Binder plans.
 The operation surface includes logical type/null/skip/raw reads, name matching
-and metadata, container iteration, cursor handoff, packed-name dispatch and
+and metadata, container iteration, packed-name dispatch and
 specialized scalar/enum reads. Packed dispatch accepts plain names and a
 compile-time callback; no Binding property or plan is passed to Streaming.
 The same Binder read emitter generates POJO/JOJO/Creator member traversal and
 collection traversal for logical, hybrid and fully native cursor strategies.
 A fully native strategy is selected only if the entire recursive read plan is
 supported; the native path does not introduce generated runtime dispatch.
+Jackson 2 and wrapper-based Jackson 3 reads use the logical cursor throughout;
 `Jackson3NativeReadOperations` retains the fully native Jackson 3 cursor path.
+Fastjson2 retains its packed-name and native scalar optimizations.
 
 `streaming.WriteOperations` owns output token, separator, encoded-name,
 scalar, enum and typed-raw write generation. Native strategies retain their
@@ -129,9 +131,11 @@ is pending until consumed.
 Runtime Binding and generated wrapper calls use the same value-oriented
 operations. Inspection returns a JSON type only for a pending value; EOF,
 member names and container ends are not value types. Native generated
-readers retain their specialized physical cursor paths. Streaming code
-generation must own all native/wrapper handoffs; upper-level operation
-emitters must not depend on physical lookahead.
+readers retain their specialized physical cursor paths for complete native
+reads. Jackson wrapper reads no longer transfer token ownership between
+native and logical cursors; native name matching and fused scalar reads are
+internal to the adapter. Upper-level operation emitters must not depend on
+physical lookahead.
 
 The generator uses the corresponding `beginObject` / `beginArray` and
 explicit `endObject` / `endArray` scope operations. Unlike a reader, the
