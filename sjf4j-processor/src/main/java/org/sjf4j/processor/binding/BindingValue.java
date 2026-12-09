@@ -4,6 +4,7 @@ import org.sjf4j.JsonType;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.streaming.Scalar;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.type.TypeMirror;
 import java.util.Collections;
@@ -26,6 +27,7 @@ final class BindingValue {
         BIG_INTEGER,
         BIG_DECIMAL,
         ENUM,
+        OPTIONAL,
         VALUE_CODEC,
         /** Read dispatches by JSON type or discriminator; write dispatches by class. */
         ONE_OF,
@@ -63,6 +65,7 @@ final class BindingValue {
     private CreatorPlan creator;
     private List<BindingProperty> properties = Collections.emptyList();
     private BindingValue elementValue;
+    private CompiledNodeKind optionalKind;
     private String externalAdapter;
     private BindingValue mapValue;
     private String valueFormat;
@@ -125,7 +128,8 @@ final class BindingValue {
                 || kind == Kind.LIST
                 || kind == Kind.SET
                 || kind == Kind.MAP
-                || kind == Kind.EXTERNAL;
+                || kind == Kind.EXTERNAL
+                || kind == Kind.OPTIONAL;
     }
 
     boolean noArgsCreator() {
@@ -281,6 +285,15 @@ final class BindingValue {
 
     void externalAdapter(String reference) {
         this.externalAdapter = reference;
+    }
+
+    CompiledNodeKind optionalKind() {
+        return optionalKind;
+    }
+
+    void optionalKind(CompiledNodeKind kind) {
+        if (!kind.isOptional()) throw new IllegalArgumentException("Not an Optional kind: " + kind);
+        this.optionalKind = kind;
     }
 
     BindingValue elementValue() {

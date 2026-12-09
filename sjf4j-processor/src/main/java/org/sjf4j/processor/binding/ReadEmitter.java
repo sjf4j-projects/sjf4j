@@ -10,6 +10,7 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.code.NameHints;
+import org.sjf4j.processor.code.OptionalEmitter;
 import org.sjf4j.processor.creator.CreatorEmitter;
 import org.sjf4j.processor.type.CompiledNodeKind;
 
@@ -119,6 +120,7 @@ final class ReadEmitter {
         try {
             if (value.scalar() != null) return nativeOperations.supportsScalar(value.scalar());
             switch (value.kind()) {
+                case OPTIONAL:
                 case LIST:
                     return supportsNative(value.elementValue(), visiting);
                 case POJO:
@@ -186,6 +188,9 @@ final class ReadEmitter {
                 + "(" + helperParserType + " parser) throws java.io.IOException");
 
         switch (value.kind()) {
+            case OPTIONAL:
+                emitOptional(out, value, cursor);
+                break;
             case EXTERNAL:
                 emitExternal(out, value);
                 break;
@@ -749,6 +754,16 @@ final class ReadEmitter {
         out.line(names.creatorLocal(property) + " = " + expression + ";");
     }
 
+    /** JSON null always represents an empty outer wrapper, including nested Optionals. */
+    private void emitOptional(JavaWriter out, BindingValue value, ReadOperations cursor) {
+        CompiledNodeKind kind = value.optionalKind();
+        BindingValue child = value.elementValue();
+        cursor.emitNullCheck(out, "return " + OptionalEmitter.empty(kind) + ";");
+        cursor.prepareDispatchedValue(out, nativeContainer(child));
+        String expression = readExpression(child, "parser", cursor);
+        out.line("return " + OptionalEmitter.wrap(kind, expression, kind != CompiledNodeKind.OPTIONAL) + ";");
+    }
+
     /** Construct native nodes as the input is consumed; never materialize a raw tree. */
     private void emitExternal(JavaWriter out, BindingValue value) {
         String adapter = value.externalAdapter();
@@ -792,8 +807,11 @@ final class ReadEmitter {
     private void emitArray(JavaWriter out, BindingValue value) {
         operations.emitArrayStart(out, false, "return null;");
 
-        String allocation = value.type().toString().replaceFirst("\\[\\]", "[8]");
-        out.line(value.type() + " value = new " + allocation + ";");
+        String erased = context.typeUtils.erasure(value.type()).toString();
+        String allocation = erased.replaceFirst("\\[\\]", "[8]");
+        boolean cast = !erased.equals(value.type().toString());
+        if (cast) out.line("@SuppressWarnings(\"unchecked\")");
+        out.line(value.type() + " value = " + (cast ? "(" + value.type() + ") " : "") + "new " + allocation + ";");
         out.line("int size = 0;");
 
         emitArrayLoopStart(out, value.elementValue());
