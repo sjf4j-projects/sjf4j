@@ -44,15 +44,6 @@ public final class GeneratedNames {
         }
     }
 
-    /**
-     * Reserves an already-defined or fixed class member, including members
-     * emitted by code generators not yet using this allocator.
-     */
-    public GeneratedNames reserveMember(String name) {
-        members.reserve(name);
-        return this;
-    }
-
     /** Allocates a generated class field name. */
     public String field(String suggestion) {
         return members.newName(suggestion);

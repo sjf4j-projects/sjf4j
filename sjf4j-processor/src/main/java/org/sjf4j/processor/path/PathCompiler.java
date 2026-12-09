@@ -11,7 +11,6 @@ import org.sjf4j.processor.type.TypeSystem;
 import org.sjf4j.processor.path.PathPlan.Step;
 import org.sjf4j.processor.creator.CreatorPlan;
 import org.sjf4j.processor.discovery.ExternalNodeMetadata;
-import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
