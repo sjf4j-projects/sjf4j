@@ -33,6 +33,12 @@ class CompiledSemanticsBoundaryTest {
                 + "@CompiledMapper public interface Mapper { Target map(Bean value); }");
         sources.put("fixture/Jdbc.java", "package fixture; import org.sjf4j.annotation.mapping.jdbc.*; "
                 + "@CompiledJdbcMapper public interface Jdbc { Bean row(java.sql.ResultSet rs); }");
+        sources.put("fixture/Check.java", "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral("{\"type\":\"object\",\"required\":[\"visible\"]}")
+                + ") boolean visible(Bean value); "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral("{\"type\":\"object\",\"required\":[\"secret\"]}")
+                + ") boolean secret(Bean value); }");
         NavigatorTestCompiler.Result result = compile(sources);
         for (String api : new String[]{"Binder", "Mapper", "Jdbc"}) {
             String generated = result.generatedSource("fixture/" + api + "_Impl.java");
@@ -40,6 +46,13 @@ class CompiledSemanticsBoundaryTest {
             for (String ignored : new String[]{".secret", ".temporary", ".getPassword(", ".setPassword(", ".getHidden(", ".setHidden("}) {
                 assertFalse(generated.contains(ignored), generated);
             }
+        }
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> bean = loader.loadClass("fixture.Bean");
+            Object value = bean.getConstructor().newInstance();
+            Object validator = instance(loader, "Check");
+            assertEquals(true, call(validator, "visible", bean, value));
+            assertEquals(false, call(validator, "secret", bean, value));
         }
         sources.put("fixture/Paths.java", "package fixture; import org.sjf4j.annotation.path.*; "
                 + "@CompiledNavigator public interface Paths { @GetByPath(\"$.secret\") String secret(Bean value); }");
@@ -229,6 +242,63 @@ class CompiledSemanticsBoundaryTest {
             assertEquals("abc", call(instance(loader, "Paths"), "text", token, value));
             assertEquals("abc", field(call(instance(loader, "Mapper"), "copy", token, value), "text"));
             assertEquals(true, call(instance(loader, "Check"), "dynamic", Object.class, value));
+        }
+    }
+
+
+    @Test
+    void X18_runtimeOnlyExternalAdapterDoesNotReclassifyCompiledPojo() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        String nodeImport = "package fixture; import org.sjf4j.processor.RuntimeOnlyExternalProvider.Node; ";
+        sources.put("fixture/Copy.java", "package fixture; public final class Copy { public String text; }");
+        sources.put("fixture/Paths.java", nodeImport + """
+                import org.sjf4j.annotation.path.*;
+                @CompiledNavigator public interface Paths {
+                    @GetByPath("$.text") String typed(Node value);
+                    @GetByPath("$.text") Object dynamic(Object value);
+                }
+                """);
+        sources.put("fixture/Mapper.java", nodeImport + """
+                import org.sjf4j.annotation.mapping.*;
+                @CompiledMapper public interface Mapper {
+                    Copy typed(Node value);
+                    Copy dynamic(Object value);
+                }
+                """);
+        String typedSchema = "{\"type\":\"object\",\"properties\":{\"text\":{\"const\":\"declared\"}}}";
+        String dynamicSchema = "{\"type\":\"object\",\"required\":[\"text\"],"
+                + "\"properties\":{\"text\":{\"const\":\"runtime:declared\"}}}";
+        sources.put("fixture/Check.java", nodeImport + "import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(typedSchema) + ") boolean typed(Node value); "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(dynamicSchema) + ") boolean dynamic(Object value); }");
+
+        NavigatorTestCompiler.Result result = compile(sources);
+        String paths = result.generatedSource("fixture/Paths_Impl.java");
+        assertTrue(paths.contains(".text"), paths);
+        assertTrue(paths.contains("NodeWalker.tryGetInObject("), paths);
+        String mapping = result.generatedSource("fixture/Mapper_Impl.java");
+        assertTrue(mapping.contains(".text"), mapping);
+        assertTrue(mapping.contains("NodeWalker.getInObject("), mapping);
+        String check = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(check.contains("private static final class SchemaPlan"), check);
+        assertTrue(check.contains(".text"), check);
+
+        RuntimeOnlyExternalProvider.Node value = new RuntimeOnlyExternalProvider.Node("declared");
+        assertNotNull(org.sjf4j.external.ExternalRegistry.resolve(value.getClass()));
+        assertEquals("runtime:declared", org.sjf4j.Nodes.getInObject(value, "text"));
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Object navigator = instance(loader, "Paths");
+            assertEquals("declared", call(navigator, "typed", value.getClass(), value));
+            assertEquals("runtime:declared", call(navigator, "dynamic", Object.class, value));
+            Object mapper = instance(loader, "Mapper");
+            assertEquals("declared", field(call(mapper, "typed", value.getClass(), value), "text"));
+            assertEquals("runtime:declared", field(call(mapper, "dynamic", Object.class, value), "text"));
+            Object validator = instance(loader, "Check");
+            assertEquals(true, call(validator, "typed", value.getClass(), value));
+            assertEquals(true, call(validator, "dynamic", Object.class, value));
+            assertFalse(org.sjf4j.schema.JsonSchema.fromJson(typedSchema).formulate().isValid(value));
+            assertTrue(org.sjf4j.schema.JsonSchema.fromJson(dynamicSchema).formulate().isValid(value));
         }
     }
 
