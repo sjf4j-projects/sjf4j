@@ -200,4 +200,23 @@ class CompiledFilterExtensionsGenerationTest {
         assertTrue(result.diagnostics().contains("cannot traverse logical value type"), result.diagnostics());
     }
 
+
+    @Test
+    void containerCodecRawShapeDoesNotEnablePathTraversal() throws Exception {
+        for (String raw : new String[]{"Map<String,Object>", "List<Object>"}) {
+            String selector = raw.startsWith("Map") ? "$.raw" : "$[0]";
+            String source = "package fixture; import java.util.*; "
+                    + "import org.sjf4j.annotation.node.*; import org.sjf4j.annotation.path.*; "
+                    + "@NodeValue final class Encoded { public final " + raw + " raw; "
+                    + "@RawToValue public Encoded(" + raw + " raw) { this.raw=raw; } "
+                    + "@ValueToRaw public " + raw + " raw() { return raw; } } "
+                    + "@CompiledNavigator public interface Paths { @GetByPath(\"" + selector
+                    + "\") Object get(Encoded value); }";
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                    Map.of("fixture/Paths.java", source), CodegenProcessor.class);
+            assertFalse(result.success, result.diagnostics());
+            assertTrue(result.diagnostics().contains("cannot traverse logical value type"), result.diagnostics());
+        }
+    }
+
 }
