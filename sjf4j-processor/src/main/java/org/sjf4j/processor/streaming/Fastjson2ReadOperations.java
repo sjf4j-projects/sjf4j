@@ -1,6 +1,5 @@
 package org.sjf4j.processor.streaming;
 
-import org.sjf4j.JsonType;
 import org.sjf4j.processor.code.JavaWriter;
 
 import java.util.ArrayList;
@@ -47,7 +46,7 @@ final class Fastjson2ReadOperations extends ReadOperations {
     }
 
     @Override
-    public void emitArrayLoopStart(JavaWriter out, JsonType nativeContainer, Scalar scalar) {
+    public void emitArrayLoopStart(JavaWriter out) {
         out.beginBlock("while (!nativeParser.nextIfArrayEnd())");
     }
 
