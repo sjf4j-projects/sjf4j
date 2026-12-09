@@ -253,7 +253,6 @@ final class ReadEmitter {
             BindingValue child = subtype.compiled;
             out.line("case " + subtype.jsonType.name() + ":");
             out.indent();
-            operations.prepareDispatchedValue(out, nativeContainer(child));
             out.line("return " + readExpression(child, "parser") + ";");
             out.dedent();
         }
@@ -470,7 +469,7 @@ final class ReadEmitter {
                 java.util.Collections.emptyList(), false) + ";");
         if (consumedDiscriminator != null) emitOneOfPrefixReplay(out, value);
 
-        emitObjectProperties(out, value, cursor, nativeObject, consumedDiscriminator, false);
+        emitObjectProperties(out, value, cursor, consumedDiscriminator, false);
         out.line("return value;");
     }
 
@@ -529,7 +528,7 @@ final class ReadEmitter {
             emitOneOfPrefixReplay(out, value);
         }
 
-        emitObjectProperties(out, value, operations, nativeObject, consumedDiscriminator, true);
+        emitObjectProperties(out, value, operations, consumedDiscriminator, true);
 
         String creation = CreatorEmitter.expression(value.creator(), java.util.Arrays.asList(argumentNames), false);
         if (pendingCount == 0) {
@@ -549,12 +548,12 @@ final class ReadEmitter {
 
     /** Shared object member traversal for POJO, JOJO, and creator plans. */
     private void emitObjectProperties(JavaWriter out, BindingValue value, ReadOperations cursor,
-                                      boolean nativeObject, String consumedDiscriminator, boolean creator) {
+                                      String consumedDiscriminator, boolean creator) {
         if (cursor.packedNames() && !value.properties().isEmpty()) {
             emitPackedProperties(out, value, consumedDiscriminator, creator);
         } else if (cursor.usesNameMatcher() && !value.properties().isEmpty()) {
             cursor.emitMatchedNameLoopStart(out, matcherFieldName(value),
-                    cursor.nativeOnly() ? nativeMatcherFieldName(value) : null, nativeObject,
+                    cursor.nativeOnly() ? nativeMatcherFieldName(value) : null,
                     () -> cursor.emitSkip(out, "parser"));
             emitMatchedPojoProperty(out, value, cursor, true, consumedDiscriminator);
         } else {
@@ -759,7 +758,6 @@ final class ReadEmitter {
         CompiledNodeKind kind = value.optionalKind();
         BindingValue child = value.elementValue();
         cursor.emitNullCheck(out, "return " + OptionalEmitter.empty(kind) + ";");
-        cursor.prepareDispatchedValue(out, nativeContainer(child));
         String expression = readExpression(child, "parser", cursor);
         out.line("return " + OptionalEmitter.wrap(kind, expression, kind != CompiledNodeKind.OPTIONAL) + ";");
     }
@@ -794,7 +792,7 @@ final class ReadEmitter {
         operations.emitKnownContainerStart(out, JsonType.ARRAY);
         out.line(type + " value = (" + type + ") " + adapter + ".createArrayNode(" + classLiteral + ");");
         if (operations.nativeContainers()) operations.emitArrayStart(out, true, "return null;");
-        emitArrayLoopStart(out, child);
+        operations.emitArrayLoopStart(out);
         out.line(adapter + ".addInArray(value, " + arrayElementReadExpression(child) + ");");
         out.endBlock();
         out.line("return value;");
@@ -814,7 +812,7 @@ final class ReadEmitter {
         out.line(value.type() + " value = " + (cast ? "(" + value.type() + ") " : "") + "new " + allocation + ";");
         out.line("int size = 0;");
 
-        emitArrayLoopStart(out, value.elementValue());
+        operations.emitArrayLoopStart(out);
         out.beginBlock("if (size == value.length)");
         out.line("value = java.util.Arrays.copyOf(value, size << 1);");
         out.endBlock();
@@ -830,7 +828,7 @@ final class ReadEmitter {
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(kind, "") + ";");
         BindingValue element = value.elementValue();
-        cursor.emitArrayLoopStart(out, nativeContainer(element), element.scalar());
+        cursor.emitArrayLoopStart(out);
         String expression = cursor.arrayElementReadExpression(element.scalar(), element.primitive(),
                 readExpression(element, "parser", cursor));
         out.line("value.add(" + expression + ");");
@@ -849,25 +847,6 @@ final class ReadEmitter {
 
         out.endBlock();
         out.line("return value;");
-    }
-
-    /** Child cursor requirements are binding-plan facts, not backend operations. */
-    private static JsonType nativeContainer(BindingValue value) {
-        switch (value.kind()) {
-            case POJO:
-            case JOJO:
-                return value.properties().isEmpty() ? null : JsonType.OBJECT;
-            case ARRAY:
-            case LIST:
-            case SET:
-                return JsonType.ARRAY;
-            default:
-                return null;
-        }
-    }
-
-    private void emitArrayLoopStart(JavaWriter out, BindingValue element) {
-        operations.emitArrayLoopStart(out, nativeContainer(element), element.scalar());
     }
 
     private String arrayElementReadExpression(BindingValue element) {
