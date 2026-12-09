@@ -54,9 +54,12 @@ class CompiledBinderOptionalWriteTest {
                         @Write String dynamicMap(Map<String,Object> value);
                         @Write String jojo(Jojo value);
                         @Write String wildcard(Optional<? extends Child> value);
+                        @Read Model readModel(String input);
+                        @Read Creator readCreator(String input);
                         @Read Object parse(String input);
                         @Read Map<String,Object> parseObject(String input);
                         class Child { public int id = 9; }
+                        record Creator(OptionalInt count, Optional<OptionalLong> nested, Optional<Child> child) {}
                         class Jojo extends org.sjf4j.JsonObject {
                             public Object declared = Optional.of(OptionalLong.empty());
                             public OptionalInt count = OptionalInt.of(0);
@@ -127,11 +130,19 @@ class CompiledBinderOptionalWriteTest {
                 java.lang.reflect.Method parse = impl.getMethod("parse", String.class);
                 java.lang.reflect.Method parseObject = impl.getMethod("parseObject", String.class);
 
+                Binder<?, ?> runtimeReader = runtime(backend, NodeConfig.DEFAULT);
+                java.lang.reflect.Method readModel = impl.getMethod("readModel", String.class);
+                java.lang.reflect.Method readCreator = impl.getMethod("readCreator", String.class);
+                Class<?> creatorType = loader.loadClass("fixture.Binder$Creator");
+                checkReadParity(runtimeReader, binder, readModel, readCreator, modelType, creatorType, backend);
+
                 for (Object target : List.of(binder, omit)) {
                     boolean include = target == binder;
                     Class<?> writerType = target.getClass();
-                    Map<?,?> full = (Map<?,?>) parseObject.invoke(binder,
-                            writerType.getMethod("write", modelType).invoke(target, model));
+                    String document = (String) writerType.getMethod("write", modelType).invoke(target, model);
+                    Map<?,?> full = (Map<?,?>) parseObject.invoke(binder, document);
+                    assertReadModelParity(runtimeReader.readNode(document, modelType),
+                            readModel.invoke(binder, document), modelType, backend);
                     Binder<?, ?> runtime = runtime(backend, new NodeConfig(include));
                     assertEquals(runtime.readNode(runtime.writeNodeAsString(modelType.getConstructor().newInstance()), Map.class),
                             full, backend + ": Runtime POJO parity");
@@ -232,6 +243,87 @@ class CompiledBinderOptionalWriteTest {
                 }
                 assertEquals(8, modelType.getMethod("calls").invoke(model), backend);
             }
+        }
+    }
+
+    private static void checkReadParity(Binder<?, ?> runtime, Object binder,
+                                        java.lang.reflect.Method readModel, java.lang.reflect.Method readCreator,
+                                        Class<?> modelType, Class<?> creatorType, String backend) throws Exception {
+        String input = "{\"count\":null,\"ratio\":0,\"nested\":null,\"dynamic\":null,"
+                + "\"items\":[null,{\"id\":2}],\"entries\":{\"a\":null,\"b\":0},\"tail\":13}";
+        for (String document : List.of("{}", input)) {
+            Object expected = runtime.readNode(document, modelType);
+            Object actual = readModel.invoke(binder, document);
+            assertReadModelParity(expected, actual, modelType, backend);
+        }
+        Object absent = readModel.invoke(binder, "{}");
+        assertEquals(OptionalInt.of(0), modelType.getField("count").get(absent), backend);
+        assertEquals(Optional.of(Optional.empty()), modelType.getField("nested").get(absent), backend);
+        assertNull(modelType.getField("absent").get(absent), backend);
+        Object explicit = readModel.invoke(binder, input);
+        assertEquals(OptionalInt.empty(), modelType.getField("count").get(explicit), backend);
+        assertEquals(OptionalDouble.of(0), modelType.getField("ratio").get(explicit), backend);
+        assertEquals(Optional.empty(), modelType.getField("nested").get(explicit), backend);
+        assertEquals(Optional.empty(), modelType.getField("dynamic").get(explicit), backend);
+        assertEquals(Map.of("a", Optional.empty(), "b", Optional.of(OptionalInt.of(0))),
+                modelType.getField("entries").get(explicit), backend);
+        assertEquals(13, modelType.getField("tail").get(explicit), backend);
+
+        for (String document : List.of("{}", "{\"count\":null,\"nested\":null,\"child\":null}",
+                "{\"count\":0,\"nested\":2147483648,\"child\":{\"id\":4}}")) {
+            Object expected = runtime.readNode(document, creatorType);
+            Object actual = readCreator.invoke(binder, document);
+            for (String property : List.of("count", "nested")) {
+                java.lang.reflect.Method getter = creatorType.getMethod(property);
+                assertEquals(getter.invoke(expected), getter.invoke(actual), backend + ": Creator " + property);
+            }
+            assertOptionalChildEquals(creatorType.getMethod("child").invoke(expected),
+                    creatorType.getMethod("child").invoke(actual), backend);
+        }
+        Object missing = readCreator.invoke(binder, "{}");
+        Object nil = readCreator.invoke(binder, "{\"count\":null,\"nested\":null,\"child\":null}");
+        assertNull(creatorType.getMethod("count").invoke(missing), backend);
+        assertNull(creatorType.getMethod("nested").invoke(missing), backend);
+        assertNull(creatorType.getMethod("child").invoke(missing), backend);
+        assertEquals(OptionalInt.empty(), creatorType.getMethod("count").invoke(nil), backend);
+        assertEquals(Optional.empty(), creatorType.getMethod("nested").invoke(nil), backend);
+        assertEquals(Optional.empty(), creatorType.getMethod("child").invoke(nil), backend);
+    }
+
+    private static void assertReadModelParity(Object expected, Object actual,
+                                              Class<?> modelType, String backend) throws Exception {
+        for (String property : List.of("count", "missing", "ratio", "absent", "nested", "dynamic",
+                "dynamicEmpty", "dynamicPresent", "dynamicEntries", "entries", "tail")) {
+            java.lang.reflect.Field field = modelType.getField(property);
+            assertEquals(field.get(expected), field.get(actual), backend + ": " + property);
+        }
+        assertOptionalChildEquals(modelType.getField("child").get(expected),
+                modelType.getField("child").get(actual), backend);
+        Optional<?> expectedItems = (Optional<?>) modelType.getField("items").get(expected);
+        Optional<?> actualItems = (Optional<?>) modelType.getField("items").get(actual);
+        assertEquals(expectedItems.isPresent(), actualItems.isPresent(), backend);
+        if (expectedItems.isPresent()) {
+            List<?> left = (List<?>) expectedItems.get();
+            List<?> right = (List<?>) actualItems.get();
+            assertEquals(left.size(), right.size(), backend);
+            for (int i = 0; i < left.size(); i++) {
+                assertOptionalChildEquals(left.get(i), right.get(i), backend);
+            }
+        }
+    }
+
+    private static void assertOptionalChildEquals(Object expected, Object actual, String backend) throws Exception {
+        if (expected == null) {
+            assertNull(actual, backend);
+            return;
+        }
+        Optional<?> left = (Optional<?>) expected;
+        Optional<?> right = assertInstanceOf(Optional.class, actual, backend);
+        assertEquals(left.isPresent(), right.isPresent(), backend);
+        if (left.isPresent()) {
+            Object child = left.get();
+            assertEquals(child.getClass().getField("id").get(child),
+                    child.getClass().getField("id").get(right.get()), backend);
         }
     }
 
