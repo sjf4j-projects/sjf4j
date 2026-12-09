@@ -9,8 +9,6 @@ import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.schema.SchemaUtil;
 import org.sjf4j.JsonType;
 import org.sjf4j.Nodes;
-import org.sjf4j.path.JsonPointer;
-import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.type.CompiledNodeKind;
