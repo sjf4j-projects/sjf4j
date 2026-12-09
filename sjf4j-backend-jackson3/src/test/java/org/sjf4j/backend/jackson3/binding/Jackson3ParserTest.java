@@ -427,38 +427,32 @@ class Jackson3ParserTest {
     }
 
     @Test
-    void nativeArrayTraversalHandsTokensBackToWrapperReads() throws Exception {
+    void logicalArrayTraversalConsumesPendingValues() throws Exception {
         String json = "[\"A\",null,7,{\"id\":3},[\"x\"]]";
         Jackson3Binder binder = new Jackson3Binder();
         for (boolean utf8 : new boolean[]{false, true}) {
             try (Jackson3Parser p = utf8
                     ? binder.createParser(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     : binder.createParser(json)) {
-                JsonParser nativeParser = p.nativeParser();
-                assertEquals(JsonToken.START_ARRAY, nativeParser.nextToken());
-                assertEquals(JsonToken.VALUE_STRING, nativeParser.nextToken());
-                assertEquals("A", p.readCurrentString());
-                assertEquals(JsonToken.VALUE_NULL, nativeParser.nextToken());
-                assertNull(p.readCurrentString());
-
-                assertEquals(JsonToken.VALUE_NUMBER_INT, nativeParser.nextToken());
-                p.reuseCurrentToken();
+                assertTrue(p.beginArray());
+                assertTrue(p.nextElement());
+                assertEquals("A", p.readString());
+                assertTrue(p.nextElement());
+                assertNull(p.readString());
+                assertTrue(p.nextElement());
                 assertThrows(IllegalStateException.class, p::nativeParser);
                 assertEquals(7, p.readIntValue());
-
-                assertEquals(JsonToken.START_OBJECT, nativeParser.nextToken());
-                p.reuseCurrentToken();
+                assertTrue(p.nextElement());
                 assertTrue(p.beginObject());
                 assertEquals("id", p.nextName());
                 assertEquals(3, p.readIntValue());
                 assertNull(p.nextName());
-
-                assertEquals(JsonToken.START_ARRAY, nativeParser.nextToken());
-                assertEquals(JsonToken.VALUE_STRING, nativeParser.nextToken());
-                p.reuseCurrentToken();
+                assertTrue(p.nextElement());
+                assertTrue(p.beginArray());
+                assertTrue(p.nextElement());
                 assertEquals("x", p.readString());
-                assertEquals(JsonToken.END_ARRAY, nativeParser.nextToken());
-                assertEquals(JsonToken.END_ARRAY, nativeParser.nextToken());
+                assertFalse(p.nextElement());
+                assertFalse(p.nextElement());
                 p.end();
             }
         }
