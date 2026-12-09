@@ -97,9 +97,7 @@ class CompiledBinderExternalReadTest {
             assertFalse(generated.contains("convertContainer("), backend);
             assertFalse(generated.contains("NodeMapper."), backend);
             String stringRead = "parser.readString()";
-            if (backend.equals("JACKSON2") || backend.equals("JACKSON3")) {
-                stringRead = "parser.readCurrentString()";
-            } else if (backend.equals("FASTJSON2")) {
+            if (backend.equals("FASTJSON2")) {
                 stringRead = "nativeParser.readString()";
             }
             assertTrue(generated.contains("Extensions.TEXT.addInArray(value, " + stringRead + ")"),
