@@ -1,0 +1,158 @@
+name: Jackson3 Read Strategy A/B (JDK 25)
+
+# Temporary focused acceptance experiment; no production strategy switch.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/jackson3-read-strategy-ab.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: ${{ github.event.pull_request.number == 597 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '9531fe038fff88ca76f11afd177a3696e1398262'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build both compile-time strategies
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/build/performance/jackson3-read-strategy"
+          mkdir -p "$OUT"
+          { git rev-parse HEAD; lscpu; java -version 2>&1; } > "$OUT/runner.txt"
+          LOGICAL="$RUNNER_TEMP/jackson3-logical"
+          git worktree add --detach "$LOGICAL" HEAD
+          python3 - "$LOGICAL" <<'PY'
+          import sys
+          from pathlib import Path
+          path = Path(sys.argv[1]) / "sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/JacksonReadOperations.java"
+          source = path.read_text()
+          old = "return jackson2 ? null : new Jackson3NativeReadOperations();"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "return null;"))
+          PY
+          git -C "$LOGICAL" diff > "$OUT/logical.patch"
+          ./gradlew :sjf4j-testbench:jmhJar
+          (cd "$LOGICAL" && ./gradlew :sjf4j-testbench:jmhJar)
+          python3 - "$GITHUB_WORKSPACE" "$LOGICAL" "$OUT" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+          out = Path(sys.argv[3])
+          for mode, root in zip(("native", "logical"), sys.argv[1:3]):
+              sources = []
+              for file in (Path(root) / "sjf4j-testbench/build/generated").rglob("*.java"):
+                  text = file.read_text()
+                  if "Jackson3Binder" in text and re.search(r"\breadUsers\s*\(\s*byte\[\]", text):
+                      sources.append((file, text))
+              assert len(sources) == 1, (mode, [str(p) for p, _ in sources])
+              path, text = sources[0]
+              match = re.search(r"\breadUsers\s*\(\s*byte\[\][^{]*\{(.*?)\n    \}", text, re.S)
+              assert match, (mode, str(path))
+              method = match.group(1)
+              assert (".nativeParser()" in method) == (mode == "native"), (mode, method)
+              if mode == "logical":
+                  assert ".nativeParser()" not in text, str(path)
+                  assert ".nextElement()" in text and ".nextNameMatch(" in text, str(path)
+              (out / f"{mode}-generated.java").write_text(text)
+              print(f"Verified {mode} generated Users byte[] reader: {path}")
+          PY
+      - name: Paired Users Read JMH
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/build/performance/jackson3-read-strategy"
+          LOGICAL="$RUNNER_TEMP/jackson3-logical"
+          run_case() {
+            local mode="$1" seed="$2" root="$3" jar
+            jar="$(find "$root/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print -quit)"
+            test -n "$jar"
+            java -jar "$jar" '^org\.sjf4j\.testbench\.binding\.fabien\.FabienReadBenchmark\.read$' \
+              -p backend=jackson3 -p model=users -p shape=pojo \
+              -p implementation=compiled,runtime,blackbird -p sizeKb=1,10,100 -p "seed=$seed" \
+              -t 1 -f 3 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -foe true \
+              -rf json -rff "$OUT/$mode-$seed.json" 2>&1 | tee "$OUT/$mode-$seed.log"
+          }
+          run_case native 12345 "$GITHUB_WORKSPACE"
+          run_case logical 12345 "$LOGICAL"
+          run_case logical 324 "$LOGICAL"
+          run_case native 324 "$GITHUB_WORKSPACE"
+      - name: Compare normalized ratios
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="build/performance/jackson3-read-strategy"
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY" | tee "$OUT/comparison.md"
+          import json
+          from pathlib import Path
+          from statistics import mean, geometric_mean
+
+          root = Path("build/performance/jackson3-read-strategy")
+          data = {}
+          for mode in ("native", "logical"):
+              for seed in (12345, 324):
+                  rows = json.loads((root / f"{mode}-{seed}.json").read_text())
+                  assert len(rows) == 9, (mode, seed, len(rows))
+                  for row in rows:
+                      p = row["params"]
+                      assert p["backend"] == "jackson3" and p["model"] == "users" and p["shape"] == "pojo"
+                      assert int(p["seed"]) == seed
+                      key = (mode, int(p["sizeKb"]), seed, p["implementation"])
+                      assert key not in data, key
+                      m = row["primaryMetric"]
+                      assert m["scoreUnit"] == "us/op"
+                      forks = m["rawData"]
+                      assert len(forks) == 3 and all(len(f) == 4 for f in forks), key
+                      means = [mean(f) for f in forks]
+                      data[key] = (mean(sorted(means)[:2]), means,
+                                   row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
+
+          def ratio(mode, size, seed, impl):
+              return data[mode, size, seed, "blackbird"][0] / data[mode, size, seed, impl][0]
+
+          print("## Jackson3 Users / POJO / UTF-8 byte[] — focused A/B")
+          print("Same source revision and runner, only compile-time native strategy disabled in logical build.")
+          print("3 forks, 4 x 500ms warmup, 4 x 500ms measurement; Best 2 Mean, geometric mean of seed ratios. Not official Full.")
+          print()
+          print("| Size | Blackbird / Logical | Blackbird / Fully Native | Native gain (normalized) | Blackbird / Runtime (logical build) |")
+          print("|---:|---:|---:|---:|---:|")
+          for size in (1, 10, 100):
+              logical = geometric_mean(ratio("logical", size, s, "compiled") for s in (12345,324))
+              native = geometric_mean(ratio("native", size, s, "compiled") for s in (12345,324))
+              runtime = geometric_mean(ratio("logical", size, s, "runtime") for s in (12345,324))
+              print(f"| {size}KB | {logical:.3f}x | {native:.3f}x | {(native/logical-1)*100:+.1f}% | {runtime:.3f}x |")
+          print()
+          print("| Size | Seed | Blackbird / Logical | Blackbird / Fully Native | Normalized gain | Direct logical/native latency | Logical B/op | Native B/op |")
+          print("|---:|---:|---:|---:|---:|---:|---:|---:|")
+          for size in (1, 10, 100):
+              for seed in (12345, 324):
+                  logical = ratio("logical", size, seed, "compiled")
+                  native = ratio("native", size, seed, "compiled")
+                  l = data["logical", size, seed, "compiled"]
+                  n = data["native", size, seed, "compiled"]
+                  print(f"| {size}KB | {seed} | {logical:.3f}x | {native:.3f}x | {(native/logical-1)*100:+.1f}% | {l[0]/n[0]:.3f}x | {l[2]:.1f} | {n[2]:.1f} |")
+          print()
+          print("| Mode | Size | Seed | Implementation | Fork means (us/op) |")
+          print("|---|---:|---:|---|---|")
+          for key, value in sorted(data.items()):
+              mode, size, seed, impl = key
+              print(f"| {mode} | {size}KB | {seed} | {impl} | {' / '.join(f'{x:.3f}' for x in value[1])} |")
+          PY
+      - name: Upload focused A/B evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jackson3-read-strategy-ab-${{ github.run_id }}
+          path: build/performance/jackson3-read-strategy/
+          if-no-files-found: warn
+          retention-days: 30
