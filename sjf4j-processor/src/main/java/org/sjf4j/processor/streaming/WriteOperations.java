@@ -190,10 +190,6 @@ public class WriteOperations {
         call(out, generator, "writeRaw", expression + ", " + config);
     }
 
-    public final void writeRuntimeValue(JavaWriter out, String generator, String expression, String config) {
-        out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", " + expression + ", " + config + ");");
-    }
-
     /** Wrapper null writes remain valid even when the consumer uses native scalar operations. */
     public final void writeLogicalNull(JavaWriter out, String generator) {
         call(out, generator, "writeNull", "");
