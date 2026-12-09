@@ -66,7 +66,7 @@ final class StructuralWriteEmitter {
         switch (value.kind()) {
             case JSON_OBJECT:
             case JSON_ARRAY:
-                ops.writeRuntimeValue(out, "generator", "value", values.runtimeConfig());
+                values.writeRuntimeValue(out, "generator", "value");
                 break;
             case ONE_OF:
                 emitOneOf(out, value);
@@ -180,7 +180,7 @@ final class StructuralWriteEmitter {
                 ops.beforeObjectMember(out, "memberCount++");
             }
             ops.writeName(out, "entry.getKey()");
-            ops.writeRuntimeValue(out, "generator", "dynamicValue", values.runtimeConfig());
+            values.writeRuntimeValue(out, "generator", "dynamicValue");
             if (!values.includeNulls()) out.endBlock();
             out.endBlock();
         }
@@ -339,6 +339,6 @@ final class StructuralWriteEmitter {
         }
 
         // Preserve runtime handling for unknown or inaccessible subtypes.
-        ops.writeRuntimeValue(out, "generator", "value", values.runtimeConfig());
+        values.writeRuntimeValue(out, "generator", "value");
     }
 }
