@@ -390,7 +390,7 @@ class CompiledBinderConformanceTest {
         assertTrue(generated.contains("while (parser.nextElement())"), generated);
         assertTrue(generated.contains("parser.beginObject()"), generated);
         assertTrue(generated.contains("parser.beginArray()"), generated);
-        assertTrue(generated.contains("parser.nextToken()) != tools.jackson.core.JsonToken.END_ARRAY"), generated);
+        assertTrue(generated.contains("parser.nextToken()) != JsonToken.END_ARRAY"), generated);
     }
 
     @Test
