@@ -844,18 +844,6 @@ public final class TypeSystem {
         return listType;
     }
 
-    public TypeMirror setType() {
-        return setType;
-    }
-
-    public TypeMirror jsonObjectType() {
-        return jsonObjectType;
-    }
-
-    public TypeMirror jsonArrayType() {
-        return jsonArrayType;
-    }
-
     /*
      * --------------------------------------------------------------
      * Value Nodes

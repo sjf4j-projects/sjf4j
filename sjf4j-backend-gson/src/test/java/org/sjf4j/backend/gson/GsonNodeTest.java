@@ -132,6 +132,19 @@ class GsonNodeTest {
     }
 
     @Test
+    void putAllCopiesOuterMembersAndPreservesNativeChildren() {
+        JsonObject source = JsonParser.parseString("{\"name\":\"han\",\"age\":18,\"nil\":null,\"child\":{}}").getAsJsonObject();
+        org.sjf4j.JsonObject target = new org.sjf4j.JsonObject();
+        target.putAll(source);
+        assertSame(source.get("child"), target.getNode("child"));
+        assertSame(JsonNull.INSTANCE, target.getNode("nil"));
+        assertTrue(target.containsKey("nil"));
+        source.addProperty("name", "li");
+        assertEquals("han", target.getString("name"));
+        assertEquals(Integer.valueOf(18), target.getInt("age"));
+    }
+
+    @Test
     void nodesDispatchesToGsonNodes() {
         JsonObject object = new JsonObject();
         object.add("name", new JsonPrimitive("value"));

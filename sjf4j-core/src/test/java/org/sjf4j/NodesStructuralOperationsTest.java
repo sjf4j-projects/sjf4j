@@ -1,9 +1,5 @@
 package org.sjf4j;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
@@ -33,8 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NodesStructuralOperationsTest {
-
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     static class GetterOnlyBean {
         private final String name = "locked";
@@ -283,60 +277,6 @@ class NodesStructuralOperationsTest {
         assertEquals("b", Nodes.removeInArray(new ArrayList<>(Arrays.asList("a", "b")), -1));
         assertThrows(NodeException.class, () -> Nodes.removeInArray(numbers, 0));
         assertThrows(NodeException.class, () -> Nodes.removeInArray(new LinkedHashSet<>(Arrays.asList("a", "b")), 0));
-    }
-
-    @Test
-    @Disabled("TODO: backend-native Nodes operations require completed ExternalNode backend support.")
-    void testFacadeNodesThroughNodesApisAndUnsupportedMutations() {
-        ObjectNode objectNode = MAPPER.createObjectNode().put("name", "han").put("count", 2);
-        ArrayNode arrayNode = MAPPER.createArrayNode().add("x").add(2);
-
-        List<String> keys = new ArrayList<>();
-        Nodes.forEachObject(objectNode, (key, value) -> keys.add(key));
-        assertEquals(Arrays.asList("name", "count"), keys);
-        assertTrue(Nodes.anyMatchInObject(objectNode, (key, value) -> key.equals("count")));
-        assertEquals(2, Nodes.sizeInObject(objectNode));
-        assertTrue(Nodes.keySetInObject(objectNode).contains("name"));
-        assertEquals(2, Nodes.entrySetInObject(objectNode).size());
-        assertTrue(Nodes.containsInObject(objectNode, "name"));
-        assertEquals("han", Nodes.asString(Nodes.getInObject(objectNode, "name")));
-        assertEquals("han", Nodes.getInObject(objectNode, "name", String.class));
-
-        NodeWalker.Access access = new NodeWalker.Access();
-        NodeWalker.accessForPutInObject(objectNode, null, "name", access);
-        assertEquals("han", Nodes.asString(access.node));
-        assertTrue(access.puttable);
-        NodeWalker.accessForPutInObject(objectNode, null, "missing", access);
-        assertNull(access.node);
-
-        List<Integer> indexes = new ArrayList<>();
-        Nodes.forEachArray(arrayNode, (idx, value) -> indexes.add(idx));
-        assertEquals(Arrays.asList(0, 1), indexes);
-        assertTrue(Nodes.anyMatchInArray(arrayNode, (idx, value) -> idx == 1));
-        assertEquals(2, Nodes.sizeInArray(arrayNode));
-        assertEquals("x", Nodes.asString(Nodes.getInArray(arrayNode, 0)));
-        assertEquals(Integer.valueOf(2), Nodes.getInArray(arrayNode, 1, Integer.class));
-
-        Iterator<Object> iterator = Nodes.iteratorInArray(arrayNode);
-        assertEquals("x", Nodes.asString(iterator.next()));
-        assertEquals(2, Nodes.toNumber(iterator.next()).intValue());
-
-        NodeWalker.accessForPutInArray(arrayNode, null, 1, access);
-        assertEquals(2, Nodes.toNumber(access.node).intValue());
-        assertTrue(access.puttable);
-        NodeWalker.accessForPutInArray(arrayNode, null, 9, access);
-        assertNull(access.node);
-
-        assertThrows(NodeException.class, () -> Nodes.copy(objectNode));
-        assertEquals("han", Nodes.asString(Nodes.putInObject(objectNode, "name", MAPPER.valueToTree("jack"))));
-        assertEquals("jack", objectNode.get("name").textValue());
-        assertEquals("jack", Nodes.asString(Nodes.removeInObject(objectNode, "name")));
-        assertFalse(objectNode.has("name"));
-        assertEquals("x", Nodes.asString(Nodes.setInArray(arrayNode, 0, MAPPER.valueToTree("y"))));
-        Nodes.addInArray(arrayNode, MAPPER.valueToTree(true));
-        Nodes.addInArray(arrayNode, -1, MAPPER.valueToTree("mid"));
-        assertEquals("mid", arrayNode.get(2).textValue());
-        assertEquals(true, Nodes.toBoolean(Nodes.removeInArray(arrayNode, -1)));
     }
 
     @Test
