@@ -84,8 +84,8 @@ final class WriteEmitter {
     void emitEnumFields(JavaWriter out) {
         for (BindingValue value : enumFields.values()) {
             if (ops.bufferedOutput()) {
-                emitEnumField(out, value, ops.forOutput(true));
-                emitEnumField(out, value, ops.forOutput(false));
+                if (byteOutput) emitEnumField(out, value, ops.forOutput(true));
+                if (characterOutput) emitEnumField(out, value, ops.forOutput(false));
             } else {
                 emitEnumField(out, value, ops);
             }
@@ -287,7 +287,7 @@ final class WriteEmitter {
         switch (output) {
             case STRING:
             case BYTES:
-                out.line("return " + cursor.bufferedResult(generator, output == BindingPlan.WriteOutput.BYTES) + ";");
+                out.line("return " + cursor.bufferedResult(generator) + ";");
                 break;
             case WRITER:
             case OUTPUT_STREAM:
