@@ -35,6 +35,11 @@ class CompiledWriteRoutingBoundaryTest {
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             if ("SIMPLE".equals(backend)) {
                 assertFalse(generated.contains("private static void _writeString("), backend);
+            } else if (backend.startsWith("JACKSON")) {
+                assertTrue(generated.contains("private static void _writeString("), backend);
+                assertTrue(generated.contains(" generator, String value)"), backend);
+                assertTrue(generated.contains("_writeString(generator,"), backend);
+                assertFalse(generated.contains(".nativeGenerator()"), backend);
             } else {
                 assertTrue(generated.contains("private static void _writeString("),
                         backend + ": missing native String helper");
@@ -53,7 +58,7 @@ class CompiledWriteRoutingBoundaryTest {
                         .invoke(binder, new Object[]{null}), backend);
                 assertEquals("\"named\"", impl.getMethod("writeNamedG", String.class)
                         .invoke(binder, "named"), backend);
-                // Java arrays are intentionally delegated to Runtime on write.
+                // Preserve array output across direct and runtime write paths.
                 assertEquals("[1,2,3]", impl.getMethod("writeArray", int[].class)
                         .invoke(binder, new int[]{1, 2, 3}), backend);
             }
