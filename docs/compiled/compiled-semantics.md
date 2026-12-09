@@ -361,7 +361,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
 | N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
 | N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
-| N17 | Native Optional wrappers | D wrapper with ordinary recursive content plan; E unresolved target or direct OneOf/Codec/ExternalNode composition | E typed Optional write (pending) | D typed value conversion and source/target paths; Y dynamic content; E Optional root target update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | D/Y/F according to content schema plan |
+| N17 | Native Optional wrappers | D wrapper with ordinary recursive content plan; E unresolved target or direct OneOf/Codec/ExternalNode composition | D transparent recursive content write; F existing backend fallback; E direct OneOf/Codec/ExternalNode composition | D typed value conversion and source/target paths; Y dynamic content; E Optional root target update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | D/Y/F according to content schema plan |
 
 Mapper supports root create and property/element Optional conversion, including
 recursive wrapper and content conversion. Assignable wrapper reuse retains
@@ -482,6 +482,14 @@ Java default (null for an Optional reference). Primitive wrappers consume
 non-null scalar values without boxing. Wrapper and fully native cursors use
 the shared pending-null check and cursor handoff contract. Direct composition
 with OneOf, ValueCodec or ExternalNode is not supported in this stage.
+Optional writes use the ordinary recursive child plan. Java null and an empty
+wrapper produce JSON null; nested wrappers are transparent. With
+includeNulls=false, declared Optional members (including Map entries) are
+omitted before emitting the name or separator when any wrapper layer is empty.
+Root and array positions still emit null. Primitive wrappers write their
+unboxed content directly. Existing Simple/Snake whole-root fallback and
+Fastjson2 feature fallback remain unchanged. Dynamic Object/JOJO member
+omission outside a declared Optional boundary remains a separate audit item.
 
 ### CompiledMapper
 
