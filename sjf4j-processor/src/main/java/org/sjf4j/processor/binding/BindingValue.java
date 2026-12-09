@@ -3,7 +3,6 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.JsonType;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.processor.creator.CreatorPlan;
-import org.sjf4j.processor.streaming.Scalar;
 import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.type.TypeMirror;

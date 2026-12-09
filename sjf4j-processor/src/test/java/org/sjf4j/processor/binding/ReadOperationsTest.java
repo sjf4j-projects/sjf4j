@@ -1,4 +1,4 @@
-package org.sjf4j.processor.streaming;
+package org.sjf4j.processor.binding;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.processor.code.JavaWriter;

@@ -2,10 +2,8 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.streaming.WriteOperations;
 import org.sjf4j.processor.code.NameHints;
 import org.sjf4j.processor.code.OptionalEmitter;
-import org.sjf4j.processor.streaming.Scalar;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
 

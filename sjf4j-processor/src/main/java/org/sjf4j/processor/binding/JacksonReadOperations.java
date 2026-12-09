@@ -1,4 +1,4 @@
-package org.sjf4j.processor.streaming;
+package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
@@ -13,28 +13,28 @@ final class JacksonReadOperations extends ReadOperations {
     }
 
     @Override
-    public ReadOperations nativeOperations() {
+    ReadOperations nativeOperations() {
         return jackson2 ? null : new Jackson3NativeReadOperations();
     }
 
     @Override
-    public boolean usesNameMatcher() {
+    boolean usesNameMatcher() {
         return true;
     }
 
     @Override
-    public String matcherType() {
+    String matcherType() {
         return jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher"
                 : "org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher";
     }
 
     @Override
-    public boolean supportsDiscriminatorMatcher() {
+    boolean supportsDiscriminatorMatcher() {
         return jackson2;
     }
 
     @Override
-    public void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
+    void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
         if (!jackson2) throw new UnsupportedOperationException("No native discriminator matcher");
         out.line("private static final org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher "
                 + field + " = new org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher("

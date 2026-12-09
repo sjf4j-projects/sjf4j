@@ -2,7 +2,6 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.streaming.ReadOperations;
 
 import javax.lang.model.type.TypeMirror;
 import java.util.Collections;

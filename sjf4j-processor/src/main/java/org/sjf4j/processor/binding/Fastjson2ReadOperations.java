@@ -1,4 +1,4 @@
-package org.sjf4j.processor.streaming;
+package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
 
@@ -12,12 +12,12 @@ import java.util.function.IntConsumer;
 final class Fastjson2ReadOperations extends ReadOperations {
 
     @Override
-    public boolean nativeContainers() {
+    boolean nativeContainers() {
         return true;
     }
 
     @Override
-    public void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
+    void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
         if (insideObject) {
             out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
         } else {
@@ -26,7 +26,7 @@ final class Fastjson2ReadOperations extends ReadOperations {
     }
 
     @Override
-    public void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
+    void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
         if (insideArray) {
             out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
         } else {
@@ -46,12 +46,12 @@ final class Fastjson2ReadOperations extends ReadOperations {
     }
 
     @Override
-    public void emitArrayLoopStart(JavaWriter out) {
+    void emitArrayLoopStart(JavaWriter out) {
         out.beginBlock("while (!nativeParser.nextIfArrayEnd())");
     }
 
     @Override
-    public String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
+    String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
         String nativeRead = nativeScalarRead(scalar, primitive);
         return nativeRead != null ? nativeRead : normalRead;
     }
@@ -63,7 +63,7 @@ final class Fastjson2ReadOperations extends ReadOperations {
      * value; the wrapper peek cache is already clear at this point.
      */
     @Override
-    public String nativeScalarRead(Scalar scalar, boolean primitive) {
+    String nativeScalarRead(Scalar scalar, boolean primitive) {
         if (scalar == Scalar.STRING) {
             return "nativeParser.readString()";
         }
@@ -92,38 +92,38 @@ final class Fastjson2ReadOperations extends ReadOperations {
 
 
     @Override
-    public boolean usesNameMatcher() {
+    boolean usesNameMatcher() {
         return true;
     }
 
     @Override
-    public String matcherType() {
+    String matcherType() {
         return "org.sjf4j.backend.fastjson2.binding.Fastjson2NameMatcher";
     }
 
     @Override
-    public String packedNameGuardHint() {
+    String packedNameGuardHint() {
         return "FASTJSON2_LITTLE_ENDIAN";
     }
 
     @Override
-    public boolean packedNames() {
+    boolean packedNames() {
         return true;
     }
 
     @Override
-    public void emitPackedNameGuard(JavaWriter out, String field) {
+    void emitPackedNameGuard(JavaWriter out, String field) {
         out.line("private static final boolean " + field + " = "
                 + "java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.LITTLE_ENDIAN;");
     }
 
     @Override
-    public void emitPackedObjectLoopStart(JavaWriter out) {
+    void emitPackedObjectLoopStart(JavaWriter out) {
         out.beginBlock("while (!nativeParser.nextIfObjectEnd())");
     }
 
     @Override
-    public void emitPackedNameDispatch(JavaWriter out, List<String> names, String endianField,
+    void emitPackedNameDispatch(JavaWriter out, List<String> names, String endianField,
                                        IntConsumer matched) {
         Map<Integer, List<Integer>> rawNames = new LinkedHashMap<>();
         for (int i = 0; i < names.size(); i++) {
@@ -232,12 +232,12 @@ final class Fastjson2ReadOperations extends ReadOperations {
     }
 
     @Override
-    public boolean nativeEnums() {
+    boolean nativeEnums() {
         return true;
     }
 
     @Override
-    public void emitEnumFields(JavaWriter out, String type, String ordinals, String byHash, String hashes) {
+    void emitEnumFields(JavaWriter out, String type, String ordinals, String byHash, String hashes) {
         out.line("private static final " + type + "[] " + ordinals
                 + " = " + type + ".values();");
         out.line("private static final " + type + "[] " + byHash
@@ -261,7 +261,7 @@ final class Fastjson2ReadOperations extends ReadOperations {
     }
 
     @Override
-    public void emitEnumHelper(JavaWriter out, String type, String method,
+    void emitEnumHelper(JavaWriter out, String type, String method,
                                String ordinals, String byHash, String hashes) {
         out.beginBlock("private static " + type + " " + method
                 + "(org.sjf4j.backend.fastjson2.binding.Fastjson2Parser parser)"

@@ -5,7 +5,6 @@ import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.streaming.WriteOperations;
 
 /**
  * Shared compile-time traversal templates for structural nodes.

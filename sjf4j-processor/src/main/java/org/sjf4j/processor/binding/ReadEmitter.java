@@ -1,8 +1,6 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.processor.streaming.ReadOperations;
-import org.sjf4j.processor.streaming.Scalar;
 
 import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.CompilationContext;

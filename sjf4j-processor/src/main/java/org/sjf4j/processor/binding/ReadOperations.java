@@ -1,4 +1,4 @@
-package org.sjf4j.processor.streaming;
+package org.sjf4j.processor.binding;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.binding.Backend;
@@ -8,13 +8,14 @@ import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
- * Compile-time logical read operations. Concrete backends emit native cursor
- * instructions where available. Generated code calls the concrete parser API.
+ * Binding-only read code generation strategies. Logical wrapper and native cursor
+ * strategies share structural traversal in ReadEmitter; this is not a public
+ * streaming abstraction for other compiled consumers.
  */
-public class ReadOperations {
+class ReadOperations {
 
     /** Selects the cursor strategy at compile time. */
-    public static ReadOperations forBackend(Backend backend) {
+    static ReadOperations forBackend(Backend backend) {
         switch (backend) {
             case JACKSON2:
             case JACKSON3:
@@ -29,137 +30,137 @@ public class ReadOperations {
     ReadOperations() {}
 
     /** Returns the optional fully native cursor strategy for this backend. */
-    public ReadOperations nativeOperations() {
+    ReadOperations nativeOperations() {
         return null;
     }
 
     /** Whether this strategy owns the native parser rather than a wrapper. */
-    public boolean nativeOnly() {
+    boolean nativeOnly() {
         return false;
     }
 
     /** Whether the native strategy can read this scalar without a wrapper. */
-    public boolean supportsScalar(Scalar scalar) {
+    boolean supportsScalar(Scalar scalar) {
         return false;
     }
 
     /** Concrete parser type for a native-only helper. */
-    public String nativeParserType() {
+    String nativeParserType() {
         throw new UnsupportedOperationException("No native parser");
     }
 
     /** Obtains the native parser from its wrapper. */
-    public String nativeParser(String wrapper) {
+    String nativeParser(String wrapper) {
         throw new UnsupportedOperationException("No native parser");
     }
 
     /** Emits the native matcher derived from the logical matcher. */
-    public void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
+    void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
         throw new UnsupportedOperationException("No native matcher");
     }
 
     /** Emits an invalid matcher-result branch for a native-only cursor. */
-    public void emitUnexpectedName(JavaWriter out) {
+    void emitUnexpectedName(JavaWriter out) {
         throw new UnsupportedOperationException("No native matcher");
     }
 
     /** Whether the cursor can match a declared discriminator name directly. */
-    public boolean supportsDiscriminatorMatcher() {
+    boolean supportsDiscriminatorMatcher() {
         return false;
     }
 
     /** Whether this cursor uses compiled property-name matching. */
-    public boolean usesNameMatcher() {
+    boolean usesNameMatcher() {
         return false;
     }
 
     /** Whether matching maintains the next expected property index. */
-    public boolean usesExpectedNameMatch() {
+    boolean usesExpectedNameMatch() {
         return usesNameMatcher();
     }
 
     /** Concrete matcher constructor type. */
-    public String matcherType() {
+    String matcherType() {
         throw new UnsupportedOperationException("No compiled name matcher");
     }
 
     /** Whether specialized object and array cursor operations are available. */
-    public boolean nativeContainers() {
+    boolean nativeContainers() {
         return false;
     }
 
     /** Enters a logical object, emitting the caller's null branch for JSON null. */
-    public final void emitLogicalObjectStart(JavaWriter out, String onNull) {
+    final void emitLogicalObjectStart(JavaWriter out, String onNull) {
         out.beginBlock("if (!parser.beginObject())");
         out.line(onNull);
         out.endBlock();
     }
 
     /** Enters a logical array, emitting the caller's null branch for JSON null. */
-    public final void emitLogicalArrayStart(JavaWriter out, String onNull) {
+    final void emitLogicalArrayStart(JavaWriter out, String onNull) {
         out.beginBlock("if (!parser.beginArray())");
         out.line(onNull);
         out.endBlock();
     }
 
     /** Enters or adopts an already-open object. */
-    public void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
+    void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
         if (!insideObject) emitLogicalObjectStart(out, onNull);
     }
 
     /** Enters or adopts an already-open array. */
-    public void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
+    void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
         if (!insideArray) emitLogicalArrayStart(out, onNull);
     }
 
     /** Begins an array loop with a pending element. */
-    public void emitArrayLoopStart(JavaWriter out) {
+    void emitArrayLoopStart(JavaWriter out) {
         out.beginBlock("while (parser.nextElement())");
     }
 
     /** Returns a native scalar expression where supported, or the ordinary read. */
-    public String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
+    String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
         return normalRead;
     }
 
     /** Returns a specialized pending scalar read, or null when unavailable. */
-    public String nativeScalarRead(Scalar scalar, boolean primitive) {
+    String nativeScalarRead(Scalar scalar, boolean primitive) {
         return null;
     }
 
     /** Starts or ends a document through the logical wrapper. */
-    public final void emitDocumentStart(JavaWriter out, String parser) {
+    final void emitDocumentStart(JavaWriter out, String parser) {
         out.line(parser + ".start();");
     }
 
-    public final void emitDocumentEnd(JavaWriter out, String parser) {
+    final void emitDocumentEnd(JavaWriter out, String parser) {
         out.line(parser + ".end();");
     }
 
     /** Returns the logical type of the pending value without consuming it. */
-    public final String peek(String parser) {
+    final String peek(String parser) {
         return parser + ".peek()";
     }
 
     /** Consumes a pending null if present. */
-    public final String readIfNull(String parser) {
+    final String readIfNull(String parser) {
         return parser + ".readIfNull()";
     }
 
     /** Tests a pending value for null, emitting the consumer's null branch. */
-    public void emitNullCheck(JavaWriter out, String onNull) {
+    void emitNullCheck(JavaWriter out, String onNull) {
         out.beginBlock("if (" + readIfNull("parser") + ")");
         out.line(onNull);
         out.endBlock();
     }
 
     /** Skips exactly one logical value. */
-    public void emitSkip(JavaWriter out, String parser) {
+    void emitSkip(JavaWriter out, String parser) {
         out.line(parser + ".skip();");
     }
 
     /** Enters a container already known to be non-null by logical type dispatch. */
-    public final void emitKnownContainerStart(JavaWriter out, JsonType type) {
+    final void emitKnownContainerStart(JavaWriter out, JsonType type) {
         switch (type) {
             case OBJECT: out.line("parser.beginObject();"); break;
             case ARRAY: out.line("parser.beginArray();"); break;
@@ -168,28 +169,28 @@ public class ReadOperations {
     }
 
     /** Returns the next object name, or null at object end. */
-    public final String nextName(String parser) {
+    final String nextName(String parser) {
         return parser + ".nextName()";
     }
 
     /** Returns the current object name. */
-    public final String currentName(String parser) {
+    final String currentName(String parser) {
         return parser + ".currentName()";
     }
 
     /** Starts an object loop using logical names. */
-    public final void emitNameLoopStart(JavaWriter out) {
+    final void emitNameLoopStart(JavaWriter out) {
         out.line("String name;");
         out.beginBlock("while ((name = " + nextName("parser") + ") != null)");
     }
 
     /** Returns the next logical matched name index, optionally with an expected index. */
-    public final String logicalNameMatch(String matcher, String expected) {
+    final String logicalNameMatch(String matcher, String expected) {
         return "parser.nextNameMatch(" + matcher + (expected == null ? "" : ", " + expected) + ")";
     }
 
     /** Starts a matched object loop on the selected cursor. */
-    public void emitMatchedNameLoopStart(JavaWriter out, String matcher, String nativeMatcher,
+    void emitMatchedNameLoopStart(JavaWriter out, String matcher, String nativeMatcher,
                                          Runnable unknownName) {
         boolean expected = usesExpectedNameMatch();
         out.line("int nameIndex;");
@@ -198,25 +199,25 @@ public class ReadOperations {
         out.beginBlock("while ((nameIndex = " + match + ") != " + nameEnd() + ")");
     }
 
-    public final String nameEnd() {
+    final String nameEnd() {
         return "org.sjf4j.binding.NameMatcher.OBJECT_END";
     }
 
     /** Emits the logical raw value or container expression with the chosen numeric policy. */
-    public final String readRaw(String parser, String config) {
+    final String readRaw(String parser, String config) {
         return parser + ".readRaw(" + config + ")";
     }
 
-    public final String readRawObject(String parser, String config) {
+    final String readRawObject(String parser, String config) {
         return parser + ".readRawObject(" + config + ")";
     }
 
-    public final String readRawArray(String parser, String config) {
+    final String readRawArray(String parser, String config) {
         return parser + ".readRawArray(" + config + ")";
     }
 
     /** Emits matcher metadata from names and aliases, independent of their owner. */
-    public final void emitMatcherField(JavaWriter out, String field, String matcherType,
+    final void emitMatcherField(JavaWriter out, String field, String matcherType,
                                        List<String> names, List<String[]> aliases) {
         StringBuilder line = new StringBuilder();
         line.append("private static final org.sjf4j.binding.NameMatcher")
@@ -242,54 +243,54 @@ public class ReadOperations {
     }
 
     /** Emits a single-name matcher for a supported native discriminator path. */
-    public void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
+    void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
         throw new UnsupportedOperationException("No native discriminator matcher");
     }
 
     /** Whether packed name dispatch is available for this cursor. */
-    public boolean packedNames() {
+    boolean packedNames() {
         return false;
     }
 
     /** Suggested generated field name for the packed-name guard. */
-    public String packedNameGuardHint() {
+    String packedNameGuardHint() {
         throw new UnsupportedOperationException("No packed name guard");
     }
 
     /** Emits the backend's byte-order guard field. */
-    public void emitPackedNameGuard(JavaWriter out, String field) {
+    void emitPackedNameGuard(JavaWriter out, String field) {
         throw new UnsupportedOperationException("No packed name guard");
     }
 
     /** Starts an object loop using native end detection. */
-    public void emitPackedObjectLoopStart(JavaWriter out) {
+    void emitPackedObjectLoopStart(JavaWriter out) {
         throw new UnsupportedOperationException("No packed object loop");
     }
 
     /** Emits native name dispatch; the callback emits the selected member read. */
-    public void emitPackedNameDispatch(JavaWriter out, List<String> names, String endianField,
+    void emitPackedNameDispatch(JavaWriter out, List<String> names, String endianField,
                                        IntConsumer matched) {
         throw new UnsupportedOperationException("No packed name dispatch");
     }
 
     /** Whether the backend has a specialized enum read path. */
-    public boolean nativeEnums() {
+    boolean nativeEnums() {
         return false;
     }
 
     /** Emits metadata for a native enum reader using caller-allocated names. */
-    public void emitEnumFields(JavaWriter out, String type, String ordinals, String byHash, String hashes) {
+    void emitEnumFields(JavaWriter out, String type, String ordinals, String byHash, String hashes) {
         throw new UnsupportedOperationException("No native enum fields");
     }
 
     /** Emits the specialized enum read helper. */
-    public void emitEnumHelper(JavaWriter out, String type, String method,
+    void emitEnumHelper(JavaWriter out, String type, String method,
                                String ordinals, String byHash, String hashes) {
         throw new UnsupportedOperationException("No native enum helper");
     }
 
     /** Returns the logical scalar read expression for a concrete parser. */
-    public String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
+    String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         String suffix = scalar.suffix;
         switch (scalar) {
             case NUMBER:

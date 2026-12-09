@@ -1,4 +1,4 @@
-package org.sjf4j.processor.streaming;
+package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
 
@@ -18,15 +18,15 @@ final class JacksonWriteOperations extends WriteOperations {
         stringType = prefix + "CompiledString";
     }
 
-    @Override public boolean directOutput() { return true; }
-    @Override public boolean writesNullableValues() { return false; }
-    @Override public boolean indexedListTraversal() { return true; }
-    @Override public boolean explicitObjectSeparators() { return false; }
-    @Override public boolean explicitArraySeparators() { return false; }
-    @Override public boolean supportsStringMember() { return true; }
-    @Override public boolean encodedEnums() { return true; }
+    @Override boolean directOutput() { return true; }
+    @Override boolean writesNullableValues() { return false; }
+    @Override boolean indexedListTraversal() { return true; }
+    @Override boolean explicitObjectSeparators() { return false; }
+    @Override boolean explicitArraySeparators() { return false; }
+    @Override boolean supportsStringMember() { return true; }
+    @Override boolean encodedEnums() { return true; }
 
-    @Override public void writeScalar(JavaWriter out, String generator, String nativeGenerator,
+    @Override void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                                       Scalar scalar, boolean primitive, String expression) {
         switch (scalar) {
             case STRING: call(out, generator, "writeString", expression); return;
@@ -37,23 +37,23 @@ final class JacksonWriteOperations extends WriteOperations {
         }
     }
 
-    @Override public boolean nullableCharacter() { return true; }
-    @Override public void writeNullableCharacter(JavaWriter out, String generator, String expression) {
+    @Override boolean nullableCharacter() { return true; }
+    @Override void writeNullableCharacter(JavaWriter out, String generator, String expression) {
         call(out, generator, "writeChar", expression);
     }
 
-    @Override public void writeStringMember(JavaWriter out, String helper, String field, String expression) {
+    @Override void writeStringMember(JavaWriter out, String helper, String field, String expression) {
         out.line(helper + "(generator, " + field + ", " + expression + ");");
     }
 
-    @Override public void emitStringHelper(JavaWriter out, String helper) {
+    @Override void emitStringHelper(JavaWriter out, String helper) {
         out.beginBlock("private static void " + helper + "(" + generatorType
                 + " generator, String value) throws java.io.IOException");
         call(out, "generator", "writeString", "value");
         out.endBlock();
     }
 
-    @Override public void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
+    @Override void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
         out.beginBlock("private static void " + helper + "(" + generatorType
                 + " generator, " + nameType + " name, String value) throws java.io.IOException");
         if (!includeNulls) out.beginBlock("if (value != null)");
@@ -63,11 +63,11 @@ final class JacksonWriteOperations extends WriteOperations {
         out.endBlock();
     }
 
-    @Override public void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
+    @Override void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
         call(out, generator, "writeEncodedString", field + "[" + expression + ".ordinal()]");
     }
 
-    @Override public void emitEnumField(JavaWriter out, String type, String field, String init) {
+    @Override void emitEnumField(JavaWriter out, String type, String field, String init) {
         out.line("private static final " + stringType + "[] " + field + " = " + init + "();");
         out.beginBlock("private static " + stringType + "[] " + init + "()");
         out.line(type + "[] constants = " + type + ".values();");
@@ -79,7 +79,7 @@ final class JacksonWriteOperations extends WriteOperations {
         out.endBlock();
     }
 
-    @Override public String codecRawMethod(String raw, boolean nativeWriter) {
+    @Override String codecRawMethod(String raw, boolean nativeWriter) {
         if (nativeWriter) return null;
         switch (raw) {
             case "java.lang.String": return "writeString";

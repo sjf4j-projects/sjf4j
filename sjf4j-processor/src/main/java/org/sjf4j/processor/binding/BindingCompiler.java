@@ -20,8 +20,6 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
 import org.sjf4j.processor.type.CompiledNodeKind;
-import org.sjf4j.processor.streaming.ReadOperations;
-import org.sjf4j.processor.streaming.WriteOperations;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
