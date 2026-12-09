@@ -221,9 +221,9 @@ final class BindingCompiler {
         TypeKind javaKind = type.getKind();
 
         if (javaKind == TypeKind.ARRAY) {
-            // Native JSON backends emit typed array elements directly. Keep
+            // Direct JSON backends emit typed array elements directly. Keep
             // streaming-only backends on their existing runtime array path.
-            if (direction == BindingPlan.Direction.READ_FROM || writes.nativeOutput()) {
+            if (direction == BindingPlan.Direction.READ_FROM || writes.directOutput()) {
                 return BindingValue.Kind.ARRAY;
             }
             return BindingValue.Kind.RUNTIME;
