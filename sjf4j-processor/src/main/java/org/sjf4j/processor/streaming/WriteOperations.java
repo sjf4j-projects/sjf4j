@@ -98,7 +98,7 @@ public class WriteOperations {
         throw new UnsupportedOperationException("No buffered output");
     }
 
-    public String bufferedResult(String generator, boolean utf8) {
+    public String bufferedResult(String generator) {
         throw new UnsupportedOperationException("No buffered output");
     }
 

@@ -65,9 +65,7 @@ final class BindingMethodGenerator {
             return null;
         }
 
-        BindingPlan.ReadInput input = readInput(parameters.get(0));
-
-        if (input == null) {
+        if (!supportedReadInput(parameters.get(0))) {
             error(method, generated, "@Read input must be String, byte[], InputStream, or Reader");
             return null;
         }
@@ -79,7 +77,7 @@ final class BindingMethodGenerator {
             return null;
         }
 
-        return BindingPlan.readFrom(resolved, returnType, input);
+        return BindingPlan.readFrom(resolved, returnType);
     }
 
     private BindingPlan analyzeWrite(ResolvedMethod resolved, GeneratedClass generated) {
@@ -120,16 +118,11 @@ final class BindingMethodGenerator {
         return null;
     }
 
-    private BindingPlan.ReadInput readInput(TypeMirror type) {
-        if (context.types.isSameErasure(type, stringType)) return BindingPlan.ReadInput.STRING;
-
-        if (isByteArray(type)) return BindingPlan.ReadInput.BYTES;
-
-        if (context.typeUtils.isAssignable(type, inputStreamType)) return BindingPlan.ReadInput.INPUT_STREAM;
-
-        if (context.typeUtils.isAssignable(type, readerType)) return BindingPlan.ReadInput.READER;
-
-        return null;
+    private boolean supportedReadInput(TypeMirror type) {
+        return context.types.isSameErasure(type, stringType)
+                || isByteArray(type)
+                || context.typeUtils.isAssignable(type, inputStreamType)
+                || context.typeUtils.isAssignable(type, readerType);
     }
 
     private BindingPlan.WriteOutput returnOutput(TypeMirror type) {
