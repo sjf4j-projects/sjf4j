@@ -13,9 +13,11 @@ import java.util.function.BiConsumer;
 public final class RuntimeOnlyExternalProvider implements ExternalProvider {
     public static final class Node {
         public String text;
+        private final Map<String, Object> members;
 
         public Node(String text) {
             this.text = text;
+            this.members = Collections.singletonMap("text", "runtime:" + text);
         }
     }
 
@@ -27,20 +29,20 @@ public final class RuntimeOnlyExternalProvider implements ExternalProvider {
             @Override public JsonType jsonType(Node node) { return JsonType.OBJECT; }
             @Override public JsonType jsonTypeOfClass(Class<?> type) { return JsonType.OBJECT; }
             @Override public Object getInObject(Node node, String key) {
-                return "text".equals(key) ? "runtime:" + node.text : null;
+                return node.members.get(key);
             }
             @Override public boolean containsInObject(Node node, String key) {
-                return "text".equals(key);
+                return node.members.containsKey(key);
             }
-            @Override public int sizeInObject(Node node) { return 1; }
+            @Override public int sizeInObject(Node node) { return node.members.size(); }
             @Override public Set<String> keySetInObject(Node node) {
-                return Collections.singleton("text");
+                return node.members.keySet();
             }
             @Override public Set<Map.Entry<String, Object>> entrySetInObject(Node node) {
-                return Collections.<String, Object>singletonMap("text", getInObject(node, "text")).entrySet();
+                return node.members.entrySet();
             }
             @Override public void forEachObject(Node node, BiConsumer<String, ? super Object> consumer) {
-                consumer.accept("text", getInObject(node, "text"));
+                node.members.forEach(consumer);
             }
         };
     }
