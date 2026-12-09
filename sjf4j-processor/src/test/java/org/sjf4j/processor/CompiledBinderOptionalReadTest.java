@@ -40,6 +40,10 @@ class CompiledBinderOptionalReadTest {
                         @Read Optional<Child> child(byte[] input);
                         @Read Optional raw(String input);
                         @Read Creator creator(String input);
+                        @Read Set<OptionalInt> set(String input);
+                        @Read Optional<OptionalInt> nestedPrimitive(String input);
+                        @Read Optional<Child> child(Reader input);
+                        @Read Optional<Child> child(String input);
                         class Child { public int id; }
                         class Bean {
                             public Optional<Child> child;
@@ -85,6 +89,15 @@ class CompiledBinderOptionalReadTest {
                 assertEquals(Optional.of(Optional.of(7)), impl.getMethod("nested", String.class).invoke(binder, "7"));
                 assertEquals(OptionalInt.of(0), impl.getMethod("number", String.class).invoke(binder, "0"));
                 assertEquals(OptionalInt.empty(), impl.getMethod("number", String.class).invoke(binder, "null"));
+                assertEquals(java.util.Set.of(OptionalInt.empty(), OptionalInt.of(1)),
+                        impl.getMethod("set", String.class).invoke(binder, "[null,1,null]"));
+                assertEquals(Optional.empty(), impl.getMethod("nestedPrimitive", String.class).invoke(binder, "null"));
+                assertEquals(Optional.of(OptionalInt.of(1)), impl.getMethod("nestedPrimitive", String.class).invoke(binder, "1"));
+                assertEquals(Optional.empty(), impl.getMethod("child", byte[].class)
+                        .invoke(binder, "null".getBytes(StandardCharsets.UTF_8)));
+                Object readerChild = ((Optional<?>) impl.getMethod("child", java.io.Reader.class)
+                        .invoke(binder, new java.io.StringReader("{\"id\":11}"))).orElseThrow();
+                assertEquals(11, childType.getField("id").get(readerChild));
                 assertEquals(OptionalLong.of(2147483648L), impl.getMethod("total", String.class).invoke(binder, "2147483648"));
                 assertEquals(OptionalDouble.of(1.25), impl.getMethod("ratio", String.class).invoke(binder, "1.25"));
                 assertEquals(Map.of("a", OptionalInt.empty(), "b", OptionalInt.of(2)),

@@ -488,8 +488,9 @@ includeNulls=false, declared Optional members (including Map entries) are
 omitted before emitting the name or separator when any wrapper layer is empty.
 Root and array positions still emit null. Primitive wrappers write their
 unboxed content directly. Existing Simple/Snake whole-root fallback and
-Fastjson2 feature fallback remain unchanged. Dynamic Object/JOJO member
-omission outside a declared Optional boundary remains a separate audit item.
+Fastjson2 feature fallback remain unchanged. Object-typed properties and Map values, as well as JOJO dynamic members,
+check logical emptiness before writing the name when includeNulls=false.
+Statically non-Optional members retain the original null checks.
 
 ### CompiledMapper
 

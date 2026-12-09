@@ -1,6 +1,15 @@
 package org.sjf4j.processor;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.binding.Binder;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
+import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.backend.jackson3.binding.Jackson3Binder;
+import org.sjf4j.backend.fastjson2.binding.Fastjson2Binder;
+import org.sjf4j.backend.gson.binding.GsonBinder;
+import org.sjf4j.backend.jsonp.binding.JsonpBinder;
+import org.sjf4j.backend.snake.binding.SnakeBinder;
 
 import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
@@ -42,9 +51,21 @@ class CompiledBinderOptionalWriteTest {
                         @Write String numbers(List<OptionalInt> value);
                         @Write String array(OptionalLong[] value);
                         @Write String set(Set<Optional<String>> value);
+                        @Write String dynamicMap(Map<String,Object> value);
+                        @Write String jojo(Jojo value);
+                        @Write String wildcard(Optional<? extends Child> value);
                         @Read Object parse(String input);
                         @Read Map<String,Object> parseObject(String input);
                         class Child { public int id = 9; }
+                        class Jojo extends org.sjf4j.JsonObject {
+                            public Object declared = Optional.of(OptionalLong.empty());
+                            public OptionalInt count = OptionalInt.of(0);
+                            public Jojo() {
+                                put("empty", Optional.of(OptionalDouble.empty()));
+                                put("present", Optional.of("ok"));
+                                put("nil", null);
+                            }
+                        }
                         class Model {
                             public Optional<Child> child = Optional.of(new Child());
                             public OptionalInt count = OptionalInt.of(0);
@@ -53,6 +74,9 @@ class CompiledBinderOptionalWriteTest {
                             public Optional<String> absent = null;
                             public Optional<Optional<Integer>> nested = Optional.of(Optional.empty());
                             public Optional<Object> dynamic = Optional.of(OptionalInt.empty());
+                            public Object dynamicEmpty = Optional.of(OptionalInt.empty());
+                            public Object dynamicPresent = Optional.of(OptionalLong.of(4));
+                            public Map<String,Object> dynamicEntries = new LinkedHashMap<>();
                             public Optional<List<Optional<Child>>> items =
                                     Optional.of(Arrays.asList(Optional.empty(), Optional.of(new Child()), null));
                             public Map<String,Optional<OptionalInt>> entries = new LinkedHashMap<>();
@@ -64,6 +88,9 @@ class CompiledBinderOptionalWriteTest {
                                 entries.put("a", Optional.of(OptionalInt.empty()));
                                 entries.put("b", Optional.of(OptionalInt.of(7)));
                                 entries.put("c", null);
+                                dynamicEntries.put("a", Optional.of(OptionalInt.empty()));
+                                dynamicEntries.put("b", OptionalInt.of(6));
+                                dynamicEntries.put("c", null);
                             }
                         }
                     }
@@ -87,6 +114,8 @@ class CompiledBinderOptionalWriteTest {
             if (!"SIMPLE".equals(backend) && !"SNAKE".equals(backend)) {
                 String omit = result.generatedSource("fixture/Omit_Impl.java");
                 assertTrue(omit.contains(".isPresent()"), omit);
+                assertTrue(omit.contains("Optionals.isNullOrEmpty(dynamicValue)"), omit);
+                assertTrue(omit.contains("Optionals.isNullOrEmpty(mapValue)"), omit);
             }
             try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
                 Class<?> impl = loader.loadClass("fixture.Binder_Impl");
@@ -103,15 +132,25 @@ class CompiledBinderOptionalWriteTest {
                     Class<?> writerType = target.getClass();
                     Map<?,?> full = (Map<?,?>) parseObject.invoke(binder,
                             writerType.getMethod("write", modelType).invoke(target, model));
+                    Binder<?, ?> runtime = runtime(backend, new NodeConfig(include));
+                    assertEquals(runtime.readNode(runtime.writeNodeAsString(modelType.getConstructor().newInstance()), Map.class),
+                            full, backend + ": Runtime POJO parity");
                     assertEquals(9, ((Number) ((Map<?,?>) full.get("child")).get("id")).intValue(), backend);
                     assertEquals(0, ((Number) full.get("count")).intValue(), backend);
                     assertEquals(1.25, ((Number) full.get("ratio")).doubleValue(), backend);
                     assertEquals(8, ((Number) full.get("tail")).intValue(), backend);
                     assertEquals("hello", full.get("label"), backend);
-                    for (String key : List.of("missing", "absent", "nested", "dynamic")) {
+                    for (String key : List.of("missing", "absent", "nested", "dynamic", "dynamicEmpty")) {
                         assertEquals(include, full.containsKey(key), backend + ": " + key);
                         assertNull(full.get(key), backend + ": " + key);
                     }
+                    assertEquals(4, ((Number) full.get("dynamicPresent")).intValue(), backend);
+                    Map<?,?> dynamicEntries = (Map<?,?>) full.get("dynamicEntries");
+                    assertEquals(include, dynamicEntries.containsKey("a"), backend);
+                    assertEquals(include, dynamicEntries.containsKey("c"), backend);
+                    assertEquals(6, ((Number) dynamicEntries.get("b")).intValue(), backend);
+                    assertNull(dynamicEntries.get("a"), backend);
+                    assertNull(dynamicEntries.get("c"), backend);
                     List<?> items = (List<?>) full.get("items");
                     assertEquals(3, items.size(), backend);
                     assertNull(items.get(0), backend);
@@ -166,9 +205,46 @@ class CompiledBinderOptionalWriteTest {
                     java.util.Set<Optional<String>> set = new java.util.LinkedHashSet<>(Arrays.asList(Optional.empty(), Optional.of("x"), null));
                     assertEquals(Arrays.asList(null, "x", null), parse.invoke(binder, writerType.getMethod("set", java.util.Set.class)
                             .invoke(target, set)), backend);
+                    Map<String,Object> dynamicMap = new java.util.LinkedHashMap<>();
+                    dynamicMap.put("empty", Optional.of(OptionalInt.empty()));
+                    dynamicMap.put("present", OptionalInt.of(0));
+                    dynamicMap.put("null", null);
+                    Map<?,?> dynamicRaw = (Map<?,?>) parseObject.invoke(binder, writerType.getMethod("dynamicMap", Map.class)
+                            .invoke(target, dynamicMap));
+                    assertEquals(runtime.readNode(runtime.writeNodeAsString(dynamicMap), Map.class), dynamicRaw, backend);
+                    assertEquals(include, dynamicRaw.containsKey("empty"), backend);
+                    assertEquals(include, dynamicRaw.containsKey("null"), backend);
+                    assertEquals(0, ((Number) dynamicRaw.get("present")).intValue(), backend);
+                    Class<?> jojoType = loader.loadClass("fixture.Binder$Jojo");
+                    Object jojo = jojoType.getConstructor().newInstance();
+                    Map<?,?> jojoRaw = (Map<?,?>) parseObject.invoke(binder, writerType.getMethod("jojo", jojoType).invoke(target, jojo));
+                    assertEquals(runtime.readNode(runtime.writeNodeAsString(jojo), Map.class), jojoRaw, backend);
+                    for (String key : List.of("declared", "empty", "nil")) {
+                        assertEquals(include, jojoRaw.containsKey(key), backend + ": " + key);
+                        assertNull(jojoRaw.get(key), backend);
+                    }
+                    assertEquals("ok", jojoRaw.get("present"), backend);
+                    assertEquals(0, ((Number) jojoRaw.get("count")).intValue(), backend);
+                    Class<?> childType = loader.loadClass("fixture.Binder$Child");
+                    Map<?,?> wildcard = (Map<?,?>) parseObject.invoke(binder, writerType.getMethod("wildcard", Optional.class)
+                            .invoke(target, Optional.of(childType.getConstructor().newInstance())));
+                    assertEquals(9, ((Number) wildcard.get("id")).intValue(), backend);
                 }
                 assertEquals(8, modelType.getMethod("calls").invoke(model), backend);
             }
+        }
+    }
+
+    private static Binder<?, ?> runtime(String backend, NodeConfig config) {
+        switch (backend) {
+            case "JACKSON2": return new Jackson2Binder(config);
+            case "JACKSON3": return new Jackson3Binder(config);
+            case "FASTJSON2": return new Fastjson2Binder(config);
+            case "GSON": return new GsonBinder(config);
+            case "JSONP": return new JsonpBinder(config);
+            case "SIMPLE": return new SimpleJsonBinder(config);
+            case "SNAKE": return new SnakeBinder(config);
+            default: throw new AssertionError(backend);
         }
     }
 

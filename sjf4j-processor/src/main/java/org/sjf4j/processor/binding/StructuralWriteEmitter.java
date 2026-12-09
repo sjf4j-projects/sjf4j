@@ -142,7 +142,7 @@ final class StructuralWriteEmitter {
                         out.endBlock(" else {");
                         out.indent();
                     } else {
-                        out.beginBlock("if (" + propertyVar + " != null)");
+                        out.beginBlock("if (" + memberPresent(child, propertyVar) + ")");
                     }
                     emitPropertyName(out, value, index);
                     values.writeNonNullValue(out, child, expr, ops);
@@ -151,7 +151,7 @@ final class StructuralWriteEmitter {
                     continue;
                 }
                 if (!stringMember && !values.includeNulls()) {
-                    out.beginBlock("if (" + propertyVar + " != null)");
+                    out.beginBlock("if (" + memberPresent(child, propertyVar) + ")");
                 }
             }
 
@@ -175,7 +175,7 @@ final class StructuralWriteEmitter {
             out.beginBlock("for (java.util.Map.Entry<String, Object> entry : "
                     + "value.dynamicMembers().entrySet())");
             out.line("Object dynamicValue = entry.getValue();");
-            if (!values.includeNulls()) out.beginBlock("if (dynamicValue != null)");
+            if (!values.includeNulls()) out.beginBlock("if (" + dynamicMemberPresent("dynamicValue") + ")");
             if (ops.explicitObjectSeparators()) {
                 ops.beforeObjectMember(out, "memberCount++");
             }
@@ -284,7 +284,7 @@ final class StructuralWriteEmitter {
                     "entry", "mapValue", "memberCount", "item", "codecValue", "rawValue", "encoded");
             values.writeOptionalMember(out, child, mapExpression, ops, locals, () -> emitMapName(out));
         } else {
-            if (!values.includeNulls()) out.beginBlock("if (mapValue != null)");
+            if (!values.includeNulls()) out.beginBlock("if (" + memberPresent(child, "mapValue") + ")");
             emitMapName(out);
             if (values.includeNulls()) {
                 values.writeValue(out, child, mapExpression, ops);
@@ -295,6 +295,16 @@ final class StructuralWriteEmitter {
         }
         out.endBlock();
         ops.endObject(out);
+    }
+
+    /** An Object declaration can hold a native Optional at execution time. */
+    private static String memberPresent(BindingValue value, String expression) {
+        return "java.lang.Object".equals(value.type().toString())
+                ? dynamicMemberPresent(expression) : expression + " != null";
+    }
+
+    private static String dynamicMemberPresent(String expression) {
+        return "!org.sjf4j.util.Optionals.isNullOrEmpty(" + expression + ")";
     }
 
     private void emitMapName(JavaWriter out) {
