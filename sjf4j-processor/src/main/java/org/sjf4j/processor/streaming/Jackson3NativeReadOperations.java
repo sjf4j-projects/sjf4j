@@ -93,7 +93,7 @@ final class Jackson3NativeReadOperations extends ReadOperations {
 
     /** Starts a native array loop and rejects unexpected EOF. */
     @Override
-    public void emitArrayLoopStart(JavaWriter out, JsonType nativeContainer, Scalar scalar) {
+    public void emitArrayLoopStart(JavaWriter out) {
         out.line(TOKEN + " elementToken;");
         out.beginBlock("while ((elementToken = parser.nextToken()) != " + TOKEN + ".END_ARRAY)");
         out.beginBlock("if (elementToken == null)");
@@ -123,7 +123,7 @@ final class Jackson3NativeReadOperations extends ReadOperations {
     /** Begins a native name loop with a pending value, including alias resolution and unknown-name skip. */
     @Override
     public void emitMatchedNameLoopStart(JavaWriter out, String logicalMatcher, String nativeMatcher,
-                                         boolean nativeObject, Runnable unknownName) {
+                                         Runnable unknownName) {
         out.line("int nameIndex;");
         out.beginBlock("while ((nameIndex = parser.nextNameMatch("
                 + nativeMatcher + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
