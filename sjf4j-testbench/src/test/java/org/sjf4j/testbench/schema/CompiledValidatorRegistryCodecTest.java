@@ -121,10 +121,18 @@ class CompiledValidatorRegistryCodecTest {
         MapValue(Map<?, ?> raw) { this.raw = raw; }
     }
 
+    public static final class ListValue {
+        final List<?> raw;
+        ListValue(List<?> raw) { this.raw = raw; }
+    }
+
     @CompiledValidator
     public interface AtomicValidator {
         ValueCodec<MapValue, Map> VALUE = new ValueCodec.SimpleValueCodec<MapValue, Map>(
                 MapValue.class, Map.class, value -> value.raw, MapValue::new);
+
+        ValueCodec<ListValue, List> LIST = new ValueCodec.SimpleValueCodec<>(
+                ListValue.class, List.class, value -> value.raw, ListValue::new);
 
         @ValidJsonSchema("{\"type\":\"object\"}")
         boolean object(MapValue value);
@@ -134,6 +142,15 @@ class CompiledValidatorRegistryCodecTest {
 
         @ValidJsonSchema("{\"type\":\"null\"}")
         boolean isNull(MapValue value);
+
+        @ValidJsonSchema("{\"type\":\"array\"}")
+        boolean array(ListValue value);
+
+        @ValidJsonSchema("{\"minItems\":2}")
+        boolean minItems(ListValue value);
+
+        @ValidJsonSchema("{\"type\":\"null\"}")
+        boolean isListNull(ListValue value);
     }
 
     @Test
@@ -144,6 +161,12 @@ class CompiledValidatorRegistryCodecTest {
         assertTrue(compiled.required(value));
         assertFalse(compiled.isNull(value));
         assertTrue(compiled.isNull(null));
+        ListValue list = new ListValue(List.of("Alice"));
+        assertFalse(compiled.array(list));
+        assertTrue(compiled.minItems(list));
+        assertFalse(compiled.isListNull(list));
+        assertTrue(compiled.isListNull(null));
+        assertNull(ValueRegistry.resolve(ListValue.class));
         assertNull(ValueRegistry.resolve(MapValue.class));
     }
 }
