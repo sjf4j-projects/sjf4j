@@ -125,42 +125,26 @@ class CompiledBinderOptionalReadTest {
     }
 
     @Test
-    void rejectsUnsupportedDirectComposition() throws Exception {
+    void preservesOrdinaryExternalReadBoundary() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                 package fixture;
                 import java.util.*;
                 import org.sjf4j.annotation.binding.*;
-                @CompiledBinder(backend=Backend.SIMPLE) public interface Binder {
-                    @Read Optional<UUID> read(String input);
+                import com.fasterxml.jackson.databind.JsonNode;
+                @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
+                    @Read Optional<JsonNode> read(String input);
+                    @Read JsonNode direct(String input);
                 }
                 """), CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("Direct Optional composition with OneOf, ValueCodec or ExternalNode"),
-                result.diagnostics());
-    }
-
-    @Test
-    void rejectsKnownExternalAndOneOfOptionalContentInBothDirections() throws Exception {
-        for (String type : List.of("com.fasterxml.jackson.databind.JsonNode", "Choice")) {
-            for (String method : List.of("@Read Optional<%s> read(String input);",
-                    "@Write String write(Optional<%s> value);")) {
-                NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
-                        "fixture/Binder.java", """
-                        package fixture;
-                        import java.util.*;
-                        import org.sjf4j.annotation.binding.*;
-                        import org.sjf4j.annotation.node.*;
-                        @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
-                            %s
-                            @OneOf(cases=@OneOfCase(type=Bean.class))
-                            interface Choice {}
-                            class Bean implements Choice { public int id; }
-                        }
-                        """.formatted(method.formatted(type))), CodegenProcessor.class);
-                assertFalse(result.success, result.diagnostics());
-                assertTrue(result.diagnostics().contains("Direct Optional composition with OneOf, ValueCodec or ExternalNode"),
-                        result.diagnostics());
+        assertTrue(result.success, result.diagnostics());
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Binder_Impl");
+            Object binder = type.getConstructor().newInstance();
+            assertEquals(Optional.empty(), type.getMethod("read", String.class).invoke(binder, "null"));
+            for (String method : List.of("read", "direct")) {
+                assertThrows(java.lang.reflect.InvocationTargetException.class,
+                        () -> type.getMethod(method, String.class).invoke(binder, "{}"));
             }
         }
     }

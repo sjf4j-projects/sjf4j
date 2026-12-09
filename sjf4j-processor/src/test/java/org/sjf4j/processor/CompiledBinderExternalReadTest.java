@@ -77,6 +77,7 @@ class CompiledBinderExternalReadTest {
                             + "public interface Binder extends Extensions { "
                             + "@Read Tree read(String input); "
                             + "@Read Tree bytes(byte[] input); "
+                            + "@Read java.util.Optional<Tree> optional(String input); "
                             + "@Read Holder holder(String input); "
                             + "@Read java.util.List<Tree> list(String input); "
                             + "@Read TypedTree typed(String input); "
@@ -121,6 +122,10 @@ class CompiledBinderExternalReadTest {
                 }
                 assertNull(read.invoke(binder,"null"), backend);
                 assertEquals(true,raw(read.invoke(binder,"true")), backend);
+                Method optional = impl.getMethod("optional", String.class);
+                assertEquals(java.util.Optional.empty(), optional.invoke(binder, "null"), backend);
+                Object wrapped = ((java.util.Optional<?>) optional.invoke(binder, "\"ok\"")).orElseThrow();
+                assertEquals("ok", raw(wrapped), backend);
                 Object holder = impl.getMethod("holder",String.class)
                         .invoke(binder,"{\"tree\":{\"x\":[1,null]},\"after\":9}");
                 assertEquals(9,holder.getClass().getField("after").get(holder), backend);
