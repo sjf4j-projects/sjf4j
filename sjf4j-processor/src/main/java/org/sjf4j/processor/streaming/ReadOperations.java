@@ -112,14 +112,8 @@ public class ReadOperations {
         if (!insideArray) emitLogicalArrayStart(out, onNull);
     }
 
-    /** Transfers a peeked value to a child native container reader when required. */
-    public void prepareDispatchedValue(JavaWriter out, JsonType nativeContainer) {}
-
-    /**
-     * Begins an array loop with a pending element. The container hint describes
-     * a child reader that uses a native cursor, not merely its JSON shape.
-     */
-    public void emitArrayLoopStart(JavaWriter out, JsonType nativeContainer, Scalar scalar) {
+    /** Begins an array loop with a pending element. */
+    public void emitArrayLoopStart(JavaWriter out) {
         out.beginBlock("while (parser.nextElement())");
     }
 
@@ -131,16 +125,6 @@ public class ReadOperations {
     /** Returns a specialized pending scalar read, or null when unavailable. */
     public String nativeScalarRead(Scalar scalar, boolean primitive) {
         return null;
-    }
-
-    /** Returns a concrete matcher field type when the native path requires it. */
-    public String matcherFieldType(String nativeMatcher) {
-        return "org.sjf4j.binding.NameMatcher";
-    }
-
-    /** Emits the expected-name fast path for the selected cursor. */
-    public String nameMatchExpression(String matcherField) {
-        return "parser.nextNameMatch(" + matcherField + ", expectedNameIndex)";
     }
 
     /** Starts or ends a document through the logical wrapper. */
@@ -206,12 +190,11 @@ public class ReadOperations {
 
     /** Starts a matched object loop on the selected cursor. */
     public void emitMatchedNameLoopStart(JavaWriter out, String matcher, String nativeMatcher,
-                                         boolean nativeObject, Runnable unknownName) {
+                                         Runnable unknownName) {
         boolean expected = usesExpectedNameMatch();
         out.line("int nameIndex;");
         if (expected) out.line("int expectedNameIndex = 0;");
-        String match = nativeObject ? nameMatchExpression(matcher)
-                : logicalNameMatch(matcher, expected ? "expectedNameIndex" : null);
+        String match = logicalNameMatch(matcher, expected ? "expectedNameIndex" : null);
         out.beginBlock("while ((nameIndex = " + match + ") != " + nameEnd() + ")");
     }
 
@@ -236,7 +219,7 @@ public class ReadOperations {
     public final void emitMatcherField(JavaWriter out, String field, String matcherType,
                                        List<String> names, List<String[]> aliases) {
         StringBuilder line = new StringBuilder();
-        line.append("private static final ").append(matcherFieldType(matcherType))
+        line.append("private static final org.sjf4j.binding.NameMatcher")
                 .append(' ').append(field).append(" = new ").append(matcherType)
                 .append("(new String[]{");
         for (int i = 0; i < names.size(); i++) {
