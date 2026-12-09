@@ -33,6 +33,12 @@ class CompiledSemanticsBoundaryTest {
                 + "@CompiledMapper public interface Mapper { Target map(Bean value); }");
         sources.put("fixture/Jdbc.java", "package fixture; import org.sjf4j.annotation.mapping.jdbc.*; "
                 + "@CompiledJdbcMapper public interface Jdbc { Bean row(java.sql.ResultSet rs); }");
+        sources.put("fixture/Check.java", "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral("{\"type\":\"object\",\"required\":[\"visible\"]}")
+                + ") boolean visible(Bean value); "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral("{\"type\":\"object\",\"required\":[\"secret\"]}")
+                + ") boolean secret(Bean value); }");
         NavigatorTestCompiler.Result result = compile(sources);
         for (String api : new String[]{"Binder", "Mapper", "Jdbc"}) {
             String generated = result.generatedSource("fixture/" + api + "_Impl.java");
@@ -40,6 +46,13 @@ class CompiledSemanticsBoundaryTest {
             for (String ignored : new String[]{".secret", ".temporary", ".getPassword(", ".setPassword(", ".getHidden(", ".setHidden("}) {
                 assertFalse(generated.contains(ignored), generated);
             }
+        }
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> bean = loader.loadClass("fixture.Bean");
+            Object value = bean.getConstructor().newInstance();
+            Object validator = instance(loader, "Check");
+            assertEquals(true, call(validator, "visible", bean, value));
+            assertEquals(false, call(validator, "secret", bean, value));
         }
         sources.put("fixture/Paths.java", "package fixture; import org.sjf4j.annotation.path.*; "
                 + "@CompiledNavigator public interface Paths { @GetByPath(\"$.secret\") String secret(Bean value); }");
