@@ -104,6 +104,17 @@ final class StructuralWriteEmitter {
             boolean stringMember = child.kind() == BindingValue.Kind.STRING
                     && ops.supportsStringMember();
             String expr = WriteEmitter.propertyExpression(property, "value");
+            if (child.kind() == BindingValue.Kind.OPTIONAL) {
+                int position = index++;
+                if (values.includeNulls()) {
+                    emitPropertyName(out, value, position);
+                    values.writeValue(out, child, expr, ops);
+                } else {
+                    values.writeOptionalMember(out, child, expr, ops, locals,
+                            () -> emitPropertyName(out, value, position));
+                }
+                continue;
+            }
             if (values.includeNulls() && ops.writesNullableValues()) {
                 // All declared names are present. Keep streaming writes straight-line,
                 // including the existing null-aware generator/helper calls.
@@ -265,21 +276,30 @@ final class StructuralWriteEmitter {
         if (ops.explicitObjectSeparators()) out.line("int memberCount = 0;");
         out.beginBlock("for (java.util.Map.Entry<?, ?> entry : value.entrySet())");
         out.line("Object mapValue = entry.getValue();");
-        if (!values.includeNulls()) out.beginBlock("if (mapValue != null)");
-        if (ops.explicitObjectSeparators()) {
-            ops.beforeObjectMember(out, "memberCount++");
-        }
-        ops.writeName(out, "(String) entry.getKey()");
-        String mapExpression = "java.lang.Object".equals(value.mapValue().type().toString())
-                ? "mapValue" : "((" + value.mapValue().type() + ") mapValue)";
-        if (values.includeNulls()) {
-            values.writeValue(out, value.mapValue(), mapExpression, ops);
+        BindingValue child = value.mapValue();
+        String mapExpression = "java.lang.Object".equals(child.type().toString())
+                ? "mapValue" : "((" + child.type() + ") mapValue)";
+        if (!values.includeNulls() && child.kind() == BindingValue.Kind.OPTIONAL) {
+            NameAllocator locals = names.propertyLocals("generator", "nativeGenerator", "value",
+                    "entry", "mapValue", "memberCount", "item", "codecValue", "rawValue", "encoded");
+            values.writeOptionalMember(out, child, mapExpression, ops, locals, () -> emitMapName(out));
         } else {
-            values.writeNonNullValue(out, value.mapValue(), mapExpression, ops);
+            if (!values.includeNulls()) out.beginBlock("if (mapValue != null)");
+            emitMapName(out);
+            if (values.includeNulls()) {
+                values.writeValue(out, child, mapExpression, ops);
+            } else {
+                values.writeNonNullValue(out, child, mapExpression, ops);
+            }
+            if (!values.includeNulls()) out.endBlock();
         }
-        if (!values.includeNulls()) out.endBlock();
         out.endBlock();
         ops.endObject(out);
+    }
+
+    private void emitMapName(JavaWriter out) {
+        if (ops.explicitObjectSeparators()) ops.beforeObjectMember(out, "memberCount++");
+        ops.writeName(out, "(String) entry.getKey()");
     }
 
     private void emitOneOf(JavaWriter out, BindingValue value) {

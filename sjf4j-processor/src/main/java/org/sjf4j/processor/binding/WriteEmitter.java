@@ -4,6 +4,7 @@ import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.streaming.WriteOperations;
 import org.sjf4j.processor.code.NameHints;
+import org.sjf4j.processor.code.OptionalEmitter;
 import org.sjf4j.processor.streaming.Scalar;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
@@ -14,6 +15,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /** Emits direct concrete-generator binding code. */
 final class WriteEmitter {
@@ -316,6 +318,11 @@ final class WriteEmitter {
         String generatorType = cursor.bufferedOutput() ? cursor.bufferedGeneratorType() : backend.generatorType();
         out.beginBlock("private void " + helperName(value, cursor) + "(" + generatorType + " generator, "
                 + value.type() + " value) throws java.io.IOException");
+        if (value.kind() == BindingValue.Kind.OPTIONAL) {
+            emitOptional(out, value, cursor);
+            out.endBlock();
+            return;
+        }
         if (cursor.nativeOutput()) {
             if (StructuralWriteEmitter.needsNativeGenerator(value, cursor)) {
                 cursor.emitNativeGenerator(out, "generator", "nativeGenerator");
@@ -343,6 +350,10 @@ final class WriteEmitter {
     /** Shared leaf and helper dispatch. All decisions are made during annotation processing. */
     private void emitValue(JavaWriter out, BindingValue value, String expression, String generator,
                            String nativeGenerator, String item, WriteOperations cursor, boolean knownNonNull) {
+        if (value.kind() == BindingValue.Kind.OPTIONAL) {
+            out.line(helperName(value, cursor) + "(" + generator + ", " + expression + ");");
+            return;
+        }
         if (value.helperRequired()) {
             if (!requiresWriteHelper(value)) {
                 cursor.writeRuntimeValue(out, generator, expression, runtimeConfig());
@@ -410,6 +421,48 @@ final class WriteEmitter {
         out.endBlock();
     }
 
+    /** Writes one wrapper layer, preserving null at roots and array positions. */
+    private void emitOptional(JavaWriter out, BindingValue value, WriteOperations cursor) {
+        if (cursor.nativeOutput()) cursor.emitNativeGenerator(out, "generator", "nativeGenerator");
+        out.beginBlock("if (!" + OptionalEmitter.isPresent(value.optionalKind(), "value", false) + ")");
+        cursor.writeNull(out);
+        out.line("return;");
+        out.endBlock();
+        emitValue(out, value.elementValue(), OptionalEmitter.get(value.optionalKind(), "value"),
+                "generator", "nativeGenerator", "item", cursor, true);
+    }
+
+    /** Omit an entire member if any declared wrapper layer is empty. */
+    void writeOptionalMember(JavaWriter out, BindingValue value, String expression,
+                             WriteOperations cursor, NameAllocator locals, Runnable writeName) {
+        emitPresentOptional(out, value, expression, locals, (child, content) -> {
+            writeName.run();
+            emitValue(out, child, content, "generator", "nativeGenerator", "item", cursor, true);
+        });
+    }
+
+    private void emitPresentOptional(JavaWriter out, BindingValue value, String expression,
+                                     NameAllocator locals, BiConsumer<BindingValue, String> present) {
+        String local = locals.newName("optional");
+        out.line(value.type() + " " + local + " = " + expression + ";");
+        out.beginBlock("if (" + OptionalEmitter.isPresent(value.optionalKind(), local, false) + ")");
+        BindingValue child = value.elementValue();
+        String content = OptionalEmitter.get(value.optionalKind(), local);
+        if (child.kind() == BindingValue.Kind.OPTIONAL) {
+            emitPresentOptional(out, child, content, locals, present);
+        } else if (child.kind() == BindingValue.Kind.RUNTIME) {
+            // A raw/Object content may itself contain an undeclared Optional.
+            String item = locals.newName("content");
+            out.line(child.type() + " " + item + " = " + content + ";");
+            out.beginBlock("if (!org.sjf4j.util.Optionals.isNullOrEmpty(" + item + "))");
+            present.accept(child, item);
+            out.endBlock();
+        } else {
+            present.accept(child, content);
+        }
+        out.endBlock();
+    }
+
     String stringHelper() {
         return names.sharedHelper("writeString");
     }
@@ -453,6 +506,7 @@ final class WriteEmitter {
                     if (containsString(property.value(), visited)) return true;
                 }
                 return false;
+            case OPTIONAL:
             case ARRAY:
             case LIST:
             case SET:
@@ -496,6 +550,7 @@ final class WriteEmitter {
     private boolean containsAdaptedValue(BindingValue value, Set<BindingValue> visited) {
         if (!visited.add(value)) return false;
         switch (value.kind()) {
+            case OPTIONAL:
             case VALUE_CODEC:
             case ONE_OF:
             case JOJO:
@@ -533,6 +588,7 @@ final class WriteEmitter {
                     if (!fullyConcreteGraph(p.value(), visited)) return false;
                 }
                 return true;
+            case OPTIONAL:
             case LIST:
             case SET:
                 return fullyConcreteGraph(value.elementValue(), visited);
