@@ -1,0 +1,119 @@
+name: Jackson Cursor Diagnostics (JDK 25)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/jackson-cursor-diagnostics.yml"
+  workflow_dispatch:
+    inputs:
+      baseline_ref:
+        description: Baseline ref for same-runner A/B
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3]
+    env:
+      BACKEND: ${{ matrix.backend }}
+      BASELINE_REF: ${{ inputs.baseline_ref || github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build candidate
+        run: ./gradlew :sjf4j-testbench:jmhJar
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASELINE_REF }}
+          path: baseline
+      - name: Build baseline
+        working-directory: baseline
+        run: ./gradlew :sjf4j-testbench:jmhJar
+      - name: Run same-runner A/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/build/performance/jackson-cursor"
+          mkdir -p "$OUT"
+          { lscpu; java -version 2>&1; } > "$OUT/runner.txt"
+          run_case() {
+            local root="$1" label="$2" jar
+            jar="$(find "$root/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print -quit)"
+            test -n "$jar"
+            git -C "$root" rev-parse HEAD > "$OUT/$label.sha"
+            java -jar "$jar" '^org\.sjf4j\.testbench\.binding\.fabien\.FabienReadBenchmark\.read$' \
+              -p "backend=$BACKEND" -p implementation=native,runtime,compiled,blackbird \
+              -p model=users,clients -p shape=pojo -p sizeKb=1,100 -p seed=12345 \
+              -t 1 -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc -foe true \
+              -rf json -rff "$OUT/$label-fabien.json" 2>&1 | tee "$OUT/$label-fabien.log"
+            java -jar "$jar" "^org\.sjf4j\.testbench\.binding\.compiled\.CompiledReadBenchmark\.${BACKEND}_pojo_(string|utf8)_(native|runtime|compiled|blackbird)$" \
+              -t 1 -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc -foe true \
+              -rf json -rff "$OUT/$label-input.json" 2>&1 | tee "$OUT/$label-input.log"
+          }
+          run_case baseline baseline
+          run_case . candidate
+      - name: Report relative read performance
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          root = Path("build/performance/jackson-cursor")
+          def load(label):
+              result = {}
+              for suite, expected in (("fabien", 16), ("input", 8)):
+                  rows = json.loads((root / f"{label}-{suite}.json").read_text())
+                  assert len(rows) == expected, (label, suite, len(rows))
+                  for row in rows:
+                      if suite == "fabien":
+                          p = row["params"]
+                          case = f"Fabien {p['model']} {p['sizeKb']}KB"
+                          impl = p["implementation"]
+                      else:
+                          _, _, source, impl = row["benchmark"].rsplit(".", 1)[1].split("_")
+                          case = f"POJO {source}"
+                      metric = row["primaryMetric"]
+                      assert metric["scoreUnit"] == "us/op"
+                      key = (case, impl)
+                      assert key not in result
+                      result[key] = (metric["score"], row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
+              return result
+
+          before, after = load("baseline"), load("candidate")
+          assert before.keys() == after.keys()
+          print("## Jackson cursor — same-runner diagnostic (not a Full baseline)")
+          print()
+          print(f"Baseline: `{(root / 'baseline.sha').read_text().strip()}`")
+          print(f"Candidate: `{(root / 'candidate.sha').read_text().strip()}`")
+          print()
+          print("| Case | Implementation | Old Native / SJF4J | New Native / SJF4J | Change | Old B/op | New B/op |")
+          print("|---|---|---:|---:|---:|---:|---:|")
+          for case in sorted({key[0] for key in before}):
+              for impl in ("runtime", "compiled", "blackbird"):
+                  old = before[case, "native"][0] / before[case, impl][0]
+                  new = after[case, "native"][0] / after[case, impl][0]
+                  print(f"| {case} | {impl} | {old:.3f}x | {new:.3f}x | {(new/old-1)*100:+.1f}% | {before[case,impl][1]:.1f} | {after[case,impl][1]:.1f} |")
+          PY
+      - name: Upload diagnostic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jackson-cursor-${{ matrix.backend }}-${{ github.run_id }}
+          path: build/performance/jackson-cursor/
+          if-no-files-found: warn
+          retention-days: 30
