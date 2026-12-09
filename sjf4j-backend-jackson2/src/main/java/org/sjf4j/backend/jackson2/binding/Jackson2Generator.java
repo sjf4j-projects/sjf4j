@@ -30,7 +30,7 @@ public final class Jackson2Generator extends StreamingGenerator {
     }
 
     /**
-     * Access to the native generator for compiled property writers.
+     * Access to the native generator for complete native writes.
      * @return the native generator
      */
     public JsonGenerator nativeGenerator() {
@@ -84,12 +84,12 @@ public final class Jackson2Generator extends StreamingGenerator {
 
     @Override
     public void writeName(CompiledName name) throws IOException {
-        writeName(name, false);
+        generator.writeFieldName(((Jackson2CompiledName) name).serializedName);
     }
 
     @Override
     public void writeName(CompiledName name, boolean separated) throws IOException {
-        generator.writeFieldName(((Jackson2CompiledName) name).serializedName);
+        writeName(name);
     }
 
 
@@ -105,6 +105,24 @@ public final class Jackson2Generator extends StreamingGenerator {
     @Override
     public void writeStringValue(String value) throws IOException {
         generator.writeString(Asserts.notNull(value, "value"));
+    }
+
+
+    /** Writes a nullable string through Jackson's native null-aware operation. */
+    @Override
+    public void writeString(String value) throws IOException {
+        generator.writeString(value);
+    }
+
+    /** Writes a prepared non-null string value. */
+    public void writeEncodedString(Jackson2CompiledString value) throws IOException {
+        generator.writeString(value.serialized);
+    }
+
+    /** Writes a nullable character as a string or null. */
+    @Override
+    public void writeChar(Character value) throws IOException {
+        generator.writeString(value == null ? null : value.toString());
     }
 
 
