@@ -40,6 +40,8 @@ class CompiledBinderOptionalWriteTest {
                         @Write String ratio(OptionalDouble value);
                         @Write String nested(Optional<Optional<Integer>> value);
                         @Write String numbers(List<OptionalInt> value);
+                        @Write String array(OptionalLong[] value);
+                        @Write String set(Set<Optional<String>> value);
                         @Read Object parse(String input);
                         @Read Map<String,Object> parseObject(String input);
                         class Child { public int id = 9; }
@@ -155,6 +157,15 @@ class CompiledBinderOptionalWriteTest {
                     assertEquals(3, ((Number) numbers.get(0)).intValue(), backend);
                     assertNull(numbers.get(1), backend);
                     assertNull(numbers.get(2), backend);
+                    List<?> array = (List<?>) parse.invoke(binder, writerType.getMethod("array", OptionalLong[].class)
+                            .invoke(target, (Object) new OptionalLong[]{OptionalLong.empty(), OptionalLong.of(5), null}));
+                    assertEquals(3, array.size(), backend);
+                    assertNull(array.get(0), backend);
+                    assertEquals(5, ((Number) array.get(1)).intValue(), backend);
+                    assertNull(array.get(2), backend);
+                    java.util.Set<Optional<String>> set = new java.util.LinkedHashSet<>(Arrays.asList(Optional.empty(), Optional.of("x"), null));
+                    assertEquals(Arrays.asList(null, "x", null), parse.invoke(binder, writerType.getMethod("set", java.util.Set.class)
+                            .invoke(target, set)), backend);
                 }
                 assertEquals(8, modelType.getMethod("calls").invoke(model), backend);
             }
