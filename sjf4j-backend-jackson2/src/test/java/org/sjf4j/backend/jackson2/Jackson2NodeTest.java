@@ -128,6 +128,19 @@ class Jackson2NodeTest {
     }
 
     @Test
+    void putAllCopiesOuterMembersAndPreservesNativeChildren() throws Exception {
+        ObjectNode source = object("{\"name\":\"han\",\"age\":18,\"nil\":null,\"child\":{}}");
+        org.sjf4j.JsonObject target = new org.sjf4j.JsonObject();
+        target.putAll(source);
+        assertSame(source.get("child"), target.getNode("child"));
+        assertSame(NullNode.instance, target.getNode("nil"));
+        assertTrue(target.containsKey("nil"));
+        source.put("name", "li");
+        assertEquals("han", target.getString("name"));
+        assertEquals(Integer.valueOf(18), target.getInt("age"));
+    }
+
+    @Test
     void nodesDispatchesToJackson2Nodes() {
         ObjectNode object = JsonNodeFactory.instance.objectNode();
         object.set("name", JsonNodeFactory.instance.textNode("value"));

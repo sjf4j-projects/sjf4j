@@ -1,10 +1,6 @@
 package org.sjf4j;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.google.gson.JsonParser;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.InternalAccess;
 import org.sjf4j.JsonArray;
@@ -374,27 +370,6 @@ class JsonObjectTest {
         public String peekWriteOnly() {
             return writeOnly;
         }
-    }
-
-    @Test
-    @Disabled("TODO: backend-native Nodes operations require completed ExternalNode backend support.")
-    public void testWrapFacadeObjectNodes() {
-        ObjectMapper mapper = new ObjectMapper();
-        ObjectNode jacksonObject = mapper.createObjectNode();
-        jacksonObject.put("name", "han");
-        jacksonObject.put("age", 18);
-        JsonObject wrappedJackson = new JsonObject();
-        wrappedJackson.putAll(jacksonObject);
-        jacksonObject.put("name", "li");
-        assertEquals("han", wrappedJackson.getString("name"));
-        assertEquals(18, wrappedJackson.getInt("age"));
-
-        com.google.gson.JsonObject gsonObject = JsonParser.parseString("{\"name\":\"han\",\"age\":18}").getAsJsonObject();
-        JsonObject wrappedGson = new JsonObject();
-        wrappedGson.putAll(gsonObject);
-        gsonObject.addProperty("name", "li");
-        assertEquals("han", wrappedGson.getString("name"));
-        assertEquals(18, wrappedGson.getInt("age"));
     }
 
     @Test public void testWrapSemantics() {
