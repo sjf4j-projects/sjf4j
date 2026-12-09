@@ -3,7 +3,6 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NamingStrategy;
@@ -21,6 +20,8 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
 import org.sjf4j.processor.type.CompiledNodeKind;
+import org.sjf4j.processor.streaming.ReadOperations;
+import org.sjf4j.processor.streaming.WriteOperations;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -52,7 +53,8 @@ final class BindingCompiler {
     private final CompilationContext context;
     private final BindingNames names;
     private final CompiledMetadata metadata;
-    private final Backend backend;
+    private final ReadOperations reads;
+    private final WriteOperations writes;
     private final StandardCreatorResolver creators;
 
     private final TypeMirror stringType;
@@ -64,11 +66,12 @@ final class BindingCompiler {
     private final Set<String> inlineOneOfSubtypes = new HashSet<>();
 
     BindingCompiler(CompilationContext context, BindingNames names,
-                    CompiledMetadata metadata, Backend backend) {
+                    CompiledMetadata metadata, BackendSpec backend) {
         this.context = context;
         this.names = names;
         this.metadata = metadata;
-        this.backend = backend;
+        this.reads = backend.readOperations();
+        this.writes = backend.writeOperations();
         this.creators = new StandardCreatorResolver(context);
 
         this.stringType = requiredType("java.lang.String");
@@ -157,7 +160,7 @@ final class BindingCompiler {
             // ValueCodecs contribute fields, not private read/write methods.
             // Avoid allocating a misleading helper name for their metadata.
             if ((value.helperRequired() || kind == BindingValue.Kind.ONE_OF)
-                    && !(backend == Backend.FASTJSON2 && direction == BindingPlan.Direction.WRITE_TO)) {
+                    && !(writes.bufferedOutput() && direction == BindingPlan.Direction.WRITE_TO)) {
                 // Fastjson2 generates UTF-8/UTF-16-specific methods instead.
                 names.primaryHelper(value, helperSuggestion(direction, type));
             }
@@ -220,10 +223,7 @@ final class BindingCompiler {
         if (javaKind == TypeKind.ARRAY) {
             // Native JSON backends emit typed array elements directly. Keep
             // streaming-only backends on their existing runtime array path.
-            if (direction == BindingPlan.Direction.READ_FROM
-                    || backend == Backend.JACKSON2 || backend == Backend.JACKSON3
-                    || backend == Backend.FASTJSON2 || backend == Backend.GSON
-                    || backend == Backend.JSONP) {
+            if (direction == BindingPlan.Direction.READ_FROM || writes.nativeOutput()) {
                 return BindingValue.Kind.ARRAY;
             }
             return BindingValue.Kind.RUNTIME;
@@ -470,7 +470,7 @@ final class BindingCompiler {
         if (oneOf.discriminatorKey.isEmpty()) {
             return compileOneOfJsonTypeRead(value, oneOf, method, generated);
         }
-        if (backend != Backend.JACKSON2) return true;
+        if (!reads.supportsDiscriminatorMatcher()) return true;
 
         // Preflight the complete set before compiling children: a fallback
         // must not accidentally introduce compiler diagnostics.

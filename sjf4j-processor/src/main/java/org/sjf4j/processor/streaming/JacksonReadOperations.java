@@ -65,6 +65,11 @@ final class JacksonReadOperations extends ReadOperations {
     }
 
     @Override
+    public boolean supportsDiscriminatorMatcher() {
+        return jackson2;
+    }
+
+    @Override
     public void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
         if (!jackson2) throw new UnsupportedOperationException("No native discriminator matcher");
         out.line("private static final org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher "

@@ -108,6 +108,14 @@ class ReadOperationsTest {
     }
 
     @Test
+    void discriminatorMatcherCapability() {
+        for (Backend backend : Backend.values()) {
+            assertEquals(backend == Backend.JACKSON2,
+                    ReadOperations.forBackend(backend).supportsDiscriminatorMatcher(), backend.name());
+        }
+    }
+
+    @Test
     void nativeFastPaths() {
         ReadOperations jackson = ReadOperations.forBackend(Backend.JACKSON2);
         assertTrue(jackson.nativeContainers());
