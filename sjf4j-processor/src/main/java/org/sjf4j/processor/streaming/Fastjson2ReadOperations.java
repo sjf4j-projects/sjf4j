@@ -58,7 +58,7 @@ final class Fastjson2ReadOperations extends ReadOperations {
     }
 
     /**
-     * Experimental native scalar path. Keep nullable wrappers, enums, custom
+     * Native scalar path. Keep nullable wrappers, enums, custom
      * conversions, containers and fallback on the existing StreamingParser
      * contract. Raw name matching in the enclosing loop guarantees a pending
      * value; the wrapper peek cache is already clear at this point.
