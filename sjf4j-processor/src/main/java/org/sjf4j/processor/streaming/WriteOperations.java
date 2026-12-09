@@ -69,6 +69,9 @@ public class WriteOperations {
 
     public boolean usesCompiledNames() { return compiledNameType != null; }
     public boolean nativeOutput() { return false; }
+
+    /** Whether the backend supports direct compiled structural writes independent of native access. */
+    public boolean directOutput() { return nativeOutput(); }
     public boolean writesNullableValues() { return true; }
     public boolean indexedListTraversal() { return false; }
     public boolean explicitObjectSeparators() { return true; }
