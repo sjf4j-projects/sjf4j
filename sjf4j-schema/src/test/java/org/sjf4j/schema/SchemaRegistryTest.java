@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.net.URI;
 import java.util.Collections;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -13,6 +14,40 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SchemaRegistryTest {
+
+    @Test
+    void resolvesEmptyPathReferencesWithoutLosingBasePathOrEncoding() {
+        URI base = URI.create("https://example.test/a%20b.json?x%2Fy#old");
+        assertEquals(URI.create("https://example.test/a%20b.json?y%2Fz#new"),
+                SchemaUtil.resolveUri(base, URI.create("?y%2Fz#new")));
+        assertEquals(URI.create("https://example.test/a%20b.json?"),
+                SchemaUtil.resolveUri(base, URI.create("?")));
+        assertEquals(URI.create("https://example.test/a%20b.json?x%2Fy"),
+                SchemaUtil.resolveUri(base, URI.create("")));
+        assertEquals(URI.create("https://example.test/a%20b.json?x%2Fy#new"),
+                SchemaUtil.resolveUri(base, URI.create("#new")));
+        assertEquals(URI.create("https://example.test/other.json?y"),
+                SchemaUtil.resolveUri(base, URI.create("other.json?y")));
+        assertEquals(URI.create("https://other.test?y"),
+                SchemaUtil.resolveUri(base, URI.create("//other.test?y")));
+        assertEquals(URI.create("https://example.test/a.json?y"),
+                SchemaUtil.resolveUri(URI.create("https://example.test/a.json"), URI.create("?y")));
+    }
+
+    @Test
+    void resolvesQueryOnlyRefsAndNestedIdsInSameDocument() {
+        SchemaRegistry registry = new SchemaRegistry();
+        URI root = URI.create("https://example.test/a.json?x");
+        URI child = URI.create("https://example.test/a.json?y");
+        registry.index(root, JsonSchema.fromJson(
+                "{\"$defs\":{\"target\":{\"$id\":\"?y\",\"type\":\"string\"}},"
+                        + "\"allOf\":[{\"$ref\":\"?y\"}]}"));
+        SchemaPlan plan = registry.resolve(root);
+        assertTrue(plan.isValid("text"));
+        assertFalse(plan.isValid(42));
+        assertTrue(registry.resolve(child).isValid("text"));
+        assertNull(registry.resolve(URI.create("https://example.test/?y")));
+    }
 
     @Test
     void resolveOverloadsShareNormalizedFileUriAndDecodedFragment() {

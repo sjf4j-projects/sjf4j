@@ -27,6 +27,17 @@ class SchemaAnalyzerTest {
     }
 
     @Test
+    void resolvesQueryOnlyReferencesAndIdsAgainstOriginalPath() {
+        JsonSchema schema = JsonSchema.fromJson(
+                "{\"$id\":\"https://example.test/a.json?x\","
+                        + "\"$defs\":{\"child\":{\"$id\":\"?y\",\"$ref\":\"?z#anchor\"}},"
+                        + "\"allOf\":[{\"$ref\":\"?y\"}]}");
+        SchemaAnalyzer.Analysis analyzed = SchemaAnalyzer.analyze(RETRIEVAL, schema);
+        assertEquals(java.util.Set.of(URI.create("https://example.test/a.json?y"),
+                URI.create("https://example.test/a.json?z")), analyzed.referencedDocuments);
+    }
+
+    @Test
     void recognizesExplicitOlderDraftAtAnySchemaPosition() {
         JsonSchema old = JsonSchema.fromJson(
                 "{\"$defs\":{\"child\":{\"$schema\":\"https://json-schema.org/draft/2019-09/schema\"}}}");
