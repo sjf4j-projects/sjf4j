@@ -15,7 +15,6 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiConsumer;
 
 /** Emits direct concrete-generator binding code. */
 final class WriteEmitter {
@@ -435,30 +434,24 @@ final class WriteEmitter {
     /** Omit an entire member if any declared wrapper layer is empty. */
     void writeOptionalMember(JavaWriter out, BindingValue value, String expression,
                              WriteOperations cursor, NameAllocator locals, Runnable writeName) {
-        emitPresentOptional(out, value, expression, locals, (child, content) -> {
-            writeName.run();
-            emitValue(out, child, content, "generator", "nativeGenerator", "item", cursor, true);
-        });
-    }
-
-    private void emitPresentOptional(JavaWriter out, BindingValue value, String expression,
-                                     NameAllocator locals, BiConsumer<BindingValue, String> present) {
         String local = locals.newName("optional");
         out.line(value.type() + " " + local + " = " + expression + ";");
         out.beginBlock("if (" + OptionalEmitter.isPresent(value.optionalKind(), local, false) + ")");
         BindingValue child = value.elementValue();
         String content = OptionalEmitter.get(value.optionalKind(), local);
         if (child.kind() == BindingValue.Kind.OPTIONAL) {
-            emitPresentOptional(out, child, content, locals, present);
+            writeOptionalMember(out, child, content, cursor, locals, writeName);
         } else if (child.kind() == BindingValue.Kind.RUNTIME) {
             // A raw/Object content may itself contain an undeclared Optional.
             String item = locals.newName("content");
             out.line(child.type() + " " + item + " = " + content + ";");
             out.beginBlock("if (!org.sjf4j.util.Optionals.isNullOrEmpty(" + item + "))");
-            present.accept(child, item);
+            writeName.run();
+            emitValue(out, child, item, "generator", "nativeGenerator", "item", cursor, true);
             out.endBlock();
         } else {
-            present.accept(child, content);
+            writeName.run();
+            emitValue(out, child, content, "generator", "nativeGenerator", "item", cursor, true);
         }
         out.endBlock();
     }

@@ -76,6 +76,17 @@ class WriteOperationsTest {
     }
 
     @Test
+    void outputCapabilitiesMatchExistingPlanningBoundaries() {
+        for (Backend backend : Backend.values()) {
+            WriteOperations ops = WriteOperations.forBackend(backend);
+            boolean nativeOutput = backend == Backend.JACKSON2 || backend == Backend.JACKSON3
+                    || backend == Backend.FASTJSON2 || backend == Backend.GSON || backend == Backend.JSONP;
+            assertEquals(nativeOutput, ops.nativeOutput(), backend.name());
+            assertEquals(backend == Backend.FASTJSON2, ops.bufferedOutput(), backend.name());
+        }
+    }
+
+    @Test
     void codecRawKeepsNativeAndWrapperPaths() {
         WriteOperations jackson = WriteOperations.forBackend(Backend.JACKSON3);
         WriteOperations fastjson = WriteOperations.fastjson2(true);

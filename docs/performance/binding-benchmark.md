@@ -8,6 +8,25 @@ fixture creation and backend setup are excluded. The primary workloads are
 and [`FabienWriteBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/fabien/FabienWriteBenchmark.java).
 GraalVM AOT results are documented separately in [Binding Native Image](binding-native-benchmark.md).
 
+## Optional dynamic-member diagnostic
+
+The standard Fabien suite retains its original workload and null policy.
+For changes to logical-null omission, run the independent
+`OptionalWriteBenchmark` against Runtime and Compiled with a dynamic
+`Map<String,Object>` and `includeNulls=false`. Its plain and Optional
+fixtures have identical logical output; setup checks Runtime/Compiled parity.
+
+```shell
+./gradlew :sjf4j-testbench:jmhJar
+java -jar sjf4j-testbench/build/libs/*-jmh.jar \
+  '.*OptionalWriteBenchmark.write' -prof gc
+```
+
+Use JDK 25 and the same CPU for comparisons. The plain fixture can assess
+the added check on ordinary values; the Optional fixture measures the
+corrected semantics, not a speedup against an implementation emitting
+incorrect output. This diagnostic does not replace the Full baseline.
+
 ## CPU baseline index
 
 Latest accepted Full report per backend and exact CPU (JVM). Follow [Performance](PERFORMANCE.md) when comparing or updating these rolling diagnostic baselines. A dash means no accepted Full result for that combination.

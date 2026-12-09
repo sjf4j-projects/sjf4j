@@ -689,6 +689,10 @@ constraints. Unknown rows are audit work, not feature work. X07/X18 have explici
 ## 6. Binder backend realization (separate axis)
 
 The semantic matrix is independent of native parser/generator choices.
+`BackendSpec` provides the shared read/write strategies and binder initialization.
+Binding planning queries operation capabilities (native output, buffered
+output, discriminator matching) rather than concrete backend identities.
+This preserves the existing realization boundaries below.
 Backend capability can lower a supported binding plan's execution mode but
 must not redefine the declaration contract. Do not duplicate B/X rows
 for each backend.

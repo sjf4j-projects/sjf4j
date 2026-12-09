@@ -26,7 +26,7 @@ class CompiledBinderOptionalReadTest {
                     import java.util.*;
                     import java.io.*;
                     import org.sjf4j.annotation.binding.*;
-                    @CompiledBinder(%s) public interface Binder {
+                    @CompiledBinder(%s,exactNumbers=true) public interface Binder {
                         @Read Optional<Bean> bean(String input);
                         @Read Optional<Bean> bean(byte[] input);
                         @Read Optional<Bean> bean(InputStream input);
@@ -39,6 +39,7 @@ class CompiledBinderOptionalReadTest {
                         @Read Optional<Child>[] array(String input);
                         @Read Optional<Child> child(byte[] input);
                         @Read Optional raw(String input);
+                        @Read Optional<Number> exact(String input);
                         @Read Creator creator(String input);
                         @Read Set<OptionalInt> set(String input);
                         @Read Optional<OptionalInt> nestedPrimitive(String input);
@@ -86,6 +87,8 @@ class CompiledBinderOptionalReadTest {
                 assertEquals(Optional.empty(), impl.getMethod("bean", String.class).invoke(binder, "null"));
                 assertEquals(Optional.empty(), impl.getMethod("nested", String.class).invoke(binder, "null"));
                 assertEquals(Optional.of("raw"), impl.getMethod("raw", String.class).invoke(binder, "\"raw\""));
+                assertEquals(Optional.of(new java.math.BigDecimal("0.123456789123456789")),
+                        impl.getMethod("exact", String.class).invoke(binder, "0.123456789123456789"), backend);
                 assertEquals(Optional.of(Optional.of(7)), impl.getMethod("nested", String.class).invoke(binder, "7"));
                 assertEquals(OptionalInt.of(0), impl.getMethod("number", String.class).invoke(binder, "0"));
                 assertEquals(OptionalInt.empty(), impl.getMethod("number", String.class).invoke(binder, "null"));
@@ -135,5 +138,30 @@ class CompiledBinderOptionalReadTest {
         assertFalse(result.success, result.diagnostics());
         assertTrue(result.diagnostics().contains("Direct Optional composition with OneOf, ValueCodec or ExternalNode"),
                 result.diagnostics());
+    }
+
+    @Test
+    void rejectsKnownExternalAndOneOfOptionalContentInBothDirections() throws Exception {
+        for (String type : List.of("com.fasterxml.jackson.databind.JsonNode", "Choice")) {
+            for (String method : List.of("@Read Optional<%s> read(String input);",
+                    "@Write String write(Optional<%s> value);")) {
+                NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                        "fixture/Binder.java", """
+                        package fixture;
+                        import java.util.*;
+                        import org.sjf4j.annotation.binding.*;
+                        import org.sjf4j.annotation.node.*;
+                        @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
+                            %s
+                            @OneOf(cases=@OneOfCase(type=Bean.class))
+                            interface Choice {}
+                            class Bean implements Choice { public int id; }
+                        }
+                        """.formatted(method.formatted(type))), CodegenProcessor.class);
+                assertFalse(result.success, result.diagnostics());
+                assertTrue(result.diagnostics().contains("Direct Optional composition with OneOf, ValueCodec or ExternalNode"),
+                        result.diagnostics());
+            }
+        }
     }
 }
