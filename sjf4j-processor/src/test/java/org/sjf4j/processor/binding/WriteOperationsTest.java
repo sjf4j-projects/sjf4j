@@ -93,9 +93,9 @@ class WriteOperationsTest {
         WriteOperations fastjson = WriteOperations.fastjson2(true);
         assertNull(jackson.codecRawMethod("java.lang.Byte", true));
         assertEquals("writeByteValue", jackson.codecRawMethod("java.lang.Byte", false));
-        assertEquals("((java.lang.Byte) rawValue).byteValue()", jackson.codecRawArgument("java.lang.Byte", false));
+        assertEquals("((java.lang.Byte) rawValue).byteValue()", jackson.codecRawArgument("java.lang.Byte"));
         assertEquals("writeInt8", fastjson.codecRawMethod("java.lang.Byte", true));
-        assertEquals("((java.lang.Byte) rawValue).byteValue()", fastjson.codecRawArgument("java.lang.Byte", true));
+        assertEquals("((java.lang.Byte) rawValue).byteValue()", fastjson.codecRawArgument("java.lang.Byte"));
         assertEquals("writeByteValue", fastjson.codecRawMethod("java.lang.Byte", false));
         assertNull(fastjson.codecRawMethod("java.lang.Number", true));
         assertFalse(WriteOperations.forBackend(Backend.GSON).nativeCodecWriter());
