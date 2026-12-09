@@ -128,8 +128,7 @@ public final class TravAccess extends NodeWalker.Access {
             node = null;
             present = false;
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
-            if (property != null) {
-                if (!property.gettable) return;
+            if (property != null && property.gettable) {
                 node = property.invokeGetter(container);
                 present = true;
             } else if (ti.pojoInfo.isJojo) {

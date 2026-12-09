@@ -42,6 +42,37 @@ non-wrapper values use Java null checks; known single-layer wrappers use
 direct presence checks; unknown or nested wrappers use Runtime Optionals.
 This is not a member-presence predicate.
 
+### Structural access
+
+Runtime `NodeWalker` owns strict access, tolerant value reads and tolerant
+presence-aware reads. The read result preserves the stored representation,
+including Optional wrappers and external null nodes. Owner projection does
+not project a stored leaf. Presence is physical location existence, not
+logical non-nullness. Strict access retains its existing invalid-owner
+errors; tolerant navigation collapses unsupported shapes to absence, not
+getter or adapter failures.
+
+A read of a declared POJO member requires a gettable property. A JOJO
+also has its own dynamic member view: when no gettable declared property
+matches a name, its dynamic members remain readable, including a dynamic
+entry with the name of a write-only property.
+
+Runtime Navigator can reuse query-local Access and TravAccess frames.
+Compiled Navigator and Mapper emit direct access for resolved types and
+delegate unknown representations to NodeWalker. Mapper distinguishes
+value-only reads, reached-parent reads for converter invocation, and
+physical presence reads for missing-sensitive assignments. Its strict
+access semantics are not interchangeable with tolerant navigation.
+A value-first presence check needs a separate lookup only for physical
+Java null. Do not introduce a generated Access allocation solely for
+presence; use existing metadata holders where their reuse is beneficial.
+
+Validator owns Schema required, properties and logical-value checks
+independently of Mapper assignment semantics. Required-only checks
+must not invoke a value getter merely to establish presence. Known
+adapters retain their direct structural and strict scalar contracts.
+
+
 ### Logical streaming cursor
 
 The processor's `streaming.ReadOperations` selects logical wrapper or native

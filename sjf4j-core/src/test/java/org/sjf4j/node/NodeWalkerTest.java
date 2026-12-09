@@ -165,6 +165,41 @@ class NodeWalkerTest {
     }
 
     @Test
+    void jojoDynamicMemberRemainsReadableWhenDeclaredPropertyIsWriteOnly() {
+        for (Object value : Arrays.asList("visible", null, Optional.empty())) {
+            Map<String, Object> members = new LinkedHashMap<>();
+            members.put("writeOnly", value);
+            WriteOnlyJojo jojo = new WriteOnlyJojo(members);
+            assertTrue(jojo.containsKey("writeOnly"));
+            assertSame(value, jojo.getNode("writeOnly"));
+            assertTrue(NodeWalker.containsInObject(jojo, "writeOnly"));
+            assertSame(value, NodeWalker.getInObject(jojo, "writeOnly"));
+            assertSame(value, NodeWalker.tryGetInObject(Optional.of(jojo), "writeOnly"));
+
+            NodeWalker.Access access = new NodeWalker.Access();
+            NodeWalker.accessForGetInObject(jojo, "writeOnly", access);
+            assertTrue(access.present);
+            assertSame(value, access.node);
+            NodeWalker.tryAccessForGetInObject(Optional.of(jojo), "writeOnly", access);
+            assertTrue(access.present);
+            assertSame(value, access.node);
+
+            org.sjf4j.path.TravAccess trav = new org.sjf4j.path.TravAccess();
+            assertTrue(trav.bind(jojo).isObject());
+            trav.accessInObject("writeOnly");
+            assertTrue(trav.present);
+            assertSame(value, trav.node);
+            assertTrue(JsonPath.parse("$.writeOnly").contains(jojo));
+        }
+        WriteOnlyJojo absent = new WriteOnlyJojo(new LinkedHashMap<>());
+        NodeWalker.Access access = new NodeWalker.Access();
+        NodeWalker.tryAccessForGetInObject(absent, "writeOnly", access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertFalse(JsonPath.parse("$.writeOnly").contains(absent));
+    }
+
+    @Test
     public void walksObjectValues() {
         JsonObject jo = JsonObject.fromJson("{\"a\":1,\"b\":{\"c\":2,\"d\":[3,4]},\"e\":\"test\"}");
         
@@ -1078,6 +1113,18 @@ class NodeWalkerTest {
 
         public String getReadOnly() {
             return readOnly;
+        }
+
+        public void setWriteOnly(String writeOnly) {
+            this.writeOnly = writeOnly;
+        }
+    }
+
+    static class WriteOnlyJojo extends JsonObject {
+        private String writeOnly;
+
+        WriteOnlyJojo(Map<String, Object> members) {
+            super(members);
         }
 
         public void setWriteOnly(String writeOnly) {

@@ -648,7 +648,7 @@ public final class NodeWalker {
         }
         if (ti.pojoInfo != null) {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
-            if (property != null) return property.gettable ? property.invokeGetter(node) : null;
+            if (property != null && property.gettable) return property.invokeGetter(node);
             return ti.pojoInfo.isJojo ? ((JsonObject) node).getNode(key) : null;
         }
         if (ti.optionalKind != null && strict) {
@@ -837,8 +837,7 @@ public final class NodeWalker {
         }
         if (ti.pojoInfo != null) {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
-            if (property != null) {
-                if (!property.gettable) return;
+            if (property != null && property.gettable) {
                 out.node = property.invokeGetter(node);
                 out.present = true;
             } else if (ti.pojoInfo.isJojo) {
