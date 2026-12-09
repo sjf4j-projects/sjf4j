@@ -249,8 +249,8 @@ final class WriteEmitter {
                         ops.emitNativeGenerator(out, generator, nativeGenerator);
                     }
                 }
-                item = names.newName("item");
             }
+            if (ops.directOutput()) item = names.newName("item");
             emitValue(out, value, source, generator, nativeGenerator, item, ops, false);
         }
 
@@ -347,7 +347,7 @@ final class WriteEmitter {
     }
 
     void writeNonNullValue(JavaWriter out, BindingValue value, String expression, WriteOperations cursor) {
-        // Logical wrappers retain their existing null-aware calls.
+        // Direct structural writers can use the proven non-null value.
         emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, cursor.directOutput());
     }
 
@@ -489,8 +489,7 @@ final class WriteEmitter {
             case STRING:
                 return true;
             case VALUE_CODEC:
-                // Jackson raw String codecs also emit _writeString, even when
-                // no ordinary String property occurs in the compiled graph.
+                // Preserve helper eligibility for String codecs with prepared-name writers.
                 return ops.supportsStringMember() && value.codecRawType() != null
                         && "java.lang.String".equals(value.codecRawType().toString());
             case ONE_OF:
