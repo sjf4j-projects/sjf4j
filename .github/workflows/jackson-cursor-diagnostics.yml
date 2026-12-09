@@ -60,7 +60,12 @@ jobs:
               -p model=users,clients -p shape=pojo -p sizeKb=1,100 -p seed=12345 \
               -t 1 -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc -foe true \
               -rf json -rff "$OUT/$label-fabien.json" 2>&1 | tee "$OUT/$label-fabien.log"
-            java -jar "$jar" '^org\.sjf4j\.testbench\.binding\.fabien\.FabienWriteBenchmark\.write\.${BACKEND}_pojo_(string|utf8)_(native|runtime|compiled|blackbird)$" \
+            java -jar "$jar" '^org\.sjf4j\.testbench\.binding\.fabien\.FabienWriteBenchmark\.write$' \
+              -p "backend=$BACKEND" -p implementation=native,runtime,compiled,blackbird \
+              -p model=users,clients -p shape=pojo -p sizeKb=1,100 -p seed=12345 \
+              -t 1 -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc -foe true \
+              -rf json -rff "$OUT/$label-write.json" 2>&1 | tee "$OUT/$label-write.log"
+            java -jar "$jar" "^org\.sjf4j\.testbench\.binding\.compiled\.CompiledReadBenchmark\.${BACKEND}_pojo_(string|utf8)_(native|runtime|compiled|blackbird)$" \
               -t 1 -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc -foe true \
               -rf json -rff "$OUT/$label-input.json" 2>&1 | tee "$OUT/$label-input.log"
           }
