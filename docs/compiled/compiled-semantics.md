@@ -99,6 +99,11 @@ and pre-encoded names without a new runtime dispatch layer. No Binding plan
 is passed to the streaming operations.
 Generated code calls the concrete parser APIs directly; construction, property
 assignment, OneOf, codec selection and recursive helper planning remain in Binder.
+Runtime Binding delegation is emitted by `WriteEmitter`, not by the streaming
+instruction layer. Wrapper-only operations require a logical parser; a fully
+native strategy is not a general-purpose replacement for that wrapper.
+Fastjson2's exact-number policy is fixed when its native reader is created;
+other backends may select raw numeric precision per pending value.
 
 
 Runtime and future shared streaming code generation use a logical value
