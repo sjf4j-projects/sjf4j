@@ -52,14 +52,14 @@ class CompiledJacksonMixedPojoWriteTest {
 
             if (!backend.equals("SIMPLE")) {
                 // An adapted List<OneOf> must not force the root POJO structure
-                // or its ordinary scalar fields through the writer facade.
-                assertTrue(generated.contains("nativeGenerator = generator.nativeGenerator();"), backend);
-                assertTrue(generated.contains("nativeGenerator.writeStartObject();"), backend);
-                assertTrue(generated.contains("nativeGenerator.writeNumber(amount"), backend);
-                assertTrue(generated.contains("nativeGenerator.writeString(CHOICE_ENUM")
+                // or its ordinary scalar fields through runtime delegation.
+                assertFalse(generated.contains("generator.nativeGenerator()"), backend);
+                assertTrue(generated.contains("generator.beginObject();"), backend);
+                assertTrue(generated.contains("generator.writeBigDecimalValue(amount"), backend);
+                assertTrue(generated.contains("generator.writeEncodedString(CHOICE_ENUM")
                         && generated.contains(".ordinal()]);"), backend);
                 assertTrue(generated.contains("_writeCat"), backend);
-                assertTrue(generated.contains(".serializedName);"), backend);
+                assertFalse(generated.contains(".serializedName"), backend);
             }
             // Both the streamed and the native/mixed paths read the getter once.
             assertEquals(1, count(generated, "value.getChoice()"),
