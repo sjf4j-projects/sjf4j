@@ -2,108 +2,90 @@ package org.sjf4j.processor.streaming;
 
 import org.sjf4j.processor.code.JavaWriter;
 
-/** Jackson native output instructions. */
-final class JacksonWriteOperations extends NativeWriteOperations {
-    private final boolean jackson2;
-    private final String prefix;
+/** Jackson logical output with prepared names and string values. */
+final class JacksonWriteOperations extends WriteOperations {
+    private final String generatorType;
+    private final String nameType;
+    private final String stringType;
+
     JacksonWriteOperations(boolean jackson2) {
         super(jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2CompiledName"
                 : "org.sjf4j.backend.jackson3.binding.Jackson3CompiledName");
-        this.jackson2 = jackson2;
-        this.prefix = jackson2 ? "com.fasterxml.jackson.core." : "tools.jackson.core.";
+        String prefix = jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2"
+                : "org.sjf4j.backend.jackson3.binding.Jackson3";
+        generatorType = prefix + "Generator";
+        nameType = prefix + "CompiledName";
+        stringType = prefix + "CompiledString";
     }
 
-    @Override public boolean encodedEnums() { return true; }
-    @Override public boolean nullableCharacter() { return true; }
-    @Override public void writeNullableCharacter(JavaWriter out, String nativeGenerator, String expression) {
-        call(out, nativeGenerator, "writeString", expression + " == null ? null : " + expression + ".toString()");
-    }
-
-    @Override public String nativeGeneratorType() { return prefix + "JsonGenerator"; }
-    @Override public void beginObject(JavaWriter out) { call(out, "nativeGenerator", "writeStartObject", ""); }
-    @Override public void endObject(JavaWriter out) { call(out, "nativeGenerator", "writeEndObject", ""); }
-    @Override public void beginArray(JavaWriter out) { call(out, "nativeGenerator", "writeStartArray", ""); }
-    @Override public void endArray(JavaWriter out) { call(out, "nativeGenerator", "writeEndArray", ""); }
+    @Override public boolean directOutput() { return true; }
+    @Override public boolean writesNullableValues() { return false; }
+    @Override public boolean indexedListTraversal() { return true; }
+    @Override public boolean explicitObjectSeparators() { return false; }
+    @Override public boolean explicitArraySeparators() { return false; }
     @Override public boolean supportsStringMember() { return true; }
-
-    @Override public void writeName(JavaWriter out, String expression) {
-        call(out, "nativeGenerator", jackson2 ? "writeFieldName" : "writeName", expression);
-    }
-
-    @Override public void writeName(JavaWriter out, String name, String field) {
-        writeName(out, field + ".serializedName");
-    }
-
-    @Override public void writeStringMember(JavaWriter out, String helper, String field, String expression) {
-        out.line(helper + "(nativeGenerator, " + field + ".serializedName, " + expression + ");");
-    }
+    @Override public boolean encodedEnums() { return true; }
 
     @Override public void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                                       Scalar scalar, boolean primitive, String expression) {
         switch (scalar) {
+            case STRING: call(out, generator, "writeString", expression); return;
             case NUMBER: call(out, generator, "writeNumber", expression); return;
-            case STRING: call(out, nativeGenerator, "writeString", expression); return;
-            case CHARACTER:
-                call(out, nativeGenerator, "writeString", primitive
-                        ? "Character.toString(" + expression + ")" : expression + ".toString()");
-                return;
-            case BOOLEAN: call(out, nativeGenerator, "writeBoolean", expression); return;
-            default: call(out, nativeGenerator, "writeNumber", expression);
+            case BIG_INTEGER: call(out, generator, "writeBigIntegerValue", expression); return;
+            case BIG_DECIMAL: call(out, generator, "writeBigDecimalValue", expression); return;
+            default: super.writeScalar(out, generator, nativeGenerator, scalar, true, expression);
         }
     }
 
+    @Override public boolean nullableCharacter() { return true; }
+    @Override public void writeNullableCharacter(JavaWriter out, String generator, String expression) {
+        call(out, generator, "writeChar", expression);
+    }
+
+    @Override public void writeStringMember(JavaWriter out, String helper, String field, String expression) {
+        out.line(helper + "(generator, " + field + ", " + expression + ");");
+    }
+
+    @Override public void emitStringHelper(JavaWriter out, String helper) {
+        out.beginBlock("private static void " + helper + "(" + generatorType
+                + " generator, String value) throws java.io.IOException");
+        call(out, "generator", "writeString", "value");
+        out.endBlock();
+    }
+
+    @Override public void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
+        out.beginBlock("private static void " + helper + "(" + generatorType
+                + " generator, " + nameType + " name, String value) throws java.io.IOException");
+        if (!includeNulls) out.beginBlock("if (value != null)");
+        call(out, "generator", "writeName", "name");
+        call(out, "generator", "writeString", "value");
+        if (!includeNulls) out.endBlock();
+        out.endBlock();
+    }
+
     @Override public void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
-        call(out, nativeGenerator, "writeString", field + "[" + expression + ".ordinal()]");
+        call(out, generator, "writeEncodedString", field + "[" + expression + ".ordinal()]");
     }
 
     @Override public void emitEnumField(JavaWriter out, String type, String field, String init) {
-        String encoded = prefix + "io.SerializedString";
-        out.line("private static final " + encoded + "[] " + field
-                + " = " + init + "();");
-        out.beginBlock("private static " + encoded + "[] " + init + "()");
+        out.line("private static final " + stringType + "[] " + field + " = " + init + "();");
+        out.beginBlock("private static " + stringType + "[] " + init + "()");
         out.line(type + "[] constants = " + type + ".values();");
-        out.line(encoded + "[] result = new " + encoded + "[constants.length];");
+        out.line(stringType + "[] result = new " + stringType + "[constants.length];");
         out.beginBlock("for (" + type + " constant : constants)");
-        out.line("result[constant.ordinal()] = new " + encoded + "(constant.name());");
+        out.line("result[constant.ordinal()] = new " + stringType + "(constant.name());");
         out.endBlock();
         out.line("return result;");
         out.endBlock();
     }
 
-    @Override public void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
-        String nameType = jackson2 ? prefix + "SerializableString" : prefix + "io.SerializedString";
-        out.beginBlock("private static void " + helper + "(" + nativeGeneratorType()
-                + " nativeGenerator, " + nameType + " name, String value) throws java.io.IOException");
-        if (!includeNulls) out.beginBlock("if (value != null)");
-        writeName(out, "name");
-        call(out, "nativeGenerator", "writeString", "value");
-        if (!includeNulls) out.endBlock();
-        out.endBlock();
-    }
-
-    @Override public boolean nativeCodecWriter() { return true; }
-
     @Override public String codecRawMethod(String raw, boolean nativeWriter) {
-        if (!nativeWriter) return super.codecRawMethod(raw, false);
+        if (nativeWriter) return null;
         switch (raw) {
             case "java.lang.String": return "writeString";
-            case "java.lang.Boolean": return "writeBoolean";
-            case "java.lang.Byte":
-            case "java.lang.Short":
-            case "java.lang.Integer":
-            case "java.lang.Long":
-            case "java.lang.Float":
-            case "java.lang.Double":
-            case "java.math.BigInteger":
-            case "java.math.BigDecimal": return "writeNumber";
-            default: return null;
+            case "java.math.BigInteger": return "writeBigInteger";
+            case "java.math.BigDecimal": return "writeBigDecimal";
+            default: return super.codecRawMethod(raw, false);
         }
-    }
-
-    @Override public String codecRawArgument(String raw, boolean nativeWriter) {
-        if (nativeWriter && ("java.lang.Byte".equals(raw) || "java.lang.Short".equals(raw))) {
-            return "((" + raw + ") rawValue).intValue()";
-        }
-        return super.codecRawArgument(raw, nativeWriter);
     }
 }
