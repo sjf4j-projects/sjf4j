@@ -101,7 +101,7 @@ class WriteOperations {
         throw new UnsupportedOperationException("No buffered output");
     }
 
-    String bufferedResult(String generator, boolean utf8) {
+    String bufferedResult(String generator) {
         throw new UnsupportedOperationException("No buffered output");
     }
 
@@ -219,7 +219,7 @@ class WriteOperations {
 
     boolean nativeCodecWriter() { return false; }
 
-    String codecRawArgument(String raw, boolean nativeWriter) {
+    String codecRawArgument(String raw) {
         String value = "((" + raw + ") rawValue)";
         switch (raw) {
             case "java.lang.Byte": return value + ".byteValue()";
@@ -236,7 +236,7 @@ class WriteOperations {
     final void writeCodecRaw(JavaWriter out, String generator, String nativeWriter, String raw) {
         boolean useNative = nativeWriter != null;
         call(out, useNative ? nativeWriter : generator,
-                codecRawMethod(raw, useNative), codecRawArgument(raw, useNative));
+                codecRawMethod(raw, useNative), codecRawArgument(raw));
     }
 
     protected static void call(JavaWriter out, String generator, String method, String arguments) {

@@ -97,4 +97,49 @@ class CompiledEnumWriteTest {
         }
     }
 
+    @Test
+    void fastjson2EmitsEnumTablesOnlyForRequestedOutputModes() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/State.java", "package fixture; public enum State { READY }");
+        sources.put("fixture/Model.java", "package fixture; public class Model { public State state = State.READY; }");
+        for (String name : new String[]{"Text", "Bytes", "Writer", "Stream"}) {
+            String method;
+            switch (name) {
+                case "Text": method = "@Write String write(Model value);"; break;
+                case "Bytes": method = "@Write byte[] write(Model value);"; break;
+                case "Writer": method = "@Write void write(Model value, java.io.Writer output);"; break;
+                case "Stream": method = "@Write void write(Model value, java.io.OutputStream output);"; break;
+                default: throw new AssertionError(name);
+            }
+            sources.put("fixture/" + name + ".java", "package fixture; import org.sjf4j.annotation.binding.*; "
+                    + "@CompiledBinder(backend=Backend.FASTJSON2) public interface " + name + " { " + method + " }");
+        }
+        NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(compiled.success, compiled.diagnostics());
+        for (String name : new String[]{"Text", "Bytes", "Writer", "Stream"}) {
+            boolean utf8 = name.equals("Bytes") || name.equals("Stream");
+            String generated = compiled.generatedSource("fixture/" + name + "_Impl.java");
+            assertEquals(utf8, generated.contains("private static final byte[][] "), generated);
+            assertEquals(!utf8, generated.contains("private static final char[][] "), generated);
+        }
+        try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
+            Class<?> modelType = loader.loadClass("fixture.Model");
+            Object model = modelType.getConstructor().newInstance();
+            Object text = loader.loadClass("fixture.Text_Impl").getConstructor().newInstance();
+            Object bytes = loader.loadClass("fixture.Bytes_Impl").getConstructor().newInstance();
+            Object writer = loader.loadClass("fixture.Writer_Impl").getConstructor().newInstance();
+            Object stream = loader.loadClass("fixture.Stream_Impl").getConstructor().newInstance();
+            String expected = "{\"state\":\"READY\"}";
+            assertEquals(expected, text.getClass().getMethod("write", modelType).invoke(text, model));
+            assertEquals(expected, new String((byte[]) bytes.getClass().getMethod("write", modelType)
+                    .invoke(bytes, model), StandardCharsets.UTF_8));
+            java.io.StringWriter chars = new java.io.StringWriter();
+            writer.getClass().getMethod("write", modelType, java.io.Writer.class).invoke(writer, model, chars);
+            assertEquals(expected, chars.toString());
+            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+            stream.getClass().getMethod("write", modelType, java.io.OutputStream.class).invoke(stream, model, output);
+            assertEquals(expected, output.toString(StandardCharsets.UTF_8));
+        }
+    }
+
 }

@@ -1,14 +1,12 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.Backend;
-import org.sjf4j.annotation.binding.Format;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.processor.code.GeneratedClass;
 
 /** Compile-time description of one concrete binding backend. */
 final class BackendSpec {
 
-    private final Format format;
     private final Backend backend;
     private final String binderType;
     private final String parserType;
@@ -24,9 +22,8 @@ final class BackendSpec {
      */
     private final String libraryMarkerType;
 
-    BackendSpec(Format format, Backend backend, String binderType,
+    BackendSpec(Backend backend, String binderType,
                 String parserType, String generatorType, String libraryMarkerType) {
-        this.format = Asserts.notNull(format, "format");
         this.backend = Asserts.notNull(backend, "backend");
         this.binderType = Asserts.notNull(binderType, "binderType");
         this.parserType = Asserts.notNull(parserType, "parserType");
@@ -34,10 +31,6 @@ final class BackendSpec {
         this.readOperations = ReadOperations.forBackend(backend);
         this.writeOperations = WriteOperations.forBackend(backend);
         this.libraryMarkerType = libraryMarkerType;
-    }
-
-    Format format() {
-        return format;
     }
 
     Backend backend() {

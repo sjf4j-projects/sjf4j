@@ -18,7 +18,7 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
     @Override void writeHelperNull(JavaWriter out, String generator, String nativeGenerator) {
         writeNull(out, nativeGenerator);
     }
-    @Override String bufferedResult(String generator, boolean utf8) {
+    @Override String bufferedResult(String generator) {
         return generator + (utf8 ? ".toBytes()" : ".toString()");
     }
 
