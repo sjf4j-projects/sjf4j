@@ -91,8 +91,10 @@ Fastjson2 retains its packed-name and native scalar optimizations.
 
 `streaming.WriteOperations` owns output token, separator, encoded-name,
 scalar, enum and typed-raw write generation. Native strategies retain their
-concrete generator APIs, including Jackson fused string members and Fastjson2
-UTF-8/UTF-16 encoded names. `StructuralWriteEmitter` owns Binding traversal
+concrete generator APIs where required, including Fastjson2 UTF-8/UTF-16
+encoded names. Jackson compiled writes use the logical generator throughout,
+retaining prepared names, encoded enum strings, null-specialized string member
+helpers and indexed list traversal without exposing native generator types. `StructuralWriteEmitter` owns Binding traversal
 and null inclusion; `WriteEmitter` owns the shared value dispatch, recursive
 helpers, codec selection and runtime fallback for all output strategies.
 The same structure and leaf generation handles logical and native writers.
