@@ -1,6 +1,15 @@
 package org.sjf4j.processor;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.binding.Binder;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
+import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.backend.jackson3.binding.Jackson3Binder;
+import org.sjf4j.backend.fastjson2.binding.Fastjson2Binder;
+import org.sjf4j.backend.gson.binding.GsonBinder;
+import org.sjf4j.backend.jsonp.binding.JsonpBinder;
+import org.sjf4j.backend.snake.binding.SnakeBinder;
 
 import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
@@ -123,6 +132,9 @@ class CompiledBinderOptionalWriteTest {
                     Class<?> writerType = target.getClass();
                     Map<?,?> full = (Map<?,?>) parseObject.invoke(binder,
                             writerType.getMethod("write", modelType).invoke(target, model));
+                    Binder<?, ?> runtime = runtime(backend, new NodeConfig(include));
+                    assertEquals(runtime.readNode(runtime.writeNodeAsString(modelType.getConstructor().newInstance()), Map.class),
+                            full, backend + ": Runtime POJO parity");
                     assertEquals(9, ((Number) ((Map<?,?>) full.get("child")).get("id")).intValue(), backend);
                     assertEquals(0, ((Number) full.get("count")).intValue(), backend);
                     assertEquals(1.25, ((Number) full.get("ratio")).doubleValue(), backend);
@@ -199,12 +211,14 @@ class CompiledBinderOptionalWriteTest {
                     dynamicMap.put("null", null);
                     Map<?,?> dynamicRaw = (Map<?,?>) parseObject.invoke(binder, writerType.getMethod("dynamicMap", Map.class)
                             .invoke(target, dynamicMap));
+                    assertEquals(runtime.readNode(runtime.writeNodeAsString(dynamicMap), Map.class), dynamicRaw, backend);
                     assertEquals(include, dynamicRaw.containsKey("empty"), backend);
                     assertEquals(include, dynamicRaw.containsKey("null"), backend);
                     assertEquals(0, ((Number) dynamicRaw.get("present")).intValue(), backend);
                     Class<?> jojoType = loader.loadClass("fixture.Binder$Jojo");
                     Object jojo = jojoType.getConstructor().newInstance();
                     Map<?,?> jojoRaw = (Map<?,?>) parseObject.invoke(binder, writerType.getMethod("jojo", jojoType).invoke(target, jojo));
+                    assertEquals(runtime.readNode(runtime.writeNodeAsString(jojo), Map.class), jojoRaw, backend);
                     for (String key : List.of("declared", "empty", "nil")) {
                         assertEquals(include, jojoRaw.containsKey(key), backend + ": " + key);
                         assertNull(jojoRaw.get(key), backend);
@@ -218,6 +232,19 @@ class CompiledBinderOptionalWriteTest {
                 }
                 assertEquals(8, modelType.getMethod("calls").invoke(model), backend);
             }
+        }
+    }
+
+    private static Binder<?, ?> runtime(String backend, NodeConfig config) {
+        switch (backend) {
+            case "JACKSON2": return new Jackson2Binder(config);
+            case "JACKSON3": return new Jackson3Binder(config);
+            case "FASTJSON2": return new Fastjson2Binder(config);
+            case "GSON": return new GsonBinder(config);
+            case "JSONP": return new JsonpBinder(config);
+            case "SIMPLE": return new SimpleJsonBinder(config);
+            case "SNAKE": return new SnakeBinder(config);
+            default: throw new AssertionError(backend);
         }
     }
 
