@@ -51,58 +51,44 @@ class Jackson2ParserTest {
     }
 
     @Test
-    void nativeArrayTraversalHandsTokensBackToScalarAndRawReaders() throws Exception {
+    void logicalArrayTraversalConsumesPendingScalarAndRawValues() throws Exception {
         try (Jackson2Parser reader = parser("[7,null,\"Ada\",{\"id\":2},[true,null]]")) {
-            JsonParser nativeParser = reader.nativeParser();
-            assertEquals(com.fasterxml.jackson.core.JsonToken.START_ARRAY, nativeParser.nextToken());
-
-            assertEquals(com.fasterxml.jackson.core.JsonToken.VALUE_NUMBER_INT, nativeParser.nextToken());
-            reader.reuseCurrentToken();
+            assertTrue(reader.beginArray());
+            assertTrue(reader.nextElement());
             assertThrows(IllegalStateException.class, reader::nativeParser);
-            assertThrows(IllegalStateException.class, reader::reuseCurrentToken);
             assertEquals(7, reader.readIntValue());
-
-            assertEquals(com.fasterxml.jackson.core.JsonToken.VALUE_NULL, nativeParser.nextToken());
-            reader.reuseCurrentToken();
+            assertTrue(reader.nextElement());
             assertNull(reader.readString());
-
-            assertEquals(com.fasterxml.jackson.core.JsonToken.VALUE_STRING, nativeParser.nextToken());
-            reader.reuseCurrentToken();
+            assertTrue(reader.nextElement());
             assertEquals("Ada", reader.readString());
-
-            assertEquals(com.fasterxml.jackson.core.JsonToken.START_OBJECT, nativeParser.nextToken());
-            reader.reuseCurrentToken();
+            assertTrue(reader.nextElement());
             assertEquals(2, ((Map<?, ?>) reader.readRaw(NodeConfig.DEFAULT)).get("id"));
-
-            assertEquals(com.fasterxml.jackson.core.JsonToken.START_ARRAY, nativeParser.nextToken());
-            reader.reuseCurrentToken();
+            assertTrue(reader.nextElement());
             assertEquals(Arrays.asList(true, null), reader.readRaw(NodeConfig.DEFAULT));
-
-            assertEquals(com.fasterxml.jackson.core.JsonToken.END_ARRAY, nativeParser.nextToken());
+            assertFalse(reader.nextElement());
             reader.end();
         }
     }
 
     @Test
-    void nativeNameMatcherHandlesExpectedAliasesUnknownAndReorderedProperties() throws Exception {
+    void logicalNameMatcherHandlesExpectedAliasesUnknownAndReorderedProperties() throws Exception {
         Jackson2NameMatcher matcher = new Jackson2NameMatcher(
                 new String[]{"id", "name"}, new String[][]{{"identifier"}, {"alias"}});
         try (Jackson2Parser reader = parser(
                 "{\"name\":\"Ada\",\"unknown\":[1,{\"nested\":true}],"
                         + "\"identifier\":7,\"alias\":\"Grace\"}")) {
-            JsonParser nativeParser = reader.nativeParser();
-            assertEquals(com.fasterxml.jackson.core.JsonToken.START_OBJECT, nativeParser.nextToken());
+            assertTrue(reader.beginObject());
 
-            assertEquals(1, matcher.matchNext(nativeParser, 0));
+            assertEquals(1, reader.nextNameMatch(matcher, 0));
             assertEquals("Ada", reader.readString());
-            assertEquals(NameMatcher.UNKNOWN, matcher.matchNext(nativeParser, 1));
+            assertEquals(NameMatcher.UNKNOWN, reader.nextNameMatch(matcher, 1));
             reader.skip();
 
-            assertEquals(0, matcher.matchNext(nativeParser, 1));
+            assertEquals(0, reader.nextNameMatch(matcher, 1));
             assertEquals(7, reader.readIntValue());
-            assertEquals(1, matcher.matchNext(nativeParser, 1));
+            assertEquals(1, reader.nextNameMatch(matcher, 1));
             assertEquals("Grace", reader.readString());
-            assertEquals(NameMatcher.OBJECT_END, matcher.matchNext(nativeParser, 0));
+            assertEquals(NameMatcher.OBJECT_END, reader.nextNameMatch(matcher, 0));
             reader.end();
         }
     }
