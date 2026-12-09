@@ -13,13 +13,6 @@ final class BindingPlan {
         WRITE_TO
     }
 
-    enum ReadInput {
-        STRING,
-        BYTES,
-        INPUT_STREAM,
-        READER
-    }
-
     enum WriteOutput {
         STRING,
         BYTES,
@@ -30,26 +23,23 @@ final class BindingPlan {
     private final ResolvedMethod method;
     private final Direction direction;
     private final TypeMirror valueType;
-    private final ReadInput readInput;
     private final WriteOutput writeOutput;
 
     private BindingPlan(ResolvedMethod method, Direction direction, TypeMirror valueType,
-                        ReadInput readInput, WriteOutput writeOutput) {
+                        WriteOutput writeOutput) {
         this.method = Asserts.notNull(method, "method");
         this.direction = Asserts.notNull(direction, "direction");
         this.valueType = Asserts.notNull(valueType, "valueType");
-        this.readInput = readInput;
         this.writeOutput = writeOutput;
     }
 
-    static BindingPlan readFrom(ResolvedMethod method, TypeMirror valueType, ReadInput input) {
-        return new BindingPlan(method, Direction.READ_FROM, valueType,
-                Asserts.notNull(input, "input"), null);
+    static BindingPlan readFrom(ResolvedMethod method, TypeMirror valueType) {
+        return new BindingPlan(method, Direction.READ_FROM, valueType, null);
     }
 
     static BindingPlan writeTo(ResolvedMethod method, TypeMirror valueType, WriteOutput output) {
         return new BindingPlan(method, Direction.WRITE_TO, valueType,
-                null, Asserts.notNull(output, "output"));
+                Asserts.notNull(output, "output"));
     }
 
     ResolvedMethod method() {
@@ -62,10 +52,6 @@ final class BindingPlan {
 
     TypeMirror valueType() {
         return valueType;
-    }
-
-    ReadInput readInput() {
-        return readInput;
     }
 
     WriteOutput writeOutput() {
