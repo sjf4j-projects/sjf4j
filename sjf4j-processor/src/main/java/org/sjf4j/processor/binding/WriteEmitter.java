@@ -74,6 +74,11 @@ final class WriteEmitter {
         return includeNulls ? "org.sjf4j.NodeConfig.DEFAULT" : "org.sjf4j.NodeConfig.OMIT_NULLS";
     }
 
+    /** Delegates a value to Runtime Binding with this operation's null policy. */
+    void writeRuntimeValue(JavaWriter out, String generator, String expression) {
+        out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", " + expression + ", " + runtimeConfig() + ");");
+    }
+
     boolean hasEnumFields() { return !enumFields.isEmpty(); }
 
     void emitEnumFields(JavaWriter out) {
@@ -233,7 +238,7 @@ final class WriteEmitter {
         // existing whole-root fallback rules.
         if (!ops.nativeOutput() && !value.isCodec()
                 && (!includeNulls || !requiresWriteHelper(value))) {
-            ops.writeRuntimeValue(out, generator, source, runtimeConfig());
+            writeRuntimeValue(out, generator, source);
         } else {
             String nativeGenerator = null;
             String item = "item";
@@ -266,7 +271,7 @@ final class WriteEmitter {
 
         out.beginBlock("if (!" + cursor.supportsEncodedNames(nativeGenerator) + ")");
         cursor.start(out, generator);
-        cursor.writeRuntimeValue(out, generator, source, runtimeConfig());
+        writeRuntimeValue(out, generator, source);
         cursor.end(out, generator);
         emitBufferedResult(out, cursor, generator, nativeGenerator, target, output, true);
         out.endBlock();
@@ -355,7 +360,7 @@ final class WriteEmitter {
         }
         if (value.helperRequired()) {
             if (!requiresWriteHelper(value)) {
-                cursor.writeRuntimeValue(out, generator, expression, runtimeConfig());
+                writeRuntimeValue(out, generator, expression);
                 return;
             }
             boolean guard = cursor.nativeOutput() && !knownNonNull;
@@ -377,7 +382,7 @@ final class WriteEmitter {
             case RUNTIME:
             case JSON_OBJECT:
             case JSON_ARRAY:
-                cursor.writeRuntimeValue(out, generator, expression, runtimeConfig());
+                writeRuntimeValue(out, generator, expression);
                 return;
             default:
                 break;
