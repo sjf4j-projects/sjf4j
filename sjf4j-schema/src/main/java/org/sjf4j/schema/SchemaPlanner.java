@@ -3,7 +3,6 @@ package org.sjf4j.schema;
 import org.sjf4j.JsonType;
 import org.sjf4j.Nodes;
 import org.sjf4j.path.PathSegment;
-import org.sjf4j.util.Asserts;
 
 import java.net.URI;
 import java.util.ArrayList;
