@@ -3,6 +3,9 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.annotation.binding.Format;
 import org.sjf4j.util.Asserts;
+import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.processor.streaming.ReadOperations;
+import org.sjf4j.processor.streaming.WriteOperations;
 
 /** Compile-time description of one concrete binding backend. */
 final class BackendSpec {
@@ -12,6 +15,8 @@ final class BackendSpec {
     private final String binderType;
     private final String parserType;
     private final String generatorType;
+    private final ReadOperations readOperations;
+    private final WriteOperations writeOperations;
 
     /*
      * Marker from the native backend library itself. This is deliberately
@@ -28,6 +33,8 @@ final class BackendSpec {
         this.binderType = Asserts.notNull(binderType, "binderType");
         this.parserType = Asserts.notNull(parserType, "parserType");
         this.generatorType = Asserts.notNull(generatorType, "generatorType");
+        this.readOperations = ReadOperations.forBackend(backend);
+        this.writeOperations = WriteOperations.forBackend(backend);
         this.libraryMarkerType = libraryMarkerType;
     }
 
@@ -55,4 +62,22 @@ final class BackendSpec {
         return libraryMarkerType;
     }
 
+    ReadOperations readOperations() {
+        return readOperations;
+    }
+
+    WriteOperations writeOperations() {
+        return writeOperations;
+    }
+
+    /** Fastjson2 fixes the native numeric policy once, at construction. */
+    void configureBinder(GeneratedClass generated, boolean exactNumbers) {
+        boolean fastjson2 = backend == Backend.FASTJSON2;
+        generated.enableBackendBinder(binderType,
+                fastjson2 && exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "");
+        generated.addField(out -> out.line("private final " + binderType + " binder;"));
+        String policy = fastjson2 ? ".forCompiledRead(" + exactNumbers + ")" : "";
+        generated.addConstructorInitializer(out -> out.line("this.binder = "
+                + "org.sjf4j.util.Asserts.notNull(backendBinder, \"backendBinder\")" + policy + ";"));
+    }
 }

@@ -41,7 +41,7 @@ final class ReadEmitter {
         this.parserType = backend.parserType();
         this.names = names;
         this.exactNumbers = exactNumbers;
-        this.operations = ReadOperations.forBackend(backend.backend());
+        this.operations = backend.readOperations();
         this.nativeOperations = operations.nativeOperations();
         this.enums = operations.nativeEnums() ? new EnumReadEmitter(names, operations) : null;
     }

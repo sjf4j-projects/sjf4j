@@ -1,7 +1,6 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.CompiledBinder;
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.method.ResolvedMethod;
@@ -56,11 +55,11 @@ public final class BindingGenerator {
 
         if (!generated.isValid()) return;
 
-        configureBackendBinder(generated, backend, exactNumbers);
+        backend.configureBinder(generated, exactNumbers);
 
         BindingNames bindingNames = new BindingNames(generated.names());
         BindingCompiler compiler = new BindingCompiler(
-                context, bindingNames, context.metadata, backend.backend());
+                context, bindingNames, context.metadata, backend);
         List<BindingCompiler.CompiledMethod> compiled =
                 new ArrayList<BindingCompiler.CompiledMethod>(plans.size());
 
@@ -86,17 +85,5 @@ public final class BindingGenerator {
 
         emitter.emitEnumFields(generated);
         generated.write();
-    }
-
-    /** Fastjson2 fixes the native numeric policy once, at construction. */
-    private void configureBackendBinder(GeneratedClass generated, BackendSpec backend,
-                                        boolean exactNumbers) {
-        boolean fastjson2 = backend.backend() == Backend.FASTJSON2;
-        generated.enableBackendBinder(backend.binderType(),
-                fastjson2 && exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "");
-        generated.addField(out -> out.line("private final " + backend.binderType() + " binder;"));
-        String policy = fastjson2 ? ".forCompiledRead(" + exactNumbers + ")" : "";
-        generated.addConstructorInitializer(out -> out.line("this.binder = "
-                + "org.sjf4j.util.Asserts.notNull(backendBinder, \"backendBinder\")" + policy + ";"));
     }
 }

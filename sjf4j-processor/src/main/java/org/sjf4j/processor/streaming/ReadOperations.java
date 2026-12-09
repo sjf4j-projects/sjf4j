@@ -63,6 +63,11 @@ public class ReadOperations {
         throw new UnsupportedOperationException("No native matcher");
     }
 
+    /** Whether the cursor can match a declared discriminator name directly. */
+    public boolean supportsDiscriminatorMatcher() {
+        return false;
+    }
+
     /** Whether this cursor uses compiled property-name matching. */
     public boolean usesNameMatcher() {
         return false;

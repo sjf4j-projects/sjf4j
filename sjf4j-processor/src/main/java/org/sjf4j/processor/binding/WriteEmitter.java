@@ -31,7 +31,7 @@ final class WriteEmitter {
 
     WriteEmitter(BackendSpec backend, BindingNames names, boolean includeNulls) {
         this.backend = backend;
-        this.ops = WriteOperations.forBackend(backend.backend());
+        this.ops = backend.writeOperations();
         this.names = names;
         this.includeNulls = includeNulls;
     }
