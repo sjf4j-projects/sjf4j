@@ -1,18 +1,34 @@
 package org.sjf4j.testbench.binding.runtime;
 
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeConfig;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.backend.fastjson2.binding.Fastjson2Binder;
+import org.sjf4j.backend.fastjson2.binding.Fastjson2NameMatcher;
 import org.sjf4j.backend.gson.binding.GsonBinder;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher;
 import org.sjf4j.backend.jackson3.binding.Jackson3Binder;
+import org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher;
 import org.sjf4j.backend.jsonp.binding.JsonpBinder;
 import org.sjf4j.backend.snake.binding.SnakeBinder;
 import org.sjf4j.binding.Binder;
+import org.sjf4j.binding.NameMatcher;
+import org.sjf4j.binding.StreamingGenerator;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.exception.BindingException;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -157,4 +173,116 @@ class LogicalCursorBackendTest {
         }
     }
 
+
+    private static NameMatcher matcher(Binder<?, ?> binder) {
+        String[] names = {"items", "last"};
+        String[][] aliases = {{"entries"}, {}};
+        if (binder instanceof Jackson2Binder) return new Jackson2NameMatcher(names, aliases);
+        if (binder instanceof Jackson3Binder) return new Jackson3NameMatcher(names, aliases);
+        if (binder instanceof Fastjson2Binder) return new Fastjson2NameMatcher(names, aliases);
+        return new NameMatcher(names, aliases);
+    }
+
+    @Test
+    void mixedNameMatchingAndRawReadsAcrossInputKinds() throws Exception {
+        String input = "{\"entries\":[{\"n\":1},null],\"ignored\":{\"nested\":[true]},"
+                + "\"plain\":[],\"last\":7}";
+        byte[] bytes = input.getBytes(StandardCharsets.UTF_8);
+        for (Binder<?, ?> binder : backends()) {
+            NameMatcher names = matcher(binder);
+            try (StreamingParser parser = binder.createParser(input)) {
+                checkMixedCursor(parser, names);
+            }
+            try (StreamingParser parser = binder.createParser(bytes)) {
+                checkMixedCursor(parser, names);
+            }
+            try (StreamingParser parser = binder.createParser(new StringReader(input))) {
+                checkMixedCursor(parser, names);
+            }
+            try (StreamingParser parser = binder.createParser(new ByteArrayInputStream(bytes))) {
+                checkMixedCursor(parser, names);
+            }
+        }
+    }
+
+    private static void checkMixedCursor(StreamingParser parser, NameMatcher names) throws Exception {
+        parser.start();
+        assertTrue(parser.beginObject());
+        assertEquals(0, parser.nextNameMatch(names, 1));
+        assertEquals(JsonType.ARRAY, parser.peek());
+        assertEquals(JsonType.ARRAY, parser.peek());
+        assertFalse(parser.readIfNull());
+        assertTrue(parser.beginArray());
+        assertTrue(parser.nextElement());
+        assertEquals(JsonType.OBJECT, parser.peek());
+        Map<String, Object> raw = parser.readRawObject(NodeConfig.DEFAULT);
+        assertInstanceOf(LinkedHashMap.class, raw);
+        assertEquals(1, raw.get("n"));
+        assertTrue(parser.nextElement());
+        assertTrue(parser.readIfNull());
+        assertFalse(parser.nextElement());
+        assertEquals(NameMatcher.UNKNOWN, parser.nextNameMatch(names, 1));
+        assertEquals("ignored", parser.currentName());
+        assertEquals(JsonType.OBJECT, parser.peek());
+        parser.skip();
+        assertEquals("plain", parser.nextName());
+        List<Object> empty = parser.readRawArray(NodeConfig.DEFAULT);
+        assertInstanceOf(ArrayList.class, empty);
+        assertTrue(empty.isEmpty());
+        assertEquals(1, parser.nextNameMatch(names, 1));
+        assertEquals(7, parser.readIntValue());
+        assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(names, 0));
+        parser.end();
+    }
+
+    @Test
+    void mixedGeneratorOperationsAcrossOutputKinds() throws Exception {
+        for (Binder<?, ?> binder : backends()) {
+            StringWriter chars = new StringWriter();
+            try (StreamingGenerator generator = binder.createGenerator(chars)) {
+                writeMixedDocument(generator);
+            }
+            try (StreamingParser parser = binder.createParser(chars.toString())) {
+                checkMixedDocument(parser);
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (StreamingGenerator generator = binder.createGenerator(bytes)) {
+                writeMixedDocument(generator);
+            }
+            try (StreamingParser parser = binder.createParser(bytes.toByteArray())) {
+                checkMixedDocument(parser);
+            }
+        }
+    }
+
+    private static void writeMixedDocument(StreamingGenerator generator) throws Exception {
+        generator.start();
+        generator.beginObject();
+        generator.writeName("items");
+        generator.beginArray();
+        generator.writeRaw(Map.of("n", 1), NodeConfig.DEFAULT);
+        generator.writeArraySeparator();
+        generator.writeNull();
+        generator.endArray();
+        generator.writeName(generator.createCompiledName("last"), true);
+        generator.writeIntValue(7);
+        generator.endObject();
+        generator.end();
+    }
+
+    private static void checkMixedDocument(StreamingParser parser) throws Exception {
+        parser.start();
+        assertTrue(parser.beginObject());
+        assertEquals("items", parser.nextName());
+        assertTrue(parser.beginArray());
+        assertTrue(parser.nextElement());
+        assertEquals(Map.of("n", 1), parser.readRawObject(NodeConfig.DEFAULT));
+        assertTrue(parser.nextElement());
+        assertTrue(parser.readIfNull());
+        assertFalse(parser.nextElement());
+        assertEquals("last", parser.nextName());
+        assertEquals(7, parser.readIntValue());
+        assertNull(parser.nextName());
+        parser.end();
+    }
 }
