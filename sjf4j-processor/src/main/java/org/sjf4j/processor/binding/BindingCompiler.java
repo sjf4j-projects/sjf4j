@@ -322,8 +322,7 @@ final class BindingCompiler {
             case OPTIONAL_INT:
             case OPTIONAL_LONG:
             case OPTIONAL_DOUBLE:
-                if (direction == BindingPlan.Direction.READ_FROM) return BindingValue.Kind.OPTIONAL;
-                return unsupported(method, generated, type, "Optional compiled write is not yet supported");
+                return BindingValue.Kind.OPTIONAL;
 
             case COMPILE_TIME_UNKNOWN:
                 return direction == BindingPlan.Direction.READ_FROM && context.metadata.externalNode(type) != null
@@ -628,6 +627,14 @@ final class BindingCompiler {
         if (context.types.isOneOfType(type)) return true;
 
         switch (kind) {
+            case OPTIONAL:
+            case OPTIONAL_INT:
+            case OPTIONAL_LONG:
+            case OPTIONAL_DOUBLE:
+                TypeMirror content = context.types.optionalReadType(type);
+                return content != null && !context.types.nodeKind(content).isValueCodec()
+                        && !context.types.isOneOfType(content) && !context.types.isExternalNode(content)
+                        && canCompileOneOfWriteGraph(content, visited, false);
             case COMPILE_TIME_UNKNOWN:
             case OBJECT_JSON_OBJECT:
             case ARRAY_JSON_ARRAY:
@@ -1069,9 +1076,15 @@ final class BindingCompiler {
     /** Resolve one wrapper layer; the child uses the same recursive binding plan. */
     private boolean compileOptional(BindingValue value, ExecutableElement method, GeneratedClass generated) {
         value.optionalKind(context.types.nodeKind(value.type()));
-        TypeMirror content = context.types.optionalWriteType(value.type());
+        TypeMirror content = value.direction() == BindingPlan.Direction.READ_FROM
+                ? context.types.optionalWriteType(value.type())
+                : context.types.optionalReadType(value.type());
         if (content == null) {
             unsupported(method, generated, value.type(), "Optional content must be a concrete binding target");
+            return false;
+        }
+        if (context.types.isExternalNode(content)) {
+            unsupported(method, generated, value.type(), "Direct Optional composition with OneOf, ValueCodec or ExternalNode is not yet supported");
             return false;
         }
         BindingValue child = compileValue(value.direction(), content, method, generated);
