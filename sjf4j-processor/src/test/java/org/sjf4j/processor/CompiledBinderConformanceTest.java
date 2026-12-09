@@ -357,7 +357,7 @@ class CompiledBinderConformanceTest {
     }
 
     @Test
-    void jackson3NativeContainerGenerationPreservesItsNameMatcher() throws Exception {
+    void jackson3LogicalAndFullyNativeCursorGeneration() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Bean.java",
                 "package fixture; public class Bean {"
@@ -370,6 +370,7 @@ class CompiledBinderConformanceTest {
                 "package fixture; import org.sjf4j.annotation.binding.*;"
                         + "@CompiledBinder(backend=Backend.JACKSON3) public interface Binder {"
                         + " @Read Bean bean(byte[] json);"
+                        + " @Read Bean bean(String json);"
                         + " @Read java.util.List<Bean> beans(byte[] json);"
                         + " @Read java.util.List<String> strings(byte[] json);"
                         + " @Read String[] array(byte[] json);"
@@ -379,14 +380,17 @@ class CompiledBinderConformanceTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(generated.contains("JsonParser nativeParser = parser.nativeParser();"), generated);
-        assertTrue(generated.contains("while (nativeParser.nextToken() != JsonToken.END_ARRAY)"), generated);
-        assertTrue(generated.contains("parser.readCurrentString()"), generated);
-        assertTrue(generated.contains("parser.reuseCurrentToken();"), generated);
+        assertFalse(generated.contains("JsonParser nativeParser = parser.nativeParser();"), generated);
+        assertTrue(generated.contains(".nativeParser()"), generated);
+        assertFalse(generated.contains("parser.readCurrentString()"), generated);
+        assertFalse(generated.contains("parser.reuseCurrentToken();"), generated);
         assertTrue(generated.contains("parser.nextNameMatch("), generated);
         assertFalse(generated.contains("nextNameMatchAndToken("), generated);
         assertTrue(generated.contains("if (nameIndex >= 0)"), generated);
-        assertFalse(generated.contains("while (parser.nextElement())"), generated);
+        assertTrue(generated.contains("while (parser.nextElement())"), generated);
+        assertTrue(generated.contains("parser.beginObject()"), generated);
+        assertTrue(generated.contains("parser.beginArray()"), generated);
+        assertTrue(generated.contains("parser.nextToken()) != JsonToken.END_ARRAY"), generated);
     }
 
     @Test

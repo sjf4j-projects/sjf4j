@@ -67,26 +67,15 @@ public final class Jackson3Parser extends StreamingParser {
     }
 
     /**
-     * Access the native Jackson 3 cursor for compiled structural traversal.
-     * A pending lookahead token must be consumed before switching cursors.
-     * @return the native Jackson parser
+     * Returns the native parser for a complete native read, with no pending
+     * logical lookahead. Do not interleave native token traversal with logical reads.
+     * @return the underlying Jackson parser
      */
     public JsonParser nativeParser() {
         if (prefetched) {
             throw new IllegalStateException("cannot access native parser with pending lookahead token");
         }
         return parser;
-    }
-
-    /**
-     * Hand a token advanced by the compiled native array loop to a consuming
-     * wrapper read. Its next read must use the current token, not advance again.
-     */
-    public void reuseCurrentToken() {
-        if (prefetched || parser.currentToken() == null) {
-            throw new IllegalStateException("cannot adopt a pending or absent native token");
-        }
-        prefetched = true;
     }
 
     /* --------------------------------------------------------------
@@ -346,23 +335,6 @@ public final class Jackson3Parser extends StreamingParser {
             return null;
         }
         throw expected("string or null", current);
-    }
-
-    /**
-     * Read the native array element already selected by nextToken(), without
-     * advancing or changing the wrapper's lookahead state.
-     * @return the string value, or null for JSON null
-     * @throws IOException if the current token is not a string or null, or reading fails
-     */
-    public String readCurrentString() throws IOException {
-        JsonToken token = parser.currentToken();
-        if (token == JsonToken.VALUE_STRING) {
-            return parser.getString();
-        }
-        if (token == JsonToken.VALUE_NULL) {
-            return null;
-        }
-        throw expected("string or null", token);
     }
 
     @Override

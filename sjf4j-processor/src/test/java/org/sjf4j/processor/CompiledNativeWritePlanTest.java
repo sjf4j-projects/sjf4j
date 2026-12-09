@@ -49,7 +49,7 @@ class CompiledNativeWritePlanTest {
                 assertFalse(body(generated, "String writeNumber(").contains(".nativeGenerator()"), backend);
             }
             String bean = body(generated, "private void _writeBean" + suffix + "(");
-            assertTrue(bean.contains(".nativeGenerator()"), backend);
+            assertEquals(!backend.startsWith("JACKSON"), bean.contains(".nativeGenerator()"), backend);
             assertFalse(bean.contains("codecValue == null"), backend);
             assertFalse(bean.contains("rawValue == null"), backend);
             assertTrue(bean.contains(".streamGenerator.write("), backend);

@@ -1,7 +1,6 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.streaming.WriteOperations;
 
 /** Generates a selected-Codec streaming path with raw-type-specialized fallback. */
 final class CodecWriteEmitter {

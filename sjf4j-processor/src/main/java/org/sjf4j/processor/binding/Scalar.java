@@ -1,7 +1,7 @@
-package org.sjf4j.processor.streaming;
+package org.sjf4j.processor.binding;
 
-/** Scalar operation independent of a consumer's binding plan. */
-public enum Scalar {
+/** Scalar operations supported by compiled binding. */
+enum Scalar {
     STRING("String"), CHARACTER("Char"), BOOLEAN("Boolean"), BYTE("Byte"),
     SHORT("Short"), INT("Int"), LONG("Long"), FLOAT("Float"), DOUBLE("Double"),
     NUMBER("Number"), BIG_INTEGER("BigInteger"), BIG_DECIMAL("BigDecimal");

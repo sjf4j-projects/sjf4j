@@ -3,8 +3,6 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.processor.code.GeneratedClass;
-import org.sjf4j.processor.streaming.ReadOperations;
-import org.sjf4j.processor.streaming.WriteOperations;
 
 /** Compile-time description of one concrete binding backend. */
 final class BackendSpec {

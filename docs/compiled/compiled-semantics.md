@@ -75,36 +75,36 @@ adapters retain their direct structural and strict scalar contracts.
 
 ### Logical streaming cursor
 
-The processor's `streaming.ReadOperations` selects logical wrapper or native
-cursor instructions at annotation processing time, independent of Binder plans.
-The operation surface includes logical type/null/skip/raw reads, name matching
-and metadata, container iteration, cursor handoff, packed-name dispatch and
-specialized scalar/enum reads. Packed dispatch accepts plain names and a
-compile-time callback; no Binding property or plan is passed to Streaming.
-The same Binder read emitter generates POJO/JOJO/Creator member traversal and
-collection traversal for logical, hybrid and fully native cursor strategies.
-A fully native strategy is selected only if the entire recursive read plan is
-supported; the native path does not introduce generated runtime dispatch.
-`Jackson3NativeReadOperations` retains the fully native Jackson 3 cursor path.
+The shared streaming contract is the runtime `StreamingParser` and
+`StreamingGenerator` API, not a second polymorphic code-generation API.
+Compiled input Navigator and Validator should emit logical API calls directly;
+extract small shared generation utilities only when actual reuse warrants it.
 
-`streaming.WriteOperations` owns output token, separator, encoded-name,
-scalar, enum and typed-raw write generation. Native strategies retain their
-concrete generator APIs, including Jackson fused string members and Fastjson2
-UTF-8/UTF-16 encoded names. `StructuralWriteEmitter` owns Binding traversal
-and null inclusion; `WriteEmitter` owns the shared value dispatch, recursive
-helpers, codec selection and runtime fallback for all output strategies.
-The same structure and leaf generation handles logical and native writers.
-Output mode capabilities preserve buffered publication, native scalar writes
-and pre-encoded names without a new runtime dispatch layer. No Binding plan
-is passed to the streaming operations.
-Generated code calls the concrete parser APIs directly; construction, property
-assignment, OneOf, codec selection and recursive helper planning remain in Binder.
-Runtime Binding delegation is emitted by `WriteEmitter`, not by the streaming
-instruction layer. Wrapper-only operations require a logical parser; a fully
-native strategy is not a general-purpose replacement for that wrapper.
-Fastjson2's exact-number policy is fixed when its native reader is created;
-other backends may select raw numeric precision per pending value.
+The package-private `binding.ReadOperations` and `binding.WriteOperations`
+are implementation details of Compiled Binder. They reuse structural
+generation across logical and backend-specific strategies without exposing
+Binding metadata or native cursor requirements to other compiled modules.
 
+`ReadOperations` handles Binding's name matching, container traversal and
+scalar/enum instruction generation. `ReadEmitter` owns construction,
+property assignment, OneOf, codec selection and recursive helper planning.
+A fully native strategy is selected only when the entire recursive read plan
+is supported, without generated runtime dispatch. Jackson 2 and wrapper-based
+Jackson 3 use logical traversal throughout; `Jackson3NativeReadOperations`
+retains the complete native Jackson 3 UTF-8 read path. Fastjson2 retains its
+packed-name and native scalar optimizations.
+
+`WriteOperations` handles Binding output tokens, separators, encoded names,
+scalars, enums and typed raw writes. Jackson compiled writes use the logical
+generator throughout, retaining prepared names, encoded enum strings,
+null-specialized string member helpers and indexed list traversal. Fastjson2
+retains its specialized native writer and UTF-8/UTF-16 encoded names.
+`StructuralWriteEmitter` owns traversal and null inclusion; `WriteEmitter`
+owns value dispatch, recursive helpers, codec selection and runtime fallback.
+Native output capabilities are internal to Binding; no new runtime dispatch
+layer is introduced. Fastjson2's exact-number policy is fixed when its native
+reader is created; other backends may select raw numeric precision per pending
+value.
 
 Runtime and future shared streaming code generation use a logical value
 cursor, not a physical token cursor. Backend lookahead and token position
@@ -129,9 +129,11 @@ is pending until consumed.
 Runtime Binding and generated wrapper calls use the same value-oriented
 operations. Inspection returns a JSON type only for a pending value; EOF,
 member names and container ends are not value types. Native generated
-readers retain their specialized physical cursor paths. Streaming code
-generation must own all native/wrapper handoffs; upper-level operation
-emitters must not depend on physical lookahead.
+readers retain their specialized physical cursor paths for complete native
+reads. Jackson wrapper reads no longer transfer token ownership between
+native and logical cursors; native name matching and fused scalar reads are
+internal to the adapter. Upper-level operation emitters must not depend on
+physical lookahead.
 
 The generator uses the corresponding `beginObject` / `beginArray` and
 explicit `endObject` / `endArray` scope operations. Unlike a reader, the
@@ -704,7 +706,7 @@ for each backend.
 
 Current overrides to the semantic matrix:
 
-| Boundary | Backend realization |
+| Boundary | Binding backend realization |
 | --- | --- |
 | JSON Type OneOf | All seven backends compile dispatch where B01 applies |
 | CURRENT key OneOf | Jackson2 implements B03-B05; other backends use F value |
@@ -793,8 +795,8 @@ mode and defined composition boundary, not that every cell becomes D.
 [read]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/ReadEmitter.java
 [bindinghelper]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingHelperEmitter.java
 [write]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/WriteEmitter.java
-[readops]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/ReadOperations.java
-[writeops]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/WriteOperations.java
+[readops]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/ReadOperations.java
+[writeops]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/WriteOperations.java
 [backends]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BackendCatalog.java
 [converter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConverterResolver.java
 [conversion]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConversionCompiler.java

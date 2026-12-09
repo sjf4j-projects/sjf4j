@@ -1,4 +1,4 @@
-package org.sjf4j.processor.streaming;
+package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
 
@@ -6,18 +6,18 @@ import org.sjf4j.processor.code.JavaWriter;
 final class OtherNativeWriteOperations extends NativeWriteOperations {
     private final boolean gson;
     OtherNativeWriteOperations(boolean gson) { super(null); this.gson = gson; }
-    @Override public boolean characterBuffer() { return true; }
-    @Override public String nativeGeneratorType() {
+    @Override boolean characterBuffer() { return true; }
+    @Override String nativeGeneratorType() {
         return gson ? "com.google.gson.stream.JsonWriter" : "jakarta.json.stream.JsonGenerator";
     }
-    @Override public void beginObject(JavaWriter out) { call(out, "nativeGenerator", gson ? "beginObject" : "writeStartObject", ""); }
-    @Override public void endObject(JavaWriter out) { call(out, "nativeGenerator", gson ? "endObject" : "writeEnd", ""); }
-    @Override public void beginArray(JavaWriter out) { call(out, "nativeGenerator", gson ? "beginArray" : "writeStartArray", ""); }
-    @Override public void endArray(JavaWriter out) { call(out, "nativeGenerator", gson ? "endArray" : "writeEnd", ""); }
-    @Override public void writeNull(JavaWriter out, String generator) { call(out, generator, gson ? "nullValue" : "writeNull", ""); }
-    @Override public void writeName(JavaWriter out, String expression) { call(out, "nativeGenerator", gson ? "name" : "writeKey", expression); }
+    @Override void beginObject(JavaWriter out) { call(out, "nativeGenerator", gson ? "beginObject" : "writeStartObject", ""); }
+    @Override void endObject(JavaWriter out) { call(out, "nativeGenerator", gson ? "endObject" : "writeEnd", ""); }
+    @Override void beginArray(JavaWriter out) { call(out, "nativeGenerator", gson ? "beginArray" : "writeStartArray", ""); }
+    @Override void endArray(JavaWriter out) { call(out, "nativeGenerator", gson ? "endArray" : "writeEnd", ""); }
+    @Override void writeNull(JavaWriter out, String generator) { call(out, generator, gson ? "nullValue" : "writeNull", ""); }
+    @Override void writeName(JavaWriter out, String expression) { call(out, "nativeGenerator", gson ? "name" : "writeKey", expression); }
 
-    @Override public void writeScalar(JavaWriter out, String generator, String nativeGenerator,
+    @Override void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                                       Scalar scalar, boolean primitive, String expression) {
         String arg = expression;
         switch (scalar) {
@@ -38,7 +38,7 @@ final class OtherNativeWriteOperations extends NativeWriteOperations {
         call(out, nativeGenerator, gson ? "value" : "write", arg);
     }
 
-    @Override public void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
+    @Override void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
         call(out, nativeGenerator, gson ? "value" : "write", expression + ".name()");
     }
 }

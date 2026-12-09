@@ -2,10 +2,8 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.streaming.WriteOperations;
 import org.sjf4j.processor.code.NameHints;
 import org.sjf4j.processor.code.OptionalEmitter;
-import org.sjf4j.processor.streaming.Scalar;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.NameAllocator;
 
@@ -236,7 +234,7 @@ final class WriteEmitter {
         // A root codec owns its raw representation; its raw writer applies
         // the configured null policy. Other streaming-only roots retain the
         // existing whole-root fallback rules.
-        if (!ops.nativeOutput() && !value.isCodec()
+        if (!ops.directOutput() && !value.isCodec()
                 && (!includeNulls || !requiresWriteHelper(value))) {
             writeRuntimeValue(out, generator, source);
         } else {
@@ -249,8 +247,8 @@ final class WriteEmitter {
                         ops.emitNativeGenerator(out, generator, nativeGenerator);
                     }
                 }
-                item = names.newName("item");
             }
+            if (ops.directOutput()) item = names.newName("item");
             emitValue(out, value, source, generator, nativeGenerator, item, ops, false);
         }
 
@@ -331,7 +329,7 @@ final class WriteEmitter {
             if (StructuralWriteEmitter.needsNativeGenerator(value, cursor)) {
                 cursor.emitNativeGenerator(out, "generator", "nativeGenerator");
             }
-        } else if (value.kind() != BindingValue.Kind.JSON_OBJECT
+        } else if (!cursor.directOutput() && value.kind() != BindingValue.Kind.JSON_OBJECT
                 && value.kind() != BindingValue.Kind.JSON_ARRAY) {
             out.beginBlock("if (value == null)");
             cursor.writeNull(out);
@@ -347,8 +345,8 @@ final class WriteEmitter {
     }
 
     void writeNonNullValue(JavaWriter out, BindingValue value, String expression, WriteOperations cursor) {
-        // Logical wrappers retain their existing null-aware calls.
-        emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, cursor.nativeOutput());
+        // Direct structural writers can use the proven non-null value.
+        emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, cursor.directOutput());
     }
 
     /** Shared leaf and helper dispatch. All decisions are made during annotation processing. */
@@ -363,7 +361,7 @@ final class WriteEmitter {
                 writeRuntimeValue(out, generator, expression);
                 return;
             }
-            boolean guard = cursor.nativeOutput() && !knownNonNull;
+            boolean guard = cursor.directOutput() && !knownNonNull;
             if (guard) {
                 out.beginBlock("if (" + expression + " == null)");
                 cursor.writeHelperNull(out, generator, nativeGenerator);
@@ -391,12 +389,12 @@ final class WriteEmitter {
         Scalar scalar = value.scalar();
         boolean enumeration = value.kind() == BindingValue.Kind.ENUM;
         if (scalar == null && !enumeration) throw new AssertionError("Unsupported write kind " + value.kind());
-        if (!enumeration && (!cursor.nativeOutput() || knownNonNull || value.primitive() || scalar == Scalar.NUMBER)) {
+        if (!enumeration && (!cursor.directOutput() || knownNonNull || value.primitive() || scalar == Scalar.NUMBER)) {
             cursor.writeScalar(out, generator, nativeGenerator, scalar, value.primitive(), expression);
             return;
         }
         if (scalar == Scalar.STRING) {
-            out.line(stringHelper() + "(" + nativeGenerator + ", " + expression + ");");
+            out.line(stringHelper() + "(" + (cursor.nativeOutput() ? nativeGenerator : generator) + ", " + expression + ");");
             return;
         }
         if (enumeration && knownNonNull) {
@@ -409,7 +407,7 @@ final class WriteEmitter {
         String type = scalar == Scalar.CHARACTER && cursor.bufferedOutput() ? "Character" : value.type().toString();
         out.line(type + " " + item + " = " + expression + ";");
         if (scalar == Scalar.CHARACTER && cursor.nullableCharacter()) {
-            cursor.writeNullableCharacter(out, nativeGenerator, item);
+            cursor.writeNullableCharacter(out, cursor.nativeOutput() ? nativeGenerator : generator, item);
         } else {
             out.beginBlock("if (" + item + " == null)");
             cursor.writeNull(out, cursor.nativeOutput() ? nativeGenerator : generator);
@@ -478,7 +476,7 @@ final class WriteEmitter {
     }
 
     boolean needsStringHelper(BindingValue value) {
-        return ops.nativeOutput()
+        return ops.directOutput()
                 && value.direction() == BindingPlan.Direction.WRITE_TO
                 && containsString(value, new HashSet<>());
     }
@@ -489,8 +487,7 @@ final class WriteEmitter {
             case STRING:
                 return true;
             case VALUE_CODEC:
-                // Jackson raw String codecs also emit _writeString, even when
-                // no ordinary String property occurs in the compiled graph.
+                // Preserve helper eligibility for String codecs with prepared-name writers.
                 return ops.supportsStringMember() && value.codecRawType() != null
                         && "java.lang.String".equals(value.codecRawType().toString());
             case ONE_OF:
@@ -540,7 +537,7 @@ final class WriteEmitter {
 
     /** Preserves logical-wrapper helper eligibility and whole-root fallback. */
     boolean requiresWriteHelper(BindingValue value) {
-        return ops.nativeOutput() || fullyConcreteGraph(value, new HashSet<>())
+        return ops.directOutput() || fullyConcreteGraph(value, new HashSet<>())
                 || containsAdaptedValue(value, new HashSet<>());
     }
 

@@ -1,4 +1,4 @@
-package org.sjf4j.processor.streaming;
+package org.sjf4j.processor.binding;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.processor.code.JavaWriter;
@@ -94,7 +94,7 @@ class ReadOperationsTest {
             out.beginBlock("class Generated");
             out.beginBlock("void read()");
             nativeReads.emitObjectStart(out, false, "return;");
-            nativeReads.emitMatchedNameLoopStart(out, "logicalMatcher", "nativeMatcher", true,
+            nativeReads.emitMatchedNameLoopStart(out, "logicalMatcher", "nativeMatcher",
                     () -> out.line("unknown();"));
             out.endBlock();
             out.endBlock();
@@ -118,7 +118,7 @@ class ReadOperationsTest {
     @Test
     void nativeFastPaths() {
         ReadOperations jackson = ReadOperations.forBackend(Backend.JACKSON2);
-        assertTrue(jackson.nativeContainers());
+        assertFalse(jackson.nativeContainers());
         assertNull(jackson.nativeOperations());
         ReadOperations nativeReads = ReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
         assertNotNull(nativeReads);
@@ -126,9 +126,9 @@ class ReadOperationsTest {
         assertTrue(nativeReads.supportsScalar(Scalar.INT));
         assertFalse(nativeReads.supportsScalar(Scalar.CHARACTER));
         assertFalse(nativeReads.usesExpectedNameMatch());
-        assertEquals("parser.readCurrentString()", jackson.arrayElementReadExpression(Scalar.STRING, false, "normal"));
+        assertEquals("normal", jackson.arrayElementReadExpression(Scalar.STRING, false, "normal"));
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.INT, true, "normal"));
-        assertEquals("matcher.matchNext(nativeParser, expectedNameIndex)", jackson.nameMatchExpression("matcher"));
+        assertEquals("parser.nextNameMatch(matcher, expectedNameIndex)", jackson.logicalNameMatch("matcher", "expectedNameIndex"));
         ReadOperations fastjson2 = ReadOperations.forBackend(Backend.FASTJSON2);
         assertTrue(fastjson2.nativeContainers());
         assertTrue(fastjson2.packedNames());
