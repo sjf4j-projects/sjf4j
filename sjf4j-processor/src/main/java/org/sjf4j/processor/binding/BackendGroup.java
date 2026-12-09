@@ -1,32 +1,18 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.Backend;
-import org.sjf4j.annotation.binding.Format;
-import org.sjf4j.util.Asserts;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Ordered backend group for one format.
- *
- * <p>The processor currently owns these groups directly. Keeping the group
- * boundary explicit allows a future provider SPI to contribute equivalent
- * {@link BackendSpec}s without changing binder compilation.</p>
- */
+/** Ordered backend candidates for one format. */
 final class BackendGroup {
 
-    private final Format format;
     private final List<BackendSpec> backends;
 
-    BackendGroup(Format format, List<BackendSpec> backends) {
-        this.format = Asserts.notNull(format, "format");
+    BackendGroup(List<BackendSpec> backends) {
         this.backends = Collections.unmodifiableList(new ArrayList<BackendSpec>(backends));
-    }
-
-    Format format() {
-        return format;
     }
 
     List<BackendSpec> backends() {
