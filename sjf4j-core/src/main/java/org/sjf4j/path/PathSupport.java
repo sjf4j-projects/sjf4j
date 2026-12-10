@@ -22,21 +22,12 @@ public final class PathSupport {
     private PathSupport() {
     }
 
-    /**
-     * Reads a precompiled path of String member names and Integer indexes.
-     * Missing and present-null remain distinct, including negative indexes.
-     */
-    public static Object value(Object current, Object[] selectors, int start,
-                               NodeWalker.Access access) {
-        return _value(current, selectors, start, selectors.length, access);
-    }
-
     /** Reads a filter operand, converting only the final selection to ValueRaw. */
     public static Object valueRaw(Object current, Object[] selectors, int start,
                                   NodeWalker.Access access) {
         int end = selectors.length;
         if (start == end) return valueRaw(current, access);
-        Object owner = _value(current, selectors, start, end - 1, access);
+        Object owner = value(current, selectors, start, end - 1, access);
         if (owner == null || owner == NodeWalker.MISSING) return NodeWalker.MISSING;
         Object selector = selectors[end - 1];
         if (selector instanceof String) return valueRawInObject(owner, (String) selector, access);
@@ -44,8 +35,12 @@ public final class PathSupport {
         return access.present ? valueRaw(access.node, access) : NodeWalker.MISSING;
     }
 
-    private static Object _value(Object current, Object[] selectors, int start, int end,
-                                 NodeWalker.Access access) {
+    /**
+     * Reads the range [start, end) of a precompiled path of String member names
+     * and Integer indexes. Missing and present-null remain distinct.
+     */
+    public static Object value(Object current, Object[] selectors, int start, int end,
+                               NodeWalker.Access access) {
         Object node = current;
         for (int i = start; i < end; i++) {
             if (node == null) return NodeWalker.MISSING;

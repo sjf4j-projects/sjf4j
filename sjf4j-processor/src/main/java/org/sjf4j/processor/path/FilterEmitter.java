@@ -342,7 +342,8 @@ final class FilterEmitter {
 
     private String pathValue(FilterPlan plan, String node, int start) {
         return "org.sjf4j.path.PathSupport." + (plan.valueRaw ? "valueRaw(" : "value(")
-                + node + ", " + paths.get(plan) + ", " + start + ", access)";
+                + node + ", " + paths.get(plan) + ", " + start
+                + (plan.valueRaw ? "" : ", " + plan.members.length) + ", access)";
     }
 
     private String javaType(TypeMirror type) {

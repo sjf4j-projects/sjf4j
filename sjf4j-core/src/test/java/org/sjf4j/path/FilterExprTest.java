@@ -28,8 +28,11 @@ class FilterExprTest {
         FilterExpr.PathExpr present = new FilterExpr.PathExpr(JsonPath.parse("@.nil"));
         assertSame(NodeWalker.MISSING, absent.eval(root, root, access));
         assertSame(NodeWalker.MISSING, absent.evalValue(root, root, access));
-        assertSame(NodeWalker.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, access));
+        assertSame(NodeWalker.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, 1, access));
         assertSame(NodeWalker.MISSING, PathSupport.valueRaw(root, new Object[]{"absent"}, 0, access));
+        assertSame(root, PathSupport.value(root, new Object[]{"absent"}, 0, 0, access));
+        assertSame(null, PathSupport.value(root, new Object[]{"nil", "absent"}, 0, 1, access));
+        assertSame(null, PathSupport.value(root, new Object[]{"absent", "nil"}, 1, 2, access));
         assertSame(NodeWalker.MISSING, PathSupport.valueRaw(NodeWalker.MISSING, access));
         assertSame(null, present.eval(root, root, access));
         assertSame(null, present.evalValue(root, root, access));
