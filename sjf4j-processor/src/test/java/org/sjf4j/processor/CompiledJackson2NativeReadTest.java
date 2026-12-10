@@ -132,11 +132,16 @@ class CompiledJackson2NativeReadTest {
             assertEquals(Map.of("id", 2), mixed.getClass().getField("extra").get(mixed));
             for (String invalid : List.of("", "[]", "{\"name\":1}", "{\"id\":null}",
                     "{\"children\":[{}","{\"unknown\":", "{\"boxed\":true}", "{\"enabled\":null}", "{} {}")) {
-                for (String method : List.of("string", "bytes")) {
-                    boolean utf8 = method.equals("bytes");
+                byte[] bytes = invalid.getBytes(StandardCharsets.UTF_8);
+                String[] methods = {"string", "bytes", "stream", "reader"};
+                Class<?>[] inputs = {String.class, byte[].class, InputStream.class, Reader.class};
+                Object[] arguments = {invalid, bytes, new ByteArrayInputStream(bytes), new StringReader(invalid)};
+                for (int i = 0; i < methods.length; i++) {
+                    String method = methods[i];
+                    Class<?> input = inputs[i];
+                    Object argument = arguments[i];
                     InvocationTargetException failure = assertThrows(InvocationTargetException.class,
-                            () -> type.getMethod(method, utf8 ? byte[].class : String.class)
-                                    .invoke(binder, utf8 ? invalid.getBytes(StandardCharsets.UTF_8) : invalid));
+                            () -> type.getMethod(method, input).invoke(binder, argument));
                     assertInstanceOf(BindingException.class, failure.getCause(), method + ": " + invalid);
                 }
             }
