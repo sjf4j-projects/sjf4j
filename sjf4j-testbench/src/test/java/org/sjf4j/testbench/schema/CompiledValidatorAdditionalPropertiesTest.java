@@ -1,6 +1,10 @@
 package org.sjf4j.testbench.schema;
 
 import org.junit.jupiter.api.Test;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.sjf4j.schema.JsonSchema;
+import org.sjf4j.schema.SchemaPlan;
+import java.util.Optional;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.JsonObject;
 import org.sjf4j.annotation.node.NodeProperty;
@@ -12,12 +16,27 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** JSON Schema keyword semantics are independent of type and POJO/OBNT access. */
 public class CompiledValidatorAdditionalPropertiesTest {
+    private static final String CLOSED = "{\"type\":\"object\",\"required\":[\"a\",\"b\"],"
+            + "\"properties\":{\"a\":{\"type\":\"integer\"},\"b\":{\"type\":\"null\"}},"
+            + "\"additionalProperties\":false}";
+    private static final String OPTIONAL = "{\"type\":\"object\",\"properties\":{"
+            + "\"a\":{\"type\":\"integer\"},\"b\":{\"type\":\"null\"}},\"additionalProperties\":false}";
+
+    public static final class ClosedJojo extends JsonObject {
+        public int a = 1;
+        public Object b;
+    }
+
     @CompiledValidator(fallback = false)
     public interface Checks {
+        @ValidJsonSchema(CLOSED) boolean closed(Object value);
+        @ValidJsonSchema(OPTIONAL) boolean optional(Object value);
+
         @ValidJsonSchema("{\"properties\":{\"foo\":{}},\"additionalProperties\":{\"type\":\"boolean\"}}")
         boolean schemaValues(Object value);
 
@@ -70,6 +89,26 @@ public class CompiledValidatorAdditionalPropertiesTest {
         public Bean(String label, Object flag) {
             this.label = label;
             this.flag = flag;
+        }
+    }
+
+    @Test
+    void closedAndOptionalObjectsMatchRuntimeAcrossRepresentations() throws Exception {
+        Checks checks = CompiledInstances.create(Checks.class);
+        SchemaPlan closed = JsonSchema.fromJson(CLOSED).formulate();
+        SchemaPlan optional = JsonSchema.fromJson(OPTIONAL).formulate();
+        ObjectMapper mapper = new ObjectMapper();
+        ClosedJojo jojo = new ClosedJojo();
+        ClosedJojo extra = new ClosedJojo();
+        extra.put("extra", null);
+        for (Object value : new Object[]{jojo, extra, Optional.of(jojo),
+                mapper.readTree("{\"a\":1,\"b\":null}"),
+                mapper.readTree("{\"a\":1,\"b\":null,\"extra\":2}"),
+                mapper.readTree("{\"a\":1,\"c\":null}"),
+                mapper.readTree("{\"a\":null,\"b\":null}"),
+                mapper.readTree("{\"a\":1}"), mapper.readTree("{}")}) {
+            assertEquals(closed.isValid(value, false), checks.closed(value), String.valueOf(value));
+            assertEquals(optional.isValid(value, false), checks.optional(value), String.valueOf(value));
         }
     }
 
