@@ -1,0 +1,158 @@
+package org.sjf4j.processor;
+
+import org.junit.jupiter.api.Test;
+import org.sjf4j.exception.BindingException;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.io.Reader;
+import java.io.StringReader;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CompiledFastjson2NativeReadTest {
+
+    @Test
+    void nativeOwnedInputsMatchPortable() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Binder.java", """
+                package fixture;
+                import java.util.*;
+                import java.io.*;
+                import java.math.*;
+                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.node.NodeProperty;
+                @CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {
+                    @Read Bean string(String json);
+                    @Read Bean bytes(byte[] json);
+                    @Read Bean stream(InputStream json);
+                    @Read Bean reader(Reader json);
+                    @Read Optional<Bean> optional(byte[] json);
+                    @Read Mixed mixed(byte[] json);
+                    class Bean {
+                        public int id;
+                        @NodeProperty(aliases={"oldName"}) public String name;
+                        public List<Optional<Child>> children;
+                        public Set<String> tags;
+                        public OptionalInt count = OptionalInt.empty();
+                        public Boolean active;
+                        public Integer boxed;
+                        public Byte tiny;
+                        public Short small;
+                        public Long total;
+                        public Float ratio;
+                        public Double score;
+                        public BigInteger big;
+                        public BigDecimal decimal;
+                        public Number number;
+                        public Choice choice;
+                    }
+                    enum Choice { FIRST, SECOND }
+                    class Child { public long id; }
+                    class Mixed { public Bean bean; public Map<String,Object> extra; }
+                }
+                """,
+                "fixture/Portable.java", """
+                package fixture;
+                import org.sjf4j.annotation.binding.*;
+                @CompiledBinder(backend=Backend.FASTJSON2, implementation=Implementation.PORTABLE)
+                public interface Portable {
+                    @Read Binder.Bean string(String json);
+                    @Read Binder.Bean bytes(byte[] json);
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String source = result.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(source.contains("Native(com.alibaba.fastjson2.JSONReader parser)"), source);
+        assertTrue(source.contains("nativeParser.nextIfName4Match"), source);
+        assertTrue(source.contains(".matchName(parser)"), source);
+        assertTrue(source.contains("Fastjson2NativeReadSupport.requireArrayElement(parser)"), source);
+        assertTrue(source.contains("Fastjson2NativeReadSupport.readIfNull(parser)"), source);
+        assertTrue(source.contains("parser.readInt32Value()"), source);
+        assertTrue(source.contains("parser.nextNameMatch("), source);
+        String portableSource = result.generatedSource("fixture/Portable_Impl.java");
+        assertFalse(portableSource.contains(".nativeParser()"), portableSource);
+
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Binder_Impl");
+            Object binder = type.getConstructor().newInstance();
+            Class<?> portableType = loader.loadClass("fixture.Portable_Impl");
+            Object portable = portableType.getConstructor().newInstance();
+            String ordered = "{\"id\":1,\"name\":\"雪\",\"children\":[null,{\"id\":7}],\"tags\":[\"a\",\"a\"],\"count\":0,\"active\":true,"
+                    + "\"boxed\":0,\"tiny\":2,\"small\":3,\"total\":4,\"ratio\":0.5,\"score\":1.5,"
+                    + "\"big\":123456789012345678901,\"decimal\":1.234567890123456789,\"number\":1.25,\"choice\":\"SECOND\"}";
+            String reverse = "{\"choice\":1,\"number\":1.25,\"decimal\":1.234567890123456789,\"big\":123456789012345678901,"
+                    + "\"score\":1.5,\"ratio\":0.5,\"total\":4,\"small\":3,\"tiny\":2,\"boxed\":0,\"active\":true,"
+                    + "\"count\":0,\"tags\":[\"a\",\"a\"],\"children\":[null,{\"id\":7}],\"oldName\":\"雪\",\"id\":1}";
+            String extras = ordered.substring(0, ordered.length() - 1) + ",\"unknown\":{\"nested\":[1,null,{}]},\"id\":1}";
+            for (String json : List.of(ordered, reverse, extras)) {
+                byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+                Object expected = portableType.getMethod("string", String.class).invoke(portable, json);
+                Object expectedBytes = portableType.getMethod("bytes", byte[].class).invoke(portable, bytes);
+                for (Object bean : List.of(
+                        type.getMethod("string", String.class).invoke(binder, json),
+                        type.getMethod("bytes", byte[].class).invoke(binder, bytes),
+                        type.getMethod("stream", InputStream.class).invoke(binder, new ByteArrayInputStream(bytes)),
+                        type.getMethod("reader", Reader.class).invoke(binder, new StringReader(json)),
+                        ((Optional<?>) type.getMethod("optional", byte[].class).invoke(binder, bytes)).orElseThrow())) {
+                    assertBean(expected, bean);
+                    assertBean(expectedBytes, bean);
+                }
+            }
+            assertNull(type.getMethod("string", String.class).invoke(binder, "null"));
+            assertEquals(Optional.empty(), type.getMethod("optional", byte[].class)
+                    .invoke(binder, "null".getBytes(StandardCharsets.UTF_8)));
+            Object empty = type.getMethod("string", String.class).invoke(binder,
+                    "{\"name\":null,\"count\":null,\"boxed\":null,\"choice\":null,\"tags\":null}");
+            assertNull(empty.getClass().getField("name").get(empty));
+            assertNull(empty.getClass().getField("boxed").get(empty));
+            assertNull(empty.getClass().getField("choice").get(empty));
+            assertNull(empty.getClass().getField("tags").get(empty));
+            assertEquals(OptionalInt.empty(), empty.getClass().getField("count").get(empty));
+            Object mixed = type.getMethod("mixed", byte[].class).invoke(binder,
+                    ("{\"bean\":" + ordered + ",\"extra\":{\"id\":2}}").getBytes(StandardCharsets.UTF_8));
+            assertEquals(Map.of("id", 2), mixed.getClass().getField("extra").get(mixed));
+            assertBean(portableType.getMethod("string", String.class).invoke(portable, ordered),
+                    mixed.getClass().getField("bean").get(mixed));
+            for (String invalid : List.of("", "[]", "{\"children\":[{}", "{\"children\":[}",
+                    "{\"unknown\":", "{\"count\":}", "{\"boxed\":}", "{} {}")) {
+                for (String method : List.of("string", "bytes")) {
+                    boolean utf8 = method.equals("bytes");
+                    InvocationTargetException failure = assertThrows(InvocationTargetException.class,
+                            () -> type.getMethod(method, utf8 ? byte[].class : String.class)
+                                    .invoke(binder, utf8 ? invalid.getBytes(StandardCharsets.UTF_8) : invalid),
+                            method + ": " + invalid);
+                    assertInstanceOf(BindingException.class, failure.getCause(), method + ": " + invalid);
+                }
+            }
+        }
+    }
+
+    private static void assertBean(Object expected, Object actual) throws Exception {
+        Class<?> beanType = actual.getClass();
+        assertEquals(1, beanType.getField("id").get(actual));
+        assertEquals("雪", beanType.getField("name").get(actual));
+        assertEquals(OptionalInt.of(0), beanType.getField("count").get(actual));
+        assertEquals(Set.of("a"), beanType.getField("tags").get(actual));
+        assertEquals(new BigInteger("123456789012345678901"), beanType.getField("big").get(actual));
+        assertEquals(new BigDecimal("1.234567890123456789"), beanType.getField("decimal").get(actual));
+        for (String field : List.of("id", "name", "tags", "count", "active", "boxed", "tiny",
+                "small", "total", "ratio", "score", "big", "decimal", "number", "choice")) {
+            assertEquals(beanType.getField(field).get(expected), beanType.getField(field).get(actual), field);
+        }
+        List<?> children = (List<?>) beanType.getField("children").get(actual);
+        assertEquals(Optional.empty(), children.get(0));
+        Object child = ((Optional<?>) children.get(1)).orElseThrow();
+        assertEquals(7L, child.getClass().getField("id").get(child));
+    }
+}

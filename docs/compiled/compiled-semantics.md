@@ -92,9 +92,11 @@ A fully native strategy is selected only when the entire recursive read plan
 is supported, without generated runtime dispatch. `JacksonNativeReadOperations`
 shares native traversal for Jackson 2 and Jackson 3, retaining Jackson 3's
 UTF-8 path and selecting Jackson 2 for owned byte/stream and
-String/Reader inputs. Fastjson2 also selects complete native JSONReader traversal for owned inputs and supported scalar, enum, Optional, list, set and mutable POJO plans. Ineligible plans retain portable traversal; public read
-input types are unchanged. Fastjson2 retains its
-packed-name and native scalar optimizations.
+String/Reader inputs. Fastjson2 selects complete native JSONReader traversal for owned byte/stream and
+String/Reader inputs with supported scalars (except Character), enums, Optional,
+list, set and no-args POJO plans. Ineligible Fastjson2 plans retain the existing
+hybrid packed-name and native scalar optimizations; ineligible Jackson plans retain
+portable traversal. Public read input types are unchanged.
 
 `WriteOperations` handles Binding output tokens, separators, encoded names,
 scalars, enums and typed raw writes. Jackson compiled writes use the logical
