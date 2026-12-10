@@ -670,24 +670,57 @@ public final class NodeWalker {
      * @throws NodeException if the owner or selected node is unsupported
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
-        Asserts.notNull(node, "node");
+        return _valueRawInObject(node, key, config, null, true);
+    }
+
+    /**
+     * Reads and projects a member into {@code out.node}, retaining physical
+     * presence and the selected logical representation in {@code out.kind}.
+     * Missing members have null node and UNKNOWN kind. A present logical null
+     * has VALUE_NULL kind. Map/List codec encodings remain atomic value kinds.
+     */
+    public static void accessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
+        Asserts.notNull(out, "out");
+        _valueRawInObject(node, key, config, out, true);
+    }
+
+    /**
+     * Like {@link #accessForValueRawInObject}, but reports non-object owners
+     * (including empty Optional owners) as absent. Getter/codec errors propagate.
+     */
+    public static void tryAccessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
+        Asserts.notNull(out, "out");
+        _valueRawInObject(node, key, config, out, false);
+    }
+
+    private static Object _valueRawInObject(Object node, String key, NodeConfig config,
+                                            Access out, boolean strict) {
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
-        node = Asserts.notNull(Optionals.unwrapAll(node), "node");
+        if (out != null) {
+            out.node = null;
+            out.kind = NodeKind.UNKNOWN;
+            out.present = false;
+        }
+        node = Optionals.unwrapAll(node);
+        if (strict) Asserts.notNull(node, "node");
+        if (node == null) return null;
         if (!(node instanceof Map) && node.getClass() != JsonObject.class) {
             TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
             if (ti.pojoInfo != null) {
                 PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
                 if (property != null && property.gettable) {
                     Object value = property.invokeGetter(node);
-                    return value != null && property.valueInfo != null
-                            ? property.valueInfo.valueToRaw(value)
-                            : NodeMapper.toValueRaw(value, config);
+                    if (out != null) out.present = true;
+                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
         }
-        return NodeMapper.toValueRaw(getInObject(node, key), config);
+        if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
+        if (strict) accessForGetInObject(node, key, out);
+        else tryAccessForGetInObject(node, key, out);
+        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out) : null;
     }
 
     /**
@@ -769,17 +802,6 @@ public final class NodeWalker {
     }
 
     /**
-     * Reads an indexed array element and projects its Value representation without recursion.
-     * Index normalization, missing elements and invalid owners follow
-     * {@link #getInArray(Object, int)}; conversion follows
-     * {@link NodeMapper#toValueRaw(Object, NodeConfig)}.
-     */
-    public static Object valueRawInArray(Object node, int idx, NodeConfig config) {
-        Asserts.notNull(config, "config");
-        return NodeMapper.toValueRaw(getInArray(node, idx), config);
-    }
-
-    /**
      * Gets a value by index from an array node and converts it to the
      * requested target type.
      */
@@ -796,7 +818,9 @@ public final class NodeWalker {
      * allocating short-lived result wrappers.
      * <p>
      * {@code accessForGetIn*} and {@code tryAccessForGetIn*} fill {@link #node} and
-     * {@link #present} for reads. {@code accessForPutIn*} fills {@link #node},
+     * {@link #present} for reads. ValueRaw object access fills the projected
+     * {@link #node}, {@link #kind} and {@link #present}.
+     * {@code accessForPutIn*} fills {@link #node},
      * {@link #type}, and {@link #puttable} for writes and auto-create paths.
      * With {@code read=false}, write access clears {@link #node} without reading
      * the child. Fields not populated by the current operation must not be read.
@@ -804,6 +828,8 @@ public final class NodeWalker {
     public static class Access {
         /** child value (can be null) */
         public Object node;
+        /** Logical representation selected by ValueRaw projection, not the raw Java class. */
+        public NodeKind kind;
         /** static Type of child resolved by the access helper */
         public Type type;
         /** whether the child location currently exists, even when its value is null */

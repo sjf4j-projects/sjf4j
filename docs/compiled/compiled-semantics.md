@@ -21,10 +21,20 @@ atomic Value and is not a structural traversal target.
 - `NodeMapper.toValueRaw` projects a single node's Value representation
   (including logical null); structural containers are returned unchanged.
   This is not recursive Raw conversion, nor a guarantee of a raw result.
-- `NodeWalker.valueRawInObject/Array` reads and projects a selected node.
+- `NodeWalker.valueRawInObject` reads and projects a selected member.
   Named declared properties prefer their explicit codec/format/pattern;
   other values use NodeConfig/default format. Missing and null remain
-  indistinguishable in these reads; ordinary access keeps the stored value.
+  indistinguishable in this convenience read; ordinary access keeps the stored value.
+- `NodeWalker.accessForValueRawInObject` and `tryAccessForValueRawInObject`
+  fill `Access.node` with the projection, `present` with physical presence,
+  and `kind` with the actual selected logical kind. A missing member has
+  null node and UNKNOWN kind; a present logical null has VALUE_NULL kind.
+  Codec kinds retain the declared encoding shape (even for a null encoding),
+  including atomic VALUE_CODEC_MAP/LIST. Do not infer structural shape from
+  the projected Java object. Array elements and root nodes use
+  `NodeMapper.toValueRaw(node, config, access)` after ordinary access if needed;
+  the projection overload changes only `node` and `kind`. For absent array
+  elements, skip projection. Ordinary access does not populate `kind`.
 - `@MappingOptions(dynamics = DynamicPolicy.STRICT)` configures conversion of a source
   whose node kind is not known at compile time. It does not imply Raw OBNT.
 

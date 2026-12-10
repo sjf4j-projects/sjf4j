@@ -867,43 +867,83 @@ public final class NodeMapper {
      */
     public static Object toValueRaw(Object node, NodeConfig config) {
         Asserts.notNull(config, "config");
+        return toValueRaw(node, config, null, null);
+    }
+
+    /**
+     * Projects a single node into {@code out.node} and records its logical
+     * representation in {@code out.kind}. Optional wrappers are transparent.
+     * The selected codec's kind is retained even for Map/List encodings.
+     * Other fields, including presence, are not changed.
+     */
+    public static void toValueRaw(Object node, NodeConfig config, NodeWalker.Access out) {
+        Asserts.notNull(config, "config");
+        Asserts.notNull(out, "out");
+        toValueRaw(node, config, null, out);
+    }
+
+    // An explicit property codec takes precedence over the type-level format.
+    static Object toValueRaw(Object node, NodeConfig config, ValueInfo codec, NodeWalker.Access out) {
         while (node != null) {
-            Class<?> clazz = node.getClass();
-            if (clazz == String.class || clazz == Boolean.class || node instanceof Number) {
-                return node;
+            if (codec != null) {
+                Object raw = codec.valueToRaw(node);
+                if (out != null) {
+                    switch (codec.rawJsonType) {
+                        case STRING: return _valueRaw(raw, NodeKind.VALUE_CODEC_STRING, out);
+                        case NUMBER: return _valueRaw(raw, NodeKind.VALUE_CODEC_NUMBER, out);
+                        case BOOLEAN: return _valueRaw(raw, NodeKind.VALUE_CODEC_BOOLEAN, out);
+                        case OBJECT: return _valueRaw(raw, NodeKind.VALUE_CODEC_MAP, out);
+                        case ARRAY: return _valueRaw(raw, NodeKind.VALUE_CODEC_LIST, out);
+                        default: throw new NodeException("unsupported ValueCodec raw type " + Types.name(node));
+                    }
+                }
+                return raw;
             }
-            if (clazz == Character.class) return node.toString();
-            if (node instanceof Enum) return ((Enum<?>) node).name();
+            Class<?> clazz = node.getClass();
+            if (clazz == String.class) return _valueRaw(node, NodeKind.VALUE_STRING, out);
+            if (clazz == Boolean.class) return _valueRaw(node, NodeKind.VALUE_BOOLEAN, out);
+            if (node instanceof Number) return _valueRaw(node, NodeKind.VALUE_NUMBER, out);
+            if (clazz == Character.class) return _valueRaw(node.toString(), NodeKind.VALUE_STRING_CHARACTER, out);
+            if (node instanceof Enum) return _valueRaw(((Enum<?>) node).name(), NodeKind.VALUE_STRING_ENUM, out);
             if (node instanceof Map || node instanceof List || node instanceof JsonObject
                     || node instanceof JsonArray || clazz.isArray() || node instanceof Set) {
-                return node;
+                return out == null ? node : _valueRaw(node, NodeKind.plainOf(clazz), out);
             }
 
             TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
             if (ti.valueSet != null) {
-                return ti.requireValueInfo(config.valueFormat(clazz)).valueToRaw(node);
+                codec = ti.requireValueInfo(config.valueFormat(clazz));
+                continue;
             }
             if (ti.externalNode != null) {
                 ExternalNode<Object, Object> external = ti.externalNode;
                 switch (external.jsonType(node)) {
-                    case NULL: return null;
-                    case STRING: return external.toString(node);
-                    case NUMBER: return external.toNumber(node);
-                    case BOOLEAN: return external.toBoolean(node);
-                    case OBJECT:
-                    case ARRAY: return node;
+                    case NULL: return _valueRaw(null, NodeKind.VALUE_NULL, out);
+                    case STRING: return _valueRaw(external.toString(node), NodeKind.VALUE_STRING_EXTERNAL, out);
+                    case NUMBER: return _valueRaw(external.toNumber(node), NodeKind.VALUE_NUMBER_EXTERNAL, out);
+                    case BOOLEAN: return _valueRaw(external.toBoolean(node), NodeKind.VALUE_BOOLEAN_EXTERNAL, out);
+                    case OBJECT: return _valueRaw(node, NodeKind.OBJECT_EXTERNAL, out);
+                    case ARRAY: return _valueRaw(node, NodeKind.ARRAY_EXTERNAL, out);
                     default:
                         throw new NodeException("unsupported external node type " + Types.name(node));
                 }
             }
-            if (ti.pojoInfo != null) return node;
+            if (ti.pojoInfo != null) return _valueRaw(node, NodeKind.OBJECT_POJO, out);
             if (ti.optionalKind != null) {
                 node = Optionals.unwrap(node, ti.optionalKind);
                 continue;
             }
             throw new NodeException("unsupported node type " + Types.name(node));
         }
-        return null;
+        return _valueRaw(null, NodeKind.VALUE_NULL, out);
+    }
+
+    private static Object _valueRaw(Object raw, NodeKind kind, NodeWalker.Access out) {
+        if (out != null) {
+            out.node = raw;
+            out.kind = kind;
+        }
+        return raw;
     }
 
     /**
