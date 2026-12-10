@@ -1,6 +1,10 @@
 package org.sjf4j.path;
 
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeKind;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeMapper;
+import org.sjf4j.value.ValueInfo;
 import org.sjf4j.Nodes;
 import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.Regex;
@@ -25,8 +29,19 @@ public final class PathSupport {
     }
 
     public static Object value(Object current, String[] members, NodeWalker.Access access) {
+        return _value(current, members, access, false);
+    }
+
+    /** Reads a filter operand, projecting only the final member. */
+    public static Object valueRaw(Object current, String[] members, NodeWalker.Access access) {
+        return _value(current, members, access, true);
+    }
+
+    private static Object _value(Object current, String[] members, NodeWalker.Access access, boolean project) {
         Object node = current;
-        for (String member : members) {
+        int end = project ? members.length - 1 : members.length;
+        for (int i = 0; i < end; i++) {
+            String member = members[i];
             if (node == null || !JsonType.of(node).isObject()) {
                 return FilterExpr.PathExpr.NOTHING;
             }
@@ -34,7 +49,14 @@ public final class PathSupport {
             if (!access.present) return FilterExpr.PathExpr.NOTHING;
             node = access.node;
         }
-        return node;
+        if (!project) return node;
+        return end < 0 ? projectValue(node, access) : valueRawInObject(node, members[end], access);
+    }
+
+    /** Reads a filter operand's last named member, preserving Nothing. */
+    static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
+        NodeWalker.tryAccessForValueRawInObject(owner, member, NodeConfig.DEFAULT, access);
+        return access.present ? projected(access) : missing();
     }
 
     /**
@@ -44,10 +66,26 @@ public final class PathSupport {
      */
     public static Object indexedValue(Object current, Object[] selectors,
                                       int start, NodeWalker.Access access) {
+        return _indexedValue(current, selectors, start, access, false);
+    }
+
+    /** Like indexedValue, with ValueRaw projection of the final element or member. */
+    public static Object indexedValueRaw(Object current, Object[] selectors,
+                                         int start, NodeWalker.Access access) {
+        return _indexedValue(current, selectors, start, access, true);
+    }
+
+    private static Object _indexedValue(Object current, Object[] selectors,
+                                        int start, NodeWalker.Access access, boolean project) {
         Object node = current;
         for (int i = start; i < selectors.length; i++) {
             if (node == null) return FilterExpr.PathExpr.NOTHING;
             Object selector = selectors[i];
+            if (project && i == selectors.length - 1) {
+                if (selector instanceof String) return valueRawInObject(node, (String) selector, access);
+                NodeWalker.tryAccessForGetInArray(node, (Integer) selector, access);
+                return access.present ? projectValue(access.node, access) : missing();
+            }
             JsonType type = JsonType.of(node);
             if (selector instanceof String) {
                 if (!type.isObject()) return FilterExpr.PathExpr.NOTHING;
@@ -59,7 +97,77 @@ public final class PathSupport {
             if (!access.present) return FilterExpr.PathExpr.NOTHING;
             node = access.node;
         }
-        return node;
+        return project ? projectValue(node, access) : node;
+    }
+
+    /**
+     * Projects a standalone filter operand or indexed element. The ordinary
+     * scalar fast path needs neither metadata nor writes to Access.
+     */
+    public static Object projectValue(Object node, NodeWalker.Access access) {
+        if (node == null || node instanceof String || node instanceof Number
+                || node instanceof Boolean || node == missing()) return node;
+        if (NodeKind.plainOf(node.getClass()).isContainer()) return node;
+        NodeMapper.toValueRaw(node, NodeConfig.DEFAULT, access);
+        return projected(access);
+    }
+
+    private static Object projected(NodeWalker.Access access) {
+        return access.kind.isValueCodec() ? codecRaw(access.node, access.kind) : access.node;
+    }
+
+    /**
+     * Adapts a generated codec call's raw result. Non-scalar encodings and
+     * null-returning codecs need an opaque filter operand: never classify their
+     * raw Java representation as a structural node or logical null.
+     */
+    public static Object codecRaw(Object raw, NodeKind kind) {
+        if (raw != null && kind.jsonType().isValue()) return raw;
+        return new EncodedOperand(raw, kind);
+    }
+
+    /** Uses the exact cached property codec in a generated filter. */
+    public static Object codecValue(Object node, ValueInfo codec) {
+        if (node == null) return null;
+        Object raw = codec.valueToRaw(node);
+        switch (codec.rawJsonType) {
+            case STRING: return codecRaw(raw, NodeKind.VALUE_CODEC_STRING);
+            case NUMBER: return codecRaw(raw, NodeKind.VALUE_CODEC_NUMBER);
+            case BOOLEAN: return codecRaw(raw, NodeKind.VALUE_CODEC_BOOLEAN);
+            case OBJECT: return codecRaw(raw, NodeKind.VALUE_CODEC_MAP);
+            case ARRAY: return codecRaw(raw, NodeKind.VALUE_CODEC_LIST);
+            default: throw new IllegalArgumentException("unsupported codec encoding");
+        }
+    }
+
+    // Only exceptional codec operands are boxed. Ordinary scalar and structural
+    // operands remain unwrapped; this is not an OBNT node or a public result type.
+    private static final class EncodedOperand {
+        final Object raw;
+        final NodeKind kind;
+
+        EncodedOperand(Object raw, NodeKind kind) {
+            this.raw = raw;
+            this.kind = kind;
+        }
+    }
+
+    static JsonType operandType(Object value) {
+        return value instanceof EncodedOperand ? JsonType.UNKNOWN : JsonType.of(value);
+    }
+
+    static boolean operandEquals(Object left, Object right) {
+        if (left instanceof EncodedOperand || right instanceof EncodedOperand) {
+            if (!(left instanceof EncodedOperand) || !(right instanceof EncodedOperand)) return false;
+            EncodedOperand a = (EncodedOperand) left;
+            EncodedOperand b = (EncodedOperand) right;
+            return a.kind == b.kind && Nodes.equals(a.raw, b.raw);
+        }
+        return Nodes.equals(left, right);
+    }
+
+    static boolean isNullEncoding(Object value) {
+        return value instanceof EncodedOperand && ((EncodedOperand) value).raw == null;
     }
 
     /** A path predicate tests presence, including values null, false and zero. */
@@ -87,29 +195,29 @@ public final class PathSupport {
 
     // RFC 9535: either non-string argument yields LogicalFalse.
     public static boolean match(Object target, Object argument, RegexEngine engine) {
-        if (JsonType.of(target) != JsonType.STRING ||
-                JsonType.of(argument) != JsonType.STRING) return false;
+        if (operandType(target) != JsonType.STRING ||
+                operandType(argument) != JsonType.STRING) return false;
         String text = Nodes.toString(target);
         String pattern = Nodes.toString(argument);
         return text != null && pattern != null && compileRegex(engine, pattern).matches(text);
     }
 
     public static boolean search(Object target, Object argument, RegexEngine engine) {
-        if (JsonType.of(target) != JsonType.STRING ||
-                JsonType.of(argument) != JsonType.STRING) return false;
+        if (operandType(target) != JsonType.STRING ||
+                operandType(argument) != JsonType.STRING) return false;
         String text = Nodes.toString(target);
         String pattern = Nodes.toString(argument);
         return text != null && pattern != null && compileRegex(engine, pattern).find(text);
     }
 
     public static boolean match(Object target, Regex compiled) {
-        if (JsonType.of(target) != JsonType.STRING) return false;
+        if (operandType(target) != JsonType.STRING) return false;
         String text = Nodes.toString(target);
         return text != null && compiled.matches(text);
     }
 
     public static boolean search(Object target, Regex compiled) {
-        if (JsonType.of(target) != JsonType.STRING) return false;
+        if (operandType(target) != JsonType.STRING) return false;
         String text = Nodes.toString(target);
         return text != null && compiled.find(text);
     }

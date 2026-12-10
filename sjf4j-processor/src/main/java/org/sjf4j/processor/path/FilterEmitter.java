@@ -8,6 +8,9 @@ import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.type.TypeSystem;
+import org.sjf4j.processor.discovery.ValueCodecMetadata;
+import org.sjf4j.processor.property.Property;
+import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.type.TypeMirror;
 import java.util.Collections;
@@ -65,7 +68,30 @@ final class FilterEmitter {
         }
         if (plan.kind == FilterPlan.Kind.PATH) {
             NavigatorCodec codec = plan.codec;
-            if (codec != null && codec.declaration == null) {
+            if (plan.propertyCodec != null) {
+                Property property = plan.propertyCodec;
+                TypeMirror domain = types.unwrapOptionalType(plan.leafType);
+                if (domain == null) domain = plan.leafType;
+                domain = context.typeUtils.erasure(domain);
+                String format = property.valueFormat();
+                String pattern = property.valuePattern();
+                ValueCodecMetadata selected = context.metadata.valueCodec(domain, pattern == null ? format : null);
+                String initializer;
+                if (selected != null) {
+                    initializer = "org.sjf4j.value.ValueInfo.ofCodec(" + JavaWriter.stringLiteral(selected.format)
+                            + ", " + selected.valueType + ".class, " + selected.rawType + ".class, "
+                            + selected.reference() + ")";
+                    if (pattern != null) initializer += ".withPattern(" + JavaWriter.stringLiteral(pattern) + ")";
+                } else {
+                    initializer = "org.sjf4j.meta.TypeRegistry.requireRegisteredValueInfo("
+                            + domain + ".class, " + nullableLiteral(format) + ", " + nullableLiteral(pattern) + ")";
+                }
+                String field = generated.names().field("FILTER_CODEC");
+                projectionFields.put(plan, field);
+                String init = initializer;
+                generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo " + field
+                        + " = " + init + ";"));
+            } else if (codec != null && codec.declaration == null) {
                 String field = generated.names().field("FILTER_CODEC");
                 projectionFields.put(plan, field);
                 generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo " + field
@@ -254,9 +280,9 @@ final class FilterEmitter {
                 // Specialize only the exact compile-time type; otherwise use OBNT.
                 String actual = i == 0 && !wrapped ? "node" : owner;
                 String fallback = plan.selectors == null
-                        ? "org.sjf4j.path.PathSupport.value(" + actual + ", " +
+                        ? "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(") + actual + ", " +
                             memberArrayLiteral(plan.members, i) + ", access)"
-                        : "org.sjf4j.path.PathSupport.indexedValue(" + actual + ", " +
+                        : "org.sjf4j.path.PathSupport." + (plan.project ? "indexedValueRaw(" : "indexedValue(") + actual + ", " +
                             paths.get(plan) + ", " + i + ", access)";
                 out.line("if (" + actual + ".getClass() != " +
                         exactOwner + ".class) return " + fallback + ";");
@@ -276,9 +302,9 @@ final class FilterEmitter {
             out.line("return " + missing + ";");
         } else if (prefix.length < plan.members.length) {
             String suffix = plan.selectors == null
-                    ? "org.sjf4j.path.PathSupport.value(" + owner + ", " +
+                    ? "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(") + owner + ", " +
                         paths.get(plan) + ", access)"
-                    : "org.sjf4j.path.PathSupport.indexedValue(" + owner + ", " +
+                    : "org.sjf4j.path.PathSupport." + (plan.project ? "indexedValueRaw(" : "indexedValue(") + owner + ", " +
                         paths.get(plan) + ", " + prefix.length + ", access)";
             out.line("return " + suffix + ";");
         } else {
@@ -289,7 +315,7 @@ final class FilterEmitter {
 
     private void emitProjection(JavaWriter out, NameAllocator names, FilterPlan plan, String node, boolean typed) {
         TypeMirror leafType = plan.leafType;
-        if (types.nodeKind(leafType).isOptional() && (plan.codec != null || plan.externalScalar != null)) {
+        if (types.nodeKind(leafType).isOptional() && (plan.codec != null || plan.propertyCodec != null || plan.externalScalar != null)) {
             String wrapper = names.newName("leafWrapper");
             out.line(javaType(leafType) + " " + wrapper + " = "
                     + (typed ? "" : "(" + javaType(leafType) + ") ") + node + ";");
@@ -315,13 +341,25 @@ final class FilterEmitter {
     }
 
     private String projection(FilterPlan plan, String node, boolean typed) {
+        if (plan.propertyCodec != null) {
+            return "org.sjf4j.path.PathSupport.codecValue(" + node + ", " + projectionFields.get(plan) + ")";
+        }
         NavigatorCodec codec = plan.codec;
-        if (codec == null) return node;
+        if (codec == null) {
+            if (!plan.project) return node;
+            CompiledNodeKind kind = types.nodeKind(plan.leafType);
+            if (kind.isRaw() || kind.isObject() || kind.isArray()
+                    || kind == CompiledNodeKind.VALUE_STRING_CHARACTER || kind == CompiledNodeKind.VALUE_STRING_ENUM) {
+                return node;
+            }
+            return "org.sjf4j.path.PathSupport.projectValue(" + node + ", access)";
+        }
         String raw = codec.declaration == null
                 ? projectionFields.get(plan) + ".valueToRaw(" + node + ")"
                 : codec.reference() + ".valueToRaw("
                         + (typed ? node : "(" + codec.domain + ") " + node) + ")";
-        return node + " == null ? null : " + raw;
+        return node + " == null ? null : org.sjf4j.path.PathSupport.codecRaw("
+                + raw + ", org.sjf4j.NodeKind." + codec.kind.name() + ")";
     }
 
     /** Only allocated when the non-final POJO's runtime type differs. */
@@ -336,6 +374,10 @@ final class FilterEmitter {
 
     private String javaType(TypeMirror type) {
         return types.concrete(type).toString();
+    }
+
+    private String nullableLiteral(String value) {
+        return value == null ? "null" : JavaWriter.stringLiteral(value);
     }
 
     private String literal(Object value) {
@@ -412,13 +454,16 @@ final class FilterEmitter {
                             (plan.rooted ? "root" : "current") + ", access)";
                 }
                 if (plan.missingSuffix) return "org.sjf4j.path.PathSupport.missing()";
-                if (plan.members.length == 0) return plan.rooted ? "root" : "current";
+                if (plan.members.length == 0) {
+                    String node = plan.rooted ? "root" : "current";
+                    return plan.project ? "org.sjf4j.path.PathSupport.projectValue(" + node + ", access)" : node;
+                }
                 if (plan.selectors != null) {
-                    return "org.sjf4j.path.PathSupport.indexedValue(" +
+                    return "org.sjf4j.path.PathSupport." + (plan.project ? "indexedValueRaw(" : "indexedValue(") +
                             (plan.rooted ? "root" : "current") + ", " +
                             paths.get(plan) + ", 0, access)";
                 }
-                return "org.sjf4j.path.PathSupport.value(" +
+                return "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(") +
                         (plan.rooted ? "root" : "current") + ", " +
                         paths.get(plan) + ", access)";
             case FUNCTION:

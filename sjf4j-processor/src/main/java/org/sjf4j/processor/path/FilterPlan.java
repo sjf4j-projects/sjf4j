@@ -2,6 +2,7 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.path.FilterExpr;
 import org.sjf4j.processor.access.NodeAccess;
+import org.sjf4j.processor.property.Property;
 
 import javax.lang.model.type.TypeMirror;
 
@@ -21,6 +22,8 @@ final class FilterPlan {
     /** Non-null entries require an exact-class guard before reading the property. */
     final String[] exactOwners;
     final NavigatorCodec codec;
+    final boolean project;
+    final Property propertyCodec;
     final boolean missingSuffix;
     final String externalScalar;
     final TypeMirror leafType;
@@ -35,14 +38,15 @@ final class FilterPlan {
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        NodeAccess[] accessPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right) {
-        this(kind, literal, rooted, members, null, accessPrefix, operator, left, right, null, null, null, false, null, null, null, null, RegexMode.NONE);
+        this(kind, literal, rooted, members, null, accessPrefix, operator, left, right, null, null, null, false, null, null, null, null, RegexMode.NONE, false, null);
     }
 
     private FilterPlan(Kind kind, Object literal, boolean rooted, String[] members,
                        Object[] selectors, NodeAccess[] accessPrefix, FilterExpr.Op operator,
                        FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments,
                        NavigatorCodec codec, boolean missingSuffix, String externalScalar, TypeMirror leafType,
-                       String[] exactOwners, TypeMirror pathRootType, RegexMode regexMode) {
+                       String[] exactOwners, TypeMirror pathRootType, RegexMode regexMode,
+                       boolean project, Property propertyCodec) {
         this.kind = kind;
         this.literal = literal;
         this.rooted = rooted;
@@ -57,6 +61,8 @@ final class FilterPlan {
         this.functionName = functionName;
         this.arguments = arguments;
         this.codec = codec;
+        this.project = project;
+        this.propertyCodec = propertyCodec;
         this.missingSuffix = missingSuffix;
         this.externalScalar = externalScalar;
         this.leafType = leafType;
@@ -70,9 +76,9 @@ final class FilterPlan {
     static FilterPlan path(boolean rooted, String[] members,
                            Object[] selectors, NodeAccess[] accessPrefix,
                            NavigatorCodec codec, boolean missingSuffix, String externalScalar, TypeMirror leafType,
-                           String[] exactOwners, TypeMirror pathRootType) {
+                           String[] exactOwners, TypeMirror pathRootType, boolean project, Property propertyCodec) {
         return new FilterPlan(Kind.PATH, null, rooted, members, selectors, accessPrefix,
-                null, null, null, null, null, codec, missingSuffix, externalScalar, leafType, exactOwners, pathRootType, RegexMode.NONE);
+                null, null, null, null, null, codec, missingSuffix, externalScalar, leafType, exactOwners, pathRootType, RegexMode.NONE, project, propertyCodec);
     }
 
     static FilterPlan not(FilterPlan value) {
@@ -86,12 +92,12 @@ final class FilterPlan {
     static FilterPlan binary(Kind kind, FilterExpr.Op operator, FilterPlan left, FilterPlan right,
                              RegexMode regexMode) {
         return new FilterPlan(kind, null, false, null, null, null, operator, left, right,
-                null, null, null, false, null, null, null, null, regexMode);
+                null, null, null, false, null, null, null, null, regexMode, false, null);
     }
 
     static FilterPlan function(String name, FilterPlan[] arguments) {
         return new FilterPlan(Kind.FUNCTION, null, false, null, null, null,
-                null, null, null, name, arguments, null, false, null, null, null, null, RegexMode.NONE);
+                null, null, null, name, arguments, null, false, null, null, null, null, RegexMode.NONE, false, null);
     }
 
     static FilterPlan regexFunction(Kind kind, FilterPlan target, FilterPlan pattern, RegexMode regexMode) {

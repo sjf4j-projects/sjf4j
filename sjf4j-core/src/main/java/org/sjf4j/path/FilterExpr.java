@@ -29,6 +29,11 @@ public interface FilterExpr {
      */
     Object eval(Object rootNode, Object currentNode, NodeWalker.Access access);
 
+    /** Evaluates an operand in a value-consuming context rather than a query context. */
+    default Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+        return eval(rootNode, currentNode, access);
+    }
+
     /**
      * Evaluates this expression and converts the result to boolean.
      */
@@ -103,6 +108,14 @@ public interface FilterExpr {
             Object container = path.rooted() ? rootNode : currentNode;
             if (!path.singleGet) return path.eval(container);
             Object value = path._findOne(container, 1, path.length(), access);
+            return value == JsonPath.MISSING ? NOTHING : value;
+        }
+
+        @Override
+        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            Object container = path.rooted() ? rootNode : currentNode;
+            if (!path.singleGet) return path.eval(container);
+            Object value = path._findValueRaw(container, path.length(), access);
             return value == JsonPath.MISSING ? NOTHING : value;
         }
 
@@ -220,8 +233,8 @@ public interface FilterExpr {
                         || right.evalTruth(rootNode, currentNode, access);
             }
 
-            Object a = left.eval(rootNode, currentNode, access);
-            Object b = right.eval(rootNode, currentNode, access);
+            Object a = left.evalValue(rootNode, currentNode, access);
+            Object b = right.evalValue(rootNode, currentNode, access);
             _requireScalarFunctionResult(left, a);
             _requireScalarFunctionResult(right, b);
             return FilterExpr.compare(op, a, b);
@@ -231,7 +244,7 @@ public interface FilterExpr {
             if (expr instanceof PathExpr) {
                 PathExpr pathExpr = (PathExpr) expr;
                 if (!pathExpr.path.singleGet && pathExpr.path.tail() instanceof PathSegment.Function) {
-                    JsonType type = JsonType.of(value);
+                    JsonType type = PathSupport.operandType(value);
                     if (type.isArray() || type.isObject()) {
                         throw new NodeException("filter comparison path '" + pathExpr.path + "' function returned " + type + "; comparison requires scalar output");
                     }
@@ -287,11 +300,27 @@ public interface FilterExpr {
          */
         @Override
         public Object eval(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return _eval(rootNode, currentNode, access, false);
+        }
+
+        @Override
+        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return _eval(rootNode, currentNode, access, true);
+        }
+
+        @Override
+        public boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return truth(evalValue(rootNode, currentNode, access));
+        }
+
+        private Object _eval(Object rootNode, Object currentNode, NodeWalker.Access access, boolean scalar) {
             int size = args.size();
             if (size == 0) throw new NodeException("function '" + name + "' requires a target argument");
-            Object target = args.get(0).eval(rootNode, currentNode, access);
+            boolean project = FunctionRegistry.projectsTarget(name) || (scalar && "value".equals(name));
+            Object target = project ? args.get(0).evalValue(rootNode, currentNode, access)
+                    : args.get(0).eval(rootNode, currentNode, access);
             if (regexCall != null) {
-                return regexCall.apply(target, args.get(1).eval(rootNode, currentNode, access));
+                return regexCall.apply(target, args.get(1).evalValue(rootNode, currentNode, access));
             }
             Object[] values = size <= 1 ? NO_ARGS : new Object[size - 1];
             for (int i = 1; i < size; i++) {
@@ -336,6 +365,14 @@ public interface FilterExpr {
             for (int i = 0; i < size; i++) {
                 values.add(exprs.get(i).eval(rootNode, currentNode, access));
             }
+            return values;
+        }
+
+        @Override
+        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            if (literalValues != null) return literalValues;
+            List<Object> values = new ArrayList<>(exprs.size());
+            for (FilterExpr expr : exprs) values.add(expr.evalValue(rootNode, currentNode, access));
             return values;
         }
 
@@ -461,7 +498,7 @@ public interface FilterExpr {
      */
     static boolean eq(Object a, Object b) {
         if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
-        return Nodes.equals(a, b);
+        return PathSupport.operandEquals(a, b);
     }
 
     /**
@@ -469,8 +506,8 @@ public interface FilterExpr {
      */
     static boolean gt(Object a, Object b) {
         if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
-        JsonType ajt = JsonType.of(a);
-        JsonType bjt = JsonType.of(b);
+        JsonType ajt = PathSupport.operandType(a);
+        JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
             Number left = Nodes.toNumber(a);
             Number right = Nodes.toNumber(b);
@@ -489,8 +526,8 @@ public interface FilterExpr {
      */
     static boolean ge(Object a, Object b) {
         if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
-        JsonType ajt = JsonType.of(a);
-        JsonType bjt = JsonType.of(b);
+        JsonType ajt = PathSupport.operandType(a);
+        JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
             Number left = Nodes.toNumber(a);
             Number right = Nodes.toNumber(b);
@@ -509,8 +546,8 @@ public interface FilterExpr {
      */
     static boolean lt(Object a, Object b) {
         if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
-        JsonType ajt = JsonType.of(a);
-        JsonType bjt = JsonType.of(b);
+        JsonType ajt = PathSupport.operandType(a);
+        JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
             Number left = Nodes.toNumber(a);
             Number right = Nodes.toNumber(b);
@@ -529,8 +566,8 @@ public interface FilterExpr {
      */
     static boolean le(Object a, Object b) {
         if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
-        JsonType ajt = JsonType.of(a);
-        JsonType bjt = JsonType.of(b);
+        JsonType ajt = PathSupport.operandType(a);
+        JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
             Number left = Nodes.toNumber(a);
             Number right = Nodes.toNumber(b);
@@ -553,7 +590,7 @@ public interface FilterExpr {
         if (a == null) return false;
         Pattern p = (Pattern) b;
 
-        JsonType ajt = JsonType.of(a);
+        JsonType ajt = PathSupport.operandType(a);
         if (ajt.isString()) {
             String text = Nodes.toString(a);
             return text != null && p.matcher(text).find();
@@ -576,7 +613,7 @@ public interface FilterExpr {
      */
     static boolean matchRegex(Object a, Regex regex) {
         if (a == null) return false;
-        JsonType ajt = JsonType.of(a);
+        JsonType ajt = PathSupport.operandType(a);
         if (ajt.isString()) {
             String text = Nodes.toString(a);
             return text != null && regex.find(text);
@@ -596,7 +633,7 @@ public interface FilterExpr {
      */
     static boolean in(Object a, Object b) {
         if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
-        if (!JsonType.of(b).isArray()) return false;
+        if (!PathSupport.operandType(b).isArray()) return false;
         return Nodes.anyMatchInArray(b, (i, v) -> eq(a, v));
     }
 
@@ -607,8 +644,8 @@ public interface FilterExpr {
      * and empty array. Objects are treated as truthy.</p>
      */
     static boolean truth(Object x) {
-        if (x == null || x == PathExpr.NOTHING) return false;
-        JsonType xjt = JsonType.of(x);
+        if (x == null || x == PathExpr.NOTHING || PathSupport.isNullEncoding(x)) return false;
+        JsonType xjt = PathSupport.operandType(x);
         if (xjt.isNull()) return false;
         if (xjt.isBoolean()) return Boolean.TRUE.equals(Nodes.toBoolean(x));
         if (xjt.isNumber()) {

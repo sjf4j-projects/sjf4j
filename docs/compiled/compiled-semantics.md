@@ -35,6 +35,14 @@ atomic Value and is not a structural traversal target.
   `NodeMapper.toValueRaw(node, config, access)` after ordinary access if needed;
   the projection overload changes only `node` and `kind`. For absent array
   elements, skip projection. Ordinary access does not populate `kind`.
+- Path filter comparisons and built-in value-consuming functions project only the
+  terminal singular operand, honoring property codecs. Existence and ordinary
+  structural navigation retain stored nodes. Generated filters retain direct
+  property/codec access and use ValueRaw helpers for dynamic suffixes. Atomic
+  Map/List encodings and null-returning codecs are opaque filter operands;
+  same-kind encoded operands compare by raw equivalence, but never become
+  structural arrays/objects or logical null. Custom function arguments retain
+  stored-node semantics; non-singular selections retain their node lists.
 - `@MappingOptions(dynamics = DynamicPolicy.STRICT)` configures conversion of a source
   whose node kind is not known at compile time. It does not imply Raw OBNT.
 

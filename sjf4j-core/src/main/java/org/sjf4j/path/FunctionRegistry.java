@@ -144,6 +144,12 @@ public class FunctionRegistry {
                 : (target, argument) -> PathSupport.search(target, argument, engine);
     }
 
+    /** Built-ins whose target consumes a Value representation rather than a stored node. */
+    static boolean projectsTarget(String name) {
+        return "length".equals(name) || "count".equals(name)
+                || "match".equals(name) || "search".equals(name);
+    }
+
     // Pre-register build-in functions
     static {
         // length
@@ -151,7 +157,7 @@ public class FunctionRegistry {
             if (args.length != 0)
                 throw new NodeException("length(): expected exactly 0 arguments, but got " + args.length);
             Object node = target;
-            switch (JsonType.of(node)) {
+            switch (PathSupport.operandType(node)) {
                 case STRING:
                     String text = Nodes.toString(node);
                     return text == null ? null : text.length();
@@ -168,7 +174,7 @@ public class FunctionRegistry {
             if (args.length != 0)
                 throw new NodeException("count(): expected exactly 0 arguments, but got " + args.length);
             Object node = target;
-            switch (JsonType.of(node)) {
+            switch (PathSupport.operandType(node)) {
                 case ARRAY:
                     return Nodes.sizeInArray(node);
             }
