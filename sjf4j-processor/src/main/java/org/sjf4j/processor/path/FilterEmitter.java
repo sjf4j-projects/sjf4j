@@ -51,7 +51,7 @@ final class FilterEmitter {
         return method;
     }
 
-    private final Map<FilterPlan, String> projectionFields = new IdentityHashMap<>();
+    private final Map<FilterPlan, String> codecFields = new IdentityHashMap<>();
 
     private void prepare(FilterPlan plan, GeneratedClass generated) {
         if (isRegexFunction(plan)) {
@@ -87,13 +87,13 @@ final class FilterEmitter {
                             + domain + ".class, " + nullableLiteral(format) + ", " + nullableLiteral(pattern) + ")";
                 }
                 String field = generated.names().field("FILTER_CODEC");
-                projectionFields.put(plan, field);
+                codecFields.put(plan, field);
                 String init = initializer;
                 generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo " + field
                         + " = " + init + ";"));
             } else if (codec != null && codec.declaration == null) {
                 String field = generated.names().field("FILTER_CODEC");
-                projectionFields.put(plan, field);
+                codecFields.put(plan, field);
                 generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo " + field
                         + " = org.sjf4j.value.ValueRegistry.analyzeByAnnotation("
                         + codec.domain + ".class);"));
@@ -105,7 +105,7 @@ final class FilterEmitter {
                 generated.addHelper(helper, out -> {
                     out.beginBlock("private static Object " + helper
                             + "(Object node, org.sjf4j.node.NodeWalker.Access access)");
-                    emitProjection(out, NameAllocator.forParameters("node", "access"), plan, "node", false);
+                    emitValueRaw(out, NameAllocator.forParameters("node", "access"), plan, "node", false);
                     out.endBlock();
                 });
             }
@@ -286,12 +286,12 @@ final class FilterEmitter {
         } else if (prefix.length < plan.members.length) {
             out.line("return " + pathValue(plan, owner, prefix.length) + ";");
         } else {
-            emitProjection(out, names, plan, owner, true);
+            emitValueRaw(out, names, plan, owner, true);
         }
         out.endBlock();
     }
 
-    private void emitProjection(JavaWriter out, NameAllocator names, FilterPlan plan, String node, boolean typed) {
+    private void emitValueRaw(JavaWriter out, NameAllocator names, FilterPlan plan, String node, boolean typed) {
         TypeMirror leafType = plan.leafType;
         if (types.nodeKind(leafType).isOptional() && (plan.codec != null || plan.propertyCodec != null || plan.externalScalar != null)) {
             String wrapper = names.newName("leafWrapper");
@@ -302,7 +302,7 @@ final class FilterEmitter {
             leafType = types.unwrapOptionalType(leafType);
         }
         if (plan.externalScalar == null) {
-            out.line("return " + projection(plan, node, typed) + ";");
+            out.line("return " + valueRaw(plan, node, typed) + ";");
             return;
         }
         String value = typed ? node : "externalValue";
@@ -318,13 +318,13 @@ final class FilterEmitter {
         out.endBlock();
     }
 
-    private String projection(FilterPlan plan, String node, boolean typed) {
+    private String valueRaw(FilterPlan plan, String node, boolean typed) {
         if (plan.propertyCodec != null) {
-            return "org.sjf4j.path.PathSupport.codecValue(" + node + ", " + projectionFields.get(plan) + ")";
+            return "org.sjf4j.path.PathSupport.codecValue(" + node + ", " + codecFields.get(plan) + ")";
         }
         NavigatorCodec codec = plan.codec;
         if (codec == null) {
-            if (!plan.project) return node;
+            if (!plan.valueRaw) return node;
             CompiledNodeKind kind = types.nodeKind(plan.leafType);
             if (kind.isRaw() || kind.isObject() || kind.isArray()
                     || kind == CompiledNodeKind.VALUE_STRING_CHARACTER || kind == CompiledNodeKind.VALUE_STRING_ENUM) {
@@ -333,7 +333,7 @@ final class FilterEmitter {
             return "org.sjf4j.path.PathSupport.valueRaw(" + node + ", access)";
         }
         String raw = codec.declaration == null
-                ? projectionFields.get(plan) + ".valueToRaw(" + node + ")"
+                ? codecFields.get(plan) + ".valueToRaw(" + node + ")"
                 : codec.reference() + ".valueToRaw("
                         + (typed ? node : "(" + codec.domain + ") " + node) + ")";
         return node + " == null ? null : org.sjf4j.path.PathSupport.codecRaw("
@@ -341,7 +341,7 @@ final class FilterEmitter {
     }
 
     private String pathValue(FilterPlan plan, String node, int start) {
-        return "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(")
+        return "org.sjf4j.path.PathSupport." + (plan.valueRaw ? "valueRaw(" : "value(")
                 + node + ", " + paths.get(plan) + ", " + start + ", access)";
     }
 
@@ -424,7 +424,7 @@ final class FilterEmitter {
                 if (plan.missingSuffix) return "org.sjf4j.node.NodeWalker.MISSING";
                 if (plan.members.length == 0) {
                     String node = plan.rooted ? "root" : "current";
-                    return plan.project ? "org.sjf4j.path.PathSupport.valueRaw(" + node + ", access)" : node;
+                    return plan.valueRaw ? "org.sjf4j.path.PathSupport.valueRaw(" + node + ", access)" : node;
                 }
                 return pathValue(plan, plan.rooted ? "root" : "current", 0);
             case FUNCTION:
