@@ -147,7 +147,7 @@ public class FunctionRegistry {
     }
 
     /** Built-ins whose target consumes ValueRaw rather than a stored node. */
-    static boolean consumesValueRaw(String name) {
+    static boolean usesValueRaw(String name) {
         return "length".equals(name) || "count".equals(name)
                 || "match".equals(name) || "search".equals(name);
     }

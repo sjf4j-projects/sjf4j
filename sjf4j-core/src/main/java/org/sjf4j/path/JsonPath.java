@@ -1018,7 +1018,7 @@ public class JsonPath {
         if (singleEval) {
             PathSegment.Function func = (PathSegment.Function) ps;
             NodeWalker.Access access = new NodeWalker.Access();
-            Object value = FunctionRegistry.consumesValueRaw(func.name)
+            Object value = FunctionRegistry.usesValueRaw(func.name)
                     ? _findValueRaw(container, segments.length - 1, access)
                     : _findOne(container, 1, segments.length - 1, access);
             if (value == NodeWalker.MISSING) return null;
