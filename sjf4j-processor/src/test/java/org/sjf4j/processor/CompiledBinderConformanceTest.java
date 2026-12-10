@@ -466,7 +466,7 @@ class CompiledBinderConformanceTest {
         assertFalse(generated.contains("parser.reuseCurrentToken();"), generated);
         assertTrue(generated.contains("parser.nextNameMatch("), generated);
         assertFalse(generated.contains("nextNameMatchAndToken("), generated);
-        assertTrue(generated.contains("if (nameIndex >= 0)"), generated);
+        assertTrue(generated.contains("if (nameIndex < 0)"), generated);
         assertTrue(generated.contains("while (parser.nextElement())"), generated);
         assertTrue(generated.contains("parser.beginObject()"), generated);
         assertTrue(generated.contains("parser.beginArray()"), generated);
