@@ -289,6 +289,14 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native enum helper");
     }
 
+    /** Reads a matched property value; native strategies may retain a pending name. */
+    String memberScalarRead(String parser, Scalar scalar, boolean primitive) {
+        return null;
+    }
+
+    /** Establishes a matched member value when no fused scalar read is available. */
+    void emitMemberValueStart(JavaWriter out) {}
+
     /** Returns the logical scalar read expression for a concrete parser. */
     String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         String suffix = scalar.suffix;

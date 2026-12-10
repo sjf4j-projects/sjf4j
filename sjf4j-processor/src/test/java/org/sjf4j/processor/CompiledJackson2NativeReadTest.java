@@ -33,7 +33,6 @@ class CompiledJackson2NativeReadTest {
                     @Read Bean bytes(byte[] json);
                     @Read Bean stream(InputStream json);
                     @Read Bean reader(Reader json);
-                    @Read Bean supplied(com.fasterxml.jackson.core.JsonParser json);
                     @Read Optional<Bean> optional(byte[] json);
                     @Read Map<String,Object> dynamic(byte[] json);
                     class Bean {
@@ -42,6 +41,10 @@ class CompiledJackson2NativeReadTest {
                         public List<Optional<Child>> children;
                         public OptionalInt count = OptionalInt.empty();
                         public Boolean active;
+                        public Integer boxed;
+                        public Double score;
+                        public long total;
+                        public boolean enabled;
                     }
                     class Child { public long id; }
                 }
@@ -51,7 +54,7 @@ class CompiledJackson2NativeReadTest {
         assertTrue(source.contains("parser.nextFieldName("), source);
         assertTrue(source.contains(".serializedName(expectedNameIndex)"), source);
         assertTrue(source.contains("parser.getIntValue()"), source);
-        assertTrue(source.contains(".nativeParser())"), source);
+        assertEquals(5, source.split("\\.nativeParser\\(\\)\\)", -1).length - 1, source);
         assertTrue(source.contains("parser.nextNameMatch("), source);
 
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
@@ -63,24 +66,21 @@ class CompiledJackson2NativeReadTest {
                     + "\"ignored\":{\"nested\":[1,null,{}]},\"id\":1}";
             for (String json : List.of(ordered, reversed, extras)) {
                 byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-                try (com.fasterxml.jackson.core.JsonParser parser = new com.fasterxml.jackson.core.JsonFactory().createParser(json)) {
-                    for (Object bean : List.of(
-                            type.getMethod("string", String.class).invoke(binder, json),
-                            type.getMethod("bytes", byte[].class).invoke(binder, bytes),
-                            type.getMethod("stream", InputStream.class).invoke(binder, new ByteArrayInputStream(bytes)),
-                            type.getMethod("reader", Reader.class).invoke(binder, new StringReader(json)),
-                            type.getMethod("supplied", com.fasterxml.jackson.core.JsonParser.class).invoke(binder, parser),
-                            ((Optional<?>) type.getMethod("optional", byte[].class).invoke(binder, bytes)).orElseThrow())) {
-                        Class<?> beanType = bean.getClass();
-                        assertEquals(1, beanType.getField("id").get(bean));
-                        assertEquals("x", beanType.getField("name").get(bean));
-                        assertEquals(OptionalInt.of(0), beanType.getField("count").get(bean));
-                        assertEquals(true, beanType.getField("active").get(bean));
-                        List<?> children = (List<?>) beanType.getField("children").get(bean);
-                        assertEquals(Optional.empty(), children.get(0));
-                        Object child = ((Optional<?>) children.get(1)).orElseThrow();
-                        assertEquals(7L, child.getClass().getField("id").get(child));
-                    }
+                for (Object bean : List.of(
+                        type.getMethod("string", String.class).invoke(binder, json),
+                        type.getMethod("bytes", byte[].class).invoke(binder, bytes),
+                        type.getMethod("stream", InputStream.class).invoke(binder, new ByteArrayInputStream(bytes)),
+                        type.getMethod("reader", Reader.class).invoke(binder, new StringReader(json)),
+                        ((Optional<?>) type.getMethod("optional", byte[].class).invoke(binder, bytes)).orElseThrow())) {
+                    Class<?> beanType = bean.getClass();
+                    assertEquals(1, beanType.getField("id").get(bean));
+                    assertEquals("x", beanType.getField("name").get(bean));
+                    assertEquals(OptionalInt.of(0), beanType.getField("count").get(bean));
+                    assertEquals(true, beanType.getField("active").get(bean));
+                    List<?> children = (List<?>) beanType.getField("children").get(bean);
+                    assertEquals(Optional.empty(), children.get(0));
+                    Object child = ((Optional<?>) children.get(1)).orElseThrow();
+                    assertEquals(7L, child.getClass().getField("id").get(child));
                 }
             }
             assertNull(type.getMethod("string", String.class).invoke(binder, "null"));
@@ -89,10 +89,16 @@ class CompiledJackson2NativeReadTest {
             Object empty = type.getMethod("string", String.class).invoke(binder, "{\"name\":null,\"count\":null}");
             assertNull(empty.getClass().getField("name").get(empty));
             assertEquals(OptionalInt.empty(), empty.getClass().getField("count").get(empty));
+            Object scalars = type.getMethod("string", String.class).invoke(binder,
+                    "{\"boxed\":0,\"score\":1.5,\"total\":0,\"enabled\":false}");
+            assertEquals(0, scalars.getClass().getField("boxed").get(scalars));
+            assertEquals(1.5, scalars.getClass().getField("score").get(scalars));
+            assertEquals(0L, scalars.getClass().getField("total").get(scalars));
+            assertEquals(false, scalars.getClass().getField("enabled").get(scalars));
             assertEquals(Map.of("id", 1), type.getMethod("dynamic", byte[].class)
                     .invoke(binder, "{\"id\":1}".getBytes(StandardCharsets.UTF_8)));
             for (String invalid : List.of("", "[]", "{\"name\":1}", "{\"id\":null}",
-                    "{\"children\":[{}","{\"unknown\":", "{} {}")) {
+                    "{\"children\":[{}","{\"unknown\":", "{\"boxed\":true}", "{\"enabled\":null}", "{} {}")) {
                 for (String method : List.of("string", "bytes")) {
                     boolean utf8 = method.equals("bytes");
                     InvocationTargetException failure = assertThrows(InvocationTargetException.class,

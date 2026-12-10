@@ -96,7 +96,7 @@ final class ReadEmitter {
     /**
      * Select owned input sources at compilation. Jackson 3 retains its measured
      * UTF-8 path; Jackson 2 also experiments with character input.
-     * Caller-supplied parsers always retain logical cursor ownership.
+     * The public @Read input contract is unchanged.
      */
     private boolean nativeInput(BindingPlan plan) {
         javax.lang.model.type.TypeMirror input =
@@ -632,7 +632,13 @@ final class ReadEmitter {
             if (updateExpected && cursor.usesExpectedNameMatch()) {
                 out.line("expectedNameIndex = " + (propertyIndex + 1) + ";");
             }
-            emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor));
+            BindingValue child = property.value();
+            String expression = cursor.memberScalarRead("parser", child.scalar(), child.primitive());
+            if (expression == null) {
+                cursor.emitMemberValueStart(out);
+                expression = readExpression(child, "parser", cursor);
+            }
+            emitPropertyReadExpression(out, property, "value", expression);
             out.line("break;");
             out.dedent();
         }
