@@ -747,7 +747,7 @@ cached Runtime writer.
 | X14 | Inherited schema bindings + unsupported child check | F/E whole method |
 | X15 | Supported parent + recursive typed child (POJO, containers, Optional, Creator, CURRENT OneOf) | Compose ordinary child plan; no special compiler per permutation. Optional changes the representation, not child selection or Creator/codec eligibility. Explicit B/X boundaries override this rule. |
 | X16 | Local codecs with multiple raw shapes + Navigator/Validator projection | Navigator supported scalar predicate uses selected default codec (D); Validator projects selected default raw shape (D/Y). Neither selects an input format by JSON token. |
-| X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns portable value; predicates and ordinary Mapper conversion use default codec (D/Y), not property binding format. Validator supports explicit property format. |
+| X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns stored value; predicates honor explicit property codec (D/Y), while ordinary Mapper conversion still uses the default codec. Validator supports explicit property format. |
 | X18 | Runtime-only registered concrete class not statically recognized as an extension | Typed Binder/Mapper/Navigator continue ordinary declared POJO plans (D); Object/runtime boundaries see registered codec (Y/F). JDBC custom typed column uses driver (Y). Validator dynamic projection uses Runtime metadata (Y); typed static projection follows compile-time facts. A service-discovered Runtime-only ExternalNode follows the same visibility rule; the typed plan does not consult the Runtime registry. |
 
 For X15, support is operation-specific: e.g. JDBC is not a recursive

@@ -37,7 +37,9 @@ class CompiledSemanticsCodecTest {
         sources.put("fixture/Paths.java",
                 "package fixture; import org.sjf4j.annotation.path.*; import java.util.List; "
                         + "@CompiledNavigator public interface Paths extends Codecs { "
-                        + "@FindByPath(\"$[?(@.token == 't42')].token\") List<Token> select(List<Item> items); "
+                        + "@FindByPath(\"$[?(@.token == 42)].token\") List<Token> select(List<Item> items); "
+                         + "@FindByPath(\"$[?(@.token == 't42')].token\") List<Token> defaultText(List<Item> items); "
+                         + "@FindByPath(\"$[?(@ == 't42')]\") List<Token> defaultCodec(List<Token> tokens); "
                         + "@GetByPath(\"$.token\") Token get(Item item); }");
         sources.put("fixture/Mapper.java",
                 "package fixture; import org.sjf4j.annotation.mapping.*; "
@@ -57,7 +59,8 @@ class CompiledSemanticsCodecTest {
         assertTrue(binding.contains("Codecs.NUMBER"), binding);
         String paths = result.generatedSource("fixture/Paths_Impl.java");
         assertTrue(paths.contains("Codecs.TEXT.valueToRaw("), paths);
-        assertFalse(paths.contains("Codecs.NUMBER.valueToRaw("), paths);
+        assertTrue(paths.contains("Codecs.NUMBER"), paths);
+        assertTrue(paths.contains("PathSupport.codecValue("), paths);
         assertFalse(paths.contains(".evalTruth("), paths);
         String mapping = result.generatedSource("fixture/Mapper_Impl.java");
         assertTrue(mapping.contains("Codecs.TEXT.valueToRaw("), mapping);
@@ -82,6 +85,8 @@ class CompiledSemanticsCodecTest {
             Class<?> pathsType = loader.loadClass("fixture.Paths_Impl");
             Object navigator = pathsType.getConstructor().newInstance();
             assertEquals(List.of(a), pathsType.getMethod("select", List.class).invoke(navigator, List.of(row)));
+            assertEquals(List.of(), pathsType.getMethod("defaultText", List.class).invoke(navigator, List.of(row)));
+            assertEquals(List.of(a), pathsType.getMethod("defaultCodec", List.class).invoke(navigator, List.of(a)));
             assertSame(item.getField("token").get(row), pathsType.getMethod("get", item).invoke(navigator, row));
 
             Class<?> mapperType = loader.loadClass("fixture.Mapper_Impl");
