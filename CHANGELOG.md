@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
 
 ### Breaking Changes
+- Unified the generated filter `PathSupport` selector helpers; regenerate CompiledNavigator implementations that use the removed `indexedValue`, `indexedValueRaw`, `projectValue`, `exists` or old named-path overloads.
 - Removed redundant `NodeMapper.projectValue()` and `NodeWalker.tryAccessForValueInObject()`; use `toValueRaw()` and `tryAccessForValueRawInObject()` instead. ValueRaw no longer extracts non-codec scalar representations; use strict scalar conversions or recursive Raw conversion when needed.
 - Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamics()`. Update mapper annotations and imports before regenerating; conversion semantics and defaults are unchanged.
 - Removed the unpublished `sjf4j` aggregate Gradle subproject. Depend on individual modules and use `./gradlew test` to run all module tests.
