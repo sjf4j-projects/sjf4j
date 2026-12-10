@@ -96,7 +96,11 @@ String/Reader inputs. Fastjson2 selects complete native JSONReader traversal for
 String/Reader inputs with supported scalars (except Character), enums, Optional,
 list, set and no-args POJO plans. Ineligible Fastjson2 plans retain the existing
 hybrid packed-name and native scalar optimizations; ineligible Jackson plans retain
-portable traversal. Public read input types are unchanged.
+portable traversal. Native Jackson 2 keeps the expected-name fast path and
+resolves misses separately; native Jackson 3 uses the quad matcher and one
+value-token advance after primary-name or alias resolution. Unknown names
+are skipped and malformed name tokens rejected. Public read input types are
+unchanged.
 
 `WriteOperations` handles Binding output tokens, separators, encoded names,
 scalars, enums and typed raw writes. Jackson compiled writes use the logical
