@@ -1,0 +1,14 @@
+package org.sjf4j.compiler;
+
+/** Java compilation or generated-class loading failed. */
+public final class CompilationException extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    CompilationException(String message) {
+        super(message);
+    }
+
+    CompilationException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
