@@ -31,7 +31,8 @@ class CompiledValidatorConditionalProcessorTest {
         String generated = result.generatedSource("fixture/Validator_Impl.java");
         assertTrue(generated.contains("private static boolean _matchesSchema"), generated);
         assertTrue(generated.contains("} else {"), generated);
-        assertTrue(generated.contains("keySetInObject("), generated);
+        assertTrue(generated.contains("containsInObject("), generated);
+        assertFalse(generated.contains("keySetInObject("), generated);
         assertFalse(generated.contains(".isValid("), generated);
         assertFalse(generated.contains("SchemaPlan"), generated);
     }

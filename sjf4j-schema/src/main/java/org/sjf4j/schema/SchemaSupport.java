@@ -73,7 +73,18 @@ public final class SchemaSupport {
         Asserts.notNull(config, "config");
         // The declared member metadata belongs to the actual object, not the wrapper.
         if (owner instanceof Optional<?>) owner = Optionals.unwrapAll(owner);
-        Object value = NodeWalker.getInObject(owner, key);
+        return scalarValue(owner, key, NodeWalker.getInObject(owner, key), config);
+    }
+
+    /** Reads presence and the scalar codec representation together. */
+    public static void accessScalarInObject(Object owner, String key, NodeConfig config, NodeWalker.Access out) {
+        Asserts.notNull(config, "config");
+        if (owner instanceof Optional<?>) owner = Optionals.unwrapAll(owner);
+        NodeWalker.accessForGetInObject(owner, key, out);
+        if (out.present) out.node = scalarValue(owner, key, out.node, config);
+    }
+
+    private static Object scalarValue(Object owner, String key, Object value, NodeConfig config) {
         if (value == null) return null;
 
         ValueInfo codec = null;

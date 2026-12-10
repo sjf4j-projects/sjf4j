@@ -3,6 +3,7 @@ package org.sjf4j.schema;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeWalker;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.annotation.node.RawToValue;
@@ -11,8 +12,12 @@ import org.sjf4j.annotation.node.ValueToRaw;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -64,6 +69,37 @@ class SchemaSupportTest {
         Object plain = new Event();
         assertSame(plain, SchemaSupport.scalarValueInObject(
                 Map.of("plain", plain), "plain", NodeConfig.DEFAULT));
+    }
+
+    @Test
+    void fusedAccessPreservesPresenceAndPropertyCodecs() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Event event = new Event();
+        event.declared = Instant.ofEpochMilli(2000);
+        SchemaSupport.accessScalarInObject(Optional.of(event), "declared", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertEquals(2000L, access.node);
+        SchemaSupport.accessScalarInObject(event, "dynamic", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        SchemaSupport.accessScalarInObject(event, "missing", NodeConfig.DEFAULT, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        SchemaSupport.accessScalarInObject(Collections.singletonMap("nil", null), "nil", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        MapValue atomic = new MapValue(Map.of("x", 1));
+        SchemaSupport.accessScalarInObject(Map.of("value", atomic), "value", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertSame(atomic, access.node);
+        Jojo jojo = new Jojo();
+        jojo.declared = event.declared;
+        jojo.put("dynamic", event.declared);
+        SchemaSupport.accessScalarInObject(jojo, "declared", NodeConfig.DEFAULT, access);
+        assertEquals(2000L, access.node);
+        SchemaSupport.accessScalarInObject(jojo, "dynamic", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertEquals(event.declared.toString(), access.node);
     }
 
     static final class Event {

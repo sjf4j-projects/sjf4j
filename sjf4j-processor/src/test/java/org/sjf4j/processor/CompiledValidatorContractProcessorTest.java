@@ -89,7 +89,8 @@ class CompiledValidatorContractProcessorTest {
                 "fixture/Check.java", source), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
-        assertTrue(generated.contains("keySetInObject"), generated);
+        assertTrue(generated.contains("containsInObject("), generated);
+        assertFalse(generated.contains("keySetInObject"), generated);
         assertFalse(generated.contains(".isValid("), generated);
     }
 

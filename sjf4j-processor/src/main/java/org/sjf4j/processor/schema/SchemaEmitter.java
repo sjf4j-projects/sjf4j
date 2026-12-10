@@ -258,7 +258,6 @@ final class SchemaEmitter {
             // Each dependentSchemas branch checks the containing object, not
             // its trigger value. Local additionalProperties coverage is untouched.
             if (!check.dependentSchemas.isEmpty()) {
-                String names = locals.newName("presentNames");
                 List<String> branches = new ArrayList<String>();
                 int branch = 0;
                 for (SchemaCheck.DependentSchema dependency : check.dependentSchemas) {
@@ -267,36 +266,25 @@ final class SchemaEmitter {
                             (adapter == null ? check.elementValue : owner).nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
-                    branches.add("if (" + names + ".contains(" + literal(dependency.trigger) + ")) {");
+                    branches.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger)) + ") {");
                     for (String statement : nested) branches.add("    " + statement);
                     branches.add("}");
                 }
-                if (!branches.isEmpty()) {
-                    statements.add("java.util.Set<String> " + names + " = " + keySet + ";");
-                    statements.addAll(branches);
-                }
+                statements.addAll(branches);
             }
             for (SchemaCheck.Required required : check.required) {
-                String contains = adapter != null
-                        ? adapter + ".containsInObject(" + variable + ", " + literal(required.name) + ")"
-                        : check.jsonObject
-                        ? variable + ".containsKey(" + literal(required.name) + ")"
-                        : "org.sjf4j.Nodes.keySetInObject(" + variable
-                                + ").contains(" + literal(required.name) + ")";
+                String contains = objectContains(check, adapter, variable, literal(required.name));
                 statements.add("if (!" + contains + ") " + fail(onFailure, check.requiredDiagnostic));
             }
             if (!check.dependentRequired.isEmpty()) {
-                String keys = locals.newName("keys");
-                statements.add("java.util.Set<String> " + keys + " = " + keySet + ";");
                 for (SchemaCheck.DependentRequired dependency : check.dependentRequired) {
                     StringBuilder missing = new StringBuilder();
                     for (String name : dependency.dependencies) {
                         if (missing.length() != 0) missing.append(" || ");
-                        missing.append("!").append(keys).append(".contains(")
-                                .append(literal(name)).append(")");
+                        missing.append("!").append(objectContains(check, adapter, variable, literal(name)));
                     }
-                    statements.add("if (" + keys + ".contains(" + literal(dependency.trigger)
-                            + ") && (" + missing + ")) " + fail(onFailure, dependency.diagnostic));
+                    statements.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger))
+                            + " && (" + missing + ")) " + fail(onFailure, dependency.diagnostic));
                 }
             }
             // Coverage belongs only to sibling properties and patternProperties.
@@ -358,6 +346,7 @@ final class SchemaEmitter {
         }
 
         int index = 0;
+        String access = null;
         for (SchemaCheck.PropertyCheck property : check.properties) {
             String local = locals.newName(property.name);
             List<String> lines = new ArrayList<String>();
@@ -370,34 +359,52 @@ final class SchemaEmitter {
             // Type-known checks may fold to no assertions. Do not read a
             // property (or convert its codec) merely to discard the result.
             if (lines.isEmpty()) continue;
-            if (adapter != null) {
-                statements.add("if (" + adapter + ".containsInObject(" + variable + ", "
-                        + literal(property.name) + ")) {");
+            boolean required = false;
+            for (SchemaCheck.Required member : check.required) {
+                if (member.name.equals(property.name)) {
+                    required = true;
+                    break;
+                }
             }
-            if (property.check.kind != SchemaCheck.Kind.REJECT) {
-                String access = check.dynamic
-                        ? objectRead(adapter, variable, literal(property.name))
-                        : check.jsonObject
-                        ? NodeReadEmitter.jsonObjectName(variable, literal(property.name))
+            boolean reads = property.check.kind != SchemaCheck.Kind.REJECT;
+            boolean conditional = check.dynamic && !required;
+            String key = literal(property.name);
+            boolean fused = conditional && adapter == null && reads;
+            if (fused) {
+                if (access == null) {
+                    access = locals.newName("access");
+                    statements.add("org.sjf4j.node.NodeWalker.Access " + access
+                            + " = new org.sjf4j.node.NodeWalker.Access();");
+                }
+                statements.add("org.sjf4j.schema.SchemaSupport.accessScalarInObject("
+                        + variable + ", " + key + ", " + DEFAULT_CONFIG + ", " + access + ");");
+                statements.add("if (" + access + ".present) {");
+            } else if (conditional) {
+                statements.add("if (" + objectContains(check, adapter, variable, key) + ") {");
+            }
+            if (reads) {
+                String read = fused ? access + ".node"
+                        : check.dynamic ? objectRead(adapter, variable, key)
+                        : check.jsonObject ? NodeReadEmitter.jsonObjectName(variable, key)
                         : NodeReadEmitter.property(property.staticAccess, variable);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
                         : adapter != null ? owner.childType.toString() : property.value.localType();
-                statements.add((adapter != null ? "    " : "") + localType + " " + local + " = " + access + ";");
-            }
-            if (check.dynamic && adapter == null) {
-                String contains = check.jsonObject
-                        ? variable + ".containsKey(" + literal(property.name) + ")"
-                        : "org.sjf4j.Nodes.keySetInObject(" + variable
-                                + ").contains(" + literal(property.name) + ")";
-                statements.add("if (" + contains + ") {");
+                statements.add((conditional ? "    " : "") + localType + " " + local + " = " + read + ";");
             }
             for (String line : lines) {
-                statements.add((check.dynamic ? "    " : "") + line);
+                statements.add((conditional ? "    " : "") + line);
             }
-            if (check.dynamic) statements.add("}");
+            if (conditional) statements.add("}");
         }
         return statements;
+    }
+
+    private static String objectContains(SchemaCheck.ObjectCheck check, String adapter,
+                                         String variable, String key) {
+        if (adapter != null) return adapter + ".containsInObject(" + variable + ", " + key + ")";
+        if (check.jsonObject) return variable + ".containsKey(" + key + ")";
+        return "org.sjf4j.node.NodeWalker.containsInObject(" + variable + ", " + key + ")";
     }
 
     private static String objectRead(String adapter, String variable, String key) {
@@ -471,44 +478,8 @@ final class SchemaEmitter {
                 emitType(lines, (SchemaCheck.TypeCheck) check, value, expression, onFailure);
                 return;
             case SHAPE_GUARD:
-                SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
-                if (value.shape == SchemaValue.Shape.ATOMIC) return;
-                // A known Java projection is only an emission fast path; it
-                // never determines whether a schema keyword can compile.
-                boolean knownShape = ("OBJECT".equals(guard.jsonType) && value.shape == SchemaValue.Shape.OBJECT)
-                        || ("STRING".equals(guard.jsonType) && value.shape == SchemaValue.Shape.STRING)
-                        || ("NUMBER".equals(guard.jsonType) && value.shape == SchemaValue.Shape.NUMBER)
-                        || ("ARRAY".equals(guard.jsonType) && value.isArrayLike());
-                // Even when this Java value cannot have the required shape,
-                // the schema was fully analyzed before we fold away emission.
-                // Avoid unreachable primitive code such as value.getClass().
-                if (!knownShape && value.type != null && value.type.getKind().isPrimitive()) return;
-                String condition = knownShape
-                        ? (value.nullable ? expression + " != null" : "true")
-                        : jsonShape(value, expression) + " == org.sjf4j.JsonType." + guard.jsonType;
-                List<String> guarded = new ArrayList<String>();
-                // A successful shape guard proves non-null even for dynamic
-                // values. Object and array checks can also reuse this exact
-                // applicability test; scalar raw-shape checks remain separate.
-                SchemaValue subject = guard.value.nonNull();
-                if (guard.child.kind == SchemaCheck.Kind.OBJECT) {
-                    guarded.addAll(emit((SchemaCheck.ObjectCheck) guard.child, expression, subject,
-                            strictFormat, planName + "__", onFailure));
-                } else if (guard.child.kind == SchemaCheck.Kind.ARRAY) {
-                    emitArray(guarded, (SchemaCheck.ArrayCheck) guard.child, subject,
-                            expression, planName + "_", strictFormat, depth, onFailure, true);
-                } else {
-                    emitValue(guarded, guard.child, subject, expression,
-                            planName + "_", strictFormat, depth, onFailure);
-                }
-                if (guarded.isEmpty()) return;
-                if ("true".equals(condition)) {
-                    lines.addAll(guarded);
-                } else {
-                    lines.add("if (" + condition + ") {");
-                    for (String statement : guarded) lines.add("    " + statement);
-                    lines.add("}");
-                }
+                emitShapeGuard(lines, (SchemaCheck.ShapeGuard) check, value, expression,
+                        planName, strictFormat, depth, onFailure, false, null);
                 return;
             case REFERENCE:
                 SchemaCheck.ReferenceCheck reference = (SchemaCheck.ReferenceCheck) check;
@@ -611,14 +582,94 @@ final class SchemaEmitter {
                 return;
             case ALL: {
                 SchemaValue currentValue = value;
-                for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks) {
-                    emitValue(lines, child, currentValue, expression, planName, strictFormat, depth, onFailure);
+                String provenShape = null;
+                String number = null;
+                List<SchemaCheck> siblings = ((SchemaCheck.AllCheck) check).checks;
+                for (SchemaCheck child : siblings) {
+                    if (child.kind == SchemaCheck.Kind.TYPE) {
+                        SchemaCheck.TypeCheck type = (SchemaCheck.TypeCheck) child;
+                        // Only reuse facts from a sibling assertion on the same value.
+                        String single = type.types.size() == 1 ? type.types.get(0) : null;
+                        number = null;
+                        if ("integer".equals(single) && currentValue.shape == SchemaValue.Shape.DYNAMIC
+                                && hasNumericGuard(siblings)) {
+                            lines.add("if (" + jsonShape(currentValue, expression)
+                                    + " != org.sjf4j.JsonType.NUMBER) " + fail(onFailure, type.diagnostic));
+                            number = locals.newName("number");
+                            lines.add("Number " + number + " = " + scalarRead(currentValue, "toNumber", expression) + ";");
+                            lines.add("if (!org.sjf4j.util.Numbers.isSemanticInteger(" + number + ")) "
+                                    + fail(onFailure, type.diagnostic));
+                        } else {
+                            emitValue(lines, child, currentValue, expression, planName, strictFormat, depth, onFailure);
+                        }
+                        provenShape = single == null ? null : "integer".equals(single)
+                                ? "NUMBER" : single.toUpperCase(Locale.ROOT);
+                    } else if (child.kind == SchemaCheck.Kind.SHAPE_GUARD
+                            && ((SchemaCheck.ShapeGuard) child).jsonType.equals(provenShape)) {
+                        emitShapeGuard(lines, (SchemaCheck.ShapeGuard) child, currentValue, expression,
+                                planName, strictFormat, depth, onFailure, true, number);
+                    } else {
+                        emitValue(lines, child, currentValue, expression, planName, strictFormat, depth, onFailure);
+                    }
                     if (child.rejectsNull()) currentValue = currentValue.nonNull();
                 }
                 return;
             }
             default:
                 throw new IllegalStateException("unsupported compiled value kind: " + check.kind);
+        }
+    }
+
+    private static boolean hasNumericGuard(List<SchemaCheck> checks) {
+        for (SchemaCheck check : checks) {
+            if (check.kind == SchemaCheck.Kind.SHAPE_GUARD
+                    && ((SchemaCheck.ShapeGuard) check).child.kind == SchemaCheck.Kind.NUMBER) return true;
+        }
+        return false;
+    }
+
+    private void emitShapeGuard(List<String> lines, SchemaCheck.ShapeGuard guard, SchemaValue value,
+                                String expression, String planName, String strictFormat, int depth,
+                                String onFailure, boolean provenShape, String number) {
+        if (value.shape == SchemaValue.Shape.ATOMIC) return;
+        // A known Java projection is only an emission fast path; it
+        // never determines whether a schema keyword can compile.
+        boolean knownShape = ("OBJECT".equals(guard.jsonType) && value.shape == SchemaValue.Shape.OBJECT)
+                || ("STRING".equals(guard.jsonType) && value.shape == SchemaValue.Shape.STRING)
+                || ("NUMBER".equals(guard.jsonType) && value.shape == SchemaValue.Shape.NUMBER)
+                || ("ARRAY".equals(guard.jsonType) && value.isArrayLike());
+        // Even when this Java value cannot have the required shape,
+        // the schema was fully analyzed before we fold away emission.
+        // Avoid unreachable primitive code such as value.getClass().
+        if (!knownShape && value.type != null && value.type.getKind().isPrimitive()) return;
+        String condition = provenShape ? "true" : knownShape
+                ? (value.nullable ? expression + " != null" : "true")
+                : jsonShape(value, expression) + " == org.sjf4j.JsonType." + guard.jsonType;
+        List<String> guarded = new ArrayList<String>();
+        // A successful shape guard proves non-null even for dynamic
+        // values. Object and array checks can also reuse this exact
+        // applicability test; scalar raw-shape checks remain separate.
+        SchemaValue subject = guard.value.nonNull();
+        if (guard.child.kind == SchemaCheck.Kind.OBJECT) {
+            guarded.addAll(emit((SchemaCheck.ObjectCheck) guard.child, expression, subject,
+                    strictFormat, planName + "__", onFailure));
+        } else if (guard.child.kind == SchemaCheck.Kind.ARRAY) {
+            emitArray(guarded, (SchemaCheck.ArrayCheck) guard.child, subject,
+                    expression, planName + "_", strictFormat, depth, onFailure, true);
+        } else if (number != null && guard.child.kind == SchemaCheck.Kind.NUMBER) {
+            emitNumber(guarded, (SchemaCheck.NumberCheck) guard.child, subject, expression,
+                    planName + "_", depth, onFailure, number);
+        } else {
+            emitValue(guarded, guard.child, subject, expression,
+                    planName + "_", strictFormat, depth, onFailure);
+        }
+        if (guarded.isEmpty()) return;
+        if ("true".equals(condition)) {
+            lines.addAll(guarded);
+        } else {
+            lines.add("if (" + condition + ") {");
+            for (String statement : guarded) lines.add("    " + statement);
+            lines.add("}");
         }
     }
 
@@ -983,8 +1034,16 @@ final class SchemaEmitter {
 
     private void emitNumber(List<String> lines, SchemaCheck.NumberCheck check,
                             SchemaValue value, String expression, String planName, int depth, String onFailure) {
-        String number = expression;
-        if (value.externalAdapter != null) {
+        emitNumber(lines, check, value, expression, planName, depth, onFailure, null);
+    }
+
+    private void emitNumber(List<String> lines, SchemaCheck.NumberCheck check,
+                            SchemaValue value, String expression, String planName, int depth, String onFailure,
+                            String provenNumber) {
+        String number = provenNumber == null ? expression : provenNumber;
+        if (provenNumber != null) {
+            // The sibling integer assertion already read and checked this number.
+        } else if (value.externalAdapter != null) {
             number = locals.newName("number");
             lines.add("Number " + number + " = " + scalarRead(value, "toNumber", expression) + ";");
         } else if (value.shape == SchemaValue.Shape.NUMBER) {
@@ -1003,13 +1062,13 @@ final class SchemaEmitter {
             String operator = bound.keyword.equals("minimum") ? " <"
                     : bound.keyword.equals("maximum") ? " >"
                     : bound.keyword.equals("exclusiveMinimum") ? " <=" : " >=";
-            Long exactLimit = nativeInteger ? exactLong(bound.limit) : null;
-            if (exactLimit != null) {
+            Long exactLimit = exactLong(bound.limit);
+            if (nativeInteger && exactLimit != null) {
                 // int/long/byte/short and their wrappers compare without boxing.
                 lines.add("if (" + number + operator + " " + exactLimit + "L) " + fail(onFailure, bound.diagnostic));
             } else {
                 String comparison = "org.sjf4j.util.Numbers.compare(" + number + ", "
-                        + decimalConstantRef(bound.limit) + ")";
+                        + (exactLimit == null ? decimalConstantRef(bound.limit) : longConstantRef(exactLimit)) + ")";
                 lines.add("if (" + comparison + operator + " 0) " + fail(onFailure, bound.diagnostic));
             }
         }
@@ -1048,6 +1107,19 @@ final class SchemaEmitter {
         } catch (ArithmeticException ex) {
             return null;
         }
+    }
+
+    /** Preserve integral comparison without boxing a large bound per invocation. */
+    private String longConstantRef(long number) {
+        if (number >= -128 && number <= 127) return number + "L";
+        String key = "long:" + number;
+        String cached = decimalConstants.get(key);
+        if (cached != null) return cached;
+        String field = generated.names().field("INTEGER_BOUND");
+        decimalConstants.put(key, field);
+        generated.addMemberGroup(out -> out.line("private static final java.lang.Long "
+                + field + " = " + number + "L;"));
+        return field;
     }
 
     /** Reuse decimal constants across checks in one generated validator method. */

@@ -96,6 +96,16 @@ class CompiledValidatorNumericOptimizationProcessorTest {
     }
 
     @Test
+    void dynamicIntegralBoundsReuseTheTypeReadAndAvoidDecimalConstants() throws Exception {
+        String output = generated("{\"type\":\"integer\",\"minimum\":18,\"maximum\":1000}", "Object");
+        assertEquals(1, count(output, "JsonType.of("), output);
+        assertEquals(1, count(output, "Nodes.toNumber("), output);
+        assertTrue(output.contains(", 18L)"), output);
+        assertTrue(output.contains("1000L"), output);
+        assertFalse(output.contains("new BigDecimal("), output);
+    }
+
+    @Test
     void integerDivisorBeyondLongStillUsesExactDecimal() throws Exception {
         String output = generated("{\"type\":\"integer\","
                 + "\"multipleOf\":18446744073709551616}", "long");
