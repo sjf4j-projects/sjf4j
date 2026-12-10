@@ -46,7 +46,7 @@ the compiler.
 
 1. Optional module and in-memory javac integration.
 2. Dynamic SchemaCompiler using the production annotation processor.
-3. Reuse compilation infrastructure in the official compiled test suite.
+3. Reuse compilation infrastructure in the official compiled test suite (file-sized in-memory batches).
 4. Verify official suite parity and JMH validation / separate compilation cost.
 5. Integrate third-party evaluations with direct/fallback accounting.
 

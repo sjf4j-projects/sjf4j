@@ -1,6 +1,7 @@
 package org.sjf4j.compiler;
 
 import org.sjf4j.processor.CodegenProcessor;
+import org.sjf4j.util.Asserts;
 
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -13,9 +14,11 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +42,23 @@ public final class JavaSourceCompiler {
      * This is not a sandbox for untrusted Java source.
      */
     public static Class<?> compile(String className, String source, Map<String, String> resources) {
+        try {
+            ClassLoader loader = compile(Collections.singletonMap(className, source), resources);
+            return Class.forName(className, true, loader);
+        } catch (ClassNotFoundException | LinkageError e) {
+            throw new CompilationException("cannot load " + className, e);
+        }
+    }
+
+    /**
+     * Compiles a batch of trusted sources (binary name to Java source) with
+     * the SJF4J annotation processor. The returned loader owns all generated
+     * classes and the supplied classpath-relative resources.
+     */
+    public static ClassLoader compile(Map<String, String> sources, Map<String, String> resources) {
+        Asserts.notNull(sources, "sources");
+        Asserts.notNull(resources, "resources");
+        if (sources.isEmpty()) throw new IllegalArgumentException("no Java sources");
         if (!isAvailable()) throw new CompilationException("JDK compiler is unavailable");
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         ClassLoader parent = JavaSourceCompiler.class.getClassLoader();
@@ -46,11 +66,12 @@ public final class JavaSourceCompiler {
         try (MemoryFileManager files = new MemoryFileManager(
                 compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8),
                 resources)) {
-            JavaFileObject input = new MemoryJavaFile(className.replace('.', '/') + ".java",
-                    JavaFileObject.Kind.SOURCE, className, source);
+            List<JavaFileObject> inputs = new ArrayList<>();
+            sources.forEach((name, source) -> inputs.add(new MemoryJavaFile(
+                    name.replace('.', '/') + ".java", JavaFileObject.Kind.SOURCE, name, source)));
             JavaCompiler.CompilationTask task = compiler.getTask(null, files, diagnostics,
                     Arrays.asList("-classpath", classpath(parent), "-encoding", "UTF-8"), null,
-                    Collections.singletonList(input));
+                    inputs);
             task.setProcessors(Collections.singletonList(new CodegenProcessor()));
             if (!Boolean.TRUE.equals(task.call())) {
                 StringBuilder message = new StringBuilder("Java compilation failed:");
@@ -61,11 +82,11 @@ public final class JavaSourceCompiler {
                 }
                 throw new CompilationException(message.toString());
             }
-            return Class.forName(className, true, files.classLoader(parent));
+            return files.classLoader(parent);
         } catch (CompilationException e) {
             throw e;
-        } catch (IOException | ClassNotFoundException | RuntimeException | LinkageError e) {
-            throw new CompilationException("cannot compile or load " + className, e);
+        } catch (IOException | RuntimeException | LinkageError e) {
+            throw new CompilationException("cannot compile Java sources", e);
         }
     }
 

@@ -416,12 +416,10 @@ public final class OfficialCompiledTest {
                 StandardCharsets.UTF_8).trim();
         Path moduleBuild = generated.getParent().getParent().getParent();
         Path reportBase = moduleBuild.resolve("reports/officialCompiled");
-        Path compileBase = moduleBuild.resolve("officialCompiled/compile");
         reportBase = reportBase.resolve(draft);
-        compileBase = compileBase.resolve(draft);
         reportDir = reportBase.resolve(selection);
         report = new OfficialCaseReport(selection, specs, assertions, selectedCounts);
-        runner = new OfficialCaseRunner(generated, compileBase.resolve(selection));
+        runner = new OfficialCaseRunner(generated);
         runner.compileAll(specs, true);
         return fileNodes.stream();
     }

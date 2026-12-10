@@ -111,13 +111,19 @@ public final class OfficialCompiledGenerator {
 
                             import org.sjf4j.annotation.schema.CompiledValidator;
                             import org.sjf4j.annotation.schema.ValidJsonSchema;
+                            import org.sjf4j.compiler.schema.DynamicValidator;
 
                             @CompiledValidator(fallback = %s)
-                            public interface %s {
+                            public interface %s extends DynamicValidator {
+                                @Override
                                 @ValidJsonSchema(ref = "classpath:/official/%s/%s"%s)
-                                boolean valid(Object value, boolean strictFormat);
+                                boolean isValid(Object value, boolean strictFormat);
+                                @Override
+                                @ValidJsonSchema(ref = "classpath:/official/%s/%s"%s)
+                                void requireValid(Object value, boolean strictFormat);
                             }
-                            """.formatted(PACKAGE_NAME, fallback, variant, draft, schemaPath, externalAttribute);
+                            """.formatted(PACKAGE_NAME, fallback, variant, draft, schemaPath, externalAttribute,
+                            draft, schemaPath, externalAttribute);
                     Files.writeString(javaDir.resolve(variant + ".java"), javaSource);
                 }
                 manifest.append(relativeFile).append('\t').append(groupIndex)

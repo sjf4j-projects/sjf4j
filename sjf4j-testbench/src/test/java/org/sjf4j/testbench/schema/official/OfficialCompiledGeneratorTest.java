@@ -8,6 +8,8 @@ import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -65,6 +67,20 @@ final class OfficialCompiledGeneratorTest {
             assertTrue(fallback.contains("@CompiledValidator(fallback = true)"));
             assertTrue(strict.contains("externalSchemasRef = \"classpath:/official/" + draft
                     + "/external/numbers/000.json\""));
+            assertTrue(strict.contains("extends DynamicValidator"));
+            assertTrue(strict.contains("void requireValid("));
+            List<OfficialCaseRunner.Spec> specs = OfficialCaseRunner.readIndex(generated, Collections.emptySet());
+            try (OfficialCaseRunner runner = new OfficialCaseRunner(generated)) {
+                runner.compileAll(specs, true);
+                for (OfficialCaseRunner.Spec spec : specs) {
+                    assertNull(runner.compilationError(spec), spec.key());
+                    assertEquals("DIRECT", runner.compilationMode(spec));
+                    if ("numbers.json".equals(spec.file) && spec.group == 0) {
+                        assertTrue(runner.validate(spec, 1, false));
+                        assertFalse(runner.validate(spec, 2, false));
+                    }
+                }
+            }
         }
     }
 }

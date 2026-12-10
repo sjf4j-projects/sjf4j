@@ -46,7 +46,7 @@ dependencies {
 
     // test
     testAnnotationProcessor(project(":sjf4j-processor"))
-    testImplementation(project(":sjf4j-processor"))
+    testImplementation(project(":sjf4j-compiler"))
     testCompileOnly("org.projectlombok:lombok:1.18.38")
     testAnnotationProcessor("org.projectlombok:lombok:1.18.38")
     testImplementation("ch.qos.logback:logback-classic:1.6.6")
@@ -288,7 +288,6 @@ officialRuntimeTest.configure { mustRunAfter(downloadOfficialSchemaTests) }
 
 
 // Generate independent validators and schema resources from exact upstream fixtures.
-val officialCompiledDrafts = listOf("draft7", "draft2019-09", "draft2020-12")
 val officialCompiledGeneratedDir = layout.buildDirectory.dir("generated/officialCompiled")
 val generateOfficialCompiledCases by tasks.registering(JavaExec::class) {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -322,13 +321,8 @@ val officialCompiledTest by tasks.registering(Test::class) {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
-    // Runtime SchemaPlan fallback must resolve the same generated classpath resources as javac.
-    classpath = classpath + files(officialCompiledDrafts.map { draft ->
-        officialCompiledGeneratedDir.get().dir("$draft/resources").asFile
-    })
     systemProperty("sjf4j.schema.officialTestRoot", officialSchemaSuiteDir.get().asFile.absolutePath)
     systemProperty("sjf4j.schema.officialGeneratedRoot", officialCompiledGeneratedDir.get().asFile.absolutePath)
-    systemProperty("sjf4j.schema.officialCompilerClasspath", sourceSets.test.get().runtimeClasspath.asPath)
     jvmArgs("-Xshare:off")
     inputs.dir(officialSchemaSuiteDir)
     outputs.upToDateWhen { false }

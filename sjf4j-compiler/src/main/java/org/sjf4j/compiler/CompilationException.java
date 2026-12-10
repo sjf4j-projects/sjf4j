@@ -8,7 +8,7 @@ public final class CompilationException extends RuntimeException {
         super(message);
     }
 
-    CompilationException(String message, Throwable cause) {
+    public CompilationException(String message, Throwable cause) {
         super(message, cause);
     }
 }
