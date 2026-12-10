@@ -87,8 +87,6 @@ public interface FilterExpr {
      * Filter expression that evaluates a JSONPath.
      */
     class PathExpr implements FilterExpr {
-        static final Object NOTHING = new Object();
-
         private final JsonPath path;
 
         /** Creates an expression from an already parsed path. */
@@ -107,16 +105,14 @@ public interface FilterExpr {
         public Object eval(Object rootNode, Object currentNode, NodeWalker.Access access) {
             Object container = path.rooted() ? rootNode : currentNode;
             if (!path.singleGet) return path.eval(container);
-            Object value = path._findOne(container, 1, path.length(), access);
-            return value == JsonPath.MISSING ? NOTHING : value;
+            return path._findOne(container, 1, path.length(), access);
         }
 
         @Override
         public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
             Object container = path.rooted() ? rootNode : currentNode;
             if (!path.singleGet) return path.eval(container);
-            Object value = path._findValueRaw(container, path.length(), access);
-            return value == JsonPath.MISSING ? NOTHING : value;
+            return path._findValueRaw(container, path.length(), access);
         }
 
         /**
@@ -127,7 +123,7 @@ public interface FilterExpr {
         public boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
             Object container = path.rooted() ? rootNode : currentNode;
             if (path.singleGet) {
-                return path._findOne(container, 1, path.length(), access) != JsonPath.MISSING;
+                return path._findOne(container, 1, path.length(), access) != NodeWalker.MISSING;
             }
             if (container == null) return false;
             // Function paths are SJF4J extensions: they evaluate a value,
@@ -466,8 +462,8 @@ public interface FilterExpr {
      * Shared by interpreted and generated filter implementations.
      */
     static boolean compare(Op op, Object a, Object b) {
-        if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) {
-            boolean bothMissing = a == PathExpr.NOTHING && b == PathExpr.NOTHING;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) {
+            boolean bothMissing = a == NodeWalker.MISSING && b == NodeWalker.MISSING;
             switch (op) {
                 case EQ:
                 case LE:
@@ -497,7 +493,7 @@ public interface FilterExpr {
      * Returns true when two values are node-equivalent.
      */
     static boolean eq(Object a, Object b) {
-        if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
         return PathSupport.operandEquals(a, b);
     }
 
@@ -505,7 +501,7 @@ public interface FilterExpr {
      * Returns true when a is greater than b.
      */
     static boolean gt(Object a, Object b) {
-        if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
         JsonType ajt = PathSupport.operandType(a);
         JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
@@ -525,7 +521,7 @@ public interface FilterExpr {
      * Returns true when a is greater than or equal to b.
      */
     static boolean ge(Object a, Object b) {
-        if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
         JsonType ajt = PathSupport.operandType(a);
         JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
@@ -545,7 +541,7 @@ public interface FilterExpr {
      * Returns true when a is less than b.
      */
     static boolean lt(Object a, Object b) {
-        if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
         JsonType ajt = PathSupport.operandType(a);
         JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
@@ -565,7 +561,7 @@ public interface FilterExpr {
      * Returns true when a is less than or equal to b.
      */
     static boolean le(Object a, Object b) {
-        if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
         JsonType ajt = PathSupport.operandType(a);
         JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
@@ -585,7 +581,7 @@ public interface FilterExpr {
      * Returns true when value a matches regex b.
      */
     static boolean match(Object a, Object b) {
-        if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
         if (!(b instanceof Pattern)) return b instanceof Regex && matchRegex(a, (Regex) b);
         if (a == null) return false;
         Pattern p = (Pattern) b;
@@ -632,7 +628,7 @@ public interface FilterExpr {
      * Returns true when array-like b contains a.
      */
     static boolean in(Object a, Object b) {
-        if (a == PathExpr.NOTHING || b == PathExpr.NOTHING) return false;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
         if (!PathSupport.operandType(b).isArray()) return false;
         return Nodes.anyMatchInArray(b, (i, v) -> eq(a, v));
     }
@@ -644,7 +640,7 @@ public interface FilterExpr {
      * and empty array. Objects are treated as truthy.</p>
      */
     static boolean truth(Object x) {
-        if (x == null || x == PathExpr.NOTHING || PathSupport.isNullEncoding(x)) return false;
+        if (x == null || x == NodeWalker.MISSING || PathSupport.isNullEncoding(x)) return false;
         JsonType xjt = PathSupport.operandType(x);
         if (xjt.isNull()) return false;
         if (xjt.isBoolean()) return Boolean.TRUE.equals(Nodes.toBoolean(x));

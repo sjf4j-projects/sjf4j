@@ -21,9 +21,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FilterExprTest {
 
     @Test
+    void missingSentinelIsSharedByRuntimeAndGeneratedHelpers() {
+        JsonObject root = JsonObject.of("nil", null);
+        NodeWalker.Access access = new NodeWalker.Access();
+        FilterExpr.PathExpr absent = new FilterExpr.PathExpr(JsonPath.parse("@.absent"));
+        FilterExpr.PathExpr present = new FilterExpr.PathExpr(JsonPath.parse("@.nil"));
+        assertSame(NodeWalker.MISSING, absent.eval(root, root, access));
+        assertSame(NodeWalker.MISSING, absent.evalValue(root, root, access));
+        assertSame(NodeWalker.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, access));
+        assertSame(NodeWalker.MISSING, PathSupport.valueRaw(root, new Object[]{"absent"}, 0, access));
+        assertSame(NodeWalker.MISSING, PathSupport.valueRaw(NodeWalker.MISSING, access));
+        assertSame(null, present.eval(root, root, access));
+        assertSame(null, present.evalValue(root, root, access));
+        assertSame(null, PathSupport.valueRaw(root, new Object[]{"nil"}, 0, access));
+        assertFalse(absent.evalTruth(root, root, access));
+        assertTrue(present.evalTruth(root, root, access));
+        assertSame(null, JsonPath.parse("$.absent").getNode(root));
+        assertFalse(JsonPath.parse("$.absent").contains(root));
+        assertTrue(JsonPath.parse("$.nil").contains(root));
+    }
+
+    @Test
     void testTruthAndComparisons() {
         assertFalse(FilterExpr.truth(null));
-        assertFalse(FilterExpr.truth(FilterExpr.PathExpr.NOTHING));
+        assertFalse(FilterExpr.truth(NodeWalker.MISSING));
         assertTrue(FilterExpr.truth(true));
         assertFalse(FilterExpr.truth(false));
         assertFalse(FilterExpr.truth(0));
@@ -44,8 +65,8 @@ class FilterExprTest {
         assertTrue(FilterExpr.eq(1, 1L));
         assertFalse(FilterExpr.ge("a", 1));
         assertFalse(FilterExpr.le(true, false));
-        assertFalse(FilterExpr.eq(FilterExpr.PathExpr.NOTHING, null));
-        assertFalse(FilterExpr.in(FilterExpr.PathExpr.NOTHING, Collections.emptyList()));
+        assertFalse(FilterExpr.eq(NodeWalker.MISSING, null));
+        assertFalse(FilterExpr.in(NodeWalker.MISSING, Collections.emptyList()));
     }
 
     @Test
@@ -55,7 +76,7 @@ class FilterExprTest {
         FilterExpr.PathExpr age = new FilterExpr.PathExpr(JsonPath.parse("@.age"));
 
         assertEquals(2, age.eval(root, ((JsonArray) root.get("items")).get(0), new NodeWalker.Access()));
-        assertSame(FilterExpr.PathExpr.NOTHING, age.eval(root, ((JsonArray) root.get("items")).get(1), new NodeWalker.Access()));
+        assertSame(NodeWalker.MISSING, age.eval(root, ((JsonArray) root.get("items")).get(1), new NodeWalker.Access()));
         assertEquals(null, age.eval(root, ((JsonArray) root.get("items")).get(2), new NodeWalker.Access()));
         assertEquals(Collections.singletonList(JsonObject.of("age", null)),
                 JsonPath.parse("$.items[?(@.age == null)]").find(root));

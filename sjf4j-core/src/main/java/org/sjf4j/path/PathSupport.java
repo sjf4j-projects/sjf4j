@@ -23,87 +23,57 @@ public final class PathSupport {
     private PathSupport() {
     }
 
-    /** The same singleton used by runtime FilterExpr for an absent path. */
-    public static Object missing() {
-        return FilterExpr.PathExpr.NOTHING;
-    }
-
-    public static Object value(Object current, String[] members, NodeWalker.Access access) {
-        return _value(current, members, access, false);
-    }
-
-    /** Reads a filter operand, projecting only the final member. */
-    public static Object valueRaw(Object current, String[] members, NodeWalker.Access access) {
-        return _value(current, members, access, true);
-    }
-
-    private static Object _value(Object current, String[] members, NodeWalker.Access access, boolean project) {
-        Object node = current;
-        int end = project ? members.length - 1 : members.length;
-        for (int i = 0; i < end; i++) {
-            String member = members[i];
-            NodeWalker.tryAccessForGetInObject(node, member, access);
-            if (!access.present) return FilterExpr.PathExpr.NOTHING;
-            node = access.node;
-        }
-        if (!project) return node;
-        return end < 0 ? projectValue(node, access) : valueRawInObject(node, members[end], access);
-    }
-
-    /** Reads a filter operand's last named member, preserving Nothing. */
-    static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
-        NodeWalker.tryAccessForValueInObject(owner, member, NodeConfig.DEFAULT, access);
-        return access.present ? projected(access) : missing();
-    }
-
     /**
      * Reads a precompiled path of String member names and Integer indexes.
-     * The selector array is emitted once per filter, never parsed per candidate.
      * Missing and present-null remain distinct, including negative indexes.
      */
-    public static Object indexedValue(Object current, Object[] selectors,
-                                      int start, NodeWalker.Access access) {
-        return _indexedValue(current, selectors, start, access, false);
+    public static Object value(Object current, Object[] selectors, int start,
+                               NodeWalker.Access access) {
+        return _value(current, selectors, start, selectors.length, access);
     }
 
-    /** Like indexedValue, with ValueRaw projection of the final element or member. */
-    public static Object indexedValueRaw(Object current, Object[] selectors,
-                                         int start, NodeWalker.Access access) {
-        return _indexedValue(current, selectors, start, access, true);
+    /** Reads a filter operand, projecting only the final selector. */
+    public static Object valueRaw(Object current, Object[] selectors, int start,
+                                  NodeWalker.Access access) {
+        int end = selectors.length;
+        if (start == end) return valueRaw(current, access);
+        Object owner = _value(current, selectors, start, end - 1, access);
+        if (owner == null || owner == NodeWalker.MISSING) return NodeWalker.MISSING;
+        Object selector = selectors[end - 1];
+        if (selector instanceof String) return valueRawInObject(owner, (String) selector, access);
+        NodeWalker.tryAccessForGetInArray(owner, (Integer) selector, access);
+        return access.present ? valueRaw(access.node, access) : NodeWalker.MISSING;
     }
 
-    private static Object _indexedValue(Object current, Object[] selectors,
-                                        int start, NodeWalker.Access access, boolean project) {
+    private static Object _value(Object current, Object[] selectors, int start, int end,
+                                 NodeWalker.Access access) {
         Object node = current;
-        for (int i = start; i < selectors.length; i++) {
-            if (node == null) return FilterExpr.PathExpr.NOTHING;
+        for (int i = start; i < end; i++) {
+            if (node == null) return NodeWalker.MISSING;
             Object selector = selectors[i];
-            if (project && i == selectors.length - 1) {
-                if (selector instanceof String) return valueRawInObject(node, (String) selector, access);
-                NodeWalker.tryAccessForGetInArray(node, (Integer) selector, access);
-                return access.present ? projectValue(access.node, access) : missing();
-            }
             if (selector instanceof String) {
                 NodeWalker.tryAccessForGetInObject(node, (String) selector, access);
             } else {
                 NodeWalker.tryAccessForGetInArray(node, (Integer) selector, access);
             }
-            if (!access.present) return FilterExpr.PathExpr.NOTHING;
+            if (!access.present) return NodeWalker.MISSING;
             node = access.node;
         }
-        return project ? projectValue(node, access) : node;
+        return node;
     }
 
-    /**
-     * Projects a standalone filter operand or indexed element. The ordinary
-     * scalar fast path needs neither metadata nor writes to Access. Registered
-     * external scalars remain native until comparison or function execution.
-     */
-    public static Object projectValue(Object node, NodeWalker.Access access) {
+    /** Reads a filter operand's last named member, preserving Nothing. */
+    static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
+        NodeWalker.tryAccessForValueRawInObject(owner, member, NodeConfig.DEFAULT, access);
+        return access.present ? projected(access) : NodeWalker.MISSING;
+    }
+
+    /** Projects a standalone filter operand or indexed element. */
+    public static Object valueRaw(Object node, NodeWalker.Access access) {
         if (node == null || node instanceof String || node instanceof Number
-                || node instanceof Boolean || node == missing()) return node;
+                || node instanceof Boolean || node == NodeWalker.MISSING) return node;
         if (NodeKind.plainOf(node.getClass()).isContainer()) return node;
-        NodeMapper.projectValue(node, NodeConfig.DEFAULT, access);
+        NodeMapper.toValueRaw(node, NodeConfig.DEFAULT, access);
         return projected(access);
     }
 
@@ -173,11 +143,6 @@ public final class PathSupport {
 
     static boolean isNullEncoding(Object value) {
         return value instanceof EncodedOperand && ((EncodedOperand) value).raw == null;
-    }
-
-    /** A path predicate tests presence, including values null, false and zero. */
-    public static boolean exists(Object current, String[] members, NodeWalker.Access access) {
-        return members.length == 0 || value(current, members, access) != FilterExpr.PathExpr.NOTHING;
     }
 
     // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.

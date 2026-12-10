@@ -65,8 +65,6 @@ import java.util.function.Function;
  */
 public class JsonPath {
 
-    static final Object MISSING = new Object();
-
     /**
      * The raw path expression string.
      */
@@ -314,7 +312,7 @@ public class JsonPath {
     public Object getNode(Object container) {
         if (container == null) return null;
         Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-        return value == MISSING ? null : value;
+        return value == NodeWalker.MISSING ? null : value;
     }
 
     /**
@@ -951,7 +949,7 @@ public class JsonPath {
         if (singleGet) {
             List<T> result = new ArrayList<>(1);
             Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-            if (value != MISSING) result.add(Nodes.to(value, clazz));
+            if (value != NodeWalker.MISSING) result.add(Nodes.to(value, clazz));
             return result;
         }
 
@@ -984,7 +982,7 @@ public class JsonPath {
         if (singleGet) {
             List<T> result = new ArrayList<>(1);
             Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-            if (value != MISSING) result.add(Nodes.as(value, clazz));
+            if (value != NodeWalker.MISSING) result.add(Nodes.as(value, clazz));
             return result;
         }
 
@@ -1014,7 +1012,7 @@ public class JsonPath {
         PathSegment ps = segments[segments.length - 1];
         if (singleGet) {
             Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-            return value == MISSING ? null : value;
+            return value == NodeWalker.MISSING ? null : value;
         }
         if (singleEval) {
             PathSegment.Function func = (PathSegment.Function) ps;
@@ -1022,7 +1020,7 @@ public class JsonPath {
             Object value = FunctionRegistry.projectsTarget(func.name)
                     ? _findValueRaw(container, segments.length - 1, access)
                     : _findOne(container, 1, segments.length - 1, access);
-            if (value == MISSING) return null;
+            if (value == NodeWalker.MISSING) return null;
             return func.invoke(value);
         }
 
@@ -1145,7 +1143,7 @@ public class JsonPath {
     public Object put(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING || Optionals.isNullOrEmpty(lastContainer)) {
+        if (lastContainer == NodeWalker.MISSING || Optionals.isNullOrEmpty(lastContainer)) {
             throw new NodeException("cannot put value at path '" + this + "': parent container does not exist");
         }
         return _putLast(lastContainer, segments[segments.length - 1], value, "put()", false);
@@ -1166,7 +1164,7 @@ public class JsonPath {
     public Object putIfParentPresent(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING) return null;
+        if (lastContainer == NodeWalker.MISSING) return null;
         return _putLast(lastContainer, segments[segments.length - 1], value, "putIfParentPresent()", true);
     }
 
@@ -1211,7 +1209,7 @@ public class JsonPath {
     public Object ensurePutIfAbsent(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if (lastContainer == MISSING || Optionals.isNullOrEmpty(lastContainer)) {
+        if (lastContainer == NodeWalker.MISSING || Optionals.isNullOrEmpty(lastContainer)) {
             return ensurePut(container, value);
         }
 
@@ -1289,7 +1287,7 @@ public class JsonPath {
         }
         if (singlePut) {
             Object parent = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-            if (parent == MISSING || JsonType.of(parent).isNull()) return 0;
+            if (parent == NodeWalker.MISSING || JsonType.of(parent).isNull()) return 0;
             _computeLast(parent, lastPs, computer);
             return 1;
         }
@@ -1333,7 +1331,7 @@ public class JsonPath {
         if (last instanceof PathSegment.Append && ((PathSegment.Append) last).pointerRaw == null) {
             return false;
         }
-        return _findOne(container, 1, segments.length, new NodeWalker.Access()) != MISSING;
+        return _findOne(container, 1, segments.length, new NodeWalker.Access()) != NodeWalker.MISSING;
     }
 
     /*
@@ -1355,7 +1353,7 @@ public class JsonPath {
     public void add(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if  (lastContainer == MISSING || JsonType.of(lastContainer).isNull())
+        if  (lastContainer == NodeWalker.MISSING || JsonType.of(lastContainer).isNull())
             throw new NodeException("cannot add value at path '" + this + "': parent container does not exist");
 
         PathSegment lastPs = segments[segments.length - 1];
@@ -1392,7 +1390,7 @@ public class JsonPath {
     public Object replace(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if  (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) {
+        if  (lastContainer == NodeWalker.MISSING || JsonType.of(lastContainer).isNull()) {
             throw new NodeException("cannot replace value at path '" + this + "': parent container does not exist");
         }
         PathSegment lastPs = segments[segments.length - 1];
@@ -1440,7 +1438,7 @@ public class JsonPath {
     public Object removeIfPresent(Object container) {
         Asserts.notNull(container, "container");
         Object lastContainer = _findOne(container, 1, segments.length - 1, new NodeWalker.Access());
-        if  (lastContainer == MISSING || JsonType.of(lastContainer).isNull()) return null;
+        if  (lastContainer == NodeWalker.MISSING || JsonType.of(lastContainer).isNull()) return null;
 
         PathSegment lastPs = segments[segments.length - 1];
         if (lastPs instanceof PathSegment.Name) {
@@ -1511,21 +1509,21 @@ public class JsonPath {
     /**
      * Finds a single match for the path (optionally stopping before the tail).
      * <p>
-     * Missing locations return the private {@link #MISSING} sentinel, while
+     * Missing locations return the shared {@link NodeWalker#MISSING} sentinel, while
      * existing locations whose value is {@code null} return {@code null}. Public
      * APIs that collapse missing and null (for example {@link #getNode(Object)})
-     * translate {@code MISSING} back to {@code null}; query APIs such as
+     * translate {@code NodeWalker.MISSING} back to {@code null}; query APIs such as
      * {@link #find(Object, Class)} use the sentinel to omit missing locations while
      * preserving present-null matches.
      */
     Object _findOne(Object container, int startIdx, int endExclusive, NodeWalker.Access acc) {
         Object node = container;
         for (int i = startIdx; i < endExclusive; i++) {
-            if (node == null) return MISSING;
+            if (node == null) return NodeWalker.MISSING;
             PathSegment ps = segments[i];
             if (ps instanceof PathSegment.Name) {
                 NodeWalker.tryAccessForGetInObject(node, ((PathSegment.Name) ps).name, acc);
-                if (!acc.present) return MISSING;
+                if (!acc.present) return NodeWalker.MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Index) {
                 PathSegment.Index index = (PathSegment.Index) ps;
@@ -1534,13 +1532,13 @@ public class JsonPath {
                 } else {
                     _accessPointerIndex(node, index, acc);
                 }
-                if (!acc.present) return MISSING;
+                if (!acc.present) return NodeWalker.MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Append
                     && ((PathSegment.Append) ps).pointerRaw != null) {
                 // On objects, "-" is a member name; on arrays it is not a readable element.
                 NodeWalker.tryAccessForGetInObject(node, "-", acc);
-                if (!acc.present) return MISSING;
+                if (!acc.present) return NodeWalker.MISSING;
                 node = acc.node;
             } else if (ps instanceof PathSegment.Descendant) {
                 if (i + 1 >= segments.length) throw new NodeException("descendant '..' cannot appear at the end");
@@ -1548,7 +1546,7 @@ public class JsonPath {
                 _findMatch(container, node, i + 1, endExclusive, result, Function.identity(),
                         acc instanceof TravAccess ? ((TravAccess) acc).child() : new TravAccess());
                 if (result.isEmpty()) {
-                    return MISSING;
+                    return NodeWalker.MISSING;
                 } else if (result.size() == 1) {
                     return result.get(0);
                 } else {
@@ -1567,20 +1565,19 @@ public class JsonPath {
 
     /** Projects only the terminal selection of a singular value expression. */
     Object _findValueRaw(Object container, int end, NodeWalker.Access access) {
-        if (end <= 1) return PathSupport.projectValue(container, access);
+        if (end <= 1) return PathSupport.valueRaw(container, access);
         Object owner = _findOne(container, 1, end - 1, access);
-        if (owner == MISSING || owner == null) return MISSING;
+        if (owner == NodeWalker.MISSING || owner == null) return NodeWalker.MISSING;
         PathSegment tail = segments[end - 1];
         if (tail instanceof PathSegment.Name) {
-            Object raw = PathSupport.valueRawInObject(owner, ((PathSegment.Name) tail).name, access);
-            return raw == PathSupport.missing() ? MISSING : raw;
+            return PathSupport.valueRawInObject(owner, ((PathSegment.Name) tail).name, access);
         }
         if (tail instanceof PathSegment.Index && ((PathSegment.Index) tail).pointerRaw == null) {
             NodeWalker.tryAccessForGetInArray(owner, ((PathSegment.Index) tail).index, access);
-            return access.present ? PathSupport.projectValue(access.node, access) : MISSING;
+            return access.present ? PathSupport.valueRaw(access.node, access) : NodeWalker.MISSING;
         }
         Object value = _findOne(owner, end - 1, end, access);
-        return value == MISSING ? MISSING : PathSupport.projectValue(value, access);
+        return value == NodeWalker.MISSING ? NodeWalker.MISSING : PathSupport.valueRaw(value, access);
     }
 
     /**

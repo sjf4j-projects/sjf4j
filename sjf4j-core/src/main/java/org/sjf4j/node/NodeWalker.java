@@ -49,6 +49,12 @@ import java.util.function.Function;
  */
 public final class NodeWalker {
 
+    /**
+     * Identity sentinel for an absent node, distinct from a present JSON null.
+     * This is not an OBNT node and must not be stored in a node graph.
+     */
+    public static final Object MISSING = new Object();
+
 
     /**
      * Visits each gettable member in an object node. Values retain their stored Java representations.
@@ -664,13 +670,14 @@ public final class NodeWalker {
      * Reads a gettable object member and projects its Value representation
      * without traversing structural nodes. A declared POJO/JOJO property's
      * explicit codec takes precedence over the configured type format.
-     * Other members use the ordinary value projection. Missing members and
-     * logical null return Java null; structural containers remain unchanged.
+     * Other members use the ordinary codec projection. Missing members and
+     * empty Optional values return Java null; non-codec nodes retain their
+     * representation, including native external nulls.
      *
      * @throws NodeException if the owner or selected node is unsupported
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
-        return _valueRawInObject(node, key, config, null, true, true);
+        return _valueRawInObject(node, key, config, null, true);
     }
 
     /**
@@ -681,7 +688,7 @@ public final class NodeWalker {
      */
     public static void accessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, true, true);
+        _valueRawInObject(node, key, config, out, true);
     }
 
     /**
@@ -690,21 +697,11 @@ public final class NodeWalker {
      */
     public static void tryAccessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, false, true);
-    }
-
-    /**
-     * Like tryAccessForValueRawInObject, but retains non-null external scalar
-     * nodes for semantic consumers that understand their native representation.
-     * Explicit property codecs and the selected kind are preserved.
-     */
-    public static void tryAccessForValueInObject(Object node, String key, NodeConfig config, Access out) {
-        Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, false, false);
+        _valueRawInObject(node, key, config, out, false);
     }
 
     private static Object _valueRawInObject(Object node, String key, NodeConfig config,
-                                            Access out, boolean strict, boolean materializeExternal) {
+                                            Access out, boolean strict) {
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
         if (out != null) {
@@ -722,7 +719,7 @@ public final class NodeWalker {
                 if (property != null && property.gettable) {
                     Object value = property.invokeGetter(node);
                     if (out != null) out.present = true;
-                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out, materializeExternal);
+                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
@@ -730,7 +727,7 @@ public final class NodeWalker {
         if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
         if (strict) accessForGetInObject(node, key, out);
         else tryAccessForGetInObject(node, key, out);
-        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out, materializeExternal) : null;
+        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out) : null;
     }
 
     /**

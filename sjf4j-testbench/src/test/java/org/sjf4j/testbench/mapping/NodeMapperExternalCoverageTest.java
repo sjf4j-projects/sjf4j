@@ -50,24 +50,32 @@ class NodeMapperExternalCoverageTest {
                 JsonParser.parseString("{\"text\":\"x\",\"n\":7,\"b\":true,\"nil\":null,\"array\":[1]}"),
                 jackson2, jackson3
         }) {
-            assertEquals("x", NodeWalker.valueRawInObject(node, "text", NodeConfig.DEFAULT));
-            assertEquals(7, ((Number) NodeWalker.valueRawInObject(node, "n", NodeConfig.DEFAULT)).intValue());
-            assertEquals(true, NodeWalker.valueRawInObject(node, "b", NodeConfig.DEFAULT));
-            assertNull(NodeWalker.valueRawInObject(node, "nil", NodeConfig.DEFAULT));
             assertNull(NodeWalker.valueRawInObject(node, "absent", NodeConfig.DEFAULT));
             assertSame(node, NodeMapper.toValueRaw(node, NodeConfig.DEFAULT));
             Object array = NodeWalker.getInObject(node, "array");
             assertSame(array, NodeWalker.valueRawInObject(node, "array", NodeConfig.DEFAULT));
             assertSame(array, NodeMapper.toValueRaw(array, NodeConfig.DEFAULT));
             NodeWalker.Access access = new NodeWalker.Access();
-            NodeWalker.accessForValueRawInObject(node, "text", NodeConfig.DEFAULT, access);
-            assertTrue(access.present);
-            assertEquals("x", access.node);
-            assertEquals(NodeKind.VALUE_STRING_EXTERNAL, access.kind);
-            NodeWalker.accessForValueRawInObject(node, "nil", NodeConfig.DEFAULT, access);
-            assertTrue(access.present);
-            assertNull(access.node);
-            assertEquals(NodeKind.VALUE_NULL, access.kind);
+            for (String name : new String[]{"text", "n", "b", "nil"}) {
+                Object nativeValue = NodeWalker.getInObject(node, name);
+                NodeKind kind = NodeKind.of(nativeValue);
+                assertSame(nativeValue, NodeMapper.toValueRaw(nativeValue, NodeConfig.DEFAULT));
+                assertSame(nativeValue, NodeWalker.valueRawInObject(node, name, NodeConfig.DEFAULT));
+                NodeWalker.accessForValueRawInObject(node, name, NodeConfig.DEFAULT, access);
+                assertTrue(access.present);
+                assertSame(nativeValue, access.node);
+                assertEquals(kind, access.kind);
+                NodeWalker.tryAccessForValueRawInObject(node, name, NodeConfig.DEFAULT, access);
+                assertTrue(access.present);
+                assertSame(nativeValue, access.node);
+                assertEquals(kind, access.kind);
+                assertSame(nativeValue, PathSupport.valueRaw(node, new String[]{name}, 0, access));
+                assertSame(nativeValue, PathSupport.valueRaw(nativeValue, access));
+                assertSame(nativeValue, PathSupport.valueRaw(java.util.Optional.of(nativeValue), access));
+                assertSame(nativeValue, PathSupport.valueRaw(
+                        java.util.Collections.singletonMap("value", nativeValue),
+                        new String[]{"value"}, 0, access));
+            }
             NodeWalker.tryAccessForValueRawInObject(node, "absent", NodeConfig.DEFAULT, access);
             assertFalse(access.present);
             assertNull(access.node);
@@ -76,45 +84,27 @@ class NodeMapperExternalCoverageTest {
             assertTrue(access.present);
             assertSame(array, access.node);
             assertEquals(NodeKind.ARRAY_EXTERNAL, access.kind);
+            Object element = NodeWalker.getInArray(array, 0);
             NodeWalker.tryAccessForGetInArray(array, 0, access);
             NodeMapper.toValueRaw(access.node, NodeConfig.DEFAULT, access);
             assertTrue(access.present);
-            assertEquals(1, ((Number) access.node).intValue());
+            assertSame(element, access.node);
             assertEquals(NodeKind.VALUE_NUMBER_EXTERNAL, access.kind);
+            assertSame(element, PathSupport.valueRaw(array, new Object[]{0}, 0, access));
 
-            // Semantic projection must not eagerly extract/box native scalars.
-            for (String name : new String[]{"text", "n", "b"}) {
-                Object nativeValue = NodeWalker.getInObject(node, name);
-                NodeWalker.tryAccessForValueInObject(node, name, NodeConfig.DEFAULT, access);
-                assertTrue(access.present);
-                assertSame(nativeValue, access.node);
-                assertSame(nativeValue, PathSupport.valueRaw(node, new String[]{name}, access));
-                assertSame(nativeValue, PathSupport.projectValue(nativeValue, access));
-                assertSame(nativeValue, PathSupport.projectValue(java.util.Optional.of(nativeValue), access));
-                assertSame(nativeValue, PathSupport.valueRaw(
-                        java.util.Collections.singletonMap("value", nativeValue),
-                        new String[]{"value"}, access));
-            }
-            Object nativeNumber = NodeWalker.getInObject(node, "n");
-            NodeMapper.projectValue(nativeNumber, NodeConfig.DEFAULT, access);
-            assertEquals(NodeKind.VALUE_NUMBER_EXTERNAL, access.kind);
-            assertSame(nativeNumber, access.node);
-            assertSame(NodeWalker.getInArray(array, 0),
-                    PathSupport.indexedValueRaw(array, new Object[]{0}, 0, access));
-            NodeWalker.tryAccessForValueInObject(node, "nil", NodeConfig.DEFAULT, access);
-            assertTrue(access.present);
-            assertNull(access.node);
-            assertEquals(NodeKind.VALUE_NULL, access.kind);
-            NodeWalker.tryAccessForValueInObject(node, "absent", NodeConfig.DEFAULT, access);
-            assertFalse(access.present);
-            assertNull(access.node);
-            assertEquals(NodeKind.UNKNOWN, access.kind);
-            // The strict ValueRaw API still materializes external numeric values.
-            NodeMapper.toValueRaw(nativeNumber, NodeConfig.DEFAULT, access);
-            assertEquals(7, ((Number) access.node).intValue());
+            // Scalar consumers still provide the JSON semantics of native values.
+            assertEquals("x", org.sjf4j.Nodes.toString(NodeWalker.valueRawInObject(node, "text", NodeConfig.DEFAULT)));
+            assertEquals(7, org.sjf4j.Nodes.toNumber(NodeWalker.valueRawInObject(node, "n", NodeConfig.DEFAULT)).intValue());
+            assertEquals(true, org.sjf4j.Nodes.toBoolean(NodeWalker.valueRawInObject(node, "b", NodeConfig.DEFAULT)));
+            assertTrue(org.sjf4j.Nodes.equals(null, NodeWalker.valueRawInObject(node, "nil", NodeConfig.DEFAULT)));
+            assertEquals(java.util.Collections.singletonList(node),
+                    org.sjf4j.path.JsonPath.parse("$[?(@.nil == null)]").find(java.util.Collections.singletonList(node), Object.class));
+            assertEquals(java.util.Collections.emptyList(),
+                    org.sjf4j.path.JsonPath.parse("$[?(@.absent == null)]").find(java.util.Collections.singletonList(node), Object.class));
         }
-        assertNull(NodeMapper.toValueRaw(JsonNull.INSTANCE, NodeConfig.DEFAULT));
-        assertEquals("x", NodeMapper.toValueRaw(Json.createValue("x"), NodeConfig.DEFAULT));
+        assertSame(JsonNull.INSTANCE, NodeMapper.toValueRaw(JsonNull.INSTANCE, NodeConfig.DEFAULT));
+        Object jsonp = Json.createValue("x");
+        assertSame(jsonp, NodeMapper.toValueRaw(jsonp, NodeConfig.DEFAULT));
     }
 
     @Test
