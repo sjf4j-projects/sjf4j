@@ -670,10 +670,10 @@ public final class NodeWalker {
     }
 
     /**
-     * Reads a gettable object member and projects its Value representation
+     * Reads a gettable object member and converts it to ValueRaw
      * without traversing structural nodes. A declared POJO/JOJO property's
      * explicit codec takes precedence over the configured type format.
-     * Other members use the ordinary codec projection. Missing members and
+     * Other members use the configured type codec. Missing members and
      * empty Optional values return Java null; non-codec nodes retain their
      * representation, including native external nulls.
      *
@@ -684,7 +684,7 @@ public final class NodeWalker {
     }
 
     /**
-     * Reads and projects a member into {@code out.node}, retaining physical
+     * Reads and converts a member to ValueRaw in {@code out.node}, retaining physical
      * presence and the selected logical representation in {@code out.kind}.
      * Missing members have null node and UNKNOWN kind. A present logical null
      * has VALUE_NULL kind. Map/List codec encodings remain atomic value kinds.
@@ -828,7 +828,7 @@ public final class NodeWalker {
      * allocating short-lived result wrappers.
      * <p>
      * {@code accessForGetIn*} and {@code tryAccessForGetIn*} fill {@link #node} and
-     * {@link #present} for reads. ValueRaw object access fills the projected
+     * {@link #present} for reads. ValueRaw object access fills the converted
      * {@link #node}, {@link #kind} and {@link #present}.
      * {@code accessForPutIn*} fills {@link #node},
      * {@link #type}, and {@link #puttable} for writes and auto-create paths.
@@ -838,7 +838,7 @@ public final class NodeWalker {
     public static class Access {
         /** child value (can be null) */
         public Object node;
-        /** Logical representation selected by ValueRaw projection, not the raw Java class. */
+        /** Logical representation selected by ValueRaw conversion, not the raw Java class. */
         public NodeKind kind;
         /** static Type of child resolved by the access helper */
         public Type type;
@@ -1701,15 +1701,16 @@ public final class NodeWalker {
             target = NodeMapper.toValueRaw(target, config, targetCodec, access);
             targetKind = access.kind;
         }
-        return equalsValueRaw(source, sourceKind, target, targetKind, config);
+        return equals(source, sourceKind, target, targetKind, config);
     }
 
     /**
-     * Compares already projected ValueRaw operands with their selected kinds.
+     * Compares ValueRaw nodes using their resolved node kinds.
+     * The caller must supply the result of ValueRaw conversion and its selected kind.
      * Scalar encodings compare by value; container-shaped and null encodings
      * are opaque and compare only with the same codec kind.
      */
-    public static boolean equalsValueRaw(Object source, NodeKind sourceKind,
+    public static boolean equals(Object source, NodeKind sourceKind,
                                          Object target, NodeKind targetKind, NodeConfig config) {
         if (_opaqueEncoding(source, sourceKind) || _opaqueEncoding(target, targetKind)) {
             return sourceKind == targetKind
@@ -1806,11 +1807,11 @@ public final class NodeWalker {
             node = NodeMapper.toValueRaw(node, config, codec, access);
             kind = access.kind;
         }
-        return hashValueRaw(node, kind, config);
+        return hash(node, kind, config);
     }
 
-    /** Hashes an already projected ValueRaw operand under the same equality policy. */
-    public static int hashValueRaw(Object node, NodeKind kind, NodeConfig config) {
+    /** Hashes a ValueRaw node using its resolved node kind. */
+    public static int hash(Object node, NodeKind kind, NodeConfig config) {
         if (_opaqueEncoding(node, kind)) {
             return 31 * kind.hashCode() + hash(node, config);
         }
