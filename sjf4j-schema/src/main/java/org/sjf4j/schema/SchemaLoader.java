@@ -1,8 +1,9 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.util.Asserts;
 
@@ -57,7 +58,7 @@ public interface SchemaLoader {
             throw new IllegalArgumentException("externalSchemas must be a JSON object");
         }
         Map<URI, JsonSchema> result = new LinkedHashMap<URI, JsonSchema>();
-        JsonObject object = Nodes.toJsonObject(root);
+        JsonObject object = NodeMapper.toJsonObject(root, NodeConfig.DEFAULT);
         for (Map.Entry<String, Object> entry : object.entrySet()) {
             URI uri;
             try {

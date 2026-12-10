@@ -1,12 +1,14 @@
 package org.sjf4j.path;
 
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeWalker;
+import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
-import org.sjf4j.Nodes;
 import org.sjf4j.util.Asserts;
 
 import java.util.Collections;
@@ -159,12 +161,12 @@ public class FunctionRegistry {
             Object node = target;
             switch (PathSupport.operandType(node)) {
                 case STRING:
-                    String text = Nodes.toString(node);
+                    String text = NodeMapper.toString(node, NodeConfig.DEFAULT);
                     return text == null ? null : text.length();
                 case OBJECT:
-                    return Nodes.sizeInObject(node);
+                    return NodeWalker.sizeInObject(node);
                 case ARRAY:
-                    return Nodes.sizeInArray(node);
+                    return NodeWalker.sizeInArray(node);
             }
             return null;
         }));
@@ -176,7 +178,7 @@ public class FunctionRegistry {
             Object node = target;
             switch (PathSupport.operandType(node)) {
                 case ARRAY:
-                    return Nodes.sizeInArray(node);
+                    return NodeWalker.sizeInArray(node);
             }
             return null;
         }));
@@ -207,8 +209,8 @@ public class FunctionRegistry {
             double[] sum = new double[1];
             switch (JsonType.of(node)) {
                 case ARRAY:
-                    Nodes.forEachArray(node, (i, v) -> {
-                        Double d = Nodes.toDouble(v);
+                    NodeWalker.forEachArray(node, (i, v) -> {
+                        Double d = NodeMapper.toDouble(v, NodeConfig.DEFAULT);
                         if (d != null) sum[0] += d;
                     });
             }
@@ -223,8 +225,8 @@ public class FunctionRegistry {
             Double[] min = new Double[1];
             switch (JsonType.of(node)) {
                 case ARRAY:
-                    Nodes.forEachArray(node, (i, n) -> {
-                        Double d = Nodes.toDouble(n);
+                    NodeWalker.forEachArray(node, (i, n) -> {
+                        Double d = NodeMapper.toDouble(n, NodeConfig.DEFAULT);
                         if (d != null) {
                             if (min[0] == null || min[0] > d) min[0] = d;
                         }
@@ -241,8 +243,8 @@ public class FunctionRegistry {
             Double[] max = new Double[1];
             switch (JsonType.of(node)) {
                 case ARRAY:
-                    Nodes.forEachArray(node, (i, n) -> {
-                        Double d = Nodes.toDouble(n);
+                    NodeWalker.forEachArray(node, (i, n) -> {
+                        Double d = NodeMapper.toDouble(n, NodeConfig.DEFAULT);
                         if (d != null) {
                             if (max[0] == null || max[0] < d) max[0] = d;
                         }
@@ -260,8 +262,8 @@ public class FunctionRegistry {
             int[] cnt = new int[1];
             switch (JsonType.of(node)) {
                 case ARRAY:
-                    Nodes.forEachArray(node, (i, n) -> {
-                        Double d = Nodes.toDouble(n);
+                    NodeWalker.forEachArray(node, (i, n) -> {
+                        Double d = NodeMapper.toDouble(n, NodeConfig.DEFAULT);
                         if (d != null) {
                             sum[0] += d;
                             cnt[0]++;
@@ -281,8 +283,8 @@ public class FunctionRegistry {
             int[] cnt = new int[1];
             switch (JsonType.of(node)) {
                 case ARRAY:
-                    Nodes.forEachArray(node, (i, n) -> {
-                        Double d = Nodes.toDouble(n);
+                    NodeWalker.forEachArray(node, (i, n) -> {
+                        Double d = NodeMapper.toDouble(n, NodeConfig.DEFAULT);
                         if (d != null) {
                             sum[0] += d;
                             cnt[0]++;
@@ -295,8 +297,8 @@ public class FunctionRegistry {
             double[] qe = new double[1];
             switch (JsonType.of(node)) {
                 case ARRAY:
-                    Nodes.forEachArray(node, (i, n) -> {
-                        Double d = Nodes.toDouble(n);
+                    NodeWalker.forEachArray(node, (i, n) -> {
+                        Double d = NodeMapper.toDouble(n, NodeConfig.DEFAULT);
                         if (d != null) {
                             qe[0] += (d - avg) * (d - avg);
                         }
@@ -327,7 +329,7 @@ public class FunctionRegistry {
             node = ((Optional<?>) node).orElse(null);
         }
         if (node instanceof Set || !JsonType.of(node).isArray()) return null;
-        return Nodes.getInArray(node, index);
+        return NodeWalker.getInArray(node, index);
     }
 
 }

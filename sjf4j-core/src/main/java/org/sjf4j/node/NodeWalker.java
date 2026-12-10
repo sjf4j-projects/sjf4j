@@ -1,5 +1,7 @@
 package org.sjf4j.node;
 
+import java.util.Objects;
+import org.sjf4j.util.Numbers;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
@@ -1645,6 +1647,406 @@ public final class NodeWalker {
         throw new NodeException("expected array node, but was " + Types.name(node));
     }
 
+
+    /*
+     * --------------------------------------------------------------
+     * Structural semantics and inspection
+     * --------------------------------------------------------------
+     */
+
+    /**
+     * Compares two values using OBNT semantics instead of Java type identity.
+     * <p>
+     * Object nodes are compared by gettable key/value pairs, array nodes are
+     * compared by order and element values, and number value nodes are
+     * compared by numeric value (not boxed type).
+     */
+    public static boolean equals(Object source, Object target, NodeConfig config) {
+        if (source == target) return true;
+
+        // Fast paths for ordinary JSON scalar values.
+        // Numeric equality must preserve cross-type semantics.
+        if (source instanceof Number && target instanceof Number) {
+            return Numbers.compare((Number) source, (Number) target) == 0;
+        }
+        if (source instanceof String && target instanceof String) {
+            return source.equals(target);
+        }
+        if (source instanceof Boolean && target instanceof Boolean) {
+            return source.equals(target);
+        }
+
+        // Generic OBNT dispatch, including external and mixed representations.
+        JsonType jtSource = _semanticType(source, config);
+        JsonType jtTarget = _semanticType(target, config);
+
+        if (jtSource.isNull() || jtTarget.isNull()) {
+            return jtSource.isNull() && jtTarget.isNull();
+        }
+        if (jtSource.isNumber() && jtTarget.isNumber()) {
+            Number a = NodeMapper.toNumber(source, config);
+            Number b = NodeMapper.toNumber(target, config);
+            return a == null || b == null ? a == b : Numbers.compare(a, b) == 0;
+        } else if (jtSource.isString() && jtTarget.isString()) {
+            return Objects.equals(NodeMapper.toString(source, config), NodeMapper.toString(target, config));
+        } else if (jtSource.isBoolean() && jtTarget.isBoolean()) {
+            return Objects.equals(NodeMapper.toBoolean(source, config), NodeMapper.toBoolean(target, config));
+        } else if (jtSource.isObject() && jtTarget.isObject()) {
+            if (sizeInObject(source) != sizeInObject(target)) return false;
+            return !anyMatchInObject(source, (k, subSource) -> {
+                Object subTarget = getInObject(target, k);
+                if (subTarget == null && !containsInObject(target, k)) return true;
+                return !equals(subSource, subTarget, config);
+            });
+        } else if (jtSource.isArray() && jtTarget.isArray()) {
+            if (sizeInArray(source) != sizeInArray(target)) return false;
+
+            Iterator<Object> itSource = iteratorInArray(source);
+            Iterator<Object> itTarget = iteratorInArray(target);
+
+            while (itSource.hasNext() && itTarget.hasNext()) {
+                Object subSource = itSource.next();
+                Object subTarget = itTarget.next();
+                if (!equals(subSource, subTarget, config)) return false;
+            }
+            return true;
+        } else if (jtSource.isUnknown() && jtTarget.isUnknown()) {
+            return Objects.equals(source, target);
+        }
+        return false;
+    }
+
+    /**
+     * Computes a hash code aligned with {@link #equals(Object, Object, NodeConfig)}
+     * OBNT semantics.
+     * <p>
+     * Object nodes are hashed from gettable key/value pairs (order-insensitive
+     * for object members), while array nodes are hashed in iteration order.
+     */
+    public static int hash(Object node, NodeConfig config) {
+        if (node == null) return 0;
+        if (node instanceof Number) return Numbers.hash((Number) node);
+        if (node instanceof String || node instanceof Boolean) return node.hashCode();
+
+        switch (_semanticType(node, config)) {
+            case NULL:
+                return 0;
+            case NUMBER:
+            case INTEGER:
+                Number number = NodeMapper.toNumber(node, config);
+                return number == null ? 0 : Numbers.hash(number);
+            case STRING:
+                return Objects.hashCode(NodeMapper.toString(node, config));
+            case BOOLEAN:
+                return Objects.hashCode(NodeMapper.toBoolean(node, config));
+            case OBJECT:
+                final int[] objectHash = {1};
+                forEachObject(node, (k, v) ->
+                        objectHash[0] += 31 * k.hashCode() + hash(v, config));
+                return objectHash[0];
+            case ARRAY:
+                final int[] arrayHash = {1};
+                forEachArray(node, (i, v) ->
+                        arrayHash[0] = 31 * arrayHash[0] + hash(v, config));
+                return arrayHash[0];
+            case UNKNOWN:
+                return node.hashCode();
+            default:
+                return 0;
+        }
+    }
+
+    // Configured formats affect the logical scalar shape as well as extraction.
+    // Map/List codec encodings remain atomic, preserving the existing UNKNOWN
+    // equality/hash policy until the separate codec semantics review.
+    private static JsonType _semanticType(Object node, NodeConfig config) {
+        if (config == NodeConfig.DEFAULT) return JsonType.of(node);
+        Object value = Optionals.unwrapAll(node);
+        NodeKind kind = NodeKind.of(value);
+        if (kind.isValueCodec()) {
+            String format = config.valueFormat(value.getClass());
+            if (format != null) {
+                JsonType shape = TypeRegistry.registerTypeInfo(value.getClass())
+                        .requireValueInfo(format).rawJsonType;
+                return shape.isValue() ? shape : JsonType.UNKNOWN;
+            }
+        }
+        return kind.jsonType();
+    }
+
+    private static final Object NULL_ARRAY_ITEM = new Object();
+
+    /**
+     * Returns true if an array has two elements equal under OBNT JSON semantics.
+     * Uses {@link #hash(Object, NodeConfig)} and {@link #equals(Object, Object, NodeConfig)} so
+     * equivalent numeric values and mixed node representations compare correctly.
+     */
+    public static boolean hasDuplicateInArray(Object node, NodeConfig config) {
+        int size = sizeInArray(node);
+        if (size < 2) return false;
+        Iterator<Object> it = iteratorInArray(node);
+        // Keep load factor <= 0.5 for inexpensive linear probing.
+        int capacity = 16;
+        while (capacity < (long) size * 2) {
+            if (capacity == (1 << 30)) {
+                throw new OutOfMemoryError("array duplicate hash table exceeds maximum capacity");
+            }
+            capacity <<= 1;
+        }
+
+        Object[] table = new Object[capacity];
+        int[] hashes = new int[capacity];
+        int mask = capacity - 1;
+        while (it.hasNext()) {
+            Object value = it.next();
+            int hash = hash(value, config);
+            int slot = (hash ^ (hash >>> 16)) & mask;
+            while (true) {
+                Object previous = table[slot];
+                if (previous == null) {
+                    table[slot] = value == null ? NULL_ARRAY_ITEM : value;
+                    hashes[slot] = hash;
+                    break;
+                }
+                if (hashes[slot] == hash && equals(previous == NULL_ARRAY_ITEM ? null : previous, value, config)) {
+                    return true;
+                }
+                slot = (slot + 1) & mask;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns a compact, human-readable representation of the given object.
+     * <p>
+     * This method is mainly used for debugging and logging. It prints objects
+     * in a deterministic, structure-oriented format instead of relying on
+     * {@link Object#toString()}.
+     *
+     * <h3>Type Notation</h3>
+     * <ul>
+     *   <li>{@code {..}}       - Map</li>
+     *   <li>{@code J{..}}      - JsonObject</li>
+     *   <li>{@code @Type{..}}  - POJO / JOJO / External Object</li>
+     *   <li>{@code [..]}       - List</li>
+     *   <li>{@code J[..]}      - JsonArray</li>
+     *   <li>{@code A[..]}      - Array</li>
+     *   <li>{@code S[..]}      - Set</li>
+     *   <li>{@code @Type[..]}  - JAJO / External Array</li>
+     *   <li>{@code @Type#raw}  - NodeValue / External value</li>
+     *   <li>{@code @Optional(value)} - native Optional wrapper and its content</li>
+     *   <li>{@code !node}      - Unknown</li>
+     * </ul>
+     *
+     * <h3>Example</h3>
+     * <pre>{@code
+     * J{email=.com, user=@User{*id=1, name={a=b, c=d}}, arr=A[haha, xi, 1], date=@LocalDate#2025-12-29}
+     * }</pre>
+     *
+     * @param node the object to inspect
+     * @return a compact structural string
+     */
+    public static String inspect(Object node, NodeConfig config) {
+        StringBuilder sb = new StringBuilder();
+        _inspect(node, sb, false, config);
+        return sb.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void _inspect(Object node, StringBuilder sb, boolean shapeOnly, NodeConfig config) {
+        if (node == null) {
+            sb.append((Object) null);
+            return;
+        }
+
+        if (node instanceof Map) {
+            Map<String, Object> map = (Map<String, Object>) node;
+            sb.append("{");
+            int idx = 0;
+            for (Map.Entry<String, Object> entry : map.entrySet()) {
+                if (idx++ > 0) sb.append(", ");
+                sb.append(entry.getKey()).append("=");
+                _inspect(entry.getValue(), sb, shapeOnly, config);
+            }
+            sb.append("}");
+            return;
+        }
+        if (node instanceof List) {
+            List<Object> list = (List<Object>) node;
+            sb.append("[");
+            int i = 0;
+            for (Object v : list) {
+                if (i++ > 0) sb.append(", ");
+                _inspect(v, sb, shapeOnly, config);
+            }
+            sb.append("]");
+            return;
+        }
+
+        Class<?> rawClazz = node.getClass();
+        if (rawClazz == JsonObject.class) {
+            JsonObject jo = (JsonObject) node;
+            sb.append("J{");
+            int idx = 0;
+            for (Map.Entry<String, Object> entry : jo.entrySet()) {
+                if (idx++ > 0) sb.append(", ");
+                sb.append(entry.getKey()).append("=");
+                _inspect(entry.getValue(), sb, shapeOnly, config);
+            }
+            sb.append("}");
+            return;
+        }
+        if (node instanceof JsonObject) {
+            JsonObject jo = (JsonObject) node;
+            sb.append("@").append(node.getClass().getSimpleName()).append("{");
+            PojoInfo pi = TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo;
+            int[] idx = new int[1];
+            jo.forEach((k, v) -> {
+                if (idx[0]++ > 0) sb.append(", ");
+                if (pi != null) {
+                    PropertyInfo propertyInfo = pi.getPropertyNoAlias(k);
+                    if (propertyInfo != null && propertyInfo.gettable) {
+                        sb.append("*");
+                    }
+                }
+                sb.append(k).append("=");
+                _inspect(v, sb, shapeOnly, config);
+            });
+            sb.append("}");
+            return;
+        }
+        if (rawClazz == JsonArray.class) {
+            JsonArray ja = (JsonArray) node;
+            sb.append("J[");
+            for (int i = 0, len = ja.size(); i < len; i++) {
+                Object v = ja.getNode(i);
+                if (i > 0) sb.append(", ");
+                _inspect(v, sb, shapeOnly, config);
+            }
+            sb.append("]");
+            return;
+        }
+        if (node instanceof JsonArray) {
+            JsonArray ja = (JsonArray) node;
+            sb.append("@").append(node.getClass().getSimpleName()).append("[");
+            for (int i = 0, len = ja.size(); i < len; i++) {
+                Object v = ja.getNode(i);
+                if (i > 0) sb.append(", ");
+                _inspect(v, sb, shapeOnly, config);
+            }
+            sb.append("]");
+            return;
+        }
+        if (rawClazz.isArray()) {
+            int len = Array.getLength(node);
+            sb.append("A[");
+            for (int i = 0; i < len; i++) {
+                if (i > 0) sb.append(", ");
+                _inspect(Array.get(node, i), sb, shapeOnly, config);
+            }
+            sb.append("]");
+            return;
+        }
+        if (node instanceof Set) {
+            Set<Object> set = (Set<Object>) node;
+            sb.append("S[");
+            int i = 0;
+            for (Object v : set) {
+                if (i++ > 0) sb.append(", ");
+                _inspect(v, sb, shapeOnly, config);
+            }
+            sb.append("]");
+            return;
+        }
+
+        TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
+        if (ti.valueSet != null) {
+            Object raw = ti.requireValueInfo(config.valueFormat(rawClazz)).valueToRaw(node);
+            sb.append("@").append(rawClazz.getSimpleName()).append("#");
+            _inspect(raw, sb, shapeOnly, config);
+            return;
+        }
+        if (ti.externalNode != null) {
+            switch (ti.externalNode.jsonType(node)) {
+                case OBJECT:
+                    sb.append("@").append(node.getClass().getSimpleName()).append("{");
+                    int[] idx = new int[1];
+                    ti.externalNode.forEachObject(node, (k, v) -> {
+                        if (idx[0]++ > 0) sb.append(", ");
+                        sb.append(k).append("=");
+                        _inspect(v, sb, shapeOnly, config);
+                    });
+                    sb.append("}");
+                    return;
+                case ARRAY:
+                    sb.append("@").append(node.getClass().getSimpleName()).append("[");
+                    ti.externalNode.forEachArray(node, (i, v) -> {
+                        if (i > 0) sb.append(", ");
+                        _inspect(v, sb, shapeOnly, config);
+                    });
+                    sb.append("]");
+                    return;
+                default:
+                    sb.append("@").append(rawClazz.getSimpleName()).append("#");
+                    sb.append(node);
+                    return;
+            }
+        }
+        if (ti.pojoInfo != null) {
+            PojoInfo pi = ti.pojoInfo;
+            sb.append("@").append(rawClazz.getSimpleName()).append("{");
+            int idx = 0;
+            for (PropertyInfo propertyInfo : pi.gettableProperties) {
+                if (idx++ > 0) sb.append(", ");
+                sb.append("*").append(propertyInfo.name).append("=");
+                Object v = propertyInfo.invokeGetter(node);
+                _inspect(v, sb, shapeOnly, config);
+            }
+            sb.append("}");
+            return;
+        }
+        if (ti.optionalKind != null) {
+            sb.append("@").append(rawClazz.getSimpleName()).append("(");
+            _inspect(Optionals.unwrap(node, ti.optionalKind), sb, shapeOnly, config);
+            sb.append(")");
+            return;
+        }
+
+        if (NodeKind.of(node).isUnknown()) {
+            sb.append("!");
+        }
+
+        if (shapeOnly) {
+            sb.append(rawClazz.getSimpleName());
+        } else {
+            sb.append(node);
+        }
+    }
+
+    /**
+     * Returns a compact structural shape string of the given object.
+     * <p>
+     * The output is similar to {@link #inspect(Object, NodeConfig)}, but does not print the
+     * actual value content.
+     *
+     * <h3>Examples</h3>
+     * <pre>{@code
+     * NodeWalker.shape(JsonObject.of("name", "han", "age", 18), NodeConfig.DEFAULT)
+     * // => J{name=String, age=Integer}
+     *
+     * NodeWalker.shape(JsonArray.of("a", "b"), NodeConfig.DEFAULT)
+     * // => J[String, String]
+     * }</pre>
+     *
+     * @param node the object to inspect structurally
+     * @return a compact structural shape string
+     */
+    public static String shape(Object node, NodeConfig config) {
+        StringBuilder sb = new StringBuilder();
+        _inspect(node, sb, true, config);
+        return sb.toString();
+    }
 
     /*
      * --------------------------------------------------------------

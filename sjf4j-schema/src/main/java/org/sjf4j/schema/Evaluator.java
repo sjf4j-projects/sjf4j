@@ -1,5 +1,7 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.JsonObject;
 import org.sjf4j.InternalAccess;
@@ -7,7 +9,6 @@ import org.sjf4j.meta.PojoInfo;
 import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.binding.FastStringReader;
-import org.sjf4j.Nodes;
 import org.sjf4j.binding.simple.SimpleJsonParser;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.Numbers;
@@ -154,14 +155,14 @@ interface Evaluator {
             Asserts.notNull(type, "type");
             JsonType jt = JsonType.of(type);
             if (jt.isString()) {
-                this.type = Nodes.toString(type);
+                this.type = NodeMapper.toString(type, NodeConfig.DEFAULT);
                 this.jsonType = JsonType.ofSchema(this.type);
                 this.types = null;
                 this.jsonTypes = null;
             } else if (jt.isArray()) {
                 this.type = null;
                 this.jsonType = null;
-                this.types = Nodes.toArray(type, String.class);
+                this.types = NodeMapper.toArray(type, String.class, NodeConfig.DEFAULT);
                 this.jsonTypes = (JsonType[]) Array.newInstance(JsonType.class, types.length);
                 for (int i = 0; i < types.length; i++) this.jsonTypes[i] = JsonType.ofSchema(types[i]);
             } else {
@@ -203,7 +204,7 @@ interface Evaluator {
                 // JSON Schema compatibility: integer ⊂ number
                 if (expected == JsonType.INTEGER && jt == JsonType.NUMBER) {
                     Object node = instance.raw();
-                    Number number = Nodes.toNumber(node);
+                    Number number = NodeMapper.toNumber(node, NodeConfig.DEFAULT);
                     return Numbers.isSemanticInteger(number);
                 }
                 return false;
@@ -232,9 +233,9 @@ interface Evaluator {
         @Override
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             Object node = instance.raw();
-            if (!Nodes.equals(constValue, node)) {
+            if (!NodeWalker.equals(constValue, node, NodeConfig.DEFAULT)) {
                 ctx.addError(instance, ps, keywordPs, schemaUri, "const",
-                        ctx.needsErrorDetail() ? ("expected constant " + Nodes.inspect(constValue) + ", found " + Nodes.inspect(node)) : null);
+                        ctx.needsErrorDetail() ? ("expected constant " + NodeWalker.inspect(constValue, NodeConfig.DEFAULT) + ", found " + NodeWalker.inspect(node, NodeConfig.DEFAULT)) : null);
                 return false;
             }
             return true;
@@ -261,10 +262,10 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             Object node = instance.raw();
             for (Object allowed : enumValues) {
-                if (Nodes.equals(allowed, node)) return true;
+                if (NodeWalker.equals(allowed, node, NodeConfig.DEFAULT)) return true;
             }
             ctx.addError(instance, ps, keywordPs, schemaUri, "enum",
-                    ctx.needsErrorDetail() ? ("expected one of " + Nodes.inspect(enumValues) + ", found " + Nodes.inspect(node)) : null);
+                    ctx.needsErrorDetail() ? ("expected one of " + NodeWalker.inspect(enumValues, NodeConfig.DEFAULT) + ", found " + NodeWalker.inspect(node, NodeConfig.DEFAULT)) : null);
             return false;
         }
     }
@@ -305,7 +306,7 @@ interface Evaluator {
             if (jt != JsonType.NUMBER && jt != JsonType.INTEGER) {
                 return true;
             }
-            Number node = Nodes.toNumber(instance.raw());
+            Number node = NodeMapper.toNumber(instance.raw(), NodeConfig.DEFAULT);
             if (minimum != null && Numbers.compare(node, minimum) < 0) {
                 ctx.addError(instance, ps, minimumKeywordPs, schemaUri, "minimum",
                         ctx.needsErrorDetail() ? ("expected number >= " + minimum + ", found " + node) : null);
@@ -361,7 +362,7 @@ interface Evaluator {
             if (jt != JsonType.NUMBER && jt != JsonType.INTEGER) {
                 return true;
             }
-            Number node = Nodes.toNumber(instance.raw());
+            Number node = NodeMapper.toNumber(instance.raw(), NodeConfig.DEFAULT);
             if (!Numbers.isMultipleOf(node, divisor, divisorLong)) {
                 ctx.addError(instance, ps, keywordPs, schemaUri, "multipleOf",
                         ctx.needsErrorDetail() ? ("expected a multiple of " + multipleOf + ", found " + node) : null);
@@ -412,7 +413,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.STRING) return true;
 
-            String node = Nodes.toString(instance.raw());
+            String node = NodeMapper.toString(instance.raw(), NodeConfig.DEFAULT);
             int length = SchemaUtil.stringIcuLength(node);
             if (minLength >= 0 && length < minLength) {
                 ctx.addError(instance, ps, minLengthKeywordPs, schemaUri, "minLength",
@@ -451,7 +452,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.STRING) return true;
 
-            String node = Nodes.toString(instance.raw());
+            String node = NodeMapper.toString(instance.raw(), NodeConfig.DEFAULT);
             if (!regex.find(node)) {
                 ctx.addError(instance, ps, keywordPs, schemaUri, "pattern",
                         ctx.needsErrorDetail() ? ("expected string matching pattern '" + pattern + "'") : null);
@@ -501,12 +502,12 @@ interface Evaluator {
                     && raw.equals(node.toString())) {
                 valid = FormatValidator.validateUri((URI) node, "uri".equals(format));
             } else {
-                valid = formatValidator.validate(Nodes.toString(raw));
+                valid = formatValidator.validate(NodeMapper.toString(raw, NodeConfig.DEFAULT));
             }
             if (!valid) {
                 ctx.addError(instance, ps, keywordPs, schemaUri, "format",
                         ctx.needsErrorDetail() ? ("expected format " + format
-                                + ", found '" + Nodes.toString(raw) + "'") : null);
+                                + ", found '" + NodeMapper.toString(raw, NodeConfig.DEFAULT) + "'") : null);
                 return false;
             }
             return true;
@@ -534,7 +535,7 @@ interface Evaluator {
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.STRING) return true;
 
-            String content = Nodes.toString(instance.raw());
+            String content = NodeMapper.toString(instance.raw(), NodeConfig.DEFAULT);
             byte[] decoded = null;
             if (contentEncoding != null) {
                 if (!"base64".equalsIgnoreCase(contentEncoding)) return true;
@@ -1027,7 +1028,7 @@ interface Evaluator {
             }
             if (!result && ctx.isFailFast()) return false;
             if (uniqueItems && size > 1) {
-                if (Nodes.hasDuplicateInArray(node)) {
+                if (NodeWalker.hasDuplicateInArray(node, NodeConfig.DEFAULT)) {
                     ctx.addError(instance, ps, uniqueItemsKeywordPs, schemaUri, "uniqueItems",
                             ctx.needsErrorDetail() ? ("expected unique array items") : null);
                     result = false;

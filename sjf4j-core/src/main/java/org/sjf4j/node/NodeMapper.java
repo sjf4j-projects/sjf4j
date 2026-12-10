@@ -1,10 +1,12 @@
 package org.sjf4j.node;
 
+import java.math.BigInteger;
+import java.math.BigDecimal;
+import org.sjf4j.meta.ContainerInfo;
 import org.sjf4j.InternalAccess;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
 import org.sjf4j.NodeKind;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.node.OneOf;
@@ -57,6 +59,125 @@ import java.util.Set;
 public final class NodeMapper {
 
     private NodeMapper() {
+    }
+
+    /**
+     * Returns a shallow copy of the given node.
+     * <p>
+     * Container nodes copy only the outer container; nested child values are shared.
+     * For POJO/JOJO/JAJO representations, a new instance is created and direct field/item
+     * values are transferred without deep recursion. Optional wrappers are transparent
+     * to copying: their contents are shallow-copied and the wrapper is retained or
+     * recreated as needed. Strings, numbers, booleans, primitive Optional wrappers,
+     * and unrecognized values are returned unchanged.
+     * {@code @NodeValue} types
+     * use their registered value-copy hook. Map/List copies use the concrete
+     * Java collection type; types with no supported construction path fail
+     * instead of silently falling back to a different implementation.
+     */
+    @SuppressWarnings({"unchecked", "SuspiciousSystemArraycopy"})
+    public static <T> T copy(T node) {
+        if (node == null) return null;
+
+        if (node instanceof String || node instanceof Number || node instanceof Boolean) {
+            return node;
+        }
+
+        Class<?> rawClazz = node.getClass();
+        if (node instanceof Map) {
+            if (rawClazz == LinkedHashMap.class) {
+                return (T) new LinkedHashMap<>((Map<String, Object>) node);
+            }
+            ContainerInfo ci = TypeRegistry.registerTypeInfo(rawClazz).containerInfo;
+            if (ci.externalNode != null) {
+                return (T) ci.externalNode.copy(node);
+            }
+            Map<String, Object> map = (Map<String, Object>) ci.newContainer();
+            map.putAll((Map<String, Object>) node);
+            return (T) map;
+        }
+        if (node instanceof List) {
+            if (rawClazz == ArrayList.class) {
+                return (T) new ArrayList<>((List<Object>) node);
+            }
+            ContainerInfo ci = TypeRegistry.registerTypeInfo(rawClazz).containerInfo;
+            if (ci.externalNode != null) {
+                return (T) ci.externalNode.copy(node);
+            }
+            List<Object> list = (List<Object>) ci.newContainer();
+            list.addAll((List<Object>) node);
+            return (T) list;
+        }
+
+        if (rawClazz == JsonObject.class) {
+            return (T) ((JsonObject) node).copy();
+        }
+        if (rawClazz == JsonArray.class) {
+            return (T) ((JsonArray) node).copy();
+        }
+        if (node instanceof JsonArray) {
+            PojoInfo pi = TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo;
+            JsonArray jajo = (JsonArray) pi.requireCreatorInfo().forceNewPojo();
+            jajo.addAll(node);
+            return (T) jajo;
+        }
+        if (rawClazz.isArray()) {
+            int len = Array.getLength(node);
+            Object arr = Array.newInstance(node.getClass().getComponentType(), len);
+            System.arraycopy(node, 0, arr, 0, len);
+            return (T) arr;
+        }
+        if (node instanceof Set) {
+            Set<Object> set = TypeRegistry.newSetContainer(rawClazz, 0, true);
+            set.addAll((Set<Object>) node);
+            return (T) set;
+        }
+
+        TypeInfo ti = TypeRegistry.registerTypeInfo(rawClazz);
+        if (ti.valueSet != null) {
+            return (T) ti.valueSet.defaultInfo.valueCopy(node);
+        }
+        if (ti.externalNode != null) {
+            return (T) ti.externalNode.copy(node);
+        }
+        if (ti.pojoInfo != null) {
+            PojoInfo pi = ti.pojoInfo;
+            Map<String, Object> dynamic = pi.isJojo
+                    ? InternalAccess.dynamicMembers((JsonObject) node) : null;
+            int capacity = pi.gettableProperties.length
+                    + (dynamic == null ? 0 : dynamic.size());
+            CreatorInfo ci = pi.requireCreatorInfo();
+            TypeRegistry.PojoCreationSession session =
+                    new TypeRegistry.PojoCreationSession(ci, capacity);
+
+            // POJO and JOJO share the same static-property/creator path.
+            for (PropertyInfo property : pi.gettableProperties) {
+                Object value = property.invokeGetter(node);
+                int argIdx = ci.getArgIndexOrAlias(property.name);
+                if (argIdx >= 0) {
+                    session.acceptCtorArg(argIdx, value);
+                } else if (property.settable) {
+                    session.acceptProperty(property, value);
+                }
+            }
+
+            // JOJO adds dynamic members without iterating over static properties
+            // a second time or treating them as dynamic keys.
+            if (dynamic != null) {
+                for (Map.Entry<String, Object> entry : dynamic.entrySet()) {
+                    session.acceptDynamic(entry.getKey(), entry.getValue());
+                }
+            }
+            return (T) session.finish();
+        }
+        if (ti.optionalKind != null) {
+            if (ti.optionalKind != NodeKind.OPTIONAL) return node;
+            Object content = ((Optional<?>) node).orElse(null);
+            Object copied = copy(content);
+            return copied == content ? node : (T) Optional.ofNullable(copied);
+        }
+
+        return node;
     }
 
     /*
@@ -280,6 +401,150 @@ public final class NodeMapper {
         throw new NodeException("cannot convert node type '" + Types.name(node) + "' to Number");
     }
 
+
+    /**
+     * Converts a node to a Long with strict type checking.
+     */
+    public static Long toLong(Object node, NodeConfig config) {
+        Number n = toNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toLong(n);
+    }
+
+    /**
+     * Converts a node to a Long with flexible type conversion.
+     */
+    public static Long asLong(Object node, NodeConfig config) {
+        Number n = asNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toLong(n);
+    }
+
+    /**
+     * Converts a node to an Integer with strict type checking.
+     */
+    public static Integer toInt(Object node, NodeConfig config) {
+        Number n = toNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toInt(n);
+    }
+
+    /**
+     * Converts a node to an Integer with flexible type conversion.
+     */
+    public static Integer asInt(Object node, NodeConfig config) {
+        Number n = asNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toInt(n);
+    }
+
+    /**
+     * Converts a node to a Short with strict type checking.
+     */
+    public static Short toShort(Object node, NodeConfig config) {
+        Number n = toNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toShort(n);
+    }
+
+    /**
+     * Converts a node to a Short with flexible type conversion.
+     */
+    public static Short asShort(Object node, NodeConfig config) {
+        Number n = asNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toShort(n);
+    }
+
+    /**
+     * Converts a node to Byte using strict conversion.
+     */
+    public static Byte toByte(Object node, NodeConfig config) {
+        Number n = toNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toByte(n);
+    }
+
+    /**
+     * Converts a node to Byte using lenient conversion.
+     */
+    public static Byte asByte(Object node, NodeConfig config) {
+        Number n = asNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toByte(n);
+    }
+
+    /**
+     * Converts a node to Double using strict conversion.
+     */
+    public static Double toDouble(Object node, NodeConfig config) {
+        Number n = toNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toDouble(n);
+    }
+
+    /**
+     * Converts a node to Double using lenient conversion.
+     */
+    public static Double asDouble(Object node, NodeConfig config) {
+        Number n = asNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toDouble(n);
+    }
+
+    /**
+     * Converts a node to Float using strict conversion.
+     */
+    public static Float toFloat(Object node, NodeConfig config) {
+        Number n = toNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toFloat(n);
+    }
+
+    /**
+     * Converts a node to Float using lenient conversion.
+     */
+    public static Float asFloat(Object node, NodeConfig config) {
+        Number n = asNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toFloat(n);
+    }
+
+    /**
+     * Converts a node to BigInteger using strict conversion.
+     */
+    public static BigInteger toBigInteger(Object node, NodeConfig config) {
+        Number n = toNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toBigInteger(n);
+    }
+
+    /**
+     * Converts a node to BigInteger using lenient conversion.
+     */
+    public static BigInteger asBigInteger(Object node, NodeConfig config) {
+        Number n = asNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toBigInteger(n);
+    }
+
+    /**
+     * Converts a node to BigDecimal using strict conversion.
+     */
+    public static BigDecimal toBigDecimal(Object node, NodeConfig config) {
+        Number n = toNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toBigDecimal(n);
+    }
+
+    /**
+     * Converts a node to BigDecimal using lenient conversion.
+     */
+    public static BigDecimal asBigDecimal(Object node, NodeConfig config) {
+        Number n = asNumber(node, config);
+        if (n == null) return null;
+        return Numbers.toBigDecimal(n);
+    }
 
     /**
      * Returns a boolean-shaped node without coercion from numbers or strings.
@@ -1332,7 +1597,7 @@ public final class NodeMapper {
 
             Object discriminatorValue;
             if (!oneOfInfo.discriminatorKey.isEmpty()) {
-                discriminatorValue = Nodes.getInObject(node, oneOfInfo.discriminatorKey);
+                discriminatorValue = NodeWalker.getInObject(node, oneOfInfo.discriminatorKey);
             } else if (!oneOfInfo.discriminatorPath.isEmpty()) {
                 discriminatorValue = oneOfInfo.compiledPath.getNode(node);
             } else {
@@ -1630,7 +1895,7 @@ public final class NodeMapper {
             return value;
         }
         if (toBoxed == Character.class) {
-            return Nodes.toChar(value);
+            return toChar(value, NodeConfig.DEFAULT);
         }
         if (toBoxed.isEnum()) {
             return Enum.valueOf((Class<? extends Enum>) toBoxed, value);
