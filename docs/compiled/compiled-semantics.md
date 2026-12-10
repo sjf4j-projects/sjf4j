@@ -18,13 +18,15 @@ atomic Value and is not a structural traversal target.
 
 - `NodeMapper.convertToRaw` recursively converts structural nodes; codec
   encodings are returned as supplied by their codec.
-- `NodeMapper.toValueRaw` projects a single node's Value representation
-  (including logical null); structural containers are returned unchanged.
-  This is not recursive Raw conversion, nor a guarantee of a raw result.
+- `NodeMapper.toValueRaw` encodes only codec-backed values using the selected
+  format; Optional wrappers are transparent. All other supported nodes retain
+  their stored representation, including Character, Enum, external scalars and
+  external nulls. This is not recursive Raw conversion, nor a guarantee of a raw result.
 - `NodeWalker.valueRawInObject` reads and projects a selected member.
   Named declared properties prefer their explicit codec/format/pattern;
-  other values use NodeConfig/default format. Missing and null remain
-  indistinguishable in this convenience read; ordinary access keeps the stored value.
+  other values use NodeConfig/default format. Missing members and Java null
+  or empty Optional values return Java null; native external nulls retain their
+  representation. Ordinary access keeps the stored value.
 - `NodeWalker.accessForValueRawInObject` and `tryAccessForValueRawInObject`
   fill `Access.node` with the projection, `present` with physical presence,
   and `kind` with the actual selected logical kind. A missing member has
@@ -39,10 +41,9 @@ atomic Value and is not a structural traversal target.
   terminal singular operand, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Generated filters retain direct
   property/codec access and use ValueRaw helpers for dynamic suffixes.
-  Semantic consumers use NodeMapper.projectValue and
-  NodeWalker.tryAccessForValueInObject to retain registered external non-null
-  scalars until consumption, avoiding eager scalar boxing in Access.node.
-  The strict ValueRaw APIs still materialize external scalars. Atomic
+  Registered external scalars remain native until consumption, avoiding eager
+  scalar boxing in Access.node. Locally declared compiled adapters may still
+  directly extract scalar values because they need not be runtime-registered. Atomic
   Map/List encodings and null-returning codecs are opaque filter operands;
   same-kind encoded operands compare by raw equivalence, but never become
   structural arrays/objects or logical null. Custom function arguments retain

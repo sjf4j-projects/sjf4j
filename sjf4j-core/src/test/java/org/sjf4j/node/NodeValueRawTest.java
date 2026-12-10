@@ -39,8 +39,9 @@ class NodeValueRawTest {
         assertSame(text, NodeMapper.toValueRaw(text, DEFAULT));
         assertEquals(3, NodeMapper.toValueRaw(3, DEFAULT));
         assertEquals(true, NodeMapper.toValueRaw(true, DEFAULT));
-        assertEquals("c", NodeMapper.toValueRaw('c', DEFAULT));
-        assertEquals("READY", NodeMapper.toValueRaw(State.READY, DEFAULT));
+        Character letter = 'c';
+        assertSame(letter, NodeMapper.toValueRaw(letter, DEFAULT));
+        assertSame(State.READY, NodeMapper.toValueRaw(State.READY, DEFAULT));
         assertEquals(WHEN.toString(), NodeMapper.toValueRaw(WHEN, DEFAULT));
         assertEquals(2000L, NodeMapper.toValueRaw(WHEN, EPOCH));
         assertNull(NodeMapper.toValueRaw(null, DEFAULT));
@@ -96,18 +97,18 @@ class NodeValueRawTest {
     }
 
     @Test
-    void semanticValueAccessPreservesCodecSelectionAndPresence() {
+    void tryValueRawAccessPreservesCodecSelectionAndPresence() {
         NodeWalker.Access access = new NodeWalker.Access();
         Event event = new Event();
-        NodeWalker.tryAccessForValueInObject(event, "when", DEFAULT, access);
+        NodeWalker.tryAccessForValueRawInObject(event, "when", DEFAULT, access);
         assertEquals(1, event.reads);
         assertProjection(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
-        NodeWalker.tryAccessForValueInObject(event, "empty", DEFAULT, access);
+        NodeWalker.tryAccessForValueRawInObject(event, "empty", DEFAULT, access);
         assertProjection(access, true, null, NodeKind.VALUE_NULL);
-        NodeWalker.tryAccessForValueInObject(event, "absent", DEFAULT, access);
+        NodeWalker.tryAccessForValueRawInObject(event, "absent", DEFAULT, access);
         assertProjection(access, false, null, NodeKind.UNKNOWN);
         Map<String, Object> raw = new LinkedHashMap<>();
-        NodeMapper.projectValue(Optional.of(new Encoded(raw)), DEFAULT, access);
+        NodeMapper.toValueRaw(Optional.of(new Encoded(raw)), DEFAULT, access);
         assertProjection(access, false, raw, NodeKind.VALUE_CODEC_MAP);
         assertSame(raw, access.node);
     }
@@ -193,9 +194,9 @@ class NodeValueRawTest {
         assertProjection(access, false, list, NodeKind.ARRAY_LIST);
         assertSame(list, access.node);
         NodeMapper.toValueRaw(State.READY, DEFAULT, access);
-        assertProjection(access, false, "READY", NodeKind.VALUE_STRING_ENUM);
+        assertProjection(access, false, State.READY, NodeKind.VALUE_STRING_ENUM);
         NodeMapper.toValueRaw('c', DEFAULT, access);
-        assertProjection(access, false, "c", NodeKind.VALUE_STRING_CHARACTER);
+        assertProjection(access, false, 'c', NodeKind.VALUE_STRING_CHARACTER);
         NodeMapper.toValueRaw(new Encoded(null), DEFAULT, access);
         assertProjection(access, false, null, NodeKind.VALUE_CODEC_MAP);
         assertEquals(4, NodeMapper.toValueRaw(NodeWalker.getInArray(new int[]{4}, 0), DEFAULT));
