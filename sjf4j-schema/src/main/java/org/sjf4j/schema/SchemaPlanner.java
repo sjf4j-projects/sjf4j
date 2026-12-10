@@ -662,7 +662,7 @@ public final class SchemaPlanner {
             if ((dialect == SchemaDialect.DRAFT_07 && ref != null) || id == null || id.isEmpty()) {
                 plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
             } else {
-                URI childResourceUri = resourceUri.resolve(id);
+                URI childResourceUri = SchemaUtil.resolveUri(resourceUri, URI.create(id));
                 if (childResourceUri.equals(resourceUri)) {
                     plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
                 } else {

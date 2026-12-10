@@ -630,9 +630,7 @@ final class BindingCompiler {
             case OPTIONAL_LONG:
             case OPTIONAL_DOUBLE:
                 TypeMirror content = context.types.optionalReadType(type);
-                return content != null && !context.types.nodeKind(content).isValueCodec()
-                        && !context.types.isOneOfType(content) && !context.types.isExternalNode(content)
-                        && canCompileOneOfWriteGraph(content, visited, false);
+                return content != null && canCompileOneOfWriteGraph(content, visited, false);
             case COMPILE_TIME_UNKNOWN:
             case OBJECT_JSON_OBJECT:
             case ARRAY_JSON_ARRAY:
@@ -1081,17 +1079,8 @@ final class BindingCompiler {
             unsupported(method, generated, value.type(), "Optional content must be a concrete binding target");
             return false;
         }
-        if (context.types.isExternalNode(content)) {
-            unsupported(method, generated, value.type(), "Direct Optional composition with OneOf, ValueCodec or ExternalNode is not yet supported");
-            return false;
-        }
         BindingValue child = compileValue(value.direction(), content, method, generated);
         if (child == null) return false;
-        if (child.kind() == BindingValue.Kind.ONE_OF || child.kind() == BindingValue.Kind.VALUE_CODEC
-                || child.kind() == BindingValue.Kind.EXTERNAL) {
-            unsupported(method, generated, value.type(), "Direct Optional composition with OneOf, ValueCodec or ExternalNode is not yet supported");
-            return false;
-        }
         value.elementValue(child);
         return true;
     }

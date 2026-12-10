@@ -236,6 +236,17 @@ public final class SchemaUtil {
                     PathSegment.Root.INSTANCE, base));
         }
 
+        // URI.resolve treats an empty path as a relative file path in some
+        // cases (notably query-only references). RFC 3986 §5.2.2 instead
+        // inherits the base path, and inherits the query only if absent.
+        if (ref.getRawAuthority() == null && ref.getRawPath().isEmpty()) {
+            String target = stripFragment(base.toString());
+            if (ref.getRawQuery() != null && base.getRawQuery() != null) {
+                target = target.substring(0, target.indexOf('?'));
+            }
+            return URI.create(target + ref);
+        }
+
         return base.resolve(ref);
     }
 

@@ -341,18 +341,116 @@ class CompiledBinderOptionalWriteTest {
     }
 
     @Test
-    void rejectsDirectOptionalCodecWrite() throws Exception {
+    void composesOptionalWithCodecAndTypeLevelOneOf() throws Exception {
+        java.util.UUID uuid = java.util.UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+        java.time.Instant instant = java.time.Instant.parse("2024-01-01T10:00:00Z");
+        for (String backend : new String[]{"JACKSON2", "JACKSON3", "FASTJSON2", "GSON", "JSONP", "SIMPLE", "SNAKE"}) {
+            String options = "backend=Backend." + backend + ("SNAKE".equals(backend) ? ",format=Format.YAML" : "");
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                    "fixture/Binder.java", """
+                    package fixture;
+                    import java.util.*;
+                    import java.time.Instant;
+                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.node.*;
+                    @CompiledBinder(%s) public interface Binder {
+                        @Read Optional<UUID> uuid(String input);
+                        @Write String uuid(Optional<UUID> value);
+                        @Read Optional<Instant> instant(String input);
+                        @Write String instant(Optional<Instant> value);
+                        @Read Optional<Choice> choice(String input);
+                        @Write String choice(Optional<Choice> value);
+                        @Read Optional<Keyed> keyed(String input);
+                        @Read Model read(String input);
+                        @Write String write(Model value);
+                        @Write byte[] bytes(Model value);
+                        @Read Object raw(String input);
+                        @OneOf(cases={@OneOfCase(type=Bean.class),@OneOfCase(type=Text.class)},
+                                onNoMatch=OneOf.OnNoMatch.RETURN_NULL)
+                        interface Choice {}
+                        class Bean implements Choice { public int id; }
+                        enum Text implements Choice { HELLO }
+                        @OneOf(discriminatorKey="kind",cases=@OneOfCase(type=KeyedBean.class,when="bean"))
+                        interface Keyed {}
+                        class KeyedBean implements Keyed { public int id; }
+                        class Model {
+                            public Optional<UUID> uuid = Optional.empty();
+                            public Optional<Choice> choice = Optional.empty();
+                            public int tail;
+                        }
+                    }
+                    """.formatted(options)), CodegenProcessor.class);
+            assertTrue(result.success, backend + ": " + result.diagnostics());
+            String generated = result.generatedSource("fixture/Binder_Impl.java");
+            assertTrue(generated.contains("Optional.ofNullable("), backend);
+            assertTrue(generated.contains(".streamGenerator.write("), backend);
+            assertTrue(generated.contains("switch (jsonType)"), backend);
+            try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                Class<?> type = loader.loadClass("fixture.Binder_Impl");
+                Class<?> modelType = loader.loadClass("fixture.Binder$Model");
+                Object binder = type.getConstructor().newInstance();
+                java.lang.reflect.Method raw = type.getMethod("raw", String.class);
+                String uuidJson = (String) type.getMethod("uuid", Optional.class).invoke(binder, Optional.of(uuid));
+                assertEquals(uuid.toString(), raw.invoke(binder, uuidJson), backend);
+                assertEquals(Optional.of(uuid), type.getMethod("uuid", String.class).invoke(binder, uuidJson), backend);
+                assertEquals(Optional.empty(), type.getMethod("uuid", String.class).invoke(binder, "null"), backend);
+                assertNull(raw.invoke(binder, type.getMethod("uuid", Optional.class).invoke(binder, Optional.empty())), backend);
+                assertEquals(Optional.of(instant), type.getMethod("instant", String.class)
+                        .invoke(binder, Long.toString(instant.toEpochMilli())), backend);
+                String instantJson = (String) type.getMethod("instant", Optional.class).invoke(binder, Optional.of(instant));
+                assertEquals(Optional.of(instant), type.getMethod("instant", String.class).invoke(binder, instantJson), backend);
+                Object choice = ((Optional<?>) type.getMethod("choice", String.class)
+                        .invoke(binder, "{\"id\":4}")).orElseThrow();
+                assertEquals(4, choice.getClass().getField("id").get(choice), backend);
+                assertEquals(Map.of("id", 4), raw.invoke(binder, type.getMethod("choice", Optional.class)
+                        .invoke(binder, Optional.of(choice))), backend);
+                assertEquals(Optional.empty(), type.getMethod("choice", String.class).invoke(binder, "true"), backend);
+                assertEquals(Optional.empty(), type.getMethod("choice", String.class).invoke(binder, "null"), backend);
+                Object keyed = ((Optional<?>) type.getMethod("keyed", String.class)
+                        .invoke(binder, "{\"id\":5,\"kind\":\"bean\"}")).orElseThrow();
+                assertEquals(5, keyed.getClass().getField("id").get(keyed), backend);
+                Object model = type.getMethod("read", String.class)
+                        .invoke(binder, "{\"uuid\":null,\"choice\":true,\"tail\":9}");
+                assertEquals(Optional.empty(), modelType.getField("uuid").get(model), backend);
+                assertEquals(Optional.empty(), modelType.getField("choice").get(model), backend);
+                assertEquals(9, modelType.getField("tail").get(model), backend);
+                modelType.getField("uuid").set(model, Optional.of(uuid));
+                modelType.getField("choice").set(model, Optional.of(choice));
+                String document = (String) type.getMethod("write", modelType).invoke(binder, model);
+                assertEquals(raw.invoke(binder, document), raw.invoke(binder, new String(
+                        (byte[]) type.getMethod("bytes", modelType).invoke(binder, model), StandardCharsets.UTF_8)), backend);
+                Object restored = type.getMethod("read", String.class).invoke(binder, document);
+                assertEquals(Optional.of(uuid), modelType.getField("uuid").get(restored), backend);
+                assertEquals(9, modelType.getField("tail").get(restored), backend);
+                Object restoredChoice = ((Optional<?>) modelType.getField("choice").get(restored)).orElseThrow();
+                assertEquals(4, restoredChoice.getClass().getField("id").get(restoredChoice), backend);
+            }
+        }
+    }
+
+    @Test
+    void writesRegisteredExternalOptionalThroughRuntime() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                 package fixture;
                 import java.util.*;
+                import com.fasterxml.jackson.databind.JsonNode;
                 import org.sjf4j.annotation.binding.*;
-                @CompiledBinder(backend=Backend.SIMPLE) public interface Binder {
-                    @Write String write(Optional<UUID> value);
+                @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
+                    @Write String write(Optional<JsonNode> value);
                 }
                 """), CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("Direct Optional composition with OneOf, ValueCodec or ExternalNode"),
-                result.diagnostics());
+        assertTrue(result.success, result.diagnostics());
+        assertTrue(result.generatedSource("fixture/Binder_Impl.java").contains("StreamingIO.writeNode("));
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Binder_Impl");
+            Object binder = type.getConstructor().newInstance();
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            com.fasterxml.jackson.databind.JsonNode node = mapper.readTree("{\"id\":4}");
+            assertEquals(node, mapper.readTree((String) type.getMethod("write", Optional.class)
+                    .invoke(binder, Optional.of(node))));
+            assertTrue(mapper.readTree((String) type.getMethod("write", Optional.class)
+                    .invoke(binder, Optional.empty())).isNull());
+        }
     }
 }

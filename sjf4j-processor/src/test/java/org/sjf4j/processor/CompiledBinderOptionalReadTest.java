@@ -125,42 +125,94 @@ class CompiledBinderOptionalReadTest {
     }
 
     @Test
-    void rejectsUnsupportedDirectComposition() throws Exception {
+    void rejectsAnnotationsOnOptionalWrapperInBothDirections() throws Exception {
+        for (String method : List.of("@Read Model read(String input);", "@Write String write(Model value);")) {
+            assertRejected(method,
+                    "class Model { @OneOf(cases=@OneOfCase(type=String.class)) public Optional<String> value; }",
+                    "@OneOf cannot be applied directly to an Optional wrapper");
+            for (String option : List.of("valueFormat=\"epochMillis\"", "valuePattern=\"yyyy-MM-dd\"")) {
+                assertRejected(method,
+                        "class Model { @NodeProperty(" + option + ") public Optional<java.time.Instant> value; }",
+                        "@NodeProperty valueFormat/valuePattern cannot be applied to native OBNT types");
+            }
+        }
+    }
+
+    @Test
+    void rejectsAnnotationsOnOptionalCreatorArguments() throws Exception {
+        assertRejected("@Read Model read(String input);",
+                "record Model(@OneOf(cases=@OneOfCase(type=String.class)) Optional<String> value) {}",
+                "@OneOf cannot be applied directly to an Optional wrapper");
+        for (String option : List.of("valueFormat=\"epochMillis\"", "valuePattern=\"yyyy-MM-dd\"")) {
+            assertRejected("@Read Model read(String input);",
+                    "record Model(@NodeProperty(" + option + ") Optional<java.time.Instant> value) {}",
+                    "@NodeProperty valueFormat/valuePattern cannot be applied to native OBNT types");
+        }
+    }
+
+    @Test
+    void rejectsUnresolvedOptionalReadTargets() throws Exception {
+        for (String content : List.of("?", "? extends String", "? super String")) {
+            assertRejected("@Read Optional<" + content + "> read(String input);", "",
+                    "Optional content must be a concrete binding target");
+        }
+    }
+
+    @Test
+    void preservesTypeLevelOneOfScopeRestrictions() throws Exception {
+        for (String scope : List.of("PARENT", "ROOT")) {
+            for (String method : List.of("@Read Optional<Choice> read(String input);",
+                    "@Write String write(Optional<Choice> value);")) {
+                assertRejected(method,
+                        "@OneOf(scope=OneOf.Scope." + scope
+                                + ",discriminatorKey=\"kind\",cases=@OneOfCase(type=Bean.class,when=\"bean\")) "
+                                + "interface Choice {} class Bean implements Choice { public int id; }",
+                        "PARENT requires a property with discriminatorKey; ROOT is unsupported");
+            }
+        }
+    }
+
+    private static void assertRejected(String method, String declaration, String diagnostic) throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                 package fixture;
                 import java.util.*;
                 import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.node.*;
                 @CompiledBinder(backend=Backend.SIMPLE) public interface Binder {
-                    @Read Optional<UUID> read(String input);
+                    %s
+                    %s
                 }
-                """), CodegenProcessor.class);
-        assertFalse(result.success, result.diagnostics());
-        assertTrue(result.diagnostics().contains("Direct Optional composition with OneOf, ValueCodec or ExternalNode"),
-                result.diagnostics());
+                """.formatted(method, declaration)), CodegenProcessor.class);
+        assertFalse(result.success, method + ": " + declaration);
+        assertTrue(result.diagnostics().contains(diagnostic), result.diagnostics());
     }
 
     @Test
-    void rejectsKnownExternalAndOneOfOptionalContentInBothDirections() throws Exception {
-        for (String type : List.of("com.fasterxml.jackson.databind.JsonNode", "Choice")) {
-            for (String method : List.of("@Read Optional<%s> read(String input);",
-                    "@Write String write(Optional<%s> value);")) {
-                NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
-                        "fixture/Binder.java", """
-                        package fixture;
-                        import java.util.*;
-                        import org.sjf4j.annotation.binding.*;
-                        import org.sjf4j.annotation.node.*;
-                        @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
-                            %s
-                            @OneOf(cases=@OneOfCase(type=Bean.class))
-                            interface Choice {}
-                            class Bean implements Choice { public int id; }
-                        }
-                        """.formatted(method.formatted(type))), CodegenProcessor.class);
-                assertFalse(result.success, result.diagnostics());
-                assertTrue(result.diagnostics().contains("Direct Optional composition with OneOf, ValueCodec or ExternalNode"),
-                        result.diagnostics());
+    void preservesOrdinaryExternalReadBoundary() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Binder.java", """
+                package fixture;
+                import java.util.*;
+                import org.sjf4j.annotation.binding.*;
+                import com.fasterxml.jackson.databind.JsonNode;
+                @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
+                    @Read Optional<JsonNode> read(String input);
+                    @Read JsonNode direct(String input);
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Binder_Impl");
+            Object binder = type.getConstructor().newInstance();
+            assertEquals(Optional.empty(), type.getMethod("read", String.class).invoke(binder, "null"));
+            for (String method : List.of("read", "direct")) {
+                java.lang.reflect.InvocationTargetException failure = assertThrows(
+                        java.lang.reflect.InvocationTargetException.class,
+                        () -> type.getMethod(method, String.class).invoke(binder, "{}"));
+                assertInstanceOf(org.sjf4j.exception.BindingException.class, failure.getCause());
+                assertTrue(failure.getCause().getMessage().contains(
+                        "streaming binding does not support external target type"), failure.getCause().getMessage());
             }
         }
     }
