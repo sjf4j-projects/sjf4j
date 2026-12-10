@@ -65,8 +65,7 @@ class CompiledJackson2NativeReadTest {
             assertFalse(source.contains("if (nameIndex >= 0)"), source);
         }
         assertTrue(source.contains("parser.getIntValue()"), source);
-        // Jackson 3 uses native helpers for byte[] and InputStream only.
-        assertEquals("JACKSON2".equals(backend) ? 5 : 3, source.split("\\.nativeParser\\(\\)\\)", -1).length - 1, source);
+        assertEquals(5, source.split("\\.nativeParser\\(\\)\\)", -1).length - 1, source);
         assertTrue(source.contains("parser.nextNameMatch("), source);
         assertTrue(source.contains(("JACKSON2".equals(backend) ? "Jackson2" : "Jackson3")
                 + "NativeReadSupport.readString(parser)"), source);
