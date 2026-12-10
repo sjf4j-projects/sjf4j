@@ -18,6 +18,7 @@ import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Types;
+import org.sjf4j.value.ValueInfo;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
@@ -1662,73 +1663,158 @@ public final class NodeWalker {
      * compared by numeric value (not boxed type).
      */
     public static boolean equals(Object source, Object target, NodeConfig config) {
-        if (source == target) return true;
+        return _equals(source, null, target, null, config);
+    }
 
-        // Fast paths for ordinary JSON scalar values.
-        // Numeric equality must preserve cross-type semantics.
-        if (source instanceof Number && target instanceof Number) {
-            return Numbers.compare((Number) source, (Number) target) == 0;
-        }
-        if (source instanceof String && target instanceof String) {
-            return source.equals(target);
-        }
-        if (source instanceof Boolean && target instanceof Boolean) {
-            return source.equals(target);
-        }
-
-        // Generic OBNT dispatch, including external and mixed representations.
-        JsonType jtSource = _semanticType(source, config);
-        JsonType jtTarget = _semanticType(target, config);
-
-        if (jtSource.isNull() || jtTarget.isNull()) {
-            return jtSource.isNull() && jtTarget.isNull();
-        }
-        if (jtSource.isNumber() && jtTarget.isNumber()) {
-            Number a = NodeMapper.toNumber(source, config);
-            Number b = NodeMapper.toNumber(target, config);
-            return a == null || b == null ? a == b : Numbers.compare(a, b) == 0;
-        } else if (jtSource.isString() && jtTarget.isString()) {
-            return Objects.equals(NodeMapper.toString(source, config), NodeMapper.toString(target, config));
-        } else if (jtSource.isBoolean() && jtTarget.isBoolean()) {
-            return Objects.equals(NodeMapper.toBoolean(source, config), NodeMapper.toBoolean(target, config));
-        } else if (jtSource.isObject() && jtTarget.isObject()) {
-            if (sizeInObject(source) != sizeInObject(target)) return false;
-            return !anyMatchInObject(source, (k, subSource) -> {
-                Object subTarget = getInObject(target, k);
-                if (subTarget == null && !containsInObject(target, k)) return true;
-                return !equals(subSource, subTarget, config);
-            });
-        } else if (jtSource.isArray() && jtTarget.isArray()) {
-            if (sizeInArray(source) != sizeInArray(target)) return false;
-
-            Iterator<Object> itSource = iteratorInArray(source);
-            Iterator<Object> itTarget = iteratorInArray(target);
-
-            while (itSource.hasNext() && itTarget.hasNext()) {
-                Object subSource = itSource.next();
-                Object subTarget = itTarget.next();
-                if (!equals(subSource, subTarget, config)) return false;
+    private static boolean _equals(Object source, ValueInfo sourceCodec,
+                                   Object target, ValueInfo targetCodec, NodeConfig config) {
+        if (sourceCodec == targetCodec && source == target) return true;
+        if (sourceCodec == null && targetCodec == null) {
+            if (source instanceof Number && target instanceof Number) {
+                return Numbers.compare((Number) source, (Number) target) == 0;
             }
-            return true;
-        } else if (jtSource.isUnknown() && jtTarget.isUnknown()) {
-            return Objects.equals(source, target);
+            if (source instanceof String && target instanceof String
+                    || source instanceof Boolean && target instanceof Boolean) {
+                return source.equals(target);
+            }
         }
-        return false;
+
+        NodeKind sourceKind = sourceCodec == null || source == null
+                ? NodeKind.of(source) : NodeKind.UNKNOWN;
+        if (sourceKind.isOptional()) {
+            source = Optionals.unwrapAll(source);
+            sourceKind = NodeKind.of(source);
+        }
+        if (source != null && (sourceCodec != null || sourceKind.isValueCodec())) {
+            Access access = new Access();
+            source = NodeMapper.toValueRaw(source, config, sourceCodec, access);
+            sourceKind = access.kind;
+        }
+        NodeKind targetKind = targetCodec == null || target == null
+                ? NodeKind.of(target) : NodeKind.UNKNOWN;
+        if (targetKind.isOptional()) {
+            target = Optionals.unwrapAll(target);
+            targetKind = NodeKind.of(target);
+        }
+        if (target != null && (targetCodec != null || targetKind.isValueCodec())) {
+            Access access = new Access();
+            target = NodeMapper.toValueRaw(target, config, targetCodec, access);
+            targetKind = access.kind;
+        }
+        return equalsValueRaw(source, sourceKind, target, targetKind, config);
+    }
+
+    /**
+     * Compares already projected ValueRaw operands with their selected kinds.
+     * Scalar encodings compare by value; container-shaped and null encodings
+     * are opaque and compare only with the same codec kind.
+     */
+    public static boolean equalsValueRaw(Object source, NodeKind sourceKind,
+                                         Object target, NodeKind targetKind, NodeConfig config) {
+        if (_opaqueEncoding(source, sourceKind) || _opaqueEncoding(target, targetKind)) {
+            return sourceKind == targetKind
+                    && _opaqueEncoding(source, sourceKind)
+                    && _opaqueEncoding(target, targetKind)
+                    && equals(source, target, config);
+        }
+
+        JsonType jtSource = sourceKind.jsonType();
+        JsonType jtTarget = targetKind.jsonType();
+        if (jtSource != jtTarget) return false;
+        if (source == target || jtSource.isNull()) return true;
+        switch (jtSource) {
+            case NUMBER:
+            case INTEGER: {
+                Number a = NodeMapper.toNumber(source, config);
+                Number b = NodeMapper.toNumber(target, config);
+                return a == null || b == null ? a == b : Numbers.compare(a, b) == 0;
+            }
+            case STRING:
+                return Objects.equals(NodeMapper.toString(source, config), NodeMapper.toString(target, config));
+            case BOOLEAN:
+                return Objects.equals(NodeMapper.toBoolean(source, config), NodeMapper.toBoolean(target, config));
+            case OBJECT:
+                return _equalsObject(source, sourceKind, target, targetKind, config);
+            case ARRAY:
+                if (sizeInArray(source) != sizeInArray(target)) return false;
+                Iterator<Object> itSource = iteratorInArray(source);
+                Iterator<Object> itTarget = iteratorInArray(target);
+                while (itSource.hasNext() && itTarget.hasNext()) {
+                    if (!equals(itSource.next(), itTarget.next(), config)) return false;
+                }
+                return true;
+            case UNKNOWN:
+                return Objects.equals(source, target);
+            default:
+                return false;
+        }
+    }
+
+    private static boolean _equalsObject(Object source, NodeKind sourceKind,
+                                         Object target, NodeKind targetKind, NodeConfig config) {
+        if (sizeInObject(source) != sizeInObject(target)) return false;
+        PojoInfo sourceInfo = _objectPojo(source, sourceKind);
+        PojoInfo targetInfo = _objectPojo(target, targetKind);
+        return !anyMatchInObject(source, (k, subSource) -> {
+            Object subTarget = getInObject(target, k);
+            if (subTarget == null && !containsInObject(target, k)) return true;
+            if (sourceInfo == null && targetInfo == null) {
+                return !equals(subSource, subTarget, config);
+            }
+            return !_equals(subSource, _propertyCodec(sourceInfo, k),
+                    subTarget, _propertyCodec(targetInfo, k), config);
+        });
+    }
+
+    private static PojoInfo _objectPojo(Object node, NodeKind kind) {
+        return kind == NodeKind.OBJECT_POJO || kind == NodeKind.OBJECT_JOJO
+                ? TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo : null;
+    }
+
+    private static ValueInfo _propertyCodec(PojoInfo info, String key) {
+        if (info == null) return null;
+        PropertyInfo property = info.getPropertyNoAlias(key);
+        return property != null && property.gettable ? property.valueInfo : null;
+    }
+
+    private static boolean _opaqueEncoding(Object raw, NodeKind kind) {
+        return kind.isValueCodec() && (raw == null || kind.jsonType().isUnknown());
     }
 
     /**
      * Computes a hash code aligned with {@link #equals(Object, Object, NodeConfig)}
-     * OBNT semantics.
-     * <p>
-     * Object nodes are hashed from gettable key/value pairs (order-insensitive
-     * for object members), while array nodes are hashed in iteration order.
+     * OBNT semantics. Object member order is ignored; array order is retained.
      */
     public static int hash(Object node, NodeConfig config) {
-        if (node == null) return 0;
-        if (node instanceof Number) return Numbers.hash((Number) node);
-        if (node instanceof String || node instanceof Boolean) return node.hashCode();
+        return _hash(node, null, config);
+    }
 
-        switch (_semanticType(node, config)) {
+    private static int _hash(Object node, ValueInfo codec, NodeConfig config) {
+        if (node == null) return 0;
+        if (codec == null) {
+            if (node instanceof Number) return Numbers.hash((Number) node);
+            if (node instanceof String || node instanceof Boolean) return node.hashCode();
+        }
+
+        NodeKind kind = codec == null ? NodeKind.of(node) : NodeKind.UNKNOWN;
+        if (kind.isOptional()) {
+            node = Optionals.unwrapAll(node);
+            kind = NodeKind.of(node);
+        }
+        if (node != null && (codec != null || kind.isValueCodec())) {
+            Access access = new Access();
+            node = NodeMapper.toValueRaw(node, config, codec, access);
+            kind = access.kind;
+        }
+        return hashValueRaw(node, kind, config);
+    }
+
+    /** Hashes an already projected ValueRaw operand under the same equality policy. */
+    public static int hashValueRaw(Object node, NodeKind kind, NodeConfig config) {
+        if (_opaqueEncoding(node, kind)) {
+            return 31 * kind.hashCode() + hash(node, config);
+        }
+        switch (kind.jsonType()) {
             case NULL:
                 return 0;
             case NUMBER:
@@ -1740,9 +1826,15 @@ public final class NodeWalker {
             case BOOLEAN:
                 return Objects.hashCode(NodeMapper.toBoolean(node, config));
             case OBJECT:
+                final PojoInfo info = _objectPojo(node, kind);
                 final int[] objectHash = {1};
-                forEachObject(node, (k, v) ->
-                        objectHash[0] += 31 * k.hashCode() + hash(v, config));
+                if (info == null) {
+                    forEachObject(node, (k, v) ->
+                            objectHash[0] += 31 * k.hashCode() + hash(v, config));
+                } else {
+                    forEachObject(node, (k, v) ->
+                            objectHash[0] += 31 * k.hashCode() + _hash(v, _propertyCodec(info, k), config));
+                }
                 return objectHash[0];
             case ARRAY:
                 final int[] arrayHash = {1};
@@ -1750,28 +1842,10 @@ public final class NodeWalker {
                         arrayHash[0] = 31 * arrayHash[0] + hash(v, config));
                 return arrayHash[0];
             case UNKNOWN:
-                return node.hashCode();
+                return Objects.hashCode(node);
             default:
                 return 0;
         }
-    }
-
-    // Configured formats affect the logical scalar shape as well as extraction.
-    // Map/List codec encodings remain atomic, preserving the existing UNKNOWN
-    // equality/hash policy until the separate codec semantics review.
-    private static JsonType _semanticType(Object node, NodeConfig config) {
-        if (config == NodeConfig.DEFAULT) return JsonType.of(node);
-        Object value = Optionals.unwrapAll(node);
-        NodeKind kind = NodeKind.of(value);
-        if (kind.isValueCodec()) {
-            String format = config.valueFormat(value.getClass());
-            if (format != null) {
-                JsonType shape = TypeRegistry.registerTypeInfo(value.getClass())
-                        .requireValueInfo(format).rawJsonType;
-                return shape.isValue() ? shape : JsonType.UNKNOWN;
-            }
-        }
-        return kind.jsonType();
     }
 
     private static final Object NULL_ARRAY_ITEM = new Object();
