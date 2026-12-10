@@ -146,8 +146,8 @@ public class FunctionRegistry {
                 : (target, argument) -> PathSupport.search(target, argument, engine);
     }
 
-    /** Built-ins whose target consumes a Value representation rather than a stored node. */
-    static boolean projectsTarget(String name) {
+    /** Built-ins whose target consumes ValueRaw rather than a stored node. */
+    static boolean consumesValueRaw(String name) {
         return "length".equals(name) || "count".equals(name)
                 || "match".equals(name) || "search".equals(name);
     }
