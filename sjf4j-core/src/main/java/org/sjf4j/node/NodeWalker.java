@@ -712,7 +712,7 @@ public final class NodeWalker {
                 if (property != null && property.gettable) {
                     Object value = property.invokeGetter(node);
                     if (out != null) out.present = true;
-                    return NodeMapper._toValueRaw(value, config, property.valueInfo, out);
+                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
@@ -720,7 +720,7 @@ public final class NodeWalker {
         if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
         if (strict) accessForGetInObject(node, key, out);
         else tryAccessForGetInObject(node, key, out);
-        return out.present ? NodeMapper._toValueRaw(out.node, config, null, out) : null;
+        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out) : null;
     }
 
     /**
