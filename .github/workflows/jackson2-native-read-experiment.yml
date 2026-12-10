@@ -44,7 +44,7 @@ jobs:
           cp "candidate/$benchmark" "current-token/$benchmark"
           for version in baseline current-token candidate; do
             (cd "$version" && ./gradlew :sjf4j-testbench:jmhJar)
-            source=$(find "$version/sjf4j-testbench/build" -name 'Jackson2EligibleReadBenchmark_Binding_Impl.java' -print -quit)
+            source=$(find "$version/sjf4j-testbench/build" -name 'Jackson2EligibleReadBenchmark$Binding_Impl.java' -print -quit)
             test -n "$source"
             if [ "$version" = baseline ]; then
               ! grep -q '\.nativeParser()' "$source"
