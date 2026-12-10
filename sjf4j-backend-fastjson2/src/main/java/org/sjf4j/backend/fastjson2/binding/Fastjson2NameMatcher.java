@@ -231,6 +231,17 @@ public final class Fastjson2NameMatcher extends NameMatcher {
         return value;
     }
 
+    /**
+     * Consumes a field name after a packed-name miss and resolves its index.
+     * @param reader native cursor positioned at the field name
+     * @return matched index or UNKNOWN
+     */
+    public int matchName(JSONReader reader) {
+        long hash = reader.readFieldNameHashCode();
+        int index = matchHash(hash);
+        return !hashSafe && index == HASH_COLLISION ? fallback(reader.getFieldName()) : index;
+    }
+
     int matchHash(long hash) {
         int slot = Long.hashCode(hash) & mask;
 

@@ -9,7 +9,12 @@ import java.util.Map;
 import java.util.function.IntConsumer;
 
 /** Emits native Fastjson2 cursor and pending scalar operations. */
-final class Fastjson2ReadOperations extends ReadOperations {
+class Fastjson2ReadOperations extends ReadOperations {
+
+    @Override
+    ReadOperations nativeOperations() {
+        return new Fastjson2NativeReadOperations();
+    }
 
     @Override
     boolean nativeContainers() {
@@ -266,7 +271,11 @@ final class Fastjson2ReadOperations extends ReadOperations {
         out.beginBlock("private static " + type + " " + method
                 + "(org.sjf4j.backend.fastjson2.binding.Fastjson2Parser parser)"
                 + " throws java.io.IOException");
-        out.line("com.alibaba.fastjson2.JSONReader nativeParser = parser.nativeParser();");
+        out.line("return " + method + "(parser.nativeParser());");
+        out.endBlock();
+        out.blank();
+        out.beginBlock("private static " + type + " " + method
+                + "(com.alibaba.fastjson2.JSONReader nativeParser) throws java.io.IOException");
         out.beginBlock("if (nativeParser.nextIfNull())");
         out.line("return null;");
         out.endBlock();
@@ -291,7 +300,7 @@ final class Fastjson2ReadOperations extends ReadOperations {
         out.endBlock();
         out.line("throw new org.sjf4j.exception.BindingException("
                 + "\"cannot read enum '\" + " + type + ".class.getName()"
-                + " + \"' from token '\" + parser.peek() + \"'\");");
+                + " + \"' from token '\" + nativeParser.current() + \"'\");");
         out.endBlock();
     }
 }

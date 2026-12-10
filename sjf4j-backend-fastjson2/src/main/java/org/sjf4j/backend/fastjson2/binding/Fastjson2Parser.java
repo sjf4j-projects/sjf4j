@@ -145,15 +145,14 @@ public final class Fastjson2Parser extends StreamingParser {
             peeked = null;
             return expectedIndex;
         }
-        return nextNameMatchFallback(matcher, fastMatcher, expectedIndex);
+        return nextNameMatchFallback(fastMatcher, expectedIndex);
     }
 
     /**
      * Out-of-order and unknown-name handling stays outside the ordered hot
      * method, keeping its expected-name branch small enough for JIT inlining.
      */
-    private int nextNameMatchFallback(NameMatcher matcher,
-                                      Fastjson2NameMatcher fastMatcher,
+    private int nextNameMatchFallback(Fastjson2NameMatcher fastMatcher,
                                       int expectedIndex) {
         if (expectedIndex >= 0) {
             int rawIndex = fastMatcher.matchOtherRaw(reader, expectedIndex);
@@ -163,12 +162,9 @@ public final class Fastjson2Parser extends StreamingParser {
             }
         }
 
-        long hash = reader.readFieldNameHashCode();
+        int index = fastMatcher.matchName(reader);
         peeked = null;
-        int index = fastMatcher.matchHash(hash);
-        return !fastMatcher.hashSafe() && index == Fastjson2NameMatcher.HASH_COLLISION
-                ? matcher.fallback(reader.getFieldName())
-                : index;
+        return index;
     }
 
     @Override
@@ -288,10 +284,7 @@ public final class Fastjson2Parser extends StreamingParser {
 
     @Override
     public boolean readIfNull() {
-        if (!reader.nextIfNull()) {
-            requireValue();
-            return false;
-        }
+        if (!Fastjson2NativeReadSupport.readIfNull(reader)) return false;
         peeked = null;
         return true;
     }
@@ -324,19 +317,14 @@ public final class Fastjson2Parser extends StreamingParser {
             peeked = null;
             return false;
         }
-        if (!isValueStart(reader.current())) {
-            throw new IOException("expected array element, but was " + (reader.isEnd() ? "EOF" : reader.current()));
-        }
+        Fastjson2NativeReadSupport.requireArrayElement(reader);
         return true;
     }
 
     @Override
     public void skip() throws IOException {
-        if (!isValueStart(reader.current())) {
-            throw new IOException("expected value, but was " + (reader.isEnd() ? "EOF" : reader.current()));
-        }
+        Fastjson2NativeReadSupport.skip(reader);
         peeked = null;
-        reader.skipValue();
     }
 
     @Override
@@ -414,17 +402,6 @@ public final class Fastjson2Parser extends StreamingParser {
                 return JsonType.NUMBER;
             default:
                 throw new IOException("expected value, but was " + ch);
-        }
-    }
-
-    private static boolean isValueStart(char ch) {
-        return ch == '{' || ch == '[' || ch == '"' || ch == 't' || ch == 'f'
-                || ch == 'n' || ch == '-' || (ch >= '0' && ch <= '9');
-    }
-
-    private void requireValue() {
-        if (!isValueStart(reader.current())) {
-            throw new BindingException("expected value, but was " + (reader.isEnd() ? "EOF" : reader.current()));
         }
     }
 

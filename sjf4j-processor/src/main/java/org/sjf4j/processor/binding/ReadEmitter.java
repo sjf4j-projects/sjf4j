@@ -40,7 +40,8 @@ final class ReadEmitter {
         this.parserType = backend.parserType();
         this.names = names;
         this.exactNumbers = exactNumbers;
-        this.nativeCharacterInput = backend.backend() == org.sjf4j.annotation.binding.Backend.JACKSON2;
+        this.nativeCharacterInput = backend.backend() == org.sjf4j.annotation.binding.Backend.JACKSON2
+                || backend.backend() == org.sjf4j.annotation.binding.Backend.FASTJSON2;
         this.operations = backend.readOperations();
         this.nativeOperations = operations.nativeOperations();
         this.enums = operations.nativeEnums() ? new EnumReadEmitter(names, operations) : null;
@@ -95,7 +96,7 @@ final class ReadEmitter {
 
     /**
      * Select owned input sources at compilation. Jackson 3 retains its measured
-     * UTF-8 path; Jackson 2 also supports character input.
+     * UTF-8 path; Jackson 2 and Fastjson2 also support character input.
      * The public @Read input contract is unchanged.
      */
     private boolean nativeInput(BindingPlan plan) {
@@ -128,6 +129,10 @@ final class ReadEmitter {
                 case OPTIONAL:
                 case LIST:
                     return supportsNative(value.elementValue(), visiting);
+                case SET:
+                    return nativeOperations.supportsSet() && supportsNative(value.elementValue(), visiting);
+                case ENUM:
+                    return nativeOperations.nativeEnums();
                 case POJO:
                     if (!value.noArgsCreator() || value.properties().isEmpty()) return false;
                     for (BindingProperty property : value.properties()) {
@@ -555,7 +560,11 @@ final class ReadEmitter {
     private void emitObjectProperties(JavaWriter out, BindingValue value, ReadOperations cursor,
                                       String consumedDiscriminator, boolean creator) {
         if (cursor.packedNames() && !value.properties().isEmpty()) {
-            emitPackedProperties(out, value, consumedDiscriminator, creator);
+            if (cursor.nativeOnly()) {
+                emitNativePackedProperties(out, value, cursor);
+            } else {
+                emitPackedProperties(out, value, consumedDiscriminator, creator);
+            }
         } else if (cursor.usesNameMatcher() && !value.properties().isEmpty()) {
             cursor.emitMatchedNameLoopStart(out, matcherFieldName(value),
                     cursor.nativeOnly() ? nativeMatcherFieldName(value) : null,
@@ -566,6 +575,24 @@ final class ReadEmitter {
             emitStringPojoProperty(out, value, consumedDiscriminator);
         }
         out.endBlock();
+    }
+
+    /** Native packed dispatch shares the ordinary assignment and recursive read plan. */
+    private void emitNativePackedProperties(JavaWriter out, BindingValue value, ReadOperations cursor) {
+        cursor.emitPackedObjectLoopStart(out);
+        List<String> propertyNames = new ArrayList<>();
+        for (BindingProperty property : value.properties()) propertyNames.add(property.name());
+        cursor.emitPackedNameDispatch(out, propertyNames, packedNameGuardField(), index -> {
+            BindingProperty property = value.properties().get(index);
+            emitPropertyReadExpression(out, property, "value",
+                    readExpression(property.value(), "parser", cursor));
+        });
+        cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
+        out.beginBlock("if (nameIndex < 0)");
+        cursor.emitSkip(out, "parser");
+        out.line("continue;");
+        out.endBlock();
+        emitMatchedPojoProperty(out, value, cursor, false, null);
     }
 
     /** Packed matches use the same assignments as the portable fallback. */
@@ -894,7 +921,12 @@ final class ReadEmitter {
 
         Scalar scalar = value.scalar();
         if (scalar != null) return cursor.scalarRead(parser, scalar, value.primitive(), exactNumbers);
-        if (cursor.nativeOnly()) throw new AssertionError("Unsupported native read kind " + value.kind());
+        if (cursor.nativeOnly()) {
+            if (value.kind() == BindingValue.Kind.ENUM && cursor.nativeEnums()) {
+                return enums.readExpression(value, parser);
+            }
+            throw new AssertionError("Unsupported native read kind " + value.kind());
+        }
 
         switch (value.kind()) {
             case VALUE_CODEC:
