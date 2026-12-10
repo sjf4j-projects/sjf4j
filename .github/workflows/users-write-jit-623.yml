@@ -1,0 +1,132 @@
+name: Users write JIT isolation (PR 623)
+on:
+  push:
+    branches: [benchmark/users-write-jit-623]
+permissions:
+  contents: read
+jobs:
+  users-write:
+    name: ${{ matrix.backend }} / users write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3]
+    env:
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Build original and current JMH jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results "$RUNNER_TEMP/variants"
+          printf '%s\n' 'original ca78c29cd63bc1540ccda61541f11ed581ccc2ca' 'current ef7e8c1501a2307e80585b2b38845ccd2fef406c' > results/revisions.txt
+          { lscpu; java -version 2>&1; uname -a; } > results/hardware.txt
+          while read -r rev sha; do
+            dir="$RUNNER_TEMP/sjf4j-$rev"
+            git worktree add --detach "$dir" "$sha"
+            (cd "$dir" && ./gradlew --no-daemon :sjf4j-testbench:jmhJar)
+            jar=$(find "$dir/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print | head -n 1)
+            test -n "$jar"
+            cp "$jar" "$RUNNER_TEMP/variants/$rev.jar"
+            if [[ "$BACKEND" == jackson2 ]]; then name='FabienBindings$Jackson2_Impl'; else name='FabienBindings$Jackson3_Impl'; fi
+            src=$(find "$dir/sjf4j-testbench/build/generated/sources/annotationProcessor/java/jmh" -name "$name.java" -print)
+            test -f "$src"
+            mkdir -p "results/source/$rev"
+            cp "$src" "results/source/$rev/$name.java"
+            javap -classpath "$jar" -p -c "org.sjf4j.testbench.binding.fabien.$name" > "results/$rev-bytecode.txt"
+          done < results/revisions.txt
+      - name: Compile isolated generated-source variants
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$BACKEND" == jackson2 ]]; then name='FabienBindings$Jackson2_Impl'; else name='FabienBindings$Jackson3_Impl'; fi
+          current="$RUNNER_TEMP/variants/current.jar"
+          for variant in cursor static concrete; do
+            src="results/source/$variant/$name.java"
+            python3 scripts/experiment_users_write_623.py "results/source/current/$name.java" "$src" "$BACKEND" "$variant"
+            classes="$RUNNER_TEMP/variants/$variant-classes"
+            mkdir -p "$classes"
+            javac -proc:none -cp "$current" -d "$classes" "$src"
+            jar="$RUNNER_TEMP/variants/$variant.jar"
+            cp "$current" "$jar"
+            jar --update --file "$jar" -C "$classes" .
+            javap -classpath "$jar" -p -c "org.sjf4j.testbench.binding.fabien.$name" > "results/$variant-bytecode.txt"
+          done
+      - name: Measure Users POJO write only
+        shell: bash
+        run: |
+          set -euo pipefail
+          for rev in original current cursor static concrete; do
+            jar="$RUNNER_TEMP/variants/$rev.jar"
+            java -jar "$jar" 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
+              -p backend="$BACKEND" -p implementation=native,runtime,compiled,blackbird \
+              -p model=users -p shape=pojo -p sizeKb=1,10,100 -p seed=12345 \
+              -f 3 -wi 4 -i 3 -w 1s -r 1s -prof gc -foe true -rf json -rff "results/$rev.json" \
+              | tee "results/$rev.log"
+          done
+      - name: Capture diagnostic JIT logs (not used for timing)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for rev in original current cursor static concrete; do
+            for size in 1 10; do
+              java -jar "$RUNNER_TEMP/variants/$rev.jar" 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
+                -p backend="$BACKEND" -p implementation=compiled -p model=users -p shape=pojo -p sizeKb="$size" -p seed=12345 \
+                -f 1 -wi 5 -i 1 -w 1s -r 1s -foe true \
+                -jvmArgsAppend '-XX:+UnlockDiagnosticVMOptions -XX:+PrintCompilation -XX:+PrintInlining' \
+                > "results/jit-$rev-$size.log" 2>&1
+            done
+          done
+      - name: Summarize complete-fork ratios
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          import json
+          from statistics import mean
+          def load(rev):
+              rows = {}
+              for row in json.loads(Path(f"results/{rev}.json").read_text()):
+                  p = row["params"]
+                  key = (int(p["sizeKb"]), p["implementation"])
+                  raw = row["primaryMetric"]["rawData"]
+                  assert len(raw) == 3 and all(len(fork) == 3 for fork in raw), key
+                  assert key not in rows, key
+                  forks = [mean(f) for f in raw]
+                  rows[key] = (mean(forks), row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"], forks)
+              assert len(rows) == 12
+              return rows
+          if not Path("results/current.json").exists():
+              raise SystemExit("No current benchmark result")
+          baseline = load("current")
+          print("Users POJO write only; same runner; all three forks; diagnostic, not Full baseline.")
+          print("| Size | Variant | N/R | N/C | delta vs current | BB/C | B/op | Compiled forks (µs/op) |")
+          print("|---|---|---:|---:|---:|---:|---:|---|")
+          for size in [1,10,100]:
+              for rev in ["original","current","cursor","static","concrete"]:
+                  if not Path(f"results/{rev}.json").exists(): continue
+                  rows = load(rev)
+                  c,alloc,forks = rows[size,"compiled"]
+                  n = rows[size,"native"][0]
+                  r = rows[size,"runtime"][0]
+                  bb = rows[size,"blackbird"][0]
+                  ref = baseline[size,"native"][0]/baseline[size,"compiled"][0]
+                  print(f"| {size}KB | {rev} | {n/r:.3f} | {n/c:.3f} | {(n/c/ref-1)*100:+.1f}% | {bb/c:.3f} | {alloc:.0f} | {' / '.join(f'{x:.3f}' for x in forks)} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: users-write-jit-${{ matrix.backend }}
+          path: results/
+          if-no-files-found: warn
