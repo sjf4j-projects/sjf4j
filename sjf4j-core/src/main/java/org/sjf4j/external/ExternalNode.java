@@ -145,9 +145,9 @@ public interface ExternalNode<N, C> {
         throw unsupported("anyMatchArray");
     }
 
-    /** Returns the object entry count; adapters with a native count should override this. */
+    /** Returns the object entry count. */
     default int sizeInObject(N node) {
-        return keySetInObject(node).size();
+        throw unsupported("sizeInObject");
     }
 
     /** Returns the array element count. */
