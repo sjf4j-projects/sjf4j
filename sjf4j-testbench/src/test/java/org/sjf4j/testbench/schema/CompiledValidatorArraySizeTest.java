@@ -101,11 +101,12 @@ class CompiledValidatorArraySizeTest {
         Checks v = CompiledInstances.create(Checks.class);
         for (int length : new int[]{1, 2, 9, 11, 17}) {
             String keyword = length == 1 ? "minItems" : length == 2 ? "minContains"
-                    : length == 9 ? "items" : length == 11 ? "maxContains" : "maxItems";
+                    : length == 9 ? "false" : length == 11 ? "maxContains" : "maxItems";
             CountingList list = new CountingList(length);
             ValidationException ex = assertThrows(ValidationException.class, () -> v.requireCombined(list));
             assertEquals(keyword, ex.getResult().getLastError().getKeyword());
             assertEquals(length == 9 ? "/8" : "", ex.getResult().getLastError().getInstancePs().rootedPointerExpr());
+            if (length == 9) assertEquals("/items", ex.getResult().getLastError().getKeywordPs().rootedPointerExpr());
             assertEquals(1, list.sizeReads);
         }
         ValidationException min = assertThrows(ValidationException.class, () -> v.contradictory(List.of(1, 2, 3)));
