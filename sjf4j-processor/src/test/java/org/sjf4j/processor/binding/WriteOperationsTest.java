@@ -61,9 +61,9 @@ class WriteOperationsTest {
             out.endBlock();
         }
         String code = source.toString();
-        assertTrue(code.contains("nativeGenerator.writeFieldName(ID.serializedName);"));
-        assertTrue(code.contains("nativeGenerator.writeName(ID.serializedName);"));
-        assertTrue(code.contains("writeMember(nativeGenerator, ID.serializedName, value);"));
+        assertTrue(code.contains("nativeGenerator.writeFieldName(ID);"));
+        assertTrue(code.contains("nativeGenerator.writeName(ID);"));
+        assertTrue(code.contains("writeMember(nativeGenerator, ID, value);"));
         assertTrue(code.contains("nativeGenerator.writeName9Raw(ID.rawName0, (int) ID.rawName1);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf8);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf16);"));

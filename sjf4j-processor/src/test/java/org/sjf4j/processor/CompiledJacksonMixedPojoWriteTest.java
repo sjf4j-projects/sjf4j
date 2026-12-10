@@ -59,7 +59,9 @@ class CompiledJacksonMixedPojoWriteTest {
                 assertTrue(generated.contains("nativeGenerator.writeString(CHOICE_ENUM")
                         && generated.contains(".ordinal()]);"), backend);
                 assertTrue(generated.contains("_writeCat"), backend);
-                assertTrue(generated.contains(".serializedName"), backend);
+                assertTrue(generated.contains("SerializedString COUNTING_MODEL_NAME"), backend);
+                assertFalse(generated.contains(".serializedName"), backend);
+                assertTrue(generated.contains("COUNTING_MODEL_NAME,"), backend);
             }
             // Both the streamed and the native/mixed paths read the getter once.
             assertEquals(1, count(generated, "value.getChoice()"),
