@@ -89,9 +89,11 @@ Binding metadata or native cursor requirements to other compiled modules.
 scalar/enum instruction generation. `ReadEmitter` owns construction,
 property assignment, OneOf, codec selection and recursive helper planning.
 A fully native strategy is selected only when the entire recursive read plan
-is supported, without generated runtime dispatch. Jackson 2 and wrapper-based
-Jackson 3 use logical traversal throughout; `Jackson3NativeReadOperations`
-retains the complete native Jackson 3 UTF-8 read path. Fastjson2 retains its
+is supported, without generated runtime dispatch. `JacksonNativeReadOperations`
+shares native traversal for Jackson 2 and Jackson 3, retaining Jackson 3's
+UTF-8 path and experimentally selecting Jackson 2 for owned byte/stream and
+String/Reader inputs. Caller-supplied parsers and ineligible plans retain
+logical traversal. Fastjson2 retains its
 packed-name and native scalar optimizations.
 
 `WriteOperations` handles Binding output tokens, separators, encoded names,

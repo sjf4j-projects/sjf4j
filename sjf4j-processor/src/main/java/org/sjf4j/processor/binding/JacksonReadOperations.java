@@ -3,7 +3,7 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
 
-/** Jackson logical cursor with prepared names and optional fully native Jackson 3 reads. */
+/** Jackson logical cursor with prepared names and optional fully native reads. */
 final class JacksonReadOperations extends ReadOperations {
 
     private final boolean jackson2;
@@ -14,7 +14,7 @@ final class JacksonReadOperations extends ReadOperations {
 
     @Override
     ReadOperations nativeOperations() {
-        return jackson2 ? null : new Jackson3NativeReadOperations();
+        return new JacksonNativeReadOperations(jackson2);
     }
 
     @Override

@@ -3,11 +3,22 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.JsonType;
 import org.sjf4j.processor.code.JavaWriter;
 
-/** Cursor operations for generated helpers that own a native Jackson 3 parser. */
-final class Jackson3NativeReadOperations extends ReadOperations {
+/** Cursor operations for generated helpers that own a native Jackson parser. */
+final class JacksonNativeReadOperations extends ReadOperations {
 
-    private static final String TOKEN = "tools.jackson.core.JsonToken";
     private static final String MATCHER = "tools.jackson.core.sym.PropertyNameMatcher";
+    private final boolean jackson2;
+    private final String tokenType;
+    private final String nameToken;
+    private final String supportType;
+
+    JacksonNativeReadOperations(boolean jackson2) {
+        this.jackson2 = jackson2;
+        tokenType = jackson2 ? "com.fasterxml.jackson.core.JsonToken" : "tools.jackson.core.JsonToken";
+        nameToken = jackson2 ? "FIELD_NAME" : "PROPERTY_NAME";
+        supportType = jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2NativeReadSupport"
+                : "org.sjf4j.backend.jackson3.binding.Jackson3NativeReadSupport";
+    }
 
     @Override
     boolean nativeOnly() {
@@ -26,7 +37,7 @@ final class Jackson3NativeReadOperations extends ReadOperations {
 
     @Override
     boolean usesExpectedNameMatch() {
-        return false;
+        return jackson2;
     }
 
     @Override
@@ -59,17 +70,17 @@ final class Jackson3NativeReadOperations extends ReadOperations {
     @Override
     void emitNullCheck(JavaWriter out, String onNull) {
         emitPendingToken(out);
-        out.beginBlock("if (token == null || token == " + TOKEN + ".END_OBJECT || token == " + TOKEN + ".END_ARRAY)");
+        out.beginBlock("if (token == null || token == " + tokenType + ".END_OBJECT || token == " + tokenType + ".END_ARRAY)");
         out.line("throw new java.io.IOException(\"Expected value but was \" + token);");
         out.endBlock();
-        out.beginBlock("if (token == " + TOKEN + ".VALUE_NULL)");
+        out.beginBlock("if (token == " + tokenType + ".VALUE_NULL)");
         out.line(onNull);
         out.endBlock();
     }
 
     private void emitPendingToken(JavaWriter out) {
-        out.line(TOKEN + " token = parser.currentToken();");
-        out.beginBlock("if (token == null || token == " + TOKEN + ".PROPERTY_NAME)");
+        out.line(tokenType + " token = parser.currentToken();");
+        out.beginBlock("if (token == null || token == " + tokenType + "." + nameToken + ")");
         out.line("token = parser.nextToken();");
         out.endBlock();
     }
@@ -83,10 +94,10 @@ final class Jackson3NativeReadOperations extends ReadOperations {
             default: throw new IllegalArgumentException("Not a container: " + type);
         }
         emitPendingToken(out);
-        out.beginBlock("if (token == " + TOKEN + ".VALUE_NULL)");
+        out.beginBlock("if (token == " + tokenType + ".VALUE_NULL)");
         out.line(onNull);
         out.endBlock();
-        out.beginBlock("if (token != " + TOKEN + "." + kind + ")");
+        out.beginBlock("if (token != " + tokenType + "." + kind + ")");
         out.line("throw new java.io.IOException(\"Expected " + kind + " but was \" + token);");
         out.endBlock();
     }
@@ -94,8 +105,8 @@ final class Jackson3NativeReadOperations extends ReadOperations {
     /** Starts a native array loop and rejects unexpected EOF. */
     @Override
     void emitArrayLoopStart(JavaWriter out) {
-        out.line(TOKEN + " elementToken;");
-        out.beginBlock("while ((elementToken = parser.nextToken()) != " + TOKEN + ".END_ARRAY)");
+        out.line(tokenType + " elementToken;");
+        out.beginBlock("while ((elementToken = parser.nextToken()) != " + tokenType + ".END_ARRAY)");
         out.beginBlock("if (elementToken == null)");
         out.line("throw new java.io.IOException(\"Unexpected EOF in array\");");
         out.endBlock();
@@ -104,7 +115,7 @@ final class Jackson3NativeReadOperations extends ReadOperations {
     /** Concrete parser type for a fully native helper. */
     @Override
     String nativeParserType() {
-        return "tools.jackson.core.JsonParser";
+        return jackson2 ? "com.fasterxml.jackson.core.JsonParser" : "tools.jackson.core.JsonParser";
     }
 
     @Override
@@ -115,6 +126,12 @@ final class Jackson3NativeReadOperations extends ReadOperations {
     /** Emits a native matcher derived from the logical name metadata. */
     @Override
     void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
+        if (jackson2) {
+            out.line("private static final org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher "
+                    + field + " = (org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher) "
+                    + logicalMatcher + ";");
+            return;
+        }
         out.line("private static final tools.jackson.core.sym.PropertyNameMatcher "
                 + field + " = ((org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher) "
                 + logicalMatcher + ").nativeMatcher();");
@@ -124,6 +141,10 @@ final class Jackson3NativeReadOperations extends ReadOperations {
     @Override
     void emitMatchedNameLoopStart(JavaWriter out, String logicalMatcher, String nativeMatcher,
                                          Runnable unknownName) {
+        if (jackson2) {
+            emitJackson2NameLoop(out, nativeMatcher, unknownName);
+            return;
+        }
         out.line("int nameIndex;");
         out.beginBlock("while ((nameIndex = parser.nextNameMatch("
                 + nativeMatcher + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
@@ -149,6 +170,34 @@ final class Jackson3NativeReadOperations extends ReadOperations {
 
     }
 
+    /** Uses Jackson 2's prepared expected name, with a fallback for all other names. */
+    private void emitJackson2NameLoop(JavaWriter out, String matcher, Runnable unknownName) {
+        out.line("int expectedNameIndex = 0;");
+        out.beginBlock("while (true)");
+        out.line("int nameIndex;");
+        out.beginBlock("if (expectedNameIndex < " + matcher + ".size() && parser.nextFieldName("
+                + matcher + ".serializedName(expectedNameIndex)))");
+        out.line("nameIndex = expectedNameIndex;");
+        out.endBlock(" else {");
+        out.indent();
+        // A failed nextFieldName already advanced. Only advance when no expected name was available.
+        out.beginBlock("if (expectedNameIndex >= " + matcher + ".size())");
+        out.line("parser.nextToken();");
+        out.endBlock();
+        out.line(tokenType + " nameToken = parser.currentToken();");
+        out.line("if (nameToken == " + tokenType + ".END_OBJECT) break;");
+        out.beginBlock("if (nameToken != " + tokenType + ".FIELD_NAME)");
+        out.line("throw new java.io.IOException(\"Expected field name but was \" + nameToken);");
+        out.endBlock();
+        out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
+        out.endBlock();
+        out.line("parser.nextToken();");
+        out.beginBlock("if (nameIndex < 0)");
+        unknownName.run();
+        out.line("continue;");
+        out.endBlock();
+    }
+
     /** Skips the current native value, including its descendants. */
     @Override
     void emitSkip(JavaWriter out, String parser) {
@@ -164,10 +213,10 @@ final class Jackson3NativeReadOperations extends ReadOperations {
     /** Returns the native scalar expression for the current token. */
     @Override
     String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
-        String nullCheck = parser + ".currentToken() == " + TOKEN + ".VALUE_NULL";
+        String nullCheck = parser + ".currentToken() == " + tokenType + ".VALUE_NULL";
         switch (scalar) {
             case STRING:
-                return "org.sjf4j.backend.jackson3.binding.Jackson3NativeReadSupport.readString(" + parser + ")";
+                return supportType + ".readString(" + parser + ")";
             case BOOLEAN:
                 return primitive ? parser + ".getBooleanValue()"
                         : "(" + nullCheck +  " ? null : " + parser + ".getBooleanValue())";
@@ -184,7 +233,7 @@ final class Jackson3NativeReadOperations extends ReadOperations {
                 return primitive ? parser + ".getDoubleValue()"
                         : "(" + nullCheck +  " ? null : " + parser + ".getDoubleValue())";
             default:
-                throw new AssertionError("Unsupported native Jackson3 scalar: " + scalar);
+                throw new AssertionError("Unsupported native Jackson scalar: " + scalar);
         }
     }
 }

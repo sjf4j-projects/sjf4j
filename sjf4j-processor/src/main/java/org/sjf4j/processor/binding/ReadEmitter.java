@@ -29,6 +29,7 @@ final class ReadEmitter {
     private final String parserType;
     private final BindingNames names;
     private final boolean exactNumbers;
+    private final boolean nativeCharacterInput;
     private final ReadOperations nativeOperations;
     private final EnumReadEmitter enums;
     private final ReadOperations operations;
@@ -39,6 +40,7 @@ final class ReadEmitter {
         this.parserType = backend.parserType();
         this.names = names;
         this.exactNumbers = exactNumbers;
+        this.nativeCharacterInput = backend.backend() == org.sjf4j.annotation.binding.Backend.JACKSON2;
         this.operations = backend.readOperations();
         this.nativeOperations = operations.nativeOperations();
         this.enums = operations.nativeEnums() ? new EnumReadEmitter(names, operations) : null;
@@ -92,14 +94,19 @@ final class ReadEmitter {
     }
 
     /**
-     * Compile-time selection only for measured UTF-8 sources: byte[] and
-     * InputStream. String/Reader and external JsonParser inputs retain their
-     * original compiled wrapper semantics.
+     * Select owned input sources at compilation. Jackson 3 retains its measured
+     * UTF-8 path; Jackson 2 also experiments with character input.
+     * Caller-supplied parsers always retain logical cursor ownership.
      */
     private boolean nativeInput(BindingPlan plan) {
         javax.lang.model.type.TypeMirror input =
                 plan.method().type().getParameterTypes().get(0);
         if ("byte[]".equals(input.toString())) return true;
+        if (nativeCharacterInput) {
+            if ("java.lang.String".equals(input.toString())) return true;
+            javax.lang.model.element.TypeElement reader = context.elements.getTypeElement("java.io.Reader");
+            if (reader != null && context.typeUtils.isAssignable(input, reader.asType())) return true;
+        }
         javax.lang.model.element.TypeElement stream =
                 context.elements.getTypeElement("java.io.InputStream");
         return stream != null && context.typeUtils.isAssignable(

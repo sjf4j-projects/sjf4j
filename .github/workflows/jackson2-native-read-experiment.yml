@@ -1,0 +1,60 @@
+name: Jackson2 Native Read A/B (experiment)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/jackson2-native-read-experiment.yml'
+      - 'sjf4j-processor/src/main/java/org/sjf4j/processor/binding/**'
+      - 'sjf4j-backend-jackson2/src/main/java/org/sjf4j/backend/jackson2/binding/**'
+      - 'sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/compiled/CompiledReadBenchmark.java'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.ref == 'experiment/jackson2-full-native-read' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build identical benchmark workloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          benchmark=sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/compiled/CompiledReadBenchmark.java
+          cp "candidate/$benchmark" "baseline/$benchmark"
+          for version in baseline candidate; do
+            (cd "$version" && ./gradlew :sjf4j-testbench:jmhJar)
+          done
+      - name: Measure on the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          { lscpu; java -version 2>&1; } > results/runner.txt
+          for version in baseline candidate; do
+            git -C "$version" rev-parse HEAD >> results/runner.txt
+            jar=$(find "$version/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print -quit)
+            java -jar "$jar" 'CompiledReadBenchmark.jackson2_pojo_.*' -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "results/$version-pojo.json"
+            java -jar "$jar" 'FabienReadBenchmark.read' -p backend=jackson2 -p implementation=compiled,runtime,native,blackbird -p model=users,clients -p shape=pojo -p sizeKb=10,100 -p seed=12345 -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "results/$version-fabien.json"
+            find "$version" -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > "results/$version-jars.txt"
+          done
+      - name: Upload comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jackson2-native-ab
+          path: results/
