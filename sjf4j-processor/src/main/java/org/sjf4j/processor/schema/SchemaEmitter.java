@@ -1038,6 +1038,12 @@ final class SchemaEmitter {
                         + " && !org.sjf4j.schema.FormatValidator.validateUri(" + expression
                         + ", " + "uri".equals(check.format) + ")) "
                         + fail(onFailure, check.formatDiagnostic));
+            } else if ("regex".equals(check.format)) {
+                String holder = generated.names().field("REGEX_FORMAT");
+                generated.addMemberGroup(out -> out.line("private static final org.sjf4j.schema.FormatValidator "
+                        + holder + " = org.sjf4j.schema.FormatValidator.of(\"regex\", " + engine + ");"));
+                lines.add("if (" + strictFormat + " && !" + holder + ".validate(" + text + ")) "
+                        + fail(onFailure, check.formatDiagnostic));
             } else {
                 lines.add("if (" + strictFormat + " && !org.sjf4j.schema.FormatValidator.of("
                         + literal(check.format) + ").validate(" + text + ")) "

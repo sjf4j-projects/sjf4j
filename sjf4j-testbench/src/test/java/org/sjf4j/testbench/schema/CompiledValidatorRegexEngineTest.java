@@ -77,6 +77,31 @@ class CompiledValidatorRegexEngineTest {
         ValidationResult fallback(String value);
     }
 
+    @CompiledValidator(fallback = true)
+    public interface Formats {
+        CountingEngine CUSTOM = new CountingEngine();
+
+        @ValidJsonSchema("{\"type\":\"string\",\"format\":\"regex\"}")
+        boolean direct(String value, boolean strictFormat);
+
+        @ValidJsonSchema("{\"type\":\"string\",\"format\":\"regex\"}")
+        ValidationResult fallback(String value, boolean strictFormat);
+    }
+
+    @Test
+    void formatRegexUsesInterfaceEngineInDirectAndFallback() {
+        Formats validator = CompiledInstances.create(Formats.class);
+        assertEquals(0, Formats.CUSTOM.compilations.get());
+        assertTrue(validator.direct("[", false));
+        assertTrue(validator.fallback("[", false).isValid());
+        assertEquals(0, Formats.CUSTOM.compilations.get());
+        assertTrue(validator.direct("*custom\\s", true));
+        assertTrue(validator.fallback("*custom\\s", true).isValid());
+        assertFalse(validator.direct("[", true));
+        assertFalse(validator.fallback("[", true).isValid());
+        assertEquals(4, Formats.CUSTOM.compilations.get());
+    }
+
     @Test
     void defaultEngineNormalizesBothDirectAndFallback() {
         Default validator = CompiledInstances.create(Default.class);

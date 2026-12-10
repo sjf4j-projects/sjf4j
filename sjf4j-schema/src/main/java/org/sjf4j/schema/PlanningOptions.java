@@ -17,7 +17,7 @@ public final class PlanningOptions {
         this.maxSchemaDepth = builder.maxSchemaDepth;
     }
 
-    /** Engine used to compile schema pattern and patternProperties expressions. */
+    /** Engine used to compile schema pattern, patternProperties and format: regex expressions. */
     public RegexEngine getRegexEngine() {
         return regexEngine;
     }
@@ -44,7 +44,7 @@ public final class PlanningOptions {
         private Builder() {
         }
 
-        /** Sets the engine for pattern and patternProperties. It receives the original expressions. */
+        /** Sets the engine for pattern, patternProperties and format: regex. It receives the original expressions. */
         public Builder regexEngine(RegexEngine regexEngine) {
             this.regexEngine = Asserts.notNull(regexEngine, "regexEngine");
             return this;

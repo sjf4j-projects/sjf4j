@@ -1,5 +1,6 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.regex.RegexGuard;
 
@@ -31,9 +32,25 @@ public final class Ecma262RegexEngine {
     private static final String ECMA_NON_WS_CLASS = "[^" + ECMA_WS_CHARS + "]";
 
     /** Unguarded schema engine. Adapts the expression before JDK compilation. */
-    public static final RegexEngine JDK_ENGINE = (expression, flags) -> {
-        String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(expression));
-        return RegexEngine.JDK_ENGINE.create(normalized, flags);
+    public static final RegexEngine JDK_ENGINE = new RegexEngine() {
+        @Override
+        public Regex create(String expression, int flags) {
+            String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(expression));
+            return RegexEngine.JDK_ENGINE.create(normalized, flags);
+        }
+
+        @Override
+        public boolean isValidSyntax(String expression) {
+            // Preserve the existing format: regex escape checks for the JDK adapter.
+            for (int i = 0; i < expression.length() - 1; i++) {
+                if (expression.charAt(i) != '\\') continue;
+                char next = expression.charAt(++i);
+                if ((next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z')) {
+                    if ("bBdDsSwWfnrtvpPkKcux".indexOf(next) < 0) return false;
+                }
+            }
+            return RegexEngine.super.isValidSyntax(expression);
+        }
     };
 
     /** Default schema engine. Checks the original expression before normalization. */

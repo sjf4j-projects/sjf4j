@@ -607,7 +607,7 @@ Unsupported filter predicate: F cached FilterExpr only with fallback=true
 unsupported traversal steps do not gain a fallback from the flag.
 Examples: dynamic filter array literal, unsupported filter path selector,
 scalar operation on container-encoded portable value.
-RegexEngine selection is explicitly shared with fallback predicates.
+RegexEngine selection is explicitly shared with fallback predicates and `format: regex` syntax validation. Syntax checks do not match input; compile errors are format mismatches, while guard rejections and unexpected engine failures propagate.
 
 ### CompiledValidator
 

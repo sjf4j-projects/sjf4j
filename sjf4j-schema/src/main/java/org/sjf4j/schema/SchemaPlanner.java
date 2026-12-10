@@ -193,7 +193,7 @@ public final class SchemaPlanner {
         String format = schema.getString("format");
         if (format != null && _allowsFormatKeyword(vocabulary)) {
             evaluators.add(new Evaluator.FormatEvaluator(new PathSegment.Name(ps, "format"), resourceUri,
-                    format, _isFormatAssertionEnabled(vocabulary)));
+                    format, _isFormatAssertionEnabled(vocabulary), context.regexEngine));
         }
 
         // contentEncoding / contentMediaType (draft7 optional support)

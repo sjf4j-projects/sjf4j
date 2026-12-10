@@ -471,11 +471,12 @@ interface Evaluator {
         /**
          * Creates evaluator for format keyword.
          */
-        public FormatEvaluator(PathSegment keywordPs, URI schemaUri, String format, boolean assertion) {
+        public FormatEvaluator(PathSegment keywordPs, URI schemaUri, String format, boolean assertion,
+                               RegexEngine regexEngine) {
             this.keywordPs = keywordPs;
             this.schemaUri = schemaUri;
             this.format = Asserts.notNull(format, "format");
-            this.formatValidator = FormatValidator.of(format);
+            this.formatValidator = FormatValidator.of(format, regexEngine);
             this.assertion = assertion;
         }
         /**

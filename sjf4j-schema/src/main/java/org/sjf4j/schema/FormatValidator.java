@@ -1,10 +1,10 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.regex.RegexEngine;
+import org.sjf4j.util.Asserts;
 import org.sjf4j.util.Formats;
 
 import java.net.IDN;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * Format validators for JSON Schema {@code format} keyword.
@@ -54,6 +54,17 @@ public interface FormatValidator {
     }
 
     /**
+     * Returns a format validator using the selected engine for regex syntax.
+     * Other formats retain their shared singleton validators.
+     */
+    static FormatValidator of(String format, RegexEngine regexEngine) {
+        Asserts.notNull(regexEngine, "regexEngine");
+        if (!"regex".equals(format)) return of(format);
+        return regexEngine == Ecma262RegexEngine.DEFAULT ? REGEX
+                : value -> _validateRegex(value, regexEngine);
+    }
+
+    /**
      * Validates a pre-parsed Java URI for JSON Schema uri / uri-reference.
      * This still checks ASCII and authority constraints that URI alone does not guarantee.
      */
@@ -85,7 +96,7 @@ public interface FormatValidator {
 
     FormatValidator JSON_POINTER = FormatValidator::_validateJsonPointer;
 
-    FormatValidator REGEX = FormatValidator::_validateRegex;
+    FormatValidator REGEX = value -> _validateRegex(value, Ecma262RegexEngine.DEFAULT);
 
     // ─────────────────────────────────────────────────────────────────
     // Pattern-based: Pattern constant + lambda
@@ -407,21 +418,8 @@ public interface FormatValidator {
         return true;
     }
 
-    static boolean _validateRegex(String value) {
-        if (value == null) return false;
-        for (int i = 0; i < value.length() - 1; i++) {
-            if (value.charAt(i) != '\\') continue;
-            char next = value.charAt(++i);
-            if ((next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z')) {
-                if ("bBdDsSwWfnrtvpPkKcux".indexOf(next) < 0) return false;
-            }
-        }
-        try {
-            Pattern.compile(value);
-            return true;
-        } catch (PatternSyntaxException e) {
-            return false;
-        }
+    static boolean _validateRegex(String value, RegexEngine regexEngine) {
+        return value != null && regexEngine.isValidSyntax(value);
     }
 
     static boolean _isAsciiDigitsOnly(String value) {
