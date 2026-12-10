@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject/Array()`; named object reads honor explicit property codecs without changing stored-value access.
 
 ### Changed
+- Extend Fastjson2 fully native reads to arrays, typed maps, raw OBNT graphs and guarded built-in UUID/temporal codecs.
 - Reject colliding unknown Fastjson2 member and enum names, and validate hybrid array element boundaries.
 - Compile complete eligible Fastjson2 read plans directly against JSONReader, retaining hybrid and explicit Portable paths; use native Jackson 3 readers for owned String and Reader input with prepared-name prefix matching.
 - Reuse lazily compiled global schema plans in a fixed global planning environment.

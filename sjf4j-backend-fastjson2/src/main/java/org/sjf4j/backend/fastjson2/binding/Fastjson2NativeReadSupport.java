@@ -4,6 +4,10 @@ import com.alibaba.fastjson2.JSONReader;
 import org.sjf4j.exception.BindingException;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Value-boundary checks shared by the streaming parser and generated native reads. */
 public final class Fastjson2NativeReadSupport {
@@ -31,6 +35,63 @@ public final class Fastjson2NativeReadSupport {
             throw new IOException("expected value, but was " + (reader.isEnd() ? "EOF" : reader.current()));
         }
         reader.skipValue();
+    }
+
+    /** Reads an owned raw object without constructing a streaming wrapper. */
+    public static Map<String, Object> readRawObject(JSONReader reader) throws IOException {
+        if (reader.current() == '{') return readRawObjectBody(reader);
+        if (reader.nextIfNull()) return null;
+        throw new BindingException("expected token '{', but was '" + reader.current() + "'");
+    }
+
+    /** Reads an owned raw array without constructing a streaming wrapper. */
+    public static List<Object> readRawArray(JSONReader reader) throws IOException {
+        if (reader.current() == '[') return readRawArrayBody(reader);
+        if (reader.nextIfNull()) return null;
+        throw new BindingException("expected token '[', but was '" + reader.current() + "'");
+    }
+
+    public static Object readRaw(JSONReader reader) throws IOException {
+        char current = reader.current();
+        switch (current) {
+            case '{':
+                return readRawObjectBody(reader);
+            case '[':
+                return readRawArrayBody(reader);
+            case '"':
+                return reader.readString();
+            case 't':
+            case 'f':
+                return reader.readBoolValue();
+            case 'n':
+                reader.readNull();
+                return null;
+            default:
+                if (current == '-' || current >= '0' && current <= '9') {
+                    return reader.readNumber();
+                }
+                throw new BindingException("unexpected token '" + (reader.isEnd() ? "EOF" : current) + "'");
+        }
+    }
+
+    // The caller has already checked the opening delimiter. Consume it
+    // directly to avoid repeating the token-type branch at every level.
+    private static Map<String, Object> readRawObjectBody(JSONReader reader) throws IOException {
+        reader.next();
+        Map<String, Object> value = new LinkedHashMap<>();
+        while (!reader.nextIfObjectEnd()) {
+            value.put(reader.readFieldName(), readRaw(reader));
+        }
+        return value;
+    }
+
+    private static List<Object> readRawArrayBody(JSONReader reader) throws IOException {
+        reader.next();
+        List<Object> value = new ArrayList<>();
+        while (!reader.nextIfArrayEnd()) {
+            value.add(readRaw(reader));
+        }
+        return value;
     }
 
     private static boolean isValueStart(char ch) {

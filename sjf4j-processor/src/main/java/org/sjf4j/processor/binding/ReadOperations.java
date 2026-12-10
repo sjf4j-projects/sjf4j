@@ -55,6 +55,27 @@ class ReadOperations {
         return false;
     }
 
+    /** Native array, map and raw graph capabilities are independent of scalar support. */
+    boolean supportsArray() { return false; }
+    boolean supportsMap() { return false; }
+    boolean supportsRaw() { return false; }
+
+    /** Built-in codec identity required by a native read; null means unsupported. */
+    String nativeCodecConstant(BindingValue value) { return null; }
+
+    String nativeCodecRead(BindingValue value, String parser) {
+        throw new UnsupportedOperationException("No native codec read");
+    }
+
+    String nativeRawRead(String parser, BindingValue.Kind kind) {
+        throw new UnsupportedOperationException("No native raw read");
+    }
+
+    /** Native typed map loop. */
+    void emitNativeMapLoopStart(JavaWriter out) {
+        throw new UnsupportedOperationException("No native map loop");
+    }
+
     /** Concrete parser type for a native-only helper. */
     String nativeParserType() {
         throw new UnsupportedOperationException("No native parser");

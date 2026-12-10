@@ -21,6 +21,58 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
         return true;
     }
 
+    @Override boolean supportsArray() { return true; }
+    @Override boolean supportsMap() { return true; }
+    @Override boolean supportsRaw() { return true; }
+
+    @Override
+    String nativeCodecConstant(BindingValue value) {
+        if (value.valueFormat() != null || value.valuePattern() != null) return null;
+        switch (value.type().toString()) {
+            case "java.util.UUID": return "UUID_CODEC";
+            case "java.time.LocalDate": return "LOCAL_DATE";
+            case "java.time.LocalTime": return "LOCAL_TIME";
+            case "java.time.LocalDateTime": return "LOCAL_DATE_TIME";
+            case "java.time.OffsetDateTime": return "OFFSET_DATE_TIME";
+            case "java.time.ZonedDateTime": return "ZONED_DATE_TIME";
+            default: return null;
+        }
+    }
+
+    @Override
+    String nativeCodecRead(BindingValue value, String parser) {
+        String method;
+        switch (nativeCodecConstant(value)) {
+            case "UUID_CODEC": method = "readUUID"; break;
+            case "LOCAL_DATE": method = "readLocalDate"; break;
+            case "LOCAL_TIME": method = "readLocalTime"; break;
+            case "LOCAL_DATE_TIME": method = "readLocalDateTime"; break;
+            case "OFFSET_DATE_TIME": method = "readOffsetDateTime"; break;
+            case "ZONED_DATE_TIME": method = "readZonedDateTime"; break;
+            default: throw new AssertionError("Unsupported native codec: " + value.type());
+        }
+        return "(" + SUPPORT + ".readIfNull(" + parser + ") ? null : " + parser + "." + method + "())";
+    }
+
+    @Override
+    String nativeRawRead(String parser, BindingValue.Kind kind) {
+        switch (kind) {
+            case RAW_MAP: return SUPPORT + ".readRawObject(" + parser + ")";
+            case RAW_LIST: return SUPPORT + ".readRawArray(" + parser + ")";
+            case RUNTIME: return SUPPORT + ".readRaw(" + parser + ")";
+            default: throw new AssertionError("Unsupported raw kind: " + kind);
+        }
+    }
+
+    @Override
+    void emitNativeMapLoopStart(JavaWriter out) {
+        out.beginBlock("while (!parser.nextIfObjectEnd())");
+        out.line("String name = parser.readFieldName();");
+        out.beginBlock("if (name == null)");
+        out.line("throw new java.io.IOException(\"Expected map member name\");");
+        out.endBlock();
+    }
+
     @Override
     String nativeParserType() {
         return "com.alibaba.fastjson2.JSONReader";

@@ -24,7 +24,7 @@ jobs:
           path: candidate
       - uses: actions/checkout@v4
         with:
-          ref: '5bb118c2fc0b66ade618f21b8d69cc13b064dad4'
+          ref: '5d0b314ae6133259798d175e8113cf614a4f8d8f'
           path: baseline
       - uses: actions/setup-java@v6
         with:
@@ -48,7 +48,7 @@ jobs:
           for revision in baseline candidate; do
             java -jar "$revision"/sjf4j-testbench/build/libs/*-jmh.jar \
               '.*Fastjson2FallbackReadBenchmark.read' \
-              -f 3 -wi 4 -i 5 -w 500ms -r 500ms -prof gc \
+              -f 3 -wi 3 -i 5 -w 300ms -r 300ms -prof gc \
               -rf json -rff "results/$revision.json" | tee "results/$revision.log"
           done
       - name: Summarize within-run reference ratios
