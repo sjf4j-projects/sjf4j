@@ -303,7 +303,7 @@ public class MappingFullBenchmark {
 
         ClassicProductDto classicProduct(ClassicProduct source);
 
-        @MappingOptions(dynamic = DynamicPolicy.CAST)
+        @MappingOptions(dynamics = DynamicPolicy.CAST)
         @Mapping(target = "customerName", source = "$.customer.name")
         @Mapping(target = "billingCity", source = "$.customer.billingAddress.city")
         @Mapping(target = "shippingCity", source = "$.customer.shippingAddress.city")
@@ -337,10 +337,10 @@ public class MappingFullBenchmark {
         Map<String, ItemDto> mapItems(Map<String, Item> source);
         Map<String, List<ItemDto>> map(Map<String, List<Item>> source);
 
-        @MappingOptions(dynamic = DynamicPolicy.STRICT)
+        @MappingOptions(dynamics = DynamicPolicy.STRICT)
         JsonTarget jsonMap(Map<String, Object> source);
 
-        @MappingOptions(dynamic = DynamicPolicy.CAST)
+        @MappingOptions(dynamics = DynamicPolicy.CAST)
         JsonTarget jsonMapCast(Map<String, Object> source);
     }
 

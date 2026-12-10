@@ -262,7 +262,7 @@ public final class ConverterResolver {
          */
         if (types.nodeKind(sourceType) == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 && !types.isObject(targetType)
-                && plan.policy().dynamic == DynamicPolicy.CAST) {
+                && plan.policy().dynamics == DynamicPolicy.CAST) {
             return Conversion.rawCast(sourceType, targetType);
         }
 

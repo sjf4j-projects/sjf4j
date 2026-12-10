@@ -14,7 +14,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Compilation and runtime equivalence tests for MappingOptions.dynamic().
+ * Compilation and runtime equivalence tests for MappingOptions.dynamics().
  *
  * <p>Compile with unchecked warnings as errors: CAST on a generic Map/List
  * deliberately erases element types, but generated users must not inherit
@@ -33,12 +33,12 @@ class CompiledMapperDynamicPolicyTest {
                 + "import org.sjf4j.annotation.mapping.*; "
                 + "import java.util.Map; "
                 + "@CompiledMapper public interface ScalarMapper { "
-                + "@MappingOptions(dynamic=DynamicPolicy.CAST) Model mapCast(Map<String,Object> source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.STRICT) Model mapStrict(Map<String,Object> source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.LENIENT) Model mapLenient(Map<String,Object> source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.CAST) Model jsonCast(JsonObject source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) Model mapCast(Map<String,Object> source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.STRICT) Model mapStrict(Map<String,Object> source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.LENIENT) Model mapLenient(Map<String,Object> source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) Model jsonCast(JsonObject source); "
                 + "Model jsonDefault(JsonObject source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.LENIENT) Model jsonLenient(JsonObject source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.LENIENT) Model jsonLenient(JsonObject source); "
                 + "}");
 
         NavigatorTestCompiler.Result result =
@@ -111,12 +111,12 @@ class CompiledMapperDynamicPolicyTest {
                 "package fixture; import org.sjf4j.annotation.mapping.*; "
                 + "import java.util.Map; "
                 + "@CompiledMapper public interface ContainerMapper { "
-                + "@MappingOptions(dynamic=DynamicPolicy.CAST) TypedMap castMap(Source source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.CAST) TypedList castList(Source source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.CAST) TypedItem castItem(Source source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.CAST) TypedMap castValues(KnownMapSource source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.STRICT) TypedMap strictValues(KnownMapSource source); "
-                + "@MappingOptions(dynamic=DynamicPolicy.LENIENT) TypedMap lenientValues(KnownMapSource source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) TypedMap castMap(Source source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) TypedList castList(Source source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) TypedItem castItem(Source source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) TypedMap castValues(KnownMapSource source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.STRICT) TypedMap strictValues(KnownMapSource source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.LENIENT) TypedMap lenientValues(KnownMapSource source); "
                 + "}");
 
         NavigatorTestCompiler.Result result =

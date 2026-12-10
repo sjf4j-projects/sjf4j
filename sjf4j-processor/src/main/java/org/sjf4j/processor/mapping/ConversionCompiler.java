@@ -207,7 +207,7 @@ public final class ConversionCompiler {
                 // Only runtime-unknown scalar leaves participate in lenient
                 // coercion; known Java types keep their compiled conversions.
                 if (types.nodeKind(conversion.sourceType()) == CompiledNodeKind.COMPILE_TIME_UNKNOWN
-                        && plan.policy().dynamic == DynamicPolicy.LENIENT) {
+                        && plan.policy().dynamics == DynamicPolicy.LENIENT) {
                     return CompiledConversion.scalar(CompiledConversion.Kind.LENIENT_SCALAR,
                             conversion.sourceType(), conversion.targetType(),
                             new ScalarPlan(ScalarPlan.Kind.LENIENT, context.metadata.externalNode(conversion.sourceType())));

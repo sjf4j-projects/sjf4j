@@ -24,7 +24,7 @@ atomic Value and is not a structural traversal target.
   Named declared properties prefer their explicit codec/format/pattern;
   other values use NodeConfig/default format. Missing and null remain
   indistinguishable in these reads; ordinary access keeps the stored value.
-- `@MappingOptions(dynamic = DynamicPolicy.STRICT)` configures conversion of a source
+- `@MappingOptions(dynamics = DynamicPolicy.STRICT)` configures conversion of a source
   whose node kind is not known at compile time. It does not imply Raw OBNT.
 
 These APIs establish the Runtime contract; existing generated Validator,

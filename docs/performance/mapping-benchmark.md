@@ -228,8 +228,8 @@ Only `sku`, `name` and `count` are projected to `JsonTarget`; extra unmapped fie
   outer containers. Missing or unequal results **fail setup**.
 - The JSON group measures fixed-key Map projection. MapStruct uses explicit
   Java casts; SJF4J uses the same source and target with
-  `@MappingOptions(dynamic = DynamicPolicy.CAST)` and
-  `@MappingOptions(dynamic = DynamicPolicy.STRICT)`. Both modes must agree with
+  `@MappingOptions(dynamics = DynamicPolicy.CAST)` and
+  `@MappingOptions(dynamics = DynamicPolicy.STRICT)`. Both modes must agree with
   MapStruct during JMH setup. CAST performs shallow Java casts, whereas
   STRICT uses OBNT conversion. LENIENT remains covered by processor tests.
 - Timing reports are specific to each workload and runtime environment; comparing

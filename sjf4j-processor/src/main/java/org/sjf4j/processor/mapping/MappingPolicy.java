@@ -20,16 +20,16 @@ final class MappingPolicy {
     final NullValuePolicy nulls;
     final ArrayPolicy arrays;
     final ObjectPolicy objects;
-    final DynamicPolicy dynamic;
+    final DynamicPolicy dynamics;
     final ReusePolicy reuse;
     final List<String> converters;
 
     private MappingPolicy(NullValuePolicy nulls, ArrayPolicy arrays, ObjectPolicy objects,
-                          DynamicPolicy dynamic, ReusePolicy reuse, List<String> converters) {
+                          DynamicPolicy dynamics, ReusePolicy reuse, List<String> converters) {
         this.nulls = nulls;
         this.arrays = arrays;
         this.objects = objects;
-        this.dynamic = dynamic;
+        this.dynamics = dynamics;
         this.reuse = reuse;
         this.converters = Collections.unmodifiableList(new ArrayList<>(converters));
     }
@@ -39,7 +39,7 @@ final class MappingPolicy {
                 enumValue(elements, options, "nulls", NullValuePolicy.SET_TO_NULL),
                 enumValue(elements, options, "arrays", ArrayPolicy.SET),
                 enumValue(elements, options, "objects", ObjectPolicy.PUT),
-                enumValue(elements, options, "dynamic", DynamicPolicy.STRICT),
+                enumValue(elements, options, "dynamics", DynamicPolicy.STRICT),
                 enumValue(elements, options, "reuse", ReusePolicy.ASSIGNABLE),
                 converters(elements, options));
     }

@@ -392,7 +392,7 @@ class CompiledMapperOptionalTest {
                 import org.sjf4j.annotation.mapping.*;
                 @CompiledMapper public interface Mapper {
                     Optional<String> strict(Object source);
-                    @MappingOptions(dynamic=DynamicPolicy.CAST)
+                    @MappingOptions(dynamics=DynamicPolicy.CAST)
                     Optional<String> cast(Object source);
                 }
                 """), CodegenProcessor.class);

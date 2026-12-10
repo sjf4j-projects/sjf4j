@@ -65,7 +65,7 @@ public @interface MappingOptions {
      *
      * @see DynamicPolicy
      */
-    DynamicPolicy dynamic() default DynamicPolicy.STRICT;
+    DynamicPolicy dynamics() default DynamicPolicy.STRICT;
 
     /** Default object-like update behavior for target properties and nested containers. */
     ObjectPolicy objects() default ObjectPolicy.PUT;

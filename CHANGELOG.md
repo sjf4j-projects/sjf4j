@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
 
 ### Breaking Changes
-- Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamic()`. Update mapper annotations and imports before regenerating; conversion semantics and defaults are unchanged.
+- Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamics()`. Update mapper annotations and imports before regenerating; conversion semantics and defaults are unchanged.
 - Removed the unpublished `sjf4j` aggregate Gradle subproject. Depend on individual modules and use `./gradlew test` to run all module tests.
 - Jackson 2/3 compiled reads now use a unified logical cursor or a complete native read. Removed `Jackson2Parser`/`Jackson3Parser.reuseCurrentToken()` and `readCurrentString()`, and `Jackson2NameMatcher.matchNext()`. Previously generated binders that call these methods are binary-incompatible with the new backend jars and can fail with `NoSuchMethodError`. Regenerate and recompile affected CompiledBinder implementations, including those packaged in dependencies, when upgrading the backend jars.
 - Structural path Ensure and conditional writes distinguish Java null/empty Optional from native JSON null. Native null is an existing scalar; Ensure does not replace it automatically. JSON encoding, mapping, validation and RFC patch null semantics remain unchanged.
