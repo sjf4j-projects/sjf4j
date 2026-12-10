@@ -1135,7 +1135,7 @@ public final class NodeMapper {
     }
 
     /**
-     * Projects a single node into {@code out.node} and records its logical
+     * Converts a single node to ValueRaw in {@code out.node} and records its logical
      * representation in {@code out.kind}. Optional wrappers are transparent.
      * The selected codec's kind is retained even for Map/List encodings.
      * Other fields, including presence, are not changed.
