@@ -91,6 +91,17 @@ non-wrapper values use Java null checks; known single-layer wrappers use
 direct presence checks; unknown or nested wrappers use Runtime Optionals.
 This is not a member-presence predicate.
 
+### Runtime facade and algorithms
+
+`Nodes` is the default-configuration facade. `NodeWalker` owns structural
+access, traversal, mutation, equality/hash, duplicate detection and inspection.
+`NodeMapper` owns conversion, shallow copy and raw/value projection. Internal
+Runtime path, patch and schema operations call these implementations directly.
+Walker semantic algorithms accept `NodeConfig` and use its type-level codec
+format recursively. Property-local codec and atomic Map/List equality policy
+remain unchanged pending their separate semantics review. NodeConfig does not
+turn equality into serialization (for example, includeNulls does not omit members).
+
 ### Structural access
 
 Runtime `NodeWalker` owns strict access, tolerant value reads and tolerant

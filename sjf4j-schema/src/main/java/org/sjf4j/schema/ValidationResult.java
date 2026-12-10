@@ -1,6 +1,7 @@
 package org.sjf4j.schema;
 
-import org.sjf4j.Nodes;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeWalker;
 import org.sjf4j.path.PathSegment;
 
 import java.net.URI;
@@ -57,7 +58,7 @@ public class ValidationResult {
 
     @Override
     public String toString() {
-        return Nodes.inspect(getErrors());
+        return NodeWalker.inspect(getErrors(), NodeConfig.DEFAULT);
     }
 
     /**

@@ -1,9 +1,11 @@
 package org.sjf4j.patch;
 
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeWalker;
+import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Sjf4j;
-import org.sjf4j.Nodes;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.util.Optionals;
 import org.sjf4j.path.JsonPointer;
@@ -52,8 +54,8 @@ public final class Patches {
         if (targetJt.isNull() || patchJt.isNull()) return;
 
         if (targetJt.isObject() && patchJt.isObject()) {
-            Nodes.forEachObject(patch, (key, subPatch) -> {
-                Object subTarget = Nodes.getInObject(target, key);
+            NodeWalker.forEachObject(patch, (key, subPatch) -> {
+                Object subTarget = NodeWalker.getInObject(target, key);
                 JsonType subTargetJt = JsonType.of(subTarget);
                 JsonType subPatchJt = JsonType.of(subPatch);
                 if (subPatchJt.isObject()) {
@@ -61,29 +63,29 @@ public final class Patches {
                         indexedMerge(subTarget, subPatch, overwrite, deepCopy);
                     } else if (overwrite || subTargetJt.isNull()) {
                         subPatch = deepCopy ? Sjf4j.global().deepCopy(subPatch) : subPatch;
-                        Nodes.putInObject(target, key, subPatch);
+                        NodeWalker.putInObject(target, key, subPatch);
                     }
                 } else if (subPatchJt.isArray()) {
                     if (subTargetJt.isArray()) {
                         indexedMerge(subTarget, subPatch, overwrite, deepCopy);
                     } else if (overwrite || subTargetJt.isNull()) {
                         subPatch = _normalizeArrayPatch(subPatch, deepCopy);
-                        Nodes.putInObject(target, key, subPatch);
+                        NodeWalker.putInObject(target, key, subPatch);
                     }
                 } else if (overwrite || subTargetJt.isNull()) {
-                    Nodes.putInObject(target, key, subPatch);
+                    NodeWalker.putInObject(target, key, subPatch);
                 }
             });
         } else if (targetJt.isArray() && patchJt.isArray()) {
             _requireIndexedArray(target);
             _requireIndexedArray(patch);
-            int patchSize = Nodes.sizeInArray(patch);
-            boolean truncate = patchSize > 0 && JsonType.of(Nodes.getInArray(patch, patchSize - 1)).isNull();
+            int patchSize = NodeWalker.sizeInArray(patch);
+            boolean truncate = patchSize > 0 && JsonType.of(NodeWalker.getInArray(patch, patchSize - 1)).isNull();
             int size = truncate ? patchSize - 1 : patchSize;
             for (int i = 0; i < size; i++) {
-                Object subPatch = Nodes.getInArray(patch, i);
+                Object subPatch = NodeWalker.getInArray(patch, i);
                 if (JsonType.of(subPatch).isNull()) continue;
-                Object subTarget = Nodes.getInArray(target, i);
+                Object subTarget = NodeWalker.getInArray(target, i);
                 JsonType subTargetJt = JsonType.of(subTarget);
                 JsonType subPatchJt = JsonType.of(subPatch);
                 if (subPatchJt.isObject()) {
@@ -91,22 +93,22 @@ public final class Patches {
                         indexedMerge(subTarget, subPatch, overwrite, deepCopy);
                     } else if (overwrite || subTargetJt.isNull()) {
                         subPatch = deepCopy ? Sjf4j.global().deepCopy(subPatch) : subPatch;
-                        Nodes.putInArray(target, i, subPatch);
+                        NodeWalker.putInArray(target, i, subPatch);
                     }
                 } else if (subPatchJt.isArray()) {
                     if (subTargetJt.isArray()) {
                         indexedMerge(subTarget, subPatch, overwrite, deepCopy);
                     } else if (overwrite || subTargetJt.isNull()) {
                         subPatch = _normalizeArrayPatch(subPatch, deepCopy);
-                        Nodes.putInArray(target, i, subPatch);
+                        NodeWalker.putInArray(target, i, subPatch);
                     }
                 } else if (overwrite || subTargetJt.isNull()) {
-                    Nodes.putInArray(target, i, subPatch);
+                    NodeWalker.putInArray(target, i, subPatch);
                 }
             }
             if (truncate) {
-                for (int i = Nodes.sizeInArray(target); i > size; i--) {
-                    Nodes.removeInArray(target, i - 1);
+                for (int i = NodeWalker.sizeInArray(target); i > size; i--) {
+                    NodeWalker.removeInArray(target, i - 1);
                 }
             }
         }
@@ -119,13 +121,13 @@ public final class Patches {
      */
     private static Object _normalizeArrayPatch(Object patch, boolean deepCopy) {
         _requireIndexedArray(patch);
-        int size = Nodes.sizeInArray(patch);
-        if (size == 0 || !JsonType.of(Nodes.getInArray(patch, size - 1)).isNull()) {
+        int size = NodeWalker.sizeInArray(patch);
+        if (size == 0 || !JsonType.of(NodeWalker.getInArray(patch, size - 1)).isNull()) {
             return deepCopy ? Sjf4j.global().deepCopy(patch) : patch;
         }
-        Object value = deepCopy ? Sjf4j.global().deepCopy(patch) : Nodes.copy(patch);
-        for (int i = Nodes.sizeInArray(value); i > size - 1; i--) {
-            Nodes.removeInArray(value, i - 1);
+        Object value = deepCopy ? Sjf4j.global().deepCopy(patch) : NodeMapper.copy(patch);
+        for (int i = NodeWalker.sizeInArray(value); i > size - 1; i--) {
+            NodeWalker.removeInArray(value, i - 1);
         }
         return value;
     }
@@ -172,21 +174,21 @@ public final class Patches {
 
         JsonType targetJt = JsonType.of(target);
         Object current = targetJt.isObject() ? target : new JsonObject();
-        Nodes.forEachObject(patch, (key, subPatch) -> {
+        NodeWalker.forEachObject(patch, (key, subPatch) -> {
             if (JsonType.of(subPatch).isNull()) {
-                if (Nodes.containsInObject(current, key)) {
-                    Nodes.removeInObject(current, key);
+                if (NodeWalker.containsInObject(current, key)) {
+                    NodeWalker.removeInObject(current, key);
                 }
                 return;
             }
 
             JsonType subPatchJt = JsonType.of(subPatch);
             if (subPatchJt.isObject()) {
-                Object subTarget = Nodes.getInObject(current, key);
+                Object subTarget = NodeWalker.getInObject(current, key);
                 Object subMerged = mergePatch(subTarget, subPatch);
-                Nodes.putInObject(current, key, subMerged);
+                NodeWalker.putInObject(current, key, subMerged);
             } else {
-                Nodes.putInObject(current, key, subPatch);
+                NodeWalker.putInObject(current, key, subPatch);
             }
         });
         return current;
@@ -228,17 +230,17 @@ public final class Patches {
             JsonType sourceJt = JsonType.of(source);
             JsonType targetJt = JsonType.of(target);
             if (sourceJt.isObject() && targetJt.isObject()) {
-                Nodes.forEachObject(source, (k, v) -> {
+                NodeWalker.forEachObject(source, (k, v) -> {
                     PathSegment cps = new PathSegment.Name(ps, k);
-                    if (Nodes.containsInObject(target, k)) {
-                        Object newTarget = Nodes.getInObject(target, k);
+                    if (NodeWalker.containsInObject(target, k)) {
+                        Object newTarget = NodeWalker.getInObject(target, k);
                         _diff(operations, cps, v, newTarget, false);
                     } else {
                         operations.add(new PatchOperation(PatchOperation.STD_REMOVE, JsonPointer.fromLast(cps), null, null));
                     }
                 });
-                Nodes.forEachObject(target, (k, v) -> {
-                   if (!Nodes.containsInObject(source, k)) {
+                NodeWalker.forEachObject(target, (k, v) -> {
+                   if (!NodeWalker.containsInObject(source, k)) {
                        PathSegment cps = new PathSegment.Name(ps, k);
                        operations.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.fromLast(cps), v, null));
                    }
@@ -246,18 +248,18 @@ public final class Patches {
             } else if (sourceJt.isArray() && targetJt.isArray()
                     && !(Optionals.unwrapAll(source) instanceof Set)
                     && !(Optionals.unwrapAll(target) instanceof Set)) {
-                int sourceSize = Nodes.sizeInArray(source);
-                int targetSize = Nodes.sizeInArray(target);
+                int sourceSize = NodeWalker.sizeInArray(source);
+                int targetSize = NodeWalker.sizeInArray(target);
                 int size = Math.min(sourceSize, targetSize);
                 for (int i = 0; i < size; i++) {
                     PathSegment cps = new PathSegment.Index(ps, i);
-                    _diff(operations, cps, Nodes.getInArray(source, i), Nodes.getInArray(target, i), false);
+                    _diff(operations, cps, NodeWalker.getInArray(source, i), NodeWalker.getInArray(target, i), false);
                 }
                 if (targetSize > sourceSize) {  // add with '/xx/-'
                     PathSegment cps = new PathSegment.Append(ps);
                     for (int i = sourceSize; i < targetSize; i++) {
                         operations.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.fromLast(cps),
-                                Nodes.getInArray(target, i), null));
+                                NodeWalker.getInArray(target, i), null));
                     }
                 }
                 if (targetSize < sourceSize) {  // Remove from back to front
@@ -266,7 +268,7 @@ public final class Patches {
                         operations.add(new PatchOperation(PatchOperation.STD_REMOVE, JsonPointer.fromLast(cps), null, null));
                     }
                 }
-            } else if (!Nodes.equals(source, target)) {
+            } else if (!NodeWalker.equals(source, target, NodeConfig.DEFAULT)) {
                 operations.add(new PatchOperation(PatchOperation.STD_REPLACE, JsonPointer.fromLast(ps), target, null));
             }
         }

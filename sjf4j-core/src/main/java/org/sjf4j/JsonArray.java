@@ -160,7 +160,7 @@ public class JsonArray extends JsonContainer {
      * Returns a typed List of elements.
      */
     public <T> List<T> toList(Class<T> clazz) {
-        return Nodes.toList(this, clazz);
+        return NodeMapper.toList(this, clazz, NodeConfig.DEFAULT);
     }
 
     /**
@@ -174,7 +174,7 @@ public class JsonArray extends JsonContainer {
      * Returns the elements as a typed array.
      */
     public <T> T[] toArray(Class<T> clazz) {
-        return Nodes.toArray(this, clazz);
+        return NodeMapper.toArray(this, clazz, NodeConfig.DEFAULT);
     }
 
     /**
@@ -188,7 +188,7 @@ public class JsonArray extends JsonContainer {
      * Returns the elements as a typed Set.
      */
     public <T> Set<T> toSet(Class<T> clazz) {
-        return Nodes.toSet(this, clazz);
+        return NodeMapper.toSet(this, clazz, NodeConfig.DEFAULT);
     }
 
     /**
@@ -364,7 +364,7 @@ public class JsonArray extends JsonContainer {
      */
     public String getString(int idx) {
         try {
-            return Nodes.toString(getNode(idx));
+            return NodeMapper.toString(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, String.class, null, e);
         }
@@ -383,7 +383,7 @@ public class JsonArray extends JsonContainer {
     public String getAsString(int idx) {
         try {
             Object value = getNode(idx);
-            return Nodes.asString(value);
+            return NodeMapper.asString(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, String.class, e);
         }
@@ -394,7 +394,7 @@ public class JsonArray extends JsonContainer {
      */
     public Number getNumber(int idx) {
         try {
-            return Nodes.toNumber(getNode(idx));
+            return NodeMapper.toNumber(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Number.class, null, e);
         }
@@ -413,7 +413,7 @@ public class JsonArray extends JsonContainer {
      */
     public Number getAsNumber(int idx) {
         try {
-            return Nodes.asNumber(getNode(idx));
+            return NodeMapper.asNumber(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, Number.class, e);
         }
@@ -424,7 +424,7 @@ public class JsonArray extends JsonContainer {
      */
     public Long getLong(int idx) {
         try {
-            return Nodes.toLong(getNode(idx));
+            return NodeMapper.toLong(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Long.class, null, e);
         }
@@ -443,7 +443,7 @@ public class JsonArray extends JsonContainer {
      */
     public Long getAsLong(int idx) {
         try {
-            return Nodes.asLong(getNode(idx));
+            return NodeMapper.asLong(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, Long.class, e);
         }
@@ -454,7 +454,7 @@ public class JsonArray extends JsonContainer {
      */
     public Integer getInt(int idx) {
         try {
-            return Nodes.toInt(getNode(idx));
+            return NodeMapper.toInt(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Integer.class, null, e);
         }
@@ -473,7 +473,7 @@ public class JsonArray extends JsonContainer {
      */
     public Integer getAsInt(int idx) {
         try {
-            return Nodes.asInt(getNode(idx));
+            return NodeMapper.asInt(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, Integer.class, e);
         }
@@ -484,7 +484,7 @@ public class JsonArray extends JsonContainer {
      */
     public Short getShort(int idx) {
         try {
-            return Nodes.toShort(getNode(idx));
+            return NodeMapper.toShort(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Short.class, null, e);
         }
@@ -503,7 +503,7 @@ public class JsonArray extends JsonContainer {
      */
     public Short getAsShort(int idx) {
         try {
-            return Nodes.asShort(getNode(idx));
+            return NodeMapper.asShort(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, Short.class, e);
         }
@@ -514,7 +514,7 @@ public class JsonArray extends JsonContainer {
      */
     public Byte getByte(int idx) {
         try {
-            return Nodes.toByte(getNode(idx));
+            return NodeMapper.toByte(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Byte.class, null, e);
         }
@@ -533,7 +533,7 @@ public class JsonArray extends JsonContainer {
      */
     public Byte getAsByte(int idx) {
         try {
-            return Nodes.asByte(getNode(idx));
+            return NodeMapper.asByte(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, Byte.class, e);
         }
@@ -544,7 +544,7 @@ public class JsonArray extends JsonContainer {
      */
     public Double getDouble(int idx) {
         try {
-            return Nodes.toDouble(getNode(idx));
+            return NodeMapper.toDouble(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Double.class, null, e);
         }
@@ -563,7 +563,7 @@ public class JsonArray extends JsonContainer {
      */
     public Double getAsDouble(int idx) {
         try {
-            return Nodes.asDouble(getNode(idx));
+            return NodeMapper.asDouble(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, Double.class, e);
         }
@@ -574,7 +574,7 @@ public class JsonArray extends JsonContainer {
      */
     public Float getFloat(int idx) {
         try {
-            return Nodes.toFloat(getNode(idx));
+            return NodeMapper.toFloat(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Float.class, null, e);
         }
@@ -593,7 +593,7 @@ public class JsonArray extends JsonContainer {
      */
     public Float getAsFloat(int idx) {
         try {
-            return Nodes.asFloat(getNode(idx));
+            return NodeMapper.asFloat(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, Float.class, e);
         }
@@ -604,7 +604,7 @@ public class JsonArray extends JsonContainer {
      */
     public BigInteger getBigInteger(int idx) {
         try {
-            return Nodes.toBigInteger(getNode(idx));
+            return NodeMapper.toBigInteger(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, BigInteger.class, null, e);
         }
@@ -623,7 +623,7 @@ public class JsonArray extends JsonContainer {
      */
     public BigInteger getAsBigInteger(int idx) {
         try {
-            return Nodes.asBigInteger(getNode(idx));
+            return NodeMapper.asBigInteger(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, BigInteger.class, e);
         }
@@ -634,7 +634,7 @@ public class JsonArray extends JsonContainer {
      */
     public BigDecimal getBigDecimal(int idx) {
         try {
-            return Nodes.toBigDecimal(getNode(idx));
+            return NodeMapper.toBigDecimal(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, BigDecimal.class, null, e);
         }
@@ -653,7 +653,7 @@ public class JsonArray extends JsonContainer {
      */
     public BigDecimal getAsBigDecimal(int idx) {
         try {
-            return Nodes.asBigDecimal(getNode(idx));
+            return NodeMapper.asBigDecimal(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, BigDecimal.class, e);
         }
@@ -664,7 +664,7 @@ public class JsonArray extends JsonContainer {
      */
     public Boolean getBoolean(int idx) {
         try {
-            return Nodes.toBoolean(getNode(idx));
+            return NodeMapper.toBoolean(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Boolean.class, null, e);
         }
@@ -683,7 +683,7 @@ public class JsonArray extends JsonContainer {
      */
     public Boolean getAsBoolean(int idx) {
         try {
-            return Nodes.asBoolean(getNode(idx));
+            return NodeMapper.asBoolean(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, Boolean.class, e);
         }
@@ -695,7 +695,7 @@ public class JsonArray extends JsonContainer {
      */
     public JsonObject getJsonObject(int idx) {
         try {
-            return Nodes.toJsonObject(getNode(idx));
+            return NodeMapper.toJsonObject(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, JsonObject.class, null, e);
         }
@@ -706,7 +706,7 @@ public class JsonArray extends JsonContainer {
      */
     public Map<String, Object> getMap(int idx) {
         try {
-            return Nodes.toMap(getNode(idx));
+            return NodeMapper.toMap(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Map.class, null, e);
         }
@@ -718,7 +718,7 @@ public class JsonArray extends JsonContainer {
     public <T> Map<String, T> getMap(int idx, Class<T> clazz) {
         Asserts.notNull(clazz, "clazz");
         try {
-            return Nodes.toMap(getNode(idx), clazz);
+            return NodeMapper.toMap(getNode(idx), clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, clazz, Map.class, e);
         }
@@ -730,7 +730,7 @@ public class JsonArray extends JsonContainer {
      */
     public JsonArray getJsonArray(int idx) {
         try {
-            return Nodes.toJsonArray(getNode(idx));
+            return NodeMapper.toJsonArray(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, JsonArray.class, null, e);
         }
@@ -741,7 +741,7 @@ public class JsonArray extends JsonContainer {
      */
     public List<Object> getList(int idx) {
         try {
-            return Nodes.toList(getNode(idx));
+            return NodeMapper.toList(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, List.class, null, e);
         }
@@ -753,7 +753,7 @@ public class JsonArray extends JsonContainer {
     public <T> List<T> getList(int idx, Class<T> clazz) {
         Asserts.notNull(clazz, "clazz");
         try {
-            return Nodes.toList(getNode(idx), clazz);
+            return NodeMapper.toList(getNode(idx), clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, clazz, List.class, e);
         }
@@ -764,7 +764,7 @@ public class JsonArray extends JsonContainer {
      */
     public Object[] getArray(int idx) {
         try {
-            return Nodes.toArray(getNode(idx));
+            return NodeMapper.toArray(getNode(idx), NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, Object[].class, null, e);
         }
@@ -776,7 +776,7 @@ public class JsonArray extends JsonContainer {
     public <T> T[] getArray(int idx, Class<T> clazz) {
         Asserts.notNull(clazz, "clazz");
         try {
-            return Nodes.toArray(getNode(idx), clazz);
+            return NodeMapper.toArray(getNode(idx), clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, clazz, Object[].class, e);
         }
@@ -788,7 +788,7 @@ public class JsonArray extends JsonContainer {
     public <T> T get(int idx, Class<T> clazz) {
         Asserts.notNull(clazz, "clazz");
         try {
-            return Nodes.to(getNode(idx), clazz);
+            return NodeMapper.to(getNode(idx), clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(idx, clazz, null, e);
         }
@@ -813,7 +813,7 @@ public class JsonArray extends JsonContainer {
     public <T> T getAs(int idx, Class<T> clazz) {
         Asserts.notNull(clazz, "clazz");
         try {
-            return Nodes.as(getNode(idx), clazz);
+            return NodeMapper.as(getNode(idx), clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(idx, clazz, e);
         }
@@ -933,7 +933,7 @@ public class JsonArray extends JsonContainer {
      */
     public void addAll(Object node) {
         if (node == null) return;
-        Object[] values = Nodes.toArray(node);
+        Object[] values = NodeMapper.toArray(node, NodeConfig.DEFAULT);
         if (values == null) return;
         for (Object value : values) add(value);
     }
@@ -991,7 +991,7 @@ public class JsonArray extends JsonContainer {
         if (getClass() == JsonArray.class) {
             return dynamicElements == null ? new JsonArray() : new JsonArray(dynamicElements);
         }
-        return Nodes.copy(this);
+        return NodeMapper.copy(this);
     }
 
     /**

@@ -1,7 +1,9 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeWalker;
+import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
 import org.sjf4j.path.PathSegment;
 
 import java.net.URI;
@@ -320,12 +322,12 @@ public final class SchemaPlanner {
         Map<String, SchemaPlan> dependenciesPlans = null;
         if (dependenciesNode != null && JsonType.of(dependenciesNode).isObject()) {
             PathSegment cps = new PathSegment.Name(ps, "dependencies");
-            for (Map.Entry<String, Object> entry : Nodes.entrySetInObject(dependenciesNode)) {
+            for (Map.Entry<String, Object> entry : NodeWalker.entrySetInObject(dependenciesNode)) {
                 Object value = entry.getValue();
                 JsonType valueType = JsonType.of(value);
                 if (valueType.isArray()) {
                     if (dependenciesRequired == null) dependenciesRequired = new HashMap<>();
-                    dependenciesRequired.put(entry.getKey(), Nodes.toArray(value, String.class));
+                    dependenciesRequired.put(entry.getKey(), NodeMapper.toArray(value, String.class, NodeConfig.DEFAULT));
                 } else if (valueType.isObject() || valueType.isBoolean()) {
                     if (dependenciesPlans == null) dependenciesPlans = new HashMap<>();
                     PathSegment ccps = new PathSegment.Name(cps, entry.getKey());
@@ -544,7 +546,7 @@ public final class SchemaPlanner {
         }
 
         Map<String, SchemaPlan> planMap = new HashMap<>();
-        Nodes.forEachObject(objectNode, (k, subNode) -> {
+        NodeWalker.forEachObject(objectNode, (k, subNode) -> {
             PathSegment ccps = new PathSegment.Name(cps, k);
             SchemaPlan plan = _buildPlanFromNode(subNode, resource, ccps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
             planMap.put(k, plan);
@@ -575,10 +577,10 @@ public final class SchemaPlanner {
                     "invalid schema node: expected JSON array, but found '" + arrayNode.getClass().getName() + "'",
                     cps, resourceUri));
         }
-        int size = Nodes.sizeInArray(arrayNode);
+        int size = NodeWalker.sizeInArray(arrayNode);
         context.checkRemainingSchemas(size);
         SchemaPlan[] planArr = new SchemaPlan[size];
-        Iterator<Object> items = Nodes.iteratorInArray(arrayNode);
+        Iterator<Object> items = NodeWalker.iteratorInArray(arrayNode);
         for (int i = 0; i < size; i++) {
             Object subNode = items.next();
             PathSegment ccps = new PathSegment.Index(cps, i);
@@ -641,7 +643,7 @@ public final class SchemaPlanner {
             schema = (JsonSchema) node;
         } else {
             try {
-                schema = Nodes.to(node, JsonSchema.class);
+                schema = NodeMapper.to(node, JsonSchema.class, NodeConfig.DEFAULT);
             } catch (Exception e) {
                 throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_INVALID,
                         "invalid schema node type '" + node.getClass().getName() + "'", ps, resourceUri), e);
