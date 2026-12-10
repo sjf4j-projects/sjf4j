@@ -52,7 +52,7 @@ public final class PathSupport {
 
     /** Reads a filter operand's last named member, preserving Nothing. */
     static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
-        NodeWalker.tryAccessForValueRawInObject(owner, member, NodeConfig.DEFAULT, access);
+        NodeWalker.tryAccessForValueInObject(owner, member, NodeConfig.DEFAULT, access);
         return access.present ? projected(access) : missing();
     }
 
@@ -96,13 +96,14 @@ public final class PathSupport {
 
     /**
      * Projects a standalone filter operand or indexed element. The ordinary
-     * scalar fast path needs neither metadata nor writes to Access.
+     * scalar fast path needs neither metadata nor writes to Access. Registered
+     * external scalars remain native until comparison or function execution.
      */
     public static Object projectValue(Object node, NodeWalker.Access access) {
         if (node == null || node instanceof String || node instanceof Number
                 || node instanceof Boolean || node == missing()) return node;
         if (NodeKind.plainOf(node.getClass()).isContainer()) return node;
-        NodeMapper.toValueRaw(node, NodeConfig.DEFAULT, access);
+        NodeMapper.projectValue(node, NodeConfig.DEFAULT, access);
         return projected(access);
     }
 

@@ -867,7 +867,7 @@ public final class NodeMapper {
      */
     public static Object toValueRaw(Object node, NodeConfig config) {
         Asserts.notNull(config, "config");
-        return toValueRaw(node, config, null, null);
+        return toValueRaw(node, config, null, null, true);
     }
 
     /**
@@ -879,11 +879,25 @@ public final class NodeMapper {
     public static void toValueRaw(Object node, NodeConfig config, NodeWalker.Access out) {
         Asserts.notNull(config, "config");
         Asserts.notNull(out, "out");
-        toValueRaw(node, config, null, out);
+        toValueRaw(node, config, null, out, true);
+    }
+
+    /**
+     * Projects a value for semantic operations that can consume native
+     * ExternalNode representations. Unlike toValueRaw, external non-null
+     * scalars retain their stored representation, avoiding eager boxing.
+     * Codec selection, logical kind and Optional transparency are unchanged.
+     * Only out.node and out.kind are populated.
+     */
+    public static void projectValue(Object node, NodeConfig config, NodeWalker.Access out) {
+        Asserts.notNull(config, "config");
+        Asserts.notNull(out, "out");
+        toValueRaw(node, config, null, out, false);
     }
 
     // An explicit property codec takes precedence over the type-level format.
-    static Object toValueRaw(Object node, NodeConfig config, ValueInfo codec, NodeWalker.Access out) {
+    static Object toValueRaw(Object node, NodeConfig config, ValueInfo codec, NodeWalker.Access out,
+                             boolean materializeExternal) {
         while (node != null) {
             if (codec != null) {
                 Object raw = codec.valueToRaw(node);
@@ -919,9 +933,12 @@ public final class NodeMapper {
                 ExternalNode<Object, Object> external = ti.externalNode;
                 switch (external.jsonType(node)) {
                     case NULL: return _valueRaw(null, NodeKind.VALUE_NULL, out);
-                    case STRING: return _valueRaw(external.toString(node), NodeKind.VALUE_STRING_EXTERNAL, out);
-                    case NUMBER: return _valueRaw(external.toNumber(node), NodeKind.VALUE_NUMBER_EXTERNAL, out);
-                    case BOOLEAN: return _valueRaw(external.toBoolean(node), NodeKind.VALUE_BOOLEAN_EXTERNAL, out);
+                    case STRING: return _valueRaw(materializeExternal ? external.toString(node) : node,
+                            NodeKind.VALUE_STRING_EXTERNAL, out);
+                    case NUMBER: return _valueRaw(materializeExternal ? external.toNumber(node) : node,
+                            NodeKind.VALUE_NUMBER_EXTERNAL, out);
+                    case BOOLEAN: return _valueRaw(materializeExternal ? external.toBoolean(node) : node,
+                            NodeKind.VALUE_BOOLEAN_EXTERNAL, out);
                     case OBJECT: return _valueRaw(node, NodeKind.OBJECT_EXTERNAL, out);
                     case ARRAY: return _valueRaw(node, NodeKind.ARRAY_EXTERNAL, out);
                     default:

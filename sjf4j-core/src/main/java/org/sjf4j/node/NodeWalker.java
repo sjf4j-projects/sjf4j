@@ -670,7 +670,7 @@ public final class NodeWalker {
      * @throws NodeException if the owner or selected node is unsupported
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
-        return _valueRawInObject(node, key, config, null, true);
+        return _valueRawInObject(node, key, config, null, true, true);
     }
 
     /**
@@ -681,7 +681,7 @@ public final class NodeWalker {
      */
     public static void accessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, true);
+        _valueRawInObject(node, key, config, out, true, true);
     }
 
     /**
@@ -690,11 +690,21 @@ public final class NodeWalker {
      */
     public static void tryAccessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, false);
+        _valueRawInObject(node, key, config, out, false, true);
+    }
+
+    /**
+     * Like tryAccessForValueRawInObject, but retains non-null external scalar
+     * nodes for semantic consumers that understand their native representation.
+     * Explicit property codecs and the selected kind are preserved.
+     */
+    public static void tryAccessForValueInObject(Object node, String key, NodeConfig config, Access out) {
+        Asserts.notNull(out, "out");
+        _valueRawInObject(node, key, config, out, false, false);
     }
 
     private static Object _valueRawInObject(Object node, String key, NodeConfig config,
-                                            Access out, boolean strict) {
+                                            Access out, boolean strict, boolean materializeExternal) {
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
         if (out != null) {
@@ -712,7 +722,7 @@ public final class NodeWalker {
                 if (property != null && property.gettable) {
                     Object value = property.invokeGetter(node);
                     if (out != null) out.present = true;
-                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out);
+                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out, materializeExternal);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
@@ -720,7 +730,7 @@ public final class NodeWalker {
         if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
         if (strict) accessForGetInObject(node, key, out);
         else tryAccessForGetInObject(node, key, out);
-        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out) : null;
+        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out, materializeExternal) : null;
     }
 
     /**
