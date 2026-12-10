@@ -33,6 +33,8 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/fastjson2-base" "${{ github.event.pull_request.base.sha }}"
           bench=sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/compiled/Fastjson2EligibleReadBenchmark.java
           cp "$bench" "$RUNNER_TEMP/fastjson2-base/$bench"
+          git worktree add --detach "$RUNNER_TEMP/fastjson2-v1" a5ce57207bce82e38b84df2bde788cc09d422406
+          cp "$bench" "$RUNNER_TEMP/fastjson2-v1/$bench"
           mkdir -p results
           { lscpu; java -version 2>&1; git rev-parse HEAD; } > results/runner.txt
       - name: Build and validate head
@@ -59,9 +61,17 @@ jobs:
           test -n "$native"
           if grep -q 'Native(JSONReader parser)' "$native"; then exit 1; fi
           jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
-          java -jar "$jar" 'Fastjson2EligibleReadBenchmark.read' -p implementation=compiled -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "$GITHUB_WORKSPACE/results/hybrid.json"
+          java -jar "$jar" 'Fastjson2EligibleReadBenchmark.read' -p implementation=compiled,native -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "$GITHUB_WORKSPACE/results/hybrid.json"
           java -jar "$jar" 'CompiledReadBenchmark.fastjson2_pojo_.*' -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "$GITHUB_WORKSPACE/results/base-pojo.json"
           find . -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > "$GITHUB_WORKSPACE/results/base-jars.txt"
+      - name: Measure previous Full Native on the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/fastjson2-v1"
+          ./gradlew :sjf4j-testbench:jmhJar
+          jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
+          java -jar "$jar" 'Fastjson2EligibleReadBenchmark.read' -p implementation=compiled,native -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "$GITHUB_WORKSPACE/results/full-v1.json"
       - name: Measure Full Native, Portable and Fastjson2 native
         shell: bash
         run: |
@@ -69,6 +79,13 @@ jobs:
           jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
           java -jar "$jar" 'Fastjson2EligibleReadBenchmark.read' -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff results/head.json
           java -jar "$jar" 'CompiledReadBenchmark.fastjson2_pojo_.*' -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff results/head-pojo.json
+      - name: Print jar sizes
+        shell: bash
+        run: |
+          echo '=== BASE ==='
+          cat results/base-jars.txt
+          echo '=== HEAD ==='
+          cat results/head-jars.txt
       - name: Upload comparison
         if: always()
         uses: actions/upload-artifact@v4

@@ -242,6 +242,9 @@ final class ReadEmitter {
         generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value, operations));
         if (supportsNative(value)) {
             generated.addHelper(nativeHelperName(value), out -> emitHelper(out, value, nativeOperations));
+            if (hasPackedFallback(value)) {
+                generated.addHelper(nativeFallbackMethod(value), out -> emitNativePackedFallback(out, value));
+            }
         }
         if (hasPackedFallback(value)) {
             generated.addHelper(fallbackMethod(value), out -> emitPackedFallback(out, value));
@@ -587,12 +590,26 @@ final class ReadEmitter {
             emitPropertyReadExpression(out, property, "value",
                     readExpression(property.value(), "parser", cursor));
         });
+        out.line(nativeFallbackMethod(value) + "(parser, value);");
+    }
+
+    /** Keep the cold hash/alias path out of the packed-name hot loop. */
+    private void emitNativePackedFallback(JavaWriter out, BindingValue value) {
+        ReadOperations cursor = nativeOperations;
+        out.beginBlock("private void " + nativeFallbackMethod(value)
+                + "(" + cursor.nativeParserType() + " parser, "
+                + value.type() + " value) throws java.io.IOException");
         cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
         out.beginBlock("if (nameIndex < 0)");
         cursor.emitSkip(out, "parser");
-        out.line("continue;");
+        out.line("return;");
         out.endBlock();
         emitMatchedPojoProperty(out, value, cursor, false, null);
+        out.endBlock();
+    }
+
+    private String nativeFallbackMethod(BindingValue value) {
+        return names.helper(value, "nativeFallback", "read" + BindingNames.simpleType(value.type()) + "NativeFallback");
     }
 
     /** Packed matches use the same assignments as the portable fallback. */
@@ -748,7 +765,10 @@ final class ReadEmitter {
     }
 
     void prepareHelperNames(BindingValue value) {
-        if (hasPackedFallback(value)) fallbackMethod(value);
+        if (hasPackedFallback(value)) {
+            fallbackMethod(value);
+            if (supportsNative(value)) nativeFallbackMethod(value);
+        }
     }
 
     String matcherFieldName(BindingValue value) {
@@ -860,7 +880,7 @@ final class ReadEmitter {
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(kind, "") + ";");
         BindingValue element = value.elementValue();
-        cursor.emitArrayLoopStart(out);
+        cursor.emitArrayLoopStart(out, element);
         String expression = cursor.arrayElementReadExpression(element.scalar(), element.primitive(),
                 readExpression(element, "parser", cursor));
         out.line("value.add(" + expression + ");");

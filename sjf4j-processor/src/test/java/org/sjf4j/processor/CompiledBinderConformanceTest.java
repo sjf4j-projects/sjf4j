@@ -390,7 +390,8 @@ class CompiledBinderConformanceTest {
         assertTrue(generated.contains("value.name = parser.readString();"), generated);
         assertTrue(generated.contains("value.count = parser.readInt32Value();"), generated);
         assertTrue(generated.contains(".matchName(parser)"), generated);
-        assertFalse(generated.contains("Fallback("), generated);
+        assertTrue(generated.contains("_readBeanNativeFallback(JSONReader parser,"), generated);
+        assertFalse(generated.contains("_readBeanFallback("), generated);
         assertFalse(generated.contains("parser.rawReader()"), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = Class.forName("fixture.Binder_Impl", true, loader);

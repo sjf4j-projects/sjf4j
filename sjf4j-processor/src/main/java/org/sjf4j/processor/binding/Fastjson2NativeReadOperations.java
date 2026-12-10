@@ -65,6 +65,22 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
+    void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+        switch (element.kind()) {
+            case POJO:
+            case LIST:
+            case SET:
+            case OPTIONAL:
+                // Their entry/null checks already reject missing values and invalid delimiters.
+                out.beginBlock("while (!parser.nextIfArrayEnd())");
+                break;
+            default:
+                // Scalars and enums may accept coercions; retain the explicit value-start check.
+                emitArrayLoopStart(out);
+        }
+    }
+
+    @Override
     String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
         return normalRead;
     }

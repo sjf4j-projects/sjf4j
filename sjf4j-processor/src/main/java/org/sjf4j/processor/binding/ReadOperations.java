@@ -129,6 +129,11 @@ class ReadOperations {
         out.beginBlock("while (parser.nextElement())");
     }
 
+    /** Allows a cursor to avoid redundant checks when the child owns its boundary. */
+    void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+        emitArrayLoopStart(out);
+    }
+
     /** Returns a native scalar expression where supported, or the ordinary read. */
     String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
         return normalRead;

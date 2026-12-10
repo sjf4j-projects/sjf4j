@@ -48,7 +48,9 @@ class CompiledStructuralReadTest {
                 assertTrue(generated.contains("nextIfName4Match5("), generated);
                 assertTrue(generated.contains("_readBeanListNative(JSONReader parser)"), generated);
                 assertTrue(generated.contains(".matchName(parser)"), generated);
-                assertFalse(generated.contains("Fallback("), generated);
+                assertTrue(generated.contains("_readBeanNativeFallback(JSONReader parser,"), generated);
+                assertFalse(generated.contains("_readBeanFallback("), generated);
+                assertFalse(generated.contains("requireArrayElement(parser)"), generated);
                 assertTrue(generated.contains("readInt32Value()"), generated);
             }
 

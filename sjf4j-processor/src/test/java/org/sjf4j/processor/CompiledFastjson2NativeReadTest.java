@@ -78,6 +78,7 @@ class CompiledFastjson2NativeReadTest {
         assertTrue(source.contains("_readBeanNative(parser.nativeParser())"), source);
         assertTrue(source.contains("nativeParser.nextIfName4Match"), source);
         assertTrue(source.contains(".matchName(parser)"), source);
+        assertTrue(source.contains("_readBeanNativeFallback(JSONReader parser,"), source);
         assertTrue(source.contains("Fastjson2NativeReadSupport.requireArrayElement(parser)"), source);
         assertTrue(source.contains("Fastjson2NativeReadSupport.readIfNull(parser)"), source);
         assertTrue(source.contains("parser.readInt32Value()"), source);
@@ -127,7 +128,7 @@ class CompiledFastjson2NativeReadTest {
             assertBean(portableType.getMethod("string", String.class).invoke(portable, ordered),
                     mixed.getClass().getField("bean").get(mixed));
             for (String invalid : List.of("", "[]", "{\"children\":[{}", "{\"children\":[}",
-                    "{\"unknown\":", "{\"count\":}", "{\"boxed\":}", "{} {}")) {
+                    "{\"unknown\":", "{\"count\":}", "{\"boxed\":}", "{\"tags\":[}", "{\"tags\":[\"a\"", "{} {}")) {
                 for (String method : List.of("string", "bytes")) {
                     boolean utf8 = method.equals("bytes");
                     InvocationTargetException failure = assertThrows(InvocationTargetException.class,
