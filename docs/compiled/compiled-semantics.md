@@ -19,9 +19,10 @@ atomic Value and is not a structural traversal target.
 - `NodeMapper.convertToRaw` recursively converts structural nodes; codec
   encodings are returned as supplied by their codec.
 - `NodeMapper.toValueRaw` encodes only codec-backed values using the selected
-  format; Optional wrappers are transparent. All other supported nodes retain
+  format; Optional wrappers are transparent. All other nodes retain
   their stored representation, including Character, Enum, external scalars and
-  external nulls. This is not recursive Raw conversion, nor a guarantee of a raw result.
+  external nulls and unknown values. Unknown values retain identity and UNKNOWN
+  kind; they are not rejected. This is not recursive Raw conversion, nor a guarantee of a raw result.
 - `NodeWalker.valueRawInObject` reads and converts a selected member to ValueRaw.
   Named declared properties prefer their explicit codec/format/pattern;
   other values use NodeConfig/default format. Missing members and Java null
@@ -30,7 +31,8 @@ atomic Value and is not a structural traversal target.
 - `NodeWalker.accessForValueRawInObject` and `tryAccessForValueRawInObject`
   fill `Access.node` with the converted value, `present` with physical presence,
   and `kind` with the actual selected logical kind. A missing member has
-  null node and UNKNOWN kind; a present logical null has VALUE_NULL kind.
+  null node and UNKNOWN kind; a present unknown value retains its node and UNKNOWN
+  kind with `present=true`; a present logical null has VALUE_NULL kind.
   Codec kinds retain the declared encoding shape (even for a null encoding),
   including atomic VALUE_CODEC_MAP/LIST. Do not infer structural shape from
   the converted Java object. Array elements and root nodes use
