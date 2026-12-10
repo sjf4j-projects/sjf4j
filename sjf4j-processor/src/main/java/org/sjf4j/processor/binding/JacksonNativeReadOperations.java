@@ -146,31 +146,26 @@ final class JacksonNativeReadOperations extends ReadOperations {
             return;
         }
         out.line("int nameIndex;");
-        out.beginBlock("while ((nameIndex = parser.nextNameMatch("
-                + nativeMatcher + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
-        // nextNameMatchAndToken was introduced in Jackson 3.3. Reproduce its
-        // successful-match semantics using the Jackson 3.1 API.
-        out.beginBlock("if (nameIndex >= 0)");
-        out.line("parser.nextToken();");
+        out.beginBlock("while (true)");
+        out.line("nameIndex = parser.nextNameMatch(" + nativeMatcher + ");");
+        // Keep alias, unknown and invalid-token handling outside the successful match path.
+        out.beginBlock("if (nameIndex < 0)");
+        out.line("if (nameIndex == " + MATCHER + ".MATCH_END_OBJECT) break;");
+        out.beginBlock("if (nameIndex != " + MATCHER + ".MATCH_UNKNOWN_NAME)");
+        emitUnexpectedName(out);
         out.endBlock();
-
-        // Only primary names are part of the native quad matcher; aliases must
-        // still resolve through SJF4J's declared name metadata.
-        out.beginBlock("if (nameIndex == " + MATCHER + ".MATCH_UNKNOWN_NAME)");
-        out.line("int aliasIndex = " + logicalMatcher
-                + ".fallback(parser.currentName());");
-        out.beginBlock("if (aliasIndex < 0)");
+        out.line("nameIndex = " + logicalMatcher + ".fallback(parser.currentName());");
+        out.beginBlock("if (nameIndex < 0)");
         out.line("parser.nextToken();");
         unknownName.run();
         out.line("continue;");
         out.endBlock();
-        out.line("nameIndex = aliasIndex;");
-        out.line("parser.nextToken();");
         out.endBlock();
-
+        // The pinned Jackson 3 API leaves the cursor on the property name.
+        out.line("parser.nextToken();");
     }
 
-    /** Uses Jackson 2's prepared expected name, with a fallback for all other names. */
+    /** Uses Jackson 2's prepared expected name, with a cold fallback for other names. */
     private void emitJackson2NameLoop(JavaWriter out, String matcher, Runnable unknownName) {
         out.line("int expectedNameIndex = 0;");
         out.beginBlock("while (true)");
@@ -180,22 +175,15 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.line("nameIndex = expectedNameIndex;");
         out.endBlock(" else {");
         out.indent();
-        // A failed nextFieldName already advanced. Only advance when no expected name was available.
-        out.beginBlock("if (expectedNameIndex >= " + matcher + ".size())");
-        out.line("parser.nextToken();");
-        out.endBlock();
-        out.line(tokenType + " nameToken = parser.currentToken();");
-        out.line("if (nameToken == " + tokenType + ".END_OBJECT) break;");
-        out.beginBlock("if (nameToken != " + tokenType + ".FIELD_NAME)");
-        out.line("throw new java.io.IOException(\"Expected field name but was \" + nameToken);");
-        out.endBlock();
-        out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
-        out.endBlock();
-        out.line("parser.nextToken();");
+        out.line("nameIndex = " + supportType + ".matchName(parser, " + matcher + ", expectedNameIndex);");
+        out.line("if (nameIndex == org.sjf4j.binding.NameMatcher.OBJECT_END) break;");
         out.beginBlock("if (nameIndex < 0)");
+        out.line("parser.nextToken();");
         unknownName.run();
         out.line("continue;");
         out.endBlock();
+        out.endBlock();
+        out.line("parser.nextToken();");
     }
 
     /** Skips the current native value, including its descendants. */
