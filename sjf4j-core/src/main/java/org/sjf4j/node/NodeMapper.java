@@ -1123,32 +1123,31 @@ public final class NodeMapper {
     /**
      * Encodes a single codec-backed value using the selected configuration format.
      * Optional wrappers are transparent; empty wrappers become Java null.
-     * All other supported nodes (including Character, Enum and native external
-     * nulls/scalars) retain their original representation. Map/List encodings
+     * All other nodes (including Character, Enum, native external nulls/scalars
+     * and unknown representations) retain their original representation. Map/List encodings
      * and structural nodes are returned without traversal or copying.
-     *
-     * @throws NodeException if the node is unsupported
      */
     public static Object toValueRaw(Object node, NodeConfig config) {
         Asserts.notNull(config, "config");
-        return toValueRaw(node, config, null, null, false);
+        return toValueRaw(node, config, null, null);
     }
 
     /**
      * Converts a single node to ValueRaw in {@code out.node} and records its logical
      * representation in {@code out.kind}. Optional wrappers are transparent.
      * The selected codec's kind is retained even for Map/List encodings.
+     * Unknown values retain their identity and UNKNOWN kind.
      * Other fields, including presence, are not changed.
      */
     public static void toValueRaw(Object node, NodeConfig config, NodeWalker.Access out) {
         Asserts.notNull(config, "config");
         Asserts.notNull(out, "out");
-        toValueRaw(node, config, null, out, false);
+        toValueRaw(node, config, null, out);
     }
 
     // An explicit property codec takes precedence over the type-level format.
     static Object toValueRaw(Object node, NodeConfig config, ValueInfo codec,
-                             NodeWalker.Access out, boolean allowUnknown) {
+                             NodeWalker.Access out) {
         while (node != null) {
             if (codec != null) {
                 Object raw = codec.valueToRaw(node);
@@ -1180,21 +1179,16 @@ public final class NodeMapper {
                 codec = ti.requireValueInfo(config.valueFormat(clazz));
                 continue;
             }
-            if (allowUnknown && ti.oneOfInfo != null) return _valueRaw(node, NodeKind.UNKNOWN, out);
+            if (ti.oneOfInfo != null) return _valueRaw(node, NodeKind.UNKNOWN, out);
             if (ti.externalNode != null) {
-                NodeKind kind = ti.externalNode.nodeKind(node);
-                if (kind == NodeKind.UNKNOWN && !allowUnknown) {
-                    throw new NodeException("unsupported external node type " + Types.name(node));
-                }
-                return _valueRaw(node, kind, out);
+                return _valueRaw(node, ti.externalNode.nodeKind(node), out);
             }
             if (ti.pojoInfo != null) return _valueRaw(node, NodeKind.OBJECT_POJO, out);
             if (ti.optionalKind != null) {
                 node = Optionals.unwrap(node, ti.optionalKind);
                 continue;
             }
-            if (allowUnknown) return _valueRaw(node, NodeKind.UNKNOWN, out);
-            throw new NodeException("unsupported node type " + Types.name(node));
+            return _valueRaw(node, NodeKind.UNKNOWN, out);
         }
         return _valueRaw(null, NodeKind.VALUE_NULL, out);
     }
