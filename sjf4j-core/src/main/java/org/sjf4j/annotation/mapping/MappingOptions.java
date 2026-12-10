@@ -52,20 +52,20 @@ public @interface MappingOptions {
     ArrayPolicy arrays() default ArrayPolicy.SET;
 
     /**
-     * Conversion behavior for a raw value whose source node kind cannot be
+     * Conversion behavior for a value whose source node kind cannot be
      * determined at compile time (for example, an Object property, a Map
      * value of type Object, or an external JSON node).
      *
      * <p>Applies to scalar, enum, object and container targets, including
-     * nested raw-value reads. In {@link RawPolicy#CAST} mode a typed object or
+     * nested dynamically typed reads. In {@link DynamicPolicy#CAST} mode a typed object or
      * generic container is cast directly without inspecting its members.
      * Explicit converter methods and statically assignable values retain
-     * their usual precedence. {@link RawPolicy#STRICT} is the default to
+     * their usual precedence. {@link DynamicPolicy#STRICT} is the default to
      * preserve existing mapper behavior.</p>
      *
-     * @see RawPolicy
+     * @see DynamicPolicy
      */
-    RawPolicy raws() default RawPolicy.STRICT;
+    DynamicPolicy dynamics() default DynamicPolicy.STRICT;
 
     /** Default object-like update behavior for target properties and nested containers. */
     ObjectPolicy objects() default ObjectPolicy.PUT;

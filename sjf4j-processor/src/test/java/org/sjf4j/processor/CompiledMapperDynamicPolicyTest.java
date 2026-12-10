@@ -14,13 +14,13 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Compilation and runtime equivalence tests for MappingOptions.raws().
+ * Compilation and runtime equivalence tests for MappingOptions.dynamics().
  *
  * <p>Compile with unchecked warnings as errors: CAST on a generic Map/List
  * deliberately erases element types, but generated users must not inherit
  * the corresponding javac warning.</p>
  */
-class CompiledMapperRawPolicyTest {
+class CompiledMapperDynamicPolicyTest {
 
     @Test
     void scalarPoliciesWorkForMapAndJsonObjectWithIndependentMethodOptions() throws Exception {
@@ -33,12 +33,12 @@ class CompiledMapperRawPolicyTest {
                 + "import org.sjf4j.annotation.mapping.*; "
                 + "import java.util.Map; "
                 + "@CompiledMapper public interface ScalarMapper { "
-                + "@MappingOptions(raws=RawPolicy.CAST) Model mapCast(Map<String,Object> source); "
-                + "@MappingOptions(raws=RawPolicy.STRICT) Model mapStrict(Map<String,Object> source); "
-                + "@MappingOptions(raws=RawPolicy.LENIENT) Model mapLenient(Map<String,Object> source); "
-                + "@MappingOptions(raws=RawPolicy.CAST) Model jsonCast(JsonObject source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) Model mapCast(Map<String,Object> source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.STRICT) Model mapStrict(Map<String,Object> source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.LENIENT) Model mapLenient(Map<String,Object> source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) Model jsonCast(JsonObject source); "
                 + "Model jsonDefault(JsonObject source); "
-                + "@MappingOptions(raws=RawPolicy.LENIENT) Model jsonLenient(JsonObject source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.LENIENT) Model jsonLenient(JsonObject source); "
                 + "}");
 
         NavigatorTestCompiler.Result result =
@@ -111,12 +111,12 @@ class CompiledMapperRawPolicyTest {
                 "package fixture; import org.sjf4j.annotation.mapping.*; "
                 + "import java.util.Map; "
                 + "@CompiledMapper public interface ContainerMapper { "
-                + "@MappingOptions(raws=RawPolicy.CAST) TypedMap castMap(Source source); "
-                + "@MappingOptions(raws=RawPolicy.CAST) TypedList castList(Source source); "
-                + "@MappingOptions(raws=RawPolicy.CAST) TypedItem castItem(Source source); "
-                + "@MappingOptions(raws=RawPolicy.CAST) TypedMap castValues(KnownMapSource source); "
-                + "@MappingOptions(raws=RawPolicy.STRICT) TypedMap strictValues(KnownMapSource source); "
-                + "@MappingOptions(raws=RawPolicy.LENIENT) TypedMap lenientValues(KnownMapSource source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) TypedMap castMap(Source source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) TypedList castList(Source source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) TypedItem castItem(Source source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.CAST) TypedMap castValues(KnownMapSource source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.STRICT) TypedMap strictValues(KnownMapSource source); "
+                + "@MappingOptions(dynamics=DynamicPolicy.LENIENT) TypedMap lenientValues(KnownMapSource source); "
                 + "}");
 
         NavigatorTestCompiler.Result result =

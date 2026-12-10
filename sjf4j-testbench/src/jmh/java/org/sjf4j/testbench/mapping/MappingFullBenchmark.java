@@ -20,7 +20,7 @@ import org.sjf4j.annotation.mapping.CompiledMapper;
 import org.sjf4j.annotation.mapping.Mapping;
 import org.sjf4j.annotation.mapping.MappingOptions;
 import org.sjf4j.annotation.mapping.NullValuePolicy;
-import org.sjf4j.annotation.mapping.RawPolicy;
+import org.sjf4j.annotation.mapping.DynamicPolicy;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -303,7 +303,7 @@ public class MappingFullBenchmark {
 
         ClassicProductDto classicProduct(ClassicProduct source);
 
-        @MappingOptions(raws = RawPolicy.CAST)
+        @MappingOptions(dynamics = DynamicPolicy.CAST)
         @Mapping(target = "customerName", source = "$.customer.name")
         @Mapping(target = "billingCity", source = "$.customer.billingAddress.city")
         @Mapping(target = "shippingCity", source = "$.customer.shippingAddress.city")
@@ -337,10 +337,10 @@ public class MappingFullBenchmark {
         Map<String, ItemDto> mapItems(Map<String, Item> source);
         Map<String, List<ItemDto>> map(Map<String, List<Item>> source);
 
-        @MappingOptions(raws = RawPolicy.STRICT)
+        @MappingOptions(dynamics = DynamicPolicy.STRICT)
         JsonTarget jsonMap(Map<String, Object> source);
 
-        @MappingOptions(raws = RawPolicy.CAST)
+        @MappingOptions(dynamics = DynamicPolicy.CAST)
         JsonTarget jsonMapCast(Map<String, Object> source);
     }
 

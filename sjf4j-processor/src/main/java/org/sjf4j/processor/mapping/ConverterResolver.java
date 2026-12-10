@@ -2,7 +2,7 @@ package org.sjf4j.processor.mapping;
 
 import org.sjf4j.annotation.mapping.ReusePolicy;
 import org.sjf4j.processor.annotation.AnnotationValues;
-import org.sjf4j.annotation.mapping.RawPolicy;
+import org.sjf4j.annotation.mapping.DynamicPolicy;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -262,7 +262,7 @@ public final class ConverterResolver {
          */
         if (types.nodeKind(sourceType) == CompiledNodeKind.COMPILE_TIME_UNKNOWN
                 && !types.isObject(targetType)
-                && plan.policy().raws == RawPolicy.CAST) {
+                && plan.policy().dynamics == DynamicPolicy.CAST) {
             return Conversion.rawCast(sourceType, targetType);
         }
 

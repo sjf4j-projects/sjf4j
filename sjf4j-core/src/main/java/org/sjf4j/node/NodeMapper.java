@@ -856,6 +856,57 @@ public final class NodeMapper {
     }
 
     /**
+     * Projects the Value representation of a single OBNT node without recursion.
+     * Native strings, numbers and booleans are retained; Character and Enum
+     * become strings. Optional wrappers are transparent and logical null
+     * becomes Java null. Value codecs use the selected configuration format;
+     * their Map/List encodings are returned without traversal or copying.
+     * Structural object and array nodes retain their original representation.
+     *
+     * @throws NodeException if the node is unsupported
+     */
+    public static Object toValueRaw(Object node, NodeConfig config) {
+        Asserts.notNull(config, "config");
+        while (node != null) {
+            Class<?> clazz = node.getClass();
+            if (clazz == String.class || clazz == Boolean.class || node instanceof Number) {
+                return node;
+            }
+            if (clazz == Character.class) return node.toString();
+            if (node instanceof Enum) return ((Enum<?>) node).name();
+            if (node instanceof Map || node instanceof List || node instanceof JsonObject
+                    || node instanceof JsonArray || clazz.isArray() || node instanceof Set) {
+                return node;
+            }
+
+            TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
+            if (ti.valueSet != null) {
+                return ti.requireValueInfo(config.valueFormat(clazz)).valueToRaw(node);
+            }
+            if (ti.externalNode != null) {
+                ExternalNode<Object, Object> external = ti.externalNode;
+                switch (external.jsonType(node)) {
+                    case NULL: return null;
+                    case STRING: return external.toString(node);
+                    case NUMBER: return external.toNumber(node);
+                    case BOOLEAN: return external.toBoolean(node);
+                    case OBJECT:
+                    case ARRAY: return node;
+                    default:
+                        throw new NodeException("unsupported external node type " + Types.name(node));
+                }
+            }
+            if (ti.pojoInfo != null) return node;
+            if (ti.optionalKind != null) {
+                node = Optionals.unwrap(node, ti.optionalKind);
+                continue;
+            }
+            throw new NodeException("unsupported node type " + Types.name(node));
+        }
+        return null;
+    }
+
+    /**
      * Converts a node to its raw JSON-compatible representation using the
      * supplied runtime config. Optional wrappers are recursively unwrapped,
      * with empty wrappers represented as Java null.

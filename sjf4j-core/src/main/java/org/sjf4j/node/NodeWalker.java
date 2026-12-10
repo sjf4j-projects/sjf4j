@@ -661,6 +661,36 @@ public final class NodeWalker {
     }
 
     /**
+     * Reads a gettable object member and projects its Value representation
+     * without traversing structural nodes. A declared POJO/JOJO property's
+     * explicit codec takes precedence over the configured type format.
+     * Other members use the ordinary value projection. Missing members and
+     * logical null return Java null; structural containers remain unchanged.
+     *
+     * @throws NodeException if the owner or selected node is unsupported
+     */
+    public static Object valueRawInObject(Object node, String key, NodeConfig config) {
+        Asserts.notNull(node, "node");
+        Asserts.notNull(key, "key");
+        Asserts.notNull(config, "config");
+        node = Asserts.notNull(Optionals.unwrapAll(node), "node");
+        if (!(node instanceof Map) && node.getClass() != JsonObject.class) {
+            TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
+            if (ti.pojoInfo != null) {
+                PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
+                if (property != null && property.gettable) {
+                    Object value = property.invokeGetter(node);
+                    return value != null && property.valueInfo != null
+                            ? property.valueInfo.valueToRaw(value)
+                            : NodeMapper.toValueRaw(value, config);
+                }
+                if (!ti.pojoInfo.isJojo) return null;
+            }
+        }
+        return NodeMapper.toValueRaw(getInObject(node, key), config);
+    }
+
+    /**
      * Gets a value by key from an object node and converts it to the
      * requested target type.
      */
@@ -736,6 +766,17 @@ public final class NodeWalker {
         }
         if (strict) throw new NodeException("expected array node, but was " + Types.name(node));
         return null;
+    }
+
+    /**
+     * Reads an indexed array element and projects its Value representation without recursion.
+     * Index normalization, missing elements and invalid owners follow
+     * {@link #getInArray(Object, int)}; conversion follows
+     * {@link NodeMapper#toValueRaw(Object, NodeConfig)}.
+     */
+    public static Object valueRawInArray(Object node, int idx, NodeConfig config) {
+        Asserts.notNull(config, "config");
+        return NodeMapper.toValueRaw(getInArray(node, idx), config);
     }
 
     /**

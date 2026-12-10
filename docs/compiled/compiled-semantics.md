@@ -9,6 +9,29 @@ The contract below is normative. The support matrices describe the current
 implementation, including known gaps. A gap is not permission to silently
 change semantics, and it is not automatically a request for optimization.
 
+## Raw and value projection
+
+Raw OBNT representations are String, Number, Boolean, null, Map and List.
+A raw node kind describes the current representation, not whether every
+descendant is raw. A ValueCodec's Map/List encoding belongs to the logical
+atomic Value and is not a structural traversal target.
+
+- `NodeMapper.convertToRaw` recursively converts structural nodes; codec
+  encodings are returned as supplied by their codec.
+- `NodeMapper.toValueRaw` projects a single node's Value representation
+  (including logical null); structural containers are returned unchanged.
+  This is not recursive Raw conversion, nor a guarantee of a raw result.
+- `NodeWalker.valueRawInObject/Array` reads and projects a selected node.
+  Named declared properties prefer their explicit codec/format/pattern;
+  other values use NodeConfig/default format. Missing and null remain
+  indistinguishable in these reads; ordinary access keeps the stored value.
+- `@MappingOptions(dynamics = DynamicPolicy.STRICT)` configures conversion of a source
+  whose node kind is not known at compile time. It does not imply Raw OBNT.
+
+These APIs establish the Runtime contract; existing generated Validator,
+Navigator and Mapping selection behavior is unchanged until their separate
+integration work.
+
 ## 1. Responsibilities
 
 | Layer | Owns | Must not own |
