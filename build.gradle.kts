@@ -209,58 +209,56 @@ allprojects {
 
 subprojects {
     plugins.withId("java") {
-        if (name != "sjf4j") { // Aggregate module has no classes of its own.
-            apply(plugin = "com.github.spotbugs-base")
-            extensions.configure<SpotBugsExtension> {
-                toolVersion.set("4.10.5")
-                effort.set(Effort.DEFAULT)
-                reportLevel.set(Confidence.LOW)
-                ignoreFailures.set(true)
-                maxHeapSize.set("4g")
-            }
+        apply(plugin = "com.github.spotbugs-base")
+        extensions.configure<SpotBugsExtension> {
+            toolVersion.set("4.10.5")
+            effort.set(Effort.DEFAULT)
+            reportLevel.set(Confidence.LOW)
+            ignoreFailures.set(true)
+            maxHeapSize.set("4g")
+        }
 
-            val analysisLauncher = extensions.getByType<JavaToolchainService>().launcherFor {
-                languageVersion.set(JavaLanguageVersion.of(25))
-            }
-            extensions.getByType<JavaPluginExtension>().sourceSets.configureEach {
-                val sourceSet = this
-                val scan = tasks.register<SpotBugsTask>(getTaskName("spotbugs", null)) {
-                    group = "verification"
-                    description = "Analyze ${sourceSet.name} bytecode with SpotBugs"
-                    dependsOn(sourceSet.classesTaskName)
-                    sourceDirs.setFrom(sourceSet.allSource.sourceDirectories)
-                    classDirs.setFrom(sourceSet.output)
-                    // JMH generates harness classes independently of SJF4J.
-                    // Keep benchmark sources and all SJF4J-generated classes.
-                    if (sourceSet.name == "jmh") {
-                        classes = classDirs.asFileTree.matching {
-                            include("**/*.class")
-                            exclude("**/jmh_generated/**")
-                        }
-                    }
-                    auxClassPaths.setFrom(sourceSet.compileClasspath)
-                    launcher.set(analysisLauncher)
-                    // A failed rerun must not leave old reports to be counted as current.
-                    doFirst {
-                        reports.filter { it.required.get() }.forEach {
-                            Files.deleteIfExists(it.outputLocation.get().asFile.toPath())
-                        }
-                    }
-                    reports {
-                        maybeCreate("xml").apply {
-                            required.set(true)
-                            outputLocation.set(layout.buildDirectory.file("reports/spotbugs/${sourceSet.name}.xml"))
-                        }
-                        maybeCreate("html").apply {
-                            required.set(true)
-                            outputLocation.set(layout.buildDirectory.file("reports/spotbugs/${sourceSet.name}.html"))
-                        }
+        val analysisLauncher = extensions.getByType<JavaToolchainService>().launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(25))
+        }
+        extensions.getByType<JavaPluginExtension>().sourceSets.configureEach {
+            val sourceSet = this
+            val scan = tasks.register<SpotBugsTask>(getTaskName("spotbugs", null)) {
+                group = "verification"
+                description = "Analyze ${sourceSet.name} bytecode with SpotBugs"
+                dependsOn(sourceSet.classesTaskName)
+                sourceDirs.setFrom(sourceSet.allSource.sourceDirectories)
+                classDirs.setFrom(sourceSet.output)
+                // JMH generates harness classes independently of SJF4J.
+                // Keep benchmark sources and all SJF4J-generated classes.
+                if (sourceSet.name == "jmh") {
+                    classes = classDirs.asFileTree.matching {
+                        include("**/*.class")
+                        exclude("**/jmh_generated/**")
                     }
                 }
-                spotbugsScans.add(scan)
-                spotbugsAll.configure { dependsOn(scan) }
-                spotbugsSummary.configure { mustRunAfter(scan) }
+                auxClassPaths.setFrom(sourceSet.compileClasspath)
+                launcher.set(analysisLauncher)
+                // A failed rerun must not leave old reports to be counted as current.
+                doFirst {
+                    reports.filter { it.required.get() }.forEach {
+                        Files.deleteIfExists(it.outputLocation.get().asFile.toPath())
+                    }
+                }
+                reports {
+                    maybeCreate("xml").apply {
+                        required.set(true)
+                        outputLocation.set(layout.buildDirectory.file("reports/spotbugs/${sourceSet.name}.xml"))
+                    }
+                    maybeCreate("html").apply {
+                        required.set(true)
+                        outputLocation.set(layout.buildDirectory.file("reports/spotbugs/${sourceSet.name}.html"))
+                    }
+                }
             }
+            spotbugsScans.add(scan)
+            spotbugsAll.configure { dependsOn(scan) }
+            spotbugsSummary.configure { mustRunAfter(scan) }
         }
     }
 }
