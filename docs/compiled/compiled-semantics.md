@@ -35,6 +35,18 @@ atomic Value and is not a structural traversal target.
   `NodeMapper.toValueRaw(node, config, access)` after ordinary access if needed;
   the projection overload changes only `node` and `kind`. For absent array
   elements, skip projection. Ordinary access does not populate `kind`.
+- Path filter comparisons and built-in value-consuming functions project only the
+  terminal singular operand, honoring property codecs. Existence and ordinary
+  structural navigation retain stored nodes. Generated filters retain direct
+  property/codec access and use ValueRaw helpers for dynamic suffixes.
+  Semantic consumers use NodeMapper.projectValue and
+  NodeWalker.tryAccessForValueInObject to retain registered external non-null
+  scalars until consumption, avoiding eager scalar boxing in Access.node.
+  The strict ValueRaw APIs still materialize external scalars. Atomic
+  Map/List encodings and null-returning codecs are opaque filter operands;
+  same-kind encoded operands compare by raw equivalence, but never become
+  structural arrays/objects or logical null. Custom function arguments retain
+  stored-node semantics; non-singular selections retain their node lists.
 - `@MappingOptions(dynamics = DynamicPolicy.STRICT)` configures conversion of a source
   whose node kind is not known at compile time. It does not imply Raw OBNT.
 
@@ -655,8 +667,7 @@ These are compile-time plans, not generated runtime plan objects.
 Unsupported filter predicate: F cached FilterExpr only with fallback=true
 (default false). The enclosing traversal remains generated. Get/put and
 unsupported traversal steps do not gain a fallback from the flag.
-Examples: dynamic filter array literal, unsupported filter path selector,
-scalar operation on container-encoded portable value.
+Examples: dynamic filter array literal or unsupported filter path selector.
 RegexEngine selection is explicitly shared with fallback predicates and `format: regex` syntax validation. Syntax checks compile through the same engine without matching input; compile errors are format mismatches, while guard rejections and unexpected engine failures propagate. The ECMA-262 adapter uses the same existing escape whitelist for schema patterns and regex format values.
 
 ### CompiledValidator
@@ -748,7 +759,7 @@ cached Runtime writer.
 | X14 | Inherited schema bindings + unsupported child check | F/E whole method |
 | X15 | Supported parent + recursive typed child (POJO, containers, Optional, Creator, CURRENT OneOf) | Compose ordinary child plan; no special compiler per permutation. Optional changes the representation, not child selection or Creator/codec eligibility. Explicit B/X boundaries override this rule. |
 | X16 | Local codecs with multiple raw shapes + Navigator/Validator projection | Navigator supported scalar predicate uses selected default codec (D); Validator projects selected default raw shape (D/Y). Neither selects an input format by JSON token. |
-| X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns portable value; predicates and ordinary Mapper conversion use default codec (D/Y), not property binding format. Validator supports explicit property format. |
+| X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns stored value; predicates honor explicit property codec (D/Y), while ordinary Mapper conversion still uses the default codec. Validator supports explicit property format. |
 | X18 | Runtime-only registered concrete class not statically recognized as an extension | Typed Binder/Mapper/Navigator continue ordinary declared POJO plans (D); Object/runtime boundaries see registered codec (Y/F). JDBC custom typed column uses driver (Y). Validator dynamic projection uses Runtime metadata (Y); typed static projection follows compile-time facts. A service-discovered Runtime-only ExternalNode follows the same visibility rule; the typed plan does not consult the Runtime registry. |
 
 For X15, support is operation-specific: e.g. JDBC is not a recursive

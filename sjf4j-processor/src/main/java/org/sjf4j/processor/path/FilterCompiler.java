@@ -106,16 +106,22 @@ final class FilterCompiler {
             TypeMirror content = context.access.readOwnerType(leaf);
             boolean missingSuffix = prefix.length < names.size()
                     && context.types.nodeKind(content).isValueCodec();
-            NavigatorCodec codec = scalar && prefix.length == names.size()
-                    ? NavigatorCodec.resolve(context, content) : null;
-            if (codec != null && !codec.scalar()) {
-                throw unsupported("scalar operation on container-encoded logical value " + leaf);
+            Property propertyCodec = null;
+            if (scalar && prefix.length > 0 && prefix.length == names.size()) {
+                NodeAccess last = prefix[prefix.length - 1];
+                if (last.kind() == NodeAccess.Kind.PROPERTY) {
+                    Property property = context.properties.resolveForBinding(
+                            context.access.readOwnerType(last.ownerType())).get(names.get(names.size() - 1));
+                    if (property != null && property.explicitCodec()) propertyCodec = property;
+                }
             }
+            NavigatorCodec codec = scalar && propertyCodec == null && prefix.length == names.size()
+                    ? NavigatorCodec.resolve(context, content) : null;
             String externalScalar = scalar && prefix.length == names.size()
                     ? context.metadata.externalNodeReference(content) : null;
             return FilterPlan.path(rooted, names.toArray(new String[0]),
                     indexed ? selectors.toArray(new Object[0]) : null, prefix,
-                    codec, missingSuffix, externalScalar, leaf, exactOwners(prefix), owner);
+                    codec, missingSuffix, externalScalar, leaf, exactOwners(prefix), owner, scalar, propertyCodec);
         }
         if (expression instanceof FilterExpr.UnaryExpr) {
             FilterExpr.UnaryExpr unary = (FilterExpr.UnaryExpr) expression;
