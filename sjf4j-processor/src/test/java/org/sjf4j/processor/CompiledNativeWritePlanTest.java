@@ -46,7 +46,7 @@ class CompiledNativeWritePlanTest {
                         .contains(".nativeGenerator()"), backend);
             } else {
                 assertFalse(body(generated, "String writeAny(").contains(".nativeGenerator()"), backend);
-                assertEquals(backend.startsWith("JACKSON"), body(generated, "String writeNumber(").contains(".nativeGenerator()"), backend);
+                assertTrue(body(generated, "String writeNumber(").contains(".nativeGenerator()"), backend);
             }
             String bean = body(generated, "private void _writeBean" + suffix + "(");
             assertFalse(bean.contains(".nativeGenerator()"), backend);

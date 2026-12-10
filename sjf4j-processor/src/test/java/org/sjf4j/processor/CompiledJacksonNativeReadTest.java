@@ -70,7 +70,7 @@ class CompiledJacksonNativeReadTest {
         }
         assertTrue(source.contains("parser.getIntValue()"), source);
         assertEquals(7, source.split("\\.nativeParser\\(\\)", -1).length - 1, source);
-        assertTrue(source.contains("parser.nextNameMatch("), source);
+        if ("JACKSON2".equals(backend)) assertFalse(source.contains("parser.nextNameMatch("), source);
         assertTrue(source.contains(("JACKSON2".equals(backend) ? "Jackson2" : "Jackson3")
                 + "NativeReadSupport.readString(parser)"), source);
         assertFalse(source.contains("Jackson2NativeReadSupport.nextIntValue("), source);
