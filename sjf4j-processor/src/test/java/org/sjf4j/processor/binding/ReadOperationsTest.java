@@ -119,7 +119,20 @@ class ReadOperationsTest {
     void nativeFastPaths() {
         ReadOperations jackson = ReadOperations.forBackend(Backend.JACKSON2);
         assertFalse(jackson.nativeContainers());
-        assertNull(jackson.nativeOperations());
+        ReadOperations jackson2Native = jackson.nativeOperations();
+        assertNotNull(jackson2Native);
+        assertTrue(jackson2Native.nativeOnly());
+        assertTrue(jackson2Native.usesExpectedNameMatch());
+        assertTrue(jackson2Native.supportsScalar(Scalar.INT));
+        assertFalse(jackson2Native.supportsScalar(Scalar.CHARACTER));
+        for (Backend backend : Backend.values()) {
+            ReadOperations portable = ReadOperations.forBackend(backend,
+                    org.sjf4j.annotation.binding.Implementation.PORTABLE);
+            assertNull(portable.nativeOperations(), backend.name());
+            assertFalse(portable.nativeContainers(), backend.name());
+            assertFalse(portable.packedNames(), backend.name());
+            assertFalse(portable.nativeEnums(), backend.name());
+        }
         ReadOperations nativeReads = ReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
         assertNotNull(nativeReads);
         assertTrue(nativeReads.nativeOnly());

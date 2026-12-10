@@ -21,6 +21,11 @@ class CompiledBinderConformanceTest {
 
     private NavigatorTestCompiler.Result compile(String backend, boolean yaml)
             throws Exception {
+        return compile(backend, yaml, false);
+    }
+
+    private NavigatorTestCompiler.Result compile(String backend, boolean yaml, boolean portable)
+            throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Bean.java",
                 "package fixture;\n"
@@ -36,7 +41,8 @@ class CompiledBinderConformanceTest {
                 "package fixture;\n"
                         + "import org.sjf4j.annotation.binding.*;\n"
                         + "@CompiledBinder(backend=Backend." + backend
-                        + (yaml ? ", format=Format.YAML" : "") + ")\n"
+                        + (yaml ? ", format=Format.YAML" : "")
+                        + (portable ? ", implementation=Implementation.PORTABLE" : "") + ")\n"
                         + "public interface Binder {\n"
                         + "  @Read Bean read(String source);\n"
                         + "  @Read Bean readBytes(byte[] source);\n"
@@ -50,15 +56,85 @@ class CompiledBinderConformanceTest {
         return NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
     }
 
+    @Test
+    void portableOmitsNullMembersButKeepsNullArrayElements() throws Exception {
+        for (String backend : JSON_BACKENDS) {
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                    "fixture/Binder.java", """
+                    package fixture;
+                    import java.util.*;
+                    import org.sjf4j.annotation.binding.*;
+                    @CompiledBinder(backend=Backend.%s, implementation=Implementation.PORTABLE,
+                            includeNulls=false)
+                    public interface Binder {
+                        @Read Bean read(String json);
+                        @Write String write(Bean bean);
+                        @Write byte[] writeBytes(Bean bean);
+                        @Write String writeNumber(Number value);
+                        class Bean {
+                            public String missing;
+                            public Optional<String> absent;
+                            public Optional<String> present;
+                            public List<String> values;
+                            public int[] ints;
+                            public Kind kind;
+                            public Map<String,Integer> numbers;
+                        }
+                        enum Kind { FIRST, SECOND }
+                    }
+                    """.formatted(backend)), CodegenProcessor.class);
+            assertTrue(result.success, backend + ": " + result.diagnostics());
+            try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                Class<?> type = loader.loadClass("fixture.Binder_Impl");
+                Object binder = type.getConstructor().newInstance();
+                Object bean = type.getMethod("read", String.class).invoke(binder,
+                        "{\"missing\":null,\"absent\":null,\"present\":\"x\","
+                                + "\"values\":[null,\"y\"],\"ints\":[1,2],\"kind\":\"FIRST\","
+                                + "\"numbers\":{\"a\":null,\"b\":3}}");
+                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                com.fasterxml.jackson.databind.JsonNode expected = mapper.readTree(
+                        "{\"present\":\"x\",\"values\":[null,\"y\"],\"ints\":[1,2],"
+                                + "\"kind\":\"FIRST\",\"numbers\":{\"b\":3}}");
+                String encoded = (String) type.getMethod("write", bean.getClass()).invoke(binder, bean);
+                assertEquals(expected, mapper.readTree(encoded), backend);
+                byte[] bytes = (byte[]) type.getMethod("writeBytes", bean.getClass()).invoke(binder, bean);
+                assertEquals(expected, mapper.readTree(bytes), backend);
+                assertEquals("null", type.getMethod("writeNumber", Number.class)
+                        .invoke(binder, new Object[]{null}), backend);
+            }
+        }
+    }
+
+    @Test
+    void portableAcrossBackends() throws Exception {
+        for (String backend : JSON_BACKENDS) verifyBackend(backend, false, true);
+        verifyBackend("SNAKE", true, true);
+    }
+
     private void verifyBackend(String backend, boolean yaml) throws Exception {
-        NavigatorTestCompiler.Result result = compile(backend, yaml);
+        verifyBackend(backend, yaml, false);
+    }
+
+    private void verifyBackend(String backend, boolean yaml, boolean portable) throws Exception {
+        NavigatorTestCompiler.Result result = compile(backend, yaml, portable);
         assertTrue(result.success, backend + ": " + result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
         assertTrue(generated.contains("catch (BindingException failure2)"), backend);
         assertTrue(generated.contains("failed to read node as 'fixture.Bean'"), backend);
         assertTrue(generated.contains("failed to write node type '"), backend);
         assertTrue(generated.contains("Asserts.notNull"), backend);
-        if (!"FASTJSON2".equals(backend)) {
+        if (portable) {
+            assertTrue(generated.contains("StreamingParser"), generated);
+            assertTrue(generated.contains("StreamingGenerator"), generated);
+            assertFalse(generated.contains(".nativeParser()"), generated);
+            assertFalse(generated.contains(".nativeGenerator()"), generated);
+            assertFalse(generated.contains("com.alibaba.fastjson2.JSON"), generated);
+            assertFalse(generated.contains("com.fasterxml.jackson.core.JsonParser"), generated);
+            assertFalse(generated.contains("tools.jackson.core.JsonParser"), generated);
+            assertFalse(generated.contains("writeEncodedString("), generated);
+            assertFalse(generated.contains("nextIfName4Match"), generated);
+        }
+        if (portable || !"FASTJSON2".equals(backend)) {
             assertTrue(generated.contains("PooledStringWriter"), backend);
             assertFalse(generated.contains("FastStringWriter"), backend);
             assertTrue(generated.contains(".recycle();"), backend);

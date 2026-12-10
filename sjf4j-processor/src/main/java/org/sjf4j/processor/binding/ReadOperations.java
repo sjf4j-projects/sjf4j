@@ -2,13 +2,14 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.binding.Implementation;
 import org.sjf4j.processor.code.JavaWriter;
 
 import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
- * Binding-only read code generation strategies. Logical wrapper and native cursor
+ * Binding-only read code generation strategies. Portable wrapper and native cursor
  * strategies share structural traversal in ReadEmitter; this is not a public
  * streaming abstraction for other compiled consumers.
  */
@@ -16,12 +17,17 @@ class ReadOperations {
 
     /** Selects the cursor strategy at compile time. */
     static ReadOperations forBackend(Backend backend) {
+        return forBackend(backend, Implementation.NATIVE_FIRST);
+    }
+
+    static ReadOperations forBackend(Backend backend, Implementation implementation) {
         switch (backend) {
             case JACKSON2:
             case JACKSON3:
-                return new JacksonReadOperations(backend);
+                return new JacksonReadOperations(backend, implementation == Implementation.NATIVE_FIRST);
             case FASTJSON2:
-                return new Fastjson2ReadOperations();
+                return implementation == Implementation.NATIVE_FIRST
+                        ? new Fastjson2ReadOperations() : new ReadOperations();
             default:
                 return new ReadOperations();
         }
@@ -54,7 +60,7 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native parser");
     }
 
-    /** Emits the native matcher derived from the logical matcher. */
+    /** Emits the native matcher derived from the portable matcher. */
     void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
         throw new UnsupportedOperationException("No native matcher");
     }
@@ -89,14 +95,14 @@ class ReadOperations {
         return false;
     }
 
-    /** Enters a logical object, emitting the caller's null branch for JSON null. */
+    /** Enters a portable object, emitting the caller's null branch for JSON null. */
     final void emitLogicalObjectStart(JavaWriter out, String onNull) {
         out.beginBlock("if (!parser.beginObject())");
         out.line(onNull);
         out.endBlock();
     }
 
-    /** Enters a logical array, emitting the caller's null branch for JSON null. */
+    /** Enters a portable array, emitting the caller's null branch for JSON null. */
     final void emitLogicalArrayStart(JavaWriter out, String onNull) {
         out.beginBlock("if (!parser.beginArray())");
         out.line(onNull);
@@ -128,7 +134,7 @@ class ReadOperations {
         return null;
     }
 
-    /** Starts or ends a document through the logical wrapper. */
+    /** Starts or ends a document through the portable wrapper. */
     final void emitDocumentStart(JavaWriter out, String parser) {
         out.line(parser + ".start();");
     }
@@ -154,7 +160,7 @@ class ReadOperations {
         out.endBlock();
     }
 
-    /** Skips exactly one logical value. */
+    /** Skips exactly one portable value. */
     void emitSkip(JavaWriter out, String parser) {
         out.line(parser + ".skip();");
     }
@@ -178,7 +184,7 @@ class ReadOperations {
         return parser + ".currentName()";
     }
 
-    /** Starts an object loop using logical names. */
+    /** Starts an object loop using portable names. */
     final void emitNameLoopStart(JavaWriter out) {
         out.line("String name;");
         out.beginBlock("while ((name = " + nextName("parser") + ") != null)");
@@ -203,7 +209,7 @@ class ReadOperations {
         return "org.sjf4j.binding.NameMatcher.OBJECT_END";
     }
 
-    /** Emits the logical raw value or container expression with the chosen numeric policy. */
+    /** Emits the portable raw value or container expression with the chosen numeric policy. */
     final String readRaw(String parser, String config) {
         return parser + ".readRaw(" + config + ")";
     }
@@ -289,7 +295,7 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native enum helper");
     }
 
-    /** Returns the logical scalar read expression for a concrete parser. */
+    /** Returns the portable scalar read expression for a concrete parser. */
     String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         String suffix = scalar.suffix;
         switch (scalar) {

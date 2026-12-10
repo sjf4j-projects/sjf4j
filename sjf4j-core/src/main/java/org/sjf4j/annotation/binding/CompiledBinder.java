@@ -48,6 +48,9 @@ public @interface CompiledBinder {
      */
     Backend backend() default Backend.AUTO;
 
+    /** Compile-time read and write implementation policy; does not change binding semantics. */
+    Implementation implementation() default Implementation.NATIVE_FIRST;
+
     /**
      * Whether generated writes include null-valued object members, including runtime fallback.
      * Null array elements and root nulls are always written.

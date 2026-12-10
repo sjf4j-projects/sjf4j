@@ -88,6 +88,39 @@ class WriteOperationsTest {
     }
 
     @Test
+    void portableUsesBackendPreparedNamesThroughCommonContract() throws IOException {
+        for (Backend backend : Backend.values()) {
+            WriteOperations ops = WriteOperations.forBackend(backend,
+                    org.sjf4j.annotation.binding.Implementation.PORTABLE);
+            assertTrue(ops.directOutput(), backend.name());
+            assertFalse(ops.nativeOutput(), backend.name());
+            assertFalse(ops.encodedEnums(), backend.name());
+            StringWriter source = new StringWriter();
+            try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+                out.beginBlock("class Generated");
+                ops.emitCompiledName(out, "NAME", "name");
+                out.beginBlock("void write()");
+                ops.writeName(out, "name", "NAME");
+                ops.writeScalar(out, "generator", null, Scalar.NUMBER, false, "value");
+                out.endBlock();
+                out.endBlock();
+            }
+            String code = source.toString();
+            String nameType;
+            switch (backend) {
+                case JACKSON2: nameType = "Jackson2CompiledName"; break;
+                case JACKSON3: nameType = "Jackson3CompiledName"; break;
+                case FASTJSON2: nameType = "Fastjson2CompiledName"; break;
+                default: nameType = "CompiledName";
+            }
+            assertTrue(code.contains(nameType + " NAME = new "), code);
+            assertTrue(code.contains("generator.writeName(NAME);"), code);
+            assertTrue(code.contains("generator.writeNumber(value);"), code);
+            assertFalse(code.contains("nativeGenerator"), code);
+        }
+    }
+
+    @Test
     void codecRawKeepsNativeAndWrapperPaths() {
         WriteOperations jackson = WriteOperations.forBackend(Backend.JACKSON3);
         WriteOperations fastjson = WriteOperations.fastjson2(true);

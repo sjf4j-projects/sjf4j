@@ -2,11 +2,19 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.binding.Implementation;
 
 /** Binding-only logical and backend-specialized write code generation strategies. */
 class WriteOperations {
 
     static WriteOperations forBackend(Backend backend) {
+        return forBackend(backend, Implementation.NATIVE_FIRST);
+    }
+
+    static WriteOperations forBackend(Backend backend, Implementation implementation) {
+        if (implementation == Implementation.PORTABLE) {
+            return new PortableWriteOperations(backend);
+        }
         switch (backend) {
             case JACKSON2:
             case JACKSON3:
@@ -149,7 +157,7 @@ class WriteOperations {
         out.endBlock();
     }
 
-    /** Writes a logical scalar or a non-null native scalar. */
+    /** Writes a portable scalar or a non-null native scalar. */
     void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                             Scalar scalar, boolean primitive, String expression) {
         String suffix = scalar.suffix;
