@@ -28,16 +28,23 @@ class ReadOperations {
             case FASTJSON2:
                 return implementation == Implementation.NATIVE_FIRST
                         ? new Fastjson2ReadOperations() : new ReadOperations();
+            case GSON:
+                return implementation == Implementation.NATIVE_FIRST
+                        ? new ReadOperations(new GsonNativeReadOperations()) : new ReadOperations();
             default:
                 return new ReadOperations();
         }
     }
 
-    ReadOperations() {}
+    private final ReadOperations nativeCursor;
+
+    ReadOperations() { this(null); }
+
+    private ReadOperations(ReadOperations nativeCursor) { this.nativeCursor = nativeCursor; }
 
     /** Returns the optional fully native cursor strategy for this backend. */
     ReadOperations nativeOperations() {
-        return null;
+        return nativeCursor;
     }
 
     /** Whether this strategy owns the native parser rather than a wrapper. */

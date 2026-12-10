@@ -671,8 +671,9 @@ final class ReadEmitter {
                     () -> cursor.emitSkip(out, "parser"));
             emitMatchedPojoProperty(out, value, cursor, true, consumedDiscriminator);
         } else {
-            cursor.emitNameLoopStart(out);
-            emitStringPojoProperty(out, value, consumedDiscriminator);
+            if (cursor.nativeOnly()) cursor.emitNativeMapLoopStart(out);
+            else cursor.emitNameLoopStart(out);
+            emitStringPojoProperty(out, value, consumedDiscriminator, cursor);
         }
         out.endBlock();
     }
@@ -803,7 +804,7 @@ final class ReadEmitter {
     }
 
     private void emitStringPojoProperty(JavaWriter out, BindingValue value,
-                                        String consumedDiscriminator) {
+                                        String consumedDiscriminator, ReadOperations cursor) {
         out.beginBlock("switch (name)");
 
         for (BindingProperty property : value.properties()) {
@@ -811,7 +812,7 @@ final class ReadEmitter {
 
             out.indent();
 
-            emitPropertyRead(out, property, "value", "parser");
+            emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor));
 
             out.line("break;");
             out.dedent();
@@ -819,7 +820,7 @@ final class ReadEmitter {
             for (String alias : property.aliases()) {
                 out.line("case " + JavaWriter.stringLiteral(alias) + ":");
                 out.indent();
-                emitPropertyRead(out, property, "value", "parser");
+                emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor));
                 out.line("break;");
                 out.dedent();
             }
@@ -827,8 +828,11 @@ final class ReadEmitter {
 
         out.line("default:");
         out.indent();
-        emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
-        emitUnknownObjectProperty(out, value, "name");
+        if (cursor.nativeOnly()) cursor.emitSkip(out, "parser");
+        else {
+            emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
+            emitUnknownObjectProperty(out, value, "name");
+        }
         out.line("break;");
         out.dedent();
 
