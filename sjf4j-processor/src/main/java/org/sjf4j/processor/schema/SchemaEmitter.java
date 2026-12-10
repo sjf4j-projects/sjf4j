@@ -1216,13 +1216,20 @@ final class SchemaEmitter {
                 } else {
                     matches = locals.newName("matches");
                     lines.add("int " + matches + " = 0;");
+                    // A direct predicate does not export evaluated locations. With no
+                    // upper bound, the minimum proves success; with an upper bound,
+                    // exceeding it proves failure. Contradictory bounds still report
+                    // the minimum first, so stop only after it has been satisfied.
+                    String stop = check.maxContains == null || check.maxContains < check.minContains
+                            ? " >= " + check.minContains : " > " + check.maxContains;
+                    String match = "    if (" + test + " && ++" + matches + stop + ") break;";
                     TypeMirror candidateType = value.itemType();
                     if (knownCollection || knownArray) {
                         String javaType = candidateType == null
                                 || candidateType.getKind() == TypeKind.WILDCARD
                                 ? "Object" : candidateType.toString();
                         lines.add("for (" + javaType + " " + candidate + " : " + subject + ") {");
-                        lines.add("    if (" + test + ") " + matches + "++;");
+                        lines.add(match);
                         lines.add("}");
                     } else {
                         String iterator = locals.newName("containsIterator");
@@ -1232,7 +1239,7 @@ final class SchemaEmitter {
                                 + ".iteratorInArray(" + subject + ");");
                         lines.add("while (" + iterator + ".hasNext()) {");
                         lines.add("    " + javaType + " " + candidate + " = " + iterator + ".next();");
-                        lines.add("    if (" + test + ") " + matches + "++;");
+                        lines.add(match);
                         lines.add("}");
                     }
                 }
