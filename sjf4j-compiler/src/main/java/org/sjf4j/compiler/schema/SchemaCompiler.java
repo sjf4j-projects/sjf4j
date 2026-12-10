@@ -1,8 +1,9 @@
-package org.sjf4j.compiler;
+package org.sjf4j.compiler.schema;
 
 import org.sjf4j.CompiledInstances;
 
-import javax.tools.ToolProvider;
+import org.sjf4j.compiler.CompilationException;
+import org.sjf4j.compiler.JavaSourceCompiler;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -10,19 +11,15 @@ import java.util.UUID;
 
 /** Compiles JSON Schemas into executable validators in a running JVM. */
 public final class SchemaCompiler {
-    private static final String PACKAGE = "org.sjf4j.compiler.generated";
-    private static final String ROOT = "org/sjf4j/compiler/generated/schema.json";
-    private static final String EXTERNAL = "org/sjf4j/compiler/generated/external.json";
+    private static final String PACKAGE = "org.sjf4j.compiler.schema.generated";
+    private static final String ROOT = "org/sjf4j/compiler/schema/generated/schema.json";
+    private static final String EXTERNAL = "org/sjf4j/compiler/schema/generated/external.json";
 
     private SchemaCompiler() {}
 
     /** Reports whether the system Java compiler is present in the current JVM. */
     public static boolean isAvailable() {
-        try {
-            return ToolProvider.getSystemJavaCompiler() != null;
-        } catch (LinkageError e) {
-            return false;
-        }
+        return JavaSourceCompiler.isAvailable();
     }
 
     /** Compiles a schema with direct validation required. */
@@ -51,7 +48,7 @@ public final class SchemaCompiler {
         // annotation-string constant-size limit applies to the input document.
         String source = "package " + PACKAGE + ";\n"
                 + "@org.sjf4j.annotation.schema.CompiledValidator(fallback=" + fallback + ")\n"
-                + "public interface " + simpleName + " extends org.sjf4j.compiler.DynamicValidator {\n"
+                + "public interface " + simpleName + " extends org.sjf4j.compiler.schema.DynamicValidator {\n"
                 + "  @Override @org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/"
                 + ROOT + "\"" + external + ")\n"
                 + "  boolean isValid(Object value, boolean strictFormat);\n"

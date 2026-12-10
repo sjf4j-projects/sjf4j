@@ -1,6 +1,7 @@
-package org.sjf4j.compiler;
+package org.sjf4j.compiler.schema;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.compiler.CompilationException;
 import org.sjf4j.schema.ValidationException;
 import java.util.Collections;
 

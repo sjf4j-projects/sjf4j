@@ -1,4 +1,4 @@
-package org.sjf4j.compiler;
+package org.sjf4j.compiler.schema;
 
 import org.sjf4j.schema.ValidationException;
 

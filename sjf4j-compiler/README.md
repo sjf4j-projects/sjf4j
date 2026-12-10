@@ -8,8 +8,8 @@ implementation("org.sjf4j:sjf4j-compiler:{version}")
 ```
 
 ```java
-import org.sjf4j.compiler.SchemaCompiler;
-import org.sjf4j.compiler.DynamicValidator;
+import org.sjf4j.compiler.schema.SchemaCompiler;
+import org.sjf4j.compiler.schema.DynamicValidator;
 
 DynamicValidator validator =
         SchemaCompiler.compile("{\"type\":\"integer\",\"minimum\":18}");

@@ -21,12 +21,26 @@ import java.util.Map;
 import java.util.Set;
 
 /** Invokes the production processor and javac in the same compilation task. */
-final class JavaSourceCompiler {
+public final class JavaSourceCompiler {
     private JavaSourceCompiler() {}
 
-    static Class<?> compile(String className, String source, Map<String, String> resources) {
+    /** Reports whether the current JVM exposes the system Java compiler. */
+    public static boolean isAvailable() {
+        try {
+            return ToolProvider.getSystemJavaCompiler() != null;
+        } catch (LinkageError e) {
+            return false;
+        }
+    }
+
+    /**
+     * Compiles trusted Java source with the SJF4J annotation processor and loads
+     * the requested type. Resource keys are classpath-relative paths.
+     * This is not a sandbox for untrusted Java source.
+     */
+    public static Class<?> compile(String className, String source, Map<String, String> resources) {
+        if (!isAvailable()) throw new CompilationException("JDK compiler is unavailable");
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        if (compiler == null) throw new CompilationException("JDK compiler is unavailable");
         ClassLoader parent = JavaSourceCompiler.class.getClassLoader();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         try (MemoryFileManager files = new MemoryFileManager(

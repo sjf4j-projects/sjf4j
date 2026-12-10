@@ -4,7 +4,7 @@ package org.sjf4j.compiler;
 public final class CompilationException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
-    CompilationException(String message) {
+    public CompilationException(String message) {
         super(message);
     }
 
