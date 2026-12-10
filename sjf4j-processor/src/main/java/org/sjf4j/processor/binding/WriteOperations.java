@@ -13,8 +13,7 @@ class WriteOperations {
 
     static WriteOperations forBackend(Backend backend, Implementation implementation) {
         if (implementation == Implementation.PORTABLE) {
-            return new PortableWriteOperations(backend == Backend.SIMPLE
-                    || backend == Backend.GSON || backend == Backend.JSONP);
+            return new PortableWriteOperations(backend);
         }
         switch (backend) {
             case JACKSON2:

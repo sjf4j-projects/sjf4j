@@ -70,6 +70,7 @@ class CompiledBinderConformanceTest {
                         @Read Bean read(String json);
                         @Write String write(Bean bean);
                         @Write byte[] writeBytes(Bean bean);
+                        @Write String writeNumber(Number value);
                         class Bean {
                             public String missing;
                             public Optional<String> absent;
@@ -98,6 +99,8 @@ class CompiledBinderConformanceTest {
                 assertEquals(expected, mapper.readTree(encoded), backend);
                 byte[] bytes = (byte[]) type.getMethod("writeBytes", bean.getClass()).invoke(binder, bean);
                 assertEquals(expected, mapper.readTree(bytes), backend);
+                assertEquals("null", type.getMethod("writeNumber", Number.class)
+                        .invoke(binder, new Object[]{null}), backend);
             }
         }
     }
