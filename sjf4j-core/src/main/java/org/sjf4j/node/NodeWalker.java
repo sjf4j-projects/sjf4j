@@ -1706,10 +1706,10 @@ public final class NodeWalker {
      */
     public static boolean equals(Object source, NodeKind sourceKind,
                                  Object target, NodeKind targetKind, NodeConfig config) {
-        if (_opaqueEncoding(source, sourceKind) || _opaqueEncoding(target, targetKind)) {
+        if (_isKindSensitive(source, sourceKind) || _isKindSensitive(target, targetKind)) {
             return sourceKind == targetKind
-                    && _opaqueEncoding(source, sourceKind)
-                    && _opaqueEncoding(target, targetKind)
+                    && _isKindSensitive(source, sourceKind)
+                    && _isKindSensitive(target, targetKind)
                     && equals(source, target, config);
         }
 
@@ -1786,7 +1786,7 @@ public final class NodeWalker {
 
     /** Hashes a ValueRaw node using its resolved node kind. */
     public static int hash(Object node, NodeKind kind, NodeConfig config) {
-        if (_opaqueEncoding(node, kind)) {
+        if (_isKindSensitive(node, kind)) {
             return 31 * kind.hashCode() + hash(node, config);
         }
         switch (kind.jsonType()) {
@@ -1826,7 +1826,7 @@ public final class NodeWalker {
         }
     }
 
-    private static boolean _opaqueEncoding(Object raw, NodeKind kind) {
+    private static boolean _isKindSensitive(Object raw, NodeKind kind) {
         return kind.isValueCodec() && (raw == null || kind.jsonType().isUnknown());
     }
 
