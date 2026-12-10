@@ -445,12 +445,14 @@ class CompiledBinderConformanceTest {
                         + " public java.util.List<String> tags;"
                         + " public java.util.List<Child> children;"
                         + " public static class Child { public int id; }"
+                        + " public static class Mixed { public Bean bean; public java.util.Map<String, Object> extra; }"
                         + "}");
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*;"
                         + "@CompiledBinder(backend=Backend.JACKSON3) public interface Binder {"
                         + " @Read Bean bean(byte[] json);"
                         + " @Read Bean bean(String json);"
+                        + " @Read Bean.Mixed mixed(String json);"
                         + " @Read java.util.List<Bean> beans(byte[] json);"
                         + " @Read java.util.List<String> strings(byte[] json);"
                         + " @Read String[] array(byte[] json);"
@@ -461,7 +463,9 @@ class CompiledBinderConformanceTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
         assertFalse(generated.contains("JsonParser nativeParser = parser.nativeParser();"), generated);
-        assertTrue(generated.contains(".nativeParser()"), generated);
+        // Both byte and character inputs use native helpers for eligible plans.
+        assertEquals(4, generated.split("\\\\.nativeParser\\\\(\\\\)\\\\)", -1).length - 1, generated);
+        assertEquals(2, generated.split("_readBeanNative\\\\(parser\\\\.nativeParser\\\\(\\\\)\\\\)", -1).length - 1, generated);
         assertFalse(generated.contains("parser.readCurrentString()"), generated);
         assertFalse(generated.contains("parser.reuseCurrentToken();"), generated);
         assertTrue(generated.contains("parser.nextNameMatch("), generated);
