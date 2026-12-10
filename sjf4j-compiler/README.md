@@ -9,15 +9,19 @@ implementation("org.sjf4j:sjf4j-compiler:{version}")
 
 ```java
 import org.sjf4j.compiler.SchemaCompiler;
+import org.sjf4j.compiler.CompiledSchema;
 
-SchemaCompiler.Validator validator =
+CompiledSchema validator =
         SchemaCompiler.compile("{\"type\":\"integer\",\"minimum\":18}");
 boolean valid = validator.isValid(21);
+validator.requireValid(21);
 ```
 
 The compiler invokes the existing CodegenProcessor in memory and loads the
 generated classes in a compilation-local class loader. Compile once and reuse
-the validator; no reflection is used in validation dispatch. The default is
+the validator; no reflection is used in validation dispatch. Both `isValid`
+and `requireValid` have compiled fail-fast implementations; `requireValid`
+throws `ValidationException` with the first validation failure. The default is
 direct-only, and unsupported schemas fail compilation. Use
 `compile(schema, externalSchemasJson, true)` to explicitly allow runtime fallback.
 External schemas are a JSON object mapping absolute retrieval URIs to schema

@@ -16,16 +16,6 @@ public final class SchemaCompiler {
 
     private SchemaCompiler() {}
 
-    /** Typed validation entry point; no reflective call on the validation path. */
-    @FunctionalInterface
-    public interface Validator {
-        boolean isValid(Object value, boolean strictFormat);
-
-        default boolean isValid(Object value) {
-            return isValid(value, false);
-        }
-    }
-
     /** Reports whether the system Java compiler is present in the current JVM. */
     public static boolean isAvailable() {
         try {
@@ -36,7 +26,7 @@ public final class SchemaCompiler {
     }
 
     /** Compiles a schema with direct validation required. */
-    public static Validator compile(String schema) {
+    public static CompiledSchema compile(String schema) {
         return compile(schema, "", false);
     }
 
@@ -45,11 +35,11 @@ public final class SchemaCompiler {
      * retrieval URIs to schema documents. Runtime fallback is explicit.
      * Resources are scoped to this compilation and remain available to fallback.
      */
-    public static Validator compile(String schema, String externalSchemas, boolean fallback) {
+    public static CompiledSchema compile(String schema, String externalSchemas, boolean fallback) {
         Objects.requireNonNull(schema, "schema");
         Objects.requireNonNull(externalSchemas, "externalSchemas");
         if (!isAvailable()) throw new CompilationException("JDK compiler is unavailable");
-        String simpleName = "Validator_" + UUID.randomUUID().toString().replace("-", "");
+        String simpleName = "Schema_" + UUID.randomUUID().toString().replace("-", "");
         Map<String, String> resources = new LinkedHashMap<>();
         resources.put(ROOT, schema);
         String external = "";
@@ -61,14 +51,17 @@ public final class SchemaCompiler {
         // annotation-string constant-size limit applies to the input document.
         String source = "package " + PACKAGE + ";\n"
                 + "@org.sjf4j.annotation.schema.CompiledValidator(fallback=" + fallback + ")\n"
-                + "public interface " + simpleName + " extends org.sjf4j.compiler.SchemaCompiler.Validator {\n"
+                + "public interface " + simpleName + " extends org.sjf4j.compiler.CompiledSchema {\n"
                 + "  @Override @org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/"
                 + ROOT + "\"" + external + ")\n"
                 + "  boolean isValid(Object value, boolean strictFormat);\n"
+                + "  @Override @org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/"
+                + ROOT + "\"" + external + ")\n"
+                + "  void requireValid(Object value, boolean strictFormat);\n"
                 + "}\n";
         Class<?> type = JavaSourceCompiler.compile(PACKAGE + "." + simpleName, source, resources);
         try {
-            return Validator.class.cast(CompiledInstances.create(type));
+            return CompiledSchema.class.cast(CompiledInstances.create(type));
         } catch (RuntimeException | LinkageError e) {
             throw new CompilationException("cannot instantiate generated validator", e);
         }

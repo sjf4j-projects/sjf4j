@@ -1,6 +1,7 @@
 package org.sjf4j.compiler;
 
 import org.junit.jupiter.api.Test;
+import org.sjf4j.schema.ValidationException;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -9,22 +10,29 @@ class SchemaCompilerTest {
     @Test
     void directValidation() {
         assertTrue(SchemaCompiler.isAvailable());
-        SchemaCompiler.Validator validator = SchemaCompiler.compile(
+        CompiledSchema validator = SchemaCompiler.compile(
                 "{\"type\":\"object\",\"required\":[\"age\"],\"properties\":{\"age\":{\"type\":\"integer\",\"minimum\":18}}}");
         assertTrue(validator.isValid(Collections.singletonMap("age", 18)));
         assertFalse(validator.isValid(Collections.singletonMap("age", 17)));
         assertFalse(validator.isValid(null));
         assertFalse(validator.isValid(Collections.emptyMap()));
+        assertDoesNotThrow(() -> validator.requireValid(Collections.singletonMap("age", 18)));
+        ValidationException failure = assertThrows(ValidationException.class,
+                () -> validator.requireValid(Collections.singletonMap("age", 17)));
+        assertEquals("minimum", failure.getResult().getErrors().get(0).getKeyword());
+        assertThrows(ValidationException.class, () -> validator.requireValid(null));
         assertTrue(SchemaCompiler.compile("true").isValid(null));
-        assertFalse(SchemaCompiler.compile("false").isValid(null));
+        CompiledSchema reject = SchemaCompiler.compile("false");
+        assertFalse(reject.isValid(null));
+        assertThrows(ValidationException.class, () -> reject.requireValid(null));
     }
 
     @Test
     void externalResourcesAreIsolated() {
         String schema = "{\"$ref\":\"https://example.test/common\"}";
-        SchemaCompiler.Validator strings = SchemaCompiler.compile(schema,
+        CompiledSchema strings = SchemaCompiler.compile(schema,
                 "{\"https://example.test/common\":{\"type\":\"string\"}}", false);
-        SchemaCompiler.Validator integers = SchemaCompiler.compile(schema,
+        CompiledSchema integers = SchemaCompiler.compile(schema,
                 "{\"https://example.test/common\":{\"type\":\"integer\"}}", false);
         assertTrue(strings.isValid("abc"));
         assertFalse(strings.isValid(3));
@@ -38,9 +46,11 @@ class SchemaCompilerTest {
         String schema = "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
                 + "\"unevaluatedProperties\":false}";
         assertThrows(CompilationException.class, () -> SchemaCompiler.compile(schema));
-        SchemaCompiler.Validator validator = SchemaCompiler.compile(schema, "", true);
+        CompiledSchema validator = SchemaCompiler.compile(schema, "", true);
         assertTrue(validator.isValid(Collections.singletonMap("a", 1)));
         assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
+        assertDoesNotThrow(() -> validator.requireValid(Collections.singletonMap("a", 1)));
+        assertThrows(ValidationException.class, () -> validator.requireValid(Collections.singletonMap("c", 1)));
     }
 
     @Test
@@ -54,9 +64,11 @@ class SchemaCompilerTest {
 
     @Test
     void strictFormatIsPassedThrough() {
-        SchemaCompiler.Validator validator = SchemaCompiler.compile(
+        CompiledSchema validator = SchemaCompiler.compile(
                 "{\"type\":\"string\",\"format\":\"email\"}");
         assertTrue(validator.isValid("not-an-email", false));
         assertFalse(validator.isValid("not-an-email", true));
+        assertDoesNotThrow(() -> validator.requireValid("not-an-email"));
+        assertThrows(ValidationException.class, () -> validator.requireValid("not-an-email", true));
     }
 }
