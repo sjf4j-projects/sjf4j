@@ -22,7 +22,7 @@ final class FilterPlan {
     /** Non-null entries require an exact-class guard before reading the property. */
     final String[] exactOwners;
     final NavigatorCodec codec;
-    final boolean project;
+    final boolean valueRaw;
     final Property propertyCodec;
     final boolean missingSuffix;
     final String externalScalar;
@@ -46,7 +46,7 @@ final class FilterPlan {
                        FilterPlan left, FilterPlan right, String functionName, FilterPlan[] arguments,
                        NavigatorCodec codec, boolean missingSuffix, String externalScalar, TypeMirror leafType,
                        String[] exactOwners, TypeMirror pathRootType, RegexMode regexMode,
-                       boolean project, Property propertyCodec) {
+                       boolean valueRaw, Property propertyCodec) {
         this.kind = kind;
         this.literal = literal;
         this.rooted = rooted;
@@ -61,7 +61,7 @@ final class FilterPlan {
         this.functionName = functionName;
         this.arguments = arguments;
         this.codec = codec;
-        this.project = project;
+        this.valueRaw = valueRaw;
         this.propertyCodec = propertyCodec;
         this.missingSuffix = missingSuffix;
         this.externalScalar = externalScalar;
@@ -76,9 +76,9 @@ final class FilterPlan {
     static FilterPlan path(boolean rooted, String[] members,
                            Object[] selectors, NodeAccess[] accessPrefix,
                            NavigatorCodec codec, boolean missingSuffix, String externalScalar, TypeMirror leafType,
-                           String[] exactOwners, TypeMirror pathRootType, boolean project, Property propertyCodec) {
+                           String[] exactOwners, TypeMirror pathRootType, boolean valueRaw, Property propertyCodec) {
         return new FilterPlan(Kind.PATH, null, rooted, members, selectors, accessPrefix,
-                null, null, null, null, null, codec, missingSuffix, externalScalar, leafType, exactOwners, pathRootType, RegexMode.NONE, project, propertyCodec);
+                null, null, null, null, null, codec, missingSuffix, externalScalar, leafType, exactOwners, pathRootType, RegexMode.NONE, valueRaw, propertyCodec);
     }
 
     static FilterPlan not(FilterPlan value) {
