@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject()`; named object reads honor explicit property codecs without changing stored-value access. ValueRaw access methods retain presence and the selected logical node kind; array elements use ordinary indexed access followed by projection.
 
 ### Changed
+- Align OBNT equality, hashing and duplicate detection with selected property/type-level ValueRaw codecs; atomic Map/List and null codec encodings compare only within the same codec kind. Path shares the projected equality/hash contract.
 - Make `Nodes` a default-configuration facade: move structural equality/hash, duplicate detection and inspection to `NodeWalker` with `NodeConfig`, and shallow copy and numeric conversions to `NodeMapper`. Runtime Path, Patch and Schema consume the implementation layer directly; existing `Nodes` APIs remain unchanged.
 - Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; present null and ordinary access semantics are unchanged.
 - Narrow ValueRaw to codec encoding and Optional unwrapping; preserve non-codec OBNT node representations, including native external nulls.
