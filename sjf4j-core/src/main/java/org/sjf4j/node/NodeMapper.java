@@ -1131,7 +1131,7 @@ public final class NodeMapper {
      */
     public static Object toValueRaw(Object node, NodeConfig config) {
         Asserts.notNull(config, "config");
-        return toValueRaw(node, config, null, null);
+        return toValueRaw(node, config, null, null, false);
     }
 
     /**
@@ -1143,11 +1143,12 @@ public final class NodeMapper {
     public static void toValueRaw(Object node, NodeConfig config, NodeWalker.Access out) {
         Asserts.notNull(config, "config");
         Asserts.notNull(out, "out");
-        toValueRaw(node, config, null, out);
+        toValueRaw(node, config, null, out, false);
     }
 
     // An explicit property codec takes precedence over the type-level format.
-    static Object toValueRaw(Object node, NodeConfig config, ValueInfo codec, NodeWalker.Access out) {
+    static Object toValueRaw(Object node, NodeConfig config, ValueInfo codec,
+                             NodeWalker.Access out, boolean allowUnknown) {
         while (node != null) {
             if (codec != null) {
                 Object raw = codec.valueToRaw(node);
@@ -1179,9 +1180,10 @@ public final class NodeMapper {
                 codec = ti.requireValueInfo(config.valueFormat(clazz));
                 continue;
             }
+            if (allowUnknown && ti.oneOfInfo != null) return _valueRaw(node, NodeKind.UNKNOWN, out);
             if (ti.externalNode != null) {
                 NodeKind kind = ti.externalNode.nodeKind(node);
-                if (kind == NodeKind.UNKNOWN) {
+                if (kind == NodeKind.UNKNOWN && !allowUnknown) {
                     throw new NodeException("unsupported external node type " + Types.name(node));
                 }
                 return _valueRaw(node, kind, out);
@@ -1191,6 +1193,7 @@ public final class NodeMapper {
                 node = Optionals.unwrap(node, ti.optionalKind);
                 continue;
             }
+            if (allowUnknown) return _valueRaw(node, NodeKind.UNKNOWN, out);
             throw new NodeException("unsupported node type " + Types.name(node));
         }
         return _valueRaw(null, NodeKind.VALUE_NULL, out);
