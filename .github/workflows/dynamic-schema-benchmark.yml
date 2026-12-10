@@ -1,0 +1,78 @@
+name: Dynamic Schema Benchmark (JDK 25)
+
+on:
+  pull_request:
+    paths:
+      - "sjf4j-compiler/**"
+      - ".github/workflows/dynamic-schema-benchmark.yml"
+      - "scripts/analyze-dynamic-schema-benchmark.py"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Benchmark profile
+        required: true
+        type: choice
+        default: quick
+        options: [smoke, quick, full]
+
+permissions:
+  contents: read
+
+env:
+  PROFILE: ${{ inputs.profile || 'quick' }}
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compile isolated compiler JMH jar
+        run: ./gradlew :sjf4j-compiler:jmhJar
+      - name: Run validation and compilation on the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=build/performance/dynamic-schema
+          mkdir -p "$OUT"
+          JAR=$(find sjf4j-compiler/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)
+          test -n "$JAR"
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Profile: $PROFILE"
+            lscpu
+            java -version 2>&1
+          } > "$OUT/runner.txt"
+          case "$PROFILE" in
+            smoke)
+              VALIDATION=(-f 0 -wi 0 -i 1 -r 50ms)
+              COMPILATION=(-f 0 -wi 0 -i 1)
+              ;;
+            quick)
+              VALIDATION=(-f 1 -wi 3 -w 400ms -i 3 -r 400ms -prof gc)
+              COMPILATION=(-f 1 -wi 3 -i 5 -prof gc)
+              ;;
+            full)
+              VALIDATION=(-f 3 -wi 5 -w 1s -i 5 -r 1s -prof gc)
+              COMPILATION=(-f 3 -wi 5 -i 5 -prof gc)
+              ;;
+          esac
+          java -jar "$JAR" '.*DynamicValidationBenchmark\..*' -foe true "${VALIDATION[@]}" \
+            -rf json -rff "$OUT/validation.json" 2>&1 | tee "$OUT/validation.log"
+          java -jar "$JAR" '.*SchemaCompilationBenchmark\..*' -foe true "${COMPILATION[@]}" \
+            -rf json -rff "$OUT/compilation.json" 2>&1 | tee "$OUT/compilation.log"
+          python3 scripts/analyze-dynamic-schema-benchmark.py "$OUT" "$PROFILE" | tee "$OUT/report.md"
+          cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dynamic-schema-${{ env.PROFILE }}-${{ github.run_id }}
+          path: build/performance/dynamic-schema/
+          if-no-files-found: warn
+          retention-days: 30

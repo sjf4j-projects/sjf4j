@@ -51,3 +51,24 @@ the compiler.
 5. Integrate third-party evaluations with direct/fallback accounting.
 
 Run the focused tests with `./gradlew :sjf4j-compiler:test`.
+
+## Performance diagnostics
+
+The isolated compiler JMH jar avoids pulling javac/processor into the existing
+testbench Native Image benchmark. Validation compares Runtime, APT Compiled,
+Dynamic Compiled (both direct-only with an identical `Object` method signature)
+and NetworkNT on the same pre-parsed Jackson2 JsonNode, for valid and invalid
+simple/nested instances. Setup is excluded. Single-shot preparation separately
+measures parsing and formulating the runtime plan versus compiling and loading
+a new dynamic validator; it is warm-JVM per-schema cost, not JVM startup.
+
+```bash
+./gradlew :sjf4j-compiler:jmhJar
+java -jar sjf4j-compiler/build/libs/*-jmh.jar '.*DynamicValidationBenchmark.*' -f 1 -wi 3 -w 400ms -i 3 -r 400ms -prof gc
+java -jar sjf4j-compiler/build/libs/*-jmh.jar '.*SchemaCompilationBenchmark.*' -f 1 -wi 3 -i 5 -prof gc
+```
+
+Use JDK 25 for comparisons. The dedicated Dynamic Schema Benchmark workflow
+runs Quick on relevant PRs and supports Smoke/Quick/Full manually. Results
+include raw measurements, allocation and runner metadata. Full uses the
+per-method Best 2 Mean; Quick is diagnostic, not a release baseline.
