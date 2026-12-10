@@ -110,7 +110,7 @@ class NodeValueRawTest {
         NodeWalker.tryAccessForValueRawInObject(event, "absent", DEFAULT, access);
         assertValueRaw(access, false, null, NodeKind.UNKNOWN);
         Map<String, Object> raw = new LinkedHashMap<>();
-        NodeMapper.toValueRaw(Optional.of(new Encoded(raw)), DEFAULT, access);
+        NodeMapper.toValueRaw(Optional.of(new Encoded(raw)), access, DEFAULT);
         assertValueRaw(access, false, raw, NodeKind.VALUE_CODEC_MAP);
         assertSame(raw, access.node);
     }
@@ -182,24 +182,24 @@ class NodeValueRawTest {
         NodeWalker.Access access = new NodeWalker.Access();
         List<Object> list = Arrays.asList(WHEN, Optional.empty(), 3);
         NodeWalker.tryAccessForGetInArray(list, 0, access);
-        NodeMapper.toValueRaw(access.node, EPOCH, access);
+        NodeMapper.toValueRaw(access.node, access, EPOCH);
         assertValueRaw(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
         NodeWalker.tryAccessForGetInArray(list, -1, access);
-        NodeMapper.toValueRaw(access.node, DEFAULT, access);
+        NodeMapper.toValueRaw(access.node, access, DEFAULT);
         assertValueRaw(access, true, 3, NodeKind.VALUE_NUMBER);
         NodeWalker.tryAccessForGetInArray(list, 1, access);
-        NodeMapper.toValueRaw(access.node, DEFAULT, access);
+        NodeMapper.toValueRaw(access.node, access, DEFAULT);
         assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
         NodeWalker.tryAccessForGetInArray(list, 100, access);
         assertFalse(access.present);
-        NodeMapper.toValueRaw(Optional.of(list), DEFAULT, access);
+        NodeMapper.toValueRaw(Optional.of(list), access, DEFAULT);
         assertValueRaw(access, false, list, NodeKind.ARRAY_LIST);
         assertSame(list, access.node);
-        NodeMapper.toValueRaw(State.READY, DEFAULT, access);
+        NodeMapper.toValueRaw(State.READY, access, DEFAULT);
         assertValueRaw(access, false, State.READY, NodeKind.VALUE_STRING_ENUM);
-        NodeMapper.toValueRaw('c', DEFAULT, access);
+        NodeMapper.toValueRaw('c', access, DEFAULT);
         assertValueRaw(access, false, 'c', NodeKind.VALUE_STRING_CHARACTER);
-        NodeMapper.toValueRaw(new Encoded(null), DEFAULT, access);
+        NodeMapper.toValueRaw(new Encoded(null), access, DEFAULT);
         assertValueRaw(access, false, null, NodeKind.VALUE_CODEC_MAP);
         assertEquals(4, NodeMapper.toValueRaw(NodeWalker.getInArray(new int[]{4}, 0), DEFAULT));
         assertEquals("x", NodeMapper.toValueRaw(NodeWalker.getInArray(JsonArray.of("x"), 0), DEFAULT));
@@ -261,8 +261,8 @@ class NodeValueRawTest {
 
         NodeWalker.Access first = new NodeWalker.Access();
         NodeWalker.Access second = new NodeWalker.Access();
-        NodeMapper.toValueRaw(a, DEFAULT, first);
-        NodeMapper.toValueRaw(b, DEFAULT, second);
+        NodeMapper.toValueRaw(a, first, DEFAULT);
+        NodeMapper.toValueRaw(b, second, DEFAULT);
         assertTrue(NodeWalker.equals(first.node, first.kind, second.node, second.kind, DEFAULT));
         assertEquals(NodeWalker.hash(a, DEFAULT), NodeWalker.hash(first.node, first.kind, DEFAULT));
         assertFalse(NodeWalker.equals(first.node, first.kind, left, NodeKind.OBJECT_MAP, DEFAULT));
@@ -297,10 +297,10 @@ class NodeValueRawTest {
         assertFalse(NodeWalker.equals(member, Collections.singletonMap("value", new Object()), DEFAULT));
         NodeWalker.Access access = new NodeWalker.Access();
         access.present = true;
-        NodeMapper.toValueRaw(unknown, DEFAULT, access);
+        NodeMapper.toValueRaw(unknown, access, DEFAULT);
         assertValueRaw(access, true, unknown, NodeKind.UNKNOWN);
         assertSame(unknown, access.node);
-        NodeMapper.toValueRaw(Optional.of(unknown), DEFAULT, access);
+        NodeMapper.toValueRaw(Optional.of(unknown), access, DEFAULT);
         assertValueRaw(access, true, unknown, NodeKind.UNKNOWN);
         assertSame(unknown, access.node);
 

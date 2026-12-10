@@ -86,7 +86,7 @@ class NodeMapperExternalCoverageTest {
             assertEquals(NodeKind.ARRAY_EXTERNAL, access.kind);
             Object element = NodeWalker.getInArray(array, 0);
             NodeWalker.tryAccessForGetInArray(array, 0, access);
-            NodeMapper.toValueRaw(access.node, NodeConfig.DEFAULT, access);
+            NodeMapper.toValueRaw(access.node, access, NodeConfig.DEFAULT);
             assertTrue(access.present);
             assertSame(element, access.node);
             assertEquals(NodeKind.VALUE_NUMBER_EXTERNAL, access.kind);

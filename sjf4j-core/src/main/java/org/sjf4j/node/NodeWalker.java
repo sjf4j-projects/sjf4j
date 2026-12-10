@@ -722,7 +722,7 @@ public final class NodeWalker {
                 if (property != null && property.gettable) {
                     Object value = property.invokeGetter(node);
                     if (out != null) out.present = true;
-                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out);
+                    return NodeMapper.toValueRaw(value, property.valueInfo, out, config);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
@@ -730,7 +730,7 @@ public final class NodeWalker {
         if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
         if (strict) accessForGetInObject(node, key, out);
         else tryAccessForGetInObject(node, key, out);
-        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out) : null;
+        return out.present ? NodeMapper.toValueRaw(out.node, null, out, config) : null;
     }
 
     /**
@@ -1685,12 +1685,12 @@ public final class NodeWalker {
         if (sourceKind.isValueCodec() || targetKind.isValueCodec()) {
             Access access = new Access();
             if (sourceKind.isValueCodec()) {
-                NodeMapper.toValueRaw(source, config, access);
+                NodeMapper.toValueRaw(source, access, config);
                 source = access.node;
                 sourceKind = access.kind;
             }
             if (targetKind.isValueCodec()) {
-                NodeMapper.toValueRaw(target, config, access);
+                NodeMapper.toValueRaw(target, access, config);
                 target = access.node;
                 targetKind = access.kind;
             }
@@ -1777,7 +1777,7 @@ public final class NodeWalker {
         }
         if (kind.isValueCodec()) {
             Access access = new Access();
-            NodeMapper.toValueRaw(node, config, access);
+            NodeMapper.toValueRaw(node, access, config);
             node = access.node;
             kind = access.kind;
         }

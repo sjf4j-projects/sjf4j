@@ -1129,7 +1129,7 @@ public final class NodeMapper {
      */
     public static Object toValueRaw(Object node, NodeConfig config) {
         Asserts.notNull(config, "config");
-        return toValueRaw(node, config, null, null);
+        return toValueRaw(node, null, null, config);
     }
 
     /**
@@ -1139,15 +1139,15 @@ public final class NodeMapper {
      * Unknown values retain their identity and UNKNOWN kind.
      * Other fields, including presence, are not changed.
      */
-    public static void toValueRaw(Object node, NodeConfig config, NodeWalker.Access out) {
+    public static void toValueRaw(Object node, NodeWalker.Access out, NodeConfig config) {
         Asserts.notNull(config, "config");
         Asserts.notNull(out, "out");
-        toValueRaw(node, config, null, out);
+        toValueRaw(node, null, out, config);
     }
 
     // An explicit property codec takes precedence over the type-level format.
-    static Object toValueRaw(Object node, NodeConfig config, ValueInfo codec,
-                             NodeWalker.Access out) {
+    static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
+                             NodeConfig config) {
         while (node != null) {
             if (codec != null) {
                 Object raw = codec.valueToRaw(node);

@@ -72,7 +72,7 @@ public final class PathSupport {
         if (node == null || node instanceof String || node instanceof Number
                 || node instanceof Boolean || node == NodeWalker.MISSING) return node;
         if (NodeKind.plainOf(node.getClass()).isContainer()) return node;
-        NodeMapper.toValueRaw(node, NodeConfig.DEFAULT, access);
+        NodeMapper.toValueRaw(node, access, NodeConfig.DEFAULT);
         return filterOperand(access);
     }
 
