@@ -64,7 +64,8 @@ public final class PathSupport {
     /** Reads a filter operand's last named member, preserving Nothing. */
     static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
         NodeWalker.tryAccessForValueRawInObject(owner, member, access, NodeConfig.DEFAULT);
-        return access.present ? filterOperand(access) : NodeWalker.MISSING;
+        if (!access.present) return NodeWalker.MISSING;
+        return access.kind.isValueCodec() ? codecRaw(access.node, access.kind) : access.node;
     }
 
     /** Converts a standalone filter operand or indexed element to ValueRaw. */
@@ -73,10 +74,6 @@ public final class PathSupport {
                 || node instanceof Boolean || node == NodeWalker.MISSING) return node;
         if (NodeKind.plainOf(node.getClass()).isContainer()) return node;
         NodeMapper.toValueRaw(node, access, NodeConfig.DEFAULT);
-        return filterOperand(access);
-    }
-
-    private static Object filterOperand(NodeWalker.Access access) {
         return access.kind.isValueCodec() ? codecRaw(access.node, access.kind) : access.node;
     }
 
