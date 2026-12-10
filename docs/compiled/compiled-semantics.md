@@ -40,7 +40,7 @@ atomic Value and is not a structural traversal target.
 - Path filter comparisons and built-in value-consuming functions project only the
   terminal singular operand, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Singular reads that need an
-  Object-only absence result share `Nodes.MISSING`; it is not an OBNT node.
+  Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node.
   `Access.present` remains the independent presence contract. Generated filters retain direct
   property/codec access and use a shared precomputed String/Integer selector array
   for dynamic suffixes and exact-class fallbacks, without per-candidate path arrays.

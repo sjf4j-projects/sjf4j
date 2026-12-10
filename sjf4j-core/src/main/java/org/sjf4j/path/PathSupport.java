@@ -38,25 +38,25 @@ public final class PathSupport {
         int end = selectors.length;
         if (start == end) return valueRaw(current, access);
         Object owner = _value(current, selectors, start, end - 1, access);
-        if (owner == null || owner == Nodes.MISSING) return Nodes.MISSING;
+        if (owner == null || owner == NodeWalker.MISSING) return NodeWalker.MISSING;
         Object selector = selectors[end - 1];
         if (selector instanceof String) return valueRawInObject(owner, (String) selector, access);
         NodeWalker.tryAccessForGetInArray(owner, (Integer) selector, access);
-        return access.present ? valueRaw(access.node, access) : Nodes.MISSING;
+        return access.present ? valueRaw(access.node, access) : NodeWalker.MISSING;
     }
 
     private static Object _value(Object current, Object[] selectors, int start, int end,
                                  NodeWalker.Access access) {
         Object node = current;
         for (int i = start; i < end; i++) {
-            if (node == null) return Nodes.MISSING;
+            if (node == null) return NodeWalker.MISSING;
             Object selector = selectors[i];
             if (selector instanceof String) {
                 NodeWalker.tryAccessForGetInObject(node, (String) selector, access);
             } else {
                 NodeWalker.tryAccessForGetInArray(node, (Integer) selector, access);
             }
-            if (!access.present) return Nodes.MISSING;
+            if (!access.present) return NodeWalker.MISSING;
             node = access.node;
         }
         return node;
@@ -65,13 +65,13 @@ public final class PathSupport {
     /** Reads a filter operand's last named member, preserving Nothing. */
     static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
         NodeWalker.tryAccessForValueRawInObject(owner, member, NodeConfig.DEFAULT, access);
-        return access.present ? projected(access) : Nodes.MISSING;
+        return access.present ? projected(access) : NodeWalker.MISSING;
     }
 
     /** Projects a standalone filter operand or indexed element. */
     public static Object valueRaw(Object node, NodeWalker.Access access) {
         if (node == null || node instanceof String || node instanceof Number
-                || node instanceof Boolean || node == Nodes.MISSING) return node;
+                || node instanceof Boolean || node == NodeWalker.MISSING) return node;
         if (NodeKind.plainOf(node.getClass()).isContainer()) return node;
         NodeMapper.toValueRaw(node, NodeConfig.DEFAULT, access);
         return projected(access);

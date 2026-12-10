@@ -3,7 +3,6 @@ package org.sjf4j.path;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
-import org.sjf4j.Nodes;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.RegexEngine;
@@ -27,11 +26,11 @@ class FilterExprTest {
         NodeWalker.Access access = new NodeWalker.Access();
         FilterExpr.PathExpr absent = new FilterExpr.PathExpr(JsonPath.parse("@.absent"));
         FilterExpr.PathExpr present = new FilterExpr.PathExpr(JsonPath.parse("@.nil"));
-        assertSame(Nodes.MISSING, absent.eval(root, root, access));
-        assertSame(Nodes.MISSING, absent.evalValue(root, root, access));
-        assertSame(Nodes.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, access));
-        assertSame(Nodes.MISSING, PathSupport.valueRaw(root, new Object[]{"absent"}, 0, access));
-        assertSame(Nodes.MISSING, PathSupport.valueRaw(Nodes.MISSING, access));
+        assertSame(NodeWalker.MISSING, absent.eval(root, root, access));
+        assertSame(NodeWalker.MISSING, absent.evalValue(root, root, access));
+        assertSame(NodeWalker.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, access));
+        assertSame(NodeWalker.MISSING, PathSupport.valueRaw(root, new Object[]{"absent"}, 0, access));
+        assertSame(NodeWalker.MISSING, PathSupport.valueRaw(NodeWalker.MISSING, access));
         assertSame(null, present.eval(root, root, access));
         assertSame(null, present.evalValue(root, root, access));
         assertSame(null, PathSupport.valueRaw(root, new Object[]{"nil"}, 0, access));
@@ -45,7 +44,7 @@ class FilterExprTest {
     @Test
     void testTruthAndComparisons() {
         assertFalse(FilterExpr.truth(null));
-        assertFalse(FilterExpr.truth(Nodes.MISSING));
+        assertFalse(FilterExpr.truth(NodeWalker.MISSING));
         assertTrue(FilterExpr.truth(true));
         assertFalse(FilterExpr.truth(false));
         assertFalse(FilterExpr.truth(0));
@@ -66,8 +65,8 @@ class FilterExprTest {
         assertTrue(FilterExpr.eq(1, 1L));
         assertFalse(FilterExpr.ge("a", 1));
         assertFalse(FilterExpr.le(true, false));
-        assertFalse(FilterExpr.eq(Nodes.MISSING, null));
-        assertFalse(FilterExpr.in(Nodes.MISSING, Collections.emptyList()));
+        assertFalse(FilterExpr.eq(NodeWalker.MISSING, null));
+        assertFalse(FilterExpr.in(NodeWalker.MISSING, Collections.emptyList()));
     }
 
     @Test
@@ -77,7 +76,7 @@ class FilterExprTest {
         FilterExpr.PathExpr age = new FilterExpr.PathExpr(JsonPath.parse("@.age"));
 
         assertEquals(2, age.eval(root, ((JsonArray) root.get("items")).get(0), new NodeWalker.Access()));
-        assertSame(Nodes.MISSING, age.eval(root, ((JsonArray) root.get("items")).get(1), new NodeWalker.Access()));
+        assertSame(NodeWalker.MISSING, age.eval(root, ((JsonArray) root.get("items")).get(1), new NodeWalker.Access()));
         assertEquals(null, age.eval(root, ((JsonArray) root.get("items")).get(2), new NodeWalker.Access()));
         assertEquals(Collections.singletonList(JsonObject.of("age", null)),
                 JsonPath.parse("$.items[?(@.age == null)]").find(root));

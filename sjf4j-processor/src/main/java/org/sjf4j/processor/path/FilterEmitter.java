@@ -216,7 +216,7 @@ final class FilterEmitter {
      */
     private void emitDirectPath(JavaWriter out, String helper, FilterPlan plan) {
         boolean stringPath = stringPaths.contains(plan);
-        String missing = stringPath ? "null" : "org.sjf4j.Nodes.MISSING";
+        String missing = stringPath ? "null" : "org.sjf4j.node.NodeWalker.MISSING";
         out.beginBlock("private static " + (stringPath ? "String " : "Object ") + helper +
                 "(Object node, org.sjf4j.node.NodeWalker.Access access)");
         out.line("if (node == null) return " + missing + ";");
@@ -372,7 +372,7 @@ final class FilterEmitter {
                 if (plan.members.length == 0) return "true";
                 if (plan.missingSuffix && plan.accessPrefix.length == 0) return "false";
                 return "(" + value(plan) +
-                        " != org.sjf4j.Nodes.MISSING)";
+                        " != org.sjf4j.node.NodeWalker.MISSING)";
             case NOT:
                 return "(!" + predicate(plan.left) + ")";
             case AND:
@@ -421,7 +421,7 @@ final class FilterEmitter {
                     return directPaths.get(plan) + "(" +
                             (plan.rooted ? "root" : "current") + ", access)";
                 }
-                if (plan.missingSuffix) return "org.sjf4j.Nodes.MISSING";
+                if (plan.missingSuffix) return "org.sjf4j.node.NodeWalker.MISSING";
                 if (plan.members.length == 0) {
                     String node = plan.rooted ? "root" : "current";
                     return plan.project ? "org.sjf4j.path.PathSupport.valueRaw(" + node + ", access)" : node;
