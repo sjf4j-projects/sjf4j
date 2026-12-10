@@ -53,6 +53,7 @@ class Fastjson2ReadOperations extends ReadOperations {
     @Override
     void emitArrayLoopStart(JavaWriter out) {
         out.beginBlock("while (!nativeParser.nextIfArrayEnd())");
+        out.line("org.sjf4j.backend.fastjson2.binding.Fastjson2NativeReadSupport.requireArrayElement(nativeParser);");
     }
 
     @Override
@@ -242,32 +243,14 @@ class Fastjson2ReadOperations extends ReadOperations {
     }
 
     @Override
-    void emitEnumFields(JavaWriter out, String type, String ordinals, String byHash, String hashes) {
+    void emitEnumFields(JavaWriter out, String type, String ordinals) {
         out.line("private static final " + type + "[] " + ordinals
                 + " = " + type + ".values();");
-        out.line("private static final " + type + "[] " + byHash
-                + " = " + ordinals + ".clone();");
-        out.line("private static final long[] " + hashes
-                + " = new long[" + ordinals + ".length];");
-        out.beginBlock("static");
-        out.beginBlock("for (int i = 0; i < " + ordinals + ".length; i++)");
-        out.line(type + " constant = " + ordinals + "[i];");
-        out.line("long hash = com.alibaba.fastjson2.util.Fnv.hashCode64(constant.name());");
-        out.line("int j = i;");
-        out.beginBlock("while (j > 0 && " + hashes + "[j - 1] > hash)");
-        out.line(hashes + "[j] = " + hashes + "[j - 1];");
-        out.line(byHash + "[j] = " + byHash + "[j - 1];");
-        out.line("j--;");
-        out.endBlock();
-        out.line(hashes + "[j] = hash;");
-        out.line(byHash + "[j] = constant;");
-        out.endBlock();
-        out.endBlock();
     }
 
     @Override
     void emitEnumHelper(JavaWriter out, String type, String method,
-                               String ordinals, String byHash, String hashes) {
+                               String ordinals) {
         out.beginBlock("private static " + type + " " + method
                 + "(org.sjf4j.backend.fastjson2.binding.Fastjson2Parser parser)"
                 + " throws java.io.IOException");
@@ -280,14 +263,7 @@ class Fastjson2ReadOperations extends ReadOperations {
         out.line("return null;");
         out.endBlock();
         out.beginBlock("if (nativeParser.isString())");
-        out.line("long hash = nativeParser.readValueHashCode();");
-        out.line("int index = java.util.Arrays.binarySearch(" + hashes + ", hash);");
-        out.beginBlock("if (index >= 0)");
-        out.line("return " + byHash + "[index];");
-        out.endBlock();
-        out.line("throw new IllegalArgumentException("
-                + "\"No enum constant \" + " + type + ".class.getName()"
-                + " + \".\" + nativeParser.getString());");
+        out.line("return " + type + ".valueOf(nativeParser.readString());");
         out.endBlock();
         out.beginBlock("if (nativeParser.isNumber())");
         out.line("int ordinal = nativeParser.readInt32Value();");

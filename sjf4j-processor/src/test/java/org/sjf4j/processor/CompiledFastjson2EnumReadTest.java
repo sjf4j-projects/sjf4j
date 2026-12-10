@@ -11,7 +11,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Native Fastjson2 Enum value hashes avoid constructing a String on successful reads. */
+/** Native Fastjson2 enum reads preserve exact names and ordinal semantics. */
 class CompiledFastjson2EnumReadTest {
 
     @Test
@@ -99,11 +99,14 @@ class CompiledFastjson2EnumReadTest {
                     ((java.util.Map<?, ?>) binderType.getMethod("readMap", String.class)
                             .invoke(binder, "{\"right\":\"SECOND\"}")).get("right"));
 
-            for (String invalid : new String[]{"\"NO_MATCH\"", "\"\"", "\"1\""}) {
+            for (String invalid : new String[]{"\"NO_MATCH\"", "\"\"", "\"1\"", "\"A\\u0000\"", "\"AB\\u0000\"", "\"SECOND\\u0000\""}) {
                 InvocationTargetException error = assertThrows(InvocationTargetException.class,
                         () -> fromString.invoke(binder, invalid), invalid);
                 BindingException failure = assertInstanceOf(BindingException.class, error.getCause(), invalid);
                 assertInstanceOf(IllegalArgumentException.class, failure.getCause(), invalid);
+                InvocationTargetException bytesError = assertThrows(InvocationTargetException.class,
+                        () -> fromBytes.invoke(binder, invalid.getBytes(StandardCharsets.UTF_8)), invalid);
+                assertInstanceOf(BindingException.class, bytesError.getCause(), invalid);
             }
             InvocationTargetException ordinalError = assertThrows(InvocationTargetException.class,
                     () -> fromString.invoke(binder, "100"));

@@ -66,9 +66,7 @@ final class EnumReadEmitter {
             String rawType = type.toString();
             String base = BindingNames.fieldType(type);
             String ordinals = names.enumField(type, "ordinals", base + "_ORDINALS");
-            String byHash = names.enumField(type, "byHash", base + "_BY_HASH");
-            String hashes = names.enumField(type, "hashes", base + "_HASHES");
-            operations.emitEnumFields(out, rawType, ordinals, byHash, hashes);
+            operations.emitEnumFields(out, rawType, ordinals);
         }
     }
 
@@ -83,8 +81,6 @@ final class EnumReadEmitter {
         String type = enumType.toString();
         String name = BindingNames.fieldType(enumType);
         String ordinals = names.enumField(enumType, "ordinals", name + "_ORDINALS");
-        String byHash = names.enumField(enumType, "byHash", name + "_BY_HASH");
-        String hashes = names.enumField(enumType, "hashes", name + "_HASHES");
-        operations.emitEnumHelper(out, type, method, ordinals, byHash, hashes);
+        operations.emitEnumHelper(out, type, method, ordinals);
     }
 }

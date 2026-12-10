@@ -100,7 +100,9 @@ class CompiledFastjson2NativeReadTest {
                     + "\"score\":1.5,\"ratio\":0.5,\"total\":4,\"small\":3,\"tiny\":2,\"boxed\":0,\"active\":true,"
                     + "\"count\":0,\"tags\":[\"a\",\"a\"],\"children\":[null,{\"id\":7}],\"oldName\":\"雪\",\"id\":1}";
             String extras = ordered.substring(0, ordered.length() - 1) + ",\"unknown\":{\"nested\":[1,null,{}]},\"id\":1}";
-            for (String json : List.of(ordered, reverse, extras)) {
+            String collision = ordered.substring(0, ordered.length() - 1)
+                    + ",\"id\\u0000\":99,\"oldName\\u0000\":\"wrong\"}";
+            for (String json : List.of(ordered, reverse, extras, collision)) {
                 byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
                 Object expected = portableType.getMethod("string", String.class).invoke(portable, json);
                 Object expectedBytes = portableType.getMethod("bytes", byte[].class).invoke(portable, bytes);
@@ -137,6 +139,16 @@ class CompiledFastjson2NativeReadTest {
             assertEquals(Map.of("id", 2), mixed.getClass().getField("extra").get(mixed));
             assertBean(portableType.getMethod("string", String.class).invoke(portable, ordered),
                     mixed.getClass().getField("bean").get(mixed));
+            Object mixedCollision = type.getMethod("mixed", byte[].class).invoke(binder,
+                    ("{\"bean\":" + collision + ",\"extra\":{}}").getBytes(StandardCharsets.UTF_8));
+            assertBean(portableType.getMethod("string", String.class).invoke(portable, ordered),
+                    mixedCollision.getClass().getField("bean").get(mixedCollision));
+            for (String invalid : List.of("{\"bean\":{\"tags\":[}", "{\"bean\":{\"tags\":[\"a\",}")) {
+                InvocationTargetException failure = assertThrows(InvocationTargetException.class,
+                        () -> type.getMethod("mixed", byte[].class)
+                                .invoke(binder, invalid.getBytes(StandardCharsets.UTF_8)), invalid);
+                assertInstanceOf(BindingException.class, failure.getCause(), invalid);
+            }
             for (String invalid : List.of("", "[]", "{\"children\":[{}", "{\"children\":[}",
                     "{\"unknown\":", "{\"count\":}", "{\"boxed\":}", "{\"tags\":[}", "{\"tags\":[\"a\"", "{} {}")) {
                 for (String method : List.of("string", "bytes")) {
