@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 55
     env:
       BENCH: ${{ matrix.backend }}EligibleReadBenchmark
-      BASE: 17a6cfa649519696669f5ae80649a194d07b07e0
+      BASE: ${{ matrix.backend == 'Jackson2' && 'f6b581509db6f570a62bd314cd12860749c66171' || 'aa1587b521b583ce5022048b23179e4446602dff' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,9 +55,7 @@ jobs:
           native=$(find sjf4j-testbench/build -name "${BENCH}\$Binding_Impl.java" -print -quit)
           portable=$(find sjf4j-testbench/build -name "${BENCH}\$PortableBinding_Impl.java" -print -quit)
           test -n "$native" && test -n "$portable"
-          expected=4
-          if [ "${{ matrix.backend }}" = Jackson3 ]; then expected=2; fi
-          test "$(grep -c '\.nativeParser()' "$native")" -eq "$expected"
+          test "$(grep -c '\.nativeParser()' "$native")" -eq 4
           if grep -q '\.nativeParser()' "$portable"; then exit 1; fi
           find . -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > results/head-jars.txt
       - name: Measure baseline on same runner
