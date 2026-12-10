@@ -1,0 +1,75 @@
+package org.sjf4j.compiler.schema;
+
+import org.junit.jupiter.api.Test;
+import org.sjf4j.compiler.CompilationException;
+import org.sjf4j.schema.ValidationException;
+import java.util.Collections;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SchemaCompilerTest {
+    @Test
+    void directValidation() {
+        assertTrue(SchemaCompiler.isAvailable());
+        DynamicValidator validator = SchemaCompiler.compile(
+                "{\"type\":\"object\",\"required\":[\"age\"],\"properties\":{\"age\":{\"type\":\"integer\",\"minimum\":18}}}");
+        assertTrue(validator.isValid(Collections.singletonMap("age", 18)));
+        assertFalse(validator.isValid(Collections.singletonMap("age", 17)));
+        assertFalse(validator.isValid(null));
+        assertFalse(validator.isValid(Collections.emptyMap()));
+        assertDoesNotThrow(() -> validator.requireValid(Collections.singletonMap("age", 18)));
+        ValidationException failure = assertThrows(ValidationException.class,
+                () -> validator.requireValid(Collections.singletonMap("age", 17)));
+        assertEquals("minimum", failure.getResult().getErrors().get(0).getKeyword());
+        assertThrows(ValidationException.class, () -> validator.requireValid(null));
+        assertTrue(SchemaCompiler.compile("true").isValid(null));
+        DynamicValidator reject = SchemaCompiler.compile("false");
+        assertFalse(reject.isValid(null));
+        assertThrows(ValidationException.class, () -> reject.requireValid(null));
+    }
+
+    @Test
+    void externalResourcesAreIsolated() {
+        String schema = "{\"$ref\":\"https://example.test/common\"}";
+        DynamicValidator strings = SchemaCompiler.compile(schema,
+                "{\"https://example.test/common\":{\"type\":\"string\"}}", false);
+        DynamicValidator integers = SchemaCompiler.compile(schema,
+                "{\"https://example.test/common\":{\"type\":\"integer\"}}", false);
+        assertTrue(strings.isValid("abc"));
+        assertFalse(strings.isValid(3));
+        assertTrue(integers.isValid(3));
+        assertFalse(integers.isValid("abc"));
+        assertNotSame(strings.getClass().getClassLoader(), integers.getClass().getClassLoader());
+    }
+
+    @Test
+    void explicitFallbackRetainsResources() {
+        String schema = "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
+                + "\"unevaluatedProperties\":false}";
+        assertThrows(CompilationException.class, () -> SchemaCompiler.compile(schema));
+        DynamicValidator validator = SchemaCompiler.compile(schema, "", true);
+        assertTrue(validator.isValid(Collections.singletonMap("a", 1)));
+        assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
+        assertDoesNotThrow(() -> validator.requireValid(Collections.singletonMap("a", 1)));
+        assertThrows(ValidationException.class, () -> validator.requireValid(Collections.singletonMap("c", 1)));
+    }
+
+    @Test
+    void diagnosticsAndLargeResource() {
+        assertThrows(CompilationException.class, () -> SchemaCompiler.compile("{broken"));
+        StringBuilder schema = new StringBuilder("{\"type\":\"integer\",\"description\":\"");
+        for (int i = 0; i < 70000; i++) schema.append('a');
+        schema.append("\"}");
+        assertTrue(SchemaCompiler.compile(schema.toString()).isValid(1));
+    }
+
+    @Test
+    void strictFormatIsPassedThrough() {
+        DynamicValidator validator = SchemaCompiler.compile(
+                "{\"type\":\"string\",\"format\":\"email\"}");
+        assertTrue(validator.isValid("not-an-email", false));
+        assertFalse(validator.isValid("not-an-email", true));
+        assertDoesNotThrow(() -> validator.requireValid("not-an-email"));
+        assertThrows(ValidationException.class, () -> validator.requireValid("not-an-email", true));
+    }
+}
