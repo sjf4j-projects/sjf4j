@@ -102,6 +102,81 @@ class SchemaSupportTest {
         assertEquals(event.declared.toString(), access.node);
     }
 
+    @Test
+    void directMemberReadsPreservePresenceAndReadEachGetterOnce() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        CountingBean bean = new CountingBean();
+        assertEquals(2000L, SchemaSupport.scalarValueInObject(bean, "when", NodeConfig.DEFAULT));
+        assertEquals(1, bean.calls);
+        SchemaSupport.accessScalarInObject(bean, "when", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertEquals(2000L, access.node);
+        assertEquals(2, bean.calls);
+        SchemaSupport.accessScalarInObject(bean, "absent", NodeConfig.DEFAULT, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertEquals(2, bean.calls);
+        bean.when = null;
+        SchemaSupport.accessScalarInObject(Optional.of(bean), "when", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        assertEquals(3, bean.calls);
+
+        CountingMap map = new CountingMap();
+        map.put("value", Optional.of(7));
+        map.put("nil", null);
+        SchemaSupport.accessScalarInObject(map, "value", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertEquals(7, access.node);
+        assertEquals(1, map.gets);
+        assertEquals(0, map.contains);
+        SchemaSupport.accessScalarInObject(map, "nil", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        SchemaSupport.accessScalarInObject(map, "absent", NodeConfig.DEFAULT, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+        assertEquals(3, map.gets);
+        assertEquals(2, map.contains);
+
+        JsonObject object = new JsonObject();
+        object.put("nil", null);
+        object.put("when", Instant.ofEpochMilli(2000));
+        SchemaSupport.accessScalarInObject(object, "when", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertEquals(Instant.ofEpochMilli(2000).toString(), access.node);
+        SchemaSupport.accessScalarInObject(object, "nil", NodeConfig.DEFAULT, access);
+        assertTrue(access.present);
+        assertNull(access.node);
+        SchemaSupport.accessScalarInObject(object, "absent", NodeConfig.DEFAULT, access);
+        assertFalse(access.present);
+        assertNull(access.node);
+    }
+
+    public static final class CountingBean {
+        private Instant when = Instant.ofEpochMilli(2000);
+        private int calls;
+
+        @NodeProperty(valueFormat = "epochMillis")
+        public Instant getWhen() {
+            calls++;
+            return when;
+        }
+    }
+
+    static final class CountingMap extends java.util.LinkedHashMap<String, Object> {
+        int gets;
+        int contains;
+        @Override public Object get(Object key) {
+            gets++;
+            return super.get(key);
+        }
+        @Override public boolean containsKey(Object key) {
+            contains++;
+            return super.containsKey(key);
+        }
+    }
+
     static final class Event {
         @NodeProperty(valueFormat = "epochMillis")
         public Instant declared;

@@ -88,10 +88,40 @@ public final class SchemaSupport {
     private static Object readScalar(Object owner, String key, NodeConfig config, NodeWalker.Access out) {
         Asserts.notNull(owner, "owner");
         Asserts.notNull(key, "key");
-        TypeInfo ownerInfo = owner instanceof Map || owner.getClass() == JsonObject.class
-                ? null : TypeRegistry.registerTypeInfo(owner.getClass());
+        if (owner instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) owner;
+            Object value = map.get(key);
+            if (out != null) out.present = value != null || map.containsKey(key);
+            Object scalar = scalarValue(value, null, config);
+            if (out != null) out.node = scalar;
+            return scalar;
+        }
+        if (owner.getClass() == JsonObject.class) {
+            JsonObject object = (JsonObject) owner;
+            Object value = object.getNode(key);
+            if (out != null) out.present = value != null || object.containsKey(key);
+            Object scalar = scalarValue(value, null, config);
+            if (out != null) out.node = scalar;
+            return scalar;
+        }
+
+        TypeInfo ownerInfo = TypeRegistry.registerTypeInfo(owner.getClass());
+        if (ownerInfo.externalNode == null && ownerInfo.pojoInfo != null
+                && !(owner instanceof JsonObject)) {
+            // Presence, getter and property-selected codec share one lookup.
+            PropertyInfo property = ownerInfo.pojoInfo.getPropertyNoAlias(key);
+            boolean present = property != null && property.gettable;
+            Object value = present ? property.invokeGetter(owner) : null;
+            Object scalar = scalarValue(value, present ? property.valueInfo : null, config);
+            if (out != null) {
+                out.present = present;
+                out.node = scalar;
+            }
+            return scalar;
+        }
+
         Object value;
-        if (ownerInfo != null && !(owner instanceof JsonObject) && ownerInfo.externalNode != null
+        if (!(owner instanceof JsonObject) && ownerInfo.externalNode != null
                 && ownerInfo.externalNode.jsonType(owner) == JsonType.OBJECT) {
             // Avoid resolving the same external owner metadata again in NodeWalker.
             // A heterogeneous external adapter may still return a codec-backed child.
@@ -104,7 +134,7 @@ public final class SchemaSupport {
             value = NodeWalker.getInObject(owner, key);
         }
         ValueInfo codec = null;
-        if (value != null && ownerInfo != null && ownerInfo.pojoInfo != null) {
+        if (value != null && ownerInfo.pojoInfo != null) {
             PropertyInfo property = ownerInfo.pojoInfo.getPropertyNoAlias(key);
             if (property != null && property.gettable) codec = property.valueInfo;
         }
