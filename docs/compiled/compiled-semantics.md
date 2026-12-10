@@ -40,7 +40,7 @@ atomic Value and is not a structural traversal target.
   the conversion overload changes only `node` and `kind`. For absent array
   elements, skip conversion. Ordinary access does not populate `kind`.
 - Path filter comparisons and built-in value-consuming functions convert only the
-  terminal singular operand to ValueRaw, honoring property codecs. Existence and ordinary
+  terminal singular value to ValueRaw, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Singular reads that need an
   Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node.
   `Access.present` remains the independent presence contract. Generated filters retain direct
@@ -49,8 +49,8 @@ atomic Value and is not a structural traversal target.
   Registered external scalars remain native until consumption, avoiding eager
   scalar boxing in Access.node. Locally declared compiled adapters may still
   directly extract scalar values because they need not be runtime-registered. Atomic
-  Map/List encodings and null-returning codecs are opaque filter operands;
-  same-kind encoded operands compare by raw equivalence, but never become
+  Map/List encodings and null-returning codecs retain their codec kinds;
+  same-kind encoded values compare by raw equivalence, but never become
   structural arrays/objects or logical null. Custom function arguments retain
   stored-node semantics; non-singular selections retain their node lists.
 - `@MappingOptions(dynamics = DynamicPolicy.STRICT)` configures conversion of a source
@@ -105,7 +105,7 @@ recursively. Non-null scalar codec encodings compare with equivalent ordinary
 scalar nodes. Map/List encodings and null-returning codecs remain opaque:
 only matching codec kinds compare by encoded value, never by equivalence to a
 structural node or logical null. Optional wrappers are transparent. The `equals` / `hash` overloads accepting `NodeKind` consume ValueRaw nodes
-and their resolved kinds; Path uses them for opaque operands. Schema const/enum retain their own
+and their resolved kinds; Path uses them for kind-sensitive encoded values. Schema const/enum retain their own
 raw-literal comparison policy. NodeConfig does not turn equality into
 serialization (for example, includeNulls does not omit members).
 

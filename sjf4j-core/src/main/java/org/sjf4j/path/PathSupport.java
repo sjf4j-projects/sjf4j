@@ -22,7 +22,7 @@ public final class PathSupport {
     private PathSupport() {
     }
 
-    /** Reads a filter operand, converting only the final selection to ValueRaw. */
+    /** Reads a filter value, converting only the final selection to ValueRaw. */
     public static Object valueRaw(Object current, Object[] selectors, int start,
                                   NodeWalker.Access access) {
         int end = selectors.length;
@@ -56,14 +56,14 @@ public final class PathSupport {
         return node;
     }
 
-    /** Reads a filter operand's last named member, preserving Nothing. */
+    /** Reads a filter's last named member, preserving Nothing. */
     static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
         NodeWalker.tryAccessForValueRawInObject(owner, member, access, NodeConfig.DEFAULT);
         if (!access.present) return NodeWalker.MISSING;
         return access.kind.isValueCodec() ? codecRaw(access.node, access.kind) : access.node;
     }
 
-    /** Converts a standalone filter operand or indexed element to ValueRaw. */
+    /** Converts a standalone filter value or indexed element to ValueRaw. */
     public static Object valueRaw(Object node, NodeWalker.Access access) {
         if (node == null || node instanceof String || node instanceof Number
                 || node instanceof Boolean || node == NodeWalker.MISSING) return node;
@@ -74,12 +74,12 @@ public final class PathSupport {
 
     /**
      * Adapts a generated codec call's raw result. Non-scalar encodings and
-     * null-returning codecs need an opaque filter operand: never classify their
+     * null-returning codecs retain their codec kind: never classify their
      * raw Java representation as a structural node or logical null.
      */
     public static Object codecRaw(Object raw, NodeKind kind) {
         if (raw != null && kind.jsonType().isValue()) return raw;
-        return new EncodedOperand(raw, kind);
+        return new EncodedValue(raw, kind);
     }
 
     /** Uses the exact cached property codec in a generated filter. */
@@ -96,21 +96,21 @@ public final class PathSupport {
         }
     }
 
-    // Only exceptional codec operands are boxed. Ordinary scalar and structural
-    // operands remain unwrapped; this is not an OBNT node or a public result type.
-    private static final class EncodedOperand {
+    // Only kind-sensitive codec values are boxed. Ordinary scalar and structural
+    // values remain unwrapped; this is not an OBNT node or a public result type.
+    private static final class EncodedValue {
         final Object raw;
         final NodeKind kind;
 
-        EncodedOperand(Object raw, NodeKind kind) {
+        EncodedValue(Object raw, NodeKind kind) {
             this.raw = raw;
             this.kind = kind;
         }
 
         @Override
         public boolean equals(Object other) {
-            if (!(other instanceof EncodedOperand)) return false;
-            EncodedOperand value = (EncodedOperand) other;
+            if (!(other instanceof EncodedValue)) return false;
+            EncodedValue value = (EncodedValue) other;
             return NodeWalker.equals(raw, kind, value.raw, value.kind, NodeConfig.DEFAULT);
         }
 
@@ -120,20 +120,20 @@ public final class PathSupport {
         }
     }
 
-    static JsonType operandType(Object value) {
-        return value instanceof EncodedOperand ? JsonType.UNKNOWN : JsonType.of(value);
+    static JsonType jsonType(Object value) {
+        return value instanceof EncodedValue ? JsonType.UNKNOWN : JsonType.of(value);
     }
 
-    static boolean operandEquals(Object left, Object right) {
-        if (left instanceof EncodedOperand || right instanceof EncodedOperand) {
-            if (!(left instanceof EncodedOperand) || !(right instanceof EncodedOperand)) return false;
+    static boolean equals(Object left, Object right) {
+        if (left instanceof EncodedValue || right instanceof EncodedValue) {
+            if (!(left instanceof EncodedValue) || !(right instanceof EncodedValue)) return false;
             return left.equals(right);
         }
         return NodeWalker.equals(left, right, NodeConfig.DEFAULT);
     }
 
     static boolean isNullEncoding(Object value) {
-        return value instanceof EncodedOperand && ((EncodedOperand) value).raw == null;
+        return value instanceof EncodedValue && ((EncodedValue) value).raw == null;
     }
 
     // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.
@@ -156,29 +156,29 @@ public final class PathSupport {
 
     // RFC 9535: either non-string argument yields LogicalFalse.
     public static boolean match(Object target, Object argument, RegexEngine engine) {
-        if (operandType(target) != JsonType.STRING ||
-                operandType(argument) != JsonType.STRING) return false;
+        if (jsonType(target) != JsonType.STRING ||
+                jsonType(argument) != JsonType.STRING) return false;
         String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         String pattern = NodeMapper.toString(argument, NodeConfig.DEFAULT);
         return text != null && pattern != null && compileRegex(engine, pattern).matches(text);
     }
 
     public static boolean search(Object target, Object argument, RegexEngine engine) {
-        if (operandType(target) != JsonType.STRING ||
-                operandType(argument) != JsonType.STRING) return false;
+        if (jsonType(target) != JsonType.STRING ||
+                jsonType(argument) != JsonType.STRING) return false;
         String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         String pattern = NodeMapper.toString(argument, NodeConfig.DEFAULT);
         return text != null && pattern != null && compileRegex(engine, pattern).find(text);
     }
 
     public static boolean match(Object target, Regex compiled) {
-        if (operandType(target) != JsonType.STRING) return false;
+        if (jsonType(target) != JsonType.STRING) return false;
         String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         return text != null && compiled.matches(text);
     }
 
     public static boolean search(Object target, Regex compiled) {
-        if (operandType(target) != JsonType.STRING) return false;
+        if (jsonType(target) != JsonType.STRING) return false;
         String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         return text != null && compiled.find(text);
     }

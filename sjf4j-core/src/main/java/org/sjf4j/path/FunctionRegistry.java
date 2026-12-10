@@ -159,7 +159,7 @@ public class FunctionRegistry {
             if (args.length != 0)
                 throw new NodeException("length(): expected exactly 0 arguments, but got " + args.length);
             Object node = target;
-            switch (PathSupport.operandType(node)) {
+            switch (PathSupport.jsonType(node)) {
                 case STRING:
                     String text = NodeMapper.toString(node, NodeConfig.DEFAULT);
                     return text == null ? null : text.length();
@@ -176,7 +176,7 @@ public class FunctionRegistry {
             if (args.length != 0)
                 throw new NodeException("count(): expected exactly 0 arguments, but got " + args.length);
             Object node = target;
-            switch (PathSupport.operandType(node)) {
+            switch (PathSupport.jsonType(node)) {
                 case ARRAY:
                     return NodeWalker.sizeInArray(node);
             }

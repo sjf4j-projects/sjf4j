@@ -241,7 +241,7 @@ public interface FilterExpr {
             if (expr instanceof PathExpr) {
                 PathExpr pathExpr = (PathExpr) expr;
                 if (!pathExpr.path.singleGet && pathExpr.path.tail() instanceof PathSegment.Function) {
-                    JsonType type = PathSupport.operandType(value);
+                    JsonType type = PathSupport.jsonType(value);
                     if (type.isArray() || type.isObject()) {
                         throw new NodeException("filter comparison path '" + pathExpr.path + "' function returned " + type + "; comparison requires scalar output");
                     }
@@ -495,7 +495,7 @@ public interface FilterExpr {
      */
     static boolean eq(Object a, Object b) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        return PathSupport.operandEquals(a, b);
+        return PathSupport.equals(a, b);
     }
 
     /**
@@ -503,8 +503,8 @@ public interface FilterExpr {
      */
     static boolean gt(Object a, Object b) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        JsonType bjt = PathSupport.operandType(b);
+        JsonType ajt = PathSupport.jsonType(a);
+        JsonType bjt = PathSupport.jsonType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
             Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
             Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
@@ -523,8 +523,8 @@ public interface FilterExpr {
      */
     static boolean ge(Object a, Object b) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        JsonType bjt = PathSupport.operandType(b);
+        JsonType ajt = PathSupport.jsonType(a);
+        JsonType bjt = PathSupport.jsonType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
             Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
             Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
@@ -543,8 +543,8 @@ public interface FilterExpr {
      */
     static boolean lt(Object a, Object b) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        JsonType bjt = PathSupport.operandType(b);
+        JsonType ajt = PathSupport.jsonType(a);
+        JsonType bjt = PathSupport.jsonType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
             Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
             Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
@@ -563,8 +563,8 @@ public interface FilterExpr {
      */
     static boolean le(Object a, Object b) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        JsonType bjt = PathSupport.operandType(b);
+        JsonType ajt = PathSupport.jsonType(a);
+        JsonType bjt = PathSupport.jsonType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
             Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
             Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
@@ -587,7 +587,7 @@ public interface FilterExpr {
         if (a == null) return false;
         Pattern p = (Pattern) b;
 
-        JsonType ajt = PathSupport.operandType(a);
+        JsonType ajt = PathSupport.jsonType(a);
         if (ajt.isString()) {
             String text = NodeMapper.toString(a, NodeConfig.DEFAULT);
             return text != null && p.matcher(text).find();
@@ -610,7 +610,7 @@ public interface FilterExpr {
      */
     static boolean matchRegex(Object a, Regex regex) {
         if (a == null) return false;
-        JsonType ajt = PathSupport.operandType(a);
+        JsonType ajt = PathSupport.jsonType(a);
         if (ajt.isString()) {
             String text = NodeMapper.toString(a, NodeConfig.DEFAULT);
             return text != null && regex.find(text);
@@ -630,7 +630,7 @@ public interface FilterExpr {
      */
     static boolean in(Object a, Object b) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        if (!PathSupport.operandType(b).isArray()) return false;
+        if (!PathSupport.jsonType(b).isArray()) return false;
         return NodeWalker.anyMatchInArray(b, (i, v) -> eq(a, v));
     }
 
@@ -642,7 +642,7 @@ public interface FilterExpr {
      */
     static boolean truth(Object x) {
         if (x == null || x == NodeWalker.MISSING || PathSupport.isNullEncoding(x)) return false;
-        JsonType xjt = PathSupport.operandType(x);
+        JsonType xjt = PathSupport.jsonType(x);
         if (xjt.isNull()) return false;
         if (xjt.isBoolean()) return Boolean.TRUE.equals(NodeMapper.toBoolean(x, NodeConfig.DEFAULT));
         if (xjt.isNumber()) {
