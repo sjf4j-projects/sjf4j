@@ -149,16 +149,19 @@ Binding metadata or native cursor requirements to other compiled modules.
 scalar/enum instruction generation. `ReadEmitter` owns construction,
 property assignment, OneOf, codec selection and recursive helper planning.
 A fully native strategy is selected only when the entire recursive read plan
-is supported, without generated runtime dispatch. Jackson 2 and Jackson 3
-support owned byte/stream and String/Reader inputs. Jackson and Fastjson2
-support native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
+is supported, without generated runtime dispatch. Jackson 2, Jackson 3,
+Fastjson2 and Gson support owned byte/stream and String/Reader inputs,
+native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
 raw OBNT graphs, and statically resolved POJO/creator plans, including recursive
 references. UUID and selected temporal codecs may use native instructions only
 when the initialized ValueInfo is the original built-in codec and no alternate
 JSON shape is selectable (or the format is explicit). Otherwise the whole plan falls
 back before acquiring the native cursor. Ineligible
 Fastjson2 plans retain hybrid packed-name and native scalar optimizations;
-ineligible Jackson plans retain portable traversal. Explicit
+ineligible Jackson and Gson plans retain portable traversal. A fallback is
+not Full Native. Native helpers pass the same native cursor throughout the
+supported graph; acquiring the cursor or using the adapter at each nested
+value is not considered Full Native. Explicit
 `Implementation.PORTABLE` disables native cursor specialization.
 Fastjson2 packed-name matches compare complete encoded names; hash fallback
 confirms the decoded property name (including aliases) before assignment.
@@ -180,7 +183,10 @@ scalars and typed raw values, retaining null-specialized string member helpers
 and indexed list traversal. Built-in UUID and temporal writes bypass generic
 streaming callbacks when the selected codec identity matches; custom codecs and
 dynamic values retain their semantic streaming fallback. Fastjson2 retains its
-specialized native writer and UTF-8/UTF-16 encoded names.
+specialized native writer and UTF-8/UTF-16 encoded names, including
+direct built-in codec and Number writes. Native write entry points acquire
+the writer once and pass it into every structural helper. Wrappers remain
+available only for lifecycle management and genuine semantic fallback.
 `StructuralWriteEmitter` owns traversal and null inclusion; `WriteEmitter`
 owns value dispatch, recursive helpers, codec selection and runtime fallback.
 `@CompiledBinder(implementation = Implementation.NATIVE_FIRST)` (default)
