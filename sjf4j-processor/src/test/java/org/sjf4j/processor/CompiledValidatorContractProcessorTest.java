@@ -74,7 +74,8 @@ class CompiledValidatorContractProcessorTest {
         String generated = result.generatedSource("fixture/Check_Impl.java");
         assertTrue(generated.contains(".containsKey(\"b\")"), generated);
         assertTrue(generated.contains("SchemaSupport.scalarValueInObject("), generated);
-        assertTrue(generated.contains(".keySet()"), generated);
+        assertTrue(generated.contains(".size()"), generated);
+        assertFalse(generated.contains(".keySet()"), generated);
         assertFalse(generated.contains("Nodes.getInObject("), generated);
     }
 

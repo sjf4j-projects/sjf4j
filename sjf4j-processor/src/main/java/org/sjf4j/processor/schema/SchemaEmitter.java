@@ -204,13 +204,9 @@ final class SchemaEmitter {
                               String prefix, String onFailure) {
         List<String> statements = new ArrayList<String>();
         String adapter = owner == null ? null : owner.externalAdapter;
+        String count = objectSize(check, adapter, variable);
         if ((check.minProperties != null && check.minProperties > 0)
                 || check.maxProperties != null) {
-            String count = adapter != null ? adapter + ".sizeInObject(" + variable + ")"
-                    : check.jsonObject ? variable + ".size()"
-                    : check.dynamic
-                    ? "org.sjf4j.node.NodeWalker.sizeInObject(" + variable + ")"
-                    : Integer.toString(check.staticPropertyCount);
             if (check.minProperties != null && check.minProperties > 0) {
                 statements.add("if (" + count + " < " + check.minProperties + ") " + fail(onFailure, check.minPropertiesDiagnostic));
             }
@@ -289,7 +285,12 @@ final class SchemaEmitter {
             }
             // Coverage belongs only to sibling properties and patternProperties.
             // Applicators and dependentSchemas do not contribute to this set.
-            if (check.additionalPropertiesFalse || check.additionalPropertiesCheck != null
+            if (closedRequiredObject(check)) {
+                // All allowed names are already proven present by required.
+                // A larger cardinality is exactly an additional member.
+                statements.add("if (" + count + " > " + check.allowedNames.size() + ") "
+                        + fail(onFailure, check.additionalPropertiesDiagnostic));
+            } else if (check.additionalPropertiesFalse || check.additionalPropertiesCheck != null
                     || !check.patternProperties.isEmpty()) {
                 String key = locals.newName("key");
                 String covered = locals.newName("covered");
@@ -398,6 +399,29 @@ final class SchemaEmitter {
             if (conditional) statements.add("}");
         }
         return statements;
+    }
+
+    /** Only a closed, pattern-free scope with every allowed name required admits a size proof. */
+    private static boolean closedRequiredObject(SchemaCheck.ObjectCheck check) {
+        if (!check.additionalPropertiesFalse || !check.patternProperties.isEmpty()) return false;
+        for (String allowed : check.allowedNames) {
+            boolean required = false;
+            for (SchemaCheck.Required member : check.required) {
+                if (allowed.equals(member.name)) {
+                    required = true;
+                    break;
+                }
+            }
+            if (!required) return false;
+        }
+        return true;
+    }
+
+    private static String objectSize(SchemaCheck.ObjectCheck check, String adapter, String variable) {
+        if (adapter != null) return adapter + ".sizeInObject(" + variable + ")";
+        if (check.jsonObject) return variable + ".size()";
+        return check.dynamic ? "org.sjf4j.node.NodeWalker.sizeInObject(" + variable + ")"
+                : Integer.toString(check.staticPropertyCount);
     }
 
     private static String objectContains(SchemaCheck.ObjectCheck check, String adapter,

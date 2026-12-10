@@ -1,6 +1,7 @@
 package org.sjf4j.schema;
 
 import org.sjf4j.JsonObject;
+import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.Binder;
@@ -73,28 +74,47 @@ public final class SchemaSupport {
         Asserts.notNull(config, "config");
         // The declared member metadata belongs to the actual object, not the wrapper.
         if (owner instanceof Optional<?>) owner = Optionals.unwrapAll(owner);
-        return scalarValue(owner, key, NodeWalker.getInObject(owner, key), config);
+        return readScalar(owner, key, config, null);
     }
 
     /** Reads presence and the scalar codec representation together. */
     public static void accessScalarInObject(Object owner, String key, NodeConfig config, NodeWalker.Access out) {
         Asserts.notNull(config, "config");
+        Asserts.notNull(out, "out");
         if (owner instanceof Optional<?>) owner = Optionals.unwrapAll(owner);
-        NodeWalker.accessForGetInObject(owner, key, out);
-        if (out.present) out.node = scalarValue(owner, key, out.node, config);
+        readScalar(owner, key, config, out);
     }
 
-    private static Object scalarValue(Object owner, String key, Object value, NodeConfig config) {
-        if (value == null) return null;
-
-        ValueInfo codec = null;
-        if (!(owner instanceof Map) && owner.getClass() != JsonObject.class) {
-            TypeInfo ownerInfo = TypeRegistry.registerTypeInfo(owner.getClass());
-            if (ownerInfo.pojoInfo != null) {
-                PropertyInfo property = ownerInfo.pojoInfo.getPropertyNoAlias(key);
-                if (property != null && property.gettable) codec = property.valueInfo;
-            }
+    private static Object readScalar(Object owner, String key, NodeConfig config, NodeWalker.Access out) {
+        Asserts.notNull(owner, "owner");
+        Asserts.notNull(key, "key");
+        TypeInfo ownerInfo = owner instanceof Map || owner.getClass() == JsonObject.class
+                ? null : TypeRegistry.registerTypeInfo(owner.getClass());
+        Object value;
+        if (ownerInfo != null && !(owner instanceof JsonObject) && ownerInfo.externalNode != null
+                && ownerInfo.externalNode.jsonType(owner) == JsonType.OBJECT) {
+            // Avoid resolving the same external owner metadata again in NodeWalker.
+            // A heterogeneous external adapter may still return a codec-backed child.
+            value = ownerInfo.externalNode.getInObject(owner, key);
+            if (out != null) out.present = value != null || ownerInfo.externalNode.containsInObject(owner, key);
+        } else if (out != null) {
+            NodeWalker.accessForGetInObject(owner, key, out);
+            value = out.node;
+        } else {
+            value = NodeWalker.getInObject(owner, key);
         }
+        ValueInfo codec = null;
+        if (value != null && ownerInfo != null && ownerInfo.pojoInfo != null) {
+            PropertyInfo property = ownerInfo.pojoInfo.getPropertyNoAlias(key);
+            if (property != null && property.gettable) codec = property.valueInfo;
+        }
+        Object scalar = scalarValue(value, codec, config);
+        if (out != null) out.node = scalar;
+        return scalar;
+    }
+
+    private static Object scalarValue(Object value, ValueInfo codec, NodeConfig config) {
+        if (value == null) return null;
 
         if (codec == null) {
             while (NodeKind.plainOf(value.getClass()) == NodeKind.UNKNOWN) {

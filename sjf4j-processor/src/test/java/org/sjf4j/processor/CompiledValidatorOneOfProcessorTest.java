@@ -68,7 +68,8 @@ class CompiledValidatorOneOfProcessorTest {
         String generated = result.generatedSource("fixture/Validator_Impl.java");
         assertTrue(generated.contains("getClass() =="), generated);
         assertFalse(generated.contains(".isValid("), generated);
-        assertTrue(generated.contains("keySetInObject("), generated);
+        assertTrue(generated.contains("containsInObject("), generated);
+        assertTrue(generated.contains("sizeInObject("), generated);
     }
 
     @Test

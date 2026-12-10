@@ -102,6 +102,32 @@ class SchemaCompilerTest {
     }
 
     @Test
+    void closedRequiredObjectCardinalityMatchesRuntime() {
+        String schema = "{\"type\":\"object\",\"required\":[\"a\",\"b\"],"
+                + "\"properties\":{\"a\":true,\"b\":true},\"additionalProperties\":false}";
+        SchemaPlan runtime = JsonSchema.fromJson(schema).formulate();
+        DynamicValidator compiled = SchemaCompiler.compile(schema);
+        Map<String, Object> value = new java.util.LinkedHashMap<>();
+        value.put("a", null);
+        value.put("b", Optional.empty());
+        assertTrue(compiled.isValid(value));
+        assertDoesNotThrow(() -> compiled.requireValid(value));
+        value.put("extra", null);
+        assertEquals(runtime.isValid(value, false), compiled.isValid(value));
+        ValidationException error = assertThrows(ValidationException.class, () -> compiled.requireValid(value));
+        assertEquals("additionalProperties", error.getResult().getErrors().get(0).getKeyword());
+        value.remove("b");
+        assertFalse(compiled.isValid(value));
+        assertEquals("required", assertThrows(ValidationException.class,
+                () -> compiled.requireValid(value)).getResult().getErrors().get(0).getKeyword());
+        String optional = schema.replace("\"required\":[\"a\",\"b\"]", "\"required\":[\"a\"]");
+        DynamicValidator optionalCheck = SchemaCompiler.compile(optional);
+        assertFalse(optionalCheck.isValid(value));
+        value.remove("extra");
+        assertTrue(optionalCheck.isValid(value));
+    }
+
+    @Test
     void strictFormatIsPassedThrough() {
         DynamicValidator validator = SchemaCompiler.compile(
                 "{\"type\":\"string\",\"format\":\"email\"}");
