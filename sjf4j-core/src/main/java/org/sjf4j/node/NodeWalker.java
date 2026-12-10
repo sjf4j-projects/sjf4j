@@ -674,23 +674,24 @@ public final class NodeWalker {
      * explicit codec takes precedence over the configured type format.
      * Other members use the configured type codec. Missing members and
      * empty Optional values return Java null; non-codec nodes retain their
-     * representation, including native external nulls.
+     * representation, including native external nulls and unknown values.
      *
-     * @throws NodeException if the owner or selected node is unsupported
+     * @throws NodeException if the owner is not an object node
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
-        return _valueRawInObject(node, key, config, null, true, false);
+        return _valueRawInObject(node, key, config, null, true);
     }
 
     /**
      * Reads and converts a member to ValueRaw in {@code out.node}, retaining physical
      * presence and the selected logical representation in {@code out.kind}.
      * Missing members have null node and UNKNOWN kind. A present logical null
-     * has VALUE_NULL kind. Map/List codec encodings remain atomic value kinds.
+     * has VALUE_NULL kind. A present unknown value retains its identity and UNKNOWN
+     * kind. Map/List codec encodings remain atomic value kinds.
      */
     public static void accessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, true, false);
+        _valueRawInObject(node, key, config, out, true);
     }
 
     /**
@@ -699,11 +700,11 @@ public final class NodeWalker {
      */
     public static void tryAccessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, false, false);
+        _valueRawInObject(node, key, config, out, false);
     }
 
     private static Object _valueRawInObject(Object node, String key, NodeConfig config,
-                                            Access out, boolean strict, boolean allowUnknown) {
+                                            Access out, boolean strict) {
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
         if (out != null) {
@@ -721,7 +722,7 @@ public final class NodeWalker {
                 if (property != null && property.gettable) {
                     Object value = property.invokeGetter(node);
                     if (out != null) out.present = true;
-                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out, allowUnknown);
+                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
@@ -729,7 +730,7 @@ public final class NodeWalker {
         if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
         if (strict) accessForGetInObject(node, key, out);
         else tryAccessForGetInObject(node, key, out);
-        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out, allowUnknown) : null;
+        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out) : null;
     }
 
     /**
@@ -1732,8 +1733,8 @@ public final class NodeWalker {
                     Access left = new Access();
                     Access right = new Access();
                     for (String key : keySetInObject(source)) {
-                        _valueRawInObject(source, key, config, left, true, true);
-                        _valueRawInObject(target, key, config, right, true, true);
+                        accessForValueRawInObject(source, key, config, left);
+                        accessForValueRawInObject(target, key, config, right);
                         if (!right.present || !equals(left.node, left.kind, right.node, right.kind, config)) {
                             return false;
                         }
@@ -1804,7 +1805,7 @@ public final class NodeWalker {
                     Access access = new Access();
                     int result = 1;
                     for (String key : keySetInObject(node)) {
-                        _valueRawInObject(node, key, config, access, true, true);
+                        accessForValueRawInObject(node, key, config, access);
                         result += 31 * key.hashCode() + hash(access.node, access.kind, config);
                     }
                     return result;
