@@ -106,15 +106,11 @@ public class FunctionRegistry {
     }
 
     /**
-     * Invokes a registered function by name.
+     * Invokes a registered function by name. A non-null kind identifies an
+     * already converted ValueRaw target; null denotes an ordinary stored node.
      *
      * @throws NodeException when function is missing or invocation fails
      */
-    public static Object invoke(String name, Object target, Object[] args) {
-        return invoke(name, target, null, args);
-    }
-
-    /** Invokes a function with the resolved kind of an already converted target. */
     public static Object invoke(String name, Object target, NodeKind kind, Object[] args) {
         FunctionDescriptor fd = get(name);
         if (fd == null) throw new NodeException("function '" + name + "' does not exist");

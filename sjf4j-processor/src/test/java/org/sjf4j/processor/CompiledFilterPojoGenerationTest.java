@@ -45,7 +45,7 @@ class CompiledFilterPojoGenerationTest {
         assertTrue(generated.contains(".getExtra()"), generated);
         assertTrue(generated.contains("if (filterValue0 == null)"), generated);
         assertTrue(generated.contains("NodeWalker.MISSING"), generated);
-        assertTrue(generated.contains("PathSupport.valueRaw(filterValue0,"), generated);
+        assertTrue(generated.contains("NodeMapper.toValueRaw(filterValue0,"), generated);
         assertTrue(generated.contains("FilterExpr.compare("), generated);
         assertFalse(generated.contains(".evalTruth("), generated);
     }

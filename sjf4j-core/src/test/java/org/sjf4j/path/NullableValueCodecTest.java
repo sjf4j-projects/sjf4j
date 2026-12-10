@@ -80,16 +80,16 @@ class NullableValueCodecTest {
         assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, Arrays.asList(other, new Text("other")), null, pattern, null));
         assertTrue(FilterExpr.compare(FilterExpr.Op.MATCH, Arrays.asList(other, new Text("hello")), null, pattern, null));
 
-        assertEquals(5, FunctionRegistry.invoke("length", other, new Object[0]));
-        assertEquals(5, FunctionRegistry.invoke("length", new Text("hello"), new Object[0]));
-        assertEquals(false, FunctionRegistry.invoke("match", other, new Object[]{"hello"}));
-        assertEquals(false, FunctionRegistry.invoke("search", other, new Object[]{"hello"}));
-        assertEquals(false, FunctionRegistry.invoke("match", "hello", new Object[]{other}));
-        assertEquals(false, FunctionRegistry.invoke("search", "hello", new Object[]{other}));
-        assertEquals(true, FunctionRegistry.invoke("match", "hello", new Object[]{new Text("hello")}));
-        assertEquals(true, FunctionRegistry.invoke("search", "hello", new Object[]{new Text("ell")}));
-        assertEquals(true, FunctionRegistry.invoke("match", new Text("hello"), new Object[]{"hello"}));
-        assertEquals(true, FunctionRegistry.invoke("search", new Text("hello"), new Object[]{"ell"}));
+        assertEquals(5, FunctionRegistry.invoke("length", other, null, new Object[0]));
+        assertEquals(5, FunctionRegistry.invoke("length", new Text("hello"), null, new Object[0]));
+        assertEquals(false, FunctionRegistry.invoke("match", other, null, new Object[]{"hello"}));
+        assertEquals(false, FunctionRegistry.invoke("search", other, null, new Object[]{"hello"}));
+        assertEquals(false, FunctionRegistry.invoke("match", "hello", null, new Object[]{other}));
+        assertEquals(false, FunctionRegistry.invoke("search", "hello", null, new Object[]{other}));
+        assertEquals(true, FunctionRegistry.invoke("match", "hello", null, new Object[]{new Text("hello")}));
+        assertEquals(true, FunctionRegistry.invoke("search", "hello", null, new Object[]{new Text("ell")}));
+        assertEquals(true, FunctionRegistry.invoke("match", new Text("hello"), null, new Object[]{"hello"}));
+        assertEquals(true, FunctionRegistry.invoke("search", new Text("hello"), null, new Object[]{"ell"}));
     }
 
     @NodeValue

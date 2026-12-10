@@ -1136,11 +1136,12 @@ public final class NodeMapper {
      * representation in {@code out.kind}. Optional wrappers are transparent.
      * The selected codec's kind is retained even for Map/List encodings.
      * Unknown values retain their identity and UNKNOWN kind.
-     * Other fields, including presence, are not changed.
+     * Returns the same value recorded in {@code out.node}. Other fields,
+     * including presence, are not changed.
      */
-    public static void toValueRaw(Object node, NodeWalker.Access out, NodeConfig config) {
+    public static Object toValueRaw(Object node, NodeWalker.Access out, NodeConfig config) {
         Asserts.notNull(out, "out");
-        toValueRaw(node, null, out, config);
+        return toValueRaw(node, null, out, config);
     }
 
     /**

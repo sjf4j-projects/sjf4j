@@ -277,7 +277,7 @@ class PathRegexEngineTest {
             assertThrows(RegexRejectedException.class,
                     () -> JsonPath.parse("$[?" + name + "(@, '(a+)+')]"));
             assertThrows(RegexRejectedException.class,
-                    () -> FunctionRegistry.invoke(name, "a", new Object[]{"(a+)+"}));
+                    () -> FunctionRegistry.invoke(name, "a", null, new Object[]{"(a+)+"}));
             String path = "$[?" + name + "(@.name, @.pattern)]";
             assertThrows(RegexRejectedException.class,
                     () -> JsonPath.parse(path).find(input, Object.class));

@@ -25,16 +25,19 @@ public final class PathSupport {
     public static Object valueRaw(Object current, Object[] selectors, int start,
                                   NodeWalker.Access access) {
         int end = selectors.length;
-        if (start == end) return valueRaw(current, access);
+        if (start == end) return NodeMapper.toValueRaw(current, access, NodeConfig.DEFAULT);
         Object owner = value(current, selectors, start, end - 1, access);
         if (owner == null || owner == NodeWalker.MISSING) {
             access.kind = NodeKind.UNKNOWN;
             return NodeWalker.MISSING;
         }
         Object selector = selectors[end - 1];
-        if (selector instanceof String) return valueRawInObject(owner, (String) selector, access);
+        if (selector instanceof String) {
+            NodeWalker.tryAccessForValueRawInObject(owner, (String) selector, access, NodeConfig.DEFAULT);
+            return access.present ? access.node : NodeWalker.MISSING;
+        }
         NodeWalker.tryAccessForGetInArray(owner, (Integer) selector, access);
-        return valueRaw(access.present ? access.node : NodeWalker.MISSING, access);
+        return NodeMapper.toValueRaw(access.present ? access.node : NodeWalker.MISSING, access, NodeConfig.DEFAULT);
     }
 
     /**
@@ -56,26 +59,6 @@ public final class PathSupport {
             node = access.node;
         }
         return node;
-    }
-
-    /** Reads a filter's last named member, preserving Nothing. */
-    static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
-        NodeWalker.tryAccessForValueRawInObject(owner, member, access, NodeConfig.DEFAULT);
-        if (!access.present) return NodeWalker.MISSING;
-        return access.node;
-    }
-
-    /**
-     * Converts a selected node to ValueRaw and records its kind in access.
-     * Missing is kept as a sentinel; its kind is UNKNOWN.
-     */
-    public static Object valueRaw(Object node, NodeWalker.Access access) {
-        if (node == NodeWalker.MISSING) {
-            access.kind = NodeKind.UNKNOWN;
-            return node;
-        }
-        NodeMapper.toValueRaw(node, access, NodeConfig.DEFAULT);
-        return access.node;
     }
 
     // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.

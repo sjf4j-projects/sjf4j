@@ -110,7 +110,7 @@ class NodeValueRawTest {
         NodeWalker.tryAccessForValueRawInObject(event, "absent", access, DEFAULT);
         assertValueRaw(access, false, null, NodeKind.UNKNOWN);
         Map<String, Object> raw = new LinkedHashMap<>();
-        NodeMapper.toValueRaw(Optional.of(new Encoded(raw)), access, DEFAULT);
+        assertSame(raw, NodeMapper.toValueRaw(Optional.of(new Encoded(raw)), access, DEFAULT));
         assertValueRaw(access, false, raw, NodeKind.VALUE_CODEC_MAP);
         assertSame(raw, access.node);
     }

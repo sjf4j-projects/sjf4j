@@ -37,6 +37,8 @@ atomic Value and is not a structural traversal target.
   including atomic VALUE_CODEC_MAP/LIST. Do not infer structural shape from
   the converted Java object. Array elements and root nodes use
   `NodeMapper.toValueRaw(node, access, config)` after ordinary access if needed;
+  the method returns `access.node` directly. `PathSupport` only provides
+  selector-based traversal, not standalone value conversion.
   the conversion overload changes only `node` and `kind`. For absent array
   elements, skip conversion. Ordinary access does not populate `kind`.
 - Path filter comparisons and built-in value-consuming functions convert only the
