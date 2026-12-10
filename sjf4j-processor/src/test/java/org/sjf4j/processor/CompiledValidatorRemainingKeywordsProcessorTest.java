@@ -44,6 +44,29 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     }
 
     @Test
+    void homogeneousBooleanItemsDoNotMaintainAnIndex() throws Exception {
+        for (String type : new String[]{"Object", "int[]", "java.util.List<Integer>"}) {
+            NavigatorTestCompiler.Result result = compile(
+                    "{\"items\":{\"minimum\":1}}", type);
+            assertTrue(result.success, result.diagnostics());
+            String output = result.generatedSource("fixture/Validator_Impl.java");
+            assertFalse(output.contains("int index"), output);
+            assertFalse(output.contains("index++"), output);
+        }
+    }
+
+    @Test
+    void nativeArrayPrefixUsesDirectIndexAndSeparateSuffix() throws Exception {
+        NavigatorTestCompiler.Result result = compile(
+                "{\"prefixItems\":[{\"minimum\":1},true],\"items\":{\"minimum\":5}}", "int[]");
+        assertTrue(result.success, result.diagnostics());
+        String output = result.generatedSource("fixture/Validator_Impl.java");
+        assertTrue(output.contains("value[0]"), output);
+        assertTrue(output.contains(" = 2;"), output);
+        assertFalse(output.contains("index == "), output);
+    }
+
+    @Test
     void objectSizeAndTypeUnionAreDirect() throws Exception {
         for (String schema : new String[]{
                 "{\"type\":\"object\",\"minProperties\":1,\"maxProperties\":3}",
