@@ -37,9 +37,9 @@ class CompiledWriteRoutingBoundaryTest {
                 assertFalse(generated.contains("private static void _writeString("), backend);
             } else if (backend.startsWith("JACKSON")) {
                 assertTrue(generated.contains("private static void _writeString("), backend);
-                assertTrue(generated.contains(" generator, String value)"), backend);
-                assertTrue(generated.contains("_writeString(generator,"), backend);
-                assertFalse(generated.contains(".nativeGenerator()"), backend);
+                assertTrue(generated.contains(" nativeGenerator, String value)"), backend);
+                assertTrue(generated.contains("_writeString(nativeGenerator,"), backend);
+                assertTrue(generated.contains(".nativeGenerator()"), backend);
             } else {
                 assertTrue(generated.contains("private static void _writeString("),
                         backend + ": missing native String helper");

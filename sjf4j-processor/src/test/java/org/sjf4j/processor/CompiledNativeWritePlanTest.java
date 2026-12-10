@@ -46,12 +46,12 @@ class CompiledNativeWritePlanTest {
                         .contains(".nativeGenerator()"), backend);
             } else {
                 assertFalse(body(generated, "String writeAny(").contains(".nativeGenerator()"), backend);
-                assertFalse(body(generated, "String writeNumber(").contains(".nativeGenerator()"), backend);
+                assertEquals(backend.startsWith("JACKSON"), body(generated, "String writeNumber(").contains(".nativeGenerator()"), backend);
             }
             String bean = body(generated, "private void _writeBean" + suffix + "(");
-            assertEquals(!backend.startsWith("JACKSON"), bean.contains(".nativeGenerator()"), backend);
+            assertTrue(bean.contains(".nativeGenerator()"), backend);
             assertFalse(bean.contains("codecValue == null"), backend);
-            assertFalse(bean.contains("rawValue == null"), backend);
+            assertTrue(bean.contains("rawValue == null"), backend);
             assertTrue(bean.contains(".streamGenerator.write("), backend);
 
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {

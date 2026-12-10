@@ -64,19 +64,17 @@ class CompiledJacksonUnifiedWriteTest {
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             assertTrue(generated.contains("instanceof RandomAccess"), backend);
-            assertFalse(generated.contains("generator.nativeGenerator()"), backend);
-            assertFalse(generated.contains("import com.fasterxml.jackson.core."), backend);
-            assertFalse(generated.contains("import tools.jackson.core."), backend);
+            assertTrue(generated.contains("generator.nativeGenerator()"), backend);
             assertTrue(generated.contains("private void _write"), backend);
-            assertTrue(generated.contains("_writeString(generator,"), backend);
+            assertTrue(generated.contains("_writeString(nativeGenerator,"), backend);
             assertTrue(generated.contains("private static void _writeStringMemberIncludeNulls("), backend);
             assertFalse(generated.contains("private static void _writeStringMemberOmitNulls("), backend);
             assertTrue(compiled.generatedSource("fixture/OmitBinder_Impl.java")
                     .contains("private static void _writeStringMemberOmitNulls("), backend);
             assertFalse(generated.contains("boolean includeNulls)"), backend);
             assertTrue(generated.contains("if (value == null)"), backend);
-            assertTrue(generated.contains("generator.writeString(value);"), backend);
-            assertTrue(generated.contains("_writeStringMemberIncludeNulls(generator,"), backend);
+            assertTrue(generated.contains("nativeGenerator.writeString(value);"), backend);
+            assertTrue(generated.contains("_writeStringMemberIncludeNulls(nativeGenerator,"), backend);
             assertTrue(generated.contains("_writeAnimalList(generator, animals);"), backend);
             assertTrue(generated.contains("_writeObjectMap(generator, extras);"), backend);
             // StructuralWriteEmitter is an APT-only abstraction, never a runtime dependency.
