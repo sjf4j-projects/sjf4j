@@ -1,0 +1,37 @@
+package org.sjf4j.compiler.schema;
+
+import org.openjdk.jmh.annotations.*;
+import org.sjf4j.schema.JsonSchema;
+import org.sjf4j.schema.SchemaPlan;
+
+import java.util.concurrent.TimeUnit;
+
+/** Separates complete per-schema preparation from the steady-state validator. */
+@State(Scope.Thread)
+@BenchmarkMode(Mode.SingleShotTime)
+@OutputTimeUnit(TimeUnit.MILLISECONDS)
+@Warmup(iterations = 5)
+@Measurement(iterations = 5)
+@Fork(3)
+@Threads(1)
+public class SchemaCompilationBenchmark {
+    @Param({"simple", "nested"})
+    public String shape;
+
+    private String schema;
+
+    @Setup(Level.Trial)
+    public void setup() {
+        schema = SchemaWorkloads.schema(shape);
+    }
+
+    @Benchmark
+    public SchemaPlan formulate() {
+        return JsonSchema.fromJson(schema).formulate();
+    }
+
+    @Benchmark
+    public DynamicValidator compile() {
+        return SchemaCompiler.compile(schema);
+    }
+}
