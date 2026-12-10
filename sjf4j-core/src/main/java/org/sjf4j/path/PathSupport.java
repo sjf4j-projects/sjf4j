@@ -42,10 +42,7 @@ public final class PathSupport {
         int end = project ? members.length - 1 : members.length;
         for (int i = 0; i < end; i++) {
             String member = members[i];
-            if (node == null || !JsonType.of(node).isObject()) {
-                return FilterExpr.PathExpr.NOTHING;
-            }
-            NodeWalker.accessForGetInObject(node, member, access);
+            NodeWalker.tryAccessForGetInObject(node, member, access);
             if (!access.present) return FilterExpr.PathExpr.NOTHING;
             node = access.node;
         }
@@ -86,13 +83,10 @@ public final class PathSupport {
                 NodeWalker.tryAccessForGetInArray(node, (Integer) selector, access);
                 return access.present ? projectValue(access.node, access) : missing();
             }
-            JsonType type = JsonType.of(node);
             if (selector instanceof String) {
-                if (!type.isObject()) return FilterExpr.PathExpr.NOTHING;
-                NodeWalker.accessForGetInObject(node, (String) selector, access);
+                NodeWalker.tryAccessForGetInObject(node, (String) selector, access);
             } else {
-                if (!type.isArray()) return FilterExpr.PathExpr.NOTHING;
-                NodeWalker.accessForGetInArray(node, (Integer) selector, access);
+                NodeWalker.tryAccessForGetInArray(node, (Integer) selector, access);
             }
             if (!access.present) return FilterExpr.PathExpr.NOTHING;
             node = access.node;
@@ -150,6 +144,18 @@ public final class PathSupport {
             this.raw = raw;
             this.kind = kind;
         }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof EncodedOperand)) return false;
+            EncodedOperand value = (EncodedOperand) other;
+            return kind == value.kind && Nodes.equals(raw, value.raw);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * kind.hashCode() + Nodes.hash(raw);
+        }
     }
 
     static JsonType operandType(Object value) {
@@ -159,9 +165,7 @@ public final class PathSupport {
     static boolean operandEquals(Object left, Object right) {
         if (left instanceof EncodedOperand || right instanceof EncodedOperand) {
             if (!(left instanceof EncodedOperand) || !(right instanceof EncodedOperand)) return false;
-            EncodedOperand a = (EncodedOperand) left;
-            EncodedOperand b = (EncodedOperand) right;
-            return a.kind == b.kind && Nodes.equals(a.raw, b.raw);
+            return left.equals(right);
         }
         return Nodes.equals(left, right);
     }

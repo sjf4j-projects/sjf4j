@@ -41,6 +41,7 @@ class CompiledIndexedFilterGenerationTest {
         assertTrue(generated.contains("Integer.valueOf(-1)"), generated);
         assertTrue(generated.contains(".grades()"), generated);
         assertTrue(generated.contains(".minimums()"), generated);
+        assertTrue(generated.contains("PathSupport.indexedValueRaw("), generated);
         assertTrue(generated.contains("PathSupport.indexedValue("), generated);
         assertTrue(generated.contains("PathSupport.missing()"), generated);
         assertTrue(generated.contains("FilterExpr.compare("), generated);

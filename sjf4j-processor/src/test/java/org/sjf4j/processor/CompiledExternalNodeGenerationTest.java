@@ -74,7 +74,7 @@ class CompiledExternalNodeGenerationTest {
         assertFalse(generated.contains("(index, child) ->"), generated);
         assertFalse(generated.contains("JsonType.of(current)"), generated);
         assertFalse(generated.contains("if (current != null)"), generated);
-        assertTrue(generated.contains("PathSupport.value("), generated);
+        assertTrue(generated.contains("PathSupport.valueRaw("), generated);
         assertTrue(generated.contains("else if ("), generated);
         assertTrue(generated.contains("if (!shape.isObject() && !shape.isArray()) return;"), generated);
     }

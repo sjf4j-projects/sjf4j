@@ -59,6 +59,9 @@ class CompiledFilterValueRawTest {
         @FindByPath("$.items[?(length(@.encoded) == null)].name") List<String> atomic(Root root);
         @FindByPath("$.items[?(@.encoded[0])].name") List<String> atomicChild(Root root);
         @FindByPath("$.items[?(@.time == null)].name") List<String> nil(Root root);
+        @FindByPath("$.items[?(@.encoded == $.items[0].encoded)].name") List<String> atomicEquals(Root root);
+        @FindByPath("$.items[?(@.encoded == ['x'])].name") List<String> atomicNotArray(Root root);
+        @FindByPath("$.items[?(@.extra.time == null)].name") List<String> missingNotNull(Root root);
     }
 
     @Test
@@ -81,6 +84,9 @@ class CompiledFilterValueRawTest {
         check(root, "$.items[?(length(@.encoded) == null)].name", paths.atomic(root), List.of("a", "b"));
         check(root, "$.items[?(@.encoded[0])].name", paths.atomicChild(root), List.of());
         check(root, "$.items[?(@.time == null)].name", paths.nil(root), List.of("b"));
+        check(root, "$.items[?(@.encoded == $.items[0].encoded)].name", paths.atomicEquals(root), List.of("a"));
+        check(root, "$.items[?(@.encoded == ['x'])].name", paths.atomicNotArray(root), List.of());
+        check(root, "$.items[?(@.extra.time == null)].name", paths.missingNotNull(root), List.of());
         assertSame(a.time, JsonPath.parse("$.items[0].time").getNode(root));
         assertEquals(8, JsonPath.parse("$.items[0].day.length()").eval(root, Integer.class));
     }
