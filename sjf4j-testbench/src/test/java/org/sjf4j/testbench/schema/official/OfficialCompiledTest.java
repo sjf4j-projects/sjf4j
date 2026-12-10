@@ -42,9 +42,9 @@ public final class OfficialCompiledTest {
 
     /**
      * Explicit fallbacks verified against the unified upstream suite
-     * (revision 38dea932, November 2026). All cases below failed direct
+     * (revision 1d44bfe8, December 2026). All cases below failed direct
      * compilation with a specific unsupported cross-schema evaluated-location
-     * or custom-vocabulary diagnostic. Unknown groups always remain direct,
+     * tracking, adjacent references or custom-vocabulary diagnostic. Unknown groups always remain direct,
      * and the runner probes each fallback for stale entries.
      */
     private static Set<String> fallbackGroups(String draft) {
@@ -56,21 +56,24 @@ public final class OfficialCompiledTest {
             fallback(groups, "ref.json", 13);
             fallback(groups, "unevaluatedItems.json",
                     11, 12, 13, 15, 17, 19, 21, 25, 28, 30, 33, 35, 37, 45);
+            // Group 46 combines unevaluatedItems and unevaluatedProperties.
             fallback(groups, "unevaluatedProperties.json",
                     10, 11, 12, 14, 15, 16, 17, 19, 20, 23, 24, 25, 26, 27,
-                    28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42);
+                    28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42, 46);
             fallback(groups, "vocabulary.json", 0, 1);
             return Collections.unmodifiableSet(groups);
         }
         if ("draft2020-12".equals(draft)) {
-            fallback(groups, "dynamicRef.json", 11);
+            // Adjacent $ref and $dynamicRef assertions require runtime evaluation.
+            fallback(groups, "dynamicRef.json", 11, 34);
             fallback(groups, "not.json", 8);
             fallback(groups, "ref.json", 13);
             fallback(groups, "unevaluatedItems.json",
                     13, 16, 18, 20, 24, 27, 29, 32, 34, 36, 38, 39, 40, 41, 44);
+            // Group 46 combines unevaluatedItems and unevaluatedProperties.
             fallback(groups, "unevaluatedProperties.json",
                     10, 11, 12, 14, 15, 16, 17, 19, 20, 22, 24, 25, 26, 27,
-                    28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42);
+                    28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42, 46);
             fallback(groups, "vocabulary.json", 2, 3);
             // Custom metaschema vocabulary interpretation is currently runtime-only.
             fallback(groups, OfficialTestPolicy.FORMAT_VOCABULARY, 0, 1);
