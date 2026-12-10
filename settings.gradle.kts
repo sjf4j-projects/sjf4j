@@ -27,12 +27,12 @@ dependencyResolutionManagement {
 }
 
 
-include("sjf4j")
 include("sjf4j-core")
 include("sjf4j-asm")
 include("sjf4j-schema")
 include("sjf4j-testbench")
 include("sjf4j-processor")
+include("sjf4j-compiler")
 include("sjf4j-spring")
 include("sjf4j-spring-boot-starter")
 

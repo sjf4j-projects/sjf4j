@@ -36,8 +36,7 @@ The goal is consistent JSON semantics across backends, formats, paths, patches, 
 ## Before Commit
 
 - Run at minimum:
-  - `./gradlew :sjf4j:test`
-  - `./gradlew :sjf4j-testbench:test`
+  - `./gradlew test` (all subprojects)
 - Keep branch coverage at or above 75%.
 - Run targeted JMH benchmarks for touched hot paths when needed.
 - Follow [docs/performance/PERFORMANCE.md](docs/performance/PERFORMANCE.md) for performance reviews and benchmarks.

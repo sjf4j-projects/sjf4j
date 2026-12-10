@@ -14,7 +14,7 @@ With JDK 25 and the project's configured compilation toolchains available:
 ```
 
 The aggregate task scans all Java source sets (main, test, JMH and any
-additional source sets) of every non-aggregate module. Annotation-processor
+additional source sets) of every Java module. Annotation-processor
 outputs in those source sets are included, except for JMH's own harness
 classes under `jmh_generated` in the JMH source set. Handwritten benchmarks
 and SJF4J-generated implementations remain included. No existing-issue

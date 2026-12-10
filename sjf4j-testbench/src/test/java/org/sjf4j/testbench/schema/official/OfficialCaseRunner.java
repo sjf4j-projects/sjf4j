@@ -1,32 +1,20 @@
 package org.sjf4j.testbench.schema.official;
 
 import org.sjf4j.CompiledInstances;
-import org.sjf4j.processor.CodegenProcessor;
+import org.sjf4j.compiler.JavaSourceCompiler;
+import org.sjf4j.compiler.schema.DynamicValidator;
+import org.sjf4j.schema.ValidationException;
 
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 
 /**
  * Compiles generated official schema bindings through the production annotation processor.
@@ -39,16 +27,11 @@ import java.util.stream.Stream;
 final class OfficialCaseRunner implements AutoCloseable {
     private static final String PACKAGE = "org.sjf4j.testbench.schema.official.generated";
     private final Path generatedRoot;
-    private final Path workRoot;
-    private final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     private final Map<String, Outcome> outcomes = new LinkedHashMap<>();
     private final Map<String, String> directFailures = new LinkedHashMap<>();
-    private final List<URLClassLoader> classLoaders = new ArrayList<>();
-    private int batchSerial;
 
-    OfficialCaseRunner(Path generatedRoot, Path workRoot) {
+    OfficialCaseRunner(Path generatedRoot) {
         this.generatedRoot = generatedRoot;
-        this.workRoot = workRoot;
     }
 
     static final class Spec {
@@ -71,17 +54,12 @@ final class OfficialCaseRunner implements AutoCloseable {
         }
     }
 
-    @FunctionalInterface
-    private interface Invoker {
-        boolean validate(Object value, boolean strictFormat) throws Exception;
-    }
-
     private static final class Outcome {
-        final Invoker invoker;
+        final DynamicValidator invoker;
         final String error;
         final String mode;
 
-        Outcome(Invoker invoker, String error, String mode) {
+        Outcome(DynamicValidator invoker, String error, String mode) {
             this.invoker = invoker;
             this.error = error;
             this.mode = mode;
@@ -118,17 +96,7 @@ final class OfficialCaseRunner implements AutoCloseable {
     }
 
     void compileAll(List<Spec> specs, boolean probeDirect) throws IOException {
-        // A previous run may have written partially generated classes/sources.
-        // Never allow stale output to make a failed batch appear compilable.
-        if (Files.exists(workRoot)) {
-            try (Stream<Path> paths = Files.walk(workRoot)) {
-                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                    Files.delete(path);
-                }
-            }
-        }
-        Files.createDirectories(workRoot);
-        if (compiler == null) {
+        if (!JavaSourceCompiler.isAvailable()) {
             for (Spec spec : specs) {
                 outcomes.put(spec.key(), new Outcome(null, "JDK compiler unavailable: run with a JDK", "COMPILE_ERROR"));
             }
@@ -197,89 +165,62 @@ final class OfficialCaseRunner implements AutoCloseable {
         if (outcome == null || outcome.invoker == null) {
             throw new IllegalStateException("Case not compiled: " + spec.key());
         }
-        return outcome.invoker.validate(data, strictFormat);
+        boolean valid = outcome.invoker.isValid(data, strictFormat);
+        // Both generated entry points must agree; retain the upstream
+        // assertion count and report any disagreement as an execution error.
+        try {
+            outcome.invoker.requireValid(data, strictFormat);
+            if (!valid) throw new IllegalStateException("requireValid accepted a rejected instance: " + spec.key());
+        } catch (ValidationException failure) {
+            if (valid) throw new IllegalStateException("requireValid rejected an accepted instance: " + spec.key(), failure);
+        }
+        return valid;
     }
 
     private void compileBatch(List<Spec> batch, boolean direct,
                               Map<String, Outcome> destination) throws IOException {
         if (batch.isEmpty()) return;
-        Path dir = workRoot.resolve(String.format(Locale.ROOT, "batch-%05d", ++batchSerial));
-        Path classes = dir.resolve("classes");
-        Path generatedSources = dir.resolve("sources");
-        Files.createDirectories(classes);
-        Files.createDirectories(generatedSources);
-        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-        boolean compiled;
-        try (StandardJavaFileManager files =
-                     compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
-            List<java.io.File> sources = new ArrayList<>();
-            for (Spec spec : batch) {
-                sources.add(generatedRoot.resolve("java")
-                        .resolve(PACKAGE.replace('.', '/'))
-                        .resolve(spec.className + (spec.fallback && !direct ? "Fallback" : "") + ".java").toFile());
+        Map<String, String> sources = new LinkedHashMap<>();
+        Map<String, String> resources = new LinkedHashMap<>();
+        String draft = generatedRoot.getFileName().toString();
+        Path resourceRoot = generatedRoot.resolve("resources");
+        for (Spec spec : batch) {
+            String variant = spec.className + (spec.fallback && !direct ? "Fallback" : "");
+            sources.put(PACKAGE + "." + variant, Files.readString(generatedRoot.resolve("java")
+                    .resolve(PACKAGE.replace('.', '/')).resolve(variant + ".java")));
+            String stem = spec.file.substring(0, spec.file.length() - ".json".length());
+            String suffix = stem + "/" + String.format(Locale.ROOT, "%03d.json", spec.group);
+            String schema = "official/" + draft + "/" + suffix;
+            resources.put(schema, Files.readString(resourceRoot.resolve(schema)));
+            String external = "official/" + draft + "/external/" + suffix;
+            if (Files.isRegularFile(resourceRoot.resolve(external))) {
+                resources.put(external, Files.readString(resourceRoot.resolve(external)));
             }
-            String classpath = System.getProperty("sjf4j.schema.officialCompilerClasspath",
-                    System.getProperty("java.class.path"));
-            classpath += java.io.File.pathSeparator + generatedRoot.resolve("resources");
-            List<String> options = Arrays.asList(
-                    "-classpath", classpath,
-                    "-d", classes.toString(),
-                    "-s", generatedSources.toString(),
-                    "-encoding", "UTF-8");
-            JavaCompiler.CompilationTask task = compiler.getTask(null, files, diagnostics,
-                    options, null, files.getJavaFileObjectsFromFiles(sources));
-            task.setProcessors(Collections.singletonList(new CodegenProcessor()));
-            compiled = Boolean.TRUE.equals(task.call());
-        } catch (RuntimeException | LinkageError e) {
-            // Processor exceptions are also isolated, not allowed to abort the whole suite.
+        }
+
+        ClassLoader loader;
+        try {
+            loader = JavaSourceCompiler.compile(sources, resources);
+        } catch (RuntimeException | LinkageError failure) {
+            // Bisect failed batches, preserving explicit fallback and diagnostics.
             if (batch.size() > 1) {
                 split(batch, direct, destination);
                 return;
             }
-            destination.put(batch.get(0).key(), new Outcome(null, e.toString(), "COMPILE_ERROR"));
+            String error = failure.toString();
+            if (error.length() > 3000) error = error.substring(0, 3000);
+            destination.put(batch.get(0).key(), new Outcome(null, error, "COMPILE_ERROR"));
             return;
         }
 
-        if (!compiled) {
-            if (batch.size() > 1) {
-                split(batch, direct, destination);
-                return;
-            }
-            StringBuilder error = new StringBuilder();
-            for (Diagnostic<? extends JavaFileObject> d : diagnostics.getDiagnostics()) {
-                if (d.getKind() != Diagnostic.Kind.ERROR) continue;
-                if (error.length() > 0) error.append(" | ");
-                error.append(d.getMessage(Locale.ROOT));
-                if (error.length() > 3000) break;
-            }
-            destination.put(batch.get(0).key(), new Outcome(null,
-                    error.length() == 0 ? "javac failed without error diagnostics" : error.toString(),
-                    "COMPILE_ERROR"));
-            return;
-        }
-
-        URLClassLoader loader = new URLClassLoader(
-                new URL[]{classes.toUri().toURL(), generatedRoot.resolve("resources").toUri().toURL()},
-                OfficialCaseRunner.class.getClassLoader());
-        classLoaders.add(loader);
         for (Spec spec : batch) {
             try {
                 Class<?> type = Class.forName(PACKAGE + "." + spec.className
                         + (spec.fallback && !direct ? "Fallback" : ""), true, loader);
-                @SuppressWarnings({"rawtypes", "unchecked"})
-                Object validator = CompiledInstances.create((Class) type);
-                Method method = type.getMethod("valid", Object.class, boolean.class);
-                destination.put(spec.key(), new Outcome((value, strictFormat) -> {
-                    try {
-                        return (Boolean) method.invoke(validator, value, strictFormat);
-                    } catch (InvocationTargetException e) {
-                        Throwable cause = e.getCause();
-                        if (cause instanceof Error) throw (Error) cause;
-                        if (cause instanceof Exception) throw (Exception) cause;
-                        throw new IllegalStateException(cause);
-                    }
-                }, null, direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                DynamicValidator validator = DynamicValidator.class.cast(CompiledInstances.create(type));
+                destination.put(spec.key(), new Outcome(validator, null,
+                        direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
+            } catch (ClassNotFoundException | RuntimeException | LinkageError e) {
                 destination.put(spec.key(), new Outcome(null,
                         "Generated validator load failed: " + e, "COMPILE_ERROR"));
             }
@@ -294,16 +235,8 @@ final class OfficialCaseRunner implements AutoCloseable {
     }
 
     @Override
-    public void close() throws IOException {
-        IOException first = null;
-        for (URLClassLoader loader : classLoaders) {
-            try {
-                loader.close();
-            } catch (IOException e) {
-                if (first == null) first = e;
-                else first.addSuppressed(e);
-            }
-        }
-        if (first != null) throw first;
+    public void close() {
+        outcomes.clear();
+        directFailures.clear();
     }
 }
