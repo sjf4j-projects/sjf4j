@@ -1,0 +1,59 @@
+name: Full Native Binding A-B (PR 623)
+on:
+  push:
+    branches: [benchmark/full-native-binding-623]
+permissions:
+  contents: read
+jobs:
+  ab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3, fastjson2, gson]
+    env:
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ca78c29cd63bc1540ccda61541f11ed581ccc2ca
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: f65fc1eb9967dc240f62849e3d0dd8a79251093f
+          path: candidate
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build both revisions
+        run: |
+          set -euo pipefail
+          for rev in baseline candidate; do
+            (cd "$rev" && ./gradlew :sjf4j-testbench:jmhJar)
+          done
+      - name: Record machine
+        run: |
+          mkdir -p results
+          { lscpu; java -version 2>&1; } > results/hardware.txt
+      - name: Run matching POJO and map workloads on the same runner
+        run: |
+          set -euo pipefail
+          implementations=native,runtime,compiled
+          case "$BACKEND" in jackson*) implementations=native,blackbird,runtime,compiled;; esac
+          for rev in baseline candidate; do
+            jar=$(find "$rev/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print | head -n 1)
+            java -jar "$jar" 'org.sjf4j.testbench.binding.fabien.Fabien(ReadBenchmark.read|WriteBenchmark.write)' \
+              -p backend="$BACKEND" -p implementation="$implementations" \
+              -p model=users,clients -p shape=pojo,map -p sizeKb=10,100 -p seed=12345 \
+              -f 2 -wi 3 -i 3 -w 1s -r 1s -prof gc -foe true -rf json -rff "results/$rev.json" \
+              | tee "results/$rev.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ab-${{ matrix.backend }}
+          path: results/
+          if-no-files-found: warn
