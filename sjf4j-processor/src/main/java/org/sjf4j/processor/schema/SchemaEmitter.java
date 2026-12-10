@@ -8,6 +8,7 @@ import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.code.OptionalEmitter;
 import org.sjf4j.util.Numbers;
 
+import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ final class SchemaEmitter {
     private static final String DEFAULT_CONFIG = "org.sjf4j.NodeConfig.DEFAULT";
     private final Map<String, String> decimalConstants = new LinkedHashMap<String, String>();
     private int helperCount;
+    private final Map<TypeKind, String> uniqueArrayHelpers = new LinkedHashMap<TypeKind, String>();
     private final Map<String, String> failureHelpers = new LinkedHashMap<String, String>();
     private final Map<SchemaCheck.ReferenceCheck, String> referenceHelpers =
             new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
@@ -1038,6 +1040,12 @@ final class SchemaEmitter {
                         + " && !org.sjf4j.schema.FormatValidator.validateUri(" + expression
                         + ", " + "uri".equals(check.format) + ")) "
                         + fail(onFailure, check.formatDiagnostic));
+            } else if ("regex".equals(check.format)) {
+                String holder = generated.names().field("REGEX_FORMAT");
+                generated.addMemberGroup(out -> out.line("private static final org.sjf4j.schema.FormatValidator "
+                        + holder + " = org.sjf4j.schema.FormatValidator.of(\"regex\", " + engine + ");"));
+                lines.add("if (" + strictFormat + " && !" + holder + ".validate(" + text + ")) "
+                        + fail(onFailure, check.formatDiagnostic));
             } else {
                 lines.add("if (" + strictFormat + " && !org.sjf4j.schema.FormatValidator.of("
                         + literal(check.format) + ").validate(" + text + ")) "
@@ -1180,8 +1188,8 @@ final class SchemaEmitter {
         if (check.minItems != null && check.minItems > 0) lines.add("if (" + size + " < " + check.minItems + ") " + fail(onFailure, check.minItemsDiagnostic));
         if (check.maxItems != null) lines.add("if (" + size + " > " + check.maxItems + ") " + fail(onFailure, check.maxItemsDiagnostic));
         if (check.uniqueItems) {
-            lines.add("if (org.sjf4j.Nodes.hasDuplicateInArray(" + subject
-                    + ")) " + fail(onFailure, check.uniqueItemsDiagnostic));
+            lines.add("if (" + duplicateArrayPredicate(value, subject)
+                    + ") " + fail(onFailure, check.uniqueItemsDiagnostic));
         }
         // contains probes each item independently and counts matches. Failed
         // child probes are not assertion errors: only the aggregate contains /
@@ -1210,13 +1218,20 @@ final class SchemaEmitter {
                 } else {
                     matches = locals.newName("matches");
                     lines.add("int " + matches + " = 0;");
+                    // A direct predicate does not export evaluated locations. With no
+                    // upper bound, the minimum proves success; with an upper bound,
+                    // exceeding it proves failure. Contradictory bounds still report
+                    // the minimum first, so stop only after it has been satisfied.
+                    String stop = check.maxContains == null || check.maxContains < check.minContains
+                            ? " >= " + check.minContains : " > " + check.maxContains;
+                    String match = "    if (" + test + " && ++" + matches + stop + ") break;";
                     TypeMirror candidateType = value.itemType();
                     if (knownCollection || knownArray) {
                         String javaType = candidateType == null
                                 || candidateType.getKind() == TypeKind.WILDCARD
                                 ? "Object" : candidateType.toString();
                         lines.add("for (" + javaType + " " + candidate + " : " + subject + ") {");
-                        lines.add("    if (" + test + ") " + matches + "++;");
+                        lines.add(match);
                         lines.add("}");
                     } else {
                         String iterator = locals.newName("containsIterator");
@@ -1226,7 +1241,7 @@ final class SchemaEmitter {
                                 + ".iteratorInArray(" + subject + ");");
                         lines.add("while (" + iterator + ".hasNext()) {");
                         lines.add("    " + javaType + " " + candidate + " = " + iterator + ".next();");
-                        lines.add("    if (" + test + ") " + matches + "++;");
+                        lines.add(match);
                         lines.add("}");
                     }
                 }
@@ -1244,80 +1259,215 @@ final class SchemaEmitter {
                 lines.add("if (" + condition + ") " + fail(onFailure, check.maxContainsDiagnostic));
             }
         }
-        // prefixItems constrains only its declared indices; items applies to
-        // the remaining indices in this same schema. Build the actual checks
-        // before deciding whether any iteration is required.
+        // Build child checks before choosing traversal. Empty checks do not
+        // read an element, but still occupy a prefix position for the suffix.
         String indexVar = locals.newName("index");
         String itemVar = locals.newName("item");
         InstancePath parentPath = instancePath;
-        List<String> body = new ArrayList<String>();
+        boolean diagnostic = DIAGNOSTIC_FAILURE.equals(onFailure);
+        List<List<String>> prefixes = new ArrayList<List<String>>();
+        int lastActive = -1;
         boolean onlyRejects = true;
         int firstRejectedIndex = -1;
         SchemaCheck firstRejected = null;
-        if (DIAGNOSTIC_FAILURE.equals(onFailure)) instancePath = indexPath(indexVar);
-        for (int i = 0; i < check.prefixItems.size(); i++) {
+        int prefixCount = check.prefixItems.size();
+        for (int i = 0; i < prefixCount; i++) {
             SchemaCheck prefix = check.prefixItems.get(i);
             List<String> child = new ArrayList<String>();
+            if (diagnostic) instancePath = indexPath(Integer.toString(i));
             emitValue(child, prefix, check.itemValue, itemVar,
                     planName + "_PREFIX_" + i, strictFormat, depth + 1, onFailure);
+            instancePath = parentPath;
+            prefixes.add(child);
             if (child.isEmpty()) continue;
+            lastActive = i;
             if (prefix.kind != SchemaCheck.Kind.REJECT) {
                 onlyRejects = false;
             } else if (firstRejected == null) {
                 firstRejectedIndex = i;
                 firstRejected = prefix;
             }
-            body.add("    if (" + indexVar + " == " + i + ") {");
-            for (String statement : child) body.add("        " + statement);
-            body.add("    }");
         }
+        List<String> suffix = new ArrayList<String>();
         if (check.items != null) {
-            List<String> child = new ArrayList<String>();
-            emitValue(child, check.items, check.itemValue, itemVar,
+            if (diagnostic) instancePath = indexPath(indexVar);
+            emitValue(suffix, check.items, check.itemValue, itemVar,
                     planName + "_ITEM", strictFormat, depth + 1, onFailure);
-            if (!child.isEmpty()) {
+            if (!suffix.isEmpty()) {
                 if (check.items.kind != SchemaCheck.Kind.REJECT) {
                     onlyRejects = false;
                 } else if (firstRejected == null) {
-                    firstRejectedIndex = check.prefixItems.size();
+                    firstRejectedIndex = prefixCount;
                     firstRejected = check.items;
                 }
-                boolean afterPrefix = !check.prefixItems.isEmpty();
-                if (afterPrefix) body.add("    if (" + indexVar + " >= " + check.prefixItems.size() + ") {");
-                for (String statement : child) body.add((afterPrefix ? "        " : "    ") + statement);
-                if (afterPrefix) body.add("    }");
             }
         }
         instancePath = parentPath;
-        if (body.isEmpty()) return;
+        if (lastActive < 0 && suffix.isEmpty()) return;
         if (onlyRejects && firstRejected != null) {
             // A rejected positional schema fails exactly when its first
             // prohibited index exists. Report that same index without a loop.
-            if (DIAGNOSTIC_FAILURE.equals(onFailure)) instancePath = indexPath(Integer.toString(firstRejectedIndex));
+            if (diagnostic) instancePath = indexPath(Integer.toString(firstRejectedIndex));
             lines.add("if (" + size + " > " + firstRejectedIndex + ") "
                     + fail(onFailure, firstRejected.diagnostic));
             instancePath = parentPath;
             return;
         }
 
-        lines.add("int " + indexVar + " = 0;");
+        // A rejecting suffix only needs a size check after the prefix assertions.
+        boolean rejectSuffix = !suffix.isEmpty() && check.items.kind == SchemaCheck.Kind.REJECT;
+        if (rejectSuffix) suffix.clear();
         TypeMirror itemType = value.itemType();
-        if (knownCollection || knownArray) {
-            String itemJavaType = itemType == null || itemType.getKind() == TypeKind.WILDCARD
-                    ? "Object" : itemType.toString();
+        String itemJavaType = knownCollection || knownArray
+                ? (itemType == null || itemType.getKind() == TypeKind.WILDCARD
+                        ? "Object" : itemType.toString())
+                : (value.externalAdapter == null ? "Object" : value.childType.toString());
+        if (knownArray) {
+            // A native array has constant-time indexing. Read only active
+            // prefix positions, then start the suffix at the declared offset.
+            for (int i = 0; i <= lastActive; i++) {
+                List<String> child = prefixes.get(i);
+                if (child.isEmpty()) continue;
+                lines.add("if (" + size + " > " + i + ") {");
+                lines.add("    " + itemJavaType + " " + itemVar + " = " + subject + "[" + i + "];");
+                for (String statement : child) lines.add("    " + statement);
+                lines.add("}");
+            }
+            if (rejectSuffix) {
+                if (diagnostic) instancePath = indexPath(Integer.toString(prefixCount));
+                lines.add("if (" + size + " > " + prefixCount + ") "
+                        + fail(onFailure, check.items.diagnostic));
+                instancePath = parentPath;
+                return;
+            }
+            if (suffix.isEmpty()) return;
+            if (prefixCount > 0 || diagnostic) {
+                lines.add("for (int " + indexVar + " = " + prefixCount + "; "
+                        + indexVar + " < " + size + "; " + indexVar + "++) {");
+                lines.add("    " + itemJavaType + " " + itemVar + " = " + subject + "[" + indexVar + "];");
+            } else {
+                lines.add("for (" + itemJavaType + " " + itemVar + " : " + subject + ") {");
+            }
+        } else if (knownCollection && prefixCount == 0) {
+            // Homogeneous collection validation needs an index only for errors.
+            if (diagnostic) lines.add("int " + indexVar + " = 0;");
             lines.add("for (" + itemJavaType + " " + itemVar + " : " + subject + ") {");
+            if (diagnostic) suffix.add(indexVar + "++;");
         } else {
+            // Sequential access is safe for LinkedList, Set and external nodes.
+            // One iterator serves the active prefix and the suffix; never
+            // iterate the unused tail of a prefix-only schema.
             String iterator = locals.newName("iterator");
-            String javaType = value.externalAdapter == null ? "Object" : value.childType.toString();
-            lines.add("java.util.Iterator<" + javaType + "> " + iterator
-                    + " = " + (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
-                    + ".iteratorInArray(" + subject + ");");
+            String iteratorType = knownCollection ? "? extends " + itemJavaType : itemJavaType;
+            String iteratorSource = knownCollection ? subject + ".iterator()"
+                    : (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
+                            + ".iteratorInArray(" + subject + ")";
+            lines.add("java.util.Iterator<" + iteratorType + "> " + iterator + " = " + iteratorSource + ";");
+            int endPrefix = suffix.isEmpty() ? lastActive + 1 : prefixCount;
+            for (int i = 0; i < endPrefix; i++) {
+                List<String> child = prefixes.get(i);
+                if (child.isEmpty()) {
+                    int end = i + 1;
+                    while (end < endPrefix && prefixes.get(end).isEmpty()) end++;
+                    if (end == i + 1) {
+                        lines.add("if (" + iterator + ".hasNext()) " + iterator + ".next();");
+                    } else {
+                        String skip = locals.newName("skip");
+                        lines.add("for (int " + skip + " = " + i + "; " + skip + " < " + end
+                                + " && " + iterator + ".hasNext(); " + skip + "++) " + iterator + ".next();");
+                    }
+                    i = end - 1;
+                    continue;
+                }
+                lines.add("if (" + iterator + ".hasNext()) {");
+                lines.add("    " + itemJavaType + " " + itemVar + " = " + iterator + ".next();");
+                for (String statement : child) lines.add("    " + statement);
+                lines.add("}");
+            }
+            if (rejectSuffix) {
+                if (diagnostic) instancePath = indexPath(Integer.toString(prefixCount));
+                lines.add("if (" + size + " > " + prefixCount + ") "
+                        + fail(onFailure, check.items.diagnostic));
+                instancePath = parentPath;
+                return;
+            }
+            if (suffix.isEmpty()) return;
+            if (diagnostic) lines.add("int " + indexVar + " = " + prefixCount + ";");
             lines.add("while (" + iterator + ".hasNext()) {");
-            lines.add("    " + javaType + " " + itemVar + " = " + iterator + ".next();");
+            lines.add("    " + itemJavaType + " " + itemVar + " = " + iterator + ".next();");
+            if (diagnostic) suffix.add(indexVar + "++;");
         }
-        lines.addAll(body);
-        lines.add("    " + indexVar + "++;");
+        for (String statement : suffix) lines.add("    " + statement);
         lines.add("}");
+    }
+
+    /**
+     * Native integral and boolean array equality is exactly OBNT equality.
+     * Floating point, reference arrays, collections and external nodes retain
+     * the generic JSON-semantic implementation.
+     */
+    private String duplicateArrayPredicate(SchemaValue value, String subject) {
+        if (value.shape != SchemaValue.Shape.ARRAY || value.type.getKind() != TypeKind.ARRAY) {
+            return "org.sjf4j.Nodes.hasDuplicateInArray(" + subject + ")";
+        }
+        TypeKind kind = ((ArrayType) value.type).getComponentType().getKind();
+        switch (kind) {
+            case BOOLEAN:
+                return subject + ".length > 2 || (" + subject + ".length == 2 && "
+                        + subject + "[0] == " + subject + "[1])";
+            case BYTE: case SHORT: case CHAR: case INT: case LONG:
+                return integralDuplicateHelper(kind) + "(" + subject + ")";
+            default:
+                return "org.sjf4j.Nodes.hasDuplicateInArray(" + subject + ")";
+        }
+    }
+
+    /** Emit only the helper for the native component type actually used. */
+    private String integralDuplicateHelper(TypeKind kind) {
+        String helper = uniqueArrayHelpers.get(kind);
+        if (helper != null) return helper;
+        String type = kind.name().toLowerCase(Locale.ROOT);
+        final String method = generated.names().helperMethod("hasDuplicate" + kind.name() + "Array");
+        uniqueArrayHelpers.put(kind, method);
+        generated.addHelper(method, out -> {
+            out.beginBlock("private static boolean " + method + "(" + type + "[] values)");
+            // Pairwise comparison avoids all allocation for small arrays.
+            out.beginBlock("if (values.length <= 8)");
+            out.beginBlock("for (int i = 1; i < values.length; i++)");
+            out.beginBlock("for (int j = 0; j < i; j++)");
+            out.line("if (values[i] == values[j]) return true;");
+            out.endBlock();
+            out.endBlock();
+            out.line("return false;");
+            out.endBlock();
+            // Zero is the empty slot marker; handle its presence separately.
+            // At <= 0.5 load factor probing always finds an empty slot.
+            out.line("int capacity = 16;");
+            out.beginBlock("while (capacity < (long) values.length * 2)");
+            out.line("if (capacity == (1 << 30)) throw new OutOfMemoryError(\"array duplicate hash table exceeds maximum capacity\");");
+            out.line("capacity <<= 1;");
+            out.endBlock();
+            out.line(type + "[] table = new " + type + "[capacity];");
+            out.line("int mask = capacity - 1;");
+            out.line("boolean seenZero = false;");
+            out.beginBlock("for (" + type + " item : values)");
+            out.beginBlock("if (item == 0)");
+            out.line("if (seenZero) return true;");
+            out.line("seenZero = true;");
+            out.line("continue;");
+            out.endBlock();
+            out.line("int hash = Long.hashCode(item);");
+            out.line("int slot = (hash ^ (hash >>> 16)) & mask;");
+            out.beginBlock("while (table[slot] != 0)");
+            out.line("if (table[slot] == item) return true;");
+            out.line("slot = (slot + 1) & mask;");
+            out.endBlock();
+            out.line("table[slot] = item;");
+            out.endBlock();
+            out.line("return false;");
+            out.endBlock();
+        });
+        return method;
     }
 
     private static String decimalConstant(Number number) {

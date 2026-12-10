@@ -6,6 +6,7 @@ import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.schema.ValidationException;
 
+import java.util.AbstractList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -53,6 +54,18 @@ public class CompiledValidatorContainsTest {
 
         @ValidJsonSchema("{\"contains\":{\"const\":1},\"minContains\":0}")
         boolean unrestricted(Object value);
+
+        @ValidJsonSchema("{\"contains\":{\"const\":1},\"minContains\":2}")
+        boolean atLeastTwo(List<Integer> value);
+
+        @ValidJsonSchema("{\"contains\":{\"const\":1},\"minContains\":2,\"maxContains\":3}")
+        boolean twoToThree(List<Integer> value);
+
+        @ValidJsonSchema("{\"contains\":{\"const\":1},\"minContains\":3,\"maxContains\":1}")
+        void contradictory(List<Integer> value);
+
+        @ValidJsonSchema("{\"contains\":{\"const\":1},\"minContains\":0,\"maxContains\":0}")
+        boolean atMostZero(List<Integer> value);
     }
 
     @Test
@@ -99,6 +112,55 @@ public class CompiledValidatorContainsTest {
         assertFalse(v.itemsAndContains(List.of(3, 6)));
         assertTrue(v.nullMatch(Arrays.asList(null, "x")));
         assertFalse(v.nullMatch(List.of(1, "x")));
+    }
+
+    private static final class CountingList extends AbstractList<Integer> {
+        private final List<Integer> values;
+        private int reads;
+
+        CountingList(Integer... values) { this.values = Arrays.asList(values); }
+        @Override public int size() { return values.size(); }
+        @Override public Integer get(int index) { reads++; return values.get(index); }
+    }
+
+    @Test
+    void stopsAtDecisiveMatchWithoutSkippingSiblingAssertions() {
+        Checks v = CompiledInstances.create(Checks.class);
+        CountingList early = new CountingList(1, 1, 0, 0, 0);
+        assertTrue(v.atLeastTwo(early));
+        assertEquals(2, early.reads);
+        CountingList late = new CountingList(0, 0, 1, 1);
+        assertTrue(v.atLeastTwo(late));
+        assertEquals(4, late.reads);
+        CountingList insufficient = new CountingList(1, 0, 0, 0);
+        assertFalse(v.atLeastTwo(insufficient));
+        assertEquals(4, insufficient.reads);
+        CountingList overflow = new CountingList(1, 1, 1, 1, 0, 0);
+        assertFalse(v.twoToThree(overflow));
+        assertEquals(4, overflow.reads);
+        CountingList bounded = new CountingList(1, 1, 0, 0);
+        assertTrue(v.twoToThree(bounded));
+        assertEquals(4, bounded.reads);
+        CountingList zero = new CountingList(1, 0, 0);
+        assertFalse(v.atMostZero(zero));
+        assertEquals(1, zero.reads);
+        CountingList dynamic = new CountingList(5, 0, 0);
+        assertTrue(v.anyAtLeastFive(dynamic));
+        assertEquals(1, dynamic.reads);
+        assertFalse(v.itemsAndContains(List.of(6, 3)));
+    }
+
+    @Test
+    void contradictoryBoundsPreserveMinimumDiagnosticPrecedence() {
+        Checks v = CompiledInstances.create(Checks.class);
+        CountingList insufficient = new CountingList(1, 1, 0, 0);
+        ValidationException min = assertThrows(ValidationException.class, () -> v.contradictory(insufficient));
+        assertEquals("minContains", min.getResult().getLastError().getKeyword());
+        assertEquals(4, insufficient.reads);
+        CountingList sufficient = new CountingList(1, 1, 1, 0, 0);
+        ValidationException max = assertThrows(ValidationException.class, () -> v.contradictory(sufficient));
+        assertEquals("maxContains", max.getResult().getLastError().getKeyword());
+        assertEquals(3, sufficient.reads);
     }
 
     @Test
