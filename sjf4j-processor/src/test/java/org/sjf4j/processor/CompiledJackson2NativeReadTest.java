@@ -58,10 +58,14 @@ class CompiledJackson2NativeReadTest {
         if ("JACKSON2".equals(backend)) {
             assertTrue(source.contains("parser.nextFieldName("), source);
             assertTrue(source.contains(".serializedName(expectedNameIndex)"), source);
-            assertTrue(source.contains("Jackson2NativeReadSupport.matchName(parser,"), source);
+            assertFalse(source.contains("Jackson2NativeReadSupport.matchName(parser,"), source);
         } else {
             assertTrue(source.contains("parser.nextNameMatch("), source);
             assertTrue(source.contains("if (nameIndex < 0)"), source);
+            assertTrue(source.contains("parser.nextName("), source);
+            assertTrue(source.contains("parser.currentNameMatch("), source);
+            assertTrue(source.contains("nameIndex = expectedNameIndex++;"), source);
+            assertTrue(source.contains("NativeChars("), source);
             assertFalse(source.contains("if (nameIndex >= 0)"), source);
         }
         assertTrue(source.contains("parser.getIntValue()"), source);
