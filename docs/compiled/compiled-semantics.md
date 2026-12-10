@@ -51,8 +51,14 @@ atomic Value and is not a structural traversal target.
   directly extract scalar values because they need not be runtime-registered. Atomic
   Map/List encodings and null-returning codecs retain their codec kinds;
   same-kind encoded values compare by raw equivalence, but never become
-  structural arrays/objects or logical null. Custom function arguments retain
-  stored-node semantics; non-singular selections retain their node lists.
+  structural arrays/objects or logical null. Runtime and generated comparisons
+  pass the raw values and their resolved NodeKind explicitly to shared comparison
+  operations. Singular scalar evaluation reports its kind in Access.kind; the
+  caller captures it before reusing Access. No encoded-value wrapper is needed.
+  The value() function preserves this kind, size and regex functions consume it,
+  and dynamic array literals retain element kinds using the existing Access
+  carrier. Custom function arguments retain stored-node semantics; non-singular
+  selections retain their node lists.
 - `@MappingOptions(dynamics = DynamicPolicy.STRICT)` configures conversion of a source
   whose node kind is not known at compile time. It does not imply Raw OBNT.
 
@@ -105,7 +111,7 @@ recursively. Non-null scalar codec encodings compare with equivalent ordinary
 scalar nodes. Map/List encodings and null-returning codecs remain opaque:
 only matching codec kinds compare by encoded value, never by equivalence to a
 structural node or logical null. Optional wrappers are transparent. The `equals` / `hash` overloads accepting `NodeKind` consume ValueRaw nodes
-and their resolved kinds; Path uses them for kind-sensitive encoded values. Schema const/enum retain their own
+and their resolved kinds; Path passes these directly, without encoded-value wrappers. Schema const/enum retain their own
 raw-literal comparison policy. NodeConfig does not turn equality into
 serialization (for example, includeNulls does not omit members).
 

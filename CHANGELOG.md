@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject()`; named object reads honor explicit property codecs without changing stored-value access. ValueRaw access methods retain presence and the selected logical node kind; array elements use ordinary indexed access followed by ValueRaw conversion.
 
 ### Changed
-- Align OBNT equality, hashing and duplicate detection with selected property/type-level ValueRaw codecs; atomic Map/List and null codec encodings compare only within the same codec kind. Path shares the kind-aware equals/hash overloads.
+- Align OBNT equality, hashing and duplicate detection with selected property/type-level ValueRaw codecs; atomic Map/List and null codec encodings compare only within the same codec kind. Path shares kind-aware equality and carries raw values plus their resolved kinds directly through runtime and generated filters, without encoded-value wrappers.
 - Make `Nodes` a default-configuration facade: move structural equality/hash, duplicate detection and inspection to `NodeWalker` with `NodeConfig`, and shallow copy and numeric conversions to `NodeMapper`. Runtime Path, Patch and Schema consume the implementation layer directly; existing `Nodes` APIs remain unchanged.
 - Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; present null and ordinary access semantics are unchanged.
 - Narrow ValueRaw to codec encoding and Optional unwrapping; preserve non-codec node representations, including native external nulls and unknown values.
@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
 
 ### Breaking Changes
-- Unified the generated filter `PathSupport` selector helpers; regenerate CompiledNavigator implementations that use the removed `indexedValue`, `indexedValueRaw`, `projectValue`, `exists`, `missing` or old named-path overloads, including the four-argument `PathSupport.value` (now takes an exclusive end index).
+- Unified the generated filter `PathSupport` selector helpers; regenerate CompiledNavigator implementations that use the removed `indexedValue`, `indexedValueRaw`, `projectValue`, `exists`, `missing` or old named-path overloads, including the four-argument `PathSupport.value` (now takes an exclusive end index). Filters now pass explicit kinds to `FilterExpr.compare`, `truth` and built-in regex helpers; regenerate previously generated filters. The old standalone filter comparison helpers are replaced by the kind-aware comparison contract.
 - Removed redundant `NodeMapper.projectValue()` and `NodeWalker.tryAccessForValueInObject()`; use `toValueRaw()` and `tryAccessForValueRawInObject()` instead. ValueRaw no longer extracts non-codec scalar representations; use strict scalar conversions or recursive Raw conversion when needed.
 - Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamics()`. Update mapper annotations and imports before regenerating; conversion semantics and defaults are unchanged.
 - Removed the unpublished `sjf4j` aggregate Gradle subproject. Depend on individual modules and use `./gradlew test` to run all module tests.

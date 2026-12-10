@@ -95,9 +95,9 @@ final class FilterPlan {
                 null, null, null, false, null, null, null, null, regexMode, false, null);
     }
 
-    static FilterPlan function(String name, FilterPlan[] arguments) {
+    static FilterPlan function(String name, FilterPlan[] arguments, boolean valueRaw) {
         return new FilterPlan(Kind.FUNCTION, null, false, null, null, null,
-                null, null, null, name, arguments, null, false, null, null, null, null, RegexMode.NONE, false, null);
+                null, null, null, name, arguments, null, false, null, null, null, null, RegexMode.NONE, valueRaw, null);
     }
 
     static FilterPlan regexFunction(Kind kind, FilterPlan target, FilterPlan pattern, RegexMode regexMode) {

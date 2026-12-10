@@ -61,10 +61,10 @@ class PathRegexEngineTest {
         assertEquals(Pattern.CASE_INSENSITIVE, expr.flags());
         assertInstanceOf(Regex.class, expr.regex());
         assertSame(expr.regex(), expr.eval(null, null, new NodeWalker.Access()));
-        assertTrue(FilterExpr.match(JsonArray.of(null, 1, "xABCx"), expr.regex()));
-        assertFalse(FilterExpr.match(JsonArray.of(null, 1, "xyz"), expr.regex()));
-        assertFalse(FilterExpr.match(null, expr.regex()));
-        assertFalse(FilterExpr.match(JsonObject.of("name", "abc"), expr.regex()));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.MATCH, JsonArray.of(null, 1, "xABCx"), null, expr.regex(), null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, JsonArray.of(null, 1, "xyz"), null, expr.regex(), null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, null, null, expr.regex(), null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, JsonObject.of("name", "abc"), null, expr.regex(), null));
         assertInstanceOf(Regex.class, ((FilterExpr.RegexExpr) PathSyntax.parseFilter("/abc/i")).regex());
     }
 

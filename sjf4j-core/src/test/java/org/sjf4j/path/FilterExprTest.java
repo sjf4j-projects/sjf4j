@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeKind;
-import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.RegexEngine;
@@ -30,6 +29,7 @@ class FilterExprTest {
         FilterExpr.PathExpr present = new FilterExpr.PathExpr(JsonPath.parse("@.nil"));
         assertSame(NodeWalker.MISSING, absent.eval(root, root, access));
         assertSame(NodeWalker.MISSING, absent.evalValue(root, root, access));
+        assertSame(NodeKind.UNKNOWN, access.kind);
         assertSame(NodeWalker.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, 1, access));
         assertSame(NodeWalker.MISSING, PathSupport.valueRaw(root, new Object[]{"absent"}, 0, access));
         assertSame(root, PathSupport.value(root, new Object[]{"absent"}, 0, 0, access));
@@ -38,6 +38,7 @@ class FilterExprTest {
         assertSame(NodeWalker.MISSING, PathSupport.valueRaw(NodeWalker.MISSING, access));
         assertSame(null, present.eval(root, root, access));
         assertSame(null, present.evalValue(root, root, access));
+        assertSame(NodeKind.VALUE_NULL, access.kind);
         assertSame(null, PathSupport.valueRaw(root, new Object[]{"nil"}, 0, access));
         assertFalse(absent.evalTruth(root, root, access));
         assertTrue(present.evalTruth(root, root, access));
@@ -49,52 +50,49 @@ class FilterExprTest {
     @Test
     void kindSensitiveValuesAreNotStructuralOrLogicalNull() {
         Object raw = Collections.singletonMap("x", 1);
-        Object encoded = PathSupport.codecRaw(raw, NodeKind.VALUE_CODEC_MAP);
-        Object equivalent = PathSupport.codecRaw(Collections.singletonMap("x", 1L), NodeKind.VALUE_CODEC_MAP);
-        Object nullString = PathSupport.codecRaw(null, NodeKind.VALUE_CODEC_STRING);
-        Object nullNumber = PathSupport.codecRaw(null, NodeKind.VALUE_CODEC_NUMBER);
-
-        assertEquals(JsonType.UNKNOWN, PathSupport.jsonType(encoded));
-        assertTrue(FilterExpr.eq(encoded, equivalent));
-        assertEquals(encoded.hashCode(), equivalent.hashCode());
-        assertFalse(FilterExpr.eq(encoded, raw));
-        assertFalse(FilterExpr.eq(raw, encoded));
-        assertTrue(FilterExpr.eq(nullString, PathSupport.codecRaw(null, NodeKind.VALUE_CODEC_STRING)));
-        assertFalse(FilterExpr.eq(nullString, nullNumber));
-        assertFalse(FilterExpr.eq(nullString, null));
-        assertFalse(FilterExpr.eq(null, nullString));
-        assertTrue(FilterExpr.truth(encoded));
-        assertFalse(FilterExpr.truth(nullString));
-        assertFalse(FilterExpr.gt(encoded, 0));
-        assertFalse(FilterExpr.gt(0, encoded));
+        Object equivalent = Collections.singletonMap("x", 1L);
+        NodeKind map = NodeKind.VALUE_CODEC_MAP;
+        NodeKind text = NodeKind.VALUE_CODEC_STRING;
+        NodeKind number = NodeKind.VALUE_CODEC_NUMBER;
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, raw, map, equivalent, map));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, raw, map, raw, NodeKind.OBJECT_MAP));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, raw, NodeKind.OBJECT_MAP, raw, map));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, null, text, null, text));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, null, text, null, number));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, null, text, null, NodeKind.VALUE_NULL));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, null, NodeKind.VALUE_NULL, null, text));
+        assertTrue(FilterExpr.truth(raw, map));
+        assertFalse(FilterExpr.truth(null, text));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GT, raw, map, 0, NodeKind.VALUE_NUMBER));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GT, 0, NodeKind.VALUE_NUMBER, raw, map));
     }
 
     @Test
     void testTruthAndComparisons() {
-        assertFalse(FilterExpr.truth(null));
-        assertFalse(FilterExpr.truth(NodeWalker.MISSING));
-        assertTrue(FilterExpr.truth(true));
-        assertFalse(FilterExpr.truth(false));
-        assertFalse(FilterExpr.truth(0));
-        assertTrue(FilterExpr.truth(1));
-        assertFalse(FilterExpr.truth(""));
-        assertTrue(FilterExpr.truth("x"));
-        assertFalse(FilterExpr.truth(new JsonArray()));
-        assertTrue(FilterExpr.truth(JsonArray.of(1)));
-        assertTrue(FilterExpr.truth(JsonObject.of("a", 1)));
+        assertFalse(FilterExpr.truth(null, null));
+        assertFalse(FilterExpr.truth(NodeWalker.MISSING, null));
+        assertTrue(FilterExpr.truth(true, null));
+        assertFalse(FilterExpr.truth(false, null));
+        assertFalse(FilterExpr.truth(0, null));
+        assertTrue(FilterExpr.truth(1, null));
+        assertFalse(FilterExpr.truth("", null));
+        assertTrue(FilterExpr.truth("x", null));
+        assertFalse(FilterExpr.truth(new JsonArray(), null));
+        assertTrue(FilterExpr.truth(JsonArray.of(1), null));
+        assertTrue(FilterExpr.truth(JsonObject.of("a", 1), null));
 
-        assertTrue(FilterExpr.gt(2, 1));
-        assertTrue(FilterExpr.ge(2, 2));
-        assertTrue(FilterExpr.lt(1, 2));
-        assertTrue(FilterExpr.le(2, 2));
-        assertTrue(FilterExpr.gt("b", "a"));
-        assertFalse(FilterExpr.gt("a", 1));
-        assertFalse(FilterExpr.lt(true, false));
-        assertTrue(FilterExpr.eq(1, 1L));
-        assertFalse(FilterExpr.ge("a", 1));
-        assertFalse(FilterExpr.le(true, false));
-        assertFalse(FilterExpr.eq(NodeWalker.MISSING, null));
-        assertFalse(FilterExpr.in(NodeWalker.MISSING, Collections.emptyList()));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.GT, 2, null, 1, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.GE, 2, null, 2, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.LT, 1, null, 2, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.LE, 2, null, 2, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.GT, "b", null, "a", null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GT, "a", null, 1, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.LT, true, null, false, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, 1, null, 1L, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GE, "a", null, 1, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.LE, true, null, false, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, NodeWalker.MISSING, null, null, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.IN, NodeWalker.MISSING, null, Collections.emptyList(), null));
     }
 
     @Test
@@ -168,21 +166,21 @@ class FilterExprTest {
     @Test
     void testMatch() {
         Pattern pattern = Pattern.compile("ha");
-        assertTrue(FilterExpr.match("han", pattern));
-        assertTrue(FilterExpr.match(JsonArray.of("no", "han"), pattern));
-        assertFalse(FilterExpr.match(JsonArray.of(1, 2), pattern));
-        assertFalse(FilterExpr.match(null, pattern));
-        assertFalse(FilterExpr.match("han", "not-pattern"));
-        assertFalse(FilterExpr.match(JsonObject.of("a", 1), pattern));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.MATCH, "han", null, pattern, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.MATCH, JsonArray.of("no", "han"), null, pattern, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, JsonArray.of(1, 2), null, pattern, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, null, null, pattern, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, "han", null, "not-pattern", null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, JsonObject.of("a", 1), null, pattern, null));
     }
 
     @Test
     void testIn() {
-        assertTrue(FilterExpr.in("S", JsonArray.of("XS", "S", "M")));
-        assertTrue(FilterExpr.in(1, Arrays.asList(1L, 2L)));
-        assertTrue(FilterExpr.in(null, Collections.singletonList(null)));
-        assertFalse(FilterExpr.in(true, false));
-        assertFalse(FilterExpr.in("XL", JsonArray.of("XS", "S", "M")));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.IN, "S", null, JsonArray.of("XS", "S", "M"), null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.IN, 1, null, Arrays.asList(1L, 2L), null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.IN, null, null, Collections.singletonList(null), null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.IN, true, null, false, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.IN, "XL", null, JsonArray.of("XS", "S", "M"), null));
     }
 
     @Test

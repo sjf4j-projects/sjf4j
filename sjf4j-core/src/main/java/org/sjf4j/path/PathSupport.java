@@ -4,7 +4,6 @@ import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.node.NodeMapper;
-import org.sjf4j.value.ValueInfo;
 import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
@@ -28,11 +27,14 @@ public final class PathSupport {
         int end = selectors.length;
         if (start == end) return valueRaw(current, access);
         Object owner = value(current, selectors, start, end - 1, access);
-        if (owner == null || owner == NodeWalker.MISSING) return NodeWalker.MISSING;
+        if (owner == null || owner == NodeWalker.MISSING) {
+            access.kind = NodeKind.UNKNOWN;
+            return NodeWalker.MISSING;
+        }
         Object selector = selectors[end - 1];
         if (selector instanceof String) return valueRawInObject(owner, (String) selector, access);
         NodeWalker.tryAccessForGetInArray(owner, (Integer) selector, access);
-        return access.present ? valueRaw(access.node, access) : NodeWalker.MISSING;
+        return valueRaw(access.present ? access.node : NodeWalker.MISSING, access);
     }
 
     /**
@@ -60,69 +62,20 @@ public final class PathSupport {
     static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
         NodeWalker.tryAccessForValueRawInObject(owner, member, access, NodeConfig.DEFAULT);
         if (!access.present) return NodeWalker.MISSING;
-        return access.kind.isValueCodec() ? codecRaw(access.node, access.kind) : access.node;
-    }
-
-    /** Converts a standalone filter value or indexed element to ValueRaw. */
-    public static Object valueRaw(Object node, NodeWalker.Access access) {
-        if (node == null || node instanceof String || node instanceof Number
-                || node instanceof Boolean || node == NodeWalker.MISSING) return node;
-        if (NodeKind.plainOf(node.getClass()).isContainer()) return node;
-        NodeMapper.toValueRaw(node, access, NodeConfig.DEFAULT);
-        return access.kind.isValueCodec() ? codecRaw(access.node, access.kind) : access.node;
+        return access.node;
     }
 
     /**
-     * Adapts a generated codec call's raw result. Non-scalar encodings and
-     * null-returning codecs retain their codec kind: never classify their
-     * raw Java representation as a structural node or logical null.
+     * Converts a selected node to ValueRaw and records its kind in access.
+     * Missing is kept as a sentinel; its kind is UNKNOWN.
      */
-    public static Object codecRaw(Object raw, NodeKind kind) {
-        if (raw != null && kind.jsonType().isValue()) return raw;
-        return new EncodedValue(raw, kind);
-    }
-
-    /** Uses the exact cached property codec in a generated filter. */
-    public static Object codecValue(Object node, ValueInfo codec) {
-        if (node == null) return null;
-        Object raw = codec.valueToRaw(node);
-        switch (codec.rawJsonType) {
-            case STRING: return codecRaw(raw, NodeKind.VALUE_CODEC_STRING);
-            case NUMBER: return codecRaw(raw, NodeKind.VALUE_CODEC_NUMBER);
-            case BOOLEAN: return codecRaw(raw, NodeKind.VALUE_CODEC_BOOLEAN);
-            case OBJECT: return codecRaw(raw, NodeKind.VALUE_CODEC_MAP);
-            case ARRAY: return codecRaw(raw, NodeKind.VALUE_CODEC_LIST);
-            default: throw new IllegalArgumentException("unsupported codec encoding");
+    public static Object valueRaw(Object node, NodeWalker.Access access) {
+        if (node == NodeWalker.MISSING) {
+            access.kind = NodeKind.UNKNOWN;
+            return node;
         }
-    }
-
-    // Only kind-sensitive codec values are boxed. Ordinary scalar and structural
-    // values remain unwrapped; this is not an OBNT node or a public result type.
-    static final class EncodedValue {
-        final Object raw;
-        final NodeKind kind;
-
-        EncodedValue(Object raw, NodeKind kind) {
-            this.raw = raw;
-            this.kind = kind;
-        }
-
-        @Override
-        public boolean equals(Object other) {
-            if (!(other instanceof EncodedValue)) return false;
-            EncodedValue value = (EncodedValue) other;
-            return NodeWalker.equals(raw, kind, value.raw, value.kind, NodeConfig.DEFAULT);
-        }
-
-        @Override
-        public int hashCode() {
-            return NodeWalker.hash(raw, kind, NodeConfig.DEFAULT);
-        }
-    }
-
-    // EncodedValue must not be classified as a POJO by JsonType.of.
-    static JsonType jsonType(Object value) {
-        return value instanceof EncodedValue ? JsonType.UNKNOWN : JsonType.of(value);
+        NodeMapper.toValueRaw(node, access, NodeConfig.DEFAULT);
+        return access.node;
     }
 
     // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.
@@ -144,30 +97,28 @@ public final class PathSupport {
     }
 
     // RFC 9535: either non-string argument yields LogicalFalse.
-    public static boolean match(Object target, Object argument, RegexEngine engine) {
-        if (jsonType(target) != JsonType.STRING ||
-                jsonType(argument) != JsonType.STRING) return false;
+    public static boolean match(Object target, JsonType targetType, Object argument, JsonType argumentType, RegexEngine engine) {
+        if (targetType != JsonType.STRING || argumentType != JsonType.STRING) return false;
         String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         String pattern = NodeMapper.toString(argument, NodeConfig.DEFAULT);
         return text != null && pattern != null && compileRegex(engine, pattern).matches(text);
     }
 
-    public static boolean search(Object target, Object argument, RegexEngine engine) {
-        if (jsonType(target) != JsonType.STRING ||
-                jsonType(argument) != JsonType.STRING) return false;
+    public static boolean search(Object target, JsonType targetType, Object argument, JsonType argumentType, RegexEngine engine) {
+        if (targetType != JsonType.STRING || argumentType != JsonType.STRING) return false;
         String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         String pattern = NodeMapper.toString(argument, NodeConfig.DEFAULT);
         return text != null && pattern != null && compileRegex(engine, pattern).find(text);
     }
 
-    public static boolean match(Object target, Regex compiled) {
-        if (jsonType(target) != JsonType.STRING) return false;
+    public static boolean match(Object target, JsonType targetType, Regex compiled) {
+        if (targetType != JsonType.STRING) return false;
         String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         return text != null && compiled.matches(text);
     }
 
-    public static boolean search(Object target, Regex compiled) {
-        if (jsonType(target) != JsonType.STRING) return false;
+    public static boolean search(Object target, JsonType targetType, Regex compiled) {
+        if (targetType != JsonType.STRING) return false;
         String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         return text != null && compiled.find(text);
     }

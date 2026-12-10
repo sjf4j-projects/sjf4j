@@ -1128,7 +1128,6 @@ public final class NodeMapper {
      * and structural nodes are returned without traversal or copying.
      */
     public static Object toValueRaw(Object node, NodeConfig config) {
-        Asserts.notNull(config, "config");
         return toValueRaw(node, null, null, config);
     }
 
@@ -1140,14 +1139,18 @@ public final class NodeMapper {
      * Other fields, including presence, are not changed.
      */
     public static void toValueRaw(Object node, NodeWalker.Access out, NodeConfig config) {
-        Asserts.notNull(config, "config");
         Asserts.notNull(out, "out");
         toValueRaw(node, null, out, config);
     }
 
-    // An explicit property codec takes precedence over the type-level format.
-    static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
-                             NodeConfig config) {
+    /**
+     * Converts a node using an explicit property codec, when present, in preference
+     * to the type-level format. When out is non-null, also records the raw node
+     * and its resolved kind. Intended for direct generated property reads.
+     */
+    public static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
+                                    NodeConfig config) {
+        Asserts.notNull(config, "config");
         while (node != null) {
             if (codec != null) {
                 Object raw = codec.valueToRaw(node);

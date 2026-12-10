@@ -75,7 +75,7 @@ final class FilterCompiler {
                                 && compiled[1].literal instanceof String));
             }
             // Custom functions may be registered after code generation.
-            return FilterPlan.function(function.name(), compiled);
+            return FilterPlan.function(function.name(), compiled, scalar);
         }
         if (expression instanceof FilterExpr.PathExpr) {
             PathSegment[] segments = ((FilterExpr.PathExpr) expression).path().segments();
@@ -210,6 +210,7 @@ final class FilterCompiler {
     private boolean stringOperand(FilterPlan plan) {
         if (plan.kind == FilterPlan.Kind.LITERAL) return plan.literal instanceof String;
         if (plan.kind != FilterPlan.Kind.PATH || plan.members.length == 0
+                || plan.codec != null || plan.propertyCodec != null || plan.externalScalar != null
                 || plan.selectors != null || plan.accessPrefix.length != plan.members.length) return false;
         NodeAccess[] prefix = plan.accessPrefix;
         if (!"java.lang.String".equals(prefix[prefix.length - 1].readType().toString())) return false;
