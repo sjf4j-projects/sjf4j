@@ -72,34 +72,26 @@ class SchemaSupportTest {
     }
 
     @Test
-    void fusedAccessPreservesPresenceAndPropertyCodecs() {
-        NodeWalker.Access access = new NodeWalker.Access();
+    void memberReadsUsePublicPresenceAndRetainPropertyCodecs() {
         Event event = new Event();
         event.declared = Instant.ofEpochMilli(2000);
-        SchemaSupport.accessScalarInObject(Optional.of(event), "declared", NodeConfig.DEFAULT, access);
-        assertTrue(access.present);
-        assertEquals(2000L, access.node);
-        SchemaSupport.accessScalarInObject(event, "dynamic", NodeConfig.DEFAULT, access);
-        assertTrue(access.present);
-        assertNull(access.node);
-        SchemaSupport.accessScalarInObject(event, "missing", NodeConfig.DEFAULT, access);
-        assertFalse(access.present);
-        assertNull(access.node);
-        SchemaSupport.accessScalarInObject(Collections.singletonMap("nil", null), "nil", NodeConfig.DEFAULT, access);
-        assertTrue(access.present);
-        assertNull(access.node);
+        Optional<Event> wrapped = Optional.of(event);
+        assertTrue(NodeWalker.containsInObject(wrapped, "declared"));
+        assertEquals(2000L, SchemaSupport.scalarValueInObject(wrapped, "declared", NodeConfig.DEFAULT));
+        assertTrue(NodeWalker.containsInObject(event, "dynamic"));
+        assertNull(SchemaSupport.scalarValueInObject(event, "dynamic", NodeConfig.DEFAULT));
+        assertFalse(NodeWalker.containsInObject(event, "missing"));
+        Map<String, Object> nil = Collections.singletonMap("nil", null);
+        assertTrue(NodeWalker.containsInObject(nil, "nil"));
+        assertNull(SchemaSupport.scalarValueInObject(nil, "nil", NodeConfig.DEFAULT));
         MapValue atomic = new MapValue(Map.of("x", 1));
-        SchemaSupport.accessScalarInObject(Map.of("value", atomic), "value", NodeConfig.DEFAULT, access);
-        assertTrue(access.present);
-        assertSame(atomic, access.node);
+        assertSame(atomic, SchemaSupport.scalarValueInObject(Map.of("value", atomic), "value", NodeConfig.DEFAULT));
         Jojo jojo = new Jojo();
         jojo.declared = event.declared;
         jojo.put("dynamic", event.declared);
-        SchemaSupport.accessScalarInObject(jojo, "declared", NodeConfig.DEFAULT, access);
-        assertEquals(2000L, access.node);
-        SchemaSupport.accessScalarInObject(jojo, "dynamic", NodeConfig.DEFAULT, access);
-        assertTrue(access.present);
-        assertEquals(event.declared.toString(), access.node);
+        assertEquals(2000L, SchemaSupport.scalarValueInObject(jojo, "declared", NodeConfig.DEFAULT));
+        assertTrue(NodeWalker.containsInObject(jojo, "dynamic"));
+        assertEquals(event.declared.toString(), SchemaSupport.scalarValueInObject(jojo, "dynamic", NodeConfig.DEFAULT));
     }
 
     static final class Event {

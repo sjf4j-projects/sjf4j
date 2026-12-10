@@ -349,7 +349,6 @@ final class SchemaEmitter {
         }
 
         int index = 0;
-        String access = null;
         for (SchemaCheck.PropertyCheck property : check.properties) {
             String local = locals.newName(property.name);
             List<String> lines = new ArrayList<String>();
@@ -372,22 +371,11 @@ final class SchemaEmitter {
             boolean reads = property.check.kind != SchemaCheck.Kind.REJECT;
             boolean conditional = check.dynamic && !required;
             String key = literal(property.name);
-            boolean fused = conditional && adapter == null && reads;
-            if (fused) {
-                if (access == null) {
-                    access = locals.newName("access");
-                    statements.add("org.sjf4j.node.NodeWalker.Access " + access
-                            + " = new org.sjf4j.node.NodeWalker.Access();");
-                }
-                statements.add("org.sjf4j.schema.SchemaSupport.accessScalarInObject("
-                        + variable + ", " + key + ", " + DEFAULT_CONFIG + ", " + access + ");");
-                statements.add("if (" + access + ".present) {");
-            } else if (conditional) {
+            if (conditional) {
                 statements.add("if (" + objectContains(check, adapter, variable, key) + ") {");
             }
             if (reads) {
-                String read = fused ? access + ".node"
-                        : check.dynamic ? objectRead(adapter, variable, key)
+                String read = check.dynamic ? objectRead(adapter, variable, key)
                         : check.jsonObject ? NodeReadEmitter.jsonObjectName(variable, key)
                         : NodeReadEmitter.property(property.staticAccess, variable);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
