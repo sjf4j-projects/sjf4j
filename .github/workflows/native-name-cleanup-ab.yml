@@ -1,0 +1,110 @@
+name: Native name cleanup A-B (PR 623)
+on:
+  push:
+    branches: [benchmark/native-name-cleanup-623]
+permissions:
+  contents: read
+jobs:
+  ab:
+    name: ${{ matrix.backend }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3, fastjson2]
+    env:
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Record revisions and environment
+        run: |
+          mkdir -p results
+          printf '%s\n' 'baseline b5d13123bc66822bb7313b475321a3f115dc17f0' 'candidate ca7070149f02db54f03fc75f24cf378b9ea6c793' > results/revisions.txt
+          { lscpu; java -version 2>&1; uname -a; } > results/hardware.txt
+      - name: Build both revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r rev sha; do
+            dir="$RUNNER_TEMP/sjf4j-$rev"
+            git worktree add --detach "$dir" "$sha"
+            (cd "$dir" && ./gradlew --no-daemon :sjf4j-testbench:jmhJar)
+            (
+              cd "$dir"
+              find . -path '*/build/libs/*.jar' -type f ! -name '*-jmh.jar' -printf '%s %p\n' | sort -k2
+            ) > "results/$rev-jars.txt"
+            (
+              cd "$dir"
+              find sjf4j-testbench/build/generated -name '*_Impl.java' -print0 | tar --null -T - -czf "$GITHUB_WORKSPACE/results/$rev-generated.tar.gz"
+            )
+          done < results/revisions.txt
+      - name: Run same-runner read and write A-B
+        shell: bash
+        run: |
+          set -euo pipefail
+          implementations=native,runtime,compiled,blackbird
+          if [[ "$BACKEND" == fastjson2 ]]; then
+            implementations=native,runtime,compiled
+          fi
+          while read -r rev sha; do
+            jar=$(find "$RUNNER_TEMP/sjf4j-$rev/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print | head -n 1)
+            for op in Read Write; do
+              if [[ "$BACKEND" == fastjson2 && "$op" == Write ]]; then continue; fi
+              sizes=10,100
+              if [[ "$op" == Write ]]; then sizes=1,10,100; fi
+              java -jar "$jar" "org.sjf4j.testbench.binding.fabien.Fabien${op}Benchmark.${op,,}" \
+                -p backend="$BACKEND" -p implementation="$implementations" \
+                -p model=users,clients -p shape=pojo -p sizeKb="$sizes" -p seed=12345 \
+                -f 3 -wi 3 -i 3 -w 1s -r 1s -prof gc -foe true -rf json -rff "results/$rev-$op.json" \
+                | tee "results/$rev-$op.log"
+            done
+          done < results/revisions.txt
+      - name: Report ratios and allocation
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          from statistics import mean
+          def load(path):
+              rows = {}
+              for row in json.loads(path.read_text()):
+                  p = row["params"]
+                  key = (p["model"], int(p["sizeKb"]), p["implementation"])
+                  raw = row["primaryMetric"]["rawData"]
+                  assert len(raw) == 3 and all(len(fork) == 3 for fork in raw), key
+                  assert key not in rows, key
+                  forks = [mean(fork) for fork in raw]
+                  rows[key] = (mean(forks), row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"], forks)
+              return rows
+          for path in sorted(Path("results").glob("baseline-*.json")):
+              op = path.stem.split("-")[1]
+              before = load(path)
+              after = load(Path(f"results/candidate-{op}.json"))
+              assert before.keys() == after.keys()
+              print(f"## {op}: complete three-fork means; higher ratio is better. Diagnostic only.")
+              print("| Case | Native/Runtime before → after | Native/Compiled before → after | Change | Blackbird/Compiled before → after | B/op before → after | Compiled forks before → after (µs/op) |")
+              print("|---|---:|---:|---:|---:|---:|---|")
+              for case in sorted({key[:-1] for key in before}):
+                  a,b = before[case+("compiled",)],after[case+("compiled",)]
+                  n0,n1 = before[case+("native",)][0],after[case+("native",)][0]
+                  r0,r1 = n0/a[0],n1/b[0]
+                  bb0,bb1 = before.get(case+("blackbird",)),after.get(case+("blackbird",))
+                  bb = f"{bb0[0]/a[0]:.3f} → {bb1[0]/b[0]:.3f}" if bb0 else "-"
+                  forks = " / ".join(f"{x:.3f}" for x in a[2]) + " → " + " / ".join(f"{x:.3f}" for x in b[2])
+                  print(f"| {case[0]}/{case[1]}KB | {n0/before[case+('runtime',)][0]:.3f} → {n1/after[case+('runtime',)][0]:.3f} | {r0:.3f} → {r1:.3f} | {(r1/r0-1)*100:+.1f}% | {bb} | {a[1]:.0f} → {b[1]:.0f} | {forks} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-name-ab-${{ matrix.backend }}
+          path: results/
+          if-no-files-found: warn
