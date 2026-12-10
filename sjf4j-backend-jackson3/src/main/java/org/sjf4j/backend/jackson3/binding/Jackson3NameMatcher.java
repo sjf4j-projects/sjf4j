@@ -45,6 +45,11 @@ public final class Jackson3NameMatcher extends NameMatcher {
         return matcher;
     }
 
+    /** Returns the prepared primary name at the given property index. */
+    public SerializableString serializedName(int index) {
+        return serializedNames[index];
+    }
+
     private Jackson3NameMatcher(PropertyInfo[] properties, String[] names, String[][] aliases) {
         super(properties, names, aliases);
 

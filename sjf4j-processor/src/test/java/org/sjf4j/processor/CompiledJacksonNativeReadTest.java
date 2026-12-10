@@ -1,6 +1,7 @@
 package org.sjf4j.processor;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.sjf4j.exception.BindingException;
 
 import java.io.ByteArrayInputStream;
@@ -17,10 +18,11 @@ import java.util.OptionalInt;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class CompiledJackson2NativeReadTest {
+class CompiledJacksonNativeReadTest {
 
-    @Test
-    void nativeOwnedInputsPreservePortableSemantics() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"JACKSON2", "JACKSON3"})
+    void nativeOwnedInputsPreservePortableSemantics(String backend) throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                 package fixture;
@@ -28,7 +30,7 @@ class CompiledJackson2NativeReadTest {
                 import java.io.*;
                 import org.sjf4j.annotation.binding.*;
                 import org.sjf4j.annotation.node.NodeProperty;
-                @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
+                @CompiledBinder(backend=Backend.%s) public interface Binder {
                     @Read Bean string(String json);
                     @Read Bean bytes(byte[] json);
                     @Read Bean stream(InputStream json);
@@ -50,15 +52,27 @@ class CompiledJackson2NativeReadTest {
                     class Child { public long id; }
                     class Mixed { public Bean bean; public Map<String,Object> extra; }
                 }
-                """), CodegenProcessor.class);
+                """.formatted(backend)), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(source.contains("parser.nextFieldName("), source);
-        assertTrue(source.contains(".serializedName(expectedNameIndex)"), source);
+        if ("JACKSON2".equals(backend)) {
+            assertTrue(source.contains("parser.nextFieldName("), source);
+            assertTrue(source.contains(".serializedName(expectedNameIndex)"), source);
+            assertFalse(source.contains("Jackson2NativeReadSupport.matchName(parser,"), source);
+        } else {
+            assertTrue(source.contains("parser.nextNameMatch("), source);
+            assertTrue(source.contains("if (nameIndex < 0)"), source);
+            assertTrue(source.contains("parser.nextName("), source);
+            assertTrue(source.contains("parser.currentNameMatch("), source);
+            assertTrue(source.contains("nameIndex = expectedNameIndex++;"), source);
+            assertTrue(source.contains("NativeChars("), source);
+            assertFalse(source.contains("if (nameIndex >= 0)"), source);
+        }
         assertTrue(source.contains("parser.getIntValue()"), source);
         assertEquals(5, source.split("\\.nativeParser\\(\\)\\)", -1).length - 1, source);
         assertTrue(source.contains("parser.nextNameMatch("), source);
-        assertTrue(source.contains("Jackson2NativeReadSupport.readString(parser)"), source);
+        assertTrue(source.contains(("JACKSON2".equals(backend) ? "Jackson2" : "Jackson3")
+                + "NativeReadSupport.readString(parser)"), source);
         assertFalse(source.contains("Jackson2NativeReadSupport.nextIntValue("), source);
 
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
@@ -87,6 +101,16 @@ class CompiledJackson2NativeReadTest {
                     assertEquals(7L, child.getClass().getField("id").get(child));
                 }
             }
+            for (String json : List.of("{}", "{\"ignored\":0}", "{\"ignored\":{\"a\":[1,null]}}",
+                    "{\"id\":1,\"name\":\"x\",\"children\":[],\"count\":0,\"active\":true,"
+                            + "\"boxed\":0,\"score\":1.5,\"total\":0,\"enabled\":false,\"ignored\":true,\"id\":2}")) {
+                Object bean = type.getMethod("string", String.class).invoke(binder, json);
+                Object fromBytes = type.getMethod("bytes", byte[].class)
+                        .invoke(binder, json.getBytes(StandardCharsets.UTF_8));
+                int expectedId = json.contains("\"id\":2") ? 2 : 0;
+                assertEquals(expectedId, bean.getClass().getField("id").get(bean));
+                assertEquals(expectedId, fromBytes.getClass().getField("id").get(fromBytes));
+            }
             assertNull(type.getMethod("string", String.class).invoke(binder, "null"));
             assertEquals(Optional.empty(), type.getMethod("optional", byte[].class)
                     .invoke(binder, "null".getBytes(StandardCharsets.UTF_8)));
@@ -108,11 +132,16 @@ class CompiledJackson2NativeReadTest {
             assertEquals(Map.of("id", 2), mixed.getClass().getField("extra").get(mixed));
             for (String invalid : List.of("", "[]", "{\"name\":1}", "{\"id\":null}",
                     "{\"children\":[{}","{\"unknown\":", "{\"boxed\":true}", "{\"enabled\":null}", "{} {}")) {
-                for (String method : List.of("string", "bytes")) {
-                    boolean utf8 = method.equals("bytes");
+                byte[] bytes = invalid.getBytes(StandardCharsets.UTF_8);
+                String[] methods = {"string", "bytes", "stream", "reader"};
+                Class<?>[] inputs = {String.class, byte[].class, InputStream.class, Reader.class};
+                Object[] arguments = {invalid, bytes, new ByteArrayInputStream(bytes), new StringReader(invalid)};
+                for (int i = 0; i < methods.length; i++) {
+                    String method = methods[i];
+                    Class<?> input = inputs[i];
+                    Object argument = arguments[i];
                     InvocationTargetException failure = assertThrows(InvocationTargetException.class,
-                            () -> type.getMethod(method, utf8 ? byte[].class : String.class)
-                                    .invoke(binder, utf8 ? invalid.getBytes(StandardCharsets.UTF_8) : invalid));
+                            () -> type.getMethod(method, input).invoke(binder, argument));
                     assertInstanceOf(BindingException.class, failure.getCause(), method + ": " + invalid);
                 }
             }

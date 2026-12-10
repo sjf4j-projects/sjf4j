@@ -8,12 +8,18 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     private static final String MATCHER = "tools.jackson.core.sym.PropertyNameMatcher";
     private final boolean jackson2;
+    private final boolean characterInput;
     private final String tokenType;
     private final String nameToken;
     private final String supportType;
 
     JacksonNativeReadOperations(boolean jackson2) {
+        this(jackson2, false);
+    }
+
+    JacksonNativeReadOperations(boolean jackson2, boolean characterInput) {
         this.jackson2 = jackson2;
+        this.characterInput = characterInput;
         tokenType = jackson2 ? "com.fasterxml.jackson.core.JsonToken" : "tools.jackson.core.JsonToken";
         nameToken = jackson2 ? "FIELD_NAME" : "PROPERTY_NAME";
         supportType = jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2NativeReadSupport"
@@ -145,29 +151,43 @@ final class JacksonNativeReadOperations extends ReadOperations {
             emitJackson2NameLoop(out, nativeMatcher, unknownName);
             return;
         }
+        if (characterInput) out.line("int expectedNameIndex = 0;");
         out.line("int nameIndex;");
-        out.beginBlock("while ((nameIndex = parser.nextNameMatch("
-                + nativeMatcher + ")) != " + MATCHER + ".MATCH_END_OBJECT)");
-        // nextNameMatchAndToken was introduced in Jackson 3.3. Reproduce its
-        // successful-match semantics using the Jackson 3.1 API.
-        out.beginBlock("if (nameIndex >= 0)");
-        out.line("parser.nextToken();");
+        out.beginBlock("while (true)");
+        if (characterInput) {
+            // Probe the ordered prefix only; after the first miss, use the
+            // normal matcher for the remainder of this object.
+            out.beginBlock("if (expectedNameIndex < " + logicalMatcher + ".size())");
+            out.beginBlock("if (parser.nextName(((org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher) "
+                    + logicalMatcher + ").serializedName(expectedNameIndex)))");
+            out.line("nameIndex = expectedNameIndex++;");
+            out.endBlock(" else {");
+            out.indent();
+            out.line("expectedNameIndex = " + logicalMatcher + ".size();");
+            out.line("nameIndex = parser.currentNameMatch(" + nativeMatcher + ");");
+            out.endBlock();
+            out.endBlock(" else {");
+            out.indent();
+            out.line("nameIndex = parser.nextNameMatch(" + nativeMatcher + ");");
+            out.endBlock();
+        } else {
+            out.line("nameIndex = parser.nextNameMatch(" + nativeMatcher + ");");
+        }
+        // Keep alias, unknown and invalid-token handling outside the successful match path.
+        out.beginBlock("if (nameIndex < 0)");
+        out.line("if (nameIndex == " + MATCHER + ".MATCH_END_OBJECT) break;");
+        out.beginBlock("if (nameIndex != " + MATCHER + ".MATCH_UNKNOWN_NAME)");
+        emitUnexpectedName(out);
         out.endBlock();
-
-        // Only primary names are part of the native quad matcher; aliases must
-        // still resolve through SJF4J's declared name metadata.
-        out.beginBlock("if (nameIndex == " + MATCHER + ".MATCH_UNKNOWN_NAME)");
-        out.line("int aliasIndex = " + logicalMatcher
-                + ".fallback(parser.currentName());");
-        out.beginBlock("if (aliasIndex < 0)");
+        out.line("nameIndex = " + logicalMatcher + ".fallback(parser.currentName());");
+        out.beginBlock("if (nameIndex < 0)");
         out.line("parser.nextToken();");
         unknownName.run();
         out.line("continue;");
         out.endBlock();
-        out.line("nameIndex = aliasIndex;");
-        out.line("parser.nextToken();");
         out.endBlock();
-
+        // The pinned Jackson 3 API leaves the cursor on the property name.
+        out.line("parser.nextToken();");
     }
 
     /** Uses Jackson 2's prepared expected name, with a fallback for all other names. */

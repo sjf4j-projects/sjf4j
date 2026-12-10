@@ -50,6 +50,11 @@ class ReadOperations {
         return false;
     }
 
+    /** Whether the native strategy supports typed sets. */
+    boolean supportsSet() {
+        return false;
+    }
+
     /** Concrete parser type for a native-only helper. */
     String nativeParserType() {
         throw new UnsupportedOperationException("No native parser");
@@ -122,6 +127,11 @@ class ReadOperations {
     /** Begins an array loop with a pending element. */
     void emitArrayLoopStart(JavaWriter out) {
         out.beginBlock("while (parser.nextElement())");
+    }
+
+    /** Allows a cursor to avoid redundant checks when the child owns its boundary. */
+    void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+        emitArrayLoopStart(out);
     }
 
     /** Returns a native scalar expression where supported, or the ordinary read. */
@@ -271,6 +281,11 @@ class ReadOperations {
     /** Starts an object loop using native end detection. */
     void emitPackedObjectLoopStart(JavaWriter out) {
         throw new UnsupportedOperationException("No packed object loop");
+    }
+
+    /** Emits the native name index after a packed-name miss. */
+    void emitPackedFallbackMatch(JavaWriter out, String matcher) {
+        throw new UnsupportedOperationException("No native packed fallback");
     }
 
     /** Emits native name dispatch; the callback emits the selected member read. */

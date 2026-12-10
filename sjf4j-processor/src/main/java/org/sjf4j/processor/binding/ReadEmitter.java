@@ -29,8 +29,8 @@ final class ReadEmitter {
     private final String parserType;
     private final BindingNames names;
     private final boolean exactNumbers;
-    private final boolean nativeCharacterInput;
     private final ReadOperations nativeOperations;
+    private final ReadOperations nativeCharacterOperations;
     private final EnumReadEmitter enums;
     private final ReadOperations operations;
 
@@ -40,9 +40,11 @@ final class ReadEmitter {
         this.parserType = backend.parserType();
         this.names = names;
         this.exactNumbers = exactNumbers;
-        this.nativeCharacterInput = backend.backend() == org.sjf4j.annotation.binding.Backend.JACKSON2;
         this.operations = backend.readOperations();
         this.nativeOperations = operations.nativeOperations();
+        this.nativeCharacterOperations = nativeOperations != null
+                && backend.backend() == org.sjf4j.annotation.binding.Backend.JACKSON3
+                ? new JacksonNativeReadOperations(false, true) : null;
         this.enums = operations.nativeEnums() ? new EnumReadEmitter(names, operations) : null;
     }
 
@@ -83,9 +85,10 @@ final class ReadEmitter {
 
         operations.emitDocumentStart(out, parser);
 
+        ReadOperations cursor = nativeCursor(plan);
         String expression = nativeInput(plan) && value.helperRequired()
                 && supportsNative(value)
-                ? nativeHelperName(value) + "(" + nativeOperations.nativeParser(parser) + ")"
+                ? nativeHelperName(value, cursor) + "(" + cursor.nativeParser(parser) + ")"
                 : readExpression(value, parser);
         out.line(plan.valueType() + " " + result + " = " + expression + ";");
 
@@ -94,23 +97,31 @@ final class ReadEmitter {
     }
 
     /**
-     * Select owned input sources at compilation. Jackson 3 retains its measured
-     * UTF-8 path; Jackson 2 also supports character input.
-     * The public @Read input contract is unchanged.
+     * Select owned input sources at compilation. Native eligibility is decided
+     * by the complete read plan, independent of byte or character input.
      */
     private boolean nativeInput(BindingPlan plan) {
         javax.lang.model.type.TypeMirror input =
                 plan.method().type().getParameterTypes().get(0);
-        if ("byte[]".equals(input.toString())) return true;
-        if (nativeCharacterInput) {
-            if ("java.lang.String".equals(input.toString())) return true;
-            javax.lang.model.element.TypeElement reader = context.elements.getTypeElement("java.io.Reader");
-            if (reader != null && context.typeUtils.isAssignable(input, reader.asType())) return true;
-        }
+        if ("byte[]".equals(input.toString()) || "java.lang.String".equals(input.toString())) return true;
+        javax.lang.model.element.TypeElement reader = context.elements.getTypeElement("java.io.Reader");
+        if (reader != null && context.typeUtils.isAssignable(input, reader.asType())) return true;
         javax.lang.model.element.TypeElement stream =
                 context.elements.getTypeElement("java.io.InputStream");
         return stream != null && context.typeUtils.isAssignable(
                 input, stream.asType());
+    }
+
+    private ReadOperations nativeCursor(BindingPlan plan) {
+        if (nativeCharacterOperations != null) {
+            TypeMirror input = plan.method().type().getParameterTypes().get(0);
+            TypeElement reader = context.elements.getTypeElement("java.io.Reader");
+            if ("java.lang.String".equals(input.toString())
+                    || (reader != null && context.typeUtils.isAssignable(input, reader.asType()))) {
+                return nativeCharacterOperations;
+            }
+        }
+        return nativeOperations;
     }
 
     /** Native cursor ownership must be supported by the entire recursive plan. */
@@ -128,6 +139,10 @@ final class ReadEmitter {
                 case OPTIONAL:
                 case LIST:
                     return supportsNative(value.elementValue(), visiting);
+                case SET:
+                    return nativeOperations.supportsSet() && supportsNative(value.elementValue(), visiting);
+                case ENUM:
+                    return nativeOperations.nativeEnums();
                 case POJO:
                     if (!value.noArgsCreator() || value.properties().isEmpty()) return false;
                     for (BindingProperty property : value.properties()) {
@@ -142,7 +157,10 @@ final class ReadEmitter {
         }
     }
 
-    private String nativeHelperName(BindingValue value) {
+    private String nativeHelperName(BindingValue value, ReadOperations cursor) {
+        if (cursor == nativeCharacterOperations) {
+            return names.helper(value, "nativeCharacterRead", "read" + NameHints.type(value.type()) + "NativeChars");
+        }
         return names.helper(value, "nativeRead", "read" + NameHints.type(value.type()) + "Native");
     }
 
@@ -187,7 +205,7 @@ final class ReadEmitter {
 
     private void emitHelper(JavaWriter out, BindingValue value, ReadOperations cursor) {
         if (cursor.nativeOnly()) out.blank();
-        String helper = cursor.nativeOnly() ? nativeHelperName(value) : names.primaryHelper(value);
+        String helper = cursor.nativeOnly() ? nativeHelperName(value, cursor) : names.primaryHelper(value);
         String helperParserType = cursor.nativeOnly() ? cursor.nativeParserType() : parserType;
         out.beginBlock("private " + value.type() + " " + helper
                 + "(" + helperParserType + " parser) throws java.io.IOException");
@@ -236,7 +254,14 @@ final class ReadEmitter {
     void registerHelpers(GeneratedClass generated, BindingValue value) {
         generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value, operations));
         if (supportsNative(value)) {
-            generated.addHelper(nativeHelperName(value), out -> emitHelper(out, value, nativeOperations));
+            generated.addHelper(nativeHelperName(value, nativeOperations), out -> emitHelper(out, value, nativeOperations));
+            if (nativeCharacterOperations != null) {
+                generated.addHelper(nativeHelperName(value, nativeCharacterOperations),
+                        out -> emitHelper(out, value, nativeCharacterOperations));
+            }
+            if (hasPackedFallback(value)) {
+                generated.addHelper(nativeFallbackMethod(value), out -> emitNativePackedFallback(out, value));
+            }
         }
         if (hasPackedFallback(value)) {
             generated.addHelper(fallbackMethod(value), out -> emitPackedFallback(out, value));
@@ -555,7 +580,11 @@ final class ReadEmitter {
     private void emitObjectProperties(JavaWriter out, BindingValue value, ReadOperations cursor,
                                       String consumedDiscriminator, boolean creator) {
         if (cursor.packedNames() && !value.properties().isEmpty()) {
-            emitPackedProperties(out, value, consumedDiscriminator, creator);
+            if (cursor.nativeOnly()) {
+                emitNativePackedProperties(out, value, cursor);
+            } else {
+                emitPackedProperties(out, value, consumedDiscriminator, creator);
+            }
         } else if (cursor.usesNameMatcher() && !value.properties().isEmpty()) {
             cursor.emitMatchedNameLoopStart(out, matcherFieldName(value),
                     cursor.nativeOnly() ? nativeMatcherFieldName(value) : null,
@@ -566,6 +595,38 @@ final class ReadEmitter {
             emitStringPojoProperty(out, value, consumedDiscriminator);
         }
         out.endBlock();
+    }
+
+    /** Native packed dispatch shares the ordinary assignment and recursive read plan. */
+    private void emitNativePackedProperties(JavaWriter out, BindingValue value, ReadOperations cursor) {
+        cursor.emitPackedObjectLoopStart(out);
+        List<String> propertyNames = new ArrayList<>();
+        for (BindingProperty property : value.properties()) propertyNames.add(property.name());
+        cursor.emitPackedNameDispatch(out, propertyNames, packedNameGuardField(), index -> {
+            BindingProperty property = value.properties().get(index);
+            emitPropertyReadExpression(out, property, "value",
+                    readExpression(property.value(), "parser", cursor));
+        });
+        out.line(nativeFallbackMethod(value) + "(parser, value);");
+    }
+
+    /** Keep the cold hash/alias path out of the packed-name hot loop. */
+    private void emitNativePackedFallback(JavaWriter out, BindingValue value) {
+        ReadOperations cursor = nativeOperations;
+        out.beginBlock("private void " + nativeFallbackMethod(value)
+                + "(" + cursor.nativeParserType() + " parser, "
+                + value.type() + " value) throws java.io.IOException");
+        cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
+        out.beginBlock("if (nameIndex < 0)");
+        cursor.emitSkip(out, "parser");
+        out.line("return;");
+        out.endBlock();
+        emitMatchedPojoProperty(out, value, cursor, false, null);
+        out.endBlock();
+    }
+
+    private String nativeFallbackMethod(BindingValue value) {
+        return names.helper(value, "nativeFallback", "read" + BindingNames.simpleType(value.type()) + "NativeFallback");
     }
 
     /** Packed matches use the same assignments as the portable fallback. */
@@ -721,7 +782,10 @@ final class ReadEmitter {
     }
 
     void prepareHelperNames(BindingValue value) {
-        if (hasPackedFallback(value)) fallbackMethod(value);
+        if (hasPackedFallback(value)) {
+            fallbackMethod(value);
+            if (supportsNative(value)) nativeFallbackMethod(value);
+        }
     }
 
     String matcherFieldName(BindingValue value) {
@@ -833,7 +897,7 @@ final class ReadEmitter {
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(kind, "") + ";");
         BindingValue element = value.elementValue();
-        cursor.emitArrayLoopStart(out);
+        cursor.emitArrayLoopStart(out, element);
         String expression = cursor.arrayElementReadExpression(element.scalar(), element.primitive(),
                 readExpression(element, "parser", cursor));
         out.line("value.add(" + expression + ");");
@@ -888,13 +952,18 @@ final class ReadEmitter {
 
     private String readExpression(BindingValue value, String parser, ReadOperations cursor) {
         if (value.helperRequired()) {
-            String helper = cursor.nativeOnly() ? nativeHelperName(value) : names.primaryHelper(value);
+            String helper = cursor.nativeOnly() ? nativeHelperName(value, cursor) : names.primaryHelper(value);
             return helper + "(" + parser + ")";
         }
 
         Scalar scalar = value.scalar();
         if (scalar != null) return cursor.scalarRead(parser, scalar, value.primitive(), exactNumbers);
-        if (cursor.nativeOnly()) throw new AssertionError("Unsupported native read kind " + value.kind());
+        if (cursor.nativeOnly()) {
+            if (value.kind() == BindingValue.Kind.ENUM && cursor.nativeEnums()) {
+                return enums.readExpression(value, parser);
+            }
+            throw new AssertionError("Unsupported native read kind " + value.kind());
+        }
 
         switch (value.kind()) {
             case VALUE_CODEC:

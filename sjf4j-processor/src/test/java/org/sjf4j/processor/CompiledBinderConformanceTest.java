@@ -385,9 +385,13 @@ class CompiledBinderConformanceTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(generated.contains("value.id = nativeParser.readInt64Value();"), generated);
-        assertTrue(generated.contains("value.name = nativeParser.readString();"), generated);
-        assertTrue(generated.contains("value.count = nativeParser.readInt32Value();"), generated);
+        assertTrue(generated.contains("_readBeanNative(JSONReader parser)"), generated);
+        assertTrue(generated.contains("value.id = parser.readInt64Value();"), generated);
+        assertTrue(generated.contains("value.name = parser.readString();"), generated);
+        assertTrue(generated.contains("value.count = parser.readInt32Value();"), generated);
+        assertTrue(generated.contains(".matchName(parser)"), generated);
+        assertTrue(generated.contains("_readBeanNativeFallback(JSONReader parser,"), generated);
+        assertFalse(generated.contains("_readBeanFallback("), generated);
         assertFalse(generated.contains("parser.rawReader()"), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = Class.forName("fixture.Binder_Impl", true, loader);
@@ -441,12 +445,14 @@ class CompiledBinderConformanceTest {
                         + " public java.util.List<String> tags;"
                         + " public java.util.List<Child> children;"
                         + " public static class Child { public int id; }"
+                        + " public static class Mixed { public Bean bean; public java.util.Map<String, Object> extra; }"
                         + "}");
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*;"
                         + "@CompiledBinder(backend=Backend.JACKSON3) public interface Binder {"
                         + " @Read Bean bean(byte[] json);"
                         + " @Read Bean bean(String json);"
+                        + " @Read Bean.Mixed mixed(String json);"
                         + " @Read java.util.List<Bean> beans(byte[] json);"
                         + " @Read java.util.List<String> strings(byte[] json);"
                         + " @Read String[] array(byte[] json);"
@@ -457,12 +463,17 @@ class CompiledBinderConformanceTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
         assertFalse(generated.contains("JsonParser nativeParser = parser.nativeParser();"), generated);
-        assertTrue(generated.contains(".nativeParser()"), generated);
+        // Both byte and character inputs use native helpers for eligible plans.
+        assertEquals(4, generated.split(java.util.regex.Pattern.quote(".nativeParser())"), -1).length - 1, generated);
+        assertEquals(1, generated.split(java.util.regex.Pattern.quote("_readBeanNative(parser.nativeParser())"), -1).length - 1, generated);
+        assertEquals(1, generated.split(java.util.regex.Pattern.quote("_readBeanNativeChars(parser.nativeParser())"), -1).length - 1, generated);
+        assertTrue(generated.contains("_readChildNativeChars(parser)"), generated);
+        assertTrue(generated.contains("parser.currentNameMatch("), generated);
         assertFalse(generated.contains("parser.readCurrentString()"), generated);
         assertFalse(generated.contains("parser.reuseCurrentToken();"), generated);
         assertTrue(generated.contains("parser.nextNameMatch("), generated);
         assertFalse(generated.contains("nextNameMatchAndToken("), generated);
-        assertTrue(generated.contains("if (nameIndex >= 0)"), generated);
+        assertTrue(generated.contains("if (nameIndex < 0)"), generated);
         assertTrue(generated.contains("while (parser.nextElement())"), generated);
         assertTrue(generated.contains("parser.beginObject()"), generated);
         assertTrue(generated.contains("parser.beginArray()"), generated);

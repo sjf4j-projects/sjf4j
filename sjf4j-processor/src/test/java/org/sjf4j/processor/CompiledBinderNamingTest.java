@@ -79,6 +79,7 @@ class CompiledBinderNamingTest {
                             + " String STATUS_ORDINALS = \"reserved\";"
                             + " String FASTJSON2_LITTLE_ENDIAN = \"reserved\";"
                             + " default void _readBean() {}"
+                            + " default void _readBeanNative() {}"
                             + " default void _writeBean() {}"
                             + " default void _writeBeanUtf16() {}"
                             + " default void _writeString() {}"
@@ -97,10 +98,12 @@ class CompiledBinderNamingTest {
             assertTrue(result.success, backend + ": " + result.diagnostics());
 
             String generated = result.generatedSource("fixture/Binder_Impl.java");
-            assertTrue(generated.contains("_readBean2("), backend);
             if ("FASTJSON2".equals(backend)) {
+                assertTrue(generated.contains("_readBeanNative2("), generated);
+                assertFalse(generated.contains("_readBean2("), generated);
                 assertTrue(generated.contains("_writeBeanUtf162("), backend);
             } else {
+                assertTrue(generated.contains("_readBean2("), backend);
                 assertTrue(generated.contains("_writeBean2("), backend);
             }
             // Only helpers actually used by this graph should survive.
