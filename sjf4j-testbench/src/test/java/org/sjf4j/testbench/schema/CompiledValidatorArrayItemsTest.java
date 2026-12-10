@@ -6,7 +6,11 @@ import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.schema.ValidationException;
 
+import java.util.AbstractList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.LinkedList;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 
@@ -60,6 +64,33 @@ public class CompiledValidatorArrayItemsTest {
 
         @ValidJsonSchema("{\"items\":{\"type\":\"integer\"}}")
         boolean allPrimitiveItems(int[] value);
+
+        @ValidJsonSchema("{\"prefixItems\":[{\"minimum\":2},true,true]}")
+        boolean prefixOnly(Object value);
+
+        @ValidJsonSchema("{\"prefixItems\":[{\"minimum\":2},true,true]}")
+        boolean prefixOnlyList(List<Integer> value);
+
+        @ValidJsonSchema("{\"prefixItems\":[{\"minimum\":2},true,true]}")
+        boolean prefixOnlyArray(int[] value);
+
+        @ValidJsonSchema("{\"prefixItems\":[true,true,{\"minimum\":2},true],\"items\":{\"minimum\":5}}")
+        boolean mixedList(List<Integer> value);
+
+        @ValidJsonSchema("{\"prefixItems\":[true,true,{\"minimum\":2},true],\"items\":{\"minimum\":5}}")
+        boolean mixedArray(int[] value);
+
+        @ValidJsonSchema("{\"prefixItems\":[true,true,{\"minimum\":2},true],\"items\":{\"minimum\":5}}")
+        boolean mixedSet(Set<Integer> value);
+
+        @ValidJsonSchema("{\"prefixItems\":[true,true,{\"minimum\":2},true],\"items\":{\"minimum\":5}}")
+        void requireMixed(Object value);
+
+        @ValidJsonSchema("{\"items\":{\"minimum\":5}}")
+        void requireHomogeneous(List<Integer> value);
+
+        @ValidJsonSchema("{\"items\":{\"minimum\":5}}")
+        void requireHomogeneousArray(int[] value);
     }
 
     @Test
@@ -139,6 +170,62 @@ public class CompiledValidatorArrayItemsTest {
         assertEquals("/items", items.getResult().getLastError().getKeywordPs().rootedPointerExpr());
         assertTrue(v.allPrimitiveItems(new int[]{1, 2, 3}));
         assertTrue(v.allPrimitiveItems(null));
+    }
+
+    private static final class CountingList extends AbstractList<Integer> {
+        private final List<Integer> values;
+        private int reads;
+
+        CountingList(Integer... values) { this.values = Arrays.asList(values); }
+        @Override public int size() { return values.size(); }
+        @Override public Integer get(int index) { reads++; return values.get(index); }
+    }
+
+    @Test
+    void prefixOnlyDoesNotReadUnusedTail() {
+        Checks v = CompiledInstances.create(Checks.class);
+        CountingList dynamic = new CountingList(2, 0, 0, 0, 0);
+        assertTrue(v.prefixOnly(dynamic));
+        assertEquals(1, dynamic.reads);
+        CountingList typed = new CountingList(2, 0, 0, 0, 0);
+        assertTrue(v.prefixOnlyList(typed));
+        assertEquals(1, typed.reads);
+        assertTrue(v.prefixOnlyArray(new int[]{2, 0, 0, 0}));
+        assertFalse(v.prefixOnlyArray(new int[]{1, 0, 0, 0}));
+        assertTrue(v.prefixOnlyArray(new int[]{}));
+    }
+
+    @Test
+    void suffixStartsAfterEveryDeclaredPrefixIncludingPasses() {
+        Checks v = CompiledInstances.create(Checks.class);
+        CountingList values = new CountingList(0, 0, 2, 0, 5, 6);
+        assertTrue(v.mixedList(values));
+        assertEquals(6, values.reads);
+        assertTrue(v.mixedList(new LinkedList<>(List.of(0, 0, 2, 0, 5))));
+        assertTrue(v.mixedSet(new LinkedHashSet<>(List.of(0, 1, 2, 3, 5, 6))));
+        assertTrue(v.mixedArray(new int[]{0, 0, 2, 0, 5}));
+        assertTrue(v.mixedArray(new int[]{0, 0}));
+        assertFalse(v.mixedArray(new int[]{0, 0, 1, 0, 5}));
+        assertFalse(v.mixedArray(new int[]{0, 0, 2, 0, 4}));
+        assertFalse(v.mixedList(List.of(0, 0, 2, 0, 4)));
+    }
+
+    @Test
+    void diagnosticPathsUseActualPrefixAndSuffixIndices() {
+        Checks v = CompiledInstances.create(Checks.class);
+        ValidationException prefix = assertThrows(ValidationException.class,
+                () -> v.requireMixed(List.of(0, 0, 1, 0, 5)));
+        assertEquals("/2", prefix.getResult().getLastError().getInstancePs().rootedPointerExpr());
+        assertEquals("/prefixItems/2/minimum", prefix.getResult().getLastError().getKeywordPs().rootedPointerExpr());
+        ValidationException suffix = assertThrows(ValidationException.class,
+                () -> v.requireMixed(List.of(0, 0, 2, 0, 5, 4)));
+        assertEquals("/5", suffix.getResult().getLastError().getInstancePs().rootedPointerExpr());
+        assertEquals("/items/minimum", suffix.getResult().getLastError().getKeywordPs().rootedPointerExpr());
+        for (ValidationException ex : List.of(
+                assertThrows(ValidationException.class, () -> v.requireHomogeneous(List.of(5, 4))),
+                assertThrows(ValidationException.class, () -> v.requireHomogeneousArray(new int[]{5, 4})))) {
+            assertEquals("/1", ex.getResult().getLastError().getInstancePs().rootedPointerExpr());
+        }
     }
 
     @Test

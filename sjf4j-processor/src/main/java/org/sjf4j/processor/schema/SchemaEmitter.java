@@ -1259,79 +1259,145 @@ final class SchemaEmitter {
                 lines.add("if (" + condition + ") " + fail(onFailure, check.maxContainsDiagnostic));
             }
         }
-        // prefixItems constrains only its declared indices; items applies to
-        // the remaining indices in this same schema. Build the actual checks
-        // before deciding whether any iteration is required.
+        // Build child checks before choosing traversal. Empty checks do not
+        // read an element, but still occupy a prefix position for the suffix.
         String indexVar = locals.newName("index");
         String itemVar = locals.newName("item");
         InstancePath parentPath = instancePath;
-        List<String> body = new ArrayList<String>();
+        boolean diagnostic = DIAGNOSTIC_FAILURE.equals(onFailure);
+        List<List<String>> prefixes = new ArrayList<List<String>>();
+        int lastActive = -1;
         boolean onlyRejects = true;
         int firstRejectedIndex = -1;
         SchemaCheck firstRejected = null;
-        if (DIAGNOSTIC_FAILURE.equals(onFailure)) instancePath = indexPath(indexVar);
-        for (int i = 0; i < check.prefixItems.size(); i++) {
+        int prefixCount = check.prefixItems.size();
+        for (int i = 0; i < prefixCount; i++) {
             SchemaCheck prefix = check.prefixItems.get(i);
             List<String> child = new ArrayList<String>();
+            if (diagnostic) instancePath = indexPath(Integer.toString(i));
             emitValue(child, prefix, check.itemValue, itemVar,
                     planName + "_PREFIX_" + i, strictFormat, depth + 1, onFailure);
+            instancePath = parentPath;
+            prefixes.add(child);
             if (child.isEmpty()) continue;
+            lastActive = i;
             if (prefix.kind != SchemaCheck.Kind.REJECT) {
                 onlyRejects = false;
             } else if (firstRejected == null) {
                 firstRejectedIndex = i;
                 firstRejected = prefix;
             }
-            body.add("    if (" + indexVar + " == " + i + ") {");
-            for (String statement : child) body.add("        " + statement);
-            body.add("    }");
         }
+        List<String> suffix = new ArrayList<String>();
         if (check.items != null) {
-            List<String> child = new ArrayList<String>();
-            emitValue(child, check.items, check.itemValue, itemVar,
+            if (diagnostic) instancePath = indexPath(indexVar);
+            emitValue(suffix, check.items, check.itemValue, itemVar,
                     planName + "_ITEM", strictFormat, depth + 1, onFailure);
-            if (!child.isEmpty()) {
+            if (!suffix.isEmpty()) {
                 if (check.items.kind != SchemaCheck.Kind.REJECT) {
                     onlyRejects = false;
                 } else if (firstRejected == null) {
-                    firstRejectedIndex = check.prefixItems.size();
+                    firstRejectedIndex = prefixCount;
                     firstRejected = check.items;
                 }
-                boolean afterPrefix = !check.prefixItems.isEmpty();
-                if (afterPrefix) body.add("    if (" + indexVar + " >= " + check.prefixItems.size() + ") {");
-                for (String statement : child) body.add((afterPrefix ? "        " : "    ") + statement);
-                if (afterPrefix) body.add("    }");
             }
         }
         instancePath = parentPath;
-        if (body.isEmpty()) return;
+        if (lastActive < 0 && suffix.isEmpty()) return;
         if (onlyRejects && firstRejected != null) {
             // A rejected positional schema fails exactly when its first
             // prohibited index exists. Report that same index without a loop.
-            if (DIAGNOSTIC_FAILURE.equals(onFailure)) instancePath = indexPath(Integer.toString(firstRejectedIndex));
+            if (diagnostic) instancePath = indexPath(Integer.toString(firstRejectedIndex));
             lines.add("if (" + size + " > " + firstRejectedIndex + ") "
                     + fail(onFailure, firstRejected.diagnostic));
             instancePath = parentPath;
             return;
         }
 
-        lines.add("int " + indexVar + " = 0;");
+        // A rejecting suffix only needs a size check after the prefix assertions.
+        boolean rejectSuffix = !suffix.isEmpty() && check.items.kind == SchemaCheck.Kind.REJECT;
+        if (rejectSuffix) suffix.clear();
         TypeMirror itemType = value.itemType();
-        if (knownCollection || knownArray) {
-            String itemJavaType = itemType == null || itemType.getKind() == TypeKind.WILDCARD
-                    ? "Object" : itemType.toString();
+        String itemJavaType = knownCollection || knownArray
+                ? (itemType == null || itemType.getKind() == TypeKind.WILDCARD
+                        ? "Object" : itemType.toString())
+                : (value.externalAdapter == null ? "Object" : value.childType.toString());
+        if (knownArray) {
+            // A native array has constant-time indexing. Read only active
+            // prefix positions, then start the suffix at the declared offset.
+            for (int i = 0; i <= lastActive; i++) {
+                List<String> child = prefixes.get(i);
+                if (child.isEmpty()) continue;
+                lines.add("if (" + size + " > " + i + ") {");
+                lines.add("    " + itemJavaType + " " + itemVar + " = " + subject + "[" + i + "];");
+                for (String statement : child) lines.add("    " + statement);
+                lines.add("}");
+            }
+            if (rejectSuffix) {
+                if (diagnostic) instancePath = indexPath(Integer.toString(prefixCount));
+                lines.add("if (" + size + " > " + prefixCount + ") "
+                        + fail(onFailure, check.items.diagnostic));
+                instancePath = parentPath;
+                return;
+            }
+            if (suffix.isEmpty()) return;
+            if (prefixCount > 0 || diagnostic) {
+                lines.add("for (int " + indexVar + " = " + prefixCount + "; "
+                        + indexVar + " < " + size + "; " + indexVar + "++) {");
+                lines.add("    " + itemJavaType + " " + itemVar + " = " + subject + "[" + indexVar + "];");
+            } else {
+                lines.add("for (" + itemJavaType + " " + itemVar + " : " + subject + ") {");
+            }
+        } else if (knownCollection && prefixCount == 0) {
+            // Homogeneous collection validation needs an index only for errors.
+            if (diagnostic) lines.add("int " + indexVar + " = 0;");
             lines.add("for (" + itemJavaType + " " + itemVar + " : " + subject + ") {");
+            if (diagnostic) suffix.add(indexVar + "++;");
         } else {
+            // Sequential access is safe for LinkedList, Set and external nodes.
+            // One iterator serves the active prefix and the suffix; never
+            // iterate the unused tail of a prefix-only schema.
             String iterator = locals.newName("iterator");
-            String javaType = value.externalAdapter == null ? "Object" : value.childType.toString();
-            lines.add("java.util.Iterator<" + javaType + "> " + iterator
-                    + " = " + (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
-                    + ".iteratorInArray(" + subject + ");");
+            String iteratorType = knownCollection ? "? extends " + itemJavaType : itemJavaType;
+            String iteratorSource = knownCollection ? subject + ".iterator()"
+                    : (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
+                            + ".iteratorInArray(" + subject + ")";
+            lines.add("java.util.Iterator<" + iteratorType + "> " + iterator + " = " + iteratorSource + ";");
+            int endPrefix = suffix.isEmpty() ? lastActive + 1 : prefixCount;
+            for (int i = 0; i < endPrefix; i++) {
+                List<String> child = prefixes.get(i);
+                if (child.isEmpty()) {
+                    int end = i + 1;
+                    while (end < endPrefix && prefixes.get(end).isEmpty()) end++;
+                    if (end == i + 1) {
+                        lines.add("if (" + iterator + ".hasNext()) " + iterator + ".next();");
+                    } else {
+                        String skip = locals.newName("skip");
+                        lines.add("for (int " + skip + " = " + i + "; " + skip + " < " + end
+                                + " && " + iterator + ".hasNext(); " + skip + "++) " + iterator + ".next();");
+                    }
+                    i = end - 1;
+                    continue;
+                }
+                lines.add("if (" + iterator + ".hasNext()) {");
+                lines.add("    " + itemJavaType + " " + itemVar + " = " + iterator + ".next();");
+                for (String statement : child) lines.add("    " + statement);
+                lines.add("}");
+            }
+            if (rejectSuffix) {
+                if (diagnostic) instancePath = indexPath(Integer.toString(prefixCount));
+                lines.add("if (" + size + " > " + prefixCount + ") "
+                        + fail(onFailure, check.items.diagnostic));
+                instancePath = parentPath;
+                return;
+            }
+            if (suffix.isEmpty()) return;
+            if (diagnostic) lines.add("int " + indexVar + " = " + prefixCount + ";");
             lines.add("while (" + iterator + ".hasNext()) {");
-            lines.add("    " + javaType + " " + itemVar + " = " + iterator + ".next();");
+            lines.add("    " + itemJavaType + " " + itemVar + " = " + iterator + ".next();");
+            if (diagnostic) suffix.add(indexVar + "++;");
         }
-        lines.addAll(body);
-        lines.add("    " + indexVar + "++;");
+        for (String statement : suffix) lines.add("    " + statement);
         lines.add("}");
     }
 
