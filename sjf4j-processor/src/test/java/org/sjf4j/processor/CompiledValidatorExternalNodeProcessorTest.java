@@ -143,6 +143,18 @@ class CompiledValidatorExternalNodeProcessorTest {
     }
 
     @Test
+    void arraySizeIsSharedForLocalExternalAdapter() throws Exception {
+        String schema = "{\"minItems\":1,\"maxItems\":4,\"contains\":true,"
+                + "\"minContains\":1,\"maxContains\":3,\"prefixItems\":[true,true],\"items\":false}";
+        NavigatorTestCompiler.Result result = compile(false, method("validate", "Tree", schema, false));
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Validator_Impl.java");
+        assertEquals(1, code.split(java.util.regex.Pattern.quote("Extensions.ADAPTER.sizeInArray("), -1).length - 1, code);
+        assertFalse(code.contains("Nodes.sizeInArray("), code);
+        assertFalse(code.contains("iteratorInArray("), code);
+    }
+
+    @Test
     void wrappedLocalAdapterKeepsItsDeclaredProjection() throws Exception {
         String schema = "{\"type\":[\"string\",\"null\"],\"minLength\":2}";
         NavigatorTestCompiler.Result result = compile(false,

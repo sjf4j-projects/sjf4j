@@ -1173,7 +1173,16 @@ final class SchemaEmitter {
                 : knownArray ? subject + ".length"
                 : (value.externalAdapter == null ? "org.sjf4j.Nodes" : value.externalAdapter)
                         + ".sizeInArray(" + subject + ")";
-        if (check.minItems != null && check.minItems > 0) lines.add("if (" + size + " < " + check.minItems + ") " + fail(onFailure, check.minItemsDiagnostic));
+        boolean hasMinItems = check.minItems != null && check.minItems > 0;
+        boolean hasSize = hasMinItems || check.maxItems != null;
+        // Read cardinality once, after the array/null guard, and share it with
+        // subsequent size-based checks. A vacuous minimum alone needs no read.
+        if (hasSize) {
+            String sizeVar = locals.newName("size");
+            lines.add("int " + sizeVar + " = " + size + ";");
+            size = sizeVar;
+        }
+        if (hasMinItems) lines.add("if (" + size + " < " + check.minItems + ") " + fail(onFailure, check.minItemsDiagnostic));
         if (check.maxItems != null) lines.add("if (" + size + " > " + check.maxItems + ") " + fail(onFailure, check.maxItemsDiagnostic));
         if (check.uniqueItems) {
             lines.add("if (" + duplicateArrayPredicate(value, subject)
@@ -1187,7 +1196,7 @@ final class SchemaEmitter {
             String matches;
             if (check.contains.kind == SchemaCheck.Kind.PASS) {
                 matches = size;
-                if (check.minContains > 0 && check.maxContains != null) {
+                if (!hasSize && check.minContains > 0 && check.maxContains != null) {
                     matches = locals.newName("matches");
                     lines.add("int " + matches + " = " + size + ";");
                 }
@@ -1199,7 +1208,7 @@ final class SchemaEmitter {
                         candidate, strictFormat);
                 if ("true".equals(test)) {
                     matches = size;
-                    if (check.minContains > 0 && check.maxContains != null) {
+                    if (!hasSize && check.minContains > 0 && check.maxContains != null) {
                         matches = locals.newName("matches");
                         lines.add("int " + matches + " = " + size + ";");
                     }
