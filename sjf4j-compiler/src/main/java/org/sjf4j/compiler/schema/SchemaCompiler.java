@@ -1,12 +1,12 @@
 package org.sjf4j.compiler.schema;
 
 import org.sjf4j.CompiledInstances;
-
 import org.sjf4j.compiler.CompilationException;
 import org.sjf4j.compiler.JavaSourceCompiler;
+import org.sjf4j.util.Asserts;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 /** Compiles JSON Schemas into executable validators in a running JVM. */
@@ -33,8 +33,8 @@ public final class SchemaCompiler {
      * Resources are scoped to this compilation and remain available to fallback.
      */
     public static DynamicValidator compile(String schema, String externalSchemas, boolean fallback) {
-        Objects.requireNonNull(schema, "schema");
-        Objects.requireNonNull(externalSchemas, "externalSchemas");
+        Asserts.notNull(schema, "schema");
+        Asserts.notNull(externalSchemas, "externalSchemas");
         if (!isAvailable()) throw new CompilationException("JDK compiler is unavailable");
         String simpleName = "Schema_" + UUID.randomUUID().toString().replace("-", "");
         Map<String, String> resources = new LinkedHashMap<>();
