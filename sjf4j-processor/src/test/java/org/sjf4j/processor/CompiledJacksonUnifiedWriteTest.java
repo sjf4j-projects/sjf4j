@@ -75,8 +75,8 @@ class CompiledJacksonUnifiedWriteTest {
             assertTrue(generated.contains("if (value == null)"), backend);
             assertTrue(generated.contains("nativeGenerator.writeString(value);"), backend);
             assertTrue(generated.contains("_writeStringMemberIncludeNulls(nativeGenerator,"), backend);
-            assertTrue(generated.contains("_writeAnimalList(generator, animals);"), backend);
-            assertTrue(generated.contains("_writeObjectMap(generator, extras);"), backend);
+            assertTrue(generated.contains("_writeAnimalList(generator, nativeGenerator, animals);"), backend);
+            assertTrue(generated.contains("_writeObjectMap(generator, nativeGenerator, extras);"), backend);
             // StructuralWriteEmitter is an APT-only abstraction, never a runtime dependency.
             assertFalse(generated.contains("StructuralWriteEmitter"), backend);
             assertFalse(generated.contains("this.config.includeNulls"), backend);

@@ -36,11 +36,6 @@ final class JacksonWriteOperations extends NativeWriteOperations {
         writeName(out, field == null ? JavaWriter.stringLiteral(name) : field + ".serializedName");
     }
 
-    @Override void writeHelperNull(JavaWriter out, String generator, String nativeGenerator) {
-        // A root delegating directly to a structural helper owns no native local yet.
-        writeNull(out, nativeGenerator == null ? generator : nativeGenerator);
-    }
-
     @Override void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                                Scalar scalar, boolean primitive, String expression) {
         switch (scalar) {
