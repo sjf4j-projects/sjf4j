@@ -89,20 +89,21 @@ Binding metadata or native cursor requirements to other compiled modules.
 scalar/enum instruction generation. `ReadEmitter` owns construction,
 property assignment, OneOf, codec selection and recursive helper planning.
 A fully native strategy is selected only when the entire recursive read plan
-is supported, without generated runtime dispatch. `JacksonNativeReadOperations`
-shares native traversal for Jackson 2 and Jackson 3, selecting both for
-owned byte/stream and String/Reader inputs. Fastjson2 selects complete native JSONReader traversal for owned byte/stream and
-String/Reader inputs with supported scalars (except Character), enums, Optional,
-list, set and no-args POJO plans. Ineligible Fastjson2 plans retain the existing
-hybrid packed-name and native scalar optimizations; ineligible Jackson plans retain
-portable traversal. Native Jackson 2 retains its expected-name fast path and inline fallback.
+is supported, without generated runtime dispatch. Jackson 2 and Jackson 3
+support owned byte/stream and String/Reader inputs. Fastjson2 supports complete
+native JSONReader traversal on the same inputs for supported scalars (except
+Character), enums, Optional, List, Set and no-args POJO plans. Ineligible
+Fastjson2 plans retain hybrid packed-name and native scalar optimizations;
+ineligible Jackson plans retain portable traversal. Explicit
+`Implementation.PORTABLE` disables native cursor specialization.
+
+Native Jackson 2 retains its expected-name fast path and inline fallback.
 Native Jackson 3 selects byte or character helpers at compile time. Byte
 helpers use the native matcher directly; character helpers probe prepared
-names along the ordered prefix, then permanently switch to normal name
-matching for the rest of that object after the first miss. Both advance to
-the value once after primary-name or alias resolution. Unknown names
-are skipped and malformed name tokens rejected. Public read input types are
-unchanged.
+names along the ordered prefix, then switch to normal matching for the rest
+of that object after the first miss. Both advance to the value once after
+primary-name or alias resolution. Unknown names are skipped and malformed name
+tokens rejected. Public read input types are unchanged.
 
 `WriteOperations` handles Binding output tokens, separators, encoded names,
 scalars, enums and typed raw writes. Jackson compiled writes use the logical

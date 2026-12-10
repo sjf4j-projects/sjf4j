@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Compile complete eligible Fastjson2 read plans directly against JSONReader, retaining hybrid and explicit Portable paths; use native Jackson 3 readers for owned String and Reader input with prepared-name prefix matching.
 - Reuse lazily compiled global schema plans in a fixed global planning environment.
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
 

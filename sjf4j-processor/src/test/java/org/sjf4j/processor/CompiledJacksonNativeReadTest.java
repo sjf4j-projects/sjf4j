@@ -18,7 +18,7 @@ import java.util.OptionalInt;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class CompiledJackson2NativeReadTest {
+class CompiledJacksonNativeReadTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"JACKSON2", "JACKSON3"})

@@ -67,6 +67,53 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Compiled Binding native reads — PR #602
+
+[Final same-runner A/B (Jackson 2/3)](https://github.com/sjf4j-projects/sjf4j/actions/runs/48502502813)
+and [Fastjson2](https://github.com/sjf4j-projects/sjf4j/actions/runs/48502502866),
+candidate `fd912ce`, Temurin 25.0.5.1, 3 forks, 4 warmup and 5 measurement
+iterations per fork. Runner CPU details are recorded in the run artifacts;
+each backend is compared only within its own runner. These are targeted
+eligible-read diagnostics, not accepted Full baselines.
+
+| Backend | Baseline | Accepted candidate | Native / Compiled geometric mean | Candidate vs explicit Portable |
+| --- | --- | --- | ---: | ---: |
+| Fastjson2 | Hybrid | Full Native V3 | 1.122x → 1.121x | 1.744x |
+| Jackson2 | Full Native V1 | Restore V1 | 1.280x → 1.289x | 1.044x |
+| Jackson3 | V2 | Full Native V4 | 1.295x → 1.344x | 1.057x |
+
+Fastjson2 V3 retains the earlier accepted 32 B/op saving over Hybrid on
+String/byte[]; latency ratios fluctuate around parity with Hybrid.
+Jackson2 V2 cold-path extraction was rejected (1.367x → 1.361x against
+Native and 1.275x → 1.256x against Blackbird, with 295 B extra backend
+jar); its original inline fallback is restored.
+
+Jackson3 V4 probes expected names only along the ordered prefix on
+character input, falling back permanently for the remainder of the
+object at the first miss. Against V2, Native / Compiled ratios improve
+6.0% / 8.3% on ordered / reversed String and 5.7% / 8.2% on Reader.
+UTF-8 and stream changes are within 3%. V4 beats explicit Portable in
+all eight cases and retains the 32 B/op character-input saving.
+Reverse character input is slower than V3 (roughly 6.9% String and
+2.8% Reader by normalized ratio); the tradeoff is accepted because V4
+restores the ordered fast path. Byte-input allocation varies between
+forks; no stable allocation regression is established. Against main
+`f6b5815`, core and Jackson2 jars are unchanged, Fastjson2 +978 B,
+Jackson3 +45 B, processor +5,342 B (0.74%).
+
+Keep the `Fastjson2EligibleReadBenchmark`,
+`Jackson2EligibleReadBenchmark`, and `Jackson3EligibleReadBenchmark`
+as focused reproducible JMH workloads. The temporary A/B workflows
+are removed; use the regular Binding Benchmark workflow for the Full
+baseline after integration. For a focused diagnostic:
+
+```shell
+./gradlew :sjf4j-testbench:jmhJar
+java -jar sjf4j-testbench/build/libs/*-jmh.jar \
+  '.*(Fastjson2|Jackson2|Jackson3)EligibleReadBenchmark.read' -prof gc
+```
+
+
 ### Jackson2 Compiled POJO Write — string-member helper
 
 JVM, Temurin 25.0.5.1; baseline `555137cf7a98`, candidate `9509bc7bf3a0`. Users 1KB, two seeds, Best 2 Mean, µs/op.
