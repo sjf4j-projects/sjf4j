@@ -18,9 +18,10 @@ atomic Value and is not a structural traversal target.
 
 - `NodeMapper.convertToRaw` recursively converts structural nodes; codec
   encodings are returned as supplied by their codec.
-- `NodeMapper.toValueRaw` only projects a Value (including logical null);
-  it rejects structural containers rather than recursively converting them.
-- `NodeWalker.valueRawInObject/Array` reads and projects a selected Value.
+- `NodeMapper.toValueRaw` projects a single node's Value representation
+  (including logical null); structural containers are returned unchanged.
+  This is not recursive Raw conversion, nor a guarantee of a raw result.
+- `NodeWalker.valueRawInObject/Array` reads and projects a selected node.
   Named declared properties prefer their explicit codec/format/pattern;
   other values use NodeConfig/default format. Missing and null remain
   indistinguishable in these reads; ordinary access keeps the stored value.

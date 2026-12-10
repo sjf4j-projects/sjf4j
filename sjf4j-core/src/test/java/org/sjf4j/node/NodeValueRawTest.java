@@ -33,7 +33,7 @@ class NodeValueRawTest {
     enum State { READY }
 
     @Test
-    void projectsOnlyLogicalValues() {
+    void projectsValuesAndRetainsStructuralNodes() {
         String text = new String("x");
         assertSame(text, NodeMapper.toValueRaw(text, DEFAULT));
         assertEquals(3, NodeMapper.toValueRaw(3, DEFAULT));
@@ -57,9 +57,11 @@ class NodeValueRawTest {
         assertSame(raw, NodeMapper.convertToRaw(encoded, DEFAULT));
         for (Object container : new Object[]{raw, Arrays.asList(1), new int[]{1},
                 Collections.singleton(1), new JsonObject(), new JsonArray(), new Event(),
-                Optional.of(raw), new Object()}) {
-            assertThrows(NodeException.class, () -> NodeMapper.toValueRaw(container, DEFAULT));
+                new DynamicEvent()}) {
+            assertSame(container, NodeMapper.toValueRaw(container, DEFAULT));
+            assertSame(container, NodeMapper.toValueRaw(Optional.of(container), DEFAULT));
         }
+        assertThrows(NodeException.class, () -> NodeMapper.toValueRaw(new Object(), DEFAULT));
         assertThrows(NullPointerException.class, () -> NodeMapper.toValueRaw(null, null));
     }
 
@@ -75,7 +77,7 @@ class NodeValueRawTest {
         assertNull(NodeWalker.valueRawInObject(event, "alias", DEFAULT));
         assertNull(NodeWalker.valueRawInObject(event, "missing", DEFAULT));
         assertNull(NodeWalker.valueRawInObject(event, "empty", DEFAULT));
-        assertThrows(NodeException.class, () -> NodeWalker.valueRawInObject(event, "items", DEFAULT));
+        assertSame(event.items, NodeWalker.valueRawInObject(event, "items", DEFAULT));
         assertEquals(2000L, NodeWalker.valueRawInObject(Optional.of(Optional.of(event)), "when", DEFAULT));
 
         DynamicEvent jojo = new DynamicEvent();
@@ -103,7 +105,7 @@ class NodeValueRawTest {
         assertEquals("x", NodeWalker.valueRawInArray(JsonArray.of("x"), 0, DEFAULT));
         assertEquals(3, NodeWalker.valueRawInArray(Optional.of(list), -1, DEFAULT));
         assertThrows(NodeException.class, () -> NodeWalker.valueRawInArray(Collections.singleton(1), 0, DEFAULT));
-        assertThrows(NodeException.class, () -> NodeWalker.valueRawInArray(Collections.singletonList(list), 0, DEFAULT));
+        assertSame(list, NodeWalker.valueRawInArray(Collections.singletonList(list), 0, DEFAULT));
     }
 
     static class Event {

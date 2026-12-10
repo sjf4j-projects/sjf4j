@@ -661,13 +661,13 @@ public final class NodeWalker {
     }
 
     /**
-     * Reads a gettable object member as a raw Value without traversing it.
-     * A declared POJO/JOJO property's explicit codec takes precedence over
-     * the configured type format. Other members use the ordinary value
-     * projection. Missing members and logical null return Java null.
+     * Reads a gettable object member and projects its Value representation
+     * without traversing structural nodes. A declared POJO/JOJO property's
+     * explicit codec takes precedence over the configured type format.
+     * Other members use the ordinary value projection. Missing members and
+     * logical null return Java null; structural containers remain unchanged.
      *
-     * @throws NodeException if the selected member is a structural container
-     *                       or unsupported value
+     * @throws NodeException if the owner or selected node is unsupported
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
         Asserts.notNull(node, "node");
@@ -769,7 +769,7 @@ public final class NodeWalker {
     }
 
     /**
-     * Reads an indexed array element as a raw Value without traversing it.
+     * Reads an indexed array element and projects its Value representation without recursion.
      * Index normalization, missing elements and invalid owners follow
      * {@link #getInArray(Object, int)}; conversion follows
      * {@link NodeMapper#toValueRaw(Object, NodeConfig)}.

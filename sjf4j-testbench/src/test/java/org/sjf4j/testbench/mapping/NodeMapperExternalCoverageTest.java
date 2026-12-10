@@ -17,7 +17,6 @@ import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.annotation.node.RawToValue;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.exception.BindingException;
-import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.node.NodeWalker;
 
@@ -54,9 +53,10 @@ class NodeMapperExternalCoverageTest {
             assertEquals(true, NodeWalker.valueRawInObject(node, "b", NodeConfig.DEFAULT));
             assertNull(NodeWalker.valueRawInObject(node, "nil", NodeConfig.DEFAULT));
             assertNull(NodeWalker.valueRawInObject(node, "absent", NodeConfig.DEFAULT));
-            assertThrows(NodeException.class, () -> NodeMapper.toValueRaw(node, NodeConfig.DEFAULT));
-            assertThrows(NodeException.class, () -> NodeWalker.valueRawInObject(node, "array", NodeConfig.DEFAULT));
+            assertSame(node, NodeMapper.toValueRaw(node, NodeConfig.DEFAULT));
             Object array = NodeWalker.getInObject(node, "array");
+            assertSame(array, NodeWalker.valueRawInObject(node, "array", NodeConfig.DEFAULT));
+            assertSame(array, NodeMapper.toValueRaw(array, NodeConfig.DEFAULT));
             assertEquals(1, ((Number) NodeWalker.valueRawInArray(array, 0, NodeConfig.DEFAULT)).intValue());
         }
         assertNull(NodeMapper.toValueRaw(JsonNull.INSTANCE, NodeConfig.DEFAULT));

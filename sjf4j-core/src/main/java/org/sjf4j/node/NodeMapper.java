@@ -856,27 +856,29 @@ public final class NodeMapper {
     }
 
     /**
-     * Converts a single logical OBNT value to its raw representation.
+     * Projects the Value representation of a single OBNT node without recursion.
      * Native strings, numbers and booleans are retained; Character and Enum
      * become strings. Optional wrappers are transparent and logical null
      * becomes Java null. Value codecs use the selected configuration format;
      * their Map/List encodings are returned without traversal or copying.
+     * Structural object and array nodes retain their original representation.
      *
-     * @throws NodeException if the node is a structural container or unsupported value
+     * @throws NodeException if the node is unsupported
      */
     public static Object toValueRaw(Object node, NodeConfig config) {
         Asserts.notNull(config, "config");
         while (node != null) {
-            if (node instanceof String || node instanceof Number || node instanceof Boolean) {
+            Class<?> clazz = node.getClass();
+            if (clazz == String.class || clazz == Boolean.class || node instanceof Number) {
                 return node;
             }
-            if (node instanceof Character) return node.toString();
+            if (clazz == Character.class) return node.toString();
             if (node instanceof Enum) return ((Enum<?>) node).name();
-
-            Class<?> clazz = node.getClass();
-            if (NodeKind.plainOf(clazz).isContainer()) {
-                throw new NodeException("expected value node, but was " + Types.name(node));
+            if (node instanceof Map || node instanceof List || node instanceof JsonObject
+                    || node instanceof JsonArray || clazz.isArray() || node instanceof Set) {
+                return node;
             }
+
             TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
             if (ti.valueSet != null) {
                 return ti.requireValueInfo(config.valueFormat(clazz)).valueToRaw(node);
@@ -888,14 +890,18 @@ public final class NodeMapper {
                     case STRING: return external.toString(node);
                     case NUMBER: return external.toNumber(node);
                     case BOOLEAN: return external.toBoolean(node);
-                    default: break;
+                    case OBJECT:
+                    case ARRAY: return node;
+                    default:
+                        throw new NodeException("unsupported external node type " + Types.name(node));
                 }
             }
+            if (ti.pojoInfo != null) return node;
             if (ti.optionalKind != null) {
                 node = Optionals.unwrap(node, ti.optionalKind);
                 continue;
             }
-            throw new NodeException("expected value node, but was " + Types.name(node));
+            throw new NodeException("unsupported node type " + Types.name(node));
         }
         return null;
     }
