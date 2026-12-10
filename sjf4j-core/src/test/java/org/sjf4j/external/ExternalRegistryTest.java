@@ -252,6 +252,23 @@ class ExternalRegistryTest {
     }
 
     @Test
+    void defaultObjectSizeUsesExistingKeyView() {
+        ExternalNode<TestExternalNode, Object> adapter = new ExternalNode<TestExternalNode, Object>() {
+            @Override public Class<TestExternalNode> nodeType() { return TestExternalNode.class; }
+            @Override public Class<Object> childType() { return Object.class; }
+            @Override public JsonType jsonType(TestExternalNode node) { return node.getJsonType(); }
+            @Override public java.util.Set<String> keySetInObject(TestExternalNode node) {
+                return node.values.keySet();
+            }
+        };
+        TestExternalNode object = new TestExternalNode(JsonType.OBJECT);
+        assertEquals(0, adapter.sizeInObject(object));
+        object.values.put("null", null);
+        object.values.put("number", 1);
+        assertEquals(2, adapter.sizeInObject(object));
+    }
+
+    @Test
     void defaultCopyReusesScalarsButRejectsNonScalarExternalNodes() {
         ExternalNode<TestExternalNode, Object> adapter = new TestExternalAdapter();
 
