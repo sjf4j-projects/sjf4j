@@ -1,5 +1,14 @@
 # Compiled Semantics
 
+This is the internal contract and support inventory of the Compiled APIs.
+It governs processor changes and review, not just documentation of generated code.
+The Runtime model is the semantic reference; Compiled APIs specialize operations
+on that model within their own public operation contracts.
+
+The contract below is normative. The support matrices describe the current
+implementation, including known gaps. A gap is not permission to silently
+change semantics, and it is not automatically a request for optimization.
+
 ## Raw and value projection
 
 Raw OBNT representations are String, Number, Boolean, null, Map and List.
@@ -15,22 +24,12 @@ atomic Value and is not a structural traversal target.
   Named declared properties prefer their explicit codec/format/pattern;
   other values use NodeConfig/default format. Missing and null remain
   indistinguishable in these reads; ordinary access keeps the stored value.
-- `MappingOptions.dynamic = DynamicPolicy` configures conversion of a source
+- `@MappingOptions(dynamic = DynamicPolicy.STRICT)` configures conversion of a source
   whose node kind is not known at compile time. It does not imply Raw OBNT.
 
 These APIs establish the Runtime contract; existing generated Validator,
 Navigator and Mapping selection behavior is unchanged until their separate
 integration work.
-
-
-This is the internal contract and support inventory of the Compiled APIs.
-It governs processor changes and review, not just documentation of generated code.
-The Runtime model is the semantic reference; Compiled APIs specialize operations
-on that model within their own public operation contracts.
-
-The contract below is normative. The support matrices describe the current
-implementation, including known gaps. A gap is not permission to silently
-change semantics, and it is not automatically a request for optimization.
 
 ## 1. Responsibilities
 
