@@ -39,6 +39,7 @@ class CompiledFastjson2NativeReadTest {
                     @Read Bean reader(Reader json);
                     @Read Optional<Bean> optional(byte[] json);
                     @Read Mixed mixed(byte[] json);
+                    @Read Hybrid hybrid(byte[] json);
                     @Read List<String> strings(String json);
                     class Bean {
                         public int id;
@@ -60,7 +61,18 @@ class CompiledFastjson2NativeReadTest {
                     }
                     enum Choice { FIRST, SECOND }
                     class Child { public long id; }
-                    class Mixed { public Bean bean; public Map<String,Object> extra; }
+                    class Mixed {
+                        public Bean bean;
+                        public Map<String,Object> extra;
+                        public Map<String,Bean> typed;
+                        public List<Object> raw;
+                        public String[] names;
+                        public long[] ids;
+                        public java.util.UUID uuid;
+                        public java.time.LocalDate date;
+                        public java.time.OffsetDateTime time;
+                    }
+                    class Hybrid { public Mixed mixed; public Character unsupported; }
                 }
                 """,
                 "fixture/Portable.java", """
@@ -70,6 +82,7 @@ class CompiledFastjson2NativeReadTest {
                 public interface Portable {
                     @Read Binder.Bean string(String json);
                     @Read Binder.Bean bytes(byte[] json);
+                    @Read Binder.Mixed mixed(byte[] json);
                 }
                 """), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -84,7 +97,14 @@ class CompiledFastjson2NativeReadTest {
         assertTrue(source.contains("parser.current() != '\"'"), source);
         assertTrue(source.contains("Fastjson2NativeReadSupport.readIfNull(parser)"), source);
         assertTrue(source.contains("parser.readInt32Value()"), source);
-        assertTrue(source.contains("parser.nextNameMatch("), source);
+        assertTrue(source.contains("_readMixedNative(parser.nativeParser())"), source);
+        assertTrue(source.contains("Fastjson2NativeReadSupport.readRawObject(parser)"), source);
+        assertTrue(source.contains("Fastjson2NativeReadSupport.readRawArray(parser)"), source);
+        assertTrue(source.contains("parser.readUUID()"), source);
+        assertTrue(source.contains("parser.readLocalDate()"), source);
+        assertTrue(source.contains("parser.readOffsetDateTime()"), source);
+        assertTrue(source.contains("ValueCodec.UUID_CODEC"), source);
+        assertTrue(source.contains(".multiples"), source);
         String portableSource = result.generatedSource("fixture/Portable_Impl.java");
         assertFalse(portableSource.contains(".nativeParser()"), portableSource);
 
@@ -143,10 +163,25 @@ class CompiledFastjson2NativeReadTest {
                     ("{\"bean\":" + collision + ",\"extra\":{}}").getBytes(StandardCharsets.UTF_8));
             assertBean(portableType.getMethod("string", String.class).invoke(portable, ordered),
                     mixedCollision.getClass().getField("bean").get(mixedCollision));
+            String extended = "{\"names\":[\"a\",null],\"ids\":[1,2],\"typed\":{\"a\":{\"id\":3}},"
+                    + "\"raw\":[1,{\"x\":true}],\"extra\":{\"k\":[null,2]},"
+                    + "\"uuid\":\"123e4567-e89b-12d3-a456-426614174000\","
+                    + "\"date\":\"2024-02-29\",\"time\":\"2024-02-29T12:00:00+08:00\"}";
+            Object full = type.getMethod("mixed", byte[].class).invoke(binder, extended.getBytes(StandardCharsets.UTF_8));
+            Object portableFull = portableType.getMethod("mixed", byte[].class)
+                    .invoke(portable, extended.getBytes(StandardCharsets.UTF_8));
+            for (String field : List.of("uuid", "date", "time", "extra", "raw")) {
+                assertEquals(full.getClass().getField(field).get(portableFull),
+                        full.getClass().getField(field).get(full), field);
+            }
+            assertArrayEquals(new String[]{"a", null}, (String[]) full.getClass().getField("names").get(full));
+            assertArrayEquals(new long[]{1, 2}, (long[]) full.getClass().getField("ids").get(full));
+            Object typed = ((Map<?, ?>) full.getClass().getField("typed").get(full)).get("a");
+            assertEquals(3, typed.getClass().getField("id").get(typed));
             for (String invalid : List.of("{\"bean\":{\"tags\":[}", "{\"bean\":{\"tags\":[\"a\",}")) {
                 InvocationTargetException failure = assertThrows(InvocationTargetException.class,
-                        () -> type.getMethod("mixed", byte[].class)
-                                .invoke(binder, invalid.getBytes(StandardCharsets.UTF_8)), invalid);
+                        () -> type.getMethod("hybrid", byte[].class)
+                                .invoke(binder, ("{\"mixed\":" + invalid + "}").getBytes(StandardCharsets.UTF_8)), invalid);
                 assertInstanceOf(BindingException.class, failure.getCause(), invalid);
             }
             for (String invalid : List.of("", "[]", "{\"children\":[{}", "{\"children\":[}",
@@ -160,6 +195,36 @@ class CompiledFastjson2NativeReadTest {
                     assertInstanceOf(BindingException.class, failure.getCause(), method + ": " + invalid);
                 }
             }
+        }
+    }
+
+    @Test
+    void alternateCodecShapeSelectsStreamingFallbackBeforeNativeRead() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Alternative.java", """
+                package fixture;
+                import java.util.UUID;
+                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.node.NodeValue;
+                import org.sjf4j.value.ValueCodec;
+                @CompiledBinder(backend=Backend.FASTJSON2)
+                public interface Alternative {
+                    @NodeValue(format="number")
+                    ValueCodec<UUID, Long> NUMBER = new ValueCodec.SimpleValueCodec<>(
+                            UUID.class, Long.class, UUID::getLeastSignificantBits,
+                            raw -> new UUID(0, raw));
+                    @Read Bean read(String json);
+                    class Bean { public UUID id; }
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String source = result.generatedSource("fixture/Alternative_Impl.java");
+        assertTrue(source.contains(".multiples"), source);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Alternative_Impl");
+            Object binder = type.getConstructor().newInstance();
+            Object bean = type.getMethod("read", String.class).invoke(binder, "{\"id\":7}");
+            assertEquals(new java.util.UUID(0, 7), bean.getClass().getField("id").get(bean));
         }
     }
 

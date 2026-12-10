@@ -86,10 +86,18 @@ final class ReadEmitter {
         operations.emitDocumentStart(out, parser);
 
         ReadOperations cursor = nativeCursor(plan);
-        String expression = nativeInput(plan) && value.helperRequired()
-                && supportsNative(value)
-                ? nativeHelperName(value, cursor) + "(" + cursor.nativeParser(parser) + ")"
-                : readExpression(value, parser);
+        String expression;
+        if (nativeInput(plan) && value.helperRequired() && supportsNative(value)) {
+            expression = nativeHelperName(value, cursor) + "(" + cursor.nativeParser(parser) + ")";
+            String guard = nativeCodecGuard(value);
+            if (!guard.isEmpty()) {
+                // Select the whole cursor before consuming any value. An overridden
+                // codec or additional format must keep its normal streaming semantics.
+                expression = "(" + guard + " ? " + expression + " : " + readExpression(value, parser) + ")";
+            }
+        } else {
+            expression = readExpression(value, parser);
+        }
         out.line(plan.valueType() + " " + result + " = " + expression + ";");
 
         operations.emitDocumentEnd(out, parser);
@@ -139,6 +147,17 @@ final class ReadEmitter {
                 case OPTIONAL:
                 case LIST:
                     return supportsNative(value.elementValue(), visiting);
+                case ARRAY:
+                    return nativeOperations.supportsArray() && supportsNative(value.elementValue(), visiting);
+                case MAP:
+                    return nativeOperations.supportsMap() && supportsNative(value.mapValue(), visiting);
+                case RAW_MAP:
+                case RAW_LIST:
+                    return nativeOperations.supportsRaw();
+                case RUNTIME:
+                    return nativeOperations.supportsRaw() && context.types.isObject(value.type());
+                case VALUE_CODEC:
+                    return nativeOperations.nativeCodecConstant(value) != null;
                 case SET:
                     return nativeOperations.supportsSet() && supportsNative(value.elementValue(), visiting);
                 case ENUM:
@@ -155,6 +174,33 @@ final class ReadEmitter {
         } finally {
             visiting.remove(value);
         }
+    }
+
+    /** Only built-in, single-shape, unmodified codec metadata may use native instructions. */
+    private String nativeCodecGuard(BindingValue value) {
+        java.util.LinkedHashSet<String> conditions = new java.util.LinkedHashSet<>();
+        collectNativeCodecGuards(value, Collections.newSetFromMap(
+                new IdentityHashMap<BindingValue, Boolean>()), conditions);
+        return String.join(" && ", conditions);
+    }
+
+    private void collectNativeCodecGuards(BindingValue value, Set<BindingValue> seen, Set<String> conditions) {
+        if (value == null || !seen.add(value)) return;
+        if (value.kind() == BindingValue.Kind.VALUE_CODEC) {
+            String constant = nativeOperations.nativeCodecConstant(value);
+            String info = "this." + names.field(value, "valueInfo",
+                    BindingNames.lowerType(value.type()) + "ValueInfo");
+            String set = "this." + names.field(value, "valueSet",
+                    BindingNames.lowerType(value.type()) + "ValueSet");
+            conditions.add("!" + set + ".multiples");
+            conditions.add(info + ".codec == (Object) org.sjf4j.value.ValueCodec." + constant);
+            conditions.add("(" + info + ".runtimeClazz == null || " + info + ".runtimeClazz == " + info + ".valueClazz)");
+        }
+        for (BindingProperty property : value.properties()) {
+            collectNativeCodecGuards(property.value(), seen, conditions);
+        }
+        collectNativeCodecGuards(value.elementValue(), seen, conditions);
+        collectNativeCodecGuards(value.mapValue(), seen, conditions);
     }
 
     private String nativeHelperName(BindingValue value, ReadOperations cursor) {
@@ -229,7 +275,7 @@ final class ReadEmitter {
                 break;
 
             case ARRAY:
-                emitArray(out, value);
+                emitArray(out, value, cursor);
                 break;
 
             case LIST:
@@ -241,7 +287,7 @@ final class ReadEmitter {
                 break;
 
             case MAP:
-                emitMap(out, value);
+                emitMap(out, value, cursor);
                 break;
 
             default:
@@ -871,8 +917,8 @@ final class ReadEmitter {
         out.endBlock();
     }
 
-    private void emitArray(JavaWriter out, BindingValue value) {
-        operations.emitArrayStart(out, false, "return null;");
+    private void emitArray(JavaWriter out, BindingValue value, ReadOperations cursor) {
+        cursor.emitArrayStart(out, false, "return null;");
 
         String erased = context.typeUtils.erasure(value.type()).toString();
         String allocation = erased.replaceFirst("\\[\\]", "[8]");
@@ -881,11 +927,13 @@ final class ReadEmitter {
         out.line(value.type() + " value = " + (cast ? "(" + value.type() + ") " : "") + "new " + allocation + ";");
         out.line("int size = 0;");
 
-        operations.emitArrayLoopStart(out);
+        cursor.emitArrayLoopStart(out, value.elementValue());
         out.beginBlock("if (size == value.length)");
         out.line("value = java.util.Arrays.copyOf(value, size << 1);");
         out.endBlock();
-        out.line("value[size++] = " + arrayElementReadExpression(value.elementValue()) + ";");
+        BindingValue element = value.elementValue();
+        out.line("value[size++] = " + cursor.arrayElementReadExpression(element.scalar(), element.primitive(),
+                readExpression(element, "parser", cursor)) + ";");
         out.endBlock();
 
         out.line("return size == value.length ? value : java.util.Arrays.copyOf(value, size);");
@@ -906,13 +954,15 @@ final class ReadEmitter {
         out.line("return value;");
     }
 
-    private void emitMap(JavaWriter out, BindingValue value) {
-        emitObjectStart(out);
+    private void emitMap(JavaWriter out, BindingValue value, ReadOperations cursor) {
+        if (cursor.nativeOnly()) cursor.emitObjectStart(out, false, "return null;");
+        else emitObjectStart(out);
 
         out.line(value.type() + " value = " + CreatorEmitter.defaultContainer(CompiledNodeKind.OBJECT_MAP, "") + ";");
 
-        operations.emitNameLoopStart(out);
-        out.line("value.put(name, " + readExpression(value.mapValue(), "parser") + ");");
+        if (cursor.nativeOnly()) cursor.emitNativeMapLoopStart(out);
+        else operations.emitNameLoopStart(out);
+        out.line("value.put(name, " + readExpression(value.mapValue(), "parser", cursor) + ");");
 
         out.endBlock();
         out.line("return value;");
@@ -962,7 +1012,13 @@ final class ReadEmitter {
             if (value.kind() == BindingValue.Kind.ENUM && cursor.nativeEnums()) {
                 return enums.readExpression(value, parser);
             }
-            throw new AssertionError("Unsupported native read kind " + value.kind());
+            switch (value.kind()) {
+                case VALUE_CODEC: return cursor.nativeCodecRead(value, parser);
+                case RAW_MAP: return rawReadExpression(value, parser, true, cursor);
+                case RAW_LIST: return rawReadExpression(value, parser, false, cursor);
+                case RUNTIME: return cursor.nativeRawRead(parser, value.kind());
+                default: throw new AssertionError("Unsupported native read kind " + value.kind());
+            }
         }
 
         switch (value.kind()) {
@@ -1010,10 +1066,10 @@ final class ReadEmitter {
                         + names.field(value, "oneOfInfo", BindingNames.fieldType(value.type()) + "_ONE_OF_INFO") + ", " + readConfig() + ")";
 
             case RAW_MAP:
-                return rawReadExpression(value, parser, true);
+                return rawReadExpression(value, parser, true, cursor);
 
             case RAW_LIST:
-                return rawReadExpression(value, parser, false);
+                return rawReadExpression(value, parser, false, cursor);
 
             case RUNTIME:
                 if (context.types.isObject(value.type())) return operations.readRaw(parser, readConfig());
@@ -1034,8 +1090,9 @@ final class ReadEmitter {
      * return types. Avoid redundant casts when those types are already
      * assignable, but keep casts for concrete targets such as LinkedHashMap.
      */
-    private String rawReadExpression(BindingValue value, String parser, boolean map) {
-        String expression = map ? operations.readRawObject(parser, readConfig()) : operations.readRawArray(parser, readConfig());
+    private String rawReadExpression(BindingValue value, String parser, boolean map, ReadOperations cursor) {
+        String expression = cursor.nativeOnly() ? cursor.nativeRawRead(parser, value.kind())
+                : map ? operations.readRawObject(parser, readConfig()) : operations.readRawArray(parser, readConfig());
         TypeElement container = context.elements.getTypeElement(
                 map ? "java.util.Map" : "java.util.List");
         TypeMirror object = context.elements.getTypeElement("java.lang.Object").asType();

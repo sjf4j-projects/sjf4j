@@ -501,9 +501,9 @@ class CompiledBinderConformanceTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(generated.contains("JSONReader nativeParser = parser.nativeParser();"), generated);
-        assertTrue(generated.contains("while (!nativeParser.nextIfArrayEnd())"), generated);
-        assertTrue(generated.contains("value.add(nativeParser.readString());"), generated);
+        assertFalse(generated.contains("JSONReader nativeParser = parser.nativeParser();"), generated);
+        assertTrue(generated.contains("while (!parser.nextIfArrayEnd())"), generated);
+        assertTrue(generated.contains("value.add(parser.readString());"), generated);
         assertTrue(generated.contains("nativeParser.nextIfObjectEnd()"), generated);
         assertFalse(generated.contains("parser.rawReader()"), generated);
         assertFalse(generated.contains("while (parser.nextElement())"), generated);

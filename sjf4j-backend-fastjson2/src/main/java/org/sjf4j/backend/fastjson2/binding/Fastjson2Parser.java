@@ -20,8 +20,6 @@ import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -71,7 +69,7 @@ public final class Fastjson2Parser extends StreamingParser {
     @Override
     public Object readRaw(NodeConfig config) throws IOException {
         try {
-            return _readRaw();
+            return Fastjson2NativeReadSupport.readRaw(reader);
         } finally {
             peeked = null;
         }
@@ -80,9 +78,7 @@ public final class Fastjson2Parser extends StreamingParser {
     @Override
     public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
         try {
-            if (reader.current() == '{') return _readRawObjectBody();
-            if (reader.nextIfNull()) return null;
-            throw new BindingException("expected token '{', but was '" + reader.current() + "'");
+            return Fastjson2NativeReadSupport.readRawObject(reader);
         } finally {
             peeked = null;
         }
@@ -91,9 +87,7 @@ public final class Fastjson2Parser extends StreamingParser {
     @Override
     public List<Object> readRawArray(NodeConfig config) throws IOException {
         try {
-            if (reader.current() == '[') return _readRawArrayBody();
-            if (reader.nextIfNull()) return null;
-            throw new BindingException("expected token '[', but was '" + reader.current() + "'");
+            return Fastjson2NativeReadSupport.readRawArray(reader);
         } finally {
             peeked = null;
         }
@@ -330,49 +324,6 @@ public final class Fastjson2Parser extends StreamingParser {
     @Override
     public void close() {
         reader.close();
-    }
-
-    private Object _readRaw() throws IOException {
-        char current = reader.current();
-        switch (current) {
-            case '{':
-                return _readRawObjectBody();
-            case '[':
-                return _readRawArrayBody();
-            case '"':
-                return reader.readString();
-            case 't':
-            case 'f':
-                return reader.readBoolValue();
-            case 'n':
-                reader.readNull();
-                return null;
-            default:
-                if (current == '-' || current >= '0' && current <= '9') {
-                    return reader.readNumber();
-                }
-                throw new BindingException("unexpected token '" + (reader.isEnd() ? "EOF" : current) + "'");
-        }
-    }
-
-    // The caller has already checked the opening delimiter. Consume it
-    // directly to avoid repeating the token-type branch at every level.
-    private Map<String, Object> _readRawObjectBody() throws IOException {
-        reader.next();
-        Map<String, Object> value = new LinkedHashMap<>();
-        while (!reader.nextIfObjectEnd()) {
-            value.put(reader.readFieldName(), _readRaw());
-        }
-        return value;
-    }
-
-    private List<Object> _readRawArrayBody() throws IOException {
-        reader.next();
-        List<Object> value = new ArrayList<>();
-        while (!reader.nextIfArrayEnd()) {
-            value.add(_readRaw());
-        }
-        return value;
     }
 
     private static JsonType valueType(char ch) throws IOException {
