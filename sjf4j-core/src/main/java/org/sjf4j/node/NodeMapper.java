@@ -1132,22 +1132,12 @@ public final class NodeMapper {
     }
 
     /**
-     * Converts a single node to ValueRaw in {@code out.node} and records its logical
-     * representation in {@code out.kind}. Optional wrappers are transparent.
-     * The selected codec's kind is retained even for Map/List encodings.
-     * Unknown values retain their identity and UNKNOWN kind.
-     * Returns the same value recorded in {@code out.node}. Other fields,
-     * including presence, are not changed.
-     */
-    public static Object toValueRaw(Object node, NodeWalker.Access out, NodeConfig config) {
-        Asserts.notNull(out, "out");
-        return toValueRaw(node, null, out, config);
-    }
-
-    /**
-     * Converts a node using an explicit property codec, when present, in preference
-     * to the type-level format. When out is non-null, also records the raw node
-     * and its resolved kind. Intended for direct generated property reads.
+     * Converts a single node to ValueRaw. An explicit property codec takes
+     * precedence over the type-level format; null selects the default conversion.
+     * Optional wrappers are transparent, and unknown values retain their identity.
+     * When out is non-null, records the returned value in out.node and the
+     * resolved kind in out.kind, including for atomic Map/List codec encodings.
+     * Other fields, including presence, are not changed.
      */
     public static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
                                     NodeConfig config) {

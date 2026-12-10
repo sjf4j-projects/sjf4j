@@ -70,8 +70,8 @@ class NodeMapperExternalCoverageTest {
                 assertSame(nativeValue, access.node);
                 assertEquals(kind, access.kind);
                 assertSame(nativeValue, PathSupport.valueRaw(node, new String[]{name}, 0, access));
-                assertSame(nativeValue, NodeMapper.toValueRaw(nativeValue, access, NodeConfig.DEFAULT));
-                assertSame(nativeValue, NodeMapper.toValueRaw(java.util.Optional.of(nativeValue), access, NodeConfig.DEFAULT));
+                assertSame(nativeValue, NodeMapper.toValueRaw(nativeValue, null, access, NodeConfig.DEFAULT));
+                assertSame(nativeValue, NodeMapper.toValueRaw(java.util.Optional.of(nativeValue), null, access, NodeConfig.DEFAULT));
                 assertSame(nativeValue, PathSupport.valueRaw(
                         java.util.Collections.singletonMap("value", nativeValue),
                         new String[]{"value"}, 0, access));
@@ -86,7 +86,7 @@ class NodeMapperExternalCoverageTest {
             assertEquals(NodeKind.ARRAY_EXTERNAL, access.kind);
             Object element = NodeWalker.getInArray(array, 0);
             NodeWalker.tryAccessForGetInArray(array, 0, access);
-            NodeMapper.toValueRaw(access.node, access, NodeConfig.DEFAULT);
+            NodeMapper.toValueRaw(access.node, null, access, NodeConfig.DEFAULT);
             assertTrue(access.present);
             assertSame(element, access.node);
             assertEquals(NodeKind.VALUE_NUMBER_EXTERNAL, access.kind);

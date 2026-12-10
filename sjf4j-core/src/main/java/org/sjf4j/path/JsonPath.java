@@ -1567,7 +1567,7 @@ public class JsonPath {
 
     /** Converts only the terminal selection of a singular value expression to ValueRaw. */
     Object _findValueRaw(Object container, int end, NodeWalker.Access access) {
-        if (end <= 1) return NodeMapper.toValueRaw(container, access, NodeConfig.DEFAULT);
+        if (end <= 1) return NodeMapper.toValueRaw(container, null, access, NodeConfig.DEFAULT);
         Object owner = _findOne(container, 1, end - 1, access);
         if (owner == NodeWalker.MISSING || owner == null) {
             access.kind = NodeKind.UNKNOWN;
@@ -1580,10 +1580,10 @@ public class JsonPath {
         }
         if (tail instanceof PathSegment.Index && ((PathSegment.Index) tail).pointerRaw == null) {
             NodeWalker.tryAccessForGetInArray(owner, ((PathSegment.Index) tail).index, access);
-            return NodeMapper.toValueRaw(access.present ? access.node : NodeWalker.MISSING, access, NodeConfig.DEFAULT);
+            return NodeMapper.toValueRaw(access.present ? access.node : NodeWalker.MISSING, null, access, NodeConfig.DEFAULT);
         }
         Object value = _findOne(owner, end - 1, end, access);
-        return NodeMapper.toValueRaw(value, access, NodeConfig.DEFAULT);
+        return NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
     }
 
     /**

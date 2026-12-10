@@ -217,7 +217,7 @@ final class FilterEmitter {
     private void emitDirectPath(JavaWriter out, String helper, FilterPlan plan) {
         boolean stringPath = stringPaths.contains(plan);
         String missing = stringPath ? "null" : plan.valueRaw
-                ? "org.sjf4j.node.NodeMapper.toValueRaw(org.sjf4j.node.NodeWalker.MISSING, access, org.sjf4j.NodeConfig.DEFAULT)"
+                ? "org.sjf4j.node.NodeMapper.toValueRaw(org.sjf4j.node.NodeWalker.MISSING, null, access, org.sjf4j.NodeConfig.DEFAULT)"
                 : "org.sjf4j.node.NodeWalker.MISSING";
         out.beginBlock("private static " + (stringPath ? "String " : "Object ") + helper +
                 "(Object node, org.sjf4j.node.NodeWalker.Access access)");
@@ -332,7 +332,7 @@ final class FilterEmitter {
                 out.line("return " + raw + ";");
             } else {
                 out.line("return " + (plan.valueRaw
-                        ? "org.sjf4j.node.NodeMapper.toValueRaw(" + node + ", access, org.sjf4j.NodeConfig.DEFAULT)" : node) + ";");
+                        ? "org.sjf4j.node.NodeMapper.toValueRaw(" + node + ", null, access, org.sjf4j.NodeConfig.DEFAULT)" : node) + ";");
             }
             return;
         }
@@ -464,11 +464,11 @@ final class FilterEmitter {
                             (plan.rooted ? "root" : "current") + ", access)";
                 }
                 if (plan.missingSuffix) return plan.valueRaw
-                        ? "org.sjf4j.node.NodeMapper.toValueRaw(org.sjf4j.node.NodeWalker.MISSING, access, org.sjf4j.NodeConfig.DEFAULT)"
+                        ? "org.sjf4j.node.NodeMapper.toValueRaw(org.sjf4j.node.NodeWalker.MISSING, null, access, org.sjf4j.NodeConfig.DEFAULT)"
                         : "org.sjf4j.node.NodeWalker.MISSING";
                 if (plan.members.length == 0) {
                     String node = plan.rooted ? "root" : "current";
-                    return plan.valueRaw ? "org.sjf4j.node.NodeMapper.toValueRaw(" + node + ", access, org.sjf4j.NodeConfig.DEFAULT)" : node;
+                    return plan.valueRaw ? "org.sjf4j.node.NodeMapper.toValueRaw(" + node + ", null, access, org.sjf4j.NodeConfig.DEFAULT)" : node;
                 }
                 return pathValue(plan, plan.rooted ? "root" : "current", 0);
             case FUNCTION:
@@ -490,7 +490,7 @@ final class FilterEmitter {
                 String result = "org.sjf4j.path.FunctionRegistry.invoke(" +
                         JavaWriter.stringLiteral(plan.functionName) + ", " +
                         (typedTarget ? valueWithKind(plan.arguments[0]) : value(plan.arguments[0]) + ", null") + ", " + args + ")";
-                return plan.valueRaw ? "org.sjf4j.node.NodeMapper.toValueRaw(" + result + ", access, org.sjf4j.NodeConfig.DEFAULT)" : result;
+                return plan.valueRaw ? "org.sjf4j.node.NodeMapper.toValueRaw(" + result + ", null, access, org.sjf4j.NodeConfig.DEFAULT)" : result;
             case REGEX_MATCH: case REGEX_SEARCH:
             case NOT: case AND: case OR: case COMPARE:
                 return "Boolean.valueOf(" + predicate(plan) + ")";

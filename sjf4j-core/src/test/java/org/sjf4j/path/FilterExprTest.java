@@ -37,7 +37,7 @@ class FilterExprTest {
         assertSame(root, PathSupport.value(root, new Object[]{"absent"}, 0, 0, access));
         assertSame(null, PathSupport.value(root, new Object[]{"nil", "absent"}, 0, 1, access));
         assertSame(null, PathSupport.value(root, new Object[]{"absent", "nil"}, 1, 2, access));
-        assertSame(NodeWalker.MISSING, NodeMapper.toValueRaw(NodeWalker.MISSING, access, NodeConfig.DEFAULT));
+        assertSame(NodeWalker.MISSING, NodeMapper.toValueRaw(NodeWalker.MISSING, null, access, NodeConfig.DEFAULT));
         assertSame(NodeWalker.MISSING, access.node);
         assertEquals(NodeKind.UNKNOWN, access.kind);
         assertSame(null, present.eval(root, root, access));

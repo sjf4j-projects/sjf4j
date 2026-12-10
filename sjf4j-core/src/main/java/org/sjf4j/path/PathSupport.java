@@ -25,7 +25,7 @@ public final class PathSupport {
     public static Object valueRaw(Object current, Object[] selectors, int start,
                                   NodeWalker.Access access) {
         int end = selectors.length;
-        if (start == end) return NodeMapper.toValueRaw(current, access, NodeConfig.DEFAULT);
+        if (start == end) return NodeMapper.toValueRaw(current, null, access, NodeConfig.DEFAULT);
         Object owner = value(current, selectors, start, end - 1, access);
         if (owner == null || owner == NodeWalker.MISSING) {
             access.kind = NodeKind.UNKNOWN;
@@ -37,7 +37,7 @@ public final class PathSupport {
             return access.present ? access.node : NodeWalker.MISSING;
         }
         NodeWalker.tryAccessForGetInArray(owner, (Integer) selector, access);
-        return NodeMapper.toValueRaw(access.present ? access.node : NodeWalker.MISSING, access, NodeConfig.DEFAULT);
+        return NodeMapper.toValueRaw(access.present ? access.node : NodeWalker.MISSING, null, access, NodeConfig.DEFAULT);
     }
 
     /**

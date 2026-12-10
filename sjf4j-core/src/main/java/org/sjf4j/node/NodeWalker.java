@@ -1685,12 +1685,12 @@ public final class NodeWalker {
         if (sourceKind.isValueCodec() || targetKind.isValueCodec()) {
             Access access = new Access();
             if (sourceKind.isValueCodec()) {
-                NodeMapper.toValueRaw(source, access, config);
+                NodeMapper.toValueRaw(source, null, access, config);
                 source = access.node;
                 sourceKind = access.kind;
             }
             if (targetKind.isValueCodec()) {
-                NodeMapper.toValueRaw(target, access, config);
+                NodeMapper.toValueRaw(target, null, access, config);
                 target = access.node;
                 targetKind = access.kind;
             }
@@ -1777,7 +1777,7 @@ public final class NodeWalker {
         }
         if (kind.isValueCodec()) {
             Access access = new Access();
-            NodeMapper.toValueRaw(node, access, config);
+            NodeMapper.toValueRaw(node, null, access, config);
             node = access.node;
             kind = access.kind;
         }

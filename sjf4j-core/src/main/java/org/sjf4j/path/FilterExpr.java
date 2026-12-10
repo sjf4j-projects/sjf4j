@@ -38,7 +38,7 @@ public interface FilterExpr {
      * Callers must save the kind before evaluating another expression.
      */
     default Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
-        return NodeMapper.toValueRaw(eval(rootNode, currentNode, access), access, NodeConfig.DEFAULT);
+        return NodeMapper.toValueRaw(eval(rootNode, currentNode, access), null, access, NodeConfig.DEFAULT);
     }
 
     /**
@@ -123,11 +123,11 @@ public interface FilterExpr {
                 PathSegment.Function function = (PathSegment.Function) path.tail();
                 if ("value".equals(function.name)) {
                     Object target = path._findValueRaw(container, path.length() - 1, access);
-                    if (target == NodeWalker.MISSING) return NodeMapper.toValueRaw(null, access, NodeConfig.DEFAULT);
+                    if (target == NodeWalker.MISSING) return NodeMapper.toValueRaw(null, null, access, NodeConfig.DEFAULT);
                     return function.invoke(target, access.kind);
                 }
             }
-            return NodeMapper.toValueRaw(path.eval(container), access, NodeConfig.DEFAULT);
+            return NodeMapper.toValueRaw(path.eval(container), null, access, NodeConfig.DEFAULT);
         }
 
         /**
@@ -350,7 +350,7 @@ public interface FilterExpr {
                     return result;
                 }
             }
-            return scalar ? NodeMapper.toValueRaw(result, access, NodeConfig.DEFAULT) : result;
+            return scalar ? NodeMapper.toValueRaw(result, null, access, NodeConfig.DEFAULT) : result;
         }
     }
 
@@ -524,14 +524,14 @@ public interface FilterExpr {
         if (ak == null || bk == null) {
             NodeWalker.Access access = new NodeWalker.Access();
             if (ak == null) {
-                a = NodeMapper.toValueRaw(a, access, NodeConfig.DEFAULT);
+                a = NodeMapper.toValueRaw(a, null, access, NodeConfig.DEFAULT);
                 ak = access.kind;
             }
             if (bk == null) {
                 if (op == Op.MATCH && (b instanceof Pattern || b instanceof Regex)) {
                     bk = NodeKind.UNKNOWN;
                 } else {
-                    b = NodeMapper.toValueRaw(b, access, NodeConfig.DEFAULT);
+                    b = NodeMapper.toValueRaw(b, null, access, NodeConfig.DEFAULT);
                     bk = access.kind;
                 }
             }
@@ -590,14 +590,14 @@ public interface FilterExpr {
                 avk = ((NodeWalker.Access) av).kind;
                 av = ((NodeWalker.Access) av).node;
             } else {
-                av = NodeMapper.toValueRaw(av, access, NodeConfig.DEFAULT);
+                av = NodeMapper.toValueRaw(av, null, access, NodeConfig.DEFAULT);
                 avk = access.kind;
             }
             if (bLiteral) {
                 bvk = ((NodeWalker.Access) bv).kind;
                 bv = ((NodeWalker.Access) bv).node;
             } else {
-                bv = NodeMapper.toValueRaw(bv, access, NodeConfig.DEFAULT);
+                bv = NodeMapper.toValueRaw(bv, null, access, NodeConfig.DEFAULT);
                 bvk = access.kind;
             }
             if (!equalsValue(av, avk, bv, bvk)) return false;
@@ -653,7 +653,7 @@ public interface FilterExpr {
                 kind = element.kind;
                 value = element.node;
             } else {
-                value = NodeMapper.toValueRaw(value, access, NodeConfig.DEFAULT);
+                value = NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
                 kind = access.kind;
             }
             if (value != NodeWalker.MISSING && equalsValue(a, ak, value, kind)) return true;

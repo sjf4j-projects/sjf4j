@@ -36,8 +36,9 @@ atomic Value and is not a structural traversal target.
   Codec kinds retain the declared encoding shape (even for a null encoding),
   including atomic VALUE_CODEC_MAP/LIST. Do not infer structural shape from
   the converted Java object. Array elements and root nodes use
-  `NodeMapper.toValueRaw(node, access, config)` after ordinary access if needed;
-  the method returns `access.node` directly. `PathSupport` only provides
+  `NodeMapper.toValueRaw(node, null, access, config)` after ordinary access if needed;
+  the method returns `access.node` directly; pass an explicit property codec
+  instead of `null` when required. `PathSupport` only provides
   selector-based traversal, not standalone value conversion.
   the conversion overload changes only `node` and `kind`. For absent array
   elements, skip conversion. Ordinary access does not populate `kind`.
