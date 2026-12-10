@@ -9,7 +9,7 @@ The contract below is normative. The support matrices describe the current
 implementation, including known gaps. A gap is not permission to silently
 change semantics, and it is not automatically a request for optimization.
 
-## Raw and value projection
+## Raw and ValueRaw conversion
 
 Raw OBNT representations are String, Number, Boolean, null, Map and List.
 A raw node kind describes the current representation, not whether every
@@ -22,23 +22,23 @@ atomic Value and is not a structural traversal target.
   format; Optional wrappers are transparent. All other supported nodes retain
   their stored representation, including Character, Enum, external scalars and
   external nulls. This is not recursive Raw conversion, nor a guarantee of a raw result.
-- `NodeWalker.valueRawInObject` reads and projects a selected member.
+- `NodeWalker.valueRawInObject` reads and converts a selected member to ValueRaw.
   Named declared properties prefer their explicit codec/format/pattern;
   other values use NodeConfig/default format. Missing members and Java null
   or empty Optional values return Java null; native external nulls retain their
   representation. Ordinary access keeps the stored value.
 - `NodeWalker.accessForValueRawInObject` and `tryAccessForValueRawInObject`
-  fill `Access.node` with the projection, `present` with physical presence,
+  fill `Access.node` with the converted value, `present` with physical presence,
   and `kind` with the actual selected logical kind. A missing member has
   null node and UNKNOWN kind; a present logical null has VALUE_NULL kind.
   Codec kinds retain the declared encoding shape (even for a null encoding),
   including atomic VALUE_CODEC_MAP/LIST. Do not infer structural shape from
-  the projected Java object. Array elements and root nodes use
+  the converted Java object. Array elements and root nodes use
   `NodeMapper.toValueRaw(node, config, access)` after ordinary access if needed;
-  the projection overload changes only `node` and `kind`. For absent array
-  elements, skip projection. Ordinary access does not populate `kind`.
-- Path filter comparisons and built-in value-consuming functions project only the
-  terminal singular operand, honoring property codecs. Existence and ordinary
+  the conversion overload changes only `node` and `kind`. For absent array
+  elements, skip conversion. Ordinary access does not populate `kind`.
+- Path filter comparisons and built-in value-consuming functions convert only the
+  terminal singular operand to ValueRaw, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Singular reads that need an
   Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node.
   `Access.present` remains the independent presence contract. Generated filters retain direct
@@ -95,16 +95,15 @@ This is not a member-presence predicate.
 
 `Nodes` is the default-configuration facade. `NodeWalker` owns structural
 access, traversal, mutation, equality/hash, duplicate detection and inspection.
-`NodeMapper` owns conversion, shallow copy and raw/value projection. Internal
+`NodeMapper` owns conversion (including Raw and ValueRaw) and shallow copy. Internal
 Runtime path, patch and schema operations call these implementations directly.
 Walker semantic algorithms accept `NodeConfig`. Equality/hash and duplicate
 checks honor the selected type-level format and explicit property codecs
 recursively. Non-null scalar codec encodings compare with equivalent ordinary
 scalar nodes. Map/List encodings and null-returning codecs remain opaque:
 only matching codec kinds compare by encoded value, never by equivalence to a
-structural node or logical null. Optional wrappers are transparent. The shared
-`equalsValueRaw` / `hashValueRaw` operations consume already projected values and
-kinds; Path uses them for opaque operands. Schema const/enum retain their own
+structural node or logical null. Optional wrappers are transparent. The `equals` / `hash` overloads accepting `NodeKind` consume ValueRaw nodes
+and their resolved kinds; Path uses them for opaque operands. Schema const/enum retain their own
 raw-literal comparison policy. NodeConfig does not turn equality into
 serialization (for example, includeNulls does not omit members).
 
@@ -112,8 +111,8 @@ serialization (for example, includeNulls does not omit members).
 
 Runtime `NodeWalker` owns strict access, tolerant value reads and tolerant
 presence-aware reads. The read result preserves the stored representation,
-including Optional wrappers and external null nodes. Owner projection does
-not project a stored leaf. Presence is physical location existence, not
+including Optional wrappers and external null nodes. Unwrapping an Optional owner does
+not convert a stored leaf to ValueRaw. Presence is physical location existence, not
 logical non-nullness. Strict access retains its existing invalid-owner
 errors; tolerant navigation collapses unsupported shapes to absence, not
 getter or adapter failures.
