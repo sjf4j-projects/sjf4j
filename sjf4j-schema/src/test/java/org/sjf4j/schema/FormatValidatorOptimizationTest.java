@@ -31,11 +31,11 @@ class FormatValidatorOptimizationTest {
 
     @Test
     void preservesEmailAndHostnameSemantics() {
-        assertTrue(FormatValidator._validateEmailLocal("user.name+tag-1"));
-        assertFalse(FormatValidator._validateEmailLocal(".user"));
-        assertFalse(FormatValidator._validateEmailLocal("user..name"));
-        assertFalse(FormatValidator._validateEmailLocal("user name"));
-        assertTrue(FormatValidator._validateEmailLocal("\"joe bloggs\""));
+        assertTrue(FormatValidator._validateEmailLocal("user.name+tag-1", false));
+        assertFalse(FormatValidator._validateEmailLocal(".user", false));
+        assertFalse(FormatValidator._validateEmailLocal("user..name", false));
+        assertFalse(FormatValidator._validateEmailLocal("user name", false));
+        assertTrue(FormatValidator._validateEmailLocal("\"joe bloggs\"", false));
 
         assertTrue(FormatUtil.validateHostname("example.com", false));
         assertTrue(FormatUtil.validateHostname("xn--11b2ezcw70k", false));

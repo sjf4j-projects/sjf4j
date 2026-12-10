@@ -35,7 +35,7 @@ class CompiledValidatorReadableDiagnosticsProcessorTest {
         assertFalse(generated.contains("if (value != null) {\n            if (value != null)"), generated);
         assertFalse(generated.contains("codePointCount("), generated);
         assertFalse(generated.contains(".size() < 0"), generated);
-        assertTrue(generated.contains("Numbers.compare(decimal, BigDecimal.ZERO)"), generated);
+        assertTrue(generated.contains("Numbers.compare(decimal, 0L)"), generated);
         assertTrue(generated.contains("private static ValidationException _validationFailure("), generated);
         assertTrue(generated.contains("throw _validationFailure(\n"), generated);
         assertEquals(1, occurrences(generated, "ValidationException.failure("), generated);

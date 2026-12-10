@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CompiledValidatorNamingTest {
 
     private static final String OBJECT_SCHEMA = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":2}}}";
-    private static final String DYNAMIC_SCHEMA = "{\"type\":\"object\",\"additionalProperties\":false}";
+    private static final String DYNAMIC_SCHEMA = "{\"type\":\"object\",\"properties\":{\"allowed\":true},\"additionalProperties\":false}";
 
     @Test
     void inlinedNamesAvoidSourceParameterCollisions() throws Exception {

@@ -1025,6 +1025,19 @@ public class SchemaValidationTest {
         assertFalse(idnEmail.validate("\"a\\©\"@example.com", false, true).isValid());
         assertFalse(idnEmail.validate(".a@example.com", false, true).isValid());
         assertFalse(idnEmail.validate("a..b@example.com", false, true).isValid());
+        assertFalse(idnEmail.validate("δοκ,ιμή@example.com", false, true).isValid());
+        assertFalse(idnEmail.validate("δοκιμή(σχόλιο)@example.com", false, true).isValid());
+        assertFalse(idnEmail.validate("a.@example.com", false, true).isValid());
+        assertFalse(idnEmail.validate("a\ud800@example.com", false, true).isValid());
+        assertFalse(idnEmail.validate("a\udc00@example.com", false, true).isValid());
+        assertTrue(idnEmail.validate("a😀.用户+tag@example.com", false, true).isValid());
+        assertTrue(idnEmail.validate("\"δοκ,ιμή(σχόλιο)\"@example.com", false, true).isValid());
+        assertFalse(email.validate("a😀@example.com", false, true).isValid());
+        for (char special : new char[]{',', '(', ')', ':', ';', '<', '>', '[', ']', '\\'}) {
+            String address = "a" + special + "b@example.com";
+            assertFalse(idnEmail.validate(address, false, true).isValid(), address);
+            assertFalse(email.validate(address, false, true).isValid(), address);
+        }
 
         SchemaPlan relativeJsonPointer = JsonSchema.fromJson("{\"type\":\"string\",\"format\":\"relative-json-pointer\"}").formulate();
         assertTrue(relativeJsonPointer.validate("2147483648/a", false, true).isValid());

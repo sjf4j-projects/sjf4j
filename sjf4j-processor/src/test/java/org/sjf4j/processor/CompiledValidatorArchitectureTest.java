@@ -26,6 +26,53 @@ class CompiledValidatorArchitectureTest {
                     + "\"items\":{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"number\"}]}}}}";
 
     @Test
+    void dynamicObjectUsesDirectPresenceAndOneFusedAccessForOptionalMembers() throws Exception {
+        String schema = "{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{"
+                + "\"id\":{\"type\":\"string\",\"minLength\":1},"
+                + "\"name\":{\"type\":\"string\",\"minLength\":2},"
+                + "\"age\":{\"type\":\"integer\",\"minimum\":18}}}";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                + "boolean valid(Object value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", validator), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String output = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(output.contains("keySetInObject("), output);
+        assertEquals(1, occurrences(output, "containsInObject("), output);
+        assertEquals(1, occurrences(output, "scalarValueInObject("), output);
+        assertEquals(2, occurrences(output, "accessScalarInObject("), output);
+        assertEquals(4, occurrences(output, "JsonType.of("), output);
+        assertEquals(1, occurrences(output, "Nodes.toNumber("), output);
+    }
+
+    @Test
+    void closedRequiredObjectUsesCardinalityButOptionalAndPatternScopesKeepTraversal() throws Exception {
+        String closed = "{\"type\":\"object\",\"required\":[\"a\",\"b\"],"
+                + "\"properties\":{\"a\":true,\"b\":true},\"additionalProperties\":false}";
+        String optional = closed.replace("\"required\":[\"a\",\"b\"]", "\"required\":[\"a\"]");
+        String pattern = closed.replace("\"additionalProperties\":false",
+                "\"patternProperties\":{\"^x\":true},\"additionalProperties\":false");
+        for (String schema : new String[]{closed, optional, pattern}) {
+            String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                    + "@CompiledValidator(fallback=false) public interface Check { "
+                    + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                    + "boolean valid(Object value); }";
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                    Map.of("fixture/Check.java", validator), CodegenProcessor.class);
+            assertTrue(result.success, result.diagnostics());
+            String output = result.generatedSource("fixture/Check_Impl.java");
+            if (schema.equals(closed)) {
+                assertTrue(output.contains("sizeInObject(value) > 2"), output);
+                assertFalse(output.contains("keySetInObject("), output);
+            } else {
+                assertTrue(output.contains("keySetInObject("), output);
+            }
+        }
+    }
+
+    @Test
     void staticProjectionEmitsFieldAndGetterReads() throws Exception {
         String model = "package fixture; public final class Model { "
                 + "public String name = \"good\"; "

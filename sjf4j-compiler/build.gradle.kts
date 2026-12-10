@@ -1,6 +1,7 @@
 plugins {
     id("java-library")
     id("jacoco")
+    id("me.champeau.jmh") version "0.7.4"
     id("com.vanniktech.maven.publish")
 }
 
@@ -20,6 +21,13 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    // Benchmark-only dependencies; never included in the published compiler jar.
+    jmhImplementation(project(":sjf4j-backend-jackson2"))
+    jmhImplementation("com.networknt:json-schema-validator:2.0.5")
+    jmhImplementation("org.openjdk.jmh:jmh-core:1.37")
+    jmhAnnotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.37")
+    jmhAnnotationProcessor(project(":sjf4j-processor"))
 }
 
 tasks.named<JavaCompile>("compileJava") {
