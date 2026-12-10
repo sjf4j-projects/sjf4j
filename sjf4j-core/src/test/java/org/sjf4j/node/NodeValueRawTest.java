@@ -63,7 +63,9 @@ class NodeValueRawTest {
             assertSame(container, NodeMapper.toValueRaw(container, DEFAULT));
             assertSame(container, NodeMapper.toValueRaw(Optional.of(container), DEFAULT));
         }
-        assertThrows(NodeException.class, () -> NodeMapper.toValueRaw(new Object(), DEFAULT));
+        Object unknown = new Object();
+        assertSame(unknown, NodeMapper.toValueRaw(unknown, DEFAULT));
+        assertSame(unknown, NodeMapper.toValueRaw(Optional.of(unknown), DEFAULT));
         assertThrows(NullPointerException.class, () -> NodeMapper.toValueRaw(null, null));
     }
 
@@ -293,9 +295,25 @@ class NodeValueRawTest {
         assertEquivalent(member, unknownMap, DEFAULT);
         assertEquivalent(Optional.of(member), unknownMap, DEFAULT);
         assertFalse(NodeWalker.equals(member, Collections.singletonMap("value", new Object()), DEFAULT));
-        assertThrows(NodeException.class, () -> NodeMapper.toValueRaw(unknown, DEFAULT));
-        assertThrows(NodeException.class, () ->
-                NodeWalker.accessForValueRawInObject(member, "value", DEFAULT, new NodeWalker.Access()));
+        NodeWalker.Access access = new NodeWalker.Access();
+        access.present = true;
+        NodeMapper.toValueRaw(unknown, DEFAULT, access);
+        assertValueRaw(access, true, unknown, NodeKind.UNKNOWN);
+        assertSame(unknown, access.node);
+        NodeMapper.toValueRaw(Optional.of(unknown), DEFAULT, access);
+        assertValueRaw(access, true, unknown, NodeKind.UNKNOWN);
+        assertSame(unknown, access.node);
+
+        for (Object owner : Arrays.asList(member, unknownMap)) {
+            assertSame(unknown, NodeWalker.valueRawInObject(owner, "value", DEFAULT));
+            NodeWalker.accessForValueRawInObject(owner, "value", DEFAULT, access);
+            assertValueRaw(access, true, unknown, NodeKind.UNKNOWN);
+            assertSame(unknown, access.node);
+            NodeWalker.tryAccessForValueRawInObject(owner, "value", DEFAULT, access);
+            assertValueRaw(access, true, unknown, NodeKind.UNKNOWN);
+            NodeWalker.tryAccessForValueRawInObject(owner, "missing", DEFAULT, access);
+            assertValueRaw(access, false, null, NodeKind.UNKNOWN);
+        }
     }
 
     static class CountingEvent {
