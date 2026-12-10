@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.node.NodeWalker;
+import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.annotation.node.RawToValue;
@@ -100,6 +101,32 @@ class SchemaSupportTest {
         SchemaSupport.accessScalarInObject(jojo, "dynamic", NodeConfig.DEFAULT, access);
         assertTrue(access.present);
         assertEquals(event.declared.toString(), access.node);
+    }
+
+    @Test
+    void sharedObjectMetadataPreservesAccessContracts() {
+        Event event = new Event();
+        event.declared = Instant.ofEpochMilli(2000);
+        Jojo jojo = new Jojo();
+        jojo.declared = event.declared;
+        jojo.put("dynamic", null);
+        NodeWalker.Access access = new NodeWalker.Access();
+        for (Object owner : new Object[]{event, jojo, Collections.singletonMap("dynamic", null),
+                JsonObject.of("dynamic", null)}) {
+            TypeInfo info = SchemaSupport.objectTypeInfo(owner);
+            assertEquals(NodeWalker.sizeInObject(owner), SchemaSupport.sizeInObject(owner, info));
+            for (String key : new String[]{"declared", "dynamic", "missing"}) {
+                assertEquals(NodeWalker.containsInObject(owner, key),
+                        SchemaSupport.containsInObject(owner, info, key));
+                Object expected = SchemaSupport.scalarValueInObject(owner, key, NodeConfig.DEFAULT);
+                assertEquals(expected, SchemaSupport.scalarValueInObject(owner, info, key, NodeConfig.DEFAULT));
+                SchemaSupport.accessScalarInObject(owner, info, key, NodeConfig.DEFAULT, access);
+                assertEquals(NodeWalker.containsInObject(owner, key), access.present);
+                assertEquals(expected, access.node);
+            }
+        }
+        assertEquals(2000L, SchemaSupport.scalarValueInObject(event,
+                SchemaSupport.objectTypeInfo(event), "declared", NodeConfig.DEFAULT));
     }
 
     static final class Event {
