@@ -49,6 +49,12 @@ import java.util.function.Function;
  */
 public final class Nodes {
 
+    /**
+     * Identity sentinel for an absent node, distinct from a present JSON null.
+     * This is not an OBNT node and must not be stored in a node graph.
+     */
+    public static final Object MISSING = new Object();
+
     private Nodes() {}
 
     /*
