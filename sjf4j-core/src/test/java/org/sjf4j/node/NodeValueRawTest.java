@@ -204,6 +204,101 @@ class NodeValueRawTest {
         assertThrows(NodeException.class, () -> NodeWalker.getInArray(Collections.singleton(1), 0));
     }
 
+    @Test
+    void equalityAndHashHonorSelectedPropertyCodecs() {
+        EqualityEvent event = new EqualityEvent();
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put("when", 2000);
+        raw.put("plain", WHEN.toString());
+        raw.put("date", "20261210");
+        assertEquivalent(event, raw, DEFAULT);
+        assertEquivalent(Optional.of(event), JsonObject.of("when", 2000, "plain", WHEN.toString(),
+                "date", "20261210"), DEFAULT);
+        assertFalse(NodeWalker.equals(event, raw, EPOCH));
+        raw.put("plain", 2000L);
+        assertEquivalent(event, raw, EPOCH);
+        assertTrue(NodeWalker.hasDuplicateInArray(Arrays.asList(event, raw), EPOCH));
+        assertFalse(NodeWalker.hasDuplicateInArray(Arrays.asList(event, raw), DEFAULT));
+
+        DynamicEvent jojo = new DynamicEvent();
+        jojo.put("extra", WHEN);
+        Map<String, Object> dynamic = new LinkedHashMap<>();
+        dynamic.put("when", 2000L);
+        dynamic.put("extra", WHEN.toString());
+        assertEquivalent(jojo, dynamic, DEFAULT);
+        dynamic.put("extra", 2000L);
+        assertEquivalent(jojo, dynamic, EPOCH);
+    }
+
+    @Test
+    void opaqueCodecEqualityUsesEncodedValuesWithoutLosingKind() {
+        Map<String, Object> left = Collections.<String, Object>singletonMap("x", 1);
+        Map<String, Object> right = Collections.<String, Object>singletonMap("x", 1L);
+        Encoded a = new Encoded(left);
+        Encoded b = new Encoded(right);
+        assertEquivalent(a, b, DEFAULT);
+        assertEquivalent(Optional.of(a), b, DEFAULT);
+        assertFalse(NodeWalker.equals(a, left, DEFAULT));
+        assertFalse(NodeWalker.equals(left, a, DEFAULT));
+        assertFalse(NodeWalker.equals(a, new Encoded(Collections.emptyMap()), DEFAULT));
+        assertTrue(NodeWalker.hasDuplicateInArray(Arrays.asList(a, b), DEFAULT));
+        assertFalse(NodeWalker.hasDuplicateInArray(Arrays.asList(a, left), DEFAULT));
+
+        EncodedList list = new EncodedList(Arrays.asList(1, 2));
+        assertEquivalent(list, new EncodedList(Arrays.asList(1, 2)), DEFAULT);
+        assertFalse(NodeWalker.equals(list, Arrays.asList(1, 2), DEFAULT));
+        assertFalse(NodeWalker.equals(list, new EncodedList(Arrays.asList(2, 1)), DEFAULT));
+
+        assertEquivalent(new Encoded(null), new Encoded(null), DEFAULT);
+        assertFalse(NodeWalker.equals(new Encoded(null), null, DEFAULT));
+        assertFalse(NodeWalker.equals(new Encoded(null), new EncodedList(null), DEFAULT));
+        assertEquivalent(new NullableText(null), new NullableText(null), DEFAULT);
+        assertFalse(NodeWalker.equals(new NullableText(null), null, DEFAULT));
+        assertFalse(NodeWalker.equals(new NullableText(null), new Encoded(null), DEFAULT));
+        assertEquivalent(new NullableText("x"), "x", DEFAULT);
+
+        NodeWalker.Access first = new NodeWalker.Access();
+        NodeWalker.Access second = new NodeWalker.Access();
+        NodeMapper.toValueRaw(a, DEFAULT, first);
+        NodeMapper.toValueRaw(b, DEFAULT, second);
+        assertTrue(NodeWalker.equalsValueRaw(first.node, first.kind, second.node, second.kind, DEFAULT));
+        assertEquals(NodeWalker.hash(a, DEFAULT), NodeWalker.hashValueRaw(first.node, first.kind, DEFAULT));
+        assertFalse(NodeWalker.equalsValueRaw(first.node, first.kind, left, NodeKind.OBJECT_MAP, DEFAULT));
+    }
+
+    @Test
+    void equalityRetainsPresenceAndTransparentOptionalSemantics() {
+        Map<String, Object> present = Collections.singletonMap("x", Optional.empty());
+        assertEquivalent(present, Collections.singletonMap("x", null), DEFAULT);
+        assertFalse(NodeWalker.equals(present, Collections.singletonMap("y", null), DEFAULT));
+        assertEquivalent(Optional.of(Optional.of(WHEN)), 2000L, EPOCH);
+        assertEquivalent(OptionalInt.of(2), 2L, DEFAULT);
+        assertEquivalent(OptionalDouble.empty(), null, DEFAULT);
+        assertEquivalent(new int[]{1, 2}, Arrays.asList(1L, 2L), DEFAULT);
+    }
+
+    private static void assertEquivalent(Object left, Object right, NodeConfig config) {
+        assertTrue(NodeWalker.equals(left, right, config));
+        assertTrue(NodeWalker.equals(right, left, config));
+        assertEquals(NodeWalker.hash(left, config), NodeWalker.hash(right, config));
+    }
+
+    static class EqualityEvent {
+        @NodeProperty(valueFormat = "epochMillis")
+        public Instant when = WHEN;
+        public Instant plain = WHEN;
+        @NodeProperty(valuePattern = "yyyyMMdd")
+        public LocalDate date = LocalDate.of(2026, 12, 10);
+    }
+
+    @NodeValue
+    static class NullableText {
+        final String raw;
+        NullableText(String raw) { this.raw = raw; }
+        @ValueToRaw String encode() { return raw; }
+        @RawToValue static NullableText decode(String raw) { return new NullableText(raw); }
+    }
+
     private static void assertProjection(NodeWalker.Access access, boolean present, Object raw, NodeKind kind) {
         assertEquals(present, access.present);
         assertEquals(raw, access.node);
