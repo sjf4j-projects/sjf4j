@@ -465,7 +465,10 @@ class CompiledBinderConformanceTest {
         assertFalse(generated.contains("JsonParser nativeParser = parser.nativeParser();"), generated);
         // Both byte and character inputs use native helpers for eligible plans.
         assertEquals(4, generated.split(java.util.regex.Pattern.quote(".nativeParser())"), -1).length - 1, generated);
-        assertEquals(2, generated.split(java.util.regex.Pattern.quote("_readBeanNative(parser.nativeParser())"), -1).length - 1, generated);
+        assertEquals(1, generated.split(java.util.regex.Pattern.quote("_readBeanNative(parser.nativeParser())"), -1).length - 1, generated);
+        assertEquals(1, generated.split(java.util.regex.Pattern.quote("_readBeanNativeChars(parser.nativeParser())"), -1).length - 1, generated);
+        assertTrue(generated.contains("_readChildNativeChars(parser)"), generated);
+        assertTrue(generated.contains("parser.currentNameMatch("), generated);
         assertFalse(generated.contains("parser.readCurrentString()"), generated);
         assertFalse(generated.contains("parser.reuseCurrentToken();"), generated);
         assertTrue(generated.contains("parser.nextNameMatch("), generated);
