@@ -159,6 +159,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
 
     @Override
     public void writeLocalTime(LocalTime value) {
+        writeNativeLocalTime(writer, value);
+    }
+
+    /** Shared native write for runtime and generated bindings. */
+    public static void writeNativeLocalTime(JSONWriter writer, LocalTime value) {
         // LocalTime.toString() omits seconds for whole-minute times,
         // whereas Fastjson2 always writes HH:mm:ss.
         if (value == null) {
@@ -185,6 +190,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
 
     @Override
     public void writeOffsetDateTime(OffsetDateTime value) {
+        writeNativeOffsetDateTime(writer, value);
+    }
+
+    /** Shared native write for runtime and generated bindings. */
+    public static void writeNativeOffsetDateTime(JSONWriter writer, OffsetDateTime value) {
         if (value == null) {
             writer.writeNull();
         } else if (value.getSecond() == 0 && value.getNano() == 0) {
@@ -197,6 +207,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
 
     @Override
     public void writeOffsetTime(OffsetTime value) {
+        writeNativeOffsetTime(writer, value);
+    }
+
+    /** Shared native write for runtime and generated bindings. */
+    public static void writeNativeOffsetTime(JSONWriter writer, OffsetTime value) {
         if (value == null) {
             writer.writeNull();
         } else if (value.getSecond() == 0 && value.getNano() == 0) {
@@ -208,6 +223,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
 
     @Override
     public void writeZonedDateTime(ZonedDateTime value) {
+        writeNativeZonedDateTime(writer, value);
+    }
+
+    /** Shared native write for runtime and generated bindings. */
+    public static void writeNativeZonedDateTime(JSONWriter writer, ZonedDateTime value) {
         // Fastjson2's native writer omits the numeric offset of region zones
         // (e.g. Europe/Paris); only fixed-offset zones can use it losslessly.
         if (value == null) {
@@ -262,6 +282,12 @@ public final class Fastjson2Generator extends StreamingGenerator {
 
     @Override
     public void writeNumberValue(Number value) {
+        writeNativeNumber(writer, value);
+    }
+
+    /** Shared native write for runtime and generated bindings. */
+    public static void writeNativeNumber(JSONWriter writer, Number value) {
+        if (value == null) { writer.writeNull(); return; }
         if (value instanceof Integer) {
             writer.writeInt32(value.intValue());
         } else if (value instanceof Long) {
