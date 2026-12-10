@@ -317,7 +317,9 @@ final class WriteEmitter {
     private void emitHelper(JavaWriter out, BindingValue value, WriteOperations cursor) {
         String generatorType = cursor.bufferedOutput() ? cursor.bufferedGeneratorType() : backend.generatorType();
         boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value, cursor);
-        out.beginBlock("private void " + helperName(value, cursor) + "(" + generatorType + " generator, "
+        boolean wrapper = !nativeHelper || requiresWrapper(value, cursor);
+        out.beginBlock("private void " + helperName(value, cursor) + "("
+                + (wrapper ? generatorType + " generator, " : "")
                 + (nativeHelper ? cursor.nativeGeneratorType() + " nativeGenerator, " : "")
                 + value.type() + " value) throws java.io.IOException");
         if (value.kind() == BindingValue.Kind.OPTIONAL) {
@@ -422,8 +424,43 @@ final class WriteEmitter {
     private void emitHelperCall(JavaWriter out, BindingValue value, String expression, String generator,
                                 String nativeGenerator, WriteOperations cursor) {
         boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value, cursor);
-        out.line(helperName(value, cursor) + "(" + generator + ", "
+        boolean wrapper = !nativeHelper || requiresWrapper(value, cursor);
+        out.line(helperName(value, cursor) + "(" + (wrapper ? generator + ", " : "")
                 + (nativeHelper ? nativeGenerator + ", " : "") + expression + ");");
+    }
+
+    /** A fully native static graph does not need the lifecycle adapter in its helper signature. */
+    private boolean requiresWrapper(BindingValue value, WriteOperations cursor) {
+        return requiresWrapper(value, cursor, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private boolean requiresWrapper(BindingValue value, WriteOperations cursor, Set<BindingValue> seen) {
+        if (value == null) return true;
+        if (!seen.add(value)) return false;
+        if (value.scalar() != null) return value.scalar() == Scalar.NUMBER && !cursor.nativeNumber();
+        switch (value.kind()) {
+            case ENUM:
+                return false;
+            case OPTIONAL:
+            case ARRAY:
+            case LIST:
+            case SET:
+                return requiresWrapper(value.elementValue(), cursor, seen);
+            case MAP:
+                return requiresWrapper(value.mapValue(), cursor, seen);
+            case JOJO:
+                if (value.writeDynamic()) return true;
+                // fall through
+            case POJO:
+                for (BindingProperty property : value.properties()) {
+                    if (requiresWrapper(property.value(), cursor, seen)) return true;
+                }
+                return false;
+            default:
+                // Runtime replacement of codecs, dynamic nodes, polymorphic or
+                // external values can require the common streaming adapter.
+                return true;
+        }
     }
 
     /** Writes one wrapper layer, preserving null at roots and array positions. */
