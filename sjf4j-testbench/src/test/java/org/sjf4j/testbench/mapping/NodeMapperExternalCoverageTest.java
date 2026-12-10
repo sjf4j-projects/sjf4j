@@ -98,9 +98,9 @@ class NodeMapperExternalCoverageTest {
             assertEquals(true, org.sjf4j.Nodes.toBoolean(NodeWalker.valueRawInObject(node, "b", NodeConfig.DEFAULT)));
             assertTrue(org.sjf4j.Nodes.equals(null, NodeWalker.valueRawInObject(node, "nil", NodeConfig.DEFAULT)));
             assertEquals(java.util.Collections.singletonList(node),
-                    org.sjf4j.path.JsonPath.parse("$[?(@.nil == null)]").eval(java.util.Collections.singletonList(node)));
+                    org.sjf4j.path.JsonPath.parse("$[?(@.nil == null)]").find(java.util.Collections.singletonList(node), Object.class));
             assertEquals(java.util.Collections.emptyList(),
-                    org.sjf4j.path.JsonPath.parse("$[?(@.absent == null)]").eval(java.util.Collections.singletonList(node)));
+                    org.sjf4j.path.JsonPath.parse("$[?(@.absent == null)]").find(java.util.Collections.singletonList(node), Object.class));
         }
         assertSame(JsonNull.INSTANCE, NodeMapper.toValueRaw(JsonNull.INSTANCE, NodeConfig.DEFAULT));
         Object jsonp = Json.createValue("x");
