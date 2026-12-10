@@ -42,7 +42,7 @@ public final class OfficialCompiledTest {
 
     /**
      * Explicit fallbacks verified against the unified upstream suite
-     * (revision 1d44bfe8, December 2026). All cases below failed direct
+     * (revision b0180fcd, December 2026). All cases below failed direct
      * compilation with a specific unsupported cross-schema evaluated-location
      * tracking, adjacent references or custom-vocabulary diagnostic. Unknown groups always remain direct,
      * and the runner probes each fallback for stale entries.
@@ -65,7 +65,7 @@ public final class OfficialCompiledTest {
         }
         if ("draft2020-12".equals(draft)) {
             // Adjacent $ref and $dynamicRef assertions require runtime evaluation.
-            fallback(groups, "dynamicRef.json", 11, 34);
+            fallback(groups, "dynamicRef.json", 11, 35);
             fallback(groups, "not.json", 8);
             fallback(groups, "ref.json", 13);
             fallback(groups, "unevaluatedItems.json",

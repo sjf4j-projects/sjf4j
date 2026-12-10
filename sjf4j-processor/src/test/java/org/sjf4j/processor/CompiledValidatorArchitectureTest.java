@@ -41,6 +41,7 @@ class CompiledValidatorArchitectureTest {
         String output = result.generatedSource("fixture/Check_Impl.java");
         assertFalse(output.contains("keySetInObject("), output);
         assertEquals(1, occurrences(output, "containsInObject("), output);
+        assertEquals(1, occurrences(output, "objectTypeInfo("), output);
         assertEquals(1, occurrences(output, "scalarValueInObject("), output);
         assertEquals(2, occurrences(output, "accessScalarInObject("), output);
         assertEquals(4, occurrences(output, "JsonType.of("), output);
@@ -64,7 +65,8 @@ class CompiledValidatorArchitectureTest {
             assertTrue(result.success, result.diagnostics());
             String output = result.generatedSource("fixture/Check_Impl.java");
             if (schema.equals(closed)) {
-                assertTrue(output.contains("sizeInObject(value) > 2"), output);
+                assertTrue(output.contains("sizeInObject(object, objectInfo) > 2"), output);
+                assertEquals(1, occurrences(output, "objectTypeInfo("), output);
                 assertFalse(output.contains("keySetInObject("), output);
             } else {
                 assertTrue(output.contains("keySetInObject("), output);
