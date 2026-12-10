@@ -46,6 +46,8 @@ dependencies {
 
     // test
     testAnnotationProcessor(project(":sjf4j-processor"))
+    // Processor conformance tests also inspect generated sources directly.
+    testImplementation(project(":sjf4j-processor"))
     testImplementation(project(":sjf4j-compiler"))
     testCompileOnly("org.projectlombok:lombok:1.18.38")
     testAnnotationProcessor("org.projectlombok:lombok:1.18.38")
