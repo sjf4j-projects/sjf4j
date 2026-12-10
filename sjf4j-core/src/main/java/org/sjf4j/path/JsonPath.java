@@ -1018,7 +1018,7 @@ public class JsonPath {
         if (singleEval) {
             PathSegment.Function func = (PathSegment.Function) ps;
             NodeWalker.Access access = new NodeWalker.Access();
-            Object value = FunctionRegistry.projectsTarget(func.name)
+            Object value = FunctionRegistry.consumesValueRaw(func.name)
                     ? _findValueRaw(container, segments.length - 1, access)
                     : _findOne(container, 1, segments.length - 1, access);
             if (value == NodeWalker.MISSING) return null;
@@ -1564,7 +1564,7 @@ public class JsonPath {
         return node;
     }
 
-    /** Projects only the terminal selection of a singular value expression. */
+    /** Converts only the terminal selection of a singular value expression to ValueRaw. */
     Object _findValueRaw(Object container, int end, NodeWalker.Access access) {
         if (end <= 1) return PathSupport.valueRaw(container, access);
         Object owner = _findOne(container, 1, end - 1, access);
