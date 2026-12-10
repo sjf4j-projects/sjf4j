@@ -277,6 +277,38 @@ class NodeValueRawTest {
         assertEquivalent(new int[]{1, 2}, Arrays.asList(1L, 2L), DEFAULT);
     }
 
+    @Test
+    void objectEqualityReusesValueRawAccessWithoutChangingUnknownFallback() {
+        CountingEvent counted = new CountingEvent();
+        Map<String, Object> raw = Collections.<String, Object>singletonMap("when", 2000L);
+        assertTrue(NodeWalker.equals(counted, raw, DEFAULT));
+        assertEquals(1, counted.reads());
+        assertEquals(NodeWalker.hash(raw, DEFAULT), NodeWalker.hash(counted, DEFAULT));
+        assertEquals(2, counted.reads());
+
+        Object unknown = new Object();
+        UnknownMember member = new UnknownMember();
+        member.value = unknown;
+        Map<String, Object> unknownMap = Collections.singletonMap("value", unknown);
+        assertEquivalent(member, unknownMap, DEFAULT);
+        assertEquivalent(Optional.of(member), unknownMap, DEFAULT);
+        assertFalse(NodeWalker.equals(member, Collections.singletonMap("value", new Object()), DEFAULT));
+        assertThrows(NodeException.class, () -> NodeMapper.toValueRaw(unknown, DEFAULT));
+        assertThrows(NodeException.class, () ->
+                NodeWalker.accessForValueRawInObject(member, "value", DEFAULT, new NodeWalker.Access()));
+    }
+
+    static class CountingEvent {
+        private int reads;
+        @NodeProperty(valueFormat = "epochMillis")
+        public Instant getWhen() { reads++; return WHEN; }
+        int reads() { return reads; }
+    }
+
+    static class UnknownMember {
+        public Object value;
+    }
+
     private static void assertEquivalent(Object left, Object right, NodeConfig config) {
         assertTrue(NodeWalker.equals(left, right, config));
         assertTrue(NodeWalker.equals(right, left, config));
