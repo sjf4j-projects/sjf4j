@@ -152,7 +152,12 @@ final class ObjectCompiler {
                 }
             }
         }
-        Map<String, Property> javaProperties = dynamic ? Collections.emptyMap()
+        // JOJO is open even when its Java class is final. Only its proven
+        // declared members can use the ordinary static property projection.
+        boolean staticJojo = dynamic && type != null
+                && context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO
+                && hasStaticProjection(type);
+        Map<String, Property> javaProperties = dynamic && !staticJojo ? Collections.emptyMap()
                 : context.properties.resolve(type);
 
         Integer minProperties = root.getInt("minProperties");
@@ -278,7 +283,14 @@ final class ObjectCompiler {
                 + (dynamic && Boolean.FALSE.equals(additional) ? 1 : 0)
                 + (minProperties != null || maxProperties != null ? 1 : 0);
         for (String name : propertyMap.keySet()) {
-            Property property = dynamic ? null : javaProperties.get(name);
+            Property property = javaProperties.get(name);
+            if (dynamic && property != null
+                    && (property.read() == null
+                        || !property.read().member().getModifiers().contains(Modifier.PUBLIC)
+                        || (property.read().isMethod()
+                            && !((ExecutableElement) property.read().member()).getThrownTypes().isEmpty()))) {
+                property = null;
+            }
             if (!dynamic && property == null) continue;
             TypeMirror declared = property == null ? childType : property.read().type();
             PropertyAccess access = property == null ? null : property.read();
@@ -406,11 +418,15 @@ final class ObjectCompiler {
         // Scalar and array expressions may be primitive values.
         if (kind.isValue() || kind.isArray()) return false;
         if (kind != CompiledNodeKind.OBJECT_POJO) return true;
+        return !hasStaticProjection(type);
+    }
+
+    private boolean hasStaticProjection(TypeMirror type) {
         TypeElement owner = context.types.typeElement(type);
-        return owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
-                || !owner.getModifiers().contains(Modifier.FINAL)
-                || owner.getAnnotation(NodeObject.class) != null
-                || hasHiddenNodeMembers(type);
+        return owner != null && owner.getModifiers().contains(Modifier.PUBLIC)
+                && owner.getModifiers().contains(Modifier.FINAL)
+                && owner.getAnnotation(NodeObject.class) == null
+                && !hasHiddenNodeMembers(type);
     }
 
     private boolean hasHiddenNodeMembers(TypeMirror type) {

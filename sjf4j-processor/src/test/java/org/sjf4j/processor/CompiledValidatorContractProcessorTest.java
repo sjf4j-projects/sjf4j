@@ -80,6 +80,31 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
+    void finalJojoUsesDeclaredMembersAndKeepsDynamicKeys() throws Exception {
+        String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":2},"
+                + "\"when\":{\"type\":\"integer\",\"minimum\":1000},\"extra\":{\"type\":\"string\"}}}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "import org.sjf4j.annotation.node.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "public final class Model extends org.sjf4j.JsonObject { "
+                + "public String getName() { return \"ok\"; } "
+                + "@NodeProperty(valueFormat=\"epochMillis\") public java.time.Instant when = java.time.Instant.ofEpochMilli(2000); } "
+                + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema) + ") "
+                + "boolean valid(Model value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(generated.contains(".getName()"), generated);
+        assertTrue(generated.contains(".when"), generated);
+        assertFalse(generated.contains(".containsKey(\"name\")"), generated);
+        assertFalse(generated.contains(".containsKey(\"when\")"), generated);
+        assertTrue(generated.contains(".containsKey(\"extra\")"), generated);
+        assertTrue(generated.contains("SchemaSupport.scalarValueInObject(value, \"extra\","), generated);
+        assertFalse(generated.contains(".isValid("), generated);
+    }
+
+    @Test
     void dependentRequiredCompilesWithoutSchemaPlan() throws Exception {
         String schema = "{\"type\":\"object\",\"dependentRequired\":{\"a\":[\"b\",\"c\"]}}";
         String source = "package fixture; import java.util.*; import org.sjf4j.annotation.schema.*; "
