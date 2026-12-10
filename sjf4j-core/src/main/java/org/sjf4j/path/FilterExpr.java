@@ -313,8 +313,8 @@ public interface FilterExpr {
         private Object _eval(Object rootNode, Object currentNode, NodeWalker.Access access, boolean scalar) {
             int size = args.size();
             if (size == 0) throw new NodeException("function '" + name + "' requires a target argument");
-            boolean project = FunctionRegistry.projectsTarget(name) || (scalar && "value".equals(name));
-            Object target = project ? args.get(0).evalValue(rootNode, currentNode, access)
+            boolean valueRaw = FunctionRegistry.consumesValueRaw(name) || (scalar && "value".equals(name));
+            Object target = valueRaw ? args.get(0).evalValue(rootNode, currentNode, access)
                     : args.get(0).eval(rootNode, currentNode, access);
             if (regexCall != null) {
                 return regexCall.apply(target, args.get(1).evalValue(rootNode, currentNode, access));
