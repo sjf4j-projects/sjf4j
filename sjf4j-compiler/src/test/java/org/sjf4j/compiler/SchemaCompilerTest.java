@@ -10,7 +10,7 @@ class SchemaCompilerTest {
     @Test
     void directValidation() {
         assertTrue(SchemaCompiler.isAvailable());
-        CompiledSchema validator = SchemaCompiler.compile(
+        DynamicValidator validator = SchemaCompiler.compile(
                 "{\"type\":\"object\",\"required\":[\"age\"],\"properties\":{\"age\":{\"type\":\"integer\",\"minimum\":18}}}");
         assertTrue(validator.isValid(Collections.singletonMap("age", 18)));
         assertFalse(validator.isValid(Collections.singletonMap("age", 17)));
@@ -22,7 +22,7 @@ class SchemaCompilerTest {
         assertEquals("minimum", failure.getResult().getErrors().get(0).getKeyword());
         assertThrows(ValidationException.class, () -> validator.requireValid(null));
         assertTrue(SchemaCompiler.compile("true").isValid(null));
-        CompiledSchema reject = SchemaCompiler.compile("false");
+        DynamicValidator reject = SchemaCompiler.compile("false");
         assertFalse(reject.isValid(null));
         assertThrows(ValidationException.class, () -> reject.requireValid(null));
     }
@@ -30,9 +30,9 @@ class SchemaCompilerTest {
     @Test
     void externalResourcesAreIsolated() {
         String schema = "{\"$ref\":\"https://example.test/common\"}";
-        CompiledSchema strings = SchemaCompiler.compile(schema,
+        DynamicValidator strings = SchemaCompiler.compile(schema,
                 "{\"https://example.test/common\":{\"type\":\"string\"}}", false);
-        CompiledSchema integers = SchemaCompiler.compile(schema,
+        DynamicValidator integers = SchemaCompiler.compile(schema,
                 "{\"https://example.test/common\":{\"type\":\"integer\"}}", false);
         assertTrue(strings.isValid("abc"));
         assertFalse(strings.isValid(3));
@@ -46,7 +46,7 @@ class SchemaCompilerTest {
         String schema = "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
                 + "\"unevaluatedProperties\":false}";
         assertThrows(CompilationException.class, () -> SchemaCompiler.compile(schema));
-        CompiledSchema validator = SchemaCompiler.compile(schema, "", true);
+        DynamicValidator validator = SchemaCompiler.compile(schema, "", true);
         assertTrue(validator.isValid(Collections.singletonMap("a", 1)));
         assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
         assertDoesNotThrow(() -> validator.requireValid(Collections.singletonMap("a", 1)));
@@ -64,7 +64,7 @@ class SchemaCompilerTest {
 
     @Test
     void strictFormatIsPassedThrough() {
-        CompiledSchema validator = SchemaCompiler.compile(
+        DynamicValidator validator = SchemaCompiler.compile(
                 "{\"type\":\"string\",\"format\":\"email\"}");
         assertTrue(validator.isValid("not-an-email", false));
         assertFalse(validator.isValid("not-an-email", true));

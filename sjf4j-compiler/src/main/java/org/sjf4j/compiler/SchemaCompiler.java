@@ -26,7 +26,7 @@ public final class SchemaCompiler {
     }
 
     /** Compiles a schema with direct validation required. */
-    public static CompiledSchema compile(String schema) {
+    public static DynamicValidator compile(String schema) {
         return compile(schema, "", false);
     }
 
@@ -35,7 +35,7 @@ public final class SchemaCompiler {
      * retrieval URIs to schema documents. Runtime fallback is explicit.
      * Resources are scoped to this compilation and remain available to fallback.
      */
-    public static CompiledSchema compile(String schema, String externalSchemas, boolean fallback) {
+    public static DynamicValidator compile(String schema, String externalSchemas, boolean fallback) {
         Objects.requireNonNull(schema, "schema");
         Objects.requireNonNull(externalSchemas, "externalSchemas");
         if (!isAvailable()) throw new CompilationException("JDK compiler is unavailable");
@@ -51,7 +51,7 @@ public final class SchemaCompiler {
         // annotation-string constant-size limit applies to the input document.
         String source = "package " + PACKAGE + ";\n"
                 + "@org.sjf4j.annotation.schema.CompiledValidator(fallback=" + fallback + ")\n"
-                + "public interface " + simpleName + " extends org.sjf4j.compiler.CompiledSchema {\n"
+                + "public interface " + simpleName + " extends org.sjf4j.compiler.DynamicValidator {\n"
                 + "  @Override @org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/"
                 + ROOT + "\"" + external + ")\n"
                 + "  boolean isValid(Object value, boolean strictFormat);\n"
@@ -61,7 +61,7 @@ public final class SchemaCompiler {
                 + "}\n";
         Class<?> type = JavaSourceCompiler.compile(PACKAGE + "." + simpleName, source, resources);
         try {
-            return CompiledSchema.class.cast(CompiledInstances.create(type));
+            return DynamicValidator.class.cast(CompiledInstances.create(type));
         } catch (RuntimeException | LinkageError e) {
             throw new CompilationException("cannot instantiate generated validator", e);
         }

@@ -3,7 +3,7 @@ package org.sjf4j.compiler;
 import org.sjf4j.schema.ValidationException;
 
 /** A dynamically compiled schema with fail-fast validation. */
-public interface CompiledSchema {
+public interface DynamicValidator {
 
     /** Returns whether the instance is valid, without format assertions by default. */
     default boolean isValid(Object value) {

@@ -9,9 +9,9 @@ implementation("org.sjf4j:sjf4j-compiler:{version}")
 
 ```java
 import org.sjf4j.compiler.SchemaCompiler;
-import org.sjf4j.compiler.CompiledSchema;
+import org.sjf4j.compiler.DynamicValidator;
 
-CompiledSchema validator =
+DynamicValidator validator =
         SchemaCompiler.compile("{\"type\":\"integer\",\"minimum\":18}");
 boolean valid = validator.isValid(21);
 validator.requireValid(21);
