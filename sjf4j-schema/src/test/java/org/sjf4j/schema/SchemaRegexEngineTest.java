@@ -77,11 +77,18 @@ class SchemaRegexEngineTest {
         assertThrows(RegexRejectedException.class, () -> plan.isValid("reject", true));
         assertEquals(java.util.Arrays.asList("*custom\\s", "invalid", "invalid", "reject"), expressions);
         assertSame(FormatValidator.EMAIL, FormatValidator.of("email", engine));
+        IllegalStateException unexpected = new IllegalStateException("engine bug");
+        RegexEngine broken = (expression, flags) -> { throw unexpected; };
+        assertSame(unexpected, assertThrows(IllegalStateException.class, () ->
+                FormatValidator.of("regex", broken).validate("a")));
     }
 
     @Test
     void defaultRegexFormatPreservesEscapeChecksAndGuard() {
         assertFalse(FormatValidator.REGEX.validate("\\a"));
+        assertThrows(RegexCompileException.class, () -> Ecma262RegexEngine.JDK_ENGINE.create("\\a"));
+        assertThrows(SchemaException.class, () ->
+                JsonSchema.fromJson("{\"pattern\":\"\\\\a\"}").formulate());
         assertTrue(FormatValidator.REGEX.validate("\\cA"));
         assertTrue(FormatValidator.REGEX.validate("\\p{Letter}"));
         assertFalse(FormatValidator.REGEX.validate("["));

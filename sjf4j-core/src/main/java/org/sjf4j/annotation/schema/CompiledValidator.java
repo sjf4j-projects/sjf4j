@@ -22,8 +22,8 @@ import java.lang.annotation.Target;
  * can be generated without a runtime {@code SchemaPlan}.</p>
  *
  * <p>An optional static {@link org.sjf4j.regex.RegexEngine} field declared on
- * the interface or a superinterface selects the regex engine for both generated predicates and
- * runtime fallback. Custom engines receive original expressions. Otherwise the
+ * the interface or a superinterface selects the regex engine for generated predicates,
+ * regex format validation and runtime fallback. Custom engines receive original expressions. Otherwise the
  * guarded ECMA-262-compatible default engine is used. Explicitly select
  * {@code Ecma262RegexEngine.JDK_ENGINE} to disable the guard.
  * Multiple fields are rejected.

@@ -132,31 +132,6 @@ class RegexEngineTest {
     }
 
     @Test
-    void syntaxValidationPreservesEngineAndGuardContracts() {
-        assertTrue(RegexEngine.JDK_ENGINE.isValidSyntax("a+"));
-        assertFalse(RegexEngine.JDK_ENGINE.isValidSyntax("["));
-        RegexEngine engine = new RegexEngine() {
-            @Override public Regex create(String expression, int flags) {
-                throw new AssertionError("syntax override should be used");
-            }
-            @Override public boolean isValidSyntax(String expression) {
-                return "custom".equals(expression);
-            }
-        };
-        AtomicInteger checks = new AtomicInteger();
-        RegexEngine guarded = engine.guardedBy((expression, flags) -> checks.incrementAndGet());
-        assertTrue(guarded.isValidSyntax("custom"));
-        assertFalse(guarded.isValidSyntax("other"));
-        assertEquals(2, checks.get());
-        RegexRejectedException rejected = new RegexRejectedException("policy");
-        assertSame(rejected, assertThrows(RegexRejectedException.class,
-                () -> engine.guardedBy((expression, flags) -> { throw rejected; }).isValidSyntax("custom")));
-        IllegalStateException broken = new IllegalStateException("bug");
-        RegexEngine failing = (expression, flags) -> { throw broken; };
-        assertSame(broken, assertThrows(IllegalStateException.class, () -> failing.isValidSyntax("a")));
-    }
-
-    @Test
     void customEngineFailureIsNotSilentlyReplacedByJdk() {
         RegexCompileException unsupported = new RegexCompileException("Unsupported expression");
         RegexEngine engine = (expression, flags) -> {

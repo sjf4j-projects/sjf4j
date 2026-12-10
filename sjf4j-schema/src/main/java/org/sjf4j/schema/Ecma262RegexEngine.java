@@ -1,6 +1,6 @@
 package org.sjf4j.schema;
 
-import org.sjf4j.regex.Regex;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.regex.RegexGuard;
 
@@ -32,25 +32,9 @@ public final class Ecma262RegexEngine {
     private static final String ECMA_NON_WS_CLASS = "[^" + ECMA_WS_CHARS + "]";
 
     /** Unguarded schema engine. Adapts the expression before JDK compilation. */
-    public static final RegexEngine JDK_ENGINE = new RegexEngine() {
-        @Override
-        public Regex create(String expression, int flags) {
-            String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(expression));
-            return RegexEngine.JDK_ENGINE.create(normalized, flags);
-        }
-
-        @Override
-        public boolean isValidSyntax(String expression) {
-            // Preserve the existing format: regex escape checks for the JDK adapter.
-            for (int i = 0; i < expression.length() - 1; i++) {
-                if (expression.charAt(i) != '\\') continue;
-                char next = expression.charAt(++i);
-                if ((next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z')) {
-                    if ("bBdDsSwWfnrtvpPkKcux".indexOf(next) < 0) return false;
-                }
-            }
-            return RegexEngine.super.isValidSyntax(expression);
-        }
+    public static final RegexEngine JDK_ENGINE = (expression, flags) -> {
+        String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(expression));
+        return RegexEngine.JDK_ENGINE.create(normalized, flags);
     };
 
     /** Default schema engine. Checks the original expression before normalization. */
@@ -63,6 +47,11 @@ public final class Ecma262RegexEngine {
             char ch = pattern.charAt(i);
             if (ch == '\\' && i + 1 < pattern.length()) {
                 char next = pattern.charAt(i + 1);
+                // The existing format: regex escape whitelist also applies to schema patterns.
+                if (((next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z'))
+                        && "bBdDsSwWfnrtvpPkKcux".indexOf(next) < 0) {
+                    throw new RegexCompileException("unsupported ECMA-262 escape: \\" + next);
+                }
                 // \c[a-z] -> \c[A-Z]
                 if (next == 'c' && i + 2 < pattern.length()) {
                     char ctrl = pattern.charAt(i + 2);

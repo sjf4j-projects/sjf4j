@@ -60,36 +60,14 @@ public interface RegexEngine {
     }
 
     /**
-     * Tests whether an expression is supported by this engine, without matching
-     * any input. Compilation policy rejections and unexpected failures propagate.
-     */
-    default boolean isValidSyntax(String expression) {
-        try {
-            create(expression);
-            return true;
-        } catch (RegexCompileException e) {
-            return false;
-        }
-    }
-
-    /**
      * Returns an engine that checks expressions with the given guard before
      * delegating to this engine. Neither this engine nor the guard is modified.
      */
     default RegexEngine guardedBy(RegexGuard guard) {
         Asserts.notNull(guard, "guard");
-        return new RegexEngine() {
-            @Override
-            public Regex create(String expression, int flags) {
-                guard.check(expression, flags);
-                return RegexEngine.this.create(expression, flags);
-            }
-
-            @Override
-            public boolean isValidSyntax(String expression) {
-                guard.check(expression, 0);
-                return RegexEngine.this.isValidSyntax(expression);
-            }
+        return (expression, flags) -> {
+            guard.check(expression, flags);
+            return create(expression, flags);
         };
     }
 }

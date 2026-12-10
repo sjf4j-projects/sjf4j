@@ -1,5 +1,6 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.util.Formats;
@@ -419,7 +420,13 @@ public interface FormatValidator {
     }
 
     static boolean _validateRegex(String value, RegexEngine regexEngine) {
-        return value != null && regexEngine.isValidSyntax(value);
+        if (value == null) return false;
+        try {
+            regexEngine.create(value);
+            return true;
+        } catch (RegexCompileException e) {
+            return false;
+        }
     }
 
     static boolean _isAsciiDigitsOnly(String value) {
