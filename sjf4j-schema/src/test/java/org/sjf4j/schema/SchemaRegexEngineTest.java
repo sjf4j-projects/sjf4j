@@ -56,6 +56,48 @@ class SchemaRegexEngineTest {
     }
 
     @Test
+    void formatRegexUsesSelectedEngineOnlyWhenAsserted() {
+        List<String> expressions = new ArrayList<>();
+        RegexEngine engine = (expression, flags) -> {
+            assertEquals(0, flags);
+            expressions.add(expression);
+            if ("reject".equals(expression)) throw new RegexRejectedException("policy");
+            if (!"*custom\\s".equals(expression)) throw new RegexCompileException("invalid");
+            return new Regex() {
+                @Override public boolean matches(String input) { throw new AssertionError("syntax only"); }
+                @Override public boolean find(String input) { throw new AssertionError("syntax only"); }
+            };
+        };
+        SchemaPlan plan = JsonSchema.fromJson("{\"format\":\"regex\"}").formulate(registry(engine));
+        assertTrue(plan.isValid("invalid", false));
+        assertTrue(expressions.isEmpty());
+        assertTrue(plan.isValid("*custom\\s", true));
+        assertFalse(plan.isValid("invalid", true));
+        assertFalse(plan.validate("invalid", false, true).isValid());
+        assertThrows(RegexRejectedException.class, () -> plan.isValid("reject", true));
+        assertEquals(java.util.Arrays.asList("*custom\\s", "invalid", "invalid", "reject"), expressions);
+        assertSame(FormatValidator.EMAIL, FormatValidator.of("email", engine));
+        IllegalStateException unexpected = new IllegalStateException("engine bug");
+        RegexEngine broken = (expression, flags) -> { throw unexpected; };
+        assertSame(unexpected, assertThrows(IllegalStateException.class, () ->
+                FormatValidator.of("regex", broken).validate("a")));
+    }
+
+    @Test
+    void defaultRegexFormatPreservesEscapeChecksAndGuard() {
+        assertFalse(FormatValidator.REGEX.validate("\\a"));
+        assertThrows(RegexCompileException.class, () -> Ecma262RegexEngine.JDK_ENGINE.create("\\a"));
+        assertThrows(SchemaException.class, () ->
+                JsonSchema.fromJson("{\"pattern\":\"\\\\a\"}").formulate());
+        assertTrue(FormatValidator.REGEX.validate("\\cA"));
+        assertTrue(FormatValidator.REGEX.validate("\\p{Letter}"));
+        assertFalse(FormatValidator.REGEX.validate("["));
+        assertThrows(RegexRejectedException.class, () -> FormatValidator.REGEX.validate("(a+)+"));
+        assertTrue(FormatValidator.of("regex", Ecma262RegexEngine.JDK_ENGINE).validate("(a+)+"));
+        assertTrue(FormatValidator.of("regex", RegexEngine.JDK_ENGINE).validate("\\a"));
+    }
+
+    @Test
     void customEngineReceivesOriginalExpressions() {
         List<String> compiled = new ArrayList<>();
         RegexEngine engine = (expression, flags) -> {

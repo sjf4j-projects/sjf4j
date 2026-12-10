@@ -1,5 +1,6 @@
 package org.sjf4j.schema;
 
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.regex.RegexGuard;
 
@@ -46,6 +47,11 @@ public final class Ecma262RegexEngine {
             char ch = pattern.charAt(i);
             if (ch == '\\' && i + 1 < pattern.length()) {
                 char next = pattern.charAt(i + 1);
+                // The existing format: regex escape whitelist also applies to schema patterns.
+                if (((next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z'))
+                        && "bBdDsSwWfnrtvpPkKcux".indexOf(next) < 0) {
+                    throw new RegexCompileException("unsupported ECMA-262 escape: \\" + next);
+                }
                 // \c[a-z] -> \c[A-Z]
                 if (next == 'c' && i + 2 < pattern.length()) {
                     char ctrl = pattern.charAt(i + 2);
