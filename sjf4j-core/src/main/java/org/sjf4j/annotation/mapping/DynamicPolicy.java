@@ -7,9 +7,9 @@ package org.sjf4j.annotation.mapping;
  *
  * <p>This policy does not change conversions whose source type is statically
  * known, direct assignments, or explicitly selected mapping methods. It is
- * applied independently at nested raw-value conversion points.</p>
+ * applied independently at nested dynamically typed conversion points.</p>
  */
-public enum RawPolicy {
+public enum DynamicPolicy {
 
     /**
      * Uses Java casts and, where needed, primitive unboxing. No OBNT scalar
@@ -30,10 +30,10 @@ public enum RawPolicy {
     STRICT,
 
     /**
-     * Uses OBNT lenient scalar adaptation for raw values, including numeric
+     * Uses OBNT lenient scalar adaptation for dynamically typed values, including numeric
      * strings and supported boolean spellings.
      *
-     * <p>Leniency is applied at each compiled raw scalar conversion point;
+     * <p>Leniency is applied at each compiled dynamic value conversion point;
      * it is not an unconditional recursive conversion of arbitrary objects.
      * Other mappings continue to use their normal compiled structural rules.</p>
      */

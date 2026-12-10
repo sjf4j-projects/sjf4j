@@ -856,6 +856,51 @@ public final class NodeMapper {
     }
 
     /**
+     * Converts a single logical OBNT value to its raw representation.
+     * Native strings, numbers and booleans are retained; Character and Enum
+     * become strings. Optional wrappers are transparent and logical null
+     * becomes Java null. Value codecs use the selected configuration format;
+     * their Map/List encodings are returned without traversal or copying.
+     *
+     * @throws NodeException if the node is a structural container or unsupported value
+     */
+    public static Object toValueRaw(Object node, NodeConfig config) {
+        Asserts.notNull(config, "config");
+        while (node != null) {
+            if (node instanceof String || node instanceof Number || node instanceof Boolean) {
+                return node;
+            }
+            if (node instanceof Character) return node.toString();
+            if (node instanceof Enum) return ((Enum<?>) node).name();
+
+            Class<?> clazz = node.getClass();
+            if (NodeKind.plainOf(clazz).isContainer()) {
+                throw new NodeException("expected value node, but was " + Types.name(node));
+            }
+            TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
+            if (ti.valueSet != null) {
+                return ti.requireValueInfo(config.valueFormat(clazz)).valueToRaw(node);
+            }
+            if (ti.externalNode != null) {
+                ExternalNode<Object, Object> external = ti.externalNode;
+                switch (external.jsonType(node)) {
+                    case NULL: return null;
+                    case STRING: return external.toString(node);
+                    case NUMBER: return external.toNumber(node);
+                    case BOOLEAN: return external.toBoolean(node);
+                    default: break;
+                }
+            }
+            if (ti.optionalKind != null) {
+                node = Optionals.unwrap(node, ti.optionalKind);
+                continue;
+            }
+            throw new NodeException("expected value node, but was " + Types.name(node));
+        }
+        return null;
+    }
+
+    /**
      * Converts a node to its raw JSON-compatible representation using the
      * supplied runtime config. Optional wrappers are recursively unwrapped,
      * with empty wrappers represented as Java null.

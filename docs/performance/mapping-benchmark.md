@@ -215,7 +215,7 @@ Only `sku`, `name` and `count` are projected to `JsonTarget`; extra unmapped fie
 
 ## Baseline policy
 
-- **Current suite version: 6** (59 measurements). Suite 6 uses `RawPolicy.CAST` for Extended Order to match MapStruct's explicit cast of the raw `salesChannel` value. Suite 5 removed nine JsonObject projection measurements from suite 4. Changing the workload, fixture, semantics or case matrix requires a new suite version. The published 2026-11-12 suite-3 run is filtered to the current cases; its Extended Order results still use STRICT and are not a suite-6 baseline.
+- **Current suite version: 6** (59 measurements). Suite 6 uses `DynamicPolicy.CAST` for Extended Order to match MapStruct's explicit cast of the raw `salesChannel` value. Suite 5 removed nine JsonObject projection measurements from suite 4. Changing the workload, fixture, semantics or case matrix requires a new suite version. The published 2026-11-12 suite-3 run is filtered to the current cases; its Extended Order results still use STRICT and are not a suite-6 baseline.
 
 - Only **MapStruct 1.6.3** and **SJF4J CompiledMapper** are measured. Each pair
   has its own JMH method, with the same prebuilt source and equivalent output.
@@ -228,8 +228,8 @@ Only `sku`, `name` and `count` are projected to `JsonTarget`; extra unmapped fie
   outer containers. Missing or unequal results **fail setup**.
 - The JSON group measures fixed-key Map projection. MapStruct uses explicit
   Java casts; SJF4J uses the same source and target with
-  `@MappingOptions(raws = RawPolicy.CAST)` and
-  `@MappingOptions(raws = RawPolicy.STRICT)`. Both modes must agree with
+  `@MappingOptions(dynamic = DynamicPolicy.CAST)` and
+  `@MappingOptions(dynamic = DynamicPolicy.STRICT)`. Both modes must agree with
   MapStruct during JMH setup. CAST performs shallow Java casts, whereas
   STRICT uses OBNT conversion. LENIENT remains covered by processor tests.
 - Timing reports are specific to each workload and runtime environment; comparing

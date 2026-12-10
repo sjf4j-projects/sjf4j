@@ -474,8 +474,8 @@ class CompiledExternalNodeGenerationTest {
         sources.put("fixture/Lenient.java",
                 "package fixture; import org.sjf4j.annotation.mapping.*; "
                 + "@CompiledMapper public interface Lenient extends Extensions { "
-                + "@MappingOptions(raws=RawPolicy.LENIENT) Integer integer(Scalar source); "
-                + "@MappingOptions(raws=RawPolicy.LENIENT) String text(Scalar source); }");
+                + "@MappingOptions(dynamic=DynamicPolicy.LENIENT) Integer integer(Scalar source); "
+                + "@MappingOptions(dynamic=DynamicPolicy.LENIENT) String text(Scalar source); }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String strictSource = result.generatedSource("fixture/Strict_Impl.java");

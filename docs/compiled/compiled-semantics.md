@@ -1,5 +1,28 @@
 # Compiled Semantics
 
+## Raw and value projection
+
+Raw OBNT representations are String, Number, Boolean, null, Map and List.
+A raw node kind describes the current representation, not whether every
+descendant is raw. A ValueCodec's Map/List encoding belongs to the logical
+atomic Value and is not a structural traversal target.
+
+- `NodeMapper.convertToRaw` recursively converts structural nodes; codec
+  encodings are returned as supplied by their codec.
+- `NodeMapper.toValueRaw` only projects a Value (including logical null);
+  it rejects structural containers rather than recursively converting them.
+- `NodeWalker.valueRawInObject/Array` reads and projects a selected Value.
+  Named declared properties prefer their explicit codec/format/pattern;
+  other values use NodeConfig/default format. Missing and null remain
+  indistinguishable in these reads; ordinary access keeps the stored value.
+- `MappingOptions.dynamic = DynamicPolicy` configures conversion of a source
+  whose node kind is not known at compile time. It does not imply Raw OBNT.
+
+These APIs establish the Runtime contract; existing generated Validator,
+Navigator and Mapping selection behavior is unchanged until their separate
+integration work.
+
+
 This is the internal contract and support inventory of the Compiled APIs.
 It governs processor changes and review, not just documentation of generated code.
 The Runtime model is the semantic reference; Compiled APIs specialize operations

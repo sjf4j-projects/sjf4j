@@ -3,7 +3,7 @@ package org.sjf4j.processor.mapping;
 import org.sjf4j.annotation.mapping.ArrayPolicy;
 import org.sjf4j.annotation.mapping.NullValuePolicy;
 import org.sjf4j.annotation.mapping.ObjectPolicy;
-import org.sjf4j.annotation.mapping.RawPolicy;
+import org.sjf4j.annotation.mapping.DynamicPolicy;
 import org.sjf4j.annotation.mapping.ReusePolicy;
 import org.sjf4j.processor.annotation.AnnotationValues;
 
@@ -20,16 +20,16 @@ final class MappingPolicy {
     final NullValuePolicy nulls;
     final ArrayPolicy arrays;
     final ObjectPolicy objects;
-    final RawPolicy raws;
+    final DynamicPolicy dynamic;
     final ReusePolicy reuse;
     final List<String> converters;
 
     private MappingPolicy(NullValuePolicy nulls, ArrayPolicy arrays, ObjectPolicy objects,
-                          RawPolicy raws, ReusePolicy reuse, List<String> converters) {
+                          DynamicPolicy dynamic, ReusePolicy reuse, List<String> converters) {
         this.nulls = nulls;
         this.arrays = arrays;
         this.objects = objects;
-        this.raws = raws;
+        this.dynamic = dynamic;
         this.reuse = reuse;
         this.converters = Collections.unmodifiableList(new ArrayList<>(converters));
     }
@@ -39,7 +39,7 @@ final class MappingPolicy {
                 enumValue(elements, options, "nulls", NullValuePolicy.SET_TO_NULL),
                 enumValue(elements, options, "arrays", ArrayPolicy.SET),
                 enumValue(elements, options, "objects", ObjectPolicy.PUT),
-                enumValue(elements, options, "raws", RawPolicy.STRICT),
+                enumValue(elements, options, "dynamic", DynamicPolicy.STRICT),
                 enumValue(elements, options, "reuse", ReusePolicy.ASSIGNABLE),
                 converters(elements, options));
     }

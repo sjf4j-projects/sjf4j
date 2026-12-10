@@ -18,6 +18,8 @@ import org.sjf4j.annotation.node.RawToValue;
 import org.sjf4j.annotation.node.ValueToRaw;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.node.NodeMapper;
+import org.sjf4j.node.NodeWalker;
+import org.sjf4j.exception.NodeException;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -34,6 +36,32 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @SuppressWarnings("unchecked")
 class NodeMapperExternalCoverageTest {
+
+    @Test
+    void projectsExternalValuesWithoutTraversingContainers() {
+        for (Object node : new Object[]{
+                JsonParser.parseString("{\"text\":\"x\",\"n\":7,\"b\":true,\"nil\":null,\"array\":[1]}"),
+                new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
+                        .put("text", "x").put("n", 7).put("b", true).putNull("nil").putArray("array").add(1).get(0)
+        }) {
+            // The second input is a scalar; cover it through the direct API.
+            if (org.sjf4j.JsonType.of(node).isNumber()) {
+                assertEquals(1, ((Number) NodeMapper.toValueRaw(node, NodeConfig.DEFAULT)).intValue());
+                continue;
+            }
+            assertEquals("x", NodeWalker.valueRawInObject(node, "text", NodeConfig.DEFAULT));
+            assertEquals(7, ((Number) NodeWalker.valueRawInObject(node, "n", NodeConfig.DEFAULT)).intValue());
+            assertEquals(true, NodeWalker.valueRawInObject(node, "b", NodeConfig.DEFAULT));
+            assertNull(NodeWalker.valueRawInObject(node, "nil", NodeConfig.DEFAULT));
+            assertNull(NodeWalker.valueRawInObject(node, "absent", NodeConfig.DEFAULT));
+            assertThrows(NodeException.class, () -> NodeMapper.toValueRaw(node, NodeConfig.DEFAULT));
+            assertThrows(NodeException.class, () -> NodeWalker.valueRawInObject(node, "array", NodeConfig.DEFAULT));
+            Object array = NodeWalker.getInObject(node, "array");
+            assertEquals(1, ((Number) NodeWalker.valueRawInArray(array, 0, NodeConfig.DEFAULT)).intValue());
+        }
+        assertNull(NodeMapper.toValueRaw(JsonNull.INSTANCE, NodeConfig.DEFAULT));
+        assertEquals("x", NodeMapper.toValueRaw(Json.createValue("x"), NodeConfig.DEFAULT));
+    }
 
     @Test
     void convertsTopLevelNodeValueRawAndHandlesNullRawInFramework() {
