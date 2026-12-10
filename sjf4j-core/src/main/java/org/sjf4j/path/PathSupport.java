@@ -31,7 +31,7 @@ public final class PathSupport {
         return _value(current, selectors, start, selectors.length, access);
     }
 
-    /** Reads a filter operand, projecting only the final selector. */
+    /** Reads a filter operand, converting only the final selection to ValueRaw. */
     public static Object valueRaw(Object current, Object[] selectors, int start,
                                   NodeWalker.Access access) {
         int end = selectors.length;
@@ -64,19 +64,19 @@ public final class PathSupport {
     /** Reads a filter operand's last named member, preserving Nothing. */
     static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
         NodeWalker.tryAccessForValueRawInObject(owner, member, NodeConfig.DEFAULT, access);
-        return access.present ? projected(access) : NodeWalker.MISSING;
+        return access.present ? filterOperand(access) : NodeWalker.MISSING;
     }
 
-    /** Projects a standalone filter operand or indexed element. */
+    /** Converts a standalone filter operand or indexed element to ValueRaw. */
     public static Object valueRaw(Object node, NodeWalker.Access access) {
         if (node == null || node instanceof String || node instanceof Number
                 || node instanceof Boolean || node == NodeWalker.MISSING) return node;
         if (NodeKind.plainOf(node.getClass()).isContainer()) return node;
         NodeMapper.toValueRaw(node, NodeConfig.DEFAULT, access);
-        return projected(access);
+        return filterOperand(access);
     }
 
-    private static Object projected(NodeWalker.Access access) {
+    private static Object filterOperand(NodeWalker.Access access) {
         return access.kind.isValueCodec() ? codecRaw(access.node, access.kind) : access.node;
     }
 
@@ -119,12 +119,12 @@ public final class PathSupport {
         public boolean equals(Object other) {
             if (!(other instanceof EncodedOperand)) return false;
             EncodedOperand value = (EncodedOperand) other;
-            return NodeWalker.equalsValueRaw(raw, kind, value.raw, value.kind, NodeConfig.DEFAULT);
+            return NodeWalker.equals(raw, kind, value.raw, value.kind, NodeConfig.DEFAULT);
         }
 
         @Override
         public int hashCode() {
-            return NodeWalker.hashValueRaw(raw, kind, NodeConfig.DEFAULT);
+            return NodeWalker.hash(raw, kind, NodeConfig.DEFAULT);
         }
     }
 
