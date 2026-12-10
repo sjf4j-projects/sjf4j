@@ -57,6 +57,52 @@ class CompiledBinderConformanceTest {
     }
 
     @Test
+    void portableOmitsNullMembersButKeepsNullArrayElements() throws Exception {
+        for (String backend : JSON_BACKENDS) {
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                    "fixture/Binder.java", """
+                    package fixture;
+                    import java.util.*;
+                    import org.sjf4j.annotation.binding.*;
+                    @CompiledBinder(backend=Backend.%s, implementation=Implementation.PORTABLE,
+                            includeNulls=false)
+                    public interface Binder {
+                        @Read Bean read(String json);
+                        @Write String write(Bean bean);
+                        @Write byte[] writeBytes(Bean bean);
+                        class Bean {
+                            public String missing;
+                            public Optional<String> absent;
+                            public Optional<String> present;
+                            public List<String> values;
+                            public int[] ints;
+                            public Kind kind;
+                            public Map<String,Integer> numbers;
+                        }
+                        enum Kind { FIRST, SECOND }
+                    }
+                    """.formatted(backend)), CodegenProcessor.class);
+            assertTrue(result.success, backend + ": " + result.diagnostics());
+            try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                Class<?> type = loader.loadClass("fixture.Binder_Impl");
+                Object binder = type.getConstructor().newInstance();
+                Object bean = type.getMethod("read", String.class).invoke(binder,
+                        "{\"missing\":null,\"absent\":null,\"present\":\"x\","
+                                + "\"values\":[null,\"y\"],\"ints\":[1,2],\"kind\":\"FIRST\","
+                                + "\"numbers\":{\"a\":null,\"b\":3}}");
+                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                com.fasterxml.jackson.databind.JsonNode expected = mapper.readTree(
+                        "{\"present\":\"x\",\"values\":[null,\"y\"],\"ints\":[1,2],"
+                                + "\"kind\":\"FIRST\",\"numbers\":{\"b\":3}}");
+                String encoded = (String) type.getMethod("write", bean.getClass()).invoke(binder, bean);
+                assertEquals(expected, mapper.readTree(encoded), backend);
+                byte[] bytes = (byte[]) type.getMethod("writeBytes", bean.getClass()).invoke(binder, bean);
+                assertEquals(expected, mapper.readTree(bytes), backend);
+            }
+        }
+    }
+
+    @Test
     void portableAcrossBackends() throws Exception {
         for (String backend : JSON_BACKENDS) verifyBackend(backend, false, true);
         verifyBackend("SNAKE", true, true);
