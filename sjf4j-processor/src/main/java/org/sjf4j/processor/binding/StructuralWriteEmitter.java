@@ -154,7 +154,14 @@ final class StructuralWriteEmitter {
                 beforeProperty(out, index);
             }
             if (stringMember) {
-                ops.writeStringMember(out, values.stringMemberHelper(), values.compiledNameField(value, index), expr);
+                if (values.includeNulls()) {
+                    // Experiment: keep prepared names and native null-aware strings,
+                    // but remove the fused helper call from the include-nulls hot path.
+                    emitPropertyName(out, value, index);
+                    ops.writeScalar(out, "generator", "nativeGenerator", Scalar.STRING, false, expr);
+                } else {
+                    ops.writeStringMember(out, values.stringMemberHelper(), values.compiledNameField(value, index), expr);
+                }
             } else {
                 emitPropertyName(out, value, index);
                 values.writeValue(out, child, expr, ops);
