@@ -34,7 +34,7 @@ class NodeValueRawTest {
     enum State { READY }
 
     @Test
-    void projectsValuesAndRetainsStructuralNodes() {
+    void convertsValuesAndRetainsStructuralNodes() {
         String text = new String("x");
         assertSame(text, NodeMapper.toValueRaw(text, DEFAULT));
         assertEquals(3, NodeMapper.toValueRaw(3, DEFAULT));
@@ -102,14 +102,14 @@ class NodeValueRawTest {
         Event event = new Event();
         NodeWalker.tryAccessForValueRawInObject(event, "when", DEFAULT, access);
         assertEquals(1, event.reads);
-        assertProjection(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
+        assertValueRaw(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
         NodeWalker.tryAccessForValueRawInObject(event, "empty", DEFAULT, access);
-        assertProjection(access, true, null, NodeKind.VALUE_NULL);
+        assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
         NodeWalker.tryAccessForValueRawInObject(event, "absent", DEFAULT, access);
-        assertProjection(access, false, null, NodeKind.UNKNOWN);
+        assertValueRaw(access, false, null, NodeKind.UNKNOWN);
         Map<String, Object> raw = new LinkedHashMap<>();
         NodeMapper.toValueRaw(Optional.of(new Encoded(raw)), DEFAULT, access);
-        assertProjection(access, false, raw, NodeKind.VALUE_CODEC_MAP);
+        assertValueRaw(access, false, raw, NodeKind.VALUE_CODEC_MAP);
         assertSame(raw, access.node);
     }
 
@@ -119,17 +119,17 @@ class NodeValueRawTest {
         Event event = new Event();
         NodeWalker.accessForValueRawInObject(event, "when", DEFAULT, access);
         assertEquals(1, event.reads);
-        assertProjection(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
+        assertValueRaw(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
         NodeWalker.accessForValueRawInObject(event, "plain", DEFAULT, access);
-        assertProjection(access, true, WHEN.toString(), NodeKind.VALUE_CODEC_STRING);
+        assertValueRaw(access, true, WHEN.toString(), NodeKind.VALUE_CODEC_STRING);
         NodeWalker.accessForValueRawInObject(event, "plain", EPOCH, access);
-        assertProjection(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
+        assertValueRaw(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
         NodeWalker.accessForValueRawInObject(event, "date", DEFAULT, access);
-        assertProjection(access, true, "20261210", NodeKind.VALUE_CODEC_STRING);
+        assertValueRaw(access, true, "20261210", NodeKind.VALUE_CODEC_STRING);
         NodeWalker.accessForValueRawInObject(event, "empty", DEFAULT, access);
-        assertProjection(access, true, null, NodeKind.VALUE_NULL);
+        assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
         NodeWalker.accessForValueRawInObject(event, "alias", DEFAULT, access);
-        assertProjection(access, false, null, NodeKind.UNKNOWN);
+        assertValueRaw(access, false, null, NodeKind.UNKNOWN);
 
         Map<String, Object> raw = new LinkedHashMap<>();
         raw.put("x", 1);
@@ -140,65 +140,65 @@ class NodeValueRawTest {
         root.put("array", Arrays.asList(1, 2));
         root.put("nil", null);
         NodeWalker.accessForValueRawInObject(root, "point", DEFAULT, access);
-        assertProjection(access, true, raw, NodeKind.VALUE_CODEC_MAP);
+        assertValueRaw(access, true, raw, NodeKind.VALUE_CODEC_MAP);
         assertSame(raw, access.node);
         assertFalse(access.kind.isContainer());
         NodeWalker.accessForValueRawInObject(root, "object", DEFAULT, access);
-        assertProjection(access, true, raw, NodeKind.OBJECT_MAP);
+        assertValueRaw(access, true, raw, NodeKind.OBJECT_MAP);
         assertTrue(access.kind.isContainer());
         NodeWalker.accessForValueRawInObject(root, "listValue", DEFAULT, access);
-        assertProjection(access, true, Arrays.asList(1, 2), NodeKind.VALUE_CODEC_LIST);
+        assertValueRaw(access, true, Arrays.asList(1, 2), NodeKind.VALUE_CODEC_LIST);
         assertFalse(access.kind.isContainer());
         NodeWalker.accessForValueRawInObject(root, "array", DEFAULT, access);
-        assertProjection(access, true, Arrays.asList(1, 2), NodeKind.ARRAY_LIST);
+        assertValueRaw(access, true, Arrays.asList(1, 2), NodeKind.ARRAY_LIST);
         NodeWalker.accessForValueRawInObject(root, "nil", DEFAULT, access);
-        assertProjection(access, true, null, NodeKind.VALUE_NULL);
+        assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
         NodeWalker.tryAccessForValueRawInObject(root, "absent", DEFAULT, access);
-        assertProjection(access, false, null, NodeKind.UNKNOWN);
+        assertValueRaw(access, false, null, NodeKind.UNKNOWN);
         NodeWalker.tryAccessForValueRawInObject("x", "nil", DEFAULT, access);
-        assertProjection(access, false, null, NodeKind.UNKNOWN);
+        assertValueRaw(access, false, null, NodeKind.UNKNOWN);
         NodeWalker.tryAccessForValueRawInObject(Optional.empty(), "nil", DEFAULT, access);
-        assertProjection(access, false, null, NodeKind.UNKNOWN);
+        assertValueRaw(access, false, null, NodeKind.UNKNOWN);
         NodeWalker.tryAccessForValueRawInObject(Optional.of(event), "when", DEFAULT, access);
-        assertProjection(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
+        assertValueRaw(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
         assertThrows(NodeException.class, () -> NodeWalker.accessForValueRawInObject("x", "nil", DEFAULT, access));
         NodeWalker.accessForValueRawInObject(JsonObject.of("x", null), "x", DEFAULT, access);
-        assertProjection(access, true, null, NodeKind.VALUE_NULL);
+        assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
 
         DynamicEvent jojo = new DynamicEvent();
         jojo.put("extra", WHEN);
         NodeWalker.accessForValueRawInObject(jojo, "when", DEFAULT, access);
-        assertProjection(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
+        assertValueRaw(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
         NodeWalker.accessForValueRawInObject(jojo, "extra", DEFAULT, access);
-        assertProjection(access, true, WHEN.toString(), NodeKind.VALUE_CODEC_STRING);
+        assertValueRaw(access, true, WHEN.toString(), NodeKind.VALUE_CODEC_STRING);
         NodeWalker.accessForValueRawInObject(jojo, "absent", DEFAULT, access);
-        assertProjection(access, false, null, NodeKind.UNKNOWN);
+        assertValueRaw(access, false, null, NodeKind.UNKNOWN);
     }
 
     @Test
-    void arrayAndRootProjectionReuseOrdinaryAccess() {
+    void arrayAndRootValueRawReuseOrdinaryAccess() {
         NodeWalker.Access access = new NodeWalker.Access();
         List<Object> list = Arrays.asList(WHEN, Optional.empty(), 3);
         NodeWalker.tryAccessForGetInArray(list, 0, access);
         NodeMapper.toValueRaw(access.node, EPOCH, access);
-        assertProjection(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
+        assertValueRaw(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
         NodeWalker.tryAccessForGetInArray(list, -1, access);
         NodeMapper.toValueRaw(access.node, DEFAULT, access);
-        assertProjection(access, true, 3, NodeKind.VALUE_NUMBER);
+        assertValueRaw(access, true, 3, NodeKind.VALUE_NUMBER);
         NodeWalker.tryAccessForGetInArray(list, 1, access);
         NodeMapper.toValueRaw(access.node, DEFAULT, access);
-        assertProjection(access, true, null, NodeKind.VALUE_NULL);
+        assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
         NodeWalker.tryAccessForGetInArray(list, 100, access);
         assertFalse(access.present);
         NodeMapper.toValueRaw(Optional.of(list), DEFAULT, access);
-        assertProjection(access, false, list, NodeKind.ARRAY_LIST);
+        assertValueRaw(access, false, list, NodeKind.ARRAY_LIST);
         assertSame(list, access.node);
         NodeMapper.toValueRaw(State.READY, DEFAULT, access);
-        assertProjection(access, false, State.READY, NodeKind.VALUE_STRING_ENUM);
+        assertValueRaw(access, false, State.READY, NodeKind.VALUE_STRING_ENUM);
         NodeMapper.toValueRaw('c', DEFAULT, access);
-        assertProjection(access, false, 'c', NodeKind.VALUE_STRING_CHARACTER);
+        assertValueRaw(access, false, 'c', NodeKind.VALUE_STRING_CHARACTER);
         NodeMapper.toValueRaw(new Encoded(null), DEFAULT, access);
-        assertProjection(access, false, null, NodeKind.VALUE_CODEC_MAP);
+        assertValueRaw(access, false, null, NodeKind.VALUE_CODEC_MAP);
         assertEquals(4, NodeMapper.toValueRaw(NodeWalker.getInArray(new int[]{4}, 0), DEFAULT));
         assertEquals("x", NodeMapper.toValueRaw(NodeWalker.getInArray(JsonArray.of("x"), 0), DEFAULT));
         assertThrows(NodeException.class, () -> NodeWalker.getInArray(Collections.singleton(1), 0));
@@ -261,9 +261,9 @@ class NodeValueRawTest {
         NodeWalker.Access second = new NodeWalker.Access();
         NodeMapper.toValueRaw(a, DEFAULT, first);
         NodeMapper.toValueRaw(b, DEFAULT, second);
-        assertTrue(NodeWalker.equalsValueRaw(first.node, first.kind, second.node, second.kind, DEFAULT));
-        assertEquals(NodeWalker.hash(a, DEFAULT), NodeWalker.hashValueRaw(first.node, first.kind, DEFAULT));
-        assertFalse(NodeWalker.equalsValueRaw(first.node, first.kind, left, NodeKind.OBJECT_MAP, DEFAULT));
+        assertTrue(NodeWalker.equals(first.node, first.kind, second.node, second.kind, DEFAULT));
+        assertEquals(NodeWalker.hash(a, DEFAULT), NodeWalker.hash(first.node, first.kind, DEFAULT));
+        assertFalse(NodeWalker.equals(first.node, first.kind, left, NodeKind.OBJECT_MAP, DEFAULT));
     }
 
     @Test
@@ -299,7 +299,7 @@ class NodeValueRawTest {
         @RawToValue static NullableText decode(String raw) { return new NullableText(raw); }
     }
 
-    private static void assertProjection(NodeWalker.Access access, boolean present, Object raw, NodeKind kind) {
+    private static void assertValueRaw(NodeWalker.Access access, boolean present, Object raw, NodeKind kind) {
         assertEquals(present, access.present);
         assertEquals(raw, access.node);
         assertEquals(kind, access.kind);
