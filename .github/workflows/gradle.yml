@@ -1,10 +1,10 @@
-name: Java CI with Gradle
+name: Java CI with Gradle - temporary PR 621
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [refactor/nodes-facade]
 
 permissions:
   contents: read
@@ -32,6 +32,22 @@ jobs:
 
       - name: Build, test and compile JMH
         run: ./gradlew build :sjf4j-testbench:jmhJar
+
+      - name: Compare core jar size against PR 619 base
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate=$(find sjf4j-core/build/libs -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print -quit)
+          test -n "$candidate"
+          candidate_bytes=$(stat -c %s "$candidate")
+          git fetch --depth=1 origin 3bac82928dfe60fefe1283bc3ca9eb8a19488f1a
+          git worktree add --detach "$RUNNER_TEMP/core-baseline" FETCH_HEAD
+          (cd "$RUNNER_TEMP/core-baseline" && ./gradlew :sjf4j-core:jar)
+          baseline=$(find "$RUNNER_TEMP/core-baseline/sjf4j-core/build/libs" -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print -quit)
+          test -n "$baseline"
+          baseline_bytes=$(stat -c %s "$baseline")
+          echo "Core jar baseline: $baseline_bytes B; candidate: $candidate_bytes B"
+          awk -v a="$baseline_bytes" -v b="$candidate_bytes" 'BEGIN { printf "Core jar change: %.2f%%\n", (b/a-1)*100; if (b > a*1.03) exit 1 }'
 
       - name: Binding correctness smoke
         run: bash scripts/ci-binding-smoke.sh
