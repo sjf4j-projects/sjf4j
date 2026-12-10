@@ -18,7 +18,6 @@ import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Types;
-import org.sjf4j.value.ValueInfo;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
@@ -680,7 +679,7 @@ public final class NodeWalker {
      * @throws NodeException if the owner or selected node is unsupported
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
-        return _valueRawInObject(node, key, config, null, true);
+        return _valueRawInObject(node, key, config, null, true, false);
     }
 
     /**
@@ -691,7 +690,7 @@ public final class NodeWalker {
      */
     public static void accessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, true);
+        _valueRawInObject(node, key, config, out, true, false);
     }
 
     /**
@@ -700,11 +699,11 @@ public final class NodeWalker {
      */
     public static void tryAccessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, false);
+        _valueRawInObject(node, key, config, out, false, false);
     }
 
     private static Object _valueRawInObject(Object node, String key, NodeConfig config,
-                                            Access out, boolean strict) {
+                                            Access out, boolean strict, boolean allowUnknown) {
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
         if (out != null) {
@@ -722,7 +721,7 @@ public final class NodeWalker {
                 if (property != null && property.gettable) {
                     Object value = property.invokeGetter(node);
                     if (out != null) out.present = true;
-                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out);
+                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out, allowUnknown);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
@@ -730,7 +729,7 @@ public final class NodeWalker {
         if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
         if (strict) accessForGetInObject(node, key, out);
         else tryAccessForGetInObject(node, key, out);
-        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out) : null;
+        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out, allowUnknown) : null;
     }
 
     /**
@@ -1663,43 +1662,37 @@ public final class NodeWalker {
      * compared by numeric value (not boxed type).
      */
     public static boolean equals(Object source, Object target, NodeConfig config) {
-        return _equals(source, null, target, null, config);
-    }
-
-    private static boolean _equals(Object source, ValueInfo sourceCodec,
-                                   Object target, ValueInfo targetCodec, NodeConfig config) {
-        if (sourceCodec == targetCodec && source == target) return true;
-        if (sourceCodec == null && targetCodec == null) {
-            if (source instanceof Number && target instanceof Number) {
-                return Numbers.compare((Number) source, (Number) target) == 0;
-            }
-            if (source instanceof String && target instanceof String
-                    || source instanceof Boolean && target instanceof Boolean) {
-                return source.equals(target);
-            }
+        if (source == target) return true;
+        if (source instanceof Number && target instanceof Number) {
+            return Numbers.compare((Number) source, (Number) target) == 0;
+        }
+        if (source instanceof String && target instanceof String
+                || source instanceof Boolean && target instanceof Boolean) {
+            return source.equals(target);
         }
 
-        NodeKind sourceKind = sourceCodec == null || source == null
-                ? NodeKind.of(source) : NodeKind.UNKNOWN;
+        NodeKind sourceKind = NodeKind.of(source);
+        NodeKind targetKind = NodeKind.of(target);
         if (sourceKind.isOptional()) {
             source = Optionals.unwrapAll(source);
             sourceKind = NodeKind.of(source);
         }
-        if (source != null && (sourceCodec != null || sourceKind.isValueCodec())) {
-            Access access = new Access();
-            source = NodeMapper.toValueRaw(source, config, sourceCodec, access);
-            sourceKind = access.kind;
-        }
-        NodeKind targetKind = targetCodec == null || target == null
-                ? NodeKind.of(target) : NodeKind.UNKNOWN;
         if (targetKind.isOptional()) {
             target = Optionals.unwrapAll(target);
             targetKind = NodeKind.of(target);
         }
-        if (target != null && (targetCodec != null || targetKind.isValueCodec())) {
+        if (sourceKind.isValueCodec() || targetKind.isValueCodec()) {
             Access access = new Access();
-            target = NodeMapper.toValueRaw(target, config, targetCodec, access);
-            targetKind = access.kind;
+            if (sourceKind.isValueCodec()) {
+                NodeMapper.toValueRaw(source, config, access);
+                source = access.node;
+                sourceKind = access.kind;
+            }
+            if (targetKind.isValueCodec()) {
+                NodeMapper.toValueRaw(target, config, access);
+                target = access.node;
+                targetKind = access.kind;
+            }
         }
         return equals(source, sourceKind, target, targetKind, config);
     }
@@ -1711,7 +1704,7 @@ public final class NodeWalker {
      * are opaque and compare only with the same codec kind.
      */
     public static boolean equals(Object source, NodeKind sourceKind,
-                                         Object target, NodeKind targetKind, NodeConfig config) {
+                                 Object target, NodeKind targetKind, NodeConfig config) {
         if (_opaqueEncoding(source, sourceKind) || _opaqueEncoding(target, targetKind)) {
             return sourceKind == targetKind
                     && _opaqueEncoding(source, sourceKind)
@@ -1720,22 +1713,38 @@ public final class NodeWalker {
         }
 
         JsonType jtSource = sourceKind.jsonType();
-        JsonType jtTarget = targetKind.jsonType();
-        if (jtSource != jtTarget) return false;
+        if (jtSource != targetKind.jsonType()) return false;
         if (source == target || jtSource.isNull()) return true;
         switch (jtSource) {
             case NUMBER:
-            case INTEGER: {
+            case INTEGER:
                 Number a = NodeMapper.toNumber(source, config);
                 Number b = NodeMapper.toNumber(target, config);
                 return a == null || b == null ? a == b : Numbers.compare(a, b) == 0;
-            }
             case STRING:
                 return Objects.equals(NodeMapper.toString(source, config), NodeMapper.toString(target, config));
             case BOOLEAN:
                 return Objects.equals(NodeMapper.toBoolean(source, config), NodeMapper.toBoolean(target, config));
             case OBJECT:
-                return _equalsObject(source, sourceKind, target, targetKind, config);
+                if (sizeInObject(source) != sizeInObject(target)) return false;
+                if (sourceKind == NodeKind.OBJECT_POJO || sourceKind == NodeKind.OBJECT_JOJO
+                        || targetKind == NodeKind.OBJECT_POJO || targetKind == NodeKind.OBJECT_JOJO) {
+                    Access left = new Access();
+                    Access right = new Access();
+                    for (String key : keySetInObject(source)) {
+                        _valueRawInObject(source, key, config, left, true, true);
+                        _valueRawInObject(target, key, config, right, true, true);
+                        if (!right.present || !equals(left.node, left.kind, right.node, right.kind, config)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                return !anyMatchInObject(source, (k, subSource) -> {
+                    Object subTarget = getInObject(target, k);
+                    if (subTarget == null && !containsInObject(target, k)) return true;
+                    return !equals(subSource, subTarget, config);
+                });
             case ARRAY:
                 if (sizeInArray(source) != sizeInArray(target)) return false;
                 Iterator<Object> itSource = iteratorInArray(source);
@@ -1751,60 +1760,24 @@ public final class NodeWalker {
         }
     }
 
-    private static boolean _equalsObject(Object source, NodeKind sourceKind,
-                                         Object target, NodeKind targetKind, NodeConfig config) {
-        if (sizeInObject(source) != sizeInObject(target)) return false;
-        PojoInfo sourceInfo = _objectPojo(source, sourceKind);
-        PojoInfo targetInfo = _objectPojo(target, targetKind);
-        return !anyMatchInObject(source, (k, subSource) -> {
-            Object subTarget = getInObject(target, k);
-            if (subTarget == null && !containsInObject(target, k)) return true;
-            if (sourceInfo == null && targetInfo == null) {
-                return !equals(subSource, subTarget, config);
-            }
-            return !_equals(subSource, _propertyCodec(sourceInfo, k),
-                    subTarget, _propertyCodec(targetInfo, k), config);
-        });
-    }
-
-    private static PojoInfo _objectPojo(Object node, NodeKind kind) {
-        return kind == NodeKind.OBJECT_POJO || kind == NodeKind.OBJECT_JOJO
-                ? TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo : null;
-    }
-
-    private static ValueInfo _propertyCodec(PojoInfo info, String key) {
-        if (info == null) return null;
-        PropertyInfo property = info.getPropertyNoAlias(key);
-        return property != null && property.gettable ? property.valueInfo : null;
-    }
-
-    private static boolean _opaqueEncoding(Object raw, NodeKind kind) {
-        return kind.isValueCodec() && (raw == null || kind.jsonType().isUnknown());
-    }
-
     /**
      * Computes a hash code aligned with {@link #equals(Object, Object, NodeConfig)}
      * OBNT semantics. Object member order is ignored; array order is retained.
      */
     public static int hash(Object node, NodeConfig config) {
-        return _hash(node, null, config);
-    }
-
-    private static int _hash(Object node, ValueInfo codec, NodeConfig config) {
         if (node == null) return 0;
-        if (codec == null) {
-            if (node instanceof Number) return Numbers.hash((Number) node);
-            if (node instanceof String || node instanceof Boolean) return node.hashCode();
-        }
+        if (node instanceof Number) return Numbers.hash((Number) node);
+        if (node instanceof String || node instanceof Boolean) return node.hashCode();
 
-        NodeKind kind = codec == null ? NodeKind.of(node) : NodeKind.UNKNOWN;
+        NodeKind kind = NodeKind.of(node);
         if (kind.isOptional()) {
             node = Optionals.unwrapAll(node);
             kind = NodeKind.of(node);
         }
-        if (node != null && (codec != null || kind.isValueCodec())) {
+        if (kind.isValueCodec()) {
             Access access = new Access();
-            node = NodeMapper.toValueRaw(node, config, codec, access);
+            NodeMapper.toValueRaw(node, config, access);
+            node = access.node;
             kind = access.kind;
         }
         return hash(node, kind, config);
@@ -1827,15 +1800,18 @@ public final class NodeWalker {
             case BOOLEAN:
                 return Objects.hashCode(NodeMapper.toBoolean(node, config));
             case OBJECT:
-                final PojoInfo info = _objectPojo(node, kind);
-                final int[] objectHash = {1};
-                if (info == null) {
-                    forEachObject(node, (k, v) ->
-                            objectHash[0] += 31 * k.hashCode() + hash(v, config));
-                } else {
-                    forEachObject(node, (k, v) ->
-                            objectHash[0] += 31 * k.hashCode() + _hash(v, _propertyCodec(info, k), config));
+                if (kind == NodeKind.OBJECT_POJO || kind == NodeKind.OBJECT_JOJO) {
+                    Access access = new Access();
+                    int result = 1;
+                    for (String key : keySetInObject(node)) {
+                        _valueRawInObject(node, key, config, access, true, true);
+                        result += 31 * key.hashCode() + hash(access.node, access.kind, config);
+                    }
+                    return result;
                 }
+                final int[] objectHash = {1};
+                forEachObject(node, (k, v) ->
+                        objectHash[0] += 31 * k.hashCode() + hash(v, config));
                 return objectHash[0];
             case ARRAY:
                 final int[] arrayHash = {1};
@@ -1847,6 +1823,10 @@ public final class NodeWalker {
             default:
                 return 0;
         }
+    }
+
+    private static boolean _opaqueEncoding(Object raw, NodeKind kind) {
+        return kind.isValueCodec() && (raw == null || kind.jsonType().isUnknown());
     }
 
     private static final Object NULL_ARRAY_ITEM = new Object();
