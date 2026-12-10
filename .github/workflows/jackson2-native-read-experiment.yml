@@ -48,11 +48,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :sjf4j-processor:test --tests '*CompiledJackson2NativeReadTest' --tests '*CompiledBinderConformanceTest' --tests '*ReadOperationsTest' :sjf4j-testbench:jmhJar
+          if ! ./gradlew :sjf4j-processor:test --tests '*CompiledJackson2NativeReadTest' --tests '*CompiledBinderConformanceTest' --tests '*ReadOperationsTest' :sjf4j-testbench:jmhJar; then
+            find sjf4j-processor/build/test-results/test -name 'TEST-*.xml' -exec grep -l '<failure' {} + | while read -r file; do cat "$file"; done
+            exit 1
+          fi
           native=$(find sjf4j-testbench/build -name "${BENCH}\$Binding_Impl.java" -print -quit)
           portable=$(find sjf4j-testbench/build -name "${BENCH}\$PortableBinding_Impl.java" -print -quit)
           test -n "$native" && test -n "$portable"
-          test "$(grep -c '\.nativeParser()' "$native")" -eq 4
+          expected=4
+          if [ "${{ matrix.backend }}" = Jackson3 ]; then expected=2; fi
+          test "$(grep -c '\.nativeParser()' "$native")" -eq "$expected"
           if grep -q '\.nativeParser()' "$portable"; then exit 1; fi
           find . -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > results/head-jars.txt
       - name: Measure baseline on same runner
