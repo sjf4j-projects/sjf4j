@@ -38,7 +38,11 @@ atomic Value and is not a structural traversal target.
 - Path filter comparisons and built-in value-consuming functions project only the
   terminal singular operand, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Generated filters retain direct
-  property/codec access and use ValueRaw helpers for dynamic suffixes. Atomic
+  property/codec access and use ValueRaw helpers for dynamic suffixes.
+  Semantic consumers use NodeMapper.projectValue and
+  NodeWalker.tryAccessForValueInObject to retain registered external non-null
+  scalars until consumption, avoiding eager scalar boxing in Access.node.
+  The strict ValueRaw APIs still materialize external scalars. Atomic
   Map/List encodings and null-returning codecs are opaque filter operands;
   same-kind encoded operands compare by raw equivalence, but never become
   structural arrays/objects or logical null. Custom function arguments retain

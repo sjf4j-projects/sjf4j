@@ -96,6 +96,23 @@ class NodeValueRawTest {
     }
 
     @Test
+    void semanticValueAccessPreservesCodecSelectionAndPresence() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        Event event = new Event();
+        NodeWalker.tryAccessForValueInObject(event, "when", DEFAULT, access);
+        assertEquals(1, event.reads);
+        assertProjection(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
+        NodeWalker.tryAccessForValueInObject(event, "empty", DEFAULT, access);
+        assertProjection(access, true, null, NodeKind.VALUE_NULL);
+        NodeWalker.tryAccessForValueInObject(event, "absent", DEFAULT, access);
+        assertProjection(access, false, null, NodeKind.UNKNOWN);
+        Map<String, Object> raw = new LinkedHashMap<>();
+        NodeMapper.projectValue(Optional.of(new Encoded(raw)), DEFAULT, access);
+        assertProjection(access, false, raw, NodeKind.VALUE_CODEC_MAP);
+        assertSame(raw, access.node);
+    }
+
+    @Test
     void valueAccessKeepsPresenceAndSelectedKind() {
         NodeWalker.Access access = new NodeWalker.Access();
         Event event = new Event();
