@@ -64,8 +64,8 @@ final class FilterCompiler {
             boolean value = "value".equals(name);
             FilterPlan[] compiled = new FilterPlan[args.size()];
             for (int i = 0; i < args.size(); i++) {
-                boolean project = regex || (i == 0 && (size || (value && scalar)));
-                compiled[i] = compile(args.get(i), rootType, currentType, project);
+                boolean valueRaw = regex || (i == 0 && (size || (value && scalar)));
+                compiled[i] = compile(args.get(i), rootType, currentType, valueRaw);
             }
             if (regex) {
                 if (compiled.length != 2) throw unsupported("function " + function.name() + " requires two arguments");
