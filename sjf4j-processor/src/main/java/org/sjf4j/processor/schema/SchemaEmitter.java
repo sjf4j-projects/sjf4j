@@ -369,18 +369,20 @@ final class SchemaEmitter {
                 }
             }
             boolean reads = property.check.kind != SchemaCheck.Kind.REJECT;
-            boolean conditional = check.dynamic && !required;
+            boolean conditional = check.dynamic && property.staticAccess == null && !required;
             String key = literal(property.name);
             if (conditional) {
                 statements.add("if (" + objectContains(check, adapter, variable, key) + ") {");
             }
             if (reads) {
-                String read = check.dynamic ? objectRead(adapter, variable, key)
-                        : check.jsonObject ? NodeReadEmitter.jsonObjectName(variable, key)
-                        : NodeReadEmitter.property(property.staticAccess, variable);
+                String read = property.staticAccess != null
+                        ? NodeReadEmitter.property(property.staticAccess, variable)
+                        : objectRead(adapter, variable, key);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
-                        : adapter != null ? owner.childType.toString() : property.value.localType();
+                        : adapter != null ? owner.childType.toString()
+                        : check.dynamic && property.staticAccess != null && property.value.shape == SchemaValue.Shape.OBJECT
+                            ? property.value.type.toString() : property.value.localType();
                 statements.add((conditional ? "    " : "") + localType + " " + local + " = " + read + ";");
             }
             for (String line : lines) {
