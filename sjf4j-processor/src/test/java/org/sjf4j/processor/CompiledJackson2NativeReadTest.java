@@ -35,6 +35,7 @@ class CompiledJackson2NativeReadTest {
                     @Read Bean reader(Reader json);
                     @Read Optional<Bean> optional(byte[] json);
                     @Read Map<String,Object> dynamic(byte[] json);
+                    @Read Mixed mixed(byte[] json);
                     class Bean {
                         public int id;
                         @NodeProperty(aliases={"oldName"}) public String name;
@@ -47,6 +48,7 @@ class CompiledJackson2NativeReadTest {
                         public boolean enabled;
                     }
                     class Child { public long id; }
+                    class Mixed { public Bean bean; public Map<String,Object> extra; }
                 }
                 """), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -56,6 +58,8 @@ class CompiledJackson2NativeReadTest {
         assertTrue(source.contains("parser.getIntValue()"), source);
         assertEquals(5, source.split("\\.nativeParser\\(\\)\\)", -1).length - 1, source);
         assertTrue(source.contains("parser.nextNameMatch("), source);
+        assertTrue(source.contains("Jackson2NativeReadSupport.nextIntValue(parser)"), source);
+        assertTrue(source.contains("Jackson2NativeReadSupport.nextString(parser)"), source);
 
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> type = loader.loadClass("fixture.Binder_Impl");
@@ -97,6 +101,11 @@ class CompiledJackson2NativeReadTest {
             assertEquals(false, scalars.getClass().getField("enabled").get(scalars));
             assertEquals(Map.of("id", 1), type.getMethod("dynamic", byte[].class)
                     .invoke(binder, "{\"id\":1}".getBytes(StandardCharsets.UTF_8)));
+            Object mixed = type.getMethod("mixed", byte[].class).invoke(binder,
+                    ("{\"bean\":" + ordered + ",\"extra\":{\"id\":2}}").getBytes(StandardCharsets.UTF_8));
+            Object logicalBean = mixed.getClass().getField("bean").get(mixed);
+            assertEquals(1, logicalBean.getClass().getField("id").get(logicalBean));
+            assertEquals(Map.of("id", 2), mixed.getClass().getField("extra").get(mixed));
             for (String invalid : List.of("", "[]", "{\"name\":1}", "{\"id\":null}",
                     "{\"children\":[{}","{\"unknown\":", "{\"boxed\":true}", "{\"enabled\":null}", "{} {}")) {
                 for (String method : List.of("string", "bytes")) {
