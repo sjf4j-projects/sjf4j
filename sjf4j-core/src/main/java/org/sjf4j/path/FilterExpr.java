@@ -1,8 +1,9 @@
 package org.sjf4j.path;
 
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
-import org.sjf4j.Nodes;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
@@ -505,13 +506,13 @@ public interface FilterExpr {
         JsonType ajt = PathSupport.operandType(a);
         JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
-            Number left = Nodes.toNumber(a);
-            Number right = Nodes.toNumber(b);
+            Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
+            Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
             return left != null && right != null && Numbers.compare(left, right) > 0;
         }
         if (ajt.isString() && bjt.isString()) {
-            String left = Nodes.toString(a);
-            String right = Nodes.toString(b);
+            String left = NodeMapper.toString(a, NodeConfig.DEFAULT);
+            String right = NodeMapper.toString(b, NodeConfig.DEFAULT);
             return left != null && right != null && left.compareTo(right) > 0;
         }
         return false;
@@ -525,13 +526,13 @@ public interface FilterExpr {
         JsonType ajt = PathSupport.operandType(a);
         JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
-            Number left = Nodes.toNumber(a);
-            Number right = Nodes.toNumber(b);
+            Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
+            Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
             return left != null && right != null && Numbers.compare(left, right) >= 0;
         }
         if (ajt.isString() && bjt.isString()) {
-            String left = Nodes.toString(a);
-            String right = Nodes.toString(b);
+            String left = NodeMapper.toString(a, NodeConfig.DEFAULT);
+            String right = NodeMapper.toString(b, NodeConfig.DEFAULT);
             return left != null && right != null && left.compareTo(right) >= 0;
         }
         return false;
@@ -545,13 +546,13 @@ public interface FilterExpr {
         JsonType ajt = PathSupport.operandType(a);
         JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
-            Number left = Nodes.toNumber(a);
-            Number right = Nodes.toNumber(b);
+            Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
+            Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
             return left != null && right != null && Numbers.compare(left, right) < 0;
         }
         if (ajt.isString() && bjt.isString()) {
-            String left = Nodes.toString(a);
-            String right = Nodes.toString(b);
+            String left = NodeMapper.toString(a, NodeConfig.DEFAULT);
+            String right = NodeMapper.toString(b, NodeConfig.DEFAULT);
             return left != null && right != null && left.compareTo(right) < 0;
         }
         return false;
@@ -565,13 +566,13 @@ public interface FilterExpr {
         JsonType ajt = PathSupport.operandType(a);
         JsonType bjt = PathSupport.operandType(b);
         if (ajt.isNumber() && bjt.isNumber()) {
-            Number left = Nodes.toNumber(a);
-            Number right = Nodes.toNumber(b);
+            Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
+            Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
             return left != null && right != null && Numbers.compare(left, right) <= 0;
         }
         if (ajt.isString() && bjt.isString()) {
-            String left = Nodes.toString(a);
-            String right = Nodes.toString(b);
+            String left = NodeMapper.toString(a, NodeConfig.DEFAULT);
+            String right = NodeMapper.toString(b, NodeConfig.DEFAULT);
             return left != null && right != null && left.compareTo(right) <= 0;
         }
         return false;
@@ -588,15 +589,15 @@ public interface FilterExpr {
 
         JsonType ajt = PathSupport.operandType(a);
         if (ajt.isString()) {
-            String text = Nodes.toString(a);
+            String text = NodeMapper.toString(a, NodeConfig.DEFAULT);
             return text != null && p.matcher(text).find();
         }
 
         // Matches if at least one element in the array matches
         if (ajt.isArray()) {
-            return Nodes.anyMatchInArray(a, (i, v) -> {
+            return NodeWalker.anyMatchInArray(a, (i, v) -> {
                 if (!JsonType.of(v).isString()) return false;
-                String text = Nodes.toString(v);
+                String text = NodeMapper.toString(v, NodeConfig.DEFAULT);
                 return text != null && p.matcher(text).find();
             });
         }
@@ -611,13 +612,13 @@ public interface FilterExpr {
         if (a == null) return false;
         JsonType ajt = PathSupport.operandType(a);
         if (ajt.isString()) {
-            String text = Nodes.toString(a);
+            String text = NodeMapper.toString(a, NodeConfig.DEFAULT);
             return text != null && regex.find(text);
         }
         if (ajt.isArray()) {
-            return Nodes.anyMatchInArray(a, (i, v) -> {
+            return NodeWalker.anyMatchInArray(a, (i, v) -> {
                 if (!JsonType.of(v).isString()) return false;
-                String text = Nodes.toString(v);
+                String text = NodeMapper.toString(v, NodeConfig.DEFAULT);
                 return text != null && regex.find(text);
             });
         }
@@ -630,7 +631,7 @@ public interface FilterExpr {
     static boolean in(Object a, Object b) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
         if (!PathSupport.operandType(b).isArray()) return false;
-        return Nodes.anyMatchInArray(b, (i, v) -> eq(a, v));
+        return NodeWalker.anyMatchInArray(b, (i, v) -> eq(a, v));
     }
 
     /**
@@ -643,16 +644,16 @@ public interface FilterExpr {
         if (x == null || x == NodeWalker.MISSING || PathSupport.isNullEncoding(x)) return false;
         JsonType xjt = PathSupport.operandType(x);
         if (xjt.isNull()) return false;
-        if (xjt.isBoolean()) return Boolean.TRUE.equals(Nodes.toBoolean(x));
+        if (xjt.isBoolean()) return Boolean.TRUE.equals(NodeMapper.toBoolean(x, NodeConfig.DEFAULT));
         if (xjt.isNumber()) {
-            Double number = Nodes.toDouble(x);
+            Double number = NodeMapper.toDouble(x, NodeConfig.DEFAULT);
             return number != null && number != 0;
         }
         if (xjt.isString()) {
-            String text = Nodes.toString(x);
+            String text = NodeMapper.toString(x, NodeConfig.DEFAULT);
             return text != null && !text.isEmpty();
         }
-        if (xjt.isArray()) return Nodes.sizeInArray(x) > 0;
+        if (xjt.isArray()) return NodeWalker.sizeInArray(x) > 0;
         return true;
     }
 

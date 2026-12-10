@@ -5,7 +5,6 @@ import org.sjf4j.NodeKind;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.value.ValueInfo;
-import org.sjf4j.Nodes;
 import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
@@ -120,12 +119,12 @@ public final class PathSupport {
         public boolean equals(Object other) {
             if (!(other instanceof EncodedOperand)) return false;
             EncodedOperand value = (EncodedOperand) other;
-            return kind == value.kind && Nodes.equals(raw, value.raw);
+            return kind == value.kind && NodeWalker.equals(raw, value.raw, NodeConfig.DEFAULT);
         }
 
         @Override
         public int hashCode() {
-            return 31 * kind.hashCode() + Nodes.hash(raw);
+            return 31 * kind.hashCode() + NodeWalker.hash(raw, NodeConfig.DEFAULT);
         }
     }
 
@@ -138,7 +137,7 @@ public final class PathSupport {
             if (!(left instanceof EncodedOperand) || !(right instanceof EncodedOperand)) return false;
             return left.equals(right);
         }
-        return Nodes.equals(left, right);
+        return NodeWalker.equals(left, right, NodeConfig.DEFAULT);
     }
 
     static boolean isNullEncoding(Object value) {
@@ -167,28 +166,28 @@ public final class PathSupport {
     public static boolean match(Object target, Object argument, RegexEngine engine) {
         if (operandType(target) != JsonType.STRING ||
                 operandType(argument) != JsonType.STRING) return false;
-        String text = Nodes.toString(target);
-        String pattern = Nodes.toString(argument);
+        String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
+        String pattern = NodeMapper.toString(argument, NodeConfig.DEFAULT);
         return text != null && pattern != null && compileRegex(engine, pattern).matches(text);
     }
 
     public static boolean search(Object target, Object argument, RegexEngine engine) {
         if (operandType(target) != JsonType.STRING ||
                 operandType(argument) != JsonType.STRING) return false;
-        String text = Nodes.toString(target);
-        String pattern = Nodes.toString(argument);
+        String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
+        String pattern = NodeMapper.toString(argument, NodeConfig.DEFAULT);
         return text != null && pattern != null && compileRegex(engine, pattern).find(text);
     }
 
     public static boolean match(Object target, Regex compiled) {
         if (operandType(target) != JsonType.STRING) return false;
-        String text = Nodes.toString(target);
+        String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         return text != null && compiled.matches(text);
     }
 
     public static boolean search(Object target, Regex compiled) {
         if (operandType(target) != JsonType.STRING) return false;
-        String text = Nodes.toString(target);
+        String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
         return text != null && compiled.find(text);
     }
 }

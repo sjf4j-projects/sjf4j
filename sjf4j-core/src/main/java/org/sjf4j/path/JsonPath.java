@@ -1,12 +1,13 @@
 package org.sjf4j.path;
 
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.JsonObject;
-import org.sjf4j.Nodes;
 import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.meta.TypeRegistry;
@@ -375,7 +376,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toString(value);
+            return NodeMapper.toString(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "String", e);
         }
@@ -396,7 +397,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asString(value);
+            return NodeMapper.asString(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "String", e);
         }
@@ -409,7 +410,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toNumber(value);
+            return NodeMapper.toNumber(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Number", e);
         }
@@ -430,7 +431,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asNumber(value);
+            return NodeMapper.asNumber(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "Number", e);
         }
@@ -443,7 +444,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toLong(value);
+            return NodeMapper.toLong(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Long", e);
         }
@@ -464,7 +465,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asLong(value);
+            return NodeMapper.asLong(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "Long", e);
         }
@@ -477,7 +478,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toInt(value);
+            return NodeMapper.toInt(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Integer", e);
         }
@@ -498,7 +499,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asInt(value);
+            return NodeMapper.asInt(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "Integer", e);
         }
@@ -511,7 +512,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toShort(value);
+            return NodeMapper.toShort(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Short", e);
         }
@@ -532,7 +533,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asShort(value);
+            return NodeMapper.asShort(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "Short", e);
         }
@@ -545,7 +546,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toByte(value);
+            return NodeMapper.toByte(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Byte", e);
         }
@@ -566,7 +567,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asByte(value);
+            return NodeMapper.asByte(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "Byte", e);
         }
@@ -579,7 +580,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toDouble(value);
+            return NodeMapper.toDouble(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Double", e);
         }
@@ -600,7 +601,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asDouble(value);
+            return NodeMapper.asDouble(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "Double", e);
         }
@@ -613,7 +614,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toFloat(value);
+            return NodeMapper.toFloat(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Float", e);
         }
@@ -634,7 +635,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asFloat(value);
+            return NodeMapper.asFloat(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "Float", e);
         }
@@ -647,7 +648,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toBigInteger(value);
+            return NodeMapper.toBigInteger(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "BigInteger", e);
         }
@@ -668,7 +669,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asBigInteger(value);
+            return NodeMapper.asBigInteger(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "BigInteger", e);
         }
@@ -681,7 +682,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toBigDecimal(value);
+            return NodeMapper.toBigDecimal(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "BigDecimal", e);
         }
@@ -702,7 +703,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asBigDecimal(value);
+            return NodeMapper.asBigDecimal(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "BigDecimal", e);
         }
@@ -715,7 +716,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toBoolean(value);
+            return NodeMapper.toBoolean(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Boolean", e);
         }
@@ -736,7 +737,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.asBoolean(value);
+            return NodeMapper.asBoolean(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, "Boolean", e);
         }
@@ -749,7 +750,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toJsonObject(value);
+            return NodeMapper.toJsonObject(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "JsonObject", e);
         }
@@ -762,7 +763,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toMap(value);
+            return NodeMapper.toMap(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Map<String,Object>", e);
         }
@@ -776,7 +777,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toMap(value, clazz);
+            return NodeMapper.toMap(value, clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Map<String," + clazz.getName() + ">", e);
         }
@@ -789,7 +790,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toJsonArray(value);
+            return NodeMapper.toJsonArray(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "JsonArray", e);
         }
@@ -803,7 +804,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toList(value);
+            return NodeMapper.toList(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "List<Object>", e);
         }
@@ -817,7 +818,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toList(value, clazz);
+            return NodeMapper.toList(value, clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "List<" + clazz.getName() + ">", e);
         }
@@ -830,7 +831,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toArray(value);
+            return NodeMapper.toArray(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Object[]", e);
         }
@@ -844,7 +845,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toArray(value, clazz);
+            return NodeMapper.toArray(value, clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, clazz.getName() + "[]", e);
         }
@@ -857,7 +858,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toSet(value);
+            return NodeMapper.toSet(value, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Set<Object>", e);
         }
@@ -871,7 +872,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.toSet(value, clazz);
+            return NodeMapper.toSet(value, clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, "Set<" + clazz.getName() + ">", e);
         }
@@ -885,7 +886,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.to(value, clazz);
+            return NodeMapper.to(value, clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _strict(container, value, clazz.getName(), e);
         }
@@ -912,7 +913,7 @@ public class JsonPath {
         Object value = null;
         try {
             value = getNode(container);
-            return Nodes.as(value, clazz);
+            return NodeMapper.as(value, clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             throw _lenient(container, value, clazz.getName(), e);
         }
@@ -949,13 +950,13 @@ public class JsonPath {
         if (singleGet) {
             List<T> result = new ArrayList<>(1);
             Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-            if (value != NodeWalker.MISSING) result.add(Nodes.to(value, clazz));
+            if (value != NodeWalker.MISSING) result.add(NodeMapper.to(value, clazz, NodeConfig.DEFAULT));
             return result;
         }
 
         List<T> result = new ArrayList<>();
         _findAll(container, container, 1, segments.length, result,
-                (n) -> Nodes.to(n, clazz), new TravAccess(), false);
+                (n) -> NodeMapper.to(n, clazz, NodeConfig.DEFAULT), new TravAccess(), false);
         return result;
     }
 
@@ -982,13 +983,13 @@ public class JsonPath {
         if (singleGet) {
             List<T> result = new ArrayList<>(1);
             Object value = _findOne(container, 1, segments.length, new NodeWalker.Access());
-            if (value != NodeWalker.MISSING) result.add(Nodes.as(value, clazz));
+            if (value != NodeWalker.MISSING) result.add(NodeMapper.as(value, clazz, NodeConfig.DEFAULT));
             return result;
         }
 
         List<T> result = new ArrayList<>();
         _findAll(container, container, 1, segments.length, result,
-                (n) -> Nodes.as(n, clazz), new TravAccess(), false);
+                (n) -> NodeMapper.as(n, clazz, NodeConfig.DEFAULT), new TravAccess(), false);
         return result;
     }
 
@@ -1053,7 +1054,7 @@ public class JsonPath {
                     && clazz != JsonArray.class && !clazz.isArray()) {
                 value = ((List<?>) value).get(0);
             }
-            return Nodes.to(value, clazz);
+            return NodeMapper.to(value, clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             if (e instanceof RegexRejectedException) throw (RegexRejectedException) e;
             String message = "cannot evaluate " + clazz.getName() + " from path '" + this + "': container=" +
@@ -1100,7 +1101,7 @@ public class JsonPath {
                     && clazz != JsonArray.class && !clazz.isArray()) {
                 value = ((List<?>) value).get(0);
             }
-            return Nodes.as(value, clazz);
+            return NodeMapper.as(value, clazz, NodeConfig.DEFAULT);
         } catch (Exception e) {
             if (e instanceof RegexRejectedException) throw (RegexRejectedException) e;
             String message = "cannot coerce value at path '" + this + "' to " + clazz.getName() + ": container=" +

@@ -1,9 +1,10 @@
 package org.sjf4j.patch;
 
 
+import org.sjf4j.NodeConfig;
+import org.sjf4j.node.NodeWalker;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.NodeException;
-import org.sjf4j.Nodes;
 import org.sjf4j.path.JsonPointer;
 import org.sjf4j.util.Asserts;
 
@@ -88,7 +89,7 @@ public class OperationRegistry {
             case PatchOperation.STD_REMOVE:
                 return null;
             case PatchOperation.STD_TEST:
-                if (!Nodes.equals(target, operation.getValue())) {
+                if (!NodeWalker.equals(target, operation.getValue(), NodeConfig.DEFAULT)) {
                     throw new NodeException("'test' operation failed at root path '': expected " +
                             operation.getValue() + ", but was " + target);
                 }
@@ -173,7 +174,7 @@ public class OperationRegistry {
                 throw new NodeException("'test' operation failed at path " + path + ": no value exists");
             }
             Object node = _valueAt(target, path);
-            if (!Nodes.equals(node, operation.getValue())) {
+            if (!NodeWalker.equals(node, operation.getValue(), NodeConfig.DEFAULT)) {
                 throw new NodeException("'test' operation failed at path " + path + ": expected " +
                         operation.getValue() + ", but was " + node);
             }
