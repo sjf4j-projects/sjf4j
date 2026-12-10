@@ -10,8 +10,8 @@ final class JacksonWriteOperations extends NativeWriteOperations {
     private final String nameMethod;
 
     JacksonWriteOperations(boolean jackson2) {
-        super(jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2CompiledName"
-                : "org.sjf4j.backend.jackson3.binding.Jackson3CompiledName");
+        super(jackson2 ? "com.fasterxml.jackson.core.io.SerializedString"
+                : "tools.jackson.core.io.SerializedString");
         String prefix = jackson2 ? "com.fasterxml.jackson.core" : "tools.jackson.core";
         generatorType = prefix + ".JsonGenerator";
         stringType = prefix + ".io.SerializedString";
@@ -33,7 +33,7 @@ final class JacksonWriteOperations extends NativeWriteOperations {
         call(out, "nativeGenerator", nameMethod, expression);
     }
     @Override void writeName(JavaWriter out, String name, String field) {
-        writeName(out, field == null ? JavaWriter.stringLiteral(name) : field + ".serializedName");
+        writeName(out, field == null ? JavaWriter.stringLiteral(name) : field);
     }
 
     @Override void writeScalar(JavaWriter out, String generator, String nativeGenerator,
@@ -70,7 +70,7 @@ final class JacksonWriteOperations extends NativeWriteOperations {
     }
 
     @Override void writeStringMember(JavaWriter out, String helper, String field, String expression) {
-        out.line(helper + "(nativeGenerator, " + field + ".serializedName, " + expression + ");");
+        out.line(helper + "(nativeGenerator, " + field + ", " + expression + ");");
     }
 
     @Override void emitStringHelper(JavaWriter out, String helper) {

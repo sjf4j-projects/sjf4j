@@ -237,6 +237,7 @@ final class ReadEmitter {
     }
 
     private String nativeMatcherFieldName(BindingValue value) {
+        if (!nativeOperations.hasSeparateNativeMatcher()) return matcherFieldName(value);
         return names.field(value, "nativeMatcher", BindingNames.fieldType(value.type()) + "_NATIVE_NAME_MATCHER");
     }
 
@@ -254,7 +255,7 @@ final class ReadEmitter {
             aliases.add(property.aliases());
         }
         operations.emitMatcherField(out, matcherFieldName(value), operations.matcherType(), propertyNames, aliases);
-        if (supportsNative(value)) {
+        if (supportsNative(value) && nativeOperations.hasSeparateNativeMatcher()) {
             nativeOperations.emitNativeMatcherField(out, nativeMatcherFieldName(value), matcherFieldName(value));
         }
     }

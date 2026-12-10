@@ -62,6 +62,13 @@ class CompiledFullNativeBindingTest {
         assertEquals(1, nativeSource.split("\\.nativeGenerator\\(\\)", -1).length - 1, nativeSource);
         assertFalse(portableSource.contains(".nativeParser()"), portableSource);
         assertFalse(portableSource.contains(".nativeGenerator()"), portableSource);
+        if (backend.startsWith("JACKSON")) {
+            String prefix = backend.equals("JACKSON2") ? "Jackson2" : "Jackson3";
+            assertTrue(nativeSource.contains("SerializedString MODEL_ID"), nativeSource);
+            assertFalse(nativeSource.contains(prefix + "CompiledName"), nativeSource);
+            assertFalse(nativeSource.contains(".serializedName,"), nativeSource);
+            assertTrue(portableSource.contains(prefix + "CompiledName"), portableSource);
+        }
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> modelType = loader.loadClass("fixture.Model");
             Class<?> nativeType = loader.loadClass("fixture.Binder_Impl");

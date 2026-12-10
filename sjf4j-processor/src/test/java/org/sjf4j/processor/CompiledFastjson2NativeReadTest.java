@@ -91,7 +91,9 @@ class CompiledFastjson2NativeReadTest {
         assertTrue(source.contains("_readBeanNative(JSONReader parser)"), source);
         assertTrue(source.contains("_readBeanNative(parser.nativeParser())"), source);
         assertTrue(source.contains("nativeParser.nextIfName4Match"), source);
-        assertTrue(source.contains(".matchName(parser)"), source);
+        assertTrue(source.contains("Fastjson2NameMatcher BEAN_NAME_MATCHER"), source);
+        assertTrue(source.contains("BEAN_NAME_MATCHER.matchName(parser)"), source);
+        assertFalse(source.contains("(Fastjson2NameMatcher)"), source);
         assertTrue(source.contains("_readBeanNativeFallback(JSONReader parser,"), source);
         assertTrue(source.contains("Fastjson2NativeReadSupport.requireArrayElement(parser)"), source);
         assertTrue(source.contains("parser.current() != '\"'"), source);

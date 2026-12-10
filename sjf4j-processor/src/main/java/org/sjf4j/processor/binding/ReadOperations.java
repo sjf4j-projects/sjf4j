@@ -99,7 +99,12 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native parser");
     }
 
-    /** Emits the native matcher derived from the portable matcher. */
+    /** Whether the backend needs a distinct native matcher in addition to prepared names. */
+    boolean hasSeparateNativeMatcher() {
+        return false;
+    }
+
+    /** Emits a distinct native matcher derived from the prepared name metadata. */
     void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
         throw new UnsupportedOperationException("No native matcher");
     }
@@ -270,7 +275,7 @@ class ReadOperations {
     final void emitMatcherField(JavaWriter out, String field, String matcherType,
                                        List<String> names, List<String[]> aliases) {
         StringBuilder line = new StringBuilder();
-        line.append("private static final org.sjf4j.binding.NameMatcher")
+        line.append("private static final ").append(matcherType)
                 .append(' ').append(field).append(" = new ").append(matcherType)
                 .append("(new String[]{");
         for (int i = 0; i < names.size(); i++) {

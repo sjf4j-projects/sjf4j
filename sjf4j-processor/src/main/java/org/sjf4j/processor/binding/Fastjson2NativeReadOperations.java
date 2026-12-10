@@ -77,11 +77,6 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
-        // Packed dispatch uses the same prepared hash matcher as the hybrid path.
-    }
-
-    @Override
     void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
         if (!insideObject) emitStart(out, "nextIfObjectStart", "OBJECT_START", onNull);
         // The shared packed-name emitter refers to nativeParser.
@@ -153,8 +148,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
 
     @Override
     void emitPackedFallbackMatch(JavaWriter out, String matcher) {
-        out.line("int nameIndex = ((org.sjf4j.backend.fastjson2.binding.Fastjson2NameMatcher) "
-                + matcher + ").matchName(parser);");
+        out.line("int nameIndex = " + matcher + ".matchName(parser);");
     }
 
     @Override

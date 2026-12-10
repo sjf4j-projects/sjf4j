@@ -171,18 +171,16 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return wrapper + ".nativeParser()";
     }
 
-    /** Emits a native matcher derived from the portable name metadata. */
+    @Override
+    boolean hasSeparateNativeMatcher() {
+        return !jackson2;
+    }
+
+    /** Jackson 3 caches its distinct native matcher; Jackson 2 uses the prepared matcher directly. */
     @Override
     void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
-        if (jackson2) {
-            out.line("private static final org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher "
-                    + field + " = (org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher) "
-                    + logicalMatcher + ";");
-            return;
-        }
-        out.line("private static final tools.jackson.core.sym.PropertyNameMatcher "
-                + field + " = ((org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher) "
-                + logicalMatcher + ").nativeMatcher();");
+        out.line("private static final " + MATCHER + " "
+                + field + " = " + logicalMatcher + ".nativeMatcher();");
     }
 
     /** Begins a native name loop with a pending value, including alias resolution and unknown-name skip. */
@@ -200,8 +198,8 @@ final class JacksonNativeReadOperations extends ReadOperations {
             // Probe the ordered prefix only; after the first miss, use the
             // normal matcher for the remainder of this object.
             out.beginBlock("if (expectedNameIndex < " + logicalMatcher + ".size())");
-            out.beginBlock("if (parser.nextName(((org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher) "
-                    + logicalMatcher + ").serializedName(expectedNameIndex)))");
+            out.beginBlock("if (parser.nextName("
+                    + logicalMatcher + ".serializedName(expectedNameIndex)))");
             out.line("nameIndex = expectedNameIndex++;");
             out.endBlock(" else {");
             out.indent();
