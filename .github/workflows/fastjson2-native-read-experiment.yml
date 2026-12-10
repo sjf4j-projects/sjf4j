@@ -39,11 +39,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :sjf4j-processor:test --tests '*CompiledFastjson2NativeReadTest' :sjf4j-testbench:jmhJar
+          if ! ./gradlew :sjf4j-processor:test --tests '*CompiledFastjson2NativeReadTest' --tests '*CompiledBinderConformanceTest' --tests '*CompiledBinderNamingTest' --tests '*CompiledStructuralReadTest' :sjf4j-testbench:jmhJar; then
+            find sjf4j-processor/build/test-results/test -name 'TEST-*.xml' -exec grep -l '<failure' {} + | while read -r file; do cat "$file"; done
+            exit 1
+          fi
           native=$(find sjf4j-testbench/build -name 'Fastjson2EligibleReadBenchmark$Binding_Impl.java' -print -quit)
           portable=$(find sjf4j-testbench/build -name 'Fastjson2EligibleReadBenchmark$PortableBinding_Impl.java' -print -quit)
           test -n "$native" && test -n "$portable"
-          grep -q 'Native(com.alibaba.fastjson2.JSONReader parser)' "$native"
+          grep -q 'Native(JSONReader parser)' "$native"
           if grep -q '\.nativeParser()' "$portable"; then exit 1; fi
           find . -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > results/head-jars.txt
       - name: Build baseline and measure Hybrid
@@ -54,7 +57,7 @@ jobs:
           ./gradlew :sjf4j-testbench:jmhJar
           native=$(find sjf4j-testbench/build -name 'Fastjson2EligibleReadBenchmark$Binding_Impl.java' -print -quit)
           test -n "$native"
-          if grep -q 'Native(com.alibaba.fastjson2.JSONReader parser)' "$native"; then exit 1; fi
+          if grep -q 'Native(JSONReader parser)' "$native"; then exit 1; fi
           jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
           java -jar "$jar" 'Fastjson2EligibleReadBenchmark.read' -p implementation=compiled -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "$GITHUB_WORKSPACE/results/hybrid.json"
           java -jar "$jar" 'CompiledReadBenchmark.fastjson2_pojo_.*' -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "$GITHUB_WORKSPACE/results/base-pojo.json"

@@ -73,7 +73,9 @@ class CompiledFastjson2NativeReadTest {
                 """), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(source.contains("Native(com.alibaba.fastjson2.JSONReader parser)"), source);
+        assertTrue(source.contains("import com.alibaba.fastjson2.JSONReader;"), source);
+        assertTrue(source.contains("_readBeanNative(JSONReader parser)"), source);
+        assertTrue(source.contains("_readBeanNative(parser.nativeParser())"), source);
         assertTrue(source.contains("nativeParser.nextIfName4Match"), source);
         assertTrue(source.contains(".matchName(parser)"), source);
         assertTrue(source.contains("Fastjson2NativeReadSupport.requireArrayElement(parser)"), source);

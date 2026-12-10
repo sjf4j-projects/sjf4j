@@ -46,7 +46,9 @@ class CompiledStructuralReadTest {
             } else if ("FASTJSON2".equals(backend)) {
                 assertTrue(generated.contains("getRawInt()"), generated);
                 assertTrue(generated.contains("nextIfName4Match5("), generated);
-                assertTrue(generated.contains("Fallback("), generated);
+                assertTrue(generated.contains("_readBeanListNative(JSONReader parser)"), generated);
+                assertTrue(generated.contains(".matchName(parser)"), generated);
+                assertFalse(generated.contains("Fallback("), generated);
                 assertTrue(generated.contains("readInt32Value()"), generated);
             }
 

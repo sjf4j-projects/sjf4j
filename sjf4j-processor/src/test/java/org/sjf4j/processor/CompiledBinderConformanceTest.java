@@ -385,9 +385,12 @@ class CompiledBinderConformanceTest {
                 NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(generated.contains("value.id = nativeParser.readInt64Value();"), generated);
-        assertTrue(generated.contains("value.name = nativeParser.readString();"), generated);
-        assertTrue(generated.contains("value.count = nativeParser.readInt32Value();"), generated);
+        assertTrue(generated.contains("_readBeanNative(JSONReader parser)"), generated);
+        assertTrue(generated.contains("value.id = parser.readInt64Value();"), generated);
+        assertTrue(generated.contains("value.name = parser.readString();"), generated);
+        assertTrue(generated.contains("value.count = parser.readInt32Value();"), generated);
+        assertTrue(generated.contains(".matchName(parser)"), generated);
+        assertFalse(generated.contains("Fallback("), generated);
         assertFalse(generated.contains("parser.rawReader()"), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = Class.forName("fixture.Binder_Impl", true, loader);
