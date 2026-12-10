@@ -466,6 +466,20 @@ class Fastjson2BinderTest {
     }
 
     @Test
+    void collidingUnknownNamesDoNotOverwriteDeclaredMembers() {
+        Fastjson2Binder binder = new Fastjson2Binder();
+        String json = "{\"id\":17,\"id\\u0000\":99,\"name\":\"Ada\",\"name\\u0000\":\"wrong\"}";
+        for (MixedJojo result : Arrays.asList(
+                (MixedJojo) binder.readNode(json, MixedJojo.class),
+                (MixedJojo) binder.readNode(json.getBytes(StandardCharsets.UTF_8), MixedJojo.class))) {
+            assertEquals(17, result.id);
+            assertEquals("Ada", result.name);
+            assertEquals(99, ((Number) result.getNode("id" + (char) 0)).intValue());
+            assertEquals("wrong", result.getNode("name" + (char) 0));
+        }
+    }
+
+    @Test
     void readsPureDynamicJojoWithEmptyStaticMatcher() {
         PureDynamicJojo jojo = (PureDynamicJojo) new Fastjson2Binder().readNode(
                 "{\"escaped\\\"key\":1,\"obj\":{\"ok\":true},\"items\":[2,3]}", PureDynamicJojo.class);

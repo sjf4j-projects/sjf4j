@@ -129,6 +129,10 @@ Character), enums, Optional, List, Set and no-args POJO plans. Ineligible
 Fastjson2 plans retain hybrid packed-name and native scalar optimizations;
 ineligible Jackson plans retain portable traversal. Explicit
 `Implementation.PORTABLE` disables native cursor specialization.
+Fastjson2 packed-name matches compare complete encoded names; hash fallback
+confirms the decoded property name (including aliases) before assignment.
+Enum names use exact `Enum.valueOf` semantics; ordinal and null handling
+remain unchanged. Hybrid array loops validate pending value boundaries.
 
 Native Jackson 2 retains its expected-name fast path and inline fallback.
 Native Jackson 3 selects byte or character helpers at compile time. Byte

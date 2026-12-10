@@ -300,13 +300,13 @@ class ReadOperations {
     }
 
     /** Emits metadata for a native enum reader using caller-allocated names. */
-    void emitEnumFields(JavaWriter out, String type, String ordinals, String byHash, String hashes) {
+    void emitEnumFields(JavaWriter out, String type, String ordinals) {
         throw new UnsupportedOperationException("No native enum fields");
     }
 
     /** Emits the specialized enum read helper. */
     void emitEnumHelper(JavaWriter out, String type, String method,
-                               String ordinals, String byHash, String hashes) {
+                               String ordinals) {
         throw new UnsupportedOperationException("No native enum helper");
     }
 

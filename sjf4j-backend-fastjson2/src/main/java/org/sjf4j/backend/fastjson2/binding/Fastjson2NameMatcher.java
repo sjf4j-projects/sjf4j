@@ -25,7 +25,6 @@ public final class Fastjson2NameMatcher extends NameMatcher {
     private final int rawMask;
     private final int[] indexes;
     private final int mask;
-    private final boolean hashSafe;
 
     Fastjson2NameMatcher(PropertyInfo[] settableProperties) {
         this(settableProperties, null, null);
@@ -79,21 +78,18 @@ public final class Fastjson2NameMatcher extends NameMatcher {
         Arrays.fill(this.indexes, UNKNOWN);
         this.mask = capacity - 1;
 
-        boolean safe = true;
         for (int i = 0; i < size(); i++) {
             prepareRawName(name(i), i);
-            safe &= add(name(i), i);
+            add(name(i), i);
             String[] propertyAliases = settableProperties != null
                     ? settableProperties[i].alias
                     : aliases == null ? null : aliases[i];
             if (propertyAliases != null) {
                 for (String alias : propertyAliases) {
-                    safe &= add(alias, i);
+                    add(alias, i);
                 }
             }
         }
-
-        this.hashSafe = safe;
 
         int rawCount = 0;
         for (byte length : rawLengths) {
@@ -119,7 +115,7 @@ public final class Fastjson2NameMatcher extends NameMatcher {
         }
     }
 
-    private boolean add(String name, int index) {
+    private void add(String name, int index) {
         long hash = Fnv.hashCode64(name);
         int slot = Long.hashCode(hash) & mask;
 
@@ -127,20 +123,14 @@ public final class Fastjson2NameMatcher extends NameMatcher {
             if (hashes[slot] == hash) {
                 if (indexes[slot] != index) {
                     indexes[slot] = HASH_COLLISION;
-                    return false;
                 }
-                return true;
+                return;
             }
             slot = (slot + 1) & mask;
         }
 
         hashes[slot] = hash;
         indexes[slot] = index;
-        return true;
-    }
-
-    boolean hashSafe() {
-        return hashSafe;
     }
 
     /**
@@ -239,7 +229,9 @@ public final class Fastjson2NameMatcher extends NameMatcher {
     public int matchName(JSONReader reader) {
         long hash = reader.readFieldNameHashCode();
         int index = matchHash(hash);
-        return !hashSafe && index == HASH_COLLISION ? fallback(reader.getFieldName()) : index;
+        // A hash hit is only a candidate: undeclared input names may collide
+        // with declared names (including packed short names with trailing NUL).
+        return index == UNKNOWN ? UNKNOWN : fallback(reader.getFieldName());
     }
 
     int matchHash(long hash) {
