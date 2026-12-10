@@ -51,6 +51,7 @@ public final class Fastjson2NativeReadSupport {
         throw new BindingException("expected token '[', but was '" + reader.current() + "'");
     }
 
+    /** Reads a complete raw OBNT value with the reader's configured number policy. */
     public static Object readRaw(JSONReader reader) throws IOException {
         char current = reader.current();
         switch (current) {

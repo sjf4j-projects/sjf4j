@@ -198,6 +198,36 @@ class CompiledFastjson2NativeReadTest {
         }
     }
 
+    @Test
+    void alternateCodecShapeSelectsStreamingFallbackBeforeNativeRead() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Alternative.java", """
+                package fixture;
+                import java.util.UUID;
+                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.node.NodeValue;
+                import org.sjf4j.value.ValueCodec;
+                @CompiledBinder(backend=Backend.FASTJSON2)
+                public interface Alternative {
+                    @NodeValue(format="number")
+                    ValueCodec<UUID, Long> NUMBER = new ValueCodec.SimpleValueCodec<>(
+                            UUID.class, Long.class, UUID::getLeastSignificantBits,
+                            raw -> new UUID(0, raw));
+                    @Read Bean read(String json);
+                    class Bean { public UUID id; }
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String source = result.generatedSource("fixture/Alternative_Impl.java");
+        assertTrue(source.contains(".multiples"), source);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Alternative_Impl");
+            Object binder = type.getConstructor().newInstance();
+            Object bean = type.getMethod("read", String.class).invoke(binder, "{\"id\":7}");
+            assertEquals(new java.util.UUID(0, 7), bean.getClass().getField("id").get(bean));
+        }
+    }
+
     private static void assertBean(Object expected, Object actual) throws Exception {
         Class<?> beanType = actual.getClass();
         assertEquals(1, beanType.getField("id").get(actual));

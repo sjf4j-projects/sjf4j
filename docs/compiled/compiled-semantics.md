@@ -118,7 +118,7 @@ native JSONReader traversal on the same inputs for supported scalars (except
 Character), enums, Optional, Java arrays, List, Set, typed Map, raw OBNT graphs
 and no-args POJO plans. UUID and selected temporal codecs may use native
 instructions only when the initialized ValueInfo is the original built-in
-codec and no alternate format is selectable. Otherwise the whole plan falls
+codec and no alternate JSON shape is selectable. Otherwise the whole plan falls
 back before acquiring the native cursor. Ineligible
 Fastjson2 plans retain hybrid packed-name and native scalar optimizations;
 ineligible Jackson plans retain portable traversal. Explicit

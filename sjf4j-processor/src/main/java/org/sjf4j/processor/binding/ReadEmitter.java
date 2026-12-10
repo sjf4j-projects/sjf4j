@@ -176,7 +176,7 @@ final class ReadEmitter {
         }
     }
 
-    /** Only built-in, single-format, unmodified codec metadata may use native instructions. */
+    /** Only built-in, single-shape, unmodified codec metadata may use native instructions. */
     private String nativeCodecGuard(BindingValue value) {
         java.util.LinkedHashSet<String> conditions = new java.util.LinkedHashSet<>();
         collectNativeCodecGuards(value, Collections.newSetFromMap(
