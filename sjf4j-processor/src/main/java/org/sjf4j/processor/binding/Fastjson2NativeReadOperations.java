@@ -66,6 +66,15 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
 
     @Override
     void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+        if (element.scalar() == Scalar.STRING) {
+            // A quoted string is already a valid value start. Keep the full
+            // boundary check on the null, coercion and malformed-input paths.
+            out.beginBlock("while (!parser.nextIfArrayEnd())");
+            out.beginBlock("if (parser.current() != '\"')");
+            out.line(SUPPORT + ".requireArrayElement(parser);");
+            out.endBlock();
+            return;
+        }
         switch (element.kind()) {
             case POJO:
             case LIST:
