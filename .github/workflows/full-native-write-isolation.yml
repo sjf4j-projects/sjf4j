@@ -1,7 +1,7 @@
 name: Full Native Write isolation (PR 623)
 on:
   push:
-    branches: [benchmark/full-native-binding-623-v2]
+    branches: [benchmark/native-write-isolation-623]
 permissions:
   contents: read
 jobs:
