@@ -1,4 +1,4 @@
-name: Path Benchmark (JDK 25)
+name: Path Benchmark (JDK 25) - temporary PR 617 Quick
 
 on:
   pull_request:
@@ -21,10 +21,10 @@ permissions:
   contents: read
 
 env:
-  PROFILE: ${{ inputs.profile || 'smoke' }}
+  PROFILE: ${{ inputs.profile || 'quick' }}
 
 concurrency:
-  group: path-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
+  group: path-${{ github.ref }}-${{ inputs.profile || 'quick' }}
   cancel-in-progress: false
 
 jobs:
@@ -60,7 +60,7 @@ jobs:
           retention-days: 7
 
   benchmark:
-    name: ${{ inputs.profile || 'smoke' }} / ${{ matrix.shape }}
+    name: ${{ inputs.profile || 'quick' }} / ${{ matrix.shape }}
     needs: build-jmh
     runs-on: ubuntu-24.04
     timeout-minutes: 120
