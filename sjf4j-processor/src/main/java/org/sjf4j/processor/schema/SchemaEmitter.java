@@ -1268,6 +1268,7 @@ final class SchemaEmitter {
             if (diagnostic) instancePath = indexPath(Integer.toString(i));
             emitValue(child, prefix, check.itemValue, itemVar,
                     planName + "_PREFIX_" + i, strictFormat, depth + 1, onFailure);
+            instancePath = parentPath;
             prefixes.add(child);
             if (child.isEmpty()) continue;
             lastActive = i;

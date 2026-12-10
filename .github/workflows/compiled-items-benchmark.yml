@@ -59,8 +59,8 @@ jobs:
           from pathlib import Path
           def read(side):
               rows = json.loads(Path(f"results/{side}.json").read_text())
-              result = {(r["benchmark"].rsplit(".", 1)[1], r["params"]["size"], r["params"]["schema"], r["params"]["representation"]): r for r in rows}
-              if len(rows) != 36 or len(result) != 36:
+              result = {(r["benchmark"].rsplit(".", 1)[1], r["params"]["size"]): r for r in rows}
+              if len(rows) != 48 or len(result) != 48:
                   raise SystemExit(f"Incomplete {side} benchmark: {len(rows)} rows")
               return result
           base, head = read("baseline"), read("candidate")
@@ -74,10 +74,11 @@ jobs:
           print("| Schema | Shape | Size | Compiled before/after | Runtime/Compiled before | Runtime/Compiled after | B/op before → after |")
           print("|---|---|---:|---:|---:|---:|---:|")
           for key in sorted(head):
-              method, size, schema, shape = key
-              if method != "compiled":
+              method, size = key
+              schema, shape, implementation = method.split("_")
+              if implementation != "Compiled":
                   continue
-              runtime = ("runtime", size, schema, shape)
+              runtime = (f"{schema}_{shape}_Runtime", size)
               a, b = base[key], head[key]
               print(f"| {schema} | {shape} | {size} | {score(a)/score(b):.2f}x | {score(base[runtime])/score(a):.2f}x | {score(head[runtime])/score(b):.2f}x | {alloc(a):.2f} → {alloc(b):.2f} |")
           PY
