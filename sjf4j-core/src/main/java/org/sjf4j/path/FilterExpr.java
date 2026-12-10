@@ -5,6 +5,7 @@ import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeWalker;
+import org.sjf4j.path.PathSupport.EncodedValue;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Numbers;
@@ -495,7 +496,9 @@ public interface FilterExpr {
      */
     static boolean eq(Object a, Object b) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        return PathSupport.equals(a, b);
+        if (a instanceof EncodedValue) return a.equals(b);
+        if (b instanceof EncodedValue) return false;
+        return NodeWalker.equals(a, b, NodeConfig.DEFAULT);
     }
 
     /**
@@ -641,7 +644,8 @@ public interface FilterExpr {
      * and empty array. Objects are treated as truthy.</p>
      */
     static boolean truth(Object x) {
-        if (x == null || x == NodeWalker.MISSING || PathSupport.isNullEncoding(x)) return false;
+        if (x == null || x == NodeWalker.MISSING) return false;
+        if (x instanceof EncodedValue) return ((EncodedValue) x).raw != null;
         JsonType xjt = PathSupport.jsonType(x);
         if (xjt.isNull()) return false;
         if (xjt.isBoolean()) return Boolean.TRUE.equals(NodeMapper.toBoolean(x, NodeConfig.DEFAULT));

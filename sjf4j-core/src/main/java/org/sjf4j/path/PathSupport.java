@@ -98,7 +98,7 @@ public final class PathSupport {
 
     // Only kind-sensitive codec values are boxed. Ordinary scalar and structural
     // values remain unwrapped; this is not an OBNT node or a public result type.
-    private static final class EncodedValue {
+    static final class EncodedValue {
         final Object raw;
         final NodeKind kind;
 
@@ -120,20 +120,9 @@ public final class PathSupport {
         }
     }
 
+    // EncodedValue must not be classified as a POJO by JsonType.of.
     static JsonType jsonType(Object value) {
         return value instanceof EncodedValue ? JsonType.UNKNOWN : JsonType.of(value);
-    }
-
-    static boolean equals(Object left, Object right) {
-        if (left instanceof EncodedValue || right instanceof EncodedValue) {
-            if (!(left instanceof EncodedValue) || !(right instanceof EncodedValue)) return false;
-            return left.equals(right);
-        }
-        return NodeWalker.equals(left, right, NodeConfig.DEFAULT);
-    }
-
-    static boolean isNullEncoding(Object value) {
-        return value instanceof EncodedValue && ((EncodedValue) value).raw == null;
     }
 
     // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.

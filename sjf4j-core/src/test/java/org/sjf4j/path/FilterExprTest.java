@@ -3,6 +3,8 @@ package org.sjf4j.path;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
+import org.sjf4j.NodeKind;
+import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.RegexEngine;
@@ -42,6 +44,29 @@ class FilterExprTest {
         assertSame(null, JsonPath.parse("$.absent").getNode(root));
         assertFalse(JsonPath.parse("$.absent").contains(root));
         assertTrue(JsonPath.parse("$.nil").contains(root));
+    }
+
+    @Test
+    void kindSensitiveValuesAreNotStructuralOrLogicalNull() {
+        Object raw = Collections.singletonMap("x", 1);
+        Object encoded = PathSupport.codecRaw(raw, NodeKind.VALUE_CODEC_MAP);
+        Object equivalent = PathSupport.codecRaw(Collections.singletonMap("x", 1L), NodeKind.VALUE_CODEC_MAP);
+        Object nullString = PathSupport.codecRaw(null, NodeKind.VALUE_CODEC_STRING);
+        Object nullNumber = PathSupport.codecRaw(null, NodeKind.VALUE_CODEC_NUMBER);
+
+        assertEquals(JsonType.UNKNOWN, PathSupport.jsonType(encoded));
+        assertTrue(FilterExpr.eq(encoded, equivalent));
+        assertEquals(encoded.hashCode(), equivalent.hashCode());
+        assertFalse(FilterExpr.eq(encoded, raw));
+        assertFalse(FilterExpr.eq(raw, encoded));
+        assertTrue(FilterExpr.eq(nullString, PathSupport.codecRaw(null, NodeKind.VALUE_CODEC_STRING)));
+        assertFalse(FilterExpr.eq(nullString, nullNumber));
+        assertFalse(FilterExpr.eq(nullString, null));
+        assertFalse(FilterExpr.eq(null, nullString));
+        assertTrue(FilterExpr.truth(encoded));
+        assertFalse(FilterExpr.truth(nullString));
+        assertFalse(FilterExpr.gt(encoded, 0));
+        assertFalse(FilterExpr.gt(0, encoded));
     }
 
     @Test
