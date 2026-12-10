@@ -67,9 +67,15 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native codec read");
     }
 
-    String nativeRawRead(String parser, BindingValue.Kind kind) {
+    String nativeRawRead(String parser, BindingValue.Kind kind, boolean exactNumbers) {
         throw new UnsupportedOperationException("No native raw read");
     }
+
+    /** Native enum expression; null selects the backend's generated enum helper. */
+    String nativeEnumRead(BindingValue value, String parser) { return null; }
+
+    /** Jackson positions a physical token before a scalar/raw root read. */
+    void emitNativeRootValueStart(JavaWriter out, String parser) {}
 
     /** Native typed map loop. */
     void emitNativeMapLoopStart(JavaWriter out) {

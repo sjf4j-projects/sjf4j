@@ -150,12 +150,12 @@ scalar/enum instruction generation. `ReadEmitter` owns construction,
 property assignment, OneOf, codec selection and recursive helper planning.
 A fully native strategy is selected only when the entire recursive read plan
 is supported, without generated runtime dispatch. Jackson 2 and Jackson 3
-support owned byte/stream and String/Reader inputs. Fastjson2 supports complete
-native JSONReader traversal on the same inputs for supported scalars (except
-Character), enums, Optional, Java arrays, List, Set, typed Map, raw OBNT graphs
-and no-args POJO plans. UUID and selected temporal codecs may use native
-instructions only when the initialized ValueInfo is the original built-in
-codec and no alternate JSON shape is selectable. Otherwise the whole plan falls
+support owned byte/stream and String/Reader inputs. Jackson and Fastjson2
+support native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
+raw OBNT graphs, and statically resolved POJO/creator plans, including recursive
+references. UUID and selected temporal codecs may use native instructions only
+when the initialized ValueInfo is the original built-in codec and no alternate
+JSON shape is selectable (or the format is explicit). Otherwise the whole plan falls
 back before acquiring the native cursor. Ineligible
 Fastjson2 plans retain hybrid packed-name and native scalar optimizations;
 ineligible Jackson plans retain portable traversal. Explicit
@@ -174,10 +174,13 @@ primary-name or alias resolution. Unknown names are skipped and malformed name
 tokens rejected. Public read input types are unchanged.
 
 `WriteOperations` handles Binding output tokens, separators, encoded names,
-scalars, enums and typed raw writes. Jackson compiled writes use the logical
-generator throughout, retaining prepared names, encoded enum strings,
-null-specialized string member helpers and indexed list traversal. Fastjson2
-retains its specialized native writer and UTF-8/UTF-16 encoded names.
+scalars, enums and typed raw writes. Jackson compiled writes use native
+JsonGenerator instructions for structure, prepared names, encoded enum strings,
+scalars and typed raw values, retaining null-specialized string member helpers
+and indexed list traversal. Built-in UUID and temporal writes bypass generic
+streaming callbacks when the selected codec identity matches; custom codecs and
+dynamic values retain their semantic streaming fallback. Fastjson2 retains its
+specialized native writer and UTF-8/UTF-16 encoded names.
 `StructuralWriteEmitter` owns traversal and null inclusion; `WriteEmitter`
 owns value dispatch, recursive helpers, codec selection and runtime fallback.
 `@CompiledBinder(implementation = Implementation.NATIVE_FIRST)` (default)

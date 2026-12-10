@@ -46,20 +46,62 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return jackson2;
     }
 
-    @Override
-    boolean supportsScalar(Scalar scalar) {
-        if (scalar == null) return false;
-        switch (scalar) {
-            case STRING:
-            case BOOLEAN:
-            case INT:
-            case LONG:
-            case FLOAT:
-            case DOUBLE:
-                return true;
-            default:
-                return false;
+    @Override boolean supportsScalar(Scalar scalar) { return scalar != null; }
+    @Override boolean supportsArray() { return true; }
+    @Override boolean supportsSet() { return true; }
+    @Override boolean supportsMap() { return true; }
+    @Override boolean supportsRaw() { return true; }
+    @Override boolean nativeEnums() { return true; }
+
+    @Override String nativeEnumRead(BindingValue value, String parser) {
+        return supportType + ".readEnum(" + parser + ", " + value.type() + ".class)";
+    }
+
+    @Override String nativeCodecConstant(BindingValue value) {
+        return WriteOperations.standardStringCodec(value);
+    }
+
+    @Override String nativeCodecRead(BindingValue value, String parser) {
+        String method;
+        switch (nativeCodecConstant(value)) {
+            case "UUID_CODEC": method = "readUuid"; break;
+            case "LOCAL_DATE": method = "readLocalDate"; break;
+            case "LOCAL_TIME": method = "readLocalTime"; break;
+            case "LOCAL_DATE_TIME": method = "readLocalDateTime"; break;
+            case "OFFSET_DATE_TIME": method = "readOffsetDateTime"; break;
+            case "OFFSET_TIME": method = "readOffsetTime"; break;
+            case "ZONED_DATE_TIME": method = "readZonedDateTime"; break;
+            case "INSTANT_STR": method = "readInstant"; break;
+            default: throw new AssertionError(value.type());
         }
+        return supportType + "." + method + "(" + parser + ")";
+    }
+
+    @Override String nativeRawRead(String parser, BindingValue.Kind kind, boolean exactNumbers) {
+        String method;
+        switch (kind) {
+            case RAW_MAP: method = "readRawObject"; break;
+            case RAW_LIST: method = "readRawArray"; break;
+            case RUNTIME: method = "readRaw"; break;
+            default: throw new AssertionError(kind);
+        }
+        return supportType + "." + method + "(" + parser + ", " + exactNumbers + ")";
+    }
+
+    @Override void emitNativeMapLoopStart(JavaWriter out) {
+        out.beginBlock("while (true)");
+        out.line("String name = parser." + (jackson2 ? "nextFieldName" : "nextName") + "();");
+        out.beginBlock("if (name == null)");
+        out.line("if (parser.currentToken() == " + tokenType + ".END_OBJECT) break;");
+        out.line("throw new java.io.IOException(\"Expected map member name\");");
+        out.endBlock();
+        out.line("parser.nextToken();");
+    }
+
+    @Override void emitNativeRootValueStart(JavaWriter out, String parser) {
+        out.beginBlock("if (" + parser + ".nextToken() == null)");
+        out.line("throw new java.io.IOException(\"Expected root value\");");
+        out.endBlock();
     }
 
     @Override
@@ -237,6 +279,20 @@ final class JacksonNativeReadOperations extends ReadOperations {
         switch (scalar) {
             case STRING:
                 return supportType + ".readString(" + parser + ")";
+            case CHARACTER:
+                return supportType + (primitive ? ".readCharValue(" : ".readChar(") + parser + ")";
+            case BYTE:
+            case SHORT:
+                String numeric = "org.sjf4j.util.Numbers.to" + (scalar == Scalar.BYTE ? "Byte" : "Short")
+                        + "(" + parser + ".getNumberValue())";
+                return primitive ? numeric : "(" + nullCheck + " ? null : " + numeric + ")";
+            case NUMBER:
+                return "(" + nullCheck + " ? null : " + parser
+                        + (exactNumbers ? ".getNumberValueExact())" : ".getNumberValue())");
+            case BIG_INTEGER:
+                return "(" + nullCheck + " ? null : " + parser + ".getBigIntegerValue())";
+            case BIG_DECIMAL:
+                return "(" + nullCheck + " ? null : " + parser + ".getDecimalValue())";
             case BOOLEAN:
                 return primitive ? parser + ".getBooleanValue()"
                         : "(" + nullCheck +  " ? null : " + parser + ".getBooleanValue())";
