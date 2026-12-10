@@ -679,7 +679,7 @@ public final class NodeWalker {
      * @throws NodeException if the owner is not an object node
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
-        return _valueRawInObject(node, key, config, null, true);
+        return _valueRawInObject(node, key, null, true, config);
     }
 
     /**
@@ -689,22 +689,22 @@ public final class NodeWalker {
      * has VALUE_NULL kind. A present unknown value retains its identity and UNKNOWN
      * kind. Map/List codec encodings remain atomic value kinds.
      */
-    public static void accessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
+    public static void accessForValueRawInObject(Object node, String key, Access out, NodeConfig config) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, true);
+        _valueRawInObject(node, key, out, true, config);
     }
 
     /**
      * Like {@link #accessForValueRawInObject}, but reports non-object owners
      * (including empty Optional owners) as absent. Getter/codec errors propagate.
      */
-    public static void tryAccessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
+    public static void tryAccessForValueRawInObject(Object node, String key, Access out, NodeConfig config) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, false);
+        _valueRawInObject(node, key, out, false, config);
     }
 
-    private static Object _valueRawInObject(Object node, String key, NodeConfig config,
-                                            Access out, boolean strict) {
+    private static Object _valueRawInObject(Object node, String key, Access out,
+                                            boolean strict, NodeConfig config) {
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
         if (out != null) {
@@ -1733,8 +1733,8 @@ public final class NodeWalker {
                     Access left = new Access();
                     Access right = new Access();
                     for (String key : keySetInObject(source)) {
-                        accessForValueRawInObject(source, key, config, left);
-                        accessForValueRawInObject(target, key, config, right);
+                        accessForValueRawInObject(source, key, left, config);
+                        accessForValueRawInObject(target, key, right, config);
                         if (!right.present || !equals(left.node, left.kind, right.node, right.kind, config)) {
                             return false;
                         }
@@ -1805,7 +1805,7 @@ public final class NodeWalker {
                     Access access = new Access();
                     int result = 1;
                     for (String key : keySetInObject(node)) {
-                        accessForValueRawInObject(node, key, config, access);
+                        accessForValueRawInObject(node, key, access, config);
                         result += 31 * key.hashCode() + hash(access.node, access.kind, config);
                     }
                     return result;

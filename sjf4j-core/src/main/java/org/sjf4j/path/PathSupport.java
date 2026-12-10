@@ -63,7 +63,7 @@ public final class PathSupport {
 
     /** Reads a filter operand's last named member, preserving Nothing. */
     static Object valueRawInObject(Object owner, String member, NodeWalker.Access access) {
-        NodeWalker.tryAccessForValueRawInObject(owner, member, NodeConfig.DEFAULT, access);
+        NodeWalker.tryAccessForValueRawInObject(owner, member, access, NodeConfig.DEFAULT);
         return access.present ? filterOperand(access) : NodeWalker.MISSING;
     }
 
