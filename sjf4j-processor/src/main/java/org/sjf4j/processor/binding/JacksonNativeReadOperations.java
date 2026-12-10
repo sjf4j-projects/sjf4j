@@ -8,12 +8,18 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     private static final String MATCHER = "tools.jackson.core.sym.PropertyNameMatcher";
     private final boolean jackson2;
+    private final boolean characterInput;
     private final String tokenType;
     private final String nameToken;
     private final String supportType;
 
     JacksonNativeReadOperations(boolean jackson2) {
+        this(jackson2, false);
+    }
+
+    JacksonNativeReadOperations(boolean jackson2, boolean characterInput) {
         this.jackson2 = jackson2;
+        this.characterInput = characterInput;
         tokenType = jackson2 ? "com.fasterxml.jackson.core.JsonToken" : "tools.jackson.core.JsonToken";
         nameToken = jackson2 ? "FIELD_NAME" : "PROPERTY_NAME";
         supportType = jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2NativeReadSupport"
@@ -145,9 +151,28 @@ final class JacksonNativeReadOperations extends ReadOperations {
             emitJackson2NameLoop(out, nativeMatcher, unknownName);
             return;
         }
+        if (characterInput) out.line("int expectedNameIndex = 0;");
         out.line("int nameIndex;");
         out.beginBlock("while (true)");
-        out.line("nameIndex = parser.nextNameMatch(" + nativeMatcher + ");");
+        if (characterInput) {
+            // Probe the ordered prefix only; after the first miss, use the
+            // normal matcher for the remainder of this object.
+            out.beginBlock("if (expectedNameIndex < " + logicalMatcher + ".size())");
+            out.beginBlock("if (parser.nextName(((org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher) "
+                    + logicalMatcher + ").serializedName(expectedNameIndex)))");
+            out.line("nameIndex = expectedNameIndex++;");
+            out.endBlock(" else {");
+            out.indent();
+            out.line("expectedNameIndex = " + logicalMatcher + ".size();");
+            out.line("nameIndex = parser.currentNameMatch(" + nativeMatcher + ");");
+            out.endBlock();
+            out.endBlock(" else {");
+            out.indent();
+            out.line("nameIndex = parser.nextNameMatch(" + nativeMatcher + ");");
+            out.endBlock();
+        } else {
+            out.line("nameIndex = parser.nextNameMatch(" + nativeMatcher + ");");
+        }
         // Keep alias, unknown and invalid-token handling outside the successful match path.
         out.beginBlock("if (nameIndex < 0)");
         out.line("if (nameIndex == " + MATCHER + ".MATCH_END_OBJECT) break;");
@@ -165,7 +190,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.line("parser.nextToken();");
     }
 
-    /** Uses Jackson 2's prepared expected name, with a cold fallback for other names. */
+    /** Uses Jackson 2's prepared expected name, with a fallback for all other names. */
     private void emitJackson2NameLoop(JavaWriter out, String matcher, Runnable unknownName) {
         out.line("int expectedNameIndex = 0;");
         out.beginBlock("while (true)");
@@ -175,15 +200,22 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.line("nameIndex = expectedNameIndex;");
         out.endBlock(" else {");
         out.indent();
-        out.line("nameIndex = " + supportType + ".matchName(parser, " + matcher + ", expectedNameIndex);");
-        out.line("if (nameIndex == org.sjf4j.binding.NameMatcher.OBJECT_END) break;");
-        out.beginBlock("if (nameIndex < 0)");
+        // A failed nextFieldName already advanced. Only advance when no expected name was available.
+        out.beginBlock("if (expectedNameIndex >= " + matcher + ".size())");
         out.line("parser.nextToken();");
+        out.endBlock();
+        out.line(tokenType + " nameToken = parser.currentToken();");
+        out.line("if (nameToken == " + tokenType + ".END_OBJECT) break;");
+        out.beginBlock("if (nameToken != " + tokenType + ".FIELD_NAME)");
+        out.line("throw new java.io.IOException(\"Expected field name but was \" + nameToken);");
+        out.endBlock();
+        out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
+        out.endBlock();
+        out.line("parser.nextToken();");
+        out.beginBlock("if (nameIndex < 0)");
         unknownName.run();
         out.line("continue;");
         out.endBlock();
-        out.endBlock();
-        out.line("parser.nextToken();");
     }
 
     /** Skips the current native value, including its descendants. */
