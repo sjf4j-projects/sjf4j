@@ -69,12 +69,12 @@ class NodeMapperExternalCoverageTest {
                 assertTrue(access.present);
                 assertSame(nativeValue, access.node);
                 assertEquals(kind, access.kind);
-                assertSame(nativeValue, PathSupport.valueRaw(node, new String[]{name}, access));
-                assertSame(nativeValue, PathSupport.projectValue(nativeValue, access));
-                assertSame(nativeValue, PathSupport.projectValue(java.util.Optional.of(nativeValue), access));
+                assertSame(nativeValue, PathSupport.valueRaw(node, new String[]{name}, 0, access));
+                assertSame(nativeValue, PathSupport.valueRaw(nativeValue, access));
+                assertSame(nativeValue, PathSupport.valueRaw(java.util.Optional.of(nativeValue), access));
                 assertSame(nativeValue, PathSupport.valueRaw(
                         java.util.Collections.singletonMap("value", nativeValue),
-                        new String[]{"value"}, access));
+                        new String[]{"value"}, 0, access));
             }
             NodeWalker.tryAccessForValueRawInObject(node, "absent", NodeConfig.DEFAULT, access);
             assertFalse(access.present);
@@ -90,7 +90,7 @@ class NodeMapperExternalCoverageTest {
             assertTrue(access.present);
             assertSame(element, access.node);
             assertEquals(NodeKind.VALUE_NUMBER_EXTERNAL, access.kind);
-            assertSame(element, PathSupport.indexedValueRaw(array, new Object[]{0}, 0, access));
+            assertSame(element, PathSupport.valueRaw(array, new Object[]{0}, 0, access));
 
             // Scalar consumers still provide the JSON semantics of native values.
             assertEquals("x", org.sjf4j.Nodes.toString(NodeWalker.valueRawInObject(node, "text", NodeConfig.DEFAULT)));

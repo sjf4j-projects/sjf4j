@@ -110,10 +110,10 @@ final class FilterEmitter {
                 });
             }
             if (plan.selectors != null) {
-                paths.put(plan, addIndexedArray(generated, plan.selectors));
-            } else if (prefixLength < plan.members.length) {
-                paths.put(plan, addMemberArray(generated, plan.members,
-                        prefixLength));
+                paths.put(plan, addSelectors(generated, plan.selectors));
+            } else if (prefixLength < plan.members.length
+                    || (plan.exactOwners != null && java.util.Arrays.stream(plan.exactOwners).anyMatch(owner -> owner != null))) {
+                paths.put(plan, addSelectors(generated, plan.members));
             }
             if (prefixLength > 0) {
                 String helper = generated.names().helperMethod("filterPath");
@@ -191,21 +191,8 @@ final class FilterEmitter {
         });
     }
 
-    private String addMemberArray(GeneratedClass generated, String[] members, int start) {
-        String field = generated.names().field("FILTER_PATH");
-        StringBuilder init = new StringBuilder("new String[] {");
-        for (int i = start; i < members.length; i++) {
-            if (i > start) init.append(", ");
-            init.append(JavaWriter.stringLiteral(members[i]));
-        }
-        init.append("}");
-        generated.addField(out -> out.line("private static final String[] " + field +
-                " = " + init + ";"));
-        return field;
-    }
-
-    private String addIndexedArray(GeneratedClass generated, Object[] selectors) {
-        String field = generated.names().field("FILTER_SELECTORS");
+    private String addSelectors(GeneratedClass generated, Object[] selectors) {
+        String field = generated.names().field(selectors instanceof String[] ? "FILTER_PATH" : "FILTER_SELECTORS");
         StringBuilder init = new StringBuilder("new Object[] {");
         for (int i = 0; i < selectors.length; i++) {
             if (i > 0) init.append(", ");
@@ -279,11 +266,7 @@ final class FilterEmitter {
                 // A subclass may hide a field or change the node-facing property.
                 // Specialize only the exact compile-time type; otherwise use OBNT.
                 String actual = i == 0 && !wrapped ? "node" : owner;
-                String fallback = plan.selectors == null
-                        ? "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(") + actual + ", " +
-                            memberArrayLiteral(plan.members, i) + ", access)"
-                        : "org.sjf4j.path.PathSupport." + (plan.project ? "indexedValueRaw(" : "indexedValue(") + actual + ", " +
-                            paths.get(plan) + ", " + i + ", access)";
+                String fallback = pathValue(plan, actual, i);
                 out.line("if (" + actual + ".getClass() != " +
                         exactOwner + ".class) return " + fallback + ";");
             }
@@ -301,12 +284,7 @@ final class FilterEmitter {
         if (plan.missingSuffix) {
             out.line("return " + missing + ";");
         } else if (prefix.length < plan.members.length) {
-            String suffix = plan.selectors == null
-                    ? "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(") + owner + ", " +
-                        paths.get(plan) + ", access)"
-                    : "org.sjf4j.path.PathSupport." + (plan.project ? "indexedValueRaw(" : "indexedValue(") + owner + ", " +
-                        paths.get(plan) + ", " + prefix.length + ", access)";
-            out.line("return " + suffix + ";");
+            out.line("return " + pathValue(plan, owner, prefix.length) + ";");
         } else {
             emitProjection(out, names, plan, owner, true);
         }
@@ -352,7 +330,7 @@ final class FilterEmitter {
                     || kind == CompiledNodeKind.VALUE_STRING_CHARACTER || kind == CompiledNodeKind.VALUE_STRING_ENUM) {
                 return node;
             }
-            return "org.sjf4j.path.PathSupport.projectValue(" + node + ", access)";
+            return "org.sjf4j.path.PathSupport.valueRaw(" + node + ", access)";
         }
         String raw = codec.declaration == null
                 ? projectionFields.get(plan) + ".valueToRaw(" + node + ")"
@@ -362,14 +340,9 @@ final class FilterEmitter {
                 + raw + ", org.sjf4j.NodeKind." + codec.kind.name() + ")";
     }
 
-    /** Only allocated when the non-final POJO's runtime type differs. */
-    private String memberArrayLiteral(String[] members, int start) {
-        StringBuilder literal = new StringBuilder("new String[] {");
-        for (int i = start; i < members.length; i++) {
-            if (i > start) literal.append(", ");
-            literal.append(JavaWriter.stringLiteral(members[i]));
-        }
-        return literal.append("}").toString();
+    private String pathValue(FilterPlan plan, String node, int start) {
+        return "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(")
+                + node + ", " + paths.get(plan) + ", " + start + ", access)";
     }
 
     private String javaType(TypeMirror type) {
@@ -398,13 +371,8 @@ final class FilterEmitter {
             case PATH:
                 if (plan.members.length == 0) return "true";
                 if (plan.missingSuffix && plan.accessPrefix.length == 0) return "false";
-                if (directPaths.containsKey(plan) || plan.selectors != null) {
-                    return "(" + value(plan) +
-                            " != org.sjf4j.path.PathSupport.missing())";
-                }
-                return "org.sjf4j.path.PathSupport.exists(" +
-                        (plan.rooted ? "root" : "current") + ", " +
-                        paths.get(plan) + ", access)";
+                return "(" + value(plan) +
+                        " != org.sjf4j.path.PathSupport.missing())";
             case NOT:
                 return "(!" + predicate(plan.left) + ")";
             case AND:
@@ -456,16 +424,9 @@ final class FilterEmitter {
                 if (plan.missingSuffix) return "org.sjf4j.path.PathSupport.missing()";
                 if (plan.members.length == 0) {
                     String node = plan.rooted ? "root" : "current";
-                    return plan.project ? "org.sjf4j.path.PathSupport.projectValue(" + node + ", access)" : node;
+                    return plan.project ? "org.sjf4j.path.PathSupport.valueRaw(" + node + ", access)" : node;
                 }
-                if (plan.selectors != null) {
-                    return "org.sjf4j.path.PathSupport." + (plan.project ? "indexedValueRaw(" : "indexedValue(") +
-                            (plan.rooted ? "root" : "current") + ", " +
-                            paths.get(plan) + ", 0, access)";
-                }
-                return "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(") +
-                        (plan.rooted ? "root" : "current") + ", " +
-                        paths.get(plan) + ", access)";
+                return pathValue(plan, plan.rooted ? "root" : "current", 0);
             case FUNCTION:
                 StringBuilder args = new StringBuilder();
                 if (plan.arguments.length == 1) {

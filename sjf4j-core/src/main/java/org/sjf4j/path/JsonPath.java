@@ -1567,7 +1567,7 @@ public class JsonPath {
 
     /** Projects only the terminal selection of a singular value expression. */
     Object _findValueRaw(Object container, int end, NodeWalker.Access access) {
-        if (end <= 1) return PathSupport.projectValue(container, access);
+        if (end <= 1) return PathSupport.valueRaw(container, access);
         Object owner = _findOne(container, 1, end - 1, access);
         if (owner == MISSING || owner == null) return MISSING;
         PathSegment tail = segments[end - 1];
@@ -1577,10 +1577,10 @@ public class JsonPath {
         }
         if (tail instanceof PathSegment.Index && ((PathSegment.Index) tail).pointerRaw == null) {
             NodeWalker.tryAccessForGetInArray(owner, ((PathSegment.Index) tail).index, access);
-            return access.present ? PathSupport.projectValue(access.node, access) : MISSING;
+            return access.present ? PathSupport.valueRaw(access.node, access) : MISSING;
         }
         Object value = _findOne(owner, end - 1, end, access);
-        return value == MISSING ? MISSING : PathSupport.projectValue(value, access);
+        return value == MISSING ? MISSING : PathSupport.valueRaw(value, access);
     }
 
     /**

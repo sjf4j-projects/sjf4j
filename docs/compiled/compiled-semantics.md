@@ -40,7 +40,8 @@ atomic Value and is not a structural traversal target.
 - Path filter comparisons and built-in value-consuming functions project only the
   terminal singular operand, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Generated filters retain direct
-  property/codec access and use ValueRaw helpers for dynamic suffixes.
+  property/codec access and use a shared precomputed String/Integer selector array
+  for dynamic suffixes and exact-class fallbacks, without per-candidate path arrays.
   Registered external scalars remain native until consumption, avoiding eager
   scalar boxing in Access.node. Locally declared compiled adapters may still
   directly extract scalar values because they need not be runtime-registered. Atomic
