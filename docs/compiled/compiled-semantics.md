@@ -97,10 +97,16 @@ This is not a member-presence predicate.
 access, traversal, mutation, equality/hash, duplicate detection and inspection.
 `NodeMapper` owns conversion, shallow copy and raw/value projection. Internal
 Runtime path, patch and schema operations call these implementations directly.
-Walker semantic algorithms accept `NodeConfig` and use its type-level codec
-format recursively. Property-local codec and atomic Map/List equality policy
-remain unchanged pending their separate semantics review. NodeConfig does not
-turn equality into serialization (for example, includeNulls does not omit members).
+Walker semantic algorithms accept `NodeConfig`. Equality/hash and duplicate
+checks honor the selected type-level format and explicit property codecs
+recursively. Non-null scalar codec encodings compare with equivalent ordinary
+scalar nodes. Map/List encodings and null-returning codecs remain opaque:
+only matching codec kinds compare by encoded value, never by equivalence to a
+structural node or logical null. Optional wrappers are transparent. The shared
+`equalsValueRaw` / `hashValueRaw` operations consume already projected values and
+kinds; Path uses them for opaque operands. Schema const/enum retain their own
+raw-literal comparison policy. NodeConfig does not turn equality into
+serialization (for example, includeNulls does not omit members).
 
 ### Structural access
 
