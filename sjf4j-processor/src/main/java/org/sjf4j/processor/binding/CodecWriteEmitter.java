@@ -8,7 +8,7 @@ final class CodecWriteEmitter {
     private CodecWriteEmitter() {}
 
     static boolean needsNativeWriter(BindingValue value, WriteOperations ops, boolean knownNonNull) {
-        return ops.nativeCodecWriter() && (!knownNonNull || (value.codecRawType() != null
+        return ops.nativeCodecWriter() && (!knownNonNull || ops.nativeCodecConstant(value) != null || (value.codecRawType() != null
                 && ops.codecRawMethod(value.codecRawType().toString(), true) != null));
     }
 
@@ -26,7 +26,15 @@ final class CodecWriteEmitter {
         }
 
         String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
-        out.beginBlock("if (" + info + ".streamGenerator != null)");
+        String constant = nativeWriter == null ? null : ops.nativeCodecConstant(value);
+        if (constant != null) {
+            out.beginBlock("if (" + info + ".codec == (Object) org.sjf4j.value.ValueCodec." + constant + ")");
+            ops.writeNativeCodec(out, nativeWriter, constant, "codecValue");
+            out.endBlock(" else if (" + info + ".streamGenerator != null) {");
+            out.indent();
+        } else {
+            out.beginBlock("if (" + info + ".streamGenerator != null)");
+        }
         out.line(info + ".streamGenerator.write(" + generator + ", codecValue);");
         out.endBlock(" else {");
         out.indent();
@@ -38,7 +46,13 @@ final class CodecWriteEmitter {
             out.line("Object rawValue = " + info + ".valueToRaw(codecValue);");
             out.beginBlock("if (" + info + ".rawClazz == "
                     + value.codecRawType() + ".class)");
+            out.beginBlock("if (rawValue == null)");
+            if (nativeWriter == null) ops.writeLogicalNull(out, generator);
+            else ops.writeNull(out, nativeWriter);
+            out.endBlock(" else {");
+            out.indent();
             ops.writeCodecRaw(out, generator, nativeWriter, value.codecRawType().toString());
+            out.endBlock();
             out.endBlock(" else {");
             out.indent();
             // A different registered codec may use a different raw type.

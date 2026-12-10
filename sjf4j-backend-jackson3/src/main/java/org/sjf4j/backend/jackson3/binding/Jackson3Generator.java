@@ -177,8 +177,14 @@ public final class Jackson3Generator extends StreamingGenerator {
 
     @Override
     public void writeNumberValue(Number value) throws IOException {
-        Asserts.notNull(value, "value");
-        if (value instanceof Integer) {
+        writeNativeNumber(generator, Asserts.notNull(value, "value"));
+    }
+
+    /** Writes a dynamically typed Number directly to the native Jackson cursor. */
+    public static void writeNativeNumber(JsonGenerator generator, Number value) throws IOException {
+        if (value == null) {
+            generator.writeNull();
+        } else if (value instanceof Integer) {
             generator.writeNumber(value.intValue());
         } else if (value instanceof Long) {
             generator.writeNumber(value.longValue());

@@ -34,7 +34,7 @@ final class StructuralWriteEmitter {
         if (value.isCodec()) {
             return CodecWriteEmitter.needsNativeWriter(value, ops, knownNonNull);
         }
-        return nonNullScalar(value);
+        return nonNullScalar(value) || (value.kind() == BindingValue.Kind.NUMBER && ops.nativeNumber());
     }
 
     /** Structural containers emit native tokens; delegation-only helpers do not. */
