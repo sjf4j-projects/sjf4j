@@ -119,12 +119,12 @@ public final class PathSupport {
         public boolean equals(Object other) {
             if (!(other instanceof EncodedOperand)) return false;
             EncodedOperand value = (EncodedOperand) other;
-            return kind == value.kind && NodeWalker.equals(raw, value.raw, NodeConfig.DEFAULT);
+            return NodeWalker.equalsValueRaw(raw, kind, value.raw, value.kind, NodeConfig.DEFAULT);
         }
 
         @Override
         public int hashCode() {
-            return 31 * kind.hashCode() + NodeWalker.hash(raw, NodeConfig.DEFAULT);
+            return NodeWalker.hashValueRaw(raw, kind, NodeConfig.DEFAULT);
         }
     }
 
