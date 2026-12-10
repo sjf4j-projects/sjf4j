@@ -59,9 +59,11 @@ class CompiledJacksonMixedPojoWriteTest {
                 assertTrue(generated.contains("nativeGenerator.writeString(CHOICE_ENUM")
                         && generated.contains(".ordinal()]);"), backend);
                 assertTrue(generated.contains("_writeCat"), backend);
-                assertTrue(generated.contains("SerializedString COUNTING_MODEL_NAME"), backend);
-                assertFalse(generated.contains(".serializedName"), backend);
-                assertTrue(generated.contains("COUNTING_MODEL_NAME,"), backend);
+                // Native name constants are SerializedString, not CompiledName wrappers.
+                assertTrue(generated.contains("new SerializedString(\"name\")"), generated);
+                assertFalse(generated.contains(".serializedName"), generated);
+                assertFalse(generated.contains(backend.equals("JACKSON2")
+                        ? "Jackson2CompiledName" : "Jackson3CompiledName"), generated);
             }
             // Both the streamed and the native/mixed paths read the getter once.
             assertEquals(1, count(generated, "value.getChoice()"),
