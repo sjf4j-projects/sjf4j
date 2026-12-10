@@ -95,9 +95,12 @@ owned byte/stream and String/Reader inputs. Fastjson2 selects complete native JS
 String/Reader inputs with supported scalars (except Character), enums, Optional,
 list, set and no-args POJO plans. Ineligible Fastjson2 plans retain the existing
 hybrid packed-name and native scalar optimizations; ineligible Jackson plans retain
-portable traversal. Native Jackson 2 keeps the expected-name fast path and
-resolves misses separately; native Jackson 3 uses the quad matcher and one
-value-token advance after primary-name or alias resolution. Unknown names
+portable traversal. Native Jackson 2 retains its expected-name fast path and inline fallback.
+Native Jackson 3 selects byte or character helpers at compile time. Byte
+helpers use the native matcher directly; character helpers probe prepared
+names along the ordered prefix, then permanently switch to normal name
+matching for the rest of that object after the first miss. Both advance to
+the value once after primary-name or alias resolution. Unknown names
 are skipped and malformed name tokens rejected. Public read input types are
 unchanged.
 
