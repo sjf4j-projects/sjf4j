@@ -1,0 +1,123 @@
+name: Full Native Write isolation (PR 623)
+on:
+  push:
+    branches: [benchmark/full-native-binding-623-v2]
+permissions:
+  contents: read
+jobs:
+  ab:
+    name: ${{ matrix.backend }} / write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3, gson]
+    env:
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Define isolated revisions and record environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          { lscpu; java -version 2>&1; uname -a; } > results/hardware.txt
+          if [[ "$BACKEND" == gson ]]; then
+            printf '%s\n' 'original ca78c29cd63bc1540ccda61541f11ed581ccc2ca' 'previous f65fc1eb9967dc240f62849e3d0dd8a79251093f' 'current b5d13123bc66822bb7313b475321a3f115dc17f0' > results/revisions.txt
+          else
+            printf '%s\n' 'original ca78c29cd63bc1540ccda61541f11ed581ccc2ca' 'current b5d13123bc66822bb7313b475321a3f115dc17f0' 'inline d4cada7c124597b48bd7aa26889ac51bd89bc258' 'cursor-only f757e07c1c0c74914a751f3ffec847ed32a670ef' > results/revisions.txt
+          fi
+      - name: Build all revisions and capture generated source
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r rev sha; do
+            dir="$RUNNER_TEMP/sjf4j-$rev"
+            git worktree add --detach "$dir" "$sha"
+            (cd "$dir" && ./gradlew --no-daemon :sjf4j-testbench:jmhJar)
+            if [[ "$rev" == inline || "$rev" == cursor-only ]]; then
+              (cd "$dir" && ./gradlew --no-daemon :sjf4j-processor:test --tests '*CompiledFullNativeBindingTest')
+            fi
+            (
+              cd "$dir"
+              find . -path '*/build/libs/*.jar' -type f ! -name '*-jmh.jar' -printf '%s %p\n' | sort -k2
+            ) > "results/$rev-jars.txt"
+            (
+              cd "$dir"
+              find sjf4j-testbench/build/generated -name '*_Impl.java' -print0 | tar --null -T - -czf "$GITHUB_WORKSPACE/results/$rev-generated.tar.gz"
+            )
+          done < results/revisions.txt
+      - name: Run targeted same-runner write diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          implementations=native,blackbird,runtime,compiled
+          shapes=pojo
+          sizes=1,10,100
+          if [[ "$BACKEND" == gson ]]; then
+            implementations=native,runtime,compiled
+            shapes=pojo,map
+            sizes=10,100
+          fi
+          while read -r rev sha; do
+            jar=$(find "$RUNNER_TEMP/sjf4j-$rev/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print | head -n 1)
+            java -jar "$jar" 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
+              -p backend="$BACKEND" -p implementation="$implementations" \
+              -p model=users,clients -p shape="$shapes" -p sizeKb="$sizes" -p seed=12345 \
+              -f 3 -wi 4 -i 3 -w 1s -r 1s -prof gc -foe true -rf json -rff "results/$rev.json" \
+              | tee "results/$rev.log"
+          done < results/revisions.txt
+      - name: Report exact-case normalized results and allocations
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          from statistics import mean
+          revisions = [line.split()[0] for line in Path("results/revisions.txt").read_text().splitlines()]
+          results = {}
+          for rev in revisions:
+              rows = json.loads(Path(f"results/{rev}.json").read_text())
+              data = {}
+              for row in rows:
+                  p = row["params"]
+                  key = (p["model"], p["shape"], int(p["sizeKb"]), p["implementation"])
+                  raw = row["primaryMetric"]["rawData"]
+                  assert len(raw) == 3 and all(len(fork) == 3 for fork in raw), key
+                  assert key not in data, key
+                  forks = [mean(fork) for fork in raw]
+                  data[key] = (mean(forks), row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"], forks)
+              assert len(data) == 24, (rev, len(data))
+              results[rev] = data
+          reference = "previous" if "previous" in revisions else "current"
+          cases = sorted({k[:-1] for k in results[reference]})
+          assert all(set(data) == set(results[reference]) for data in results.values())
+          print("Ratios: complete three-fork means; higher is better. Diagnostic only; not Full baseline.")
+          print("| Case | Revision | Native/Runtime | Native/Compiled | Delta vs " + reference + " | Blackbird/Compiled | Compiled B/op | Compiled fork means (µs/op) |")
+          print("|---|---|---:|---:|---:|---:|---:|---|")
+          for case in cases:
+              baseline = results[reference]
+              old_ratio = baseline[case+("native",)][0] / baseline[case+("compiled",)][0]
+              for rev in revisions:
+                  data = results[rev]
+                  score, alloc, forks = data[case+("compiled",)]
+                  native = data[case+("native",)][0]
+                  ratio = native / score
+                  bb = data.get(case+("blackbird",))
+                  blackbird = f"{bb[0]/score:.3f}" if bb else "-"
+                  print(f"| {case[0]}/{case[1]}/{case[2]}KB | {rev} | {native/data[case+('runtime',)][0]:.3f} | {ratio:.3f} | {(ratio/old_ratio-1)*100:+.1f}% | {blackbird} | {alloc:.0f} | {' / '.join(f'{f:.3f}' for f in forks)} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-write-isolation-${{ matrix.backend }}
+          path: results/
+          if-no-files-found: warn
