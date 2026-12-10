@@ -89,6 +89,34 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     }
 
     @Test
+    void arraySizeIsReadOnceAndSharedAcrossKeywords() throws Exception {
+        String schema = "{\"minItems\":1,\"maxItems\":4,\"contains\":true,"
+                + "\"minContains\":1,\"maxContains\":3,\"prefixItems\":[true,true],\"items\":false}";
+        for (String type : new String[]{"Object", "int[]", "java.util.List<Integer>", "java.util.Set<Integer>"}) {
+            NavigatorTestCompiler.Result result = compile(schema, type);
+            assertTrue(result.success, result.diagnostics());
+            String output = result.generatedSource("fixture/Validator_Impl.java");
+            String read = "Object".equals(type) ? "Nodes.sizeInArray("
+                    : "int[]".equals(type) ? ".length" : ".size()";
+            assertEquals(1, output.split(java.util.regex.Pattern.quote(read), -1).length - 1, output);
+            assertFalse(output.contains("int matches"), output);
+        }
+    }
+
+    @Test
+    void vacuousMinimumDoesNotReadSizeOrIntroduceTraversal() throws Exception {
+        for (String type : new String[]{"Object", "int[]", "java.util.List<Integer>"}) {
+            NavigatorTestCompiler.Result result = compile("{\"minItems\":0}", type);
+            assertTrue(result.success, result.diagnostics());
+            String output = result.generatedSource("fixture/Validator_Impl.java");
+            assertFalse(output.contains("sizeInArray("), output);
+            assertFalse(output.contains(".size()"), output);
+            assertFalse(output.contains(".length"), output);
+            assertFalse(output.contains("iteratorInArray("), output);
+        }
+    }
+
+    @Test
     void objectSizeAndTypeUnionAreDirect() throws Exception {
         for (String schema : new String[]{
                 "{\"type\":\"object\",\"minProperties\":1,\"maxProperties\":3}",
