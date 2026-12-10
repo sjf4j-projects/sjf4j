@@ -204,21 +204,7 @@ final class SchemaEmitter {
                               String prefix, String onFailure) {
         List<String> statements = new ArrayList<String>();
         String adapter = owner == null ? null : owner.externalAdapter;
-        String accessOwner = variable;
-        String objectInfo = null;
-        // Reuse metadata only when there are multiple named member operations.
-        if (check.dynamic && !check.jsonObject && adapter == null
-                && check.required.size() + check.properties.size() > 1) {
-            accessOwner = locals.newName("object");
-            objectInfo = locals.newName("objectInfo");
-            statements.add("Object " + accessOwner + " = " + variable
-                    + ";");
-            statements.add("if (" + accessOwner + " instanceof java.util.Optional) "
-                    + accessOwner + " = org.sjf4j.util.Optionals.unwrapAll(" + accessOwner + ");");
-            statements.add("org.sjf4j.meta.TypeInfo " + objectInfo
-                    + " = org.sjf4j.schema.SchemaSupport.objectTypeInfo(" + accessOwner + ");");
-        }
-        String count = objectSize(check, adapter, accessOwner, objectInfo);
+        String count = objectSize(check, adapter, variable);
         if ((check.minProperties != null && check.minProperties > 0)
                 || check.maxProperties != null) {
             if (check.minProperties != null && check.minProperties > 0) {
@@ -276,14 +262,14 @@ final class SchemaEmitter {
                             (adapter == null ? check.elementValue : owner).nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
-                    branches.add("if (" + objectContains(check, adapter, accessOwner, objectInfo, literal(dependency.trigger)) + ") {");
+                    branches.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger)) + ") {");
                     for (String statement : nested) branches.add("    " + statement);
                     branches.add("}");
                 }
                 statements.addAll(branches);
             }
             for (SchemaCheck.Required required : check.required) {
-                String contains = objectContains(check, adapter, accessOwner, objectInfo, literal(required.name));
+                String contains = objectContains(check, adapter, variable, literal(required.name));
                 statements.add("if (!" + contains + ") " + fail(onFailure, check.requiredDiagnostic));
             }
             if (!check.dependentRequired.isEmpty()) {
@@ -291,9 +277,9 @@ final class SchemaEmitter {
                     StringBuilder missing = new StringBuilder();
                     for (String name : dependency.dependencies) {
                         if (missing.length() != 0) missing.append(" || ");
-                        missing.append("!").append(objectContains(check, adapter, accessOwner, objectInfo, literal(name)));
+                        missing.append("!").append(objectContains(check, adapter, variable, literal(name)));
                     }
-                    statements.add("if (" + objectContains(check, adapter, accessOwner, objectInfo, literal(dependency.trigger))
+                    statements.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger))
                             + " && (" + missing + ")) " + fail(onFailure, dependency.diagnostic));
                 }
             }
@@ -327,7 +313,7 @@ final class SchemaEmitter {
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
                         String element = locals.newName("element");
                         statements.add("        " + (adapter == null ? "Object" : owner.childType.toString())
-                                + " " + element + " = " + objectRead(adapter, accessOwner, objectInfo, key) + ";");
+                                + " " + element + " = " + objectRead(adapter, variable, key) + ";");
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         List<String> children = new ArrayList<String>();
@@ -346,7 +332,7 @@ final class SchemaEmitter {
                     String element = locals.newName("additional");
                     statements.add("    if (!" + covered + ") {");
                     statements.add("        " + (adapter == null ? "Object" : owner.childType.toString())
-                                + " " + element + " = " + objectRead(adapter, accessOwner, objectInfo, key) + ";");
+                                + " " + element + " = " + objectRead(adapter, variable, key) + ";");
                     InstancePath previousPath = instancePath;
                     instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                     List<String> children = new ArrayList<String>();
@@ -392,15 +378,14 @@ final class SchemaEmitter {
                             + " = new org.sjf4j.node.NodeWalker.Access();");
                 }
                 statements.add("org.sjf4j.schema.SchemaSupport.accessScalarInObject("
-                        + accessOwner + (objectInfo == null ? "" : ", " + objectInfo)
-                        + ", " + key + ", " + DEFAULT_CONFIG + ", " + access + ");");
+                        + variable + ", " + key + ", " + DEFAULT_CONFIG + ", " + access + ");");
                 statements.add("if (" + access + ".present) {");
             } else if (conditional) {
-                statements.add("if (" + objectContains(check, adapter, accessOwner, objectInfo, key) + ") {");
+                statements.add("if (" + objectContains(check, adapter, variable, key) + ") {");
             }
             if (reads) {
                 String read = fused ? access + ".node"
-                        : check.dynamic ? objectRead(adapter, accessOwner, objectInfo, key)
+                        : check.dynamic ? objectRead(adapter, variable, key)
                         : check.jsonObject ? NodeReadEmitter.jsonObjectName(variable, key)
                         : NodeReadEmitter.property(property.staticAccess, variable);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
@@ -432,9 +417,7 @@ final class SchemaEmitter {
         return true;
     }
 
-    private static String objectSize(SchemaCheck.ObjectCheck check, String adapter, String variable,
-                                     String info) {
-        if (info != null) return "org.sjf4j.schema.SchemaSupport.sizeInObject(" + variable + ", " + info + ")";
+    private static String objectSize(SchemaCheck.ObjectCheck check, String adapter, String variable) {
         if (adapter != null) return adapter + ".sizeInObject(" + variable + ")";
         if (check.jsonObject) return variable + ".size()";
         return check.dynamic ? "org.sjf4j.node.NodeWalker.sizeInObject(" + variable + ")"
@@ -442,16 +425,13 @@ final class SchemaEmitter {
     }
 
     private static String objectContains(SchemaCheck.ObjectCheck check, String adapter,
-                                         String variable, String info, String key) {
-        if (info != null) return "org.sjf4j.schema.SchemaSupport.containsInObject(" + variable + ", " + info + ", " + key + ")";
+                                         String variable, String key) {
         if (adapter != null) return adapter + ".containsInObject(" + variable + ", " + key + ")";
         if (check.jsonObject) return variable + ".containsKey(" + key + ")";
         return "org.sjf4j.node.NodeWalker.containsInObject(" + variable + ", " + key + ")";
     }
 
-    private static String objectRead(String adapter, String variable, String info, String key) {
-        if (info != null) return "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + info + ", "
-                + key + ", " + DEFAULT_CONFIG + ")";
+    private static String objectRead(String adapter, String variable, String key) {
         return adapter == null
                 ? "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + key + ", " + DEFAULT_CONFIG + ")"
                 : NodeReadEmitter.externalName(adapter, variable, key);
