@@ -39,6 +39,7 @@ class CompiledFastjson2NativeReadTest {
                     @Read Bean reader(Reader json);
                     @Read Optional<Bean> optional(byte[] json);
                     @Read Mixed mixed(byte[] json);
+                    @Read List<String> strings(String json);
                     class Bean {
                         public int id;
                         @NodeProperty(aliases={"oldName"}) public String name;
@@ -80,6 +81,7 @@ class CompiledFastjson2NativeReadTest {
         assertTrue(source.contains(".matchName(parser)"), source);
         assertTrue(source.contains("_readBeanNativeFallback(JSONReader parser,"), source);
         assertTrue(source.contains("Fastjson2NativeReadSupport.requireArrayElement(parser)"), source);
+        assertTrue(source.contains("parser.current() != '\"'"), source);
         assertTrue(source.contains("Fastjson2NativeReadSupport.readIfNull(parser)"), source);
         assertTrue(source.contains("parser.readInt32Value()"), source);
         assertTrue(source.contains("parser.nextNameMatch("), source);
@@ -111,6 +113,14 @@ class CompiledFastjson2NativeReadTest {
                     assertBean(expected, bean);
                     assertBean(expectedBytes, bean);
                 }
+            }
+            assertEquals(java.util.Arrays.asList("a", null, "雪"),
+                    type.getMethod("strings", String.class).invoke(binder, "[\"a\",null,\"雪\"]"));
+            assertEquals(List.of(), type.getMethod("strings", String.class).invoke(binder, "[]"));
+            for (String invalid : List.of("[}", "[\"a\",}", "[\"a\"")) {
+                InvocationTargetException failure = assertThrows(InvocationTargetException.class,
+                        () -> type.getMethod("strings", String.class).invoke(binder, invalid), invalid);
+                assertInstanceOf(BindingException.class, failure.getCause(), invalid);
             }
             assertNull(type.getMethod("string", String.class).invoke(binder, "null"));
             assertEquals(Optional.empty(), type.getMethod("optional", byte[].class)
