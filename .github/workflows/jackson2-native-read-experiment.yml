@@ -21,7 +21,7 @@ jobs:
       matrix:
         backend: [Jackson2, Jackson3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 65
     env:
       BENCH: ${{ matrix.backend }}EligibleReadBenchmark
       BASE: ${{ matrix.backend == 'Jackson2' && 'f6b581509db6f570a62bd314cd12860749c66171' || 'aa1587b521b583ce5022048b23179e4446602dff' }}
@@ -67,6 +67,19 @@ jobs:
           jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
           java -jar "$jar" "$BENCH.read" -p input=string,bytes,stream,reader -p implementation=compiled,native,blackbird -f 3 -wi 4 -i 5 -w 500ms -r 1s -prof gc -rf json -rff "$GITHUB_WORKSPACE/results/base.json"
           find . -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > "$GITHUB_WORKSPACE/results/base-jars.txt"
+      - name: Measure Jackson3 V3 on same runner
+        if: matrix.backend == 'Jackson3'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/jackson-v3" da3590e4a01d2b599bfa5954031f36b5da846a50
+          bench="sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/compiled/$BENCH.java"
+          cp "$bench" "$RUNNER_TEMP/jackson-v3/$bench"
+          cd "$RUNNER_TEMP/jackson-v3"
+          ./gradlew :sjf4j-testbench:jmhJar
+          jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
+          java -jar "$jar" "$BENCH.read" -p input=string,bytes,stream,reader -p implementation=compiled,native,blackbird -f 3 -wi 4 -i 5 -w 500ms -r 1s -prof gc -rf json -rff "$GITHUB_WORKSPACE/results/v3.json"
+          find . -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > "$GITHUB_WORKSPACE/results/v3-jars.txt"
       - name: Measure candidate and controls
         shell: bash
         run: |
@@ -75,6 +88,10 @@ jobs:
           java -jar "$jar" "$BENCH.read" -p input=string,bytes,stream,reader -f 3 -wi 4 -i 5 -w 500ms -r 1s -prof gc -rf json -rff results/head.json
           echo '=== BASE ==='
           cat results/base-jars.txt
+          if [ -f results/v3-jars.txt ]; then
+            echo '=== V3 ==='
+            cat results/v3-jars.txt
+          fi
           echo '=== HEAD ==='
           cat results/head-jars.txt
       - name: Upload comparison
