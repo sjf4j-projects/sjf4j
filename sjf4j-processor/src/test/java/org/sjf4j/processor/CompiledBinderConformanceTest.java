@@ -21,6 +21,11 @@ class CompiledBinderConformanceTest {
 
     private NavigatorTestCompiler.Result compile(String backend, boolean yaml)
             throws Exception {
+        return compile(backend, yaml, false);
+    }
+
+    private NavigatorTestCompiler.Result compile(String backend, boolean yaml, boolean portable)
+            throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Bean.java",
                 "package fixture;\n"
@@ -36,7 +41,8 @@ class CompiledBinderConformanceTest {
                 "package fixture;\n"
                         + "import org.sjf4j.annotation.binding.*;\n"
                         + "@CompiledBinder(backend=Backend." + backend
-                        + (yaml ? ", format=Format.YAML" : "") + ")\n"
+                        + (yaml ? ", format=Format.YAML" : "")
+                        + (portable ? ", implementation=Implementation.PORTABLE" : "") + ")\n"
                         + "public interface Binder {\n"
                         + "  @Read Bean read(String source);\n"
                         + "  @Read Bean readBytes(byte[] source);\n"
@@ -50,15 +56,36 @@ class CompiledBinderConformanceTest {
         return NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
     }
 
+    @Test
+    void portableAcrossBackends() throws Exception {
+        for (String backend : JSON_BACKENDS) verifyBackend(backend, false, true);
+        verifyBackend("SNAKE", true, true);
+    }
+
     private void verifyBackend(String backend, boolean yaml) throws Exception {
-        NavigatorTestCompiler.Result result = compile(backend, yaml);
+        verifyBackend(backend, yaml, false);
+    }
+
+    private void verifyBackend(String backend, boolean yaml, boolean portable) throws Exception {
+        NavigatorTestCompiler.Result result = compile(backend, yaml, portable);
         assertTrue(result.success, backend + ": " + result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
         assertTrue(generated.contains("catch (BindingException failure2)"), backend);
         assertTrue(generated.contains("failed to read node as 'fixture.Bean'"), backend);
         assertTrue(generated.contains("failed to write node type '"), backend);
         assertTrue(generated.contains("Asserts.notNull"), backend);
-        if (!"FASTJSON2".equals(backend)) {
+        if (portable) {
+            assertTrue(generated.contains("StreamingParser"), generated);
+            assertTrue(generated.contains("StreamingGenerator"), generated);
+            assertFalse(generated.contains(".nativeParser()"), generated);
+            assertFalse(generated.contains(".nativeGenerator()"), generated);
+            assertFalse(generated.contains("com.alibaba.fastjson2.JSON"), generated);
+            assertFalse(generated.contains("com.fasterxml.jackson.core.JsonParser"), generated);
+            assertFalse(generated.contains("tools.jackson.core.JsonParser"), generated);
+            assertFalse(generated.contains("writeEncodedString("), generated);
+            assertFalse(generated.contains("nextIfName4Match"), generated);
+        }
+        if (portable || !"FASTJSON2".equals(backend)) {
             assertTrue(generated.contains("PooledStringWriter"), backend);
             assertFalse(generated.contains("FastStringWriter"), backend);
             assertTrue(generated.contains(".recycle();"), backend);

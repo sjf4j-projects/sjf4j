@@ -13,7 +13,7 @@ change semantics, and it is not automatically a request for optimization.
 
 | Layer | Owns | Must not own |
 | --- | --- | --- |
-| Runtime semantic model | Node classification, logical values, properties, codecs, external adapters, OneOf meaning, general execution | Compiled optimization eligibility or generated code |
+| Runtime semantic model | Node classification, portable values, properties, codecs, external adapters, OneOf meaning, general execution | Compiled optimization eligibility or generated code |
 | Shared processor semantics | Compile-time counterpart of classification, annotation/registry discovery, access resolution, declaration checks and static type facts | Backend optimizations or operation-specific execution |
 | Operation compiler | Operation contract, recursive value/access/check plans, execution mode and delegation boundary | Another general Runtime engine; backend-specific Java emission |
 | Emitter | Translation of the selected plan to Java and backend primitives | Independent declaration validation, silent semantic strategy changes |
@@ -73,7 +73,7 @@ must not invoke a value getter merely to establish presence. Known
 adapters retain their direct structural and strict scalar contracts.
 
 
-### Logical streaming cursor
+### Portable streaming cursor
 
 The shared streaming contract is the runtime `StreamingParser` and
 `StreamingGenerator` API, not a second polymorphic code-generation API.
@@ -91,10 +91,9 @@ property assignment, OneOf, codec selection and recursive helper planning.
 A fully native strategy is selected only when the entire recursive read plan
 is supported, without generated runtime dispatch. `JacksonNativeReadOperations`
 shares native traversal for Jackson 2 and Jackson 3, retaining Jackson 3's
-UTF-8 path and experimentally selecting Jackson 2 for owned byte/stream and
-String/Reader inputs. Jackson 2 keeps matched names pending for fused scalar
-reads; array values retain current-token reads. Ineligible plans retain logical
-traversal; public read input types are unchanged. Fastjson2 retains its
+UTF-8 path and selecting Jackson 2 for owned byte/stream and
+String/Reader inputs. Ineligible plans retain portable traversal; public read
+input types are unchanged. Fastjson2 retains its
 packed-name and native scalar optimizations.
 
 `WriteOperations` handles Binding output tokens, separators, encoded names,
@@ -104,18 +103,25 @@ null-specialized string member helpers and indexed list traversal. Fastjson2
 retains its specialized native writer and UTF-8/UTF-16 encoded names.
 `StructuralWriteEmitter` owns traversal and null inclusion; `WriteEmitter`
 owns value dispatch, recursive helpers, codec selection and runtime fallback.
+`@CompiledBinder(implementation = Implementation.NATIVE_FIRST)` (default)
+selects backend-specialized generation where supported. `Implementation.PORTABLE`
+selects common `StreamingParser` and `StreamingGenerator` operations for both
+read and write; prepared name metadata and ordinary child plans remain compiled.
+No native cursor helpers, raw-name dispatch, encoded enum tables or native writer
+instructions are generated in PORTABLE mode. Backend selection and existing
+semantic fallbacks are independent of the implementation policy.
 Native output capabilities are internal to Binding; no new runtime dispatch
 layer is introduced. Fastjson2's exact-number policy is fixed when its native
 reader is created; other backends may select raw numeric precision per pending
 value.
 
-Runtime and future shared streaming code generation use a logical value
+Runtime and future shared streaming code generation use a portable value
 cursor, not a physical token cursor. Backend lookahead and token position
 are private implementation details. A root value, a member selected by
 `nextName` / `nextNameMatch`, or an element selected by `nextElement`
 is pending until consumed.
 
-- `peek` returns the type without consuming the pending logical value; `readIfNull`
+- `peek` returns the type without consuming the pending portable value; `readIfNull`
   consumes it only when it is null. Both require a pending value; neither
   reports EOF, a member name or a container end as a value.
 - `beginObject` / `beginArray` enter the corresponding container and
@@ -134,7 +140,7 @@ operations. Inspection returns a JSON type only for a pending value; EOF,
 member names and container ends are not value types. Native generated
 readers retain their specialized physical cursor paths for complete native
 reads. Jackson wrapper reads no longer transfer token ownership between
-native and logical cursors; native name matching and fused scalar reads are
+native and portable cursors; native name matching and fused scalar reads are
 internal to the adapter. Upper-level operation emitters must not depend on
 physical lookahead.
 
@@ -305,7 +311,7 @@ of correctness, and no change is justified by that progression alone.
 ### 2.3 Metadata and composition
 
 - A native OBNT representation is not overridden by a codec registration.
-  A discovered logical value is atomic for ordinary node traversal, even
+  A discovered portable value is atomic for ordinary node traversal, even
   when its encoding is a Map/List. Operations on the encoding must be explicit.
 - Local ValueCodec and ExternalNode declarations belong to the generated
   interface. D/Y operations may reference a statically selected local
@@ -600,7 +606,7 @@ Unsupported filter predicate: F cached FilterExpr only with fallback=true
 (default false). The enclosing traversal remains generated. Get/put and
 unsupported traversal steps do not gain a fallback from the flag.
 Examples: dynamic filter array literal, unsupported filter path selector,
-scalar operation on container-encoded logical value.
+scalar operation on container-encoded portable value.
 RegexEngine selection is explicitly shared with fallback predicates.
 
 ### CompiledValidator
@@ -679,7 +685,7 @@ cached Runtime writer.
 | X01 | ExternalNode + known local child type | Binder read and supported Mapper/Navigator/Validator operations recurse with the selected adapter where the type remains known |
 | X02 | Local ExternalNode / Codec + Object-typed child or general Runtime conversion | Y/F with Runtime metadata; local registration not implicitly inherited |
 | X03 | ExternalNode + Binder write | F Runtime serialization, even if local adapter was sufficient for read |
-| X04 | Known logical codec + container encoding + ordinary path traversal | E direct traversal into logical value; inapplicable find selections can be empty |
+| X04 | Known logical codec + container encoding + ordinary path traversal | E direct traversal into portable value; inapplicable find selections can be empty |
 | X05 | Known logical codec + schema constraints on raw representation | D/Y supported projection; unsupported projection F/E whole method |
 | X06 | OneOf target + Mapper create/nested conversion | F value conversion when valid OneOf strategy selected, E invalid declaration; explicit mapper/reuse precedence may bypass it |
 | X07 | OneOf + Mapper member override / JDBC polymorphic target | Mapper uses ordinary declared-type conversion (D reuse for assignable Object); JDBC column uses driver typed getObject (Y), interface row without creator E. No dedicated member or JDBC subtype dispatch. |
@@ -692,7 +698,7 @@ cached Runtime writer.
 | X14 | Inherited schema bindings + unsupported child check | F/E whole method |
 | X15 | Supported parent + recursive typed child (POJO, containers, Optional, Creator, CURRENT OneOf) | Compose ordinary child plan; no special compiler per permutation. Optional changes the representation, not child selection or Creator/codec eligibility. Explicit B/X boundaries override this rule. |
 | X16 | Local codecs with multiple raw shapes + Navigator/Validator projection | Navigator supported scalar predicate uses selected default codec (D); Validator projects selected default raw shape (D/Y). Neither selects an input format by JSON token. |
-| X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns logical value; predicates and ordinary Mapper conversion use default codec (D/Y), not property binding format. Validator supports explicit property format. |
+| X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns portable value; predicates and ordinary Mapper conversion use default codec (D/Y), not property binding format. Validator supports explicit property format. |
 | X18 | Runtime-only registered concrete class not statically recognized as an extension | Typed Binder/Mapper/Navigator continue ordinary declared POJO plans (D); Object/runtime boundaries see registered codec (Y/F). JDBC custom typed column uses driver (Y). Validator dynamic projection uses Runtime metadata (Y); typed static projection follows compile-time facts. A service-discovered Runtime-only ExternalNode follows the same visibility rule; the typed plan does not consult the Runtime registry. |
 
 For X15, support is operation-specific: e.g. JDBC is not a recursive

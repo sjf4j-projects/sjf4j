@@ -123,7 +123,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return wrapper + ".nativeParser()";
     }
 
-    /** Emits a native matcher derived from the logical name metadata. */
+    /** Emits a native matcher derived from the portable name metadata. */
     @Override
     void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
         if (jackson2) {
@@ -191,8 +191,8 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.endBlock();
         out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
         out.endBlock();
-        out.beginBlock("if (nameIndex < 0)");
         out.line("parser.nextToken();");
+        out.beginBlock("if (nameIndex < 0)");
         unknownName.run();
         out.line("continue;");
         out.endBlock();
@@ -208,26 +208,6 @@ final class JacksonNativeReadOperations extends ReadOperations {
     @Override
     void emitUnexpectedName(JavaWriter out) {
         out.line("throw new java.io.IOException(\"Unexpected property matcher result \" + nameIndex);");
-    }
-
-    @Override
-    void emitMemberValueStart(JavaWriter out) {
-        if (jackson2) out.line("parser.nextToken();");
-    }
-
-    /** Jackson 2 leaves matched names pending for its fused scalar reads. */
-    @Override
-    String memberScalarRead(String parser, Scalar scalar, boolean primitive) {
-        if (!jackson2 || scalar == null) return null;
-        String method;
-        switch (scalar) {
-            case STRING: method = "nextString"; break;
-            case INT: method = primitive ? "nextIntValue" : "nextInt"; break;
-            case LONG: method = primitive ? "nextLongValue" : "nextLong"; break;
-            case BOOLEAN: method = primitive ? "nextBooleanValue" : "nextBoolean"; break;
-            default: return null;
-        }
-        return supportType + "." + method + "(" + parser + ")";
     }
 
     /** Returns the native scalar expression for the current token. */

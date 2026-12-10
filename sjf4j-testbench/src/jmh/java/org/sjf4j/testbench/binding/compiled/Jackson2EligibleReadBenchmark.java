@@ -7,6 +7,7 @@ import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.annotation.binding.CompiledBinder;
+import org.sjf4j.annotation.binding.Implementation;
 import org.sjf4j.annotation.binding.Read;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 
@@ -42,12 +43,13 @@ public class Jackson2EligibleReadBenchmark {
             .registerModule(new BlackbirdModule())
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     private static final Binding COMPILED = CompiledInstances.create(Binding.class);
+    private static final PortableBinding PORTABLE = CompiledInstances.create(PortableBinding.class);
 
     @Param({"ordered", "reversed"})
     public String order;
     @Param({"string", "bytes", "stream", "reader"})
     public String input;
-    @Param({"compiled", "runtime", "native", "blackbird"})
+    @Param({"compiled", "portable", "runtime", "native", "blackbird"})
     public String implementation;
 
     private String json;
@@ -63,7 +65,15 @@ public class Jackson2EligibleReadBenchmark {
     public void setup() throws IOException {
         json = order.equals("ordered") ? ORDERED : REVERSED;
         bytes = json.getBytes(StandardCharsets.UTF_8);
-        if (implementation.equals("compiled")) {
+        if (implementation.equals("portable")) {
+            read = switch (input) {
+                case "string" -> () -> PORTABLE.string(json);
+                case "bytes" -> () -> PORTABLE.bytes(bytes);
+                case "stream" -> () -> PORTABLE.stream(new ByteArrayInputStream(bytes));
+                case "reader" -> () -> PORTABLE.reader(new StringReader(json));
+                default -> throw new IllegalArgumentException(input);
+            };
+        } else if (implementation.equals("compiled")) {
             read = switch (input) {
                 case "string" -> () -> COMPILED.string(json);
                 case "bytes" -> () -> COMPILED.bytes(bytes);
@@ -113,6 +123,14 @@ public class Jackson2EligibleReadBenchmark {
     public static class Child {
         public int id;
         public String name;
+    }
+
+    @CompiledBinder(backend = Backend.JACKSON2, implementation = Implementation.PORTABLE)
+    public interface PortableBinding {
+        @Read Bean string(String json) throws IOException;
+        @Read Bean bytes(byte[] json) throws IOException;
+        @Read Bean stream(InputStream json) throws IOException;
+        @Read Bean reader(Reader json) throws IOException;
     }
 
     @CompiledBinder(backend = Backend.JACKSON2)

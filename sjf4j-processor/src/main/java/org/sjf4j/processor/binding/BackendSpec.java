@@ -1,6 +1,7 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.binding.Implementation;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.processor.code.GeneratedClass;
 
@@ -24,13 +25,25 @@ final class BackendSpec {
 
     BackendSpec(Backend backend, String binderType,
                 String parserType, String generatorType, String libraryMarkerType) {
+        this(backend, binderType, parserType, generatorType, libraryMarkerType, Implementation.NATIVE_FIRST);
+    }
+
+    private BackendSpec(Backend backend, String binderType, String parserType,
+                        String generatorType, String libraryMarkerType, Implementation implementation) {
         this.backend = Asserts.notNull(backend, "backend");
         this.binderType = Asserts.notNull(binderType, "binderType");
         this.parserType = Asserts.notNull(parserType, "parserType");
         this.generatorType = Asserts.notNull(generatorType, "generatorType");
-        this.readOperations = ReadOperations.forBackend(backend);
-        this.writeOperations = WriteOperations.forBackend(backend);
+        this.readOperations = ReadOperations.forBackend(backend, implementation);
+        this.writeOperations = WriteOperations.forBackend(backend, implementation);
         this.libraryMarkerType = libraryMarkerType;
+    }
+
+    /** Catalog entries remain immutable; a portable interface gets its own operations. */
+    BackendSpec forImplementation(Implementation implementation) {
+        if (implementation == Implementation.NATIVE_FIRST) return this;
+        return new BackendSpec(backend, binderType, "org.sjf4j.binding.StreamingParser",
+                "org.sjf4j.binding.StreamingGenerator", libraryMarkerType, implementation);
     }
 
     Backend backend() {

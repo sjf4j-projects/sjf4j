@@ -125,6 +125,14 @@ class ReadOperationsTest {
         assertTrue(jackson2Native.usesExpectedNameMatch());
         assertTrue(jackson2Native.supportsScalar(Scalar.INT));
         assertFalse(jackson2Native.supportsScalar(Scalar.CHARACTER));
+        for (Backend backend : Backend.values()) {
+            ReadOperations portable = ReadOperations.forBackend(backend,
+                    org.sjf4j.annotation.binding.Implementation.PORTABLE);
+            assertNull(portable.nativeOperations(), backend.name());
+            assertFalse(portable.nativeContainers(), backend.name());
+            assertFalse(portable.packedNames(), backend.name());
+            assertFalse(portable.nativeEnums(), backend.name());
+        }
         ReadOperations nativeReads = ReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
         assertNotNull(nativeReads);
         assertTrue(nativeReads.nativeOnly());

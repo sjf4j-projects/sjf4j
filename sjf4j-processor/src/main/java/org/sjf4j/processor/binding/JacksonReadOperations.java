@@ -3,18 +3,20 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.processor.code.JavaWriter;
 
-/** Jackson logical cursor with prepared names and optional fully native reads. */
+/** Jackson portable cursor with prepared names and optional fully native reads. */
 final class JacksonReadOperations extends ReadOperations {
 
     private final boolean jackson2;
+    private final boolean nativeFirst;
 
-    JacksonReadOperations(Backend backend) {
+    JacksonReadOperations(Backend backend, boolean nativeFirst) {
         jackson2 = backend == Backend.JACKSON2;
+        this.nativeFirst = nativeFirst;
     }
 
     @Override
     ReadOperations nativeOperations() {
-        return new JacksonNativeReadOperations(jackson2);
+        return nativeFirst ? new JacksonNativeReadOperations(jackson2) : null;
     }
 
     @Override

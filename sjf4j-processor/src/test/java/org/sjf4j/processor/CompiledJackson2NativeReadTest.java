@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CompiledJackson2NativeReadTest {
 
     @Test
-    void nativeOwnedInputsPreserveLogicalSemantics() throws Exception {
+    void nativeOwnedInputsPreservePortableSemantics() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                 package fixture;
@@ -58,8 +58,8 @@ class CompiledJackson2NativeReadTest {
         assertTrue(source.contains("parser.getIntValue()"), source);
         assertEquals(5, source.split("\\.nativeParser\\(\\)\\)", -1).length - 1, source);
         assertTrue(source.contains("parser.nextNameMatch("), source);
-        assertTrue(source.contains("Jackson2NativeReadSupport.nextIntValue(parser)"), source);
-        assertTrue(source.contains("Jackson2NativeReadSupport.nextString(parser)"), source);
+        assertTrue(source.contains("Jackson2NativeReadSupport.readString(parser)"), source);
+        assertFalse(source.contains("Jackson2NativeReadSupport.nextIntValue("), source);
 
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> type = loader.loadClass("fixture.Binder_Impl");

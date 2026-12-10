@@ -4,10 +4,10 @@ on:
   pull_request:
     paths:
       - '.github/workflows/jackson2-native-read-experiment.yml'
-      - 'sjf4j-processor/src/main/java/org/sjf4j/processor/binding/**'
-      - 'sjf4j-backend-jackson2/src/main/java/org/sjf4j/backend/jackson2/binding/**'
+      - 'sjf4j-processor/**'
+      - 'sjf4j-core/src/main/java/org/sjf4j/annotation/binding/**'
+      - 'sjf4j-backend-jackson2/**'
       - 'sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/compiled/**'
-      - 'sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledJackson2NativeReadTest.java'
 
 permissions:
   contents: read
@@ -16,55 +16,35 @@ jobs:
   compare:
     if: github.event.pull_request.head.ref == 'experiment/jackson2-full-native-read' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: baseline
-      - uses: actions/checkout@v4
-        with:
           ref: ${{ github.event.pull_request.head.sha }}
-          path: candidate
-      - uses: actions/checkout@v4
-        with:
-          ref: a2e45741813b674478814374939364c81fd32e8b
-          path: current-token
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
-      - name: Build identical benchmark workloads
+      - name: Build and verify both generated implementations
         shell: bash
         run: |
           set -euo pipefail
-          benchmark=sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/compiled/Jackson2EligibleReadBenchmark.java
-          cp "candidate/$benchmark" "baseline/$benchmark"
-          cp "candidate/$benchmark" "current-token/$benchmark"
-          for version in baseline current-token candidate; do
-            (cd "$version" && ./gradlew :sjf4j-testbench:jmhJar)
-            source=$(find "$version/sjf4j-testbench/build" -name 'Jackson2EligibleReadBenchmark$Binding_Impl.java' -print -quit)
-            test -n "$source"
-            if [ "$version" = baseline ]; then
-              ! grep -q '\.nativeParser()' "$source"
-            else
-              test "$(grep -c '\.nativeParser()' "$source")" -eq 4
-            fi
-          done
-      - name: Measure on the same runner
+          ./gradlew :sjf4j-testbench:jmhJar
+          native=$(find sjf4j-testbench/build -name 'Jackson2EligibleReadBenchmark$Binding_Impl.java' -print -quit)
+          portable=$(find sjf4j-testbench/build -name 'Jackson2EligibleReadBenchmark$PortableBinding_Impl.java' -print -quit)
+          test -n "$native" && test -n "$portable"
+          test "$(grep -c '\.nativeParser()' "$native")" -eq 4
+          if grep -q '\.nativeParser()' "$portable"; then exit 1; fi
+      - name: Measure same-build Native First and Portable
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p results
-          { lscpu; java -version 2>&1; } > results/runner.txt
-          for version in baseline current-token candidate; do
-            git -C "$version" rev-parse HEAD >> results/runner.txt
-            jar=$(find "$version/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print -quit)
-            java -jar "$jar" 'Jackson2EligibleReadBenchmark.read' -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "results/$version-eligible.json"
-            java -jar "$jar" 'FabienReadBenchmark.read' -p backend=jackson2 -p implementation=compiled,runtime,native,blackbird -p model=users -p shape=pojo -p sizeKb=10,100 -p seed=12345 -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff "results/$version-fabien.json"
-            find "$version" -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > "results/$version-jars.txt"
-          done
+          { lscpu; java -version 2>&1; git rev-parse HEAD; } > results/runner.txt
+          jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
+          java -jar "$jar" 'Jackson2EligibleReadBenchmark.read' -f 2 -wi 4 -i 4 -w 500ms -r 500ms -prof gc -rf json -rff results/eligible.json
+          find . -path '*/build/libs/*.jar' ! -name '*-jmh.jar' -printf '%s %p\n' | sort > results/jars.txt
       - name: Upload comparison
         if: always()
         uses: actions/upload-artifact@v4

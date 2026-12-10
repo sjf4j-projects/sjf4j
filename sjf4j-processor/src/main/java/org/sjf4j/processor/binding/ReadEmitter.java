@@ -95,7 +95,7 @@ final class ReadEmitter {
 
     /**
      * Select owned input sources at compilation. Jackson 3 retains its measured
-     * UTF-8 path; Jackson 2 also experiments with character input.
+     * UTF-8 path; Jackson 2 also supports character input.
      * The public @Read input contract is unchanged.
      */
     private boolean nativeInput(BindingPlan plan) {
@@ -568,7 +568,7 @@ final class ReadEmitter {
         out.endBlock();
     }
 
-    /** Packed matches use the same assignments as the logical fallback. */
+    /** Packed matches use the same assignments as the portable fallback. */
     private void emitPackedProperties(JavaWriter out, BindingValue value,
                                       String consumedDiscriminator, boolean creator) {
         operations.emitPackedObjectLoopStart(out);
@@ -632,13 +632,7 @@ final class ReadEmitter {
             if (updateExpected && cursor.usesExpectedNameMatch()) {
                 out.line("expectedNameIndex = " + (propertyIndex + 1) + ";");
             }
-            BindingValue child = property.value();
-            String expression = cursor.memberScalarRead("parser", child.scalar(), child.primitive());
-            if (expression == null) {
-                cursor.emitMemberValueStart(out);
-                expression = readExpression(child, "parser", cursor);
-            }
-            emitPropertyReadExpression(out, property, "value", expression);
+            emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor));
             out.line("break;");
             out.dedent();
         }

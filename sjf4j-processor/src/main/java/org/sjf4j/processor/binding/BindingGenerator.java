@@ -39,6 +39,7 @@ public final class BindingGenerator {
         if (backend == null || !generated.isValid()) return;
 
         CompiledBinder annotation = type.getAnnotation(CompiledBinder.class);
+        backend = backend.forImplementation(annotation.implementation());
         boolean includeNulls = annotation.includeNulls();
         boolean exactNumbers = annotation.exactNumbers();
 
