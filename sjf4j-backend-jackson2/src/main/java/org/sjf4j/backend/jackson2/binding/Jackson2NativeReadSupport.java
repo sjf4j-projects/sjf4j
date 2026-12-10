@@ -6,15 +6,32 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 
 /**
- * Minimal scalar validation for native compiled Jackson 2 reads.
+ * Cold name resolution and scalar validation for native compiled Jackson 2 reads.
  *
- * <p>The cursor is already positioned at a value by native field matching or
- * array traversal. These helpers do not advance it and preserve the strict
- * JSON string/null contract of the general streaming reader.</p>
+ * <p>The scalar helper preserves the strict JSON string/null contract.
+ * The name fallback preserves the cursor position of the native match loop.</p>
  */
 public final class Jackson2NativeReadSupport {
 
     private Jackson2NativeReadSupport() {
+    }
+
+    /**
+     * Resolves a field after the expected-name fast path misses.
+     * A failed nextFieldName has already advanced; an exhausted expected
+     * index has not. Leaves the cursor at the field name or object end.
+     */
+    public static int matchName(JsonParser parser, Jackson2NameMatcher matcher, int expectedIndex)
+            throws IOException {
+        if (expectedIndex >= matcher.size()) {
+            parser.nextToken();
+        }
+        JsonToken token = parser.currentToken();
+        if (token == JsonToken.END_OBJECT) return Jackson2NameMatcher.OBJECT_END;
+        if (token != JsonToken.FIELD_NAME) {
+            throw new IOException("Expected field name but was " + token);
+        }
+        return matcher.fallback(parser.currentName());
     }
 
     /**
