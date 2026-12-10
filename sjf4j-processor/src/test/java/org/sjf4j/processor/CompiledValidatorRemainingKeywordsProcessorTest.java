@@ -44,6 +44,28 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     }
 
     @Test
+    void uniqueItemsSpecializesOnlySafeNativeArrays() throws Exception {
+        for (String type : new String[]{"int[]", "long[]", "byte[]", "short[]", "char[]", "boolean[]"}) {
+            NavigatorTestCompiler.Result result = compile("{\"uniqueItems\":true}", type);
+            assertTrue(result.success, result.diagnostics());
+            String output = result.generatedSource("fixture/Validator_Impl.java");
+            assertFalse(output.contains("Nodes.hasDuplicateInArray("), output);
+            if ("boolean[]".equals(type)) {
+                assertTrue(output.contains(".length > 2"), output);
+            } else {
+                assertTrue(output.contains("[] table = new "), output);
+                assertTrue(output.contains("values.length <= 8"), output);
+            }
+        }
+        for (String type : new String[]{"Object", "double[]", "float[]", "String[]", "java.util.List<Integer>"}) {
+            NavigatorTestCompiler.Result result = compile("{\"uniqueItems\":true}", type);
+            assertTrue(result.success, result.diagnostics());
+            assertTrue(result.generatedSource("fixture/Validator_Impl.java").contains("Nodes.hasDuplicateInArray("),
+                    type);
+        }
+    }
+
+    @Test
     void objectSizeAndTypeUnionAreDirect() throws Exception {
         for (String schema : new String[]{
                 "{\"type\":\"object\",\"minProperties\":1,\"maxProperties\":3}",

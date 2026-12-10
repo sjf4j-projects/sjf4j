@@ -8,6 +8,7 @@ import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.code.OptionalEmitter;
 import org.sjf4j.util.Numbers;
 
+import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ final class SchemaEmitter {
     private static final String DEFAULT_CONFIG = "org.sjf4j.NodeConfig.DEFAULT";
     private final Map<String, String> decimalConstants = new LinkedHashMap<String, String>();
     private int helperCount;
+    private final Map<TypeKind, String> uniqueArrayHelpers = new LinkedHashMap<TypeKind, String>();
     private final Map<String, String> failureHelpers = new LinkedHashMap<String, String>();
     private final Map<SchemaCheck.ReferenceCheck, String> referenceHelpers =
             new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
@@ -1186,8 +1188,8 @@ final class SchemaEmitter {
         if (check.minItems != null && check.minItems > 0) lines.add("if (" + size + " < " + check.minItems + ") " + fail(onFailure, check.minItemsDiagnostic));
         if (check.maxItems != null) lines.add("if (" + size + " > " + check.maxItems + ") " + fail(onFailure, check.maxItemsDiagnostic));
         if (check.uniqueItems) {
-            lines.add("if (org.sjf4j.Nodes.hasDuplicateInArray(" + subject
-                    + ")) " + fail(onFailure, check.uniqueItemsDiagnostic));
+            lines.add("if (" + duplicateArrayPredicate(value, subject)
+                    + ") " + fail(onFailure, check.uniqueItemsDiagnostic));
         }
         // contains probes each item independently and counts matches. Failed
         // child probes are not assertion errors: only the aggregate contains /
@@ -1331,6 +1333,75 @@ final class SchemaEmitter {
         lines.addAll(body);
         lines.add("    " + indexVar + "++;");
         lines.add("}");
+    }
+
+    /**
+     * Native integral and boolean array equality is exactly OBNT equality.
+     * Floating point, reference arrays, collections and external nodes retain
+     * the generic JSON-semantic implementation.
+     */
+    private String duplicateArrayPredicate(SchemaValue value, String subject) {
+        if (value.shape != SchemaValue.Shape.ARRAY || value.type.getKind() != TypeKind.ARRAY) {
+            return "org.sjf4j.Nodes.hasDuplicateInArray(" + subject + ")";
+        }
+        TypeKind kind = ((ArrayType) value.type).getComponentType().getKind();
+        switch (kind) {
+            case BOOLEAN:
+                return subject + ".length > 2 || (" + subject + ".length == 2 && "
+                        + subject + "[0] == " + subject + "[1])";
+            case BYTE: case SHORT: case CHAR: case INT: case LONG:
+                return integralDuplicateHelper(kind) + "(" + subject + ")";
+            default:
+                return "org.sjf4j.Nodes.hasDuplicateInArray(" + subject + ")";
+        }
+    }
+
+    /** Emit only the helper for the native component type actually used. */
+    private String integralDuplicateHelper(TypeKind kind) {
+        String helper = uniqueArrayHelpers.get(kind);
+        if (helper != null) return helper;
+        String type = kind.name().toLowerCase(Locale.ROOT);
+        final String method = generated.names().helperMethod("hasDuplicate" + kind.name() + "Array");
+        uniqueArrayHelpers.put(kind, method);
+        generated.addHelper(method, out -> {
+            out.beginBlock("private static boolean " + method + "(" + type + "[] values)");
+            // Pairwise comparison avoids all allocation for small arrays.
+            out.beginBlock("if (values.length <= 8)");
+            out.beginBlock("for (int i = 1; i < values.length; i++)");
+            out.beginBlock("for (int j = 0; j < i; j++)");
+            out.line("if (values[i] == values[j]) return true;");
+            out.endBlock();
+            out.endBlock();
+            out.line("return false;");
+            out.endBlock();
+            // Zero is the empty slot marker; handle its presence separately.
+            // At <= 0.5 load factor probing always finds an empty slot.
+            out.line("int capacity = 16;");
+            out.beginBlock("while (capacity < (long) values.length * 2)");
+            out.line("if (capacity == (1 << 30)) throw new OutOfMemoryError(\"array duplicate hash table exceeds maximum capacity\");");
+            out.line("capacity <<= 1;");
+            out.endBlock();
+            out.line(type + "[] table = new " + type + "[capacity];");
+            out.line("int mask = capacity - 1;");
+            out.line("boolean seenZero = false;");
+            out.beginBlock("for (" + type + " item : values)");
+            out.beginBlock("if (item == 0)");
+            out.line("if (seenZero) return true;");
+            out.line("seenZero = true;");
+            out.line("continue;");
+            out.endBlock();
+            out.line("int hash = Long.hashCode(item);");
+            out.line("int slot = (hash ^ (hash >>> 16)) & mask;");
+            out.beginBlock("while (table[slot] != 0)");
+            out.line("if (table[slot] == item) return true;");
+            out.line("slot = (slot + 1) & mask;");
+            out.endBlock();
+            out.line("table[slot] = item;");
+            out.endBlock();
+            out.line("return false;");
+            out.endBlock();
+        });
+        return method;
     }
 
     private static String decimalConstant(Number number) {
