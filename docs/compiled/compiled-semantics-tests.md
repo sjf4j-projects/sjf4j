@@ -39,7 +39,7 @@ the respective module. Existing targeted tests retain their current location.
 | --- | --- | --- | --- |
 | N01-N02 | CompiledSemanticsTest, CompiledMapperEnumCodegenTest | JdbcTypedGetterTest | Additional per-operation scalar edges use existing suites |
 | N03, M03 | CompiledBinderRecordTest, CompiledBinderNodeCreatorTest, CompiledMapperSharedHelperTest | JdbcMappingCreatorTest | Creator contract differences remain operation-specific |
-| N04-N07 | CompiledBinderObntTest, CompiledValidatorContractProcessorTest | MapperJojoPathTest, MapperArrayTest, CompiledObntCodecTest | Verify all representation/operation cells, not only successful projections |
+| N04-N07 | CompiledBinderObntTest, CompiledNativeObntReadTest, CompiledValidatorContractProcessorTest | MapperJojoPathTest, MapperArrayTest, CompiledObntCodecTest | Native and Portable plain containers and JOJO declared/dynamic members across Jackson2/3 and Fastjson2, owned input sources; verify all representation/operation cells, not only successful projections |
 | N08 | CompiledSemanticsBoundaryTest | MapperArrayTest, MixedModelCompiledComparisonTest | Binder error and Validator execution probe added |
 | N09-N12 | CompiledSemanticsTest, CompiledBinderArrayWriteTest, CompiledFindBoundaryTest, CompiledMapperDynamicPolicyTest | MapperArrayTest, JdbcResultMappingTest | Generic read/write and unsupported implementation constraints are not exhaustively enumerated |
 | N13 | CompiledSemanticsTest, NavigatorOperationsIntegrationTest, CompiledMapperDynamicPolicyTest, CompiledValidatorNullPolicyTest | DynamicCompiledComparisonTest | Unknown typed external case also N15 |
@@ -52,7 +52,7 @@ the respective module. Existing targeted tests retain their current location.
 | M11 | CompiledFilterExtensionsGenerationTest, CompiledValidatorRegexEngineProcessorTest | CompiledRegexEngineTest, CompiledValidatorRegexEngineTest | Engine selection and fallback tested separately from node metadata |
 | B01 | CompiledOneOfJsonTypeTest, CompiledSemanticsTest | CompiledCreatorOneOfTest | Seven-backend dispatch; Jackson2/3 and Fastjson2 native-cursor generation checked |
 | B02 | CompiledSemanticsBoundaryTest, CompiledOneOfDiagnosticsTest | CompiledOneOfFallbackTest (adjacent fallback cases) | Unknown local codec raw-shape delegation probe added |
-| B03-B05 | CompiledOneOfComplexPrefixTest, CompiledOneOfDiagnosticsTest | CompiledOneOfOrderedReadTest, CompiledOneOfBoundaryTest | Jackson2/3 and Fastjson2 NATIVE_FIRST and PORTABLE: recursive subtypes, discriminator order/escaping, duplicate handling, and alternate codec guard |
+| B03-B05 | CompiledOneOfComplexPrefixTest, CompiledOneOfDiagnosticsTest | CompiledOneOfOrderedReadTest, CompiledOneOfBoundaryTest | All seven backends: recursive subtypes, discriminator order/escaping and duplicate handling; Jackson2/3 and Fastjson2 additionally check native cursor and alternate codec guard |
 | B06-B08 | CompiledSemanticsBoundaryTest, CompiledSemanticsTest (path), CompiledOneOfDiagnosticsTest | CompiledOneOfBoundaryTest, CompiledOneOfFallbackTest | Key writable-discriminator, merged alias conflicts and PARENT subtree delegation probes; other ineligible key shapes retain specialized tests |
 | B09-B10 | CompiledOneOfWriteTest | CompiledOneOfWriteTest | Compare generated, cached PojoInfo and unmapped Runtime branches |
 | X10 | CompiledValidatorOneOfProcessorTest, CompiledOneOfDiagnosticsTest | CompiledValidatorOneOfTest, CompiledValidatorOneOfGetterTest | Schema exactly-one-match is independent of binding OneOf; malformed Java hints cannot specialize it |

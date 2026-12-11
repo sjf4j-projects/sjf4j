@@ -172,6 +172,8 @@ final class ReadEmitter {
                     return nativeOperations.supportsArray() && supportsNative(value.elementValue(), visiting);
                 case MAP:
                     return nativeOperations.supportsMap() && supportsNative(value.mapValue(), visiting);
+                case JSON_OBJECT:
+                case JSON_ARRAY:
                 case RAW_MAP:
                 case RAW_LIST:
                     return nativeOperations.supportsRaw();
@@ -189,6 +191,9 @@ final class ReadEmitter {
                         if (!supportsNative(subtype.compiled, visiting)) return false;
                     }
                     return true;
+                case JOJO:
+                    if (value.readDynamic() && !nativeOperations.supportsRaw()) return false;
+                    // Declared JOJO properties use the ordinary POJO plan.
                 case POJO:
                     if (value.creator() == null) return false;
                     for (BindingProperty property : value.properties()) {
@@ -313,10 +318,8 @@ final class ReadEmitter {
                 emitPojo(out, value, false, null, cursor);
                 break;
             case JSON_OBJECT:
-                out.line("return " + STREAMING_IO + ".readJsonObject(parser, " + readConfig() + ");");
-                break;
             case JSON_ARRAY:
-                out.line("return " + STREAMING_IO + ".readJsonArray(parser, " + readConfig() + ");");
+                emitJsonContainer(out, value, cursor);
                 break;
 
             case ARRAY:
@@ -340,6 +343,23 @@ final class ReadEmitter {
         }
 
         out.endBlock();
+    }
+
+    /** Adopt the owned native raw container just as StreamingIO does for a wrapper. */
+    private void emitJsonContainer(JavaWriter out, BindingValue value, ReadOperations cursor) {
+        boolean object = value.kind() == BindingValue.Kind.JSON_OBJECT;
+        if (!cursor.nativeOnly()) {
+            out.line("return " + STREAMING_IO + (object ? ".readJsonObject" : ".readJsonArray")
+                    + "(parser, " + readConfig() + ");");
+            return;
+        }
+        cursor.emitNullCheck(out, "return null;");
+        String rawType = object ? "java.util.LinkedHashMap<String, Object>" : "java.util.ArrayList<Object>";
+        BindingValue.Kind rawKind = object ? BindingValue.Kind.RAW_MAP : BindingValue.Kind.RAW_LIST;
+        out.line(rawType + " raw = (" + rawType + ") " + cursor.nativeRawRead("parser", rawKind, exactNumbers) + ";");
+        out.line(value.type() + " value = new " + value.type() + "();");
+        out.line("org.sjf4j.InternalAccess." + (object ? "dynamicMembers" : "dynamicElements") + "(value, raw);");
+        out.line("return value;");
     }
 
     void registerHelpers(GeneratedClass generated, BindingValue value) {
@@ -493,7 +513,8 @@ final class ReadEmitter {
         out.line("prefixNames = java.util.Arrays.copyOf(prefixNames, prefixSize << 1);");
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
-        out.line("prefixNames[prefixSize] = " + cursor.currentName("parser") + ";");
+        out.line("prefixNames[prefixSize] = "
+                + (cursor.usesNameMatcher() ? cursor.currentName("parser") : "name") + ";");
         out.line("prefixValues[prefixSize++] = " + raw + ";");
         out.endBlock(); // while
 
@@ -712,7 +733,7 @@ final class ReadEmitter {
         if (cursor.nativeOnly() && value.properties().isEmpty()) {
             cursor.emitNativeMapLoopStart(out);
             emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
-            cursor.emitSkip(out, "parser");
+            emitUnknownObjectProperty(out, value, "name", cursor);
             out.endBlock();
             return;
         }
@@ -727,7 +748,7 @@ final class ReadEmitter {
                     cursor.nativeOnly() ? nativeMatcherFieldName(value) : null,
                     () -> {
                         emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
-                        cursor.emitSkip(out, "parser");
+                        emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
                     });
             emitMatchedPojoProperty(out, value, cursor, true, consumedDiscriminator);
         } else {
@@ -753,7 +774,7 @@ final class ReadEmitter {
             cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
             out.beginBlock("if (nameIndex < 0)");
             emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
-            cursor.emitSkip(out, "parser");
+            emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
             out.line("continue;");
             out.endBlock();
             emitMatchedPojoProperty(out, value, cursor, false, null);
@@ -770,7 +791,7 @@ final class ReadEmitter {
                 + value.type() + " value) throws java.io.IOException");
         cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
         out.beginBlock("if (nameIndex < 0)");
-        cursor.emitSkip(out, "parser");
+        emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
         out.line("return;");
         out.endBlock();
         emitMatchedPojoProperty(out, value, cursor, false, null);
@@ -856,7 +877,7 @@ final class ReadEmitter {
             cursor.emitUnexpectedName(out);
         } else {
             emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
-            emitUnknownObjectProperty(out, value, cursor.currentName("parser"));
+            emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
             out.line("break;");
         }
         out.dedent();
@@ -889,13 +910,8 @@ final class ReadEmitter {
 
         out.line("default:");
         out.indent();
-        if (cursor.nativeOnly()) {
-            emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
-            cursor.emitSkip(out, "parser");
-        } else {
-            emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
-            emitUnknownObjectProperty(out, value, "name");
-        }
+        emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
+        emitUnknownObjectProperty(out, value, "name", cursor);
         out.line("break;");
         out.dedent();
 
@@ -912,9 +928,10 @@ final class ReadEmitter {
     }
 
     /** Only JOJO unknown members are dynamic; read-only declared names remain ignored. */
-    private void emitUnknownObjectProperty(JavaWriter out, BindingValue value, String nameExpression) {
+    private void emitUnknownObjectProperty(JavaWriter out, BindingValue value, String nameExpression,
+                                           ReadOperations cursor) {
         if (value.kind() != BindingValue.Kind.JOJO || !value.readDynamic()) {
-            operations.emitSkip(out, "parser");
+            cursor.emitSkip(out, "parser");
             return;
         }
         out.line("String unknownName = " + nameExpression + ";");
@@ -925,7 +942,7 @@ final class ReadEmitter {
                 condition.append(JavaWriter.stringLiteral(name)).append(".equals(unknownName)");
             }
             out.beginBlock("if (" + condition + ")");
-            operations.emitSkip(out, "parser");
+            cursor.emitSkip(out, "parser");
             out.endBlock(" else {");
             out.indent();
         }
@@ -934,7 +951,9 @@ final class ReadEmitter {
         out.line("dynamic = new java.util.LinkedHashMap<>();");
         out.line("org.sjf4j.InternalAccess.dynamicMembers(value, dynamic);");
         out.endBlock();
-        out.line("dynamic.put(unknownName, " + operations.readRaw("parser", readConfig()) + ");");
+        String raw = cursor.nativeOnly() ? cursor.nativeRawRead("parser", BindingValue.Kind.RUNTIME, exactNumbers)
+                : cursor.readRaw("parser", readConfig());
+        out.line("dynamic.put(unknownName, " + raw + ");");
         if (!value.ignoredNames().isEmpty()) out.endBlock();
     }
 

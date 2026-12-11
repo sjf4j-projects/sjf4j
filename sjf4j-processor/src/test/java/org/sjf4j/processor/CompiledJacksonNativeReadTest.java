@@ -26,12 +26,16 @@ class CompiledJacksonNativeReadTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                 package fixture;
-                import org.sjf4j.JsonObject;
                 import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.node.*;
                 @CompiledBinder(backend=Backend.JACKSON3) public interface Binder {
                     @Read Parent read(byte[] json);
-                    class Parent { public Child child; public JsonObject extra; }
+                    class Parent { public Child child; public Extra extra; }
                     class Child { public int id; }
+                    @OneOf(discriminatorKey="kind", cases={@OneOfCase(type=ExtraImpl.class, when="extra")})
+                    interface Extra {}
+                    // A writable discriminator retains Runtime OneOf fallback.
+                    class ExtraImpl implements Extra { public String kind; }
                 }
                 """,
                 "fixture/NativeBinder.java", """
@@ -55,7 +59,7 @@ class CompiledJacksonNativeReadTest {
             Class<?> type = loader.loadClass("fixture.Binder_Impl");
             Object binder = type.getConstructor().newInstance();
             Object parent = type.getMethod("read", byte[].class).invoke(binder,
-                    "{\"child\":{\"id\":7},\"extra\":{}}".getBytes(StandardCharsets.UTF_8));
+                    "{\"child\":{\"id\":7},\"extra\":{\"kind\":\"extra\"}}".getBytes(StandardCharsets.UTF_8));
             Object child = parent.getClass().getField("child").get(parent);
             assertEquals(7, child.getClass().getField("id").get(child));
         }

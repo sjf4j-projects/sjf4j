@@ -17,7 +17,8 @@ class CompiledOneOfComplexPrefixTest {
 
     @ParameterizedTest
     @CsvSource({"JACKSON2,NATIVE_FIRST", "JACKSON2,PORTABLE", "JACKSON3,NATIVE_FIRST", "JACKSON3,PORTABLE",
-            "FASTJSON2,NATIVE_FIRST", "FASTJSON2,PORTABLE"})
+            "FASTJSON2,NATIVE_FIRST", "FASTJSON2,PORTABLE", "GSON,PORTABLE", "JSONP,PORTABLE",
+            "SIMPLE,PORTABLE", "SNAKE,PORTABLE"})
     void readsComplexAndRecursiveSubtypesRegardlessOfDiscriminatorPosition(String backend, String implementation) throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Variant.java",
@@ -43,7 +44,8 @@ class CompiledOneOfComplexPrefixTest {
                         + "{ this.values=values; this.shape=shape; } } }");
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
-                        + "@CompiledBinder(backend=Backend." + backend + ",implementation=Implementation." + implementation + ") public interface Binder { "
+                        + "@CompiledBinder(backend=Backend." + backend + ",implementation=Implementation." + implementation
+                        + ("SNAKE".equals(backend) ? ",format=Format.YAML" : "") + ") public interface Binder { "
                         + "@Read Variant read(String json); @Read Variant readBytes(byte[] json); }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
@@ -61,6 +63,9 @@ class CompiledOneOfComplexPrefixTest {
         assertTrue(generated.contains("OneOfIO.convertRawOneOf"), generated);
         assertFalse(generated.contains("OneOfIO.readOneOf"), generated);
         assertFalse(generated.contains("OneOfInfo "), generated);
+        if (List.of("SIMPLE", "GSON", "JSONP", "SNAKE").contains(backend)) {
+            assertTrue(generated.contains("prefixNames[prefixSize] = name;"), generated);
+        }
 
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = Class.forName("fixture.Binder_Impl", true, loader);

@@ -108,6 +108,24 @@ class ReadOperationsTest {
     }
 
     @Test
+    void portableDiscriminatorUsesOrdinaryMemberNames() throws IOException {
+        ReadOperations reads = ReadOperations.forBackend(Backend.SIMPLE);
+        StringWriter source = new StringWriter();
+        try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+            out.beginBlock("class Generated");
+            out.beginBlock("void read()");
+            reads.emitDiscriminatorLoopStart(out, null, "kind", null);
+            out.line("consume(name);");
+            out.endBlock();
+            out.endBlock();
+            out.endBlock();
+        }
+        assertTrue(source.toString().contains("parser.nextName()"), source.toString());
+        assertTrue(source.toString().contains("\"kind\".equals(name)"), source.toString());
+        assertFalse(source.toString().contains("parser.currentName()"), source.toString());
+    }
+
+    @Test
     void discriminatorLoopsUseSelectedCursor() throws IOException {
         for (Backend backend : Arrays.asList(Backend.JACKSON2, Backend.JACKSON3, Backend.FASTJSON2)) {
             ReadOperations reads = ReadOperations.forBackend(backend);

@@ -33,8 +33,6 @@ class ReadOperations {
         }
     }
 
-    ReadOperations() {}
-
     /** Returns the optional fully native cursor strategy for this backend. */
     ReadOperations nativeOperations() {
         return null;
