@@ -4,7 +4,7 @@ package org.sjf4j.patch;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.Sjf4j;
-import org.sjf4j.exception.NodeException;
+import org.sjf4j.exception.PatchException;
 import org.sjf4j.path.JsonPointer;
 import org.sjf4j.util.Asserts;
 
@@ -64,36 +64,19 @@ public class OperationRegistry {
      * the original failure is preserved as the cause.
      */
     public static Object apply(Object target, PatchOperation operation) {
-        Asserts.notNull(operation, "operation");
-        JsonPointer path = _requirePath(operation);
+        if (operation == null) throw new PatchException("patch operation is null");
+        OperationHandler handler = operation.validatedHandler();
+        JsonPointer path = operation.getPath();
         try {
             if (target == null && !_isRoot(path)) {
-                throw new NodeException("cannot apply patch operation '" + operation.getOp() +
+                throw new PatchException("cannot apply patch operation '" + operation.getOp() +
                         "' to null target at non-root path '" + path + "'");
             }
-            OperationHandler handler = OPERATION_CACHE.get(operation.getOp());
-            if (handler == null) throw new NodeException("no operation handler for '" + operation.getOp() + "'");
             return handler.apply(target, operation);
         } catch (Exception e) {
-            throw new NodeException("failed to apply patch operation '" + operation.getOp() +
+            throw new PatchException("failed to apply patch operation '" + operation.getOp() +
                     "' at path '" + path + "'", e);
         }
-    }
-
-    private static JsonPointer _requirePath(PatchOperation operation) {
-        JsonPointer path = operation.getPath();
-        if (path == null) {
-            throw new NodeException("patch operation '" + operation.getOp() + "' is missing path");
-        }
-        return path;
-    }
-
-    private static JsonPointer _requireFrom(PatchOperation operation) {
-        JsonPointer from = operation.getFrom();
-        if (from == null) {
-            throw new NodeException("patch operation '" + operation.getOp() + "' is missing from");
-        }
-        return from;
     }
 
     private static boolean _isRoot(JsonPointer pointer) {
@@ -122,11 +105,11 @@ public class OperationRegistry {
         register(PatchOperation.STD_TEST, (target, operation) -> {
             JsonPointer path = operation.getPath();
             if (!_contains(target, path)) {
-                throw new NodeException("'test' operation failed at path " + path + ": no value exists");
+                throw new PatchException("'test' operation failed at path " + path + ": no value exists");
             }
             Object node = _valueAt(target, path);
             if (!NodeWalker.equals(node, operation.getValue(), NodeConfig.DEFAULT)) {
-                throw new NodeException("'test' operation failed at path " + path + ": expected " +
+                throw new PatchException("'test' operation failed at path " + path + ": expected " +
                         operation.getValue() + ", but was " + node);
             }
             return target;
@@ -143,7 +126,7 @@ public class OperationRegistry {
             JsonPointer path = operation.getPath();
             if (_isRoot(path)) return null;
             if (!path.contains(target)) {
-                throw new NodeException("'remove' operation failed at path " + path + ": no value exists");
+                throw new PatchException("'remove' operation failed at path " + path + ": no value exists");
             }
             path.removeIfPresent(target);
             return target;
@@ -157,9 +140,9 @@ public class OperationRegistry {
         });
 
         register(PatchOperation.STD_COPY, (target, operation) -> {
-            JsonPointer from = _requireFrom(operation);
+            JsonPointer from = operation.getFrom();
             if (!_contains(target, from)) {
-                throw new NodeException("'copy' operation failed at from " + from + ": no value exists");
+                throw new PatchException("'copy' operation failed at from " + from + ": no value exists");
             }
             Object value = Sjf4j.global().deepCopy(_valueAt(target, from));
             JsonPointer path = operation.getPath();
@@ -169,14 +152,14 @@ public class OperationRegistry {
         });
 
         register(PatchOperation.STD_MOVE, (target, operation) -> {
-            JsonPointer from = _requireFrom(operation);
+            JsonPointer from = operation.getFrom();
             JsonPointer path = operation.getPath();
             if (!_contains(target, from)) {
-                throw new NodeException("'move' operation failed at from " + from + ": no value exists");
+                throw new PatchException("'move' operation failed at from " + from + ": no value exists");
             }
             if (from.equals(path)) return target;
             if (_isProperPrefix(from, path)) {
-                throw new NodeException("'move' operation failed: from " + from +
+                throw new PatchException("'move' operation failed: from " + from +
                         " is a proper prefix of path " + path);
             }
 
@@ -198,7 +181,7 @@ public class OperationRegistry {
         register(PatchOperation.EXT_EXIST, (target, operation) -> {
             JsonPointer path = operation.getPath();
             if (!_contains(target, path)) {
-                throw new NodeException("'exist' operation failed at path " + path);
+                throw new PatchException("'exist' operation failed at path " + path);
             }
             return target;
         });

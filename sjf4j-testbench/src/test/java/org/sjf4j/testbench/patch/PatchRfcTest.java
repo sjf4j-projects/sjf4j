@@ -66,19 +66,8 @@ public final class PatchRfcTest {
         Object source = Sjf4j.global().fromJson(row.get("doc").toString());
         String patchJson = row.get("patch").toString();
         if (row.has("error")) {
-            // Required value presence is lost by the current PatchOperation creator.
-            // Execute these known gaps; reject => pass, accepted => explicitly skipped.
-            if ("tests.json".equals(file) && (index == 77 || index == 78 || index == 79)) {
-                try {
-                    JsonPatch.fromJson(patchJson).apply(source);
-                } catch (NodeException fixed) {
-                    return;
-                }
-                assumeFalse(true, "Known gap: required value member is missing");
-            } else {
-                assertThrows(NodeException.class, () -> JsonPatch.fromJson(patchJson).apply(source),
-                        row.get("error").asText());
-            }
+            assertThrows(NodeException.class, () -> JsonPatch.fromJson(patchJson).apply(source),
+                    row.get("error").asText());
         } else {
             assertTrue(row.has("expected"), "Missing expected result");
             Object expected = FIXTURES.convertValue(row.get("expected"), Object.class);

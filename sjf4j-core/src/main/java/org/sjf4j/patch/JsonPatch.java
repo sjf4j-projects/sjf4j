@@ -2,7 +2,7 @@ package org.sjf4j.patch;
 
 import org.sjf4j.JsonArray;
 import org.sjf4j.Sjf4j;
-import org.sjf4j.exception.NodeException;
+import org.sjf4j.exception.PatchException;
 import org.sjf4j.util.Types;
 import org.sjf4j.util.Asserts;
 
@@ -41,10 +41,40 @@ public class JsonPatch extends JsonArray {
     }
 
     /**
-     * Parses patch document from JSON string.
+     * Parses and validates a patch document without applying it to a target.
+     * Malformed documents fail with {@link PatchException}.
      */
     public static JsonPatch fromJson(String json) {
-        return Sjf4j.global().fromJson(json, JsonPatch.class);
+        try {
+            JsonPatch patch = Sjf4j.global().fromJson(json, JsonPatch.class);
+            if (patch == null) throw new PatchException("patch document must be an array");
+            patch.validate();
+            return patch;
+        } catch (PatchException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new PatchException("invalid JSON patch document", e);
+        }
+    }
+
+    /**
+     * Validates every operation without modifying a target.
+     */
+    public void validate() {
+        int size = size();
+        for (int i = 0; i < size; i++) {
+            try {
+                _operationAt(i).validate();
+            } catch (PatchException e) {
+                throw new PatchException("invalid patch operation at index " + i + ": " + e.getMessage(), e);
+            }
+        }
+    }
+
+    private PatchOperation _operationAt(int index) {
+        Object value = getNode(index);
+        if (value instanceof PatchOperation) return (PatchOperation) value;
+        throw new PatchException("unsupported patch operation at index " + index + ": '" + Types.name(value) + "'");
     }
 
     /**
@@ -84,10 +114,7 @@ public class JsonPatch extends JsonArray {
         Object current = target;
         int size = size();
         for (int i = 0; i < size; i++) {
-            Object v = get(i, Object.class);
-            if (v instanceof PatchOperation) {
-                current = ((PatchOperation) v).apply(current);
-            } else throw new NodeException("unsupported patch operation at index " + i + ": '" + Types.name(v) + "'");
+            current = _operationAt(i).apply(current);
         }
         return current;
     }

@@ -2,7 +2,9 @@ package org.sjf4j.patch;
 
 import org.sjf4j.annotation.node.NodeCreator;
 import org.sjf4j.annotation.node.NodeProperty;
+import org.sjf4j.exception.PatchException;
 import org.sjf4j.node.NodeMapper;
+import org.sjf4j.node.NodeWalker;
 import org.sjf4j.path.JsonPointer;
 
 
@@ -34,22 +36,100 @@ public final class PatchOperation {
 
     private final String name;
     private final JsonPointer path;
-    private final Object value;             // Optional
+    private Object value;                   // MISSING until supplied by binding
     private final JsonPointer from;         // Optional
 
 
     /**
-     * Creates a patch operation with all fields.
+     * Creates a patch operation with an explicitly supplied value (possibly null).
      */
-    @NodeCreator
-    public PatchOperation(@NodeProperty("op") String op,
-                          @NodeProperty("path") JsonPointer path,
-                          @NodeProperty("value") Object value,
-                          @NodeProperty("from") JsonPointer from) {
+    public PatchOperation(String op, JsonPointer path, Object value, JsonPointer from) {
         this.name = op;
         this.path = path;
         this.value = value;
         this.from = from;
+    }
+
+    // The value is a separately bound property: a creator argument would lose
+    // the distinction between a missing member and an explicit null.
+    @NodeCreator
+    private static PatchOperation _fromProperties(@NodeProperty("op") Object op,
+                                                  @NodeProperty("path") Object path,
+                                                  @NodeProperty("from") Object from) {
+        if (!(op instanceof String)) {
+            throw new PatchException("patch operation requires a string 'op'");
+        }
+        String name = (String) op;
+        JsonPointer pointer = _pointer(path, "path");
+        JsonPointer source;
+        switch (name) {
+            case STD_ADD:
+            case STD_REMOVE:
+            case STD_REPLACE:
+            case STD_TEST:
+            case EXT_EXIST:
+            case EXT_ENSURE_PUT:
+                // RFC 6902 ignores members not defined for the operation.
+                source = null;
+                break;
+            default:
+                source = from == null ? null : _pointer(from, "from");
+        }
+        return new PatchOperation(name, pointer, NodeWalker.MISSING, source);
+    }
+
+    private static JsonPointer _pointer(Object value, String member) {
+        // Mapping and copying may supply an already parsed pointer.
+        if (value instanceof JsonPointer) return (JsonPointer) value;
+        if (!(value instanceof String)) {
+            throw new PatchException("patch operation requires a string '" + member + "'");
+        }
+        try {
+            return JsonPointer.parse((String) value);
+        } catch (RuntimeException e) {
+            throw new PatchException("invalid patch '" + member + "': " + value, e);
+        }
+    }
+
+    @NodeProperty
+    private void setValue(Object value) {
+        if (this.value != NodeWalker.MISSING) {
+            throw new PatchException("patch operation value is already assigned");
+        }
+        this.value = value;
+    }
+
+    private boolean _requiresValue() {
+        return STD_ADD.equals(name) || STD_REPLACE.equals(name)
+                || STD_TEST.equals(name) || EXT_ENSURE_PUT.equals(name);
+    }
+
+    /**
+     * Validates operation structure without inspecting or modifying a target.
+     * Required value members may contain explicit null.
+     */
+    public void validate() {
+        validatedHandler();
+    }
+
+    OperationRegistry.OperationHandler validatedHandler() {
+        if (name == null || name.isEmpty()) {
+            throw new PatchException("patch operation is missing op");
+        }
+        if (path == null) {
+            throw new PatchException("patch operation '" + name + "' is missing path");
+        }
+        OperationRegistry.OperationHandler handler = OperationRegistry.get(name);
+        if (handler == null) {
+            throw new PatchException("no operation handler for '" + name + "'");
+        }
+        if (_requiresValue() && value == NodeWalker.MISSING) {
+            throw new PatchException("patch operation '" + name + "' is missing value");
+        }
+        if ((STD_COPY.equals(name) || STD_MOVE.equals(name)) && from == null) {
+            throw new PatchException("patch operation '" + name + "' is missing from");
+        }
+        return handler;
     }
 
     /**
@@ -70,6 +150,12 @@ public final class PatchOperation {
      * Returns operation value payload.
      */
     public Object getValue() {
+        if (value == NodeWalker.MISSING) {
+            if (_requiresValue()) {
+                throw new PatchException("patch operation '" + name + "' is missing value");
+            }
+            return null;
+        }
         return value;
     }
 
