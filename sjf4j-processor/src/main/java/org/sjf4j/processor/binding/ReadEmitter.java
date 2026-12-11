@@ -441,16 +441,9 @@ final class ReadEmitter {
         out.line("String[] prefixNames = null;");
         out.line("Object[] prefixValues = null;");
         out.line("int prefixSize = 0;");
-        if (cursor.nativeOnly()) {
-            cursor.emitNativeMapLoopStart(out);
-            out.beginBlock("if (" + JavaWriter.stringLiteral(value.oneOfKey()) + ".equals(name))");
-        } else {
-            out.line("int nameIndex;");
-            out.beginBlock("while ((nameIndex = " + operations.logicalNameMatch(
-                    names.field(value, "discriminator", BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER"), "0")
-                    + ") != " + operations.nameEnd() + ")");
-            out.beginBlock("if (nameIndex == 0)");
-        }
+        cursor.emitDiscriminatorLoopStart(out, names.field(value, "discriminator",
+                BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER"));
+        out.beginBlock("if (nameIndex == 0)");
         String raw = cursor.nativeOnly() ? cursor.nativeRawRead("parser", BindingValue.Kind.RUNTIME, exactNumbers)
                 : cursor.readRaw("parser", readConfig());
         out.line("Object discriminator = " + raw + ";");
@@ -494,7 +487,7 @@ final class ReadEmitter {
         out.line("prefixNames = java.util.Arrays.copyOf(prefixNames, prefixSize << 1);");
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
-        out.line("prefixNames[prefixSize] = " + (cursor.nativeOnly() ? "name" : operations.currentName("parser")) + ";");
+        out.line("prefixNames[prefixSize] = " + cursor.currentName("parser") + ";");
         out.line("prefixValues[prefixSize++] = " + raw + ";");
         out.endBlock(); // while
 

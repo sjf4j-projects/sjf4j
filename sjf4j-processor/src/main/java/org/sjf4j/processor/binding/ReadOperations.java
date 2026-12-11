@@ -256,6 +256,12 @@ class ReadOperations {
         out.beginBlock("while ((nameIndex = " + match + ") != " + nameEnd() + ")");
     }
 
+    /** Matches a single discriminator; a miss leaves the actual member pending for prefix replay. */
+    void emitDiscriminatorLoopStart(JavaWriter out, String matcher) {
+        out.line("int nameIndex;");
+        out.beginBlock("while ((nameIndex = " + logicalNameMatch(matcher, "0") + ") != " + nameEnd() + ")");
+    }
+
     final String nameEnd() {
         return "org.sjf4j.binding.NameMatcher.OBJECT_END";
     }

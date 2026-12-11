@@ -45,6 +45,7 @@ class CompiledOneOfComplexPrefixTest {
         String generated = result.generatedSource("fixture/Binder_Impl.java");
         assertTrue(generated.contains("BranchContentNative"), generated);
         assertTrue(generated.contains("JsonParser parser"), generated);
+        assertTrue(generated.contains(".serializedName(0)"), generated);
         assertTrue(generated.contains("BranchContent"), generated);
         assertTrue(generated.contains("CtorContent"), generated);
         assertTrue(generated.contains("NodeMapper.convert"), generated);
@@ -62,6 +63,7 @@ class CompiledOneOfComplexPrefixTest {
                     + "\"raw\":{\"x\":5},\"shape\":{\"n\":6},\"keyed\":{\"tag\":\"bean\",\"n\":7}";
             for (String json : new String[]{"{\"kind\":\"branch\"," + fields + "}",
                     "{" + fields + ",\"kind\":\"branch\"}",
+                    "{\"" + "\\u006b" + "ind\":\"branch\"," + fields + "}",
                     "{\"children\":[{\"n\":1,\"kind\":\"leaf\"}],\"kind\":\"branch\","
                             + fields.substring(fields.indexOf("\"beans\"")) + "}"}) {
                 for (Object root : new Object[]{read.invoke(binder, json),

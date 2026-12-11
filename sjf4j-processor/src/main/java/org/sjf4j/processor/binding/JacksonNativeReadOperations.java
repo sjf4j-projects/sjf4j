@@ -244,6 +244,26 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.line("parser.nextToken();");
     }
 
+    /** Probe the prepared discriminator on every member; a failed probe already advanced. */
+    @Override
+    void emitDiscriminatorLoopStart(JavaWriter out, String matcher) {
+        if (!jackson2) throw new UnsupportedOperationException("No native discriminator matcher");
+        out.beginBlock("while (true)");
+        out.line("int nameIndex;");
+        out.beginBlock("if (parser.nextFieldName(" + matcher + ".serializedName(0)))");
+        out.line("nameIndex = 0;");
+        out.endBlock(" else {");
+        out.indent();
+        out.line(tokenType + " nameToken = parser.currentToken();");
+        out.line("if (nameToken == " + tokenType + ".END_OBJECT) break;");
+        out.beginBlock("if (nameToken != " + tokenType + ".FIELD_NAME)");
+        out.line("throw new java.io.IOException(\"Expected discriminator field name but was \" + nameToken);");
+        out.endBlock();
+        out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
+        out.endBlock();
+        out.line("parser.nextToken();");
+    }
+
     /** Uses Jackson 2's prepared expected name, with a fallback for all other names. */
     private void emitJackson2NameLoop(JavaWriter out, String matcher, Runnable unknownName) {
         out.line("int expectedNameIndex = 0;");

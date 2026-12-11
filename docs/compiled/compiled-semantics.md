@@ -80,8 +80,10 @@ These APIs establish the Runtime contract. Compiled Schema uses
 resolved kind in a local before reusing Access. Applicator helpers borrow
 the caller's Access only when they perform dynamic member reads; recursive
 reference helpers retain an independent scratch scope. Type and keyword
-applicability use `kind.jsonType()`; nested predicates carry the resolved kind. Named presence checks, statically
-selected codecs and local external adapters keep their existing paths.
+applicability use `kind.jsonType()`; nested predicates carry the resolved kind.
+Optional dynamic members that need a value check reuse `Access.present` from
+the same read. Presence-only checks, statically selected codecs and local
+external adapters keep their existing paths.
 Dynamic member literal comparisons retain their existing atomic Map/List
 codec exclusion; Runtime and statically encoded literals are unchanged.
 
@@ -198,7 +200,7 @@ native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
 raw OBNT graphs, and statically resolved POJO/creator plans, including recursive
 references. Statically compiled JSON-type OneOf plans and Jackson2 discriminator-key
 OneOf plans may also own the native cursor when every subtype is eligible.
-Key dispatch preserves prefix replay and duplicate-discriminator checks.
+Key dispatch uses the prepared discriminator name and preserves prefix replay and duplicate-discriminator checks.
 UUID and selected temporal codecs may use native instructions only
 when the initialized ValueInfo is the original built-in codec and no alternate
 JSON shape is selectable (or the format is explicit). Otherwise the whole plan falls
