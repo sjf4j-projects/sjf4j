@@ -10,6 +10,11 @@ import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.backend.jackson3.binding.Jackson3Binder;
 import org.sjf4j.backend.fastjson2.binding.Fastjson2Binder;
 
+import org.sjf4j.backend.gson.binding.GsonBinder;
+import org.sjf4j.backend.jsonp.binding.JsonpBinder;
+import org.sjf4j.backend.snake.binding.SnakeBinder;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -49,6 +54,10 @@ public class OneOfEligibleReadBenchmark {
                 case "jackson2" -> new Jackson2Binder();
                 case "jackson3" -> new Jackson3Binder();
                 case "fastjson2" -> new Fastjson2Binder();
+                case "gson" -> new GsonBinder();
+                case "jsonp" -> new JsonpBinder();
+                case "simple" -> new SimpleJsonBinder();
+                case "snake" -> new SnakeBinder();
                 default -> throw new IllegalArgumentException(backend);
             };
             Class<?> type = switch (workload) {
@@ -64,6 +73,10 @@ public class OneOfEligibleReadBenchmark {
                 case "jackson2" -> portable ? CompiledInstances.create(J2Portable.class) : CompiledInstances.create(J2.class);
                 case "jackson3" -> portable ? CompiledInstances.create(J3Portable.class) : CompiledInstances.create(J3.class);
                 case "fastjson2" -> portable ? CompiledInstances.create(F2Portable.class) : CompiledInstances.create(F2.class);
+                case "gson" -> CompiledInstances.create(GsonPortable.class);
+                case "jsonp" -> CompiledInstances.create(JsonpPortable.class);
+                case "simple" -> CompiledInstances.create(SimplePortable.class);
+                case "snake" -> CompiledInstances.create(SnakePortable.class);
                 default -> throw new IllegalArgumentException(backend);
             };
             read = switch (workload) {
@@ -116,4 +129,8 @@ public class OneOfEligibleReadBenchmark {
     @CompiledBinder(backend = Backend.JACKSON3, implementation = Implementation.PORTABLE) public interface J3Portable extends Methods {}
     @CompiledBinder(backend = Backend.FASTJSON2) public interface F2 extends Methods {}
     @CompiledBinder(backend = Backend.FASTJSON2, implementation = Implementation.PORTABLE) public interface F2Portable extends Methods {}
+    @CompiledBinder(backend = Backend.GSON, implementation = Implementation.PORTABLE) public interface GsonPortable extends Methods {}
+    @CompiledBinder(backend = Backend.JSONP, implementation = Implementation.PORTABLE) public interface JsonpPortable extends Methods {}
+    @CompiledBinder(backend = Backend.SIMPLE, implementation = Implementation.PORTABLE) public interface SimplePortable extends Methods {}
+    @CompiledBinder(backend = Backend.SNAKE, format = Format.YAML, implementation = Implementation.PORTABLE) public interface SnakePortable extends Methods {}
 }
