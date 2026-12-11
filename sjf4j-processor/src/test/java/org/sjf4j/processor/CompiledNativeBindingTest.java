@@ -13,11 +13,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class CompiledFullNativeBindingTest {
+class CompiledNativeBindingTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"JACKSON2", "JACKSON3", "FASTJSON2", "GSON"})
-    void mixedCodecAndContainerGraphUsesNativeCursor(String backend) throws Exception {
+    void mixedCodecAndContainerGraphUsesNativeBinding(String backend) throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Model.java", """
                     package fixture;
@@ -58,14 +58,17 @@ class CompiledFullNativeBindingTest {
         assertTrue(nativeSource.contains("_readModelNative("), nativeSource);
         assertTrue(nativeSource.contains(".nativeParser()"), nativeSource);
         assertTrue(nativeSource.contains("ValueCodec.UUID_CODEC"), nativeSource);
-        assertTrue(nativeSource.contains(".nativeGenerator()"), nativeSource);
-        assertEquals(1, nativeSource.split("\\.nativeGenerator\\(\\)", -1).length - 1, nativeSource);
+        boolean jackson = backend.startsWith("JACKSON");
+        assertEquals(jackson ? 0 : 1,
+                nativeSource.split("\\.nativeGenerator\\(\\)", -1).length - 1, nativeSource);
         assertFalse(portableSource.contains(".nativeParser()"), portableSource);
         assertFalse(portableSource.contains(".nativeGenerator()"), portableSource);
         if (backend.startsWith("JACKSON")) {
             String prefix = backend.equals("JACKSON2") ? "Jackson2" : "Jackson3";
-            assertTrue(nativeSource.contains("SerializedString MODEL_ID"), nativeSource);
-            assertFalse(nativeSource.contains(prefix + "CompiledName"), nativeSource);
+            assertTrue(nativeSource.contains(prefix + "CompiledName"), nativeSource);
+            assertTrue(nativeSource.contains(prefix + "CompiledString"), nativeSource);
+            assertTrue(nativeSource.contains("generator.beginObject();"), nativeSource);
+            assertTrue(nativeSource.contains("generator.writeEncodedString("), nativeSource);
             assertFalse(nativeSource.contains(".serializedName,"), nativeSource);
             assertTrue(portableSource.contains(prefix + "CompiledName"), portableSource);
         }

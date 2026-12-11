@@ -61,9 +61,9 @@ class WriteOperationsTest {
             out.endBlock();
         }
         String code = source.toString();
-        assertTrue(code.contains("nativeGenerator.writeFieldName(ID);"));
-        assertTrue(code.contains("nativeGenerator.writeName(ID);"));
-        assertTrue(code.contains("writeMember(nativeGenerator, ID, value);"));
+        assertTrue(code.contains("generator.writeName(ID);"));
+        assertFalse(code.contains("ID.serializedName"));
+        assertTrue(code.contains("writeMember(generator, ID, value);"));
         assertTrue(code.contains("nativeGenerator.writeName9Raw(ID.rawName0, (int) ID.rawName1);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf8);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf16);"));
@@ -79,8 +79,7 @@ class WriteOperationsTest {
     void outputCapabilitiesMatchExistingPlanningBoundaries() {
         for (Backend backend : Backend.values()) {
             WriteOperations ops = WriteOperations.forBackend(backend);
-            boolean nativeOutput = backend == Backend.JACKSON2 || backend == Backend.JACKSON3
-                    || backend == Backend.FASTJSON2 || backend == Backend.GSON || backend == Backend.JSONP;
+            boolean nativeOutput = backend == Backend.FASTJSON2 || backend == Backend.GSON || backend == Backend.JSONP;
             assertEquals(nativeOutput, ops.nativeOutput(), backend.name());
             assertEquals(nativeOutput || backend == Backend.JACKSON2 || backend == Backend.JACKSON3,
                     ops.directOutput(), backend.name());
@@ -125,8 +124,8 @@ class WriteOperationsTest {
     void codecRawKeepsNativeAndWrapperPaths() {
         WriteOperations jackson = WriteOperations.forBackend(Backend.JACKSON3);
         WriteOperations fastjson = WriteOperations.fastjson2(true);
-        assertEquals("writeNumber", jackson.codecRawMethod("java.lang.Byte", true));
-        assertTrue(jackson.nativeCodecWriter());
+        assertNull(jackson.codecRawMethod("java.lang.Byte", true));
+        assertFalse(jackson.nativeCodecWriter());
         assertEquals("writeByteValue", jackson.codecRawMethod("java.lang.Byte", false));
         assertEquals("((java.lang.Byte) rawValue).byteValue()", jackson.codecRawArgument("java.lang.Byte"));
         assertEquals("writeInt8", fastjson.codecRawMethod("java.lang.Byte", true));

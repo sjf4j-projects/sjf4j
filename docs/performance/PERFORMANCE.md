@@ -67,6 +67,22 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Jackson native writes — PR #623
+
+[Same-runner write A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48601092632),
+original `ca78c29` vs direct-cursor candidate `b5d13123`; three forks.
+Users POJO Native / Compiled ratios (1 / 10 / 100 KB):
+Jackson2 1.252x / 1.282x / 1.288x -> 0.999x / 1.017x / 1.254x;
+Jackson3 1.245x / 1.236x / 1.220x -> 0.988x / 0.895x / 1.000x.
+Allocation is unchanged. Inline string members and cursor-only helper signatures
+did not consistently recover the losses. Inlining sensitivity is a diagnostic
+observation, not a portable implementation contract or a complete causal proof.
+Restore the original concrete Jackson generator write strategy while retaining
+native read improvements. Do not add JVM-specific inlining controls or repeat
+string-helper shape experiments without new evidence. These are diagnostic
+results, not accepted Full benchmark baselines; the restored candidate requires
+normal CI and targeted Quick verification.
+
 ### Compiled Binding native reads — PR #602
 
 [Final same-runner A/B (Jackson 2/3)](https://github.com/sjf4j-projects/sjf4j/actions/runs/48502502813)
