@@ -200,7 +200,7 @@ class JsonPatchSemanticsTest {
             patch.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.parse(""), 1, null));
             patch.add(new PatchOperation(PatchOperation.EXT_ENSURE_PUT,
                     JsonPointer.parse("/next"), 2, null));
-            assertSame(replacement, patch.apply(null));
+            assertSame(replacement, patch.apply((Object) null));
             assertEquals(2, replacement.getInt("next"));
 
             OperationRegistry.register(PatchOperation.STD_ADD, (root, operation) -> null);
