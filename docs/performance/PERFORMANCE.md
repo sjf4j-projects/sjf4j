@@ -101,6 +101,27 @@ This is a local adapter diagnostic, not coverage of every third-party
 node representation or an accepted Full baseline. Exact environment,
 raw timings, allocation and jar sizes remain in the run artifacts.
 
+### Indexed Merge child dispatch — PR #643
+
+[Same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48848218840):
+baseline `3825d28`, candidate `6334da5`, Temurin 25.0.5.1,
+2 forks, 2 x 200ms warmup and measurement. The diagnostic uses existing
+Map/List containers, stable topology, scalar/mixed children, 16/256
+elements and both overwrite settings. Baseline/candidate latency ratios
+are 1.102–1.275x for scalar arrays, but 0.724–0.813x for mixed arrays
+and 0.745–0.961x for mixed objects. All eight mixed cases decline.
+Allocation also varies (e.g. mixed array 16 overwrite=true: 0.02 → 48.02
+B/op; mixed object 256 overwrite=true: 1560.38 → 24.43 B/op).
+Core jar savings are only 81 bytes. JIT/escape-analysis sensitivity is
+a hypothesis, not established causality.
+
+Reject the extracted child-decision helper and restore the original
+separate object/array execution paths. Retain contract tests, documentation
+and `IndexedMergeBenchmark`; remove the temporary A/B workflow. Do not
+repeat method-shape experiments without new evidence. These diagnostic
+results are not a Full baseline. This benchmark covers existing-container
+merge, not assignment/copy or truncation performance.
+
 ### Compiled ValueCodec native reads — PR #641
 
 [Same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48840968542),
