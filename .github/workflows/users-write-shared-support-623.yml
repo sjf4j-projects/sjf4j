@@ -1,0 +1,134 @@
+name: Users write shared support Quick (PR 623)
+on:
+  push:
+    branches: [benchmark/users-write-shared-support-623]
+permissions:
+  contents: read
+jobs:
+  users-write:
+    name: ${{ matrix.backend }} / users write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3]
+    env:
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Build current and shared JMH jars
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results "$RUNNER_TEMP/variants"
+          printf '%s\n' 'current ef7e8c1501a2307e80585b2b38845ccd2fef406c' 'shared 162bdd1fb70c2cca7d77993012c2818b5bafa04b' > results/revisions.txt
+          { lscpu; java -version 2>&1; uname -a; } > results/hardware.txt
+          while read -r rev sha; do
+            dir="$RUNNER_TEMP/sjf4j-$rev"
+            git worktree add --detach "$dir" "$sha"
+            (cd "$dir" && ./gradlew --no-daemon :sjf4j-testbench:jmhJar)
+            jar=$(find "$dir/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print | head -n 1)
+            test -n "$jar"
+            cp "$jar" "$RUNNER_TEMP/variants/$rev.jar"
+            if [[ "$BACKEND" == jackson2 ]]; then name='FabienBindings$Jackson2_Impl'; else name='FabienBindings$Jackson3_Impl'; fi
+            src=$(find "$dir/sjf4j-testbench/build/generated/sources/annotationProcessor/java/jmh" -name "$name.java" -print)
+            test -f "$src"
+            mkdir -p "results/source/$rev"
+            cp "$src" "results/source/$rev/$name.java"
+            javap -classpath "$jar" -p -c "org.sjf4j.testbench.binding.fabien.$name" > "results/$rev-bytecode.txt"
+          done < results/revisions.txt
+          grep -F '_writeStringMemberIncludeNulls(' results/source/current/*.java >/dev/null
+          if grep -F 'private static void _writeStringMember' results/source/shared/*.java; then exit 1; fi
+          grep -E 'Jackson[23]NativeWriteSupport.writeStringMemberIncludeNulls\(' results/source/shared/*.java >/dev/null
+      - name: Check candidate processor correctness
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sjf4j-shared"
+          ./gradlew --no-daemon :sjf4j-processor:test
+      - name: Quick A/B with dontinline control
+        shell: bash
+        run: |
+          set -euo pipefail
+          flag='-XX:CompileCommand=dontinline,*::_writeStringMemberIncludeNulls'
+          java "$flag" -version 2>&1 | tee results/directive.txt
+          grep -F 'bool dontinline = true' results/directive.txt
+          for rev in current dontinline shared; do
+            jar="$RUNNER_TEMP/variants/$rev.jar"
+            impl=native,runtime,compiled,blackbird
+            extra=()
+            if [[ "$rev" == shared ]]; then impl=compiled; fi
+            if [[ "$rev" == dontinline ]]; then
+              jar="$RUNNER_TEMP/variants/current.jar"
+              impl=compiled
+              extra=(-jvmArgsAppend "$flag")
+            fi
+            java -jar "$jar" 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
+              -p backend="$BACKEND" -p implementation="$impl" -p model=users -p shape=pojo \
+              -p sizeKb=1,10,100 -p seed=12345 -f 1 -wi 2 -i 2 -w 200ms -r 200ms \
+              -prof gc -foe true -rf json -rff "results/$rev.json" "${extra[@]}" \
+              | tee "results/$rev.log"
+          done
+          grep -F 'bool dontinline = true' results/dontinline.log
+      - name: Confirm directive in C2 diagnostic run (separate from Quick)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for rev in current dontinline shared; do
+            flags='-XX:+UnlockDiagnosticVMOptions -XX:+PrintCompilation -XX:+PrintInlining'
+            if [[ "$rev" == dontinline ]]; then
+              flags="$flags -XX:CompileCommand=dontinline,*::_writeStringMemberIncludeNulls"
+            fi
+            jar="$RUNNER_TEMP/variants/current.jar"
+            if [[ "$rev" == shared ]]; then jar="$RUNNER_TEMP/variants/shared.jar"; fi
+            java -jar "$jar" 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
+              -p backend="$BACKEND" -p implementation=compiled -p model=users -p shape=pojo \
+              -p sizeKb=10 -p seed=12345 -f 1 -wi 5 -i 1 -w 1s -r 1s -foe true \
+              -jvmArgsAppend "$flags" > "results/jit-$rev-10.log" 2>&1
+            grep -E '_writeUser|_writeStringMemberIncludeNulls' "results/jit-$rev-10.log" > "results/inlining-$rev-10.txt" || true
+          done
+          grep -Ei '_writeStringMemberIncludeNulls.*(disallowed|dontinline|CompileCommand)' results/jit-dontinline-10.log | head -n 20 || true
+      - name: Summarize ratios
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          from statistics import mean
+          def load(rev):
+              rows = {}
+              for row in json.loads(Path(f"results/{rev}.json").read_text()):
+                  p = row["params"]
+                  key = int(p["sizeKb"]), p["implementation"]
+                  raw = row["primaryMetric"]["rawData"]
+                  assert len(raw) == 1 and len(raw[0]) == 2, key
+                  assert key not in rows, key
+                  rows[key] = (mean(raw[0]), row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
+              assert len(rows) == (12 if rev == "current" else 3), rev
+              return rows
+          current, noinline, shared = map(load, ["current", "dontinline", "shared"])
+          print("Targeted Quick: 1 fork, 2 x 200ms warmup/measurement; one seed; not a Full baseline.")
+          print("Native, Runtime and Blackbird controls are reused from current.")
+          print("| Size | Current N/C | DontInline N/C | Shared N/C | Shared delta | Current BB/C | Shared BB/C | B/op current -> shared |")
+          print("|---|---:|---:|---:|---:|---:|---:|---:|")
+          for size in [1, 10, 100]:
+              c, alloc = current[size,"compiled"]
+              d, da = noinline[size,"compiled"]
+              u, ua = shared[size,"compiled"]
+              n, b = (current[size,k][0] for k in ("native","blackbird"))
+              print(f"| {size}KB | {n/c:.3f} | {n/d:.3f} | {n/u:.3f} | {(c/u-1)*100:+.1f}% | {b/c:.3f} | {b/u:.3f} | {alloc:.0f} -> {ua:.0f} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: users-write-shared-support-${{ matrix.backend }}
+          path: results/
+          if-no-files-found: warn
