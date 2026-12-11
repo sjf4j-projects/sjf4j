@@ -55,7 +55,7 @@ class CompiledJacksonNativeReadTest {
             Class<?> type = loader.loadClass("fixture.Binder_Impl");
             Object binder = type.getConstructor().newInstance();
             Object parent = type.getMethod("read", byte[].class).invoke(binder,
-                    "{\\\"child\\\":{\\\"id\\\":7},\\\"extra\\\":{}}".getBytes(StandardCharsets.UTF_8));
+                    "{\"child\":{\"id\":7},\"extra\":{}}".getBytes(StandardCharsets.UTF_8));
             Object child = parent.getClass().getField("child").get(parent);
             assertEquals(7, child.getClass().getField("id").get(child));
         }
