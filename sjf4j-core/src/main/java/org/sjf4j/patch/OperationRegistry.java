@@ -2,6 +2,9 @@ package org.sjf4j.patch;
 
 
 import org.sjf4j.NodeConfig;
+import org.sjf4j.JsonType;
+import org.sjf4j.node.NodeMapper;
+import org.sjf4j.path.PathSegment;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.PatchException;
@@ -91,27 +94,46 @@ public class OperationRegistry {
         return _isRoot(pointer) ? target : pointer.getNode(target);
     }
 
-    private static boolean _isProperPrefix(JsonPointer prefix, JsonPointer pointer) {
-        for (JsonPointer parent = pointer.parent(); parent != null; parent = parent.parent()) {
-            if (prefix.equals(parent)) {
-                return true;
+    private static void _test(Object target, JsonPointer path, Object expected) {
+        if (_isRoot(path)) {
+            if (!NodeWalker.equals(target, expected, NodeConfig.DEFAULT)) {
+                throw new PatchException("'test' operation failed at root: expected " + expected + ", but was " + target);
             }
+            return;
         }
-        return false;
+
+        Object owner = _valueAt(target, path.parent());
+        PathSegment tail = path.tail();
+        NodeWalker.Access actual = new NodeWalker.Access();
+        if (tail instanceof PathSegment.Name) {
+            NodeWalker.tryAccessForValueRawInObject(owner, ((PathSegment.Name) tail).name,
+                    actual, NodeConfig.DEFAULT);
+        } else if (JsonType.of(owner).isObject()) {
+            // Only pointer-origin numeric/dash tokens can address object members.
+            if (_contains(target, path)) {
+                String key = tail instanceof PathSegment.Index
+                        ? Integer.toString(((PathSegment.Index) tail).index) : "-";
+                NodeWalker.tryAccessForValueRawInObject(owner, key, actual, NodeConfig.DEFAULT);
+            }
+        } else if (tail instanceof PathSegment.Index) {
+            NodeWalker.tryAccessForGetInArray(owner, ((PathSegment.Index) tail).index, actual);
+            if (actual.present) NodeMapper.toValueRaw(actual.node, null, actual, NodeConfig.DEFAULT);
+        }
+        if (!actual.present) {
+            throw new PatchException("'test' operation failed at path " + path + ": no value exists");
+        }
+        NodeWalker.Access value = new NodeWalker.Access();
+        NodeMapper.toValueRaw(expected, null, value, NodeConfig.DEFAULT);
+        if (!NodeWalker.equals(actual.node, actual.kind, value.node, value.kind, NodeConfig.DEFAULT)) {
+            throw new PatchException("'test' operation failed at path " + path + ": expected " +
+                    expected + ", but was " + actual.node);
+        }
     }
 
     // Pre-register built-in patch operations.
     static {
         register(PatchOperation.STD_TEST, (target, operation) -> {
-            JsonPointer path = operation.getPath();
-            if (!_contains(target, path)) {
-                throw new PatchException("'test' operation failed at path " + path + ": no value exists");
-            }
-            Object node = _valueAt(target, path);
-            if (!NodeWalker.equals(node, operation.getValue(), NodeConfig.DEFAULT)) {
-                throw new PatchException("'test' operation failed at path " + path + ": expected " +
-                        operation.getValue() + ", but was " + node);
-            }
+            _test(target, operation.getPath(), operation.getValue());
             return target;
         });
 
@@ -157,8 +179,16 @@ public class OperationRegistry {
             if (!_contains(target, from)) {
                 throw new PatchException("'move' operation failed at from " + from + ": no value exists");
             }
-            if (from.equals(path)) return target;
-            if (_isProperPrefix(from, path)) {
+            // RFC 6901 token identity, not the Java segment representation.
+            String fromExpr = from.toPointerExpr();
+            String pathExpr = path.toPointerExpr();
+            if (fromExpr.equals(pathExpr)) {
+                if (!_contains(target, path)) {
+                    throw new PatchException("'move' operation failed at path " + path + ": no value exists");
+                }
+                return target;
+            }
+            if (pathExpr.startsWith(fromExpr + "/")) {
                 throw new PatchException("'move' operation failed: from " + from +
                         " is a proper prefix of path " + path);
             }
