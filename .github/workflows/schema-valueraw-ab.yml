@@ -1,5 +1,5 @@
-# Temporary diagnostics for Schema presence and array ValueRaw; restore before merging.
-name: Schema ValueRaw Quick A/B
+# Temporary three-way diagnostics for PR #633; restore before merging.
+name: Schema ValueRaw Quick A/B/C
 
 on:
   pull_request:
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [validation, roundtrip]
+        group: [validation]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +32,11 @@ jobs:
           path: baseline
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: 4db46ce2818f8e3c0a012f958a6dee545e996b54
+          path: presence
+      - uses: actions/checkout@v4
+        with:
+          ref: cad8f6f10bc80fff4f388dcf664d11f31b43368f
           path: candidate
       - uses: actions/setup-java@v6
         with:
@@ -43,58 +47,63 @@ jobs:
         run: |
           mkdir -p results
           { lscpu; java -version 2>&1; } > results/runner.txt
-      - name: Build both benchmark jars
+      - name: Build all three benchmark jars
         run: |
-          (cd baseline && ./gradlew :sjf4j-testbench:jmhJar)
-          (cd candidate && ./gradlew :sjf4j-testbench:jmhJar)
-      - name: Run Quick A/B on the same runner
+          for side in baseline presence candidate; do
+            (cd "$side" && ./gradlew :sjf4j-testbench:jmhJar)
+          done
+      - name: Run two Quick A/B/C passes in reversed order on the same runner
         shell: bash
         run: |
           set -euo pipefail
           group="${{ matrix.group }}"
-          for side in baseline candidate; do
-            (cd "$side" && SCHEMA_SKIP_BUILD=1 bash scripts/benchmark-schema.sh quick "$group" "../results/$side")
+          for pass in 1 2; do
+            sides=(baseline presence candidate)
+            if [[ "$pass" == 2 ]]; then sides=(candidate presence baseline); fi
+            for side in "${sides[@]}"; do
+              (cd "$side" && SCHEMA_SKIP_BUILD=1 bash scripts/benchmark-schema.sh quick "$group" "../results/$pass/$side")
+            done
           done
       - name: Summarize diagnostic ratios and allocation
         shell: bash
         run: |
           python3 - "${{ matrix.group }}" <<'PY' | tee results/report.md >> "$GITHUB_STEP_SUMMARY"
-          import json, sys
+          import json, statistics, sys
           group = sys.argv[1]
-          def read(side):
-              with open(f"results/{side}/schema-{group}.json") as f:
+          sides = ("baseline", "presence", "candidate")
+          def read(pass_no, side):
+              with open(f"results/{pass_no}/{side}/schema-{group}.json") as f:
                   return {r["benchmark"].rsplit(".", 1)[1]: r for r in json.load(f)}
-          before, after = read("baseline"), read("candidate")
-          assert before.keys() == after.keys()
-          def score(rows, name):
-              return rows[name]["primaryMetric"]["score"]
+          results = {p: {side: read(p, side) for side in sides} for p in (1, 2)}
+          assert all(rows.keys() == results[1]["baseline"].keys()
+                     for cases in results.values() for rows in cases.values())
+          def ratio(rows, ref, measured):
+              return rows[ref]["primaryMetric"]["score"] / rows[measured]["primaryMetric"]["score"]
           def alloc(rows, name):
               return rows[name]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
-          pairs = {
-              "validation": [
-                  ("pojo_isValid_runtime", "pojo_isValid_compiled"),
-                  ("map_isValid_runtime", "map_isValid_compiled"),
-                  ("jsonNode_isValid_networknt", "jsonNode_isValid_runtime"),
-              ],
-              "roundtrip": [
-                  ("roundtrip_jackson", "roundtrip_isValid_runtime"),
-                  ("roundtrip_jackson", "roundtrip_isValid_compiled"),
-                  ("roundtrip_compiled", "roundtrip_isValid_runtime"),
-                  ("roundtrip_compiled", "roundtrip_isValid_compiled"),
-              ]
-          }[group]
-          print("## Quick A/B (same runner; diagnostic only)")
-          print("| Reference / measured | Before | After | Relative change | Measured B/op before | After |")
-          print("|---|---:|---:|---:|---:|---:|")
-          for reference, measured in pairs:
-              old = score(before, reference) / score(before, measured)
-              new = score(after, reference) / score(after, measured)
-              print(f"| {reference} / {measured} | {old:.3f}x | {new:.3f}x | {(new/old-1)*100:+.1f}% | {alloc(before, measured):.1f} | {alloc(after, measured):.1f} |")
-          print("\nRaw JMH results include all control scores and allocations.")
+          pairs = [
+              ("map_isValid_runtime", "map_isValid_compiled"),
+              ("pojo_isValid_runtime", "pojo_isValid_compiled"),
+              ("jsonNode_isValid_networknt", "jsonNode_isValid_runtime"),
+          ]
+          print("## Quick A/B/C — same runner, two independent Quick passes (diagnostic only)")
+          print("A = main 9c04baa; B = P0 4db46ce; C = P0+P1 cad8f6f. Pass 2 reverses execution order.")
+          print("| Case | Pass | A | B | C | B/A change | C/B change | C/A change | Measured B/op A/B/C |")
+          print("|---|---:|---:|---:|---:|---:|---:|---:|---|")
+          for ref, measured in pairs:
+              values = []
+              for p, cases in results.items():
+                  a, b, c = (ratio(cases[side], ref, measured) for side in sides)
+                  allocation = "/".join(f"{alloc(cases[side], measured):.1f}" for side in sides)
+                  values.append((a,b,c))
+                  print(f"| {ref}/{measured} | {p} | {a:.3f}x | {b:.3f}x | {c:.3f}x | {(b/a-1)*100:+.1f}% | {(c/b-1)*100:+.1f}% | {(c/a-1)*100:+.1f}% | {allocation} |")
+              a,b,c = (statistics.geometric_mean(v[i] for v in values) for i in range(3))
+              print(f"| {ref}/{measured} | geo mean | {a:.3f}x | {b:.3f}x | {c:.3f}x | {(b/a-1)*100:+.1f}% | {(c/b-1)*100:+.1f}% | {(c/a-1)*100:+.1f}% | see passes |")
+          print("\nPer-pass raw JMH JSON, iteration/fork scores and runner metadata are attached.")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schema-valueraw-ab-${{ matrix.group }}-${{ github.run_id }}
+          name: schema-valueraw-abc-${{ matrix.group }}-${{ github.run_id }}
           path: results/
           retention-days: 30
