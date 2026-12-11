@@ -465,16 +465,8 @@ final class WriteEmitter {
         return names.sharedHelper("writeString");
     }
 
-    String stringMemberHelper() {
-        return names.sharedHelper(includeNulls ? "writeStringMemberIncludeNulls"
-                : "writeStringMemberOmitNulls");
-    }
-
     void prepareStringHelpers() {
         stringHelper();
-        if (ops.supportsStringMember()) {
-            stringMemberHelper();
-        }
     }
 
     boolean needsStringHelper(BindingValue value) {
@@ -517,18 +509,10 @@ final class WriteEmitter {
 
     void registerStringHelpers(GeneratedClass generated) {
         generated.addHelper(stringHelper(), this::emitStringHelper);
-        if (ops.supportsStringMember()) {
-            String helper = stringMemberHelper();
-            generated.addHelper(helper, out -> emitStringMemberHelper(out, helper));
-        }
     }
 
     private void emitStringHelper(JavaWriter out) {
         ops.emitStringHelper(out, stringHelper());
-    }
-
-    private void emitStringMemberHelper(JavaWriter out, String helper) {
-        ops.emitStringMemberHelper(out, helper, includeNulls);
     }
 
     static String propertyExpression(BindingProperty property, String owner) {

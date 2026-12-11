@@ -154,7 +154,7 @@ final class StructuralWriteEmitter {
                 beforeProperty(out, index);
             }
             if (stringMember) {
-                ops.writeStringMember(out, values.stringMemberHelper(), values.compiledNameField(value, index), expr);
+                ops.writeStringMember(out, values.includeNulls(), values.compiledNameField(value, index), expr);
             } else {
                 emitPropertyName(out, value, index);
                 values.writeValue(out, child, expr, ops);

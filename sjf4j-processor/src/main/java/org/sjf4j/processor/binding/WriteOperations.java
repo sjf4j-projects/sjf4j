@@ -137,7 +137,7 @@ class WriteOperations {
         writeName(out, field == null ? JavaWriter.stringLiteral(name) : field);
     }
 
-    void writeStringMember(JavaWriter out, String helper, String field, String expression) {
+    void writeStringMember(JavaWriter out, boolean includeNulls, String field, String expression) {
         throw new UnsupportedOperationException("No fused string member");
     }
 
@@ -191,10 +191,6 @@ class WriteOperations {
         writeScalar(out, "generator", "nativeGenerator", Scalar.STRING, false, "value");
         out.endBlock();
         out.endBlock();
-    }
-
-    void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
-        throw new UnsupportedOperationException("No fused string member");
     }
 
     final void writeRaw(JavaWriter out, String generator, String expression, String config) {

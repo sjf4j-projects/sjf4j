@@ -7,6 +7,7 @@ final class JacksonWriteOperations extends NativeWriteOperations {
     private final String generatorType;
     private final String stringType;
     private final String generatorAdapter;
+    private final String writeSupport;
     private final String nameMethod;
 
     JacksonWriteOperations(boolean jackson2) {
@@ -17,6 +18,8 @@ final class JacksonWriteOperations extends NativeWriteOperations {
         stringType = prefix + ".io.SerializedString";
         generatorAdapter = jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2Generator"
                 : "org.sjf4j.backend.jackson3.binding.Jackson3Generator";
+        writeSupport = jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2NativeWriteSupport"
+                : "org.sjf4j.backend.jackson3.binding.Jackson3NativeWriteSupport";
         nameMethod = jackson2 ? "writeFieldName" : "writeName";
     }
 
@@ -69,24 +72,15 @@ final class JacksonWriteOperations extends NativeWriteOperations {
         call(out, nativeGenerator, "writeString", expression + " == null ? null : " + expression + ".toString()");
     }
 
-    @Override void writeStringMember(JavaWriter out, String helper, String field, String expression) {
-        out.line(helper + "(nativeGenerator, " + field + ", " + expression + ");");
+    @Override void writeStringMember(JavaWriter out, boolean includeNulls, String field, String expression) {
+        call(out, writeSupport, includeNulls ? "writeStringMemberIncludeNulls" : "writeStringMemberOmitNulls",
+                "nativeGenerator, " + field + ", " + expression);
     }
 
     @Override void emitStringHelper(JavaWriter out, String helper) {
         out.beginBlock("private static void " + helper + "(" + generatorType
                 + " nativeGenerator, String value) throws java.io.IOException");
         call(out, "nativeGenerator", "writeString", "value");
-        out.endBlock();
-    }
-
-    @Override void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
-        out.beginBlock("private static void " + helper + "(" + generatorType
-                + " nativeGenerator, " + stringType + " name, String value) throws java.io.IOException");
-        if (!includeNulls) out.beginBlock("if (value != null)");
-        call(out, "nativeGenerator", nameMethod, "name");
-        call(out, "nativeGenerator", "writeString", "value");
-        if (!includeNulls) out.endBlock();
         out.endBlock();
     }
 
