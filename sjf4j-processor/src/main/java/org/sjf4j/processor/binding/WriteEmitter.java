@@ -79,23 +79,23 @@ final class WriteEmitter {
 
     boolean hasEnumFields() { return !enumFields.isEmpty(); }
 
-    void emitEnumFields(JavaWriter out) {
+    void registerEnumFields(GeneratedClass generated) {
         for (BindingValue value : enumFields.values()) {
             if (ops.bufferedOutput()) {
-                if (byteOutput) emitEnumField(out, value, ops.forOutput(true));
-                if (characterOutput) emitEnumField(out, value, ops.forOutput(false));
+                if (byteOutput) registerEnumField(generated, value, ops.forOutput(true));
+                if (characterOutput) registerEnumField(generated, value, ops.forOutput(false));
             } else {
-                emitEnumField(out, value, ops);
+                registerEnumField(generated, value, ops);
             }
         }
     }
 
-    private void emitEnumField(JavaWriter out, BindingValue value, WriteOperations cursor) {
+    private void registerEnumField(GeneratedClass generated, BindingValue value, WriteOperations cursor) {
         String mode = cursor.modeSuffix();
         String field = enumField(value, cursor);
         String init = names.enumHelper(value.type(), mode.isEmpty() ? "writeInit" : "init:" + mode,
                 "init" + BindingNames.simpleType(value.type()) + mode + "Enum");
-        cursor.emitEnumField(out, value.type().toString(), field, init);
+        generated.addHelper(field, out -> cursor.emitEnumField(out, value.type().toString(), field, init));
     }
 
     void registerWriteOutput(BindingPlan.WriteOutput output) {
@@ -119,11 +119,11 @@ final class WriteEmitter {
         }
     }
 
-    void emitCompiledNames(JavaWriter out, BindingValue value) {
+    void registerCompiledNames(GeneratedClass generated, BindingValue value) {
         int index = 0;
         for (BindingProperty property : value.properties()) {
             String field = compiledNameField(value, index++);
-            ops.emitCompiledName(out, field, property.name());
+            generated.addHelper(field, out -> ops.emitCompiledName(out, field, property.name()));
         }
     }
 

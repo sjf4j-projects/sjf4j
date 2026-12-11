@@ -121,9 +121,6 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
     @Override boolean nativeNumber() { return true; }
     @Override boolean nativeCodecWriter() { return true; }
 
-    @Override String nativeCodecConstant(BindingValue value) {
-        return standardStringCodec(value);
-    }
 
     @Override void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
         String method;

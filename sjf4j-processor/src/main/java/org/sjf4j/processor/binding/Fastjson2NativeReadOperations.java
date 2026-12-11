@@ -25,10 +25,6 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     @Override boolean supportsMap() { return true; }
     @Override boolean supportsRaw() { return true; }
 
-    @Override
-    String nativeCodecConstant(BindingValue value) {
-        return WriteOperations.standardStringCodec(value);
-    }
 
     @Override
     String nativeCodecRead(BindingValue value, String parser) {

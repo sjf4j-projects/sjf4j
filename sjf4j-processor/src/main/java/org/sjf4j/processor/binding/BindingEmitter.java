@@ -23,7 +23,7 @@ final class BindingEmitter {
         if (reads.packedNames() && !byteOrderFieldEmitted
                 && method.plan().direction() == BindingPlan.Direction.READ_FROM) {
             String endianField = reads.packedNameGuardField();
-            generated.addField(out -> reads.emitPackedNameGuard(out, endianField));
+            generated.addHelper(endianField, out -> reads.emitPackedNameGuard(out, endianField));
             byteOrderFieldEmitted = true;
         }
 
@@ -57,7 +57,7 @@ final class BindingEmitter {
 
     void emitEnumFields(GeneratedClass generated) {
         reads.emitEnumFields(generated);
-        if (writes.hasEnumFields()) generated.addField(out -> writes.emitEnumFields(out));
+        if (writes.hasEnumFields()) writes.registerEnumFields(generated);
     }
 
 }

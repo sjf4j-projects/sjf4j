@@ -41,7 +41,6 @@ final class JsonpWriteOperations extends NativeWriteOperations {
 
     @Override boolean nativeNumber() { return true; }
     @Override boolean nativeCodecWriter() { return true; }
-    @Override String nativeCodecConstant(BindingValue value) { return standardStringCodec(value); }
 
     @Override void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
         call(out, nativeWriter, "write", "UUID_CODEC".equals(constant)

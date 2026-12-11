@@ -61,7 +61,7 @@ class ReadOperations {
     boolean supportsRaw() { return false; }
 
     /** Built-in codec identity required by a native read; null means unsupported. */
-    String nativeCodecConstant(BindingValue value) { return null; }
+    String nativeCodecConstant(BindingValue value) { return nativeOnly() ? value.standardStringCodec() : null; }
 
     String nativeCodecRead(BindingValue value, String parser) {
         throw new UnsupportedOperationException("No native codec read");

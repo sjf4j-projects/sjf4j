@@ -57,9 +57,6 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return supportType + ".readEnum(" + parser + ", " + value.type() + ".class)";
     }
 
-    @Override String nativeCodecConstant(BindingValue value) {
-        return WriteOperations.standardStringCodec(value);
-    }
 
     @Override String nativeCodecRead(BindingValue value, String parser) {
         String method;
@@ -160,7 +157,30 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.endBlock();
     }
 
-    /** Concrete parser type for a fully native helper. */
+    @Override
+    void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+        if (element.scalar() != Scalar.STRING) {
+            emitArrayLoopStart(out);
+            return;
+        }
+        out.beginBlock("while (true)");
+        out.line("String elementString = parser." + (jackson2 ? "nextTextValue()" : "nextStringValue()") + ";");
+        out.beginBlock("if (elementString == null)");
+        out.line(tokenType + " elementToken = parser.currentToken();");
+        out.line("if (elementToken == " + tokenType + ".END_ARRAY) break;");
+        out.beginBlock("if (elementToken == null)");
+        out.line("throw new java.io.IOException(\"Unexpected EOF in array\");");
+        out.endBlock();
+        out.line("elementString = " + supportType + ".readString(parser);");
+        out.endBlock();
+    }
+
+    @Override
+    String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
+        return scalar == Scalar.STRING ? "elementString" : normalRead;
+    }
+
+    /** Concrete parser type for a native helper. */
     @Override
     String nativeParserType() {
         return jackson2 ? "com.fasterxml.jackson.core.JsonParser" : "tools.jackson.core.JsonParser";
