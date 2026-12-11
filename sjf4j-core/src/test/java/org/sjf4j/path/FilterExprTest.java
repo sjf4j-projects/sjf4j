@@ -131,6 +131,25 @@ class FilterExprTest {
     }
 
     @Test
+    void dynamicArrayElementsDistinguishMissingFromPresentNull() {
+        JsonObject root = JsonObject.of("nil", null);
+        NodeWalker.Access access = new NodeWalker.Access();
+        FilterExpr.ArrayExpr missing = new FilterExpr.ArrayExpr(Collections.singletonList(
+                new FilterExpr.PathExpr(JsonPath.parse("@.absent"))));
+        FilterExpr.ArrayExpr present = new FilterExpr.ArrayExpr(Collections.singletonList(
+                new FilterExpr.PathExpr(JsonPath.parse("@.nil"))));
+        NodeWalker.Access[] absentValues = (NodeWalker.Access[]) missing.evalValueRaw(root, root, access);
+        NodeWalker.Access[] presentValues = (NodeWalker.Access[]) present.evalValueRaw(root, root, access);
+        assertSame(NodeKind.MISSING, absentValues[0].kind);
+        assertSame(NodeKind.VALUE_NULL, presentValues[0].kind);
+        assertFalse(FilterExpr.compare(FilterExpr.Op.IN, null, NodeKind.VALUE_NULL, absentValues, NodeKind.ARRAY_LIST));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.IN, null, NodeKind.VALUE_NULL, presentValues, NodeKind.ARRAY_LIST));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, absentValues, NodeKind.ARRAY_LIST, presentValues, NodeKind.ARRAY_LIST));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, absentValues, NodeKind.ARRAY_LIST,
+                missing.evalValueRaw(root, root, access), NodeKind.ARRAY_LIST));
+    }
+
+    @Test
     void resolvedNumericOrderingMatchesStoredNodeComparison() {
         Number[] numbers = {1, 2L, 1.0f, 2.0, -0.0, 0.0,
                 new java.math.BigDecimal("9007199254740993"),
