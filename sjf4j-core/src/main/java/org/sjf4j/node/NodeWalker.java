@@ -1718,7 +1718,6 @@ public final class NodeWalker {
         if (source == target || jtSource.isNull()) return true;
         switch (jtSource) {
             case NUMBER:
-            case INTEGER:
                 Number a = NodeMapper.toNumber(source, config);
                 Number b = NodeMapper.toNumber(target, config);
                 return a == null || b == null ? a == b : Numbers.compare(a, b) == 0;
@@ -1793,7 +1792,6 @@ public final class NodeWalker {
             case NULL:
                 return 0;
             case NUMBER:
-            case INTEGER:
                 Number number = NodeMapper.toNumber(node, config);
                 return number == null ? 0 : Numbers.hash(number);
             case STRING:
