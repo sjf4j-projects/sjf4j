@@ -39,7 +39,7 @@ the respective module. Existing targeted tests retain their current location.
 | --- | --- | --- | --- |
 | N01-N02 | CompiledSemanticsTest, CompiledMapperEnumCodegenTest | JdbcTypedGetterTest | Additional per-operation scalar edges use existing suites |
 | N03, M03 | CompiledBinderRecordTest, CompiledBinderNodeCreatorTest, CompiledMapperSharedHelperTest | JdbcMappingCreatorTest | Creator contract differences remain operation-specific |
-| N04-N07 | CompiledBinderObntTest, CompiledValidatorContractProcessorTest | MapperJojoPathTest, MapperArrayTest, CompiledObntCodecTest | Verify all representation/operation cells, not only successful projections |
+| N04-N07 | CompiledBinderObntTest, CompiledNativeObntReadTest, CompiledValidatorContractProcessorTest | MapperJojoPathTest, MapperArrayTest, CompiledObntCodecTest | Native and Portable plain containers and JOJO declared/dynamic members across Jackson2/3 and Fastjson2, owned input sources; verify all representation/operation cells, not only successful projections |
 | N08 | CompiledSemanticsBoundaryTest | MapperArrayTest, MixedModelCompiledComparisonTest | Binder error and Validator execution probe added |
 | N09-N12 | CompiledSemanticsTest, CompiledBinderArrayWriteTest, CompiledFindBoundaryTest, CompiledMapperDynamicPolicyTest | MapperArrayTest, JdbcResultMappingTest | Generic read/write and unsupported implementation constraints are not exhaustively enumerated |
 | N13 | CompiledSemanticsTest, NavigatorOperationsIntegrationTest, CompiledMapperDynamicPolicyTest, CompiledValidatorNullPolicyTest | DynamicCompiledComparisonTest | Unknown typed external case also N15 |
@@ -83,5 +83,3 @@ reports and CI enforcement remain separate work.
 [baseline]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java
 [codec]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsCodecTest.java
 [boundary]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsBoundaryTest.java
-
-Native OBNT binding coverage: `CompiledNativeObntReadTest` checks plain JsonObject/JsonArray and JOJO declared/dynamic members (N04–N07) across Jackson2/3 and Fastjson2, both implementations and owned inputs.

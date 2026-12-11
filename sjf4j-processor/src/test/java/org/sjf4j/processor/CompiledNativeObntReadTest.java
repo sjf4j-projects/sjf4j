@@ -45,7 +45,7 @@ class CompiledNativeObntReadTest {
                     }
                     class Dynamic extends JsonObject {
                         @NodeProperty(aliases={"old"}) public int count;
-                        @NodeIgnore public int ignored;
+                        public int getIgnored() { return 0; }
                     }
                     class Empty extends JsonObject {}
                     @NodeObject(readDynamic=false) class Closed extends JsonObject {
