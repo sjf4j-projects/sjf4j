@@ -9,12 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject()`; named object reads honor explicit property codecs without changing stored-value access. ValueRaw access methods retain presence and the selected logical node kind; array elements use ordinary indexed access followed by projection.
+- Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject()`; named object reads honor explicit property codecs without changing stored-value access. ValueRaw access methods retain presence and the selected logical node kind; array elements use ordinary indexed access followed by ValueRaw conversion.
 
 ### Changed
+- Align OBNT equality, hashing and duplicate detection with selected property/type-level ValueRaw codecs; atomic Map/List and null codec encodings compare only within the same codec kind. Path shares kind-aware equality and carries raw values plus their resolved kinds directly through runtime and generated filters, without encoded-value wrappers.
 - Make `Nodes` a default-configuration facade: move structural equality/hash, duplicate detection and inspection to `NodeWalker` with `NodeConfig`, and shallow copy and numeric conversions to `NodeMapper`. Runtime Path, Patch and Schema consume the implementation layer directly; existing `Nodes` APIs remain unchanged.
 - Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; present null and ordinary access semantics are unchanged.
-- Narrow ValueRaw to codec encoding and Optional unwrapping; preserve non-codec OBNT node representations, including native external nulls.
+- Narrow ValueRaw to codec encoding and Optional unwrapping; preserve non-codec node representations, including native external nulls and unknown values.
 - Extend Fastjson2 fully native reads to arrays, typed maps, raw OBNT graphs and guarded built-in UUID/temporal codecs.
 - Fix Fastjson2 member-name hash collisions and exact enum-name matching, and validate hybrid array element boundaries.
 - Compile complete eligible Fastjson2 read plans directly against JSONReader, retaining hybrid and explicit Portable paths; use native Jackson 3 readers for owned String and Reader input with prepared-name prefix matching.
@@ -22,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
 
 ### Breaking Changes
-- Unified the generated filter `PathSupport` selector helpers; regenerate CompiledNavigator implementations that use the removed `indexedValue`, `indexedValueRaw`, `projectValue`, `exists`, `missing` or old named-path overloads.
+- Unified the generated filter `PathSupport` selector helpers; regenerate CompiledNavigator implementations that use the removed `indexedValue`, `indexedValueRaw`, `projectValue`, `exists`, `missing` or old named-path overloads, including the four-argument `PathSupport.value` (now takes an exclusive end index). Filter expressions expose `evalValueRaw` for ValueRaw evaluation. Filters now pass explicit kinds to `FilterExpr.compare`, `truth` and built-in regex helpers; regenerate previously generated filters. The old standalone filter comparison helpers are replaced by the kind-aware comparison contract. Single-node ValueRaw conversion now uses `NodeMapper.toValueRaw(node, null, access, config)` (which returns the converted value), not `PathSupport.valueRaw(node, access)`. `FunctionRegistry.invoke` now requires an explicit target kind (`null` for an ordinary stored node); the three-argument overload is removed.
 - Removed redundant `NodeMapper.projectValue()` and `NodeWalker.tryAccessForValueInObject()`; use `toValueRaw()` and `tryAccessForValueRawInObject()` instead. ValueRaw no longer extracts non-codec scalar representations; use strict scalar conversions or recursive Raw conversion when needed.
 - Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamics()`. Update mapper annotations and imports before regenerating; conversion semantics and defaults are unchanged.
 - Removed the unpublished `sjf4j` aggregate Gradle subproject. Depend on individual modules and use `./gradlew test` to run all module tests.

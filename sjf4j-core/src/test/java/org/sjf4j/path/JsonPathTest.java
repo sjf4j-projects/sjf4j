@@ -278,10 +278,10 @@ public class JsonPathTest {
         assertEquals(Collections.singletonList(OptionalDouble.empty()), JsonPath.parse("$[?(@ == null)]").find(
                 Arrays.asList(OptionalInt.of(1), OptionalDouble.empty()), Object.class));
 
-        assertFalse(FilterExpr.truth(Optional.empty()));
-        assertFalse(FilterExpr.truth(Optional.of(OptionalLong.empty())));
-        assertFalse(FilterExpr.truth(Optional.of(false)));
-        assertTrue(FilterExpr.truth(OptionalInt.of(1)));
+        assertFalse(FilterExpr.truth(Optional.empty(), null));
+        assertFalse(FilterExpr.truth(Optional.of(OptionalLong.empty()), null));
+        assertFalse(FilterExpr.truth(Optional.of(false), null));
+        assertTrue(FilterExpr.truth(OptionalInt.of(1), null));
     }
 
     @Test

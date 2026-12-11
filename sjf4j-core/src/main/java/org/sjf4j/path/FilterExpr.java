@@ -5,6 +5,7 @@ import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeWalker;
+import org.sjf4j.NodeKind;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.util.Numbers;
@@ -13,6 +14,7 @@ import org.sjf4j.util.Asserts;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Iterator;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
 
@@ -30,9 +32,17 @@ public interface FilterExpr {
      */
     Object eval(Object rootNode, Object currentNode, NodeWalker.Access access);
 
-    /** Evaluates an operand in a value-consuming context rather than a query context. */
-    default Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
-        return eval(rootNode, currentNode, access);
+    /**
+     * Evaluates this expression as ValueRaw and records its resolved kind in access.kind.
+     * Missing is returned as NodeWalker.MISSING, never as logical null.
+     * Callers must save the kind before evaluating another expression.
+     * The default implementation supports custom expressions; built-in expressions
+     * can supply a known kind or preserve the kind from a ValueRaw access directly.
+     */
+    default Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+        Object value = eval(rootNode, currentNode, access);
+        return value == NodeWalker.MISSING ? access.missingValueRaw()
+                : NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
     }
 
     /**
@@ -40,7 +50,7 @@ public interface FilterExpr {
      */
     default boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
         Object v = eval(rootNode, currentNode, access);
-        return truth(v);
+        return truth(v, null);
     }
 
     /*
@@ -54,12 +64,27 @@ public interface FilterExpr {
      */
     class LiteralExpr implements FilterExpr {
         private final Object value;
+        private final NodeKind kind;
 
         /**
          * Creates a literal expression.
          */
         public LiteralExpr(Object value) {
             this.value = value;
+            // Only cache representations that require no codec or Optional conversion.
+            // Dynamic values, including external nodes, are resolved at evaluation time.
+            if (value == null) {
+                kind = NodeKind.VALUE_NULL;
+            } else if (value == NodeWalker.MISSING) {
+                kind = NodeKind.UNKNOWN;
+            } else if (value instanceof Character) {
+                kind = NodeKind.VALUE_STRING_CHARACTER;
+            } else if (value instanceof Enum) {
+                kind = NodeKind.VALUE_STRING_ENUM;
+            } else {
+                NodeKind plain = NodeKind.plainOf(value.getClass());
+                kind = plain == NodeKind.UNKNOWN ? null : plain;
+            }
         }
 
         public Object value() {
@@ -68,6 +93,15 @@ public interface FilterExpr {
 
         @Override
         public Object eval(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return value;
+        }
+
+        @Override
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            if (value == NodeWalker.MISSING) return access.missingValueRaw();
+            if (kind == null) return NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
+            access.node = value;
+            access.kind = kind;
             return value;
         }
 
@@ -110,10 +144,18 @@ public interface FilterExpr {
         }
 
         @Override
-        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
             Object container = path.rooted() ? rootNode : currentNode;
-            if (!path.singleGet) return path.eval(container);
-            return path._findValueRaw(container, path.length(), access);
+            if (path.singleGet) return path._findValueRaw(container, path.length(), access);
+            if (path.singleEval) {
+                PathSegment.Function function = (PathSegment.Function) path.tail();
+                if ("value".equals(function.name)) {
+                    Object target = path._findValueRaw(container, path.length() - 1, access);
+                    if (target == NodeWalker.MISSING) return NodeMapper.toValueRaw(null, null, access, NodeConfig.DEFAULT);
+                    return function.invoke(target, access.kind);
+                }
+            }
+            return NodeMapper.toValueRaw(path.eval(container), null, access, NodeConfig.DEFAULT);
         }
 
         /**
@@ -130,7 +172,7 @@ public interface FilterExpr {
             // Function paths are SJF4J extensions: they evaluate a value,
             // unlike ordinary JSONPath queries, which yield node lists.
             if (path.tail() instanceof PathSegment.Function) {
-                return truth(path._eval(container));
+                return truth(evalValueRaw(rootNode, currentNode, access), access.kind);
             }
             return !((List<?>) path._eval(container)).isEmpty();
         }
@@ -169,7 +211,19 @@ public interface FilterExpr {
 
         @Override
         public Object eval(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return evalTruth(rootNode, currentNode, access);
+        }
+
+        @Override
+        public boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
             return truth == unary.evalTruth(rootNode, currentNode, access);
+        }
+
+        @Override
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            boolean result = evalTruth(rootNode, currentNode, access);
+            access.kind = NodeKind.VALUE_BOOLEAN;
+            return access.node = result;
         }
 
         /**
@@ -221,6 +275,18 @@ public interface FilterExpr {
          */
         @Override
         public Object eval(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return evalTruth(rootNode, currentNode, access);
+        }
+
+        @Override
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            boolean result = evalTruth(rootNode, currentNode, access);
+            access.kind = NodeKind.VALUE_BOOLEAN;
+            return access.node = result;
+        }
+
+        @Override
+        public boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
             if (op == Op.AND) {
                 return left.evalTruth(rootNode, currentNode, access)
                         && right.evalTruth(rootNode, currentNode, access);
@@ -230,18 +296,20 @@ public interface FilterExpr {
                         || right.evalTruth(rootNode, currentNode, access);
             }
 
-            Object a = left.evalValue(rootNode, currentNode, access);
-            Object b = right.evalValue(rootNode, currentNode, access);
-            _requireScalarFunctionResult(left, a);
-            _requireScalarFunctionResult(right, b);
-            return FilterExpr.compare(op, a, b);
+            Object a = left.evalValueRaw(rootNode, currentNode, access);
+            NodeKind ak = access.kind;
+            Object b = right.evalValueRaw(rootNode, currentNode, access);
+            NodeKind bk = access.kind;
+            _requireScalarFunctionResult(left, ak);
+            _requireScalarFunctionResult(right, bk);
+            return FilterExpr.compare(op, a, ak, b, bk);
         }
 
-        private static void _requireScalarFunctionResult(FilterExpr expr, Object value) {
+        private static void _requireScalarFunctionResult(FilterExpr expr, NodeKind kind) {
             if (expr instanceof PathExpr) {
                 PathExpr pathExpr = (PathExpr) expr;
                 if (!pathExpr.path.singleGet && pathExpr.path.tail() instanceof PathSegment.Function) {
-                    JsonType type = PathSupport.operandType(value);
+                    JsonType type = kind.jsonType();
                     if (type.isArray() || type.isObject()) {
                         throw new NodeException("filter comparison path '" + pathExpr.path + "' function returned " + type + "; comparison requires scalar output");
                     }
@@ -301,29 +369,43 @@ public interface FilterExpr {
         }
 
         @Override
-        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
             return _eval(rootNode, currentNode, access, true);
         }
 
         @Override
         public boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
-            return truth(evalValue(rootNode, currentNode, access));
+            return truth(evalValueRaw(rootNode, currentNode, access), access.kind);
         }
 
         private Object _eval(Object rootNode, Object currentNode, NodeWalker.Access access, boolean scalar) {
             int size = args.size();
             if (size == 0) throw new NodeException("function '" + name + "' requires a target argument");
-            boolean project = FunctionRegistry.projectsTarget(name) || (scalar && "value".equals(name));
-            Object target = project ? args.get(0).evalValue(rootNode, currentNode, access)
+            boolean valueRaw = FunctionRegistry.usesValueRaw(name) || (scalar && "value".equals(name));
+            Object target = valueRaw ? args.get(0).evalValueRaw(rootNode, currentNode, access)
                     : args.get(0).eval(rootNode, currentNode, access);
+            NodeKind kind = valueRaw ? access.kind : null;
+            Object result;
             if (regexCall != null) {
-                return regexCall.apply(target, args.get(1).evalValue(rootNode, currentNode, access));
+                Object argument = args.get(1).evalValueRaw(rootNode, currentNode, access);
+                result = target != NodeWalker.MISSING && argument != NodeWalker.MISSING
+                        && kind.jsonType().isString() && access.kind.jsonType().isString()
+                        && (Boolean) regexCall.apply(target, argument);
+            } else {
+                Object[] values = size <= 1 ? NO_ARGS : new Object[size - 1];
+                for (int i = 1; i < size; i++) {
+                    values[i - 1] = args.get(i).eval(rootNode, currentNode, access);
+                }
+                result = FunctionRegistry.invoke(name, target, kind, values);
+                if (scalar && "value".equals(name)) {
+                    if (result == NodeWalker.MISSING) return access.missingValueRaw();
+                    access.kind = kind;
+                    return result;
+                }
             }
-            Object[] values = size <= 1 ? NO_ARGS : new Object[size - 1];
-            for (int i = 1; i < size; i++) {
-                values[i - 1] = args.get(i).eval(rootNode, currentNode, access);
-            }
-            return FunctionRegistry.invoke(name, target, values);
+            if (!scalar) return result;
+            return result == NodeWalker.MISSING ? access.missingValueRaw()
+                    : NodeMapper.toValueRaw(result, null, access, NodeConfig.DEFAULT);
         }
     }
 
@@ -366,10 +448,21 @@ public interface FilterExpr {
         }
 
         @Override
-        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
-            if (literalValues != null) return literalValues;
-            List<Object> values = new ArrayList<>(exprs.size());
-            for (FilterExpr expr : exprs) values.add(expr.evalValue(rootNode, currentNode, access));
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            if (literalValues != null) {
+                access.kind = NodeKind.ARRAY_LIST;
+                return literalValues;
+            }
+            // The logical result is a list literal. Use the existing Access carrier
+            // for dynamic elements, rather than losing their kinds or boxing codecs.
+            // The ARRAY_LIST kind distinguishes this transport from an actual Access[] node.
+            NodeWalker.Access[] values = new NodeWalker.Access[exprs.size()];
+            for (int i = 0; i < values.length; i++) {
+                NodeWalker.Access element = new NodeWalker.Access();
+                element.node = exprs.get(i).evalValueRaw(rootNode, currentNode, element);
+                values[i] = element;
+            }
+            access.kind = NodeKind.ARRAY_LIST;
             return values;
         }
 
@@ -425,6 +518,12 @@ public interface FilterExpr {
             return regex;
         }
 
+        @Override
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            access.kind = NodeKind.UNKNOWN;
+            return regex;
+        }
+
         /**
          * Returns original regex literal source.
          */
@@ -460,9 +559,26 @@ public interface FilterExpr {
 
     /**
      * Evaluates comparison operators with JSONPath Nothing semantics.
-     * Shared by interpreted and generated filter implementations.
+     * Non-null kinds identify already converted ValueRaw values. A null kind
+     * requests conversion of an ordinary node, e.g. for direct API calls.
      */
-    static boolean compare(Op op, Object a, Object b) {
+    static boolean compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
+        // Keep the common resolved numeric ordering path small enough to inline
+        // into generated predicates. Other representations retain the shared
+        // ValueRaw dispatch below; Numbers owns numeric comparison semantics.
+        if (ak == NodeKind.VALUE_NUMBER && bk == NodeKind.VALUE_NUMBER
+                && a instanceof Number && b instanceof Number) {
+            switch (op) {
+                case GT: case GE: case LT: case LE:
+                    return _testOrder(op, Numbers.compare((Number) a, (Number) b));
+                default:
+                    break;
+            }
+        }
+        return _compare(op, a, ak, b, bk);
+    }
+
+    static boolean _compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) {
             boolean bothMissing = a == NodeWalker.MISSING && b == NodeWalker.MISSING;
             switch (op) {
@@ -476,173 +592,157 @@ public interface FilterExpr {
                     return false;
             }
         }
+        if (ak == null || bk == null) {
+            NodeWalker.Access access = new NodeWalker.Access();
+            if (ak == null) {
+                a = NodeMapper.toValueRaw(a, null, access, NodeConfig.DEFAULT);
+                ak = access.kind;
+            }
+            if (bk == null) {
+                if (op == Op.MATCH && (b instanceof Pattern || b instanceof Regex)) {
+                    bk = NodeKind.UNKNOWN;
+                } else {
+                    b = NodeMapper.toValueRaw(b, null, access, NodeConfig.DEFAULT);
+                    bk = access.kind;
+                }
+            }
+        }
         switch (op) {
-            case EQ: return eq(a, b);
-            case NE: return !eq(a, b);
-            case GT: return gt(a, b);
-            case GE: return ge(a, b);
-            case LT: return lt(a, b);
-            case LE: return le(a, b);
-            case MATCH: return match(a, b);
-            case IN: return in(a, b);
-            case NIN: return !in(a, b);
+            case EQ: return equalsValue(a, ak, b, bk);
+            case NE: return !equalsValue(a, ak, b, bk);
+            case MATCH: return match(a, ak, b);
+            case IN: return in(a, ak, b, bk);
+            case NIN: return !in(a, ak, b, bk);
+            case GT: case GE: case LT: case LE:
+                break;
             default: throw new IllegalArgumentException("not a comparison operator: " + op);
         }
+
+        JsonType type = ak.jsonType();
+        if (a == null || b == null || type != bk.jsonType()) return false;
+        int order;
+        if (type.isNumber()) {
+            Number left = a instanceof Number ? (Number) a : NodeMapper.toNumber(a, NodeConfig.DEFAULT);
+            Number right = b instanceof Number ? (Number) b : NodeMapper.toNumber(b, NodeConfig.DEFAULT);
+            if (left == null || right == null) return false;
+            order = Numbers.compare(left, right);
+        } else if (type.isString()) {
+            String left = a instanceof String ? (String) a : NodeMapper.toString(a, NodeConfig.DEFAULT);
+            String right = b instanceof String ? (String) b : NodeMapper.toString(b, NodeConfig.DEFAULT);
+            if (left == null || right == null) return false;
+            order = left.compareTo(right);
+        } else {
+            return false;
+        }
+        return _testOrder(op, order);
     }
 
-    /**
-     * Returns true when two values are node-equivalent.
-     */
-    static boolean eq(Object a, Object b) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        return PathSupport.operandEquals(a, b);
+    static boolean _testOrder(Op op, int order) {
+        switch (op) {
+            case GT: return order > 0;
+            case GE: return order >= 0;
+            case LT: return order < 0;
+            case LE: return order <= 0;
+            default: throw new AssertionError(op);
+        }
     }
 
-    /**
-     * Returns true when a is greater than b.
-     */
-    static boolean gt(Object a, Object b) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        JsonType bjt = PathSupport.operandType(b);
-        if (ajt.isNumber() && bjt.isNumber()) {
-            Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
-            Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
-            return left != null && right != null && Numbers.compare(left, right) > 0;
+    /** Compares resolved values, including dynamic array literal elements. */
+    static boolean equalsValue(Object a, NodeKind ak, Object b, NodeKind bk) {
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return a == b;
+        boolean aLiteral = ak == NodeKind.ARRAY_LIST && a instanceof NodeWalker.Access[];
+        boolean bLiteral = bk == NodeKind.ARRAY_LIST && b instanceof NodeWalker.Access[];
+        if (!aLiteral && !bLiteral) return NodeWalker.equals(a, ak, b, bk, NodeConfig.DEFAULT);
+        if (!ak.isArray() || !bk.isArray() || NodeWalker.sizeInArray(a) != NodeWalker.sizeInArray(b)) return false;
+        Iterator<Object> left = NodeWalker.iteratorInArray(a);
+        Iterator<Object> right = NodeWalker.iteratorInArray(b);
+        NodeWalker.Access access = new NodeWalker.Access();
+        while (left.hasNext() && right.hasNext()) {
+            Object av = left.next();
+            Object bv = right.next();
+            NodeKind avk, bvk;
+            if (aLiteral) {
+                avk = ((NodeWalker.Access) av).kind;
+                av = ((NodeWalker.Access) av).node;
+            } else {
+                av = NodeMapper.toValueRaw(av, null, access, NodeConfig.DEFAULT);
+                avk = access.kind;
+            }
+            if (bLiteral) {
+                bvk = ((NodeWalker.Access) bv).kind;
+                bv = ((NodeWalker.Access) bv).node;
+            } else {
+                bv = NodeMapper.toValueRaw(bv, null, access, NodeConfig.DEFAULT);
+                bvk = access.kind;
+            }
+            if (!equalsValue(av, avk, bv, bvk)) return false;
         }
-        if (ajt.isString() && bjt.isString()) {
-            String left = NodeMapper.toString(a, NodeConfig.DEFAULT);
-            String right = NodeMapper.toString(b, NodeConfig.DEFAULT);
-            return left != null && right != null && left.compareTo(right) > 0;
-        }
-        return false;
+        return true;
     }
 
-    /**
-     * Returns true when a is greater than or equal to b.
-     */
-    static boolean ge(Object a, Object b) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        JsonType bjt = PathSupport.operandType(b);
-        if (ajt.isNumber() && bjt.isNumber()) {
-            Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
-            Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
-            return left != null && right != null && Numbers.compare(left, right) >= 0;
-        }
-        if (ajt.isString() && bjt.isString()) {
-            String left = NodeMapper.toString(a, NodeConfig.DEFAULT);
-            String right = NodeMapper.toString(b, NodeConfig.DEFAULT);
-            return left != null && right != null && left.compareTo(right) >= 0;
-        }
-        return false;
-    }
-
-    /**
-     * Returns true when a is less than b.
-     */
-    static boolean lt(Object a, Object b) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        JsonType bjt = PathSupport.operandType(b);
-        if (ajt.isNumber() && bjt.isNumber()) {
-            Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
-            Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
-            return left != null && right != null && Numbers.compare(left, right) < 0;
-        }
-        if (ajt.isString() && bjt.isString()) {
-            String left = NodeMapper.toString(a, NodeConfig.DEFAULT);
-            String right = NodeMapper.toString(b, NodeConfig.DEFAULT);
-            return left != null && right != null && left.compareTo(right) < 0;
-        }
-        return false;
-    }
-
-    /**
-     * Returns true when a is less than or equal to b.
-     */
-    static boolean le(Object a, Object b) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        JsonType bjt = PathSupport.operandType(b);
-        if (ajt.isNumber() && bjt.isNumber()) {
-            Number left = NodeMapper.toNumber(a, NodeConfig.DEFAULT);
-            Number right = NodeMapper.toNumber(b, NodeConfig.DEFAULT);
-            return left != null && right != null && Numbers.compare(left, right) <= 0;
-        }
-        if (ajt.isString() && bjt.isString()) {
-            String left = NodeMapper.toString(a, NodeConfig.DEFAULT);
-            String right = NodeMapper.toString(b, NodeConfig.DEFAULT);
-            return left != null && right != null && left.compareTo(right) <= 0;
-        }
-        return false;
-    }
-
-    /**
-     * Returns true when value a matches regex b.
-     */
-    static boolean match(Object a, Object b) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        if (!(b instanceof Pattern)) return b instanceof Regex && matchRegex(a, (Regex) b);
-        if (a == null) return false;
-        Pattern p = (Pattern) b;
-
-        JsonType ajt = PathSupport.operandType(a);
-        if (ajt.isString()) {
+    /** Matches a string or a string element of an array using the supplied regex. */
+    static boolean match(Object a, NodeKind ak, Object b) {
+        if (a == null || a == NodeWalker.MISSING || !(b instanceof Pattern || b instanceof Regex)) return false;
+        if (ak.jsonType().isString()) {
             String text = NodeMapper.toString(a, NodeConfig.DEFAULT);
-            return text != null && p.matcher(text).find();
+            return text != null && (b instanceof Pattern ? ((Pattern) b).matcher(text).find() : ((Regex) b).find(text));
         }
-
-        // Matches if at least one element in the array matches
-        if (ajt.isArray()) {
-            return NodeWalker.anyMatchInArray(a, (i, v) -> {
-                if (!JsonType.of(v).isString()) return false;
-                String text = NodeMapper.toString(v, NodeConfig.DEFAULT);
-                return text != null && p.matcher(text).find();
-            });
-        }
-
-        return false;
-    }
-
-    /**
-     * Matches using a custom compiled regex. Keep the JDK Pattern path direct.
-     */
-    static boolean matchRegex(Object a, Regex regex) {
-        if (a == null) return false;
-        JsonType ajt = PathSupport.operandType(a);
-        if (ajt.isString()) {
-            String text = NodeMapper.toString(a, NodeConfig.DEFAULT);
-            return text != null && regex.find(text);
-        }
-        if (ajt.isArray()) {
-            return NodeWalker.anyMatchInArray(a, (i, v) -> {
-                if (!JsonType.of(v).isString()) return false;
-                String text = NodeMapper.toString(v, NodeConfig.DEFAULT);
-                return text != null && regex.find(text);
-            });
+        if (!ak.isArray()) return false;
+        boolean literal = ak == NodeKind.ARRAY_LIST && a instanceof NodeWalker.Access[];
+        Iterator<Object> items = NodeWalker.iteratorInArray(a);
+        while (items.hasNext()) {
+            Object value = items.next();
+            JsonType type;
+            if (literal) {
+                NodeWalker.Access element = (NodeWalker.Access) value;
+                type = element.kind.jsonType();
+                value = element.node;
+            } else {
+                type = JsonType.of(value);
+            }
+            if (!type.isString()) continue;
+            String text = NodeMapper.toString(value, NodeConfig.DEFAULT);
+            if (text != null && (b instanceof Pattern ? ((Pattern) b).matcher(text).find() : ((Regex) b).find(text))) return true;
         }
         return false;
     }
 
-    /**
-     * Returns true when array-like b contains a.
-     */
-    static boolean in(Object a, Object b) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return false;
-        if (!PathSupport.operandType(b).isArray()) return false;
-        return NodeWalker.anyMatchInArray(b, (i, v) -> eq(a, v));
+    /** Returns true when array-like b contains a under the ValueRaw contract. */
+    static boolean in(Object a, NodeKind ak, Object b, NodeKind bk) {
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING || !bk.isArray()) return false;
+        boolean literal = bk == NodeKind.ARRAY_LIST && b instanceof NodeWalker.Access[];
+        // Keep the common literal-membership path allocation-free: ordinary
+        // nodes and non-null scalar encodings can use the stored-node equality API.
+        if (!literal && !(ak == NodeKind.ARRAY_LIST && a instanceof NodeWalker.Access[])
+                && (!ak.isValueCodec() || (a != null && ak.jsonType().isValue()))) {
+            return NodeWalker.anyMatchInArray(b, (i, v) ->
+                    v != NodeWalker.MISSING && NodeWalker.equals(a, v, NodeConfig.DEFAULT));
+        }
+        Iterator<Object> items = NodeWalker.iteratorInArray(b);
+        NodeWalker.Access access = new NodeWalker.Access();
+        while (items.hasNext()) {
+            Object value = items.next();
+            NodeKind kind;
+            if (literal) {
+                NodeWalker.Access element = (NodeWalker.Access) value;
+                kind = element.kind;
+                value = element.node;
+            } else {
+                value = NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
+                kind = access.kind;
+            }
+            if (value != NodeWalker.MISSING && equalsValue(a, ak, value, kind)) return true;
+        }
+        return false;
     }
 
     /**
      * Converts a value to boolean using JSONPath truthiness rules.
-     *
-     * <p>Falsy values are: null, false, numeric zero, empty string,
-     * and empty array. Objects are treated as truthy.</p>
+     * A null kind means an ordinary node, not an already converted value.
      */
-    static boolean truth(Object x) {
-        if (x == null || x == NodeWalker.MISSING || PathSupport.isNullEncoding(x)) return false;
-        JsonType xjt = PathSupport.operandType(x);
+    static boolean truth(Object x, NodeKind kind) {
+        if (x == null || x == NodeWalker.MISSING) return false;
+        JsonType xjt = kind == null ? JsonType.of(x) : kind.jsonType();
         if (xjt.isNull()) return false;
         if (xjt.isBoolean()) return Boolean.TRUE.equals(NodeMapper.toBoolean(x, NodeConfig.DEFAULT));
         if (xjt.isNumber()) {

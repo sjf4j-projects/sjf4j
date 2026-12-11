@@ -1,6 +1,7 @@
 package org.sjf4j.path;
 
 
+import org.sjf4j.NodeKind;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.regex.RegexEngine;
@@ -364,9 +365,13 @@ public abstract class PathSegment {
                     ? FunctionRegistry.createRegexCall(name, engine, resolvedArgs[0]) : null;
         }
 
-        Object invoke(Object target) {
-            if (regexCall != null) return regexCall.apply(target, resolvedArgs[0]);
-            return FunctionRegistry.invoke(name, target, resolvedArgs);
+        Object invoke(Object target, NodeKind kind) {
+            if (regexCall != null) {
+                JsonType type = kind == null ? JsonType.of(target) : kind.jsonType();
+                return type.isString() && JsonType.of(resolvedArgs[0]).isString()
+                        && (Boolean) regexCall.apply(target, resolvedArgs[0]);
+            }
+            return FunctionRegistry.invoke(name, target, kind, resolvedArgs);
         }
 
         @Override public String toString() {

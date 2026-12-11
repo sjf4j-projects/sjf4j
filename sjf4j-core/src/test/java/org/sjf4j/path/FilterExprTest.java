@@ -3,6 +3,7 @@ package org.sjf4j.path;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
+import org.sjf4j.NodeKind;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.RegexEngine;
@@ -10,10 +11,12 @@ import org.sjf4j.regex.RegexEngine;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,12 +30,20 @@ class FilterExprTest {
         FilterExpr.PathExpr absent = new FilterExpr.PathExpr(JsonPath.parse("@.absent"));
         FilterExpr.PathExpr present = new FilterExpr.PathExpr(JsonPath.parse("@.nil"));
         assertSame(NodeWalker.MISSING, absent.eval(root, root, access));
-        assertSame(NodeWalker.MISSING, absent.evalValue(root, root, access));
-        assertSame(NodeWalker.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, access));
+        assertSame(NodeWalker.MISSING, absent.evalValueRaw(root, root, access));
+        assertSame(NodeKind.UNKNOWN, access.kind);
+        assertSame(NodeWalker.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, 1, access));
         assertSame(NodeWalker.MISSING, PathSupport.valueRaw(root, new Object[]{"absent"}, 0, access));
-        assertSame(NodeWalker.MISSING, PathSupport.valueRaw(NodeWalker.MISSING, access));
+        assertSame(root, PathSupport.value(root, new Object[]{"absent"}, 0, 0, access));
+        assertSame(null, PathSupport.value(root, new Object[]{"nil", "absent"}, 0, 1, access));
+        assertSame(null, PathSupport.value(root, new Object[]{"absent", "nil"}, 1, 2, access));
+        assertSame(NodeWalker.MISSING, access.missingValueRaw());
+        assertNull(access.node);
+        assertFalse(access.present);
+        assertEquals(NodeKind.UNKNOWN, access.kind);
         assertSame(null, present.eval(root, root, access));
-        assertSame(null, present.evalValue(root, root, access));
+        assertSame(null, present.evalValueRaw(root, root, access));
+        assertSame(NodeKind.VALUE_NULL, access.kind);
         assertSame(null, PathSupport.valueRaw(root, new Object[]{"nil"}, 0, access));
         assertFalse(absent.evalTruth(root, root, access));
         assertTrue(present.evalTruth(root, root, access));
@@ -42,31 +53,137 @@ class FilterExprTest {
     }
 
     @Test
-    void testTruthAndComparisons() {
-        assertFalse(FilterExpr.truth(null));
-        assertFalse(FilterExpr.truth(NodeWalker.MISSING));
-        assertTrue(FilterExpr.truth(true));
-        assertFalse(FilterExpr.truth(false));
-        assertFalse(FilterExpr.truth(0));
-        assertTrue(FilterExpr.truth(1));
-        assertFalse(FilterExpr.truth(""));
-        assertTrue(FilterExpr.truth("x"));
-        assertFalse(FilterExpr.truth(new JsonArray()));
-        assertTrue(FilterExpr.truth(JsonArray.of(1)));
-        assertTrue(FilterExpr.truth(JsonObject.of("a", 1)));
+    void missingValueRawClearsReusedAccessForEverySelector() {
+        JsonObject root = JsonObject.of("nil", null, "items", JsonArray.of(1));
+        NodeWalker.Access access = new NodeWalker.Access();
+        String[] paths = {"@.absent", "@.nil.child", "@.absent.child", "@.items[1]"};
+        Object[][] selectors = {{"absent"}, {"nil", "child"}, {"absent", "child"}, {"items", 1}};
+        for (int i = 0; i < paths.length; i++) {
+            access.node = 42;
+            access.kind = NodeKind.VALUE_NUMBER;
+            access.present = true;
+            assertSame(NodeWalker.MISSING,
+                    new FilterExpr.PathExpr(JsonPath.parse(paths[i])).evalValueRaw(root, root, access));
+            assertNull(access.node);
+            assertSame(NodeKind.UNKNOWN, access.kind);
+            assertFalse(access.present);
 
-        assertTrue(FilterExpr.gt(2, 1));
-        assertTrue(FilterExpr.ge(2, 2));
-        assertTrue(FilterExpr.lt(1, 2));
-        assertTrue(FilterExpr.le(2, 2));
-        assertTrue(FilterExpr.gt("b", "a"));
-        assertFalse(FilterExpr.gt("a", 1));
-        assertFalse(FilterExpr.lt(true, false));
-        assertTrue(FilterExpr.eq(1, 1L));
-        assertFalse(FilterExpr.ge("a", 1));
-        assertFalse(FilterExpr.le(true, false));
-        assertFalse(FilterExpr.eq(NodeWalker.MISSING, null));
-        assertFalse(FilterExpr.in(NodeWalker.MISSING, Collections.emptyList()));
+            access.node = 42;
+            access.kind = NodeKind.VALUE_NUMBER;
+            access.present = true;
+            assertSame(NodeWalker.MISSING, PathSupport.valueRaw(root, selectors[i], 0, access));
+            assertNull(access.node);
+            assertSame(NodeKind.UNKNOWN, access.kind);
+            assertFalse(access.present);
+        }
+        assertNull(PathSupport.valueRaw(root, new Object[]{"nil"}, 0, access));
+        assertSame(NodeKind.VALUE_NULL, access.kind);
+        assertTrue(access.present);
+    }
+
+    @Test
+    void valueRawEvaluationReportsKnownKindsAndPreservesDynamicValues() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        access.present = true;
+        Object object = JsonObject.of("a", 1);
+        Object[] literals = {null, "x", 1, true, 'a', NodeKind.UNKNOWN,
+                object, Arrays.asList(1), Optional.of(2), Optional.empty(), NodeWalker.MISSING};
+        Object[] raw = {null, "x", 1, true, 'a', NodeKind.UNKNOWN,
+                object, literals[7], 2, null, NodeWalker.MISSING};
+        NodeKind[] kinds = {NodeKind.VALUE_NULL, NodeKind.VALUE_STRING,
+                NodeKind.VALUE_NUMBER, NodeKind.VALUE_BOOLEAN, NodeKind.VALUE_STRING_CHARACTER,
+                NodeKind.VALUE_STRING_ENUM, NodeKind.OBJECT_JSON_OBJECT, NodeKind.ARRAY_LIST,
+                NodeKind.VALUE_NUMBER, NodeKind.VALUE_NULL, NodeKind.UNKNOWN};
+        for (int i = 0; i < literals.length; i++) {
+            FilterExpr expr = new FilterExpr.LiteralExpr(literals[i]);
+            assertSame(literals[i], expr.eval(null, null, access));
+            assertEquals(raw[i], expr.evalValueRaw(null, null, access));
+            assertEquals(raw[i] == NodeWalker.MISSING ? null : raw[i], access.node);
+            assertSame(kinds[i], access.kind);
+            assertEquals(raw[i] != NodeWalker.MISSING, access.present);
+        }
+        FilterExpr custom = (root, current, scratch) -> Optional.of(3);
+        assertEquals(3, custom.evalValueRaw(null, null, access));
+        assertSame(NodeKind.VALUE_NUMBER, access.kind);
+
+        JsonObject root = JsonObject.of("n", 1);
+        for (String expression : Arrays.asList("!false", "@.n == 1", "@.n > 2",
+                "@.n == 1 && true", "@.n == 2 || true")) {
+            FilterExpr expr = PathSyntax.parseFilter(expression);
+            boolean expected = !expression.equals("@.n > 2");
+            assertEquals(expected, expr.evalTruth(root, root, access));
+            assertEquals(expected, expr.eval(root, root, access));
+            assertEquals(expected, expr.evalValueRaw(root, root, access));
+            assertEquals(expected, access.node);
+            assertSame(NodeKind.VALUE_BOOLEAN, access.kind);
+        }
+    }
+
+    @Test
+    void resolvedNumericOrderingMatchesStoredNodeComparison() {
+        Number[] numbers = {1, 2L, 1.0f, 2.0, -0.0, 0.0,
+                new java.math.BigDecimal("9007199254740993"),
+                new java.math.BigInteger("9007199254740992")};
+        FilterExpr.Op[] operators = {FilterExpr.Op.GT, FilterExpr.Op.GE,
+                FilterExpr.Op.LT, FilterExpr.Op.LE, FilterExpr.Op.EQ, FilterExpr.Op.NE,
+                FilterExpr.Op.IN, FilterExpr.Op.NIN};
+        for (Number a : numbers) {
+            for (Number b : numbers) {
+                for (FilterExpr.Op op : operators) {
+                    assertEquals(FilterExpr.compare(op, a, null, b, null),
+                            FilterExpr.compare(op, a, NodeKind.VALUE_NUMBER, b, NodeKind.VALUE_NUMBER),
+                            op + ": " + a + ", " + b);
+                }
+            }
+        }
+    }
+
+    @Test
+    void kindSensitiveValuesAreNotStructuralOrLogicalNull() {
+        Object raw = Collections.singletonMap("x", 1);
+        Object equivalent = Collections.singletonMap("x", 1L);
+        NodeKind map = NodeKind.VALUE_CODEC_MAP;
+        NodeKind text = NodeKind.VALUE_CODEC_STRING;
+        NodeKind number = NodeKind.VALUE_CODEC_NUMBER;
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, raw, map, equivalent, map));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, raw, map, raw, NodeKind.OBJECT_MAP));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, raw, NodeKind.OBJECT_MAP, raw, map));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, null, text, null, text));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, null, text, null, number));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, null, text, null, NodeKind.VALUE_NULL));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, null, NodeKind.VALUE_NULL, null, text));
+        assertTrue(FilterExpr.truth(raw, map));
+        assertFalse(FilterExpr.truth(null, text));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GT, raw, map, 0, NodeKind.VALUE_NUMBER));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GT, 0, NodeKind.VALUE_NUMBER, raw, map));
+    }
+
+    @Test
+    void testTruthAndComparisons() {
+        assertFalse(FilterExpr.truth(null, null));
+        assertFalse(FilterExpr.truth(NodeWalker.MISSING, null));
+        assertTrue(FilterExpr.truth(true, null));
+        assertFalse(FilterExpr.truth(false, null));
+        assertFalse(FilterExpr.truth(0, null));
+        assertTrue(FilterExpr.truth(1, null));
+        assertFalse(FilterExpr.truth("", null));
+        assertTrue(FilterExpr.truth("x", null));
+        assertFalse(FilterExpr.truth(new JsonArray(), null));
+        assertTrue(FilterExpr.truth(JsonArray.of(1), null));
+        assertTrue(FilterExpr.truth(JsonObject.of("a", 1), null));
+
+        assertTrue(FilterExpr.compare(FilterExpr.Op.GT, 2, null, 1, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.GE, 2, null, 2, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.LT, 1, null, 2, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.LE, 2, null, 2, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.GT, "b", null, "a", null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GT, "a", null, 1, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.LT, true, null, false, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, 1, null, 1L, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GE, "a", null, 1, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.LE, true, null, false, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, NodeWalker.MISSING, null, null, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.IN, NodeWalker.MISSING, null, Collections.emptyList(), null));
     }
 
     @Test
@@ -140,21 +257,21 @@ class FilterExprTest {
     @Test
     void testMatch() {
         Pattern pattern = Pattern.compile("ha");
-        assertTrue(FilterExpr.match("han", pattern));
-        assertTrue(FilterExpr.match(JsonArray.of("no", "han"), pattern));
-        assertFalse(FilterExpr.match(JsonArray.of(1, 2), pattern));
-        assertFalse(FilterExpr.match(null, pattern));
-        assertFalse(FilterExpr.match("han", "not-pattern"));
-        assertFalse(FilterExpr.match(JsonObject.of("a", 1), pattern));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.MATCH, "han", null, pattern, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.MATCH, JsonArray.of("no", "han"), null, pattern, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, JsonArray.of(1, 2), null, pattern, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, null, null, pattern, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, "han", null, "not-pattern", null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.MATCH, JsonObject.of("a", 1), null, pattern, null));
     }
 
     @Test
     void testIn() {
-        assertTrue(FilterExpr.in("S", JsonArray.of("XS", "S", "M")));
-        assertTrue(FilterExpr.in(1, Arrays.asList(1L, 2L)));
-        assertTrue(FilterExpr.in(null, Collections.singletonList(null)));
-        assertFalse(FilterExpr.in(true, false));
-        assertFalse(FilterExpr.in("XL", JsonArray.of("XS", "S", "M")));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.IN, "S", null, JsonArray.of("XS", "S", "M"), null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.IN, 1, null, Arrays.asList(1L, 2L), null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.IN, null, null, Collections.singletonList(null), null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.IN, true, null, false, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.IN, "XL", null, JsonArray.of("XS", "S", "M"), null));
     }
 
     @Test

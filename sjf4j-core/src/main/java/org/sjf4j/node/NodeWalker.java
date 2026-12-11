@@ -669,41 +669,42 @@ public final class NodeWalker {
     }
 
     /**
-     * Reads a gettable object member and projects its Value representation
+     * Reads a gettable object member and converts it to ValueRaw
      * without traversing structural nodes. A declared POJO/JOJO property's
      * explicit codec takes precedence over the configured type format.
-     * Other members use the ordinary codec projection. Missing members and
+     * Other members use the configured type codec. Missing members and
      * empty Optional values return Java null; non-codec nodes retain their
-     * representation, including native external nulls.
+     * representation, including native external nulls and unknown values.
      *
-     * @throws NodeException if the owner or selected node is unsupported
+     * @throws NodeException if the owner is not an object node
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
-        return _valueRawInObject(node, key, config, null, true);
+        return _valueRawInObject(node, key, null, true, config);
     }
 
     /**
-     * Reads and projects a member into {@code out.node}, retaining physical
+     * Reads and converts a member to ValueRaw in {@code out.node}, retaining physical
      * presence and the selected logical representation in {@code out.kind}.
      * Missing members have null node and UNKNOWN kind. A present logical null
-     * has VALUE_NULL kind. Map/List codec encodings remain atomic value kinds.
+     * has VALUE_NULL kind. A present unknown value retains its identity and UNKNOWN
+     * kind. Map/List codec encodings remain atomic value kinds.
      */
-    public static void accessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
+    public static void accessForValueRawInObject(Object node, String key, Access out, NodeConfig config) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, true);
+        _valueRawInObject(node, key, out, true, config);
     }
 
     /**
      * Like {@link #accessForValueRawInObject}, but reports non-object owners
      * (including empty Optional owners) as absent. Getter/codec errors propagate.
      */
-    public static void tryAccessForValueRawInObject(Object node, String key, NodeConfig config, Access out) {
+    public static void tryAccessForValueRawInObject(Object node, String key, Access out, NodeConfig config) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, config, out, false);
+        _valueRawInObject(node, key, out, false, config);
     }
 
-    private static Object _valueRawInObject(Object node, String key, NodeConfig config,
-                                            Access out, boolean strict) {
+    private static Object _valueRawInObject(Object node, String key, Access out,
+                                            boolean strict, NodeConfig config) {
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
         if (out != null) {
@@ -721,7 +722,7 @@ public final class NodeWalker {
                 if (property != null && property.gettable) {
                     Object value = property.invokeGetter(node);
                     if (out != null) out.present = true;
-                    return NodeMapper.toValueRaw(value, config, property.valueInfo, out);
+                    return NodeMapper.toValueRaw(value, property.valueInfo, out, config);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
@@ -729,7 +730,7 @@ public final class NodeWalker {
         if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
         if (strict) accessForGetInObject(node, key, out);
         else tryAccessForGetInObject(node, key, out);
-        return out.present ? NodeMapper.toValueRaw(out.node, config, null, out) : null;
+        return out.present ? NodeMapper.toValueRaw(out.node, null, out, config) : null;
     }
 
     /**
@@ -827,7 +828,7 @@ public final class NodeWalker {
      * allocating short-lived result wrappers.
      * <p>
      * {@code accessForGetIn*} and {@code tryAccessForGetIn*} fill {@link #node} and
-     * {@link #present} for reads. ValueRaw object access fills the projected
+     * {@link #present} for reads. ValueRaw object access fills the converted
      * {@link #node}, {@link #kind} and {@link #present}.
      * {@code accessForPutIn*} fills {@link #node},
      * {@link #type}, and {@link #puttable} for writes and auto-create paths.
@@ -837,7 +838,7 @@ public final class NodeWalker {
     public static class Access {
         /** child value (can be null) */
         public Object node;
-        /** Logical representation selected by ValueRaw projection, not the raw Java class. */
+        /** Logical representation selected by ValueRaw conversion, not the raw Java class. */
         public NodeKind kind;
         /** static Type of child resolved by the access helper */
         public Type type;
@@ -848,6 +849,14 @@ public final class NodeWalker {
          * Mutation itself may still fail, for example on an immutable container.
          */
         public boolean puttable;
+
+        /** Reports a missing ValueRaw selection without converting the absence sentinel. */
+        public Object missingValueRaw() {
+            node = null;
+            kind = NodeKind.UNKNOWN;
+            present = false;
+            return MISSING;
+        }
     }
 
     /**
@@ -1663,76 +1672,134 @@ public final class NodeWalker {
      */
     public static boolean equals(Object source, Object target, NodeConfig config) {
         if (source == target) return true;
-
-        // Fast paths for ordinary JSON scalar values.
-        // Numeric equality must preserve cross-type semantics.
         if (source instanceof Number && target instanceof Number) {
             return Numbers.compare((Number) source, (Number) target) == 0;
         }
-        if (source instanceof String && target instanceof String) {
+        if (source instanceof String && target instanceof String
+                || source instanceof Boolean && target instanceof Boolean) {
             return source.equals(target);
         }
-        if (source instanceof Boolean && target instanceof Boolean) {
-            return source.equals(target);
+
+        NodeKind sourceKind = NodeKind.of(source);
+        NodeKind targetKind = NodeKind.of(target);
+        if (sourceKind.isOptional()) {
+            source = Optionals.unwrapAll(source);
+            sourceKind = NodeKind.of(source);
         }
-
-        // Generic OBNT dispatch, including external and mixed representations.
-        JsonType jtSource = _semanticType(source, config);
-        JsonType jtTarget = _semanticType(target, config);
-
-        if (jtSource.isNull() || jtTarget.isNull()) {
-            return jtSource.isNull() && jtTarget.isNull();
+        if (targetKind.isOptional()) {
+            target = Optionals.unwrapAll(target);
+            targetKind = NodeKind.of(target);
         }
-        if (jtSource.isNumber() && jtTarget.isNumber()) {
-            Number a = NodeMapper.toNumber(source, config);
-            Number b = NodeMapper.toNumber(target, config);
-            return a == null || b == null ? a == b : Numbers.compare(a, b) == 0;
-        } else if (jtSource.isString() && jtTarget.isString()) {
-            return Objects.equals(NodeMapper.toString(source, config), NodeMapper.toString(target, config));
-        } else if (jtSource.isBoolean() && jtTarget.isBoolean()) {
-            return Objects.equals(NodeMapper.toBoolean(source, config), NodeMapper.toBoolean(target, config));
-        } else if (jtSource.isObject() && jtTarget.isObject()) {
-            if (sizeInObject(source) != sizeInObject(target)) return false;
-            return !anyMatchInObject(source, (k, subSource) -> {
-                Object subTarget = getInObject(target, k);
-                if (subTarget == null && !containsInObject(target, k)) return true;
-                return !equals(subSource, subTarget, config);
-            });
-        } else if (jtSource.isArray() && jtTarget.isArray()) {
-            if (sizeInArray(source) != sizeInArray(target)) return false;
-
-            Iterator<Object> itSource = iteratorInArray(source);
-            Iterator<Object> itTarget = iteratorInArray(target);
-
-            while (itSource.hasNext() && itTarget.hasNext()) {
-                Object subSource = itSource.next();
-                Object subTarget = itTarget.next();
-                if (!equals(subSource, subTarget, config)) return false;
+        if (sourceKind.isValueCodec() || targetKind.isValueCodec()) {
+            Access access = new Access();
+            if (sourceKind.isValueCodec()) {
+                NodeMapper.toValueRaw(source, null, access, config);
+                source = access.node;
+                sourceKind = access.kind;
             }
-            return true;
-        } else if (jtSource.isUnknown() && jtTarget.isUnknown()) {
-            return Objects.equals(source, target);
+            if (targetKind.isValueCodec()) {
+                NodeMapper.toValueRaw(target, null, access, config);
+                target = access.node;
+                targetKind = access.kind;
+            }
         }
-        return false;
+        return equals(source, sourceKind, target, targetKind, config);
+    }
+
+    /**
+     * Compares ValueRaw nodes using their resolved node kinds.
+     * The caller must supply the result of ValueRaw conversion and its selected kind.
+     * Scalar encodings compare by value; container-shaped and null encodings
+     * are opaque and compare only with the same codec kind.
+     */
+    public static boolean equals(Object source, NodeKind sourceKind,
+                                 Object target, NodeKind targetKind, NodeConfig config) {
+        if (_isKindSensitive(source, sourceKind) || _isKindSensitive(target, targetKind)) {
+            return sourceKind == targetKind
+                    && _isKindSensitive(source, sourceKind)
+                    && _isKindSensitive(target, targetKind)
+                    && equals(source, target, config);
+        }
+
+        JsonType jtSource = sourceKind.jsonType();
+        if (jtSource != targetKind.jsonType()) return false;
+        if (source == target || jtSource.isNull()) return true;
+        switch (jtSource) {
+            case NUMBER:
+                Number a = NodeMapper.toNumber(source, config);
+                Number b = NodeMapper.toNumber(target, config);
+                return a == null || b == null ? a == b : Numbers.compare(a, b) == 0;
+            case STRING:
+                return Objects.equals(NodeMapper.toString(source, config), NodeMapper.toString(target, config));
+            case BOOLEAN:
+                return Objects.equals(NodeMapper.toBoolean(source, config), NodeMapper.toBoolean(target, config));
+            case OBJECT:
+                if (sizeInObject(source) != sizeInObject(target)) return false;
+                if (sourceKind == NodeKind.OBJECT_POJO || sourceKind == NodeKind.OBJECT_JOJO
+                        || targetKind == NodeKind.OBJECT_POJO || targetKind == NodeKind.OBJECT_JOJO) {
+                    Access left = new Access();
+                    Access right = new Access();
+                    for (String key : keySetInObject(source)) {
+                        accessForValueRawInObject(source, key, left, config);
+                        accessForValueRawInObject(target, key, right, config);
+                        if (!right.present || !equals(left.node, left.kind, right.node, right.kind, config)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                return !anyMatchInObject(source, (k, subSource) -> {
+                    Object subTarget = getInObject(target, k);
+                    if (subTarget == null && !containsInObject(target, k)) return true;
+                    return !equals(subSource, subTarget, config);
+                });
+            case ARRAY:
+                if (sizeInArray(source) != sizeInArray(target)) return false;
+                Iterator<Object> itSource = iteratorInArray(source);
+                Iterator<Object> itTarget = iteratorInArray(target);
+                while (itSource.hasNext() && itTarget.hasNext()) {
+                    if (!equals(itSource.next(), itTarget.next(), config)) return false;
+                }
+                return true;
+            case UNKNOWN:
+                return Objects.equals(source, target);
+            default:
+                return false;
+        }
     }
 
     /**
      * Computes a hash code aligned with {@link #equals(Object, Object, NodeConfig)}
-     * OBNT semantics.
-     * <p>
-     * Object nodes are hashed from gettable key/value pairs (order-insensitive
-     * for object members), while array nodes are hashed in iteration order.
+     * OBNT semantics. Object member order is ignored; array order is retained.
      */
     public static int hash(Object node, NodeConfig config) {
         if (node == null) return 0;
         if (node instanceof Number) return Numbers.hash((Number) node);
         if (node instanceof String || node instanceof Boolean) return node.hashCode();
 
-        switch (_semanticType(node, config)) {
+        NodeKind kind = NodeKind.of(node);
+        if (kind.isOptional()) {
+            node = Optionals.unwrapAll(node);
+            kind = NodeKind.of(node);
+        }
+        if (kind.isValueCodec()) {
+            Access access = new Access();
+            NodeMapper.toValueRaw(node, null, access, config);
+            node = access.node;
+            kind = access.kind;
+        }
+        return hash(node, kind, config);
+    }
+
+    /** Hashes a ValueRaw node using its resolved node kind. */
+    public static int hash(Object node, NodeKind kind, NodeConfig config) {
+        if (_isKindSensitive(node, kind)) {
+            return 31 * kind.hashCode() + hash(node, config);
+        }
+        switch (kind.jsonType()) {
             case NULL:
                 return 0;
             case NUMBER:
-            case INTEGER:
                 Number number = NodeMapper.toNumber(node, config);
                 return number == null ? 0 : Numbers.hash(number);
             case STRING:
@@ -1740,6 +1807,15 @@ public final class NodeWalker {
             case BOOLEAN:
                 return Objects.hashCode(NodeMapper.toBoolean(node, config));
             case OBJECT:
+                if (kind == NodeKind.OBJECT_POJO || kind == NodeKind.OBJECT_JOJO) {
+                    Access access = new Access();
+                    int result = 1;
+                    for (String key : keySetInObject(node)) {
+                        accessForValueRawInObject(node, key, access, config);
+                        result += 31 * key.hashCode() + hash(access.node, access.kind, config);
+                    }
+                    return result;
+                }
                 final int[] objectHash = {1};
                 forEachObject(node, (k, v) ->
                         objectHash[0] += 31 * k.hashCode() + hash(v, config));
@@ -1750,28 +1826,14 @@ public final class NodeWalker {
                         arrayHash[0] = 31 * arrayHash[0] + hash(v, config));
                 return arrayHash[0];
             case UNKNOWN:
-                return node.hashCode();
+                return Objects.hashCode(node);
             default:
                 return 0;
         }
     }
 
-    // Configured formats affect the logical scalar shape as well as extraction.
-    // Map/List codec encodings remain atomic, preserving the existing UNKNOWN
-    // equality/hash policy until the separate codec semantics review.
-    private static JsonType _semanticType(Object node, NodeConfig config) {
-        if (config == NodeConfig.DEFAULT) return JsonType.of(node);
-        Object value = Optionals.unwrapAll(node);
-        NodeKind kind = NodeKind.of(value);
-        if (kind.isValueCodec()) {
-            String format = config.valueFormat(value.getClass());
-            if (format != null) {
-                JsonType shape = TypeRegistry.registerTypeInfo(value.getClass())
-                        .requireValueInfo(format).rawJsonType;
-                return shape.isValue() ? shape : JsonType.UNKNOWN;
-            }
-        }
-        return kind.jsonType();
+    private static boolean _isKindSensitive(Object raw, NodeKind kind) {
+        return kind.isValueCodec() && (raw == null || kind.jsonType().isUnknown());
     }
 
     private static final Object NULL_ARRAY_ITEM = new Object();

@@ -9,7 +9,7 @@ The contract below is normative. The support matrices describe the current
 implementation, including known gaps. A gap is not permission to silently
 change semantics, and it is not automatically a request for optimization.
 
-## Raw and value projection
+## Raw and ValueRaw conversion
 
 Raw OBNT representations are String, Number, Boolean, null, Map and List.
 A raw node kind describes the current representation, not whether every
@@ -19,38 +19,55 @@ atomic Value and is not a structural traversal target.
 - `NodeMapper.convertToRaw` recursively converts structural nodes; codec
   encodings are returned as supplied by their codec.
 - `NodeMapper.toValueRaw` encodes only codec-backed values using the selected
-  format; Optional wrappers are transparent. All other supported nodes retain
+  format; Optional wrappers are transparent. All other nodes retain
   their stored representation, including Character, Enum, external scalars and
-  external nulls. This is not recursive Raw conversion, nor a guarantee of a raw result.
-- `NodeWalker.valueRawInObject` reads and projects a selected member.
+  external nulls and unknown values. Unknown values retain identity and UNKNOWN
+  kind; they are not rejected. This is not recursive Raw conversion, nor a guarantee of a raw result.
+- `NodeWalker.valueRawInObject` reads and converts a selected member to ValueRaw.
   Named declared properties prefer their explicit codec/format/pattern;
   other values use NodeConfig/default format. Missing members and Java null
   or empty Optional values return Java null; native external nulls retain their
   representation. Ordinary access keeps the stored value.
 - `NodeWalker.accessForValueRawInObject` and `tryAccessForValueRawInObject`
-  fill `Access.node` with the projection, `present` with physical presence,
+  fill `Access.node` with the converted value, `present` with physical presence,
   and `kind` with the actual selected logical kind. A missing member has
-  null node and UNKNOWN kind; a present logical null has VALUE_NULL kind.
+  null node and UNKNOWN kind; a present unknown value retains its node and UNKNOWN
+  kind with `present=true`; a present logical null has VALUE_NULL kind.
   Codec kinds retain the declared encoding shape (even for a null encoding),
   including atomic VALUE_CODEC_MAP/LIST. Do not infer structural shape from
-  the projected Java object. Array elements and root nodes use
-  `NodeMapper.toValueRaw(node, config, access)` after ordinary access if needed;
-  the projection overload changes only `node` and `kind`. For absent array
-  elements, skip projection. Ordinary access does not populate `kind`.
-- Path filter comparisons and built-in value-consuming functions project only the
-  terminal singular operand, honoring property codecs. Existence and ordinary
+  the converted Java object. Array elements and root nodes use
+  `NodeMapper.toValueRaw(node, null, access, config)` after ordinary access if needed;
+  the method returns `access.node` directly; pass an explicit property codec
+  instead of `null` when required. `PathSupport` only provides
+  selector-based traversal, not standalone value conversion.
+  The conversion method changes only `node` and `kind`. For absent array
+  elements, skip conversion. Ordinary access does not populate `kind`.
+- Path filter comparisons and built-in value-consuming functions convert only the
+  terminal singular value to ValueRaw, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Singular reads that need an
   Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node.
-  `Access.present` remains the independent presence contract. Generated filters retain direct
+  Known missing ValueRaw selections skip conversion via `Access.missingValueRaw()`,
+  clearing node/presence and setting kind to UNKNOWN. `Access.present` remains
+  the independent presence contract. Generated filters retain direct
   property/codec access and use a shared precomputed String/Integer selector array
   for dynamic suffixes and exact-class fallbacks, without per-candidate path arrays.
   Registered external scalars remain native until consumption, avoiding eager
   scalar boxing in Access.node. Locally declared compiled adapters may still
   directly extract scalar values because they need not be runtime-registered. Atomic
-  Map/List encodings and null-returning codecs are opaque filter operands;
-  same-kind encoded operands compare by raw equivalence, but never become
-  structural arrays/objects or logical null. Custom function arguments retain
-  stored-node semantics; non-singular selections retain their node lists.
+  Map/List encodings and null-returning codecs retain their codec kinds;
+  same-kind encoded values compare by raw equivalence, but never become
+  structural arrays/objects or logical null. Runtime and generated comparisons
+  pass the raw values and their resolved NodeKind explicitly to shared comparison
+  operations. Resolved ordinary numeric ordering uses the shared `Numbers.compare`
+  fast path; other representations use the general comparison contract.
+  Singular scalar evaluation reports its kind in Access.kind; the
+  caller captures it before reusing Access. FilterExpr.evalValueRaw returns the
+  converted value and its kind; eval preserves stored-node semantics and evalTruth
+  handles logical contexts, including query existence. No encoded-value wrapper is needed.
+  The value() function preserves this kind, size and regex functions consume it,
+  and dynamic array literals retain element kinds using the existing Access
+  carrier. Custom function arguments retain stored-node semantics; non-singular
+  selections retain their node lists.
 - `@MappingOptions(dynamics = DynamicPolicy.STRICT)` configures conversion of a source
   whose node kind is not known at compile time. It does not imply Raw OBNT.
 
@@ -95,19 +112,24 @@ This is not a member-presence predicate.
 
 `Nodes` is the default-configuration facade. `NodeWalker` owns structural
 access, traversal, mutation, equality/hash, duplicate detection and inspection.
-`NodeMapper` owns conversion, shallow copy and raw/value projection. Internal
+`NodeMapper` owns conversion (including Raw and ValueRaw) and shallow copy. Internal
 Runtime path, patch and schema operations call these implementations directly.
-Walker semantic algorithms accept `NodeConfig` and use its type-level codec
-format recursively. Property-local codec and atomic Map/List equality policy
-remain unchanged pending their separate semantics review. NodeConfig does not
-turn equality into serialization (for example, includeNulls does not omit members).
+Walker semantic algorithms accept `NodeConfig`. Equality/hash and duplicate
+checks honor the selected type-level format and explicit property codecs
+recursively. Non-null scalar codec encodings compare with equivalent ordinary
+scalar nodes. Map/List encodings and null-returning codecs remain opaque:
+only matching codec kinds compare by encoded value, never by equivalence to a
+structural node or logical null. Optional wrappers are transparent. The `equals` / `hash` overloads accepting `NodeKind` consume ValueRaw nodes
+and their resolved kinds; Path passes these directly, without encoded-value wrappers. Schema const/enum retain their own
+raw-literal comparison policy. NodeConfig does not turn equality into
+serialization (for example, includeNulls does not omit members).
 
 ### Structural access
 
 Runtime `NodeWalker` owns strict access, tolerant value reads and tolerant
 presence-aware reads. The read result preserves the stored representation,
-including Optional wrappers and external null nodes. Owner projection does
-not project a stored leaf. Presence is physical location existence, not
+including Optional wrappers and external null nodes. Unwrapping an Optional owner does
+not convert a stored leaf to ValueRaw. Presence is physical location existence, not
 logical non-nullness. Strict access retains its existing invalid-owner
 errors; tolerant navigation collapses unsupported shapes to absence, not
 getter or adapter failures.

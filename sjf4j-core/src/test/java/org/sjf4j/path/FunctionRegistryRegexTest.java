@@ -69,16 +69,16 @@ class FunctionRegistryRegexTest {
         assertFalse(regex("search", ".*", null));
         for (String name : Arrays.asList("match", "search")) {
             for (Object nonString : Arrays.asList(null, 123, true, Arrays.asList("a"), new HashMap<>())) {
-                assertEquals(false, FunctionRegistry.invoke(name, "a", new Object[]{nonString}));
-                assertEquals(false, FunctionRegistry.invoke(name, nonString, new Object[]{"a"}));
+                assertEquals(false, FunctionRegistry.invoke(name, "a", null, new Object[]{nonString}));
+                assertEquals(false, FunctionRegistry.invoke(name, nonString, null, new Object[]{"a"}));
             }
-            assertEquals(true, FunctionRegistry.invoke(name, 'a', new Object[]{'a'}));
+            assertEquals(true, FunctionRegistry.invoke(name, 'a', null, new Object[]{'a'}));
         }
 
         assertThrows(NodeException.class,
-                () -> FunctionRegistry.invoke("match", "a", new Object[0]));
+                () -> FunctionRegistry.invoke("match", "a", null, new Object[0]));
         assertThrows(NodeException.class,
-                () -> FunctionRegistry.invoke("search", "a", new Object[]{"a", "b"}));
+                () -> FunctionRegistry.invoke("search", "a", null, new Object[]{"a", "b"}));
     }
 
     @Test
@@ -104,6 +104,6 @@ class FunctionRegistryRegexTest {
     }
 
     private static boolean regex(String function, String pattern, Object target) {
-        return Boolean.TRUE.equals(FunctionRegistry.invoke(function, target, new Object[]{pattern}));
+        return Boolean.TRUE.equals(FunctionRegistry.invoke(function, target, null, new Object[]{pattern}));
     }
 }

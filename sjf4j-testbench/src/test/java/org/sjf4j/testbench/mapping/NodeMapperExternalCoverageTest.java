@@ -61,32 +61,32 @@ class NodeMapperExternalCoverageTest {
                 NodeKind kind = NodeKind.of(nativeValue);
                 assertSame(nativeValue, NodeMapper.toValueRaw(nativeValue, NodeConfig.DEFAULT));
                 assertSame(nativeValue, NodeWalker.valueRawInObject(node, name, NodeConfig.DEFAULT));
-                NodeWalker.accessForValueRawInObject(node, name, NodeConfig.DEFAULT, access);
+                NodeWalker.accessForValueRawInObject(node, name, access, NodeConfig.DEFAULT);
                 assertTrue(access.present);
                 assertSame(nativeValue, access.node);
                 assertEquals(kind, access.kind);
-                NodeWalker.tryAccessForValueRawInObject(node, name, NodeConfig.DEFAULT, access);
+                NodeWalker.tryAccessForValueRawInObject(node, name, access, NodeConfig.DEFAULT);
                 assertTrue(access.present);
                 assertSame(nativeValue, access.node);
                 assertEquals(kind, access.kind);
                 assertSame(nativeValue, PathSupport.valueRaw(node, new String[]{name}, 0, access));
-                assertSame(nativeValue, PathSupport.valueRaw(nativeValue, access));
-                assertSame(nativeValue, PathSupport.valueRaw(java.util.Optional.of(nativeValue), access));
+                assertSame(nativeValue, NodeMapper.toValueRaw(nativeValue, null, access, NodeConfig.DEFAULT));
+                assertSame(nativeValue, NodeMapper.toValueRaw(java.util.Optional.of(nativeValue), null, access, NodeConfig.DEFAULT));
                 assertSame(nativeValue, PathSupport.valueRaw(
                         java.util.Collections.singletonMap("value", nativeValue),
                         new String[]{"value"}, 0, access));
             }
-            NodeWalker.tryAccessForValueRawInObject(node, "absent", NodeConfig.DEFAULT, access);
+            NodeWalker.tryAccessForValueRawInObject(node, "absent", access, NodeConfig.DEFAULT);
             assertFalse(access.present);
             assertNull(access.node);
             assertEquals(NodeKind.UNKNOWN, access.kind);
-            NodeWalker.accessForValueRawInObject(node, "array", NodeConfig.DEFAULT, access);
+            NodeWalker.accessForValueRawInObject(node, "array", access, NodeConfig.DEFAULT);
             assertTrue(access.present);
             assertSame(array, access.node);
             assertEquals(NodeKind.ARRAY_EXTERNAL, access.kind);
             Object element = NodeWalker.getInArray(array, 0);
             NodeWalker.tryAccessForGetInArray(array, 0, access);
-            NodeMapper.toValueRaw(access.node, NodeConfig.DEFAULT, access);
+            NodeMapper.toValueRaw(access.node, null, access, NodeConfig.DEFAULT);
             assertTrue(access.present);
             assertSame(element, access.node);
             assertEquals(NodeKind.VALUE_NUMBER_EXTERNAL, access.kind);
