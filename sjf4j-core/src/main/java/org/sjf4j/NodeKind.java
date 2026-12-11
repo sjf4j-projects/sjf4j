@@ -112,14 +112,7 @@ public enum NodeKind {
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
         if (ti.valueSet != null) {
-            switch (ti.valueSet.defaultInfo.rawJsonType) {
-                case STRING: return VALUE_CODEC_STRING;
-                case NUMBER: return VALUE_CODEC_NUMBER;
-                case BOOLEAN: return VALUE_CODEC_BOOLEAN;
-                case OBJECT: return VALUE_CODEC_MAP;
-                case ARRAY: return VALUE_CODEC_LIST;
-                default: throw new IllegalStateException("unsupported ValueCodec raw JSON type");
-            }
+            return ti.valueSet.defaultInfo.nodeKind;
         } else if (ti.oneOfInfo != null) {
             return NodeKind.UNKNOWN;
         } else if (ti.externalNode != null) {

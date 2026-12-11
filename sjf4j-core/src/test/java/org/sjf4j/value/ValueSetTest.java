@@ -2,6 +2,7 @@ package org.sjf4j.value;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeKind;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.NodeConfig;
@@ -44,6 +45,25 @@ class ValueSetTest {
 
     private static ValueInfo info(String format, Class<?> rawClass) {
         return new ValueInfo(format, Instant.class, rawClass, null, null, null, null);
+    }
+
+    @Test
+    void derivesAndRetainsAtomicCodecKind() {
+        Class<?>[] rawClasses = {String.class, Long.class, Boolean.class, Map.class, List.class};
+        JsonType[] rawTypes = {JsonType.STRING, JsonType.NUMBER, JsonType.BOOLEAN, JsonType.OBJECT, JsonType.ARRAY};
+        NodeKind[] kinds = {NodeKind.VALUE_CODEC_STRING, NodeKind.VALUE_CODEC_NUMBER,
+                NodeKind.VALUE_CODEC_BOOLEAN, NodeKind.VALUE_CODEC_MAP, NodeKind.VALUE_CODEC_LIST};
+        for (int i = 0; i < rawClasses.length; i++) {
+            ValueInfo value = info("format", rawClasses[i]);
+            assertEquals(rawTypes[i], value.rawJsonType);
+            assertEquals(kinds[i], value.nodeKind);
+            assertTrue(value.nodeKind.isValueCodec());
+            assertFalse(value.nodeKind.isContainer());
+            ValueInfo adapted = new ValueInfo(Instant.class, value);
+            assertSame(value.nodeKind, adapted.nodeKind);
+            assertSame(value.rawJsonType, adapted.rawJsonType);
+        }
+        assertEquals(NodeKind.UNKNOWN, info("invalid", Object.class).nodeKind);
     }
 
     @Test

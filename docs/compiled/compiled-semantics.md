@@ -79,11 +79,12 @@ integration work.
 
 Runtime schema `Instance` retains the original node and its ValueRaw representation,
 with `NodeKind` as the source of logical shape and codec classification.
-Plain OBNT, POJO and external nodes need classification only. Selected codecs
-encode through `NodeMapper.toValueRaw` and consume the resolved kind from its
-Access output. Optional layers are unwrapped by `Optionals.unwrapAll` before
-classifying the content, retaining the original node and the content's
-metadata without allocating a projection holder.
+Plain OBNT, POJO and external nodes need classification only. A selected
+`ValueInfo` caches its atomic `nodeKind` derived from the declared `rawJsonType`.
+Runtime classification, ValueRaw conversion, and Schema consume this same
+metadata; Schema encodes through `ValueInfo.valueToRaw` without an Access
+holder. Optional layers are unwrapped by `Optionals.unwrapAll` before
+classifying the content, retaining the original node and the content's metadata.
 Declared type metadata and encoded-child caches avoid redundant metadata lookup
 and repeated codec encoding.
 

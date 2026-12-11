@@ -1,9 +1,6 @@
 package org.sjf4j.schema;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeConfig;
-import org.sjf4j.node.NodeMapper;
-import org.sjf4j.node.NodeWalker;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.NodeKind;
 import org.sjf4j.value.ValueInfo;
@@ -171,9 +168,7 @@ public final class Instance {
     }
 
     private static Instance encode(Object node, ValueInfo codec) {
-        NodeWalker.Access access = new NodeWalker.Access();
-        Object raw = NodeMapper.toValueRaw(node, codec, access, NodeConfig.DEFAULT);
-        return new Instance(node, raw, access.kind);
+        return new Instance(node, codec.valueToRaw(node), codec.nodeKind);
     }
 
     /**
