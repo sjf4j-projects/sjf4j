@@ -70,7 +70,7 @@ class CompiledGsonJsonpUnifiedWriteTest {
             assertTrue(generated.contains("instanceof RandomAccess"), backend);
             assertTrue(generated.contains("_writeString(nativeGenerator,"), backend);
             assertTrue(generated.contains("generator.nativeGenerator()"), backend);
-            assertTrue(generated.contains("_writeAnimalList(generator, animals);"), backend);
+            assertTrue(generated.contains("_writeAnimalList(generator, nativeGenerator, animals);"), backend);
             assertFalse(generated.contains("this.config.includeNulls"), backend);
             assertTrue(generated.contains("StreamingIO.writeNode(generator,"), backend);
             assertFalse(generated.contains("StructuralWriteEmitter"), backend);

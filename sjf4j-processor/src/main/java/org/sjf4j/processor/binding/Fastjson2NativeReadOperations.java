@@ -13,7 +13,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
 
     @Override
     boolean supportsScalar(Scalar scalar) {
-        return scalar != null && scalar != Scalar.CHARACTER;
+        return scalar != null;
     }
 
     @Override
@@ -27,16 +27,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
 
     @Override
     String nativeCodecConstant(BindingValue value) {
-        if (value.valueFormat() != null || value.valuePattern() != null) return null;
-        switch (value.type().toString()) {
-            case "java.util.UUID": return "UUID_CODEC";
-            case "java.time.LocalDate": return "LOCAL_DATE";
-            case "java.time.LocalTime": return "LOCAL_TIME";
-            case "java.time.LocalDateTime": return "LOCAL_DATE_TIME";
-            case "java.time.OffsetDateTime": return "OFFSET_DATE_TIME";
-            case "java.time.ZonedDateTime": return "ZONED_DATE_TIME";
-            default: return null;
-        }
+        return WriteOperations.standardStringCodec(value);
     }
 
     @Override
@@ -49,13 +40,15 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
             case "LOCAL_DATE_TIME": method = "readLocalDateTime"; break;
             case "OFFSET_DATE_TIME": method = "readOffsetDateTime"; break;
             case "ZONED_DATE_TIME": method = "readZonedDateTime"; break;
+            case "INSTANT_STR": method = "readInstant"; break;
+            case "OFFSET_TIME": return SUPPORT + ".readOffsetTime(" + parser + ")";
             default: throw new AssertionError("Unsupported native codec: " + value.type());
         }
         return "(" + SUPPORT + ".readIfNull(" + parser + ") ? null : " + parser + "." + method + "())";
     }
 
     @Override
-    String nativeRawRead(String parser, BindingValue.Kind kind) {
+    String nativeRawRead(String parser, BindingValue.Kind kind, boolean exactNumbers) {
         switch (kind) {
             case RAW_MAP: return SUPPORT + ".readRawObject(" + parser + ")";
             case RAW_LIST: return SUPPORT + ".readRawArray(" + parser + ")";
@@ -81,11 +74,6 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     @Override
     String nativeParser(String wrapper) {
         return wrapper + ".nativeParser()";
-    }
-
-    @Override
-    void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
-        // Packed dispatch uses the same prepared hash matcher as the hybrid path.
     }
 
     @Override
@@ -160,8 +148,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
 
     @Override
     void emitPackedFallbackMatch(JavaWriter out, String matcher) {
-        out.line("int nameIndex = ((org.sjf4j.backend.fastjson2.binding.Fastjson2NameMatcher) "
-                + matcher + ").matchName(parser);");
+        out.line("int nameIndex = " + matcher + ".matchName(parser);");
     }
 
     @Override
@@ -173,6 +160,8 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         switch (scalar) {
             case STRING: return parser + ".readString()";
+            case CHARACTER:
+                return SUPPORT + (primitive ? ".readCharValue(" : ".readChar(") + parser + ")";
             case NUMBER: return parser + ".readNumber()";
             case BIG_INTEGER: return parser + ".readBigInteger()";
             case BIG_DECIMAL: return parser + ".readBigDecimal()";

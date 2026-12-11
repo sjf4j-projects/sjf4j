@@ -13,5 +13,9 @@ abstract class NativeWriteOperations extends WriteOperations {
     @Override void beforeObjectMember(JavaWriter out, int ordinal) {}
     @Override void beforeObjectMember(JavaWriter out, String ordinal) {}
     @Override void beforeArrayElement(JavaWriter out, String ordinal) {}
+    @Override void writeHelperNull(JavaWriter out, String generator, String nativeGenerator) {
+        if (nativeGenerator == null) writeLogicalNull(out, generator);
+        else writeNull(out, nativeGenerator);
+    }
     @Override void writeNull(JavaWriter out) { writeNull(out, "nativeGenerator"); }
 }

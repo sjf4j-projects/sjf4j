@@ -16,6 +16,7 @@ The goal is consistent JSON semantics across backends, formats, paths, patches, 
 
 - Do not over-abstract. Prefer simple and obvious code.
 - Keep hot paths explicit. This is an open-source base framework; runtime cost matters more than elegance.
+- Native means backend-specialized execution, not mandatory direct cursor access. Choose concrete adapters or native cursor calls by correctness, measured performance and simplicity; PORTABLE remains the common streaming contract.
 - Follow [docs/compiled-semantics.md](docs/compiled/compiled-semantics.md) for processor responsibilities, composition and execution boundaries; update affected support rows and test mode changes in the same PR.
 - Explicitly disclose any potential performance regression.
 - Prefer metadata precomputation and cache reuse over repeated reflection, scanning, or branching.

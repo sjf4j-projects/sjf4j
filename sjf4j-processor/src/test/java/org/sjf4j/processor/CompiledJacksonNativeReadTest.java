@@ -56,10 +56,15 @@ class CompiledJacksonNativeReadTest {
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
         if ("JACKSON2".equals(backend)) {
+            assertTrue(source.contains("Jackson2NameMatcher BEAN_NAME_MATCHER"), source);
+            assertFalse(source.contains("_NATIVE_NAME_MATCHER"), source);
             assertTrue(source.contains("parser.nextFieldName("), source);
             assertTrue(source.contains(".serializedName(expectedNameIndex)"), source);
             assertFalse(source.contains("Jackson2NativeReadSupport.matchName(parser,"), source);
         } else {
+            assertTrue(source.contains("Jackson3NameMatcher BEAN_NAME_MATCHER"), source);
+            assertTrue(source.contains("PropertyNameMatcher BEAN_NATIVE_NAME_MATCHER"), source);
+            assertFalse(source.contains("(Jackson3NameMatcher)"), source);
             assertTrue(source.contains("parser.nextNameMatch("), source);
             assertTrue(source.contains("if (nameIndex < 0)"), source);
             assertTrue(source.contains("parser.nextName("), source);
@@ -69,8 +74,8 @@ class CompiledJacksonNativeReadTest {
             assertFalse(source.contains("if (nameIndex >= 0)"), source);
         }
         assertTrue(source.contains("parser.getIntValue()"), source);
-        assertEquals(5, source.split("\\.nativeParser\\(\\)\\)", -1).length - 1, source);
-        assertTrue(source.contains("parser.nextNameMatch("), source);
+        assertEquals(7, source.split("\\.nativeParser\\(\\)", -1).length - 1, source);
+        if ("JACKSON2".equals(backend)) assertFalse(source.contains("parser.nextNameMatch("), source);
         assertTrue(source.contains(("JACKSON2".equals(backend) ? "Jackson2" : "Jackson3")
                 + "NativeReadSupport.readString(parser)"), source);
         assertFalse(source.contains("Jackson2NativeReadSupport.nextIntValue("), source);

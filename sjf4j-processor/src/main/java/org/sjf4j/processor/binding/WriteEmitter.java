@@ -240,13 +240,11 @@ final class WriteEmitter {
         } else {
             String nativeGenerator = null;
             String item = "item";
-            if (ops.nativeOutput()) {
-                if (!value.helperRequired()) {
-                    nativeGenerator = names.newName("nativeGenerator");
-                    if (StructuralWriteEmitter.needsNativeValue(value, ops, false)) {
-                        ops.emitNativeGenerator(out, generator, nativeGenerator);
-                    }
-                }
+            if (ops.nativeOutput() && (value.helperRequired()
+                    ? requiresWriteHelper(value) && StructuralWriteEmitter.needsNativeGenerator(value, ops)
+                    : StructuralWriteEmitter.needsNativeValue(value, ops, false))) {
+                nativeGenerator = names.newName("nativeGenerator");
+                ops.emitNativeGenerator(out, generator, nativeGenerator);
             }
             if (ops.directOutput()) item = names.newName("item");
             emitValue(out, value, source, generator, nativeGenerator, item, ops, false);
@@ -318,18 +316,16 @@ final class WriteEmitter {
 
     private void emitHelper(JavaWriter out, BindingValue value, WriteOperations cursor) {
         String generatorType = cursor.bufferedOutput() ? cursor.bufferedGeneratorType() : backend.generatorType();
+        boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value, cursor);
         out.beginBlock("private void " + helperName(value, cursor) + "(" + generatorType + " generator, "
+                + (nativeHelper ? cursor.nativeGeneratorType() + " nativeGenerator, " : "")
                 + value.type() + " value) throws java.io.IOException");
         if (value.kind() == BindingValue.Kind.OPTIONAL) {
             emitOptional(out, value, cursor);
             out.endBlock();
             return;
         }
-        if (cursor.nativeOutput()) {
-            if (StructuralWriteEmitter.needsNativeGenerator(value, cursor)) {
-                cursor.emitNativeGenerator(out, "generator", "nativeGenerator");
-            }
-        } else if (!cursor.directOutput() && value.kind() != BindingValue.Kind.JSON_OBJECT
+        if (!cursor.nativeOutput() && !cursor.directOutput() && value.kind() != BindingValue.Kind.JSON_OBJECT
                 && value.kind() != BindingValue.Kind.JSON_ARRAY) {
             out.beginBlock("if (value == null)");
             cursor.writeNull(out);
@@ -353,7 +349,7 @@ final class WriteEmitter {
     private void emitValue(JavaWriter out, BindingValue value, String expression, String generator,
                            String nativeGenerator, String item, WriteOperations cursor, boolean knownNonNull) {
         if (value.kind() == BindingValue.Kind.OPTIONAL) {
-            out.line(helperName(value, cursor) + "(" + generator + ", " + expression + ");");
+            emitHelperCall(out, value, expression, generator, nativeGenerator, cursor);
             return;
         }
         if (value.helperRequired()) {
@@ -368,7 +364,7 @@ final class WriteEmitter {
                 out.endBlock(" else {");
                 out.indent();
             }
-            out.line(helperName(value, cursor) + "(" + generator + ", " + expression + ");");
+            emitHelperCall(out, value, expression, generator, nativeGenerator, cursor);
             if (guard) out.endBlock();
             return;
         }
@@ -423,9 +419,15 @@ final class WriteEmitter {
         out.endBlock();
     }
 
+    private void emitHelperCall(JavaWriter out, BindingValue value, String expression, String generator,
+                                String nativeGenerator, WriteOperations cursor) {
+        boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value, cursor);
+        out.line(helperName(value, cursor) + "(" + generator + ", "
+                + (nativeHelper ? nativeGenerator + ", " : "") + expression + ");");
+    }
+
     /** Writes one wrapper layer, preserving null at roots and array positions. */
     private void emitOptional(JavaWriter out, BindingValue value, WriteOperations cursor) {
-        if (cursor.nativeOutput()) cursor.emitNativeGenerator(out, "generator", "nativeGenerator");
         out.beginBlock("if (!" + OptionalEmitter.isPresent(value.optionalKind(), "value", false) + ")");
         cursor.writeNull(out);
         out.line("return;");

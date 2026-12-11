@@ -13,8 +13,6 @@ import org.sjf4j.util.Asserts;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +29,9 @@ public final class GsonParser extends StreamingParser {
         super(Backend.GSON);
         this.reader = Asserts.notNull(reader, "reader");
     }
+
+    /** The owned native reader used by generated bindings. */
+    public JsonReader nativeParser() { return reader; }
 
     @Override
     public void end() throws IOException {
@@ -171,76 +172,22 @@ public final class GsonParser extends StreamingParser {
 
     @Override
     public Object readRaw(NodeConfig config) throws IOException {
-        JsonToken token = reader.peek();
-        switch (token) {
-            case BEGIN_OBJECT:
-                return _readRawObject(config);
-            case BEGIN_ARRAY:
-                return _readRawArray(config);
-            case STRING:
-                return reader.nextString();
-            case NUMBER:
-                return config.exactNumbers ? Numbers.parseNumberExact(reader.nextString())
-                        : Numbers.parseNumber(reader.nextString());
-            case BOOLEAN:
-                return reader.nextBoolean();
-            case NULL:
-                reader.nextNull();
-                return null;
-            default:
-                throw new BindingException("unexpected token '" + token + "'");
-        }
+        return GsonNativeReadSupport.readRaw(reader, config.exactNumbers);
     }
 
     @Override
     public Map<String, Object> readRawObject(NodeConfig config) throws IOException {
-        JsonToken token = reader.peek();
-        if (token == JsonToken.NULL) {
-            reader.nextNull();
-            return null;
-        }
-        if (token != JsonToken.BEGIN_OBJECT) {
-            throw new BindingException("expected raw object or null, but was '" + token + "'");
-        }
-        return _readRawObject(config);
+        return GsonNativeReadSupport.readRawObject(reader, config.exactNumbers);
     }
 
     @Override
     public List<Object> readRawArray(NodeConfig config) throws IOException {
-        JsonToken token = reader.peek();
-        if (token == JsonToken.NULL) {
-            reader.nextNull();
-            return null;
-        }
-        if (token != JsonToken.BEGIN_ARRAY) {
-            throw new BindingException("expected raw array or null, but was '" + token + "'");
-        }
-        return _readRawArray(config);
+        return GsonNativeReadSupport.readRawArray(reader, config.exactNumbers);
     }
 
     @Override
     public void close() {
         // Gson has no pooled parser resources; the caller owns the input.
-    }
-
-    private Map<String, Object> _readRawObject(NodeConfig config) throws IOException {
-        Map<String, Object> value = new LinkedHashMap<>();
-        reader.beginObject();
-        while (reader.hasNext()) {
-            value.put(reader.nextName(), readRaw(config));
-        }
-        reader.endObject();
-        return value;
-    }
-
-    private List<Object> _readRawArray(NodeConfig config) throws IOException {
-        List<Object> value = new ArrayList<>();
-        reader.beginArray();
-        while (reader.hasNext()) {
-            value.add(readRaw(config));
-        }
-        reader.endArray();
-        return value;
     }
 
     private static void requireValue(JsonToken token, String name) throws IOException {
