@@ -35,7 +35,47 @@ public class JsonPointer extends JsonPath {
      * Creates a pointer from raw expression and parsed segments.
      */
     protected JsonPointer(String raw, PathSegment[] segments) {
+        super(raw, _validateSegments(segments));
+    }
+
+    // Internally parsed or derived segments are already valid.
+    private JsonPointer(String raw, PathSegment[] segments, boolean trusted) {
         super(raw, segments);
+    }
+
+    private static PathSegment[] _validateSegments(PathSegment[] segments) {
+        if (segments == null || segments.length == 0 || segments[0] != PathSegment.Root.INSTANCE) {
+            throw new NodeException("JSON Pointer must start with the root segment");
+        }
+        for (int i = 1; i < segments.length; i++) {
+            PathSegment segment = segments[i];
+            if (segment == null || segment.parent() != segments[i - 1]) {
+                throw new NodeException("invalid JSON Pointer segment chain");
+            }
+            _validateSegment(segment, i == segments.length - 1);
+        }
+        return segments;
+    }
+
+    private static void _validateSegment(PathSegment segment, boolean terminal) {
+        if (segment instanceof PathSegment.Name) {
+            if (((PathSegment.Name) segment).name == null) {
+                throw new NodeException("JSON Pointer name must not be null");
+            }
+        } else if (segment instanceof PathSegment.Index) {
+            PathSegment.Index index = (PathSegment.Index) segment;
+            if (index.index < 0 || (index.pointerRaw != null
+                    && !Integer.toString(index.index).equals(index.pointerRaw))) {
+                throw new NodeException("invalid JSON Pointer index");
+            }
+        } else if (segment instanceof PathSegment.Append) {
+            String token = ((PathSegment.Append) segment).pointerRaw;
+            if (!terminal || (token != null && !"-".equals(token))) {
+                throw new NodeException("invalid JSON Pointer append segment");
+            }
+        } else {
+            throw new NodeException("unsupported JSON Pointer segment: " + segment.getClass().getName());
+        }
     }
 
     /**
@@ -56,7 +96,7 @@ public class JsonPointer extends JsonPath {
         } else {
             throw new NodeException("invalid JSON Pointer expression '" + expr + "': must start with '/'");
         }
-        return new JsonPointer(expr, segments);
+        return new JsonPointer(expr, segments, true);
     }
 
     /**
@@ -64,8 +104,19 @@ public class JsonPointer extends JsonPath {
      */
     public static JsonPointer fromLast(PathSegment lastSegment) {
         Asserts.notNull(lastSegment, "lastSegment");
-        PathSegment[] segments = PathSyntax.linearize(lastSegment);
-        return new JsonPointer(null, segments);
+        // Validate while counting the chain, rather than rescanning the array.
+        int size = 1;
+        for (PathSegment p = lastSegment; p != PathSegment.Root.INSTANCE; p = p.parent()) {
+            if (p == null) throw new NodeException("JSON Pointer must start with the root segment");
+            _validateSegment(p, p == lastSegment);
+            size++;
+        }
+        PathSegment[] segments = new PathSegment[size];
+        int idx = size - 1;
+        for (PathSegment p = lastSegment; p != null; p = p.parent()) {
+            segments[idx--] = p;
+        }
+        return new JsonPointer(null, segments, true);
     }
 
     /**
@@ -79,7 +130,7 @@ public class JsonPointer extends JsonPath {
         if (last instanceof PathSegment.Name && "-".equals(((PathSegment.Name) last).name)) {
             parentSegs[parentSegs.length - 1] = new PathSegment.Append(last.parent(), "-");
         }
-        return new JsonPointer(null, parentSegs);
+        return new JsonPointer(null, parentSegs, true);
     }
 
     /**
@@ -91,14 +142,17 @@ public class JsonPointer extends JsonPath {
     }
 
     /**
-     * Returns a child pointer with one array index segment appended. The index
-     * is not validated here; parsed JSON Pointers recognize nonnegative indexes.
+     * Returns a child pointer with one nonnegative array index segment appended.
+     * An append-only segment cannot be used as an intermediate parent.
      */
     public JsonPointer childIndex(int index) {
+        if (index < 0 || isAppend()) {
+            throw new NodeException("invalid JSON Pointer child index or append parent");
+        }
         PathSegment[] childSegs = Arrays.copyOf(segments, segments.length + 1);
         PathSegment parent = segments[segments.length - 1];
         childSegs[segments.length] = new PathSegment.Index(parent, index);
-        return new JsonPointer(null, childSegs);
+        return new JsonPointer(null, childSegs, true);
     }
 
 

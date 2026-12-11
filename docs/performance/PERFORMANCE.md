@@ -67,6 +67,38 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Patch correctness review — PR #647
+
+[First Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48864374470)
+and [final Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48867818178):
+baseline `542f73b8`, final candidate `f2a2f17f`, Temurin 25.0.5.1+2,
+2 forks, 2 x 200ms warmup and measurement. Each round compares baseline
+and candidate on its own runner; raw fork data, hardware and jar sizes
+are retained in the artifacts. Retain the correctness fixes for Set
+append, property-codec test, and programmatic pointer validation.
+Replace move's pointer formatting with decoded token-prefix comparison,
+reuse the test Access, and validate generated pointers during traversal.
+
+| Workload | First B/C | Final B/C | Final B/op before / after |
+| --- | ---: | ---: | ---: |
+| Move roundtrip | 0.561x | 1.255x | 384 / 272 |
+| Test name | 0.897x | 1.107x | 64 / 32 |
+| Test index | 0.787x | 0.817x | 64 / 120 |
+| Test nested | 0.929x | 0.955x | 64 / 120 |
+| Test root | 0.902x | 0.931x | ~0 / ~0 |
+| Generated pointer | 0.837x | 0.912x | 64 / 64 |
+
+Final append/remove, copy, ensure, replace and parse ratios are
+0.985–1.022x; add/remove is 0.938x. Indexed diff (32 elements):
+array insert 0.941x, array replace 1.010x, object insert 0.987x,
+object replace 0.952x, unchanged allocation. Test index retains a
+material cost (18.3% lower relative speed, +56 B/op); generated pointer
+validation also has a cost. Accept remaining regressions for correctness
+and simplicity; no further JIT-shape experimentation without a clear
+architectural benefit or low-cost improvement. Causes of small unrelated
+fluctuations are not established. Keep `PatchApplyBenchmark` and remove
+temporary A/B workflow. Diagnostic results only, not Full baselines.
+
 ### Indexed and Myers array diff — PR #645
 
 [First Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48852317216)
