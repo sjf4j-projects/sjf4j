@@ -519,7 +519,7 @@ in section 4 and interaction rules in section 5 qualify these cells.
 | N11 | Java array | D typed elements | D; streaming backend override | D typed mapping / bounded update | E structural row/column except byte[] column D | D | D/Y |
 | N12 | Raw Map/List/Set | D/Y according to declared container | D traversal, dynamic children | D reuse / Y untyped members | Map<String,Object> row only; E other structural targets | D/Y | Y children |
 | N13 | Object / unknown representation | Y raw Object; F typed unknown | F value | Y scalar or supported dynamic structural source; F selected conversions | Y column; E row | Y | Y |
-| N14 | Statically known local ExternalNode | D/Y adapter construction | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
+| N14 | Statically known local ExternalNode | D/Y adapter construction (native cursor when the complete plan is eligible) | F Runtime write (local adapter not inherited) | D/Y supported mutable create; E immutable create and automatic root external update | — adapter not consumed | D/Y adapter access | D/Y adapter projection |
 | N15 | ExternalNode known only to Runtime | F if delegated as unknown type; otherwise ordinary declared-type plan | F if delegated as unknown type; otherwise ordinary declared-type plan | Y/F at dynamic boundaries; no static adapter | — | Y at dynamic boundary | Y at dynamic boundary |
 | N16 | Known logical ValueCodec / NodeValue | D/Y selected codec | D/Y selected codec | D/Y selected conversion; F Runtime codec conversion | D compatible codec column; F Runtime codec column; E logical row not a supported row shape | D/Y value projection; E ordinary child traversal | D/Y encoded projection |
 | N17 | Native Optional wrappers | D wrapper with ordinary recursive content plan; E unresolved target; D/Y/F/E according to content eligibility | D transparent recursive content write; F existing backend and content fallback | D typed value conversion and source/target paths; Y dynamic content; E Optional root target update or unresolved construction | D/Y/F according to content column plan and typed target paths; E row or unsupported content | D typed reads/writes and ensure; Y dynamic suffix/descendants; E unresolved construction | D/Y/F according to content schema plan |
@@ -868,6 +868,7 @@ Current overrides to the semantic matrix:
 | --- | --- |
 | JSON Type OneOf | All seven backends compile dispatch where B01 applies |
 | CURRENT key OneOf | All seven backends compile dispatch where B03-B05 apply |
+| Local ExternalNode read | Jackson2/3 and Fastjson2: native scalar and structural traversal with the statically selected adapter when the child plan is eligible; otherwise portable traversal |
 | Known ValueCodec read | Jackson2/3 and Fastjson2: native raw scalar/Map/List with compatible initialized codec metadata; specialized built-in instructions where identity guards pass; otherwise normal read fallback |
 | Java array write | Native JSON backends direct; Simple/Snake delegate |
 | Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see WriteEmitter graph checks |

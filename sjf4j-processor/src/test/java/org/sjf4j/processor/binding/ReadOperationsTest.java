@@ -160,8 +160,9 @@ class ReadOperationsTest {
         assertNotNull(jackson2Native);
         assertTrue(jackson2Native.nativeOnly());
         assertTrue(jackson2Native.usesExpectedNameMatch());
-        assertTrue(jackson2Native.supportsScalar(Scalar.INT));
-        assertTrue(jackson2Native.supportsScalar(Scalar.CHARACTER));
+        assertEquals("parser.getIntValue()", jackson2Native.scalarRead("parser", Scalar.INT, true, false));
+        assertEquals("org.sjf4j.backend.jackson2.binding.Jackson2NativeReadSupport.readChar(parser)",
+                jackson2Native.scalarRead("parser", Scalar.CHARACTER, false, false));
         for (Backend backend : Backend.values()) {
             ReadOperations portable = ReadOperations.forBackend(backend,
                     org.sjf4j.annotation.binding.Implementation.PORTABLE);
@@ -173,8 +174,8 @@ class ReadOperationsTest {
         ReadOperations nativeReads = ReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
         assertNotNull(nativeReads);
         assertTrue(nativeReads.nativeOnly());
-        assertTrue(nativeReads.supportsScalar(Scalar.INT));
-        assertTrue(nativeReads.supportsScalar(Scalar.CHARACTER));
+        assertEquals("org.sjf4j.backend.jackson3.binding.Jackson3NativeReadSupport.readChar(parser)",
+                nativeReads.scalarRead("parser", Scalar.CHARACTER, false, false));
         assertFalse(nativeReads.usesExpectedNameMatch());
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.STRING, false, "normal"));
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.INT, true, "normal"));
