@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NodeKindTest {
 
-    enum SampleEnum { A }
+    enum SampleEnum { A, B { @Override public String toString() { return "b"; } } }
 
     static class SampleJojo extends JsonObject {}
 
@@ -34,12 +34,15 @@ class NodeKindTest {
     void classifiesPlainJavaTypes() {
         assertEquals(NodeKind.VALUE_NULL, NodeKind.plainOf(void.class));
         assertEquals(NodeKind.VALUE_NULL, NodeKind.plainOf(Void.class));
-        assertEquals(NodeKind.VALUE_STRING, NodeKind.plainOf(char.class));
+        assertEquals(NodeKind.VALUE_STRING_CHARACTER, NodeKind.plainOf(char.class));
         assertEquals(NodeKind.VALUE_BOOLEAN, NodeKind.plainOf(boolean.class));
         assertEquals(NodeKind.VALUE_NUMBER, NodeKind.plainOf(int.class));
         assertEquals(NodeKind.VALUE_STRING, NodeKind.plainOf(String.class));
-        assertEquals(NodeKind.VALUE_STRING, NodeKind.plainOf(Character.class));
-        assertEquals(NodeKind.VALUE_STRING, NodeKind.plainOf(SampleEnum.class));
+        assertEquals(NodeKind.VALUE_STRING_CHARACTER, NodeKind.plainOf(Character.class));
+        assertEquals(NodeKind.VALUE_STRING_ENUM, NodeKind.plainOf(SampleEnum.class));
+        assertEquals(NodeKind.VALUE_STRING_ENUM, NodeKind.plainOf(SampleEnum.B.getClass()));
+        assertEquals(NodeKind.VALUE_STRING_CHARACTER, NodeKind.of('c'));
+        assertEquals(NodeKind.VALUE_STRING_ENUM, NodeKind.of(SampleEnum.B));
         assertEquals(NodeKind.VALUE_NUMBER, NodeKind.plainOf(Integer.class));
         assertEquals(NodeKind.VALUE_BOOLEAN, NodeKind.plainOf(Boolean.class));
         assertEquals(NodeKind.OBJECT_MAP, NodeKind.plainOf(Collections.emptyMap().getClass()));
@@ -118,6 +121,18 @@ class NodeKindTest {
         assertEquals(NodeKind.OPTIONAL_LONG, NodeKind.of(OptionalLong.empty()));
         assertEquals(NodeKind.OPTIONAL_DOUBLE, NodeKind.of(OptionalDouble.of(1.5)));
         assertEquals(NodeKind.OPTIONAL_DOUBLE, NodeKind.of(OptionalDouble.empty()));
+    }
+
+    @Test
+    void derivesAtomicCodecKindsFromRawShapes() {
+        assertEquals(NodeKind.VALUE_CODEC_STRING, NodeKind.ofCodec(JsonType.STRING));
+        assertEquals(NodeKind.VALUE_CODEC_NUMBER, NodeKind.ofCodec(JsonType.NUMBER));
+        assertEquals(NodeKind.VALUE_CODEC_BOOLEAN, NodeKind.ofCodec(JsonType.BOOLEAN));
+        assertEquals(NodeKind.VALUE_CODEC_MAP, NodeKind.ofCodec(JsonType.OBJECT));
+        assertEquals(NodeKind.VALUE_CODEC_LIST, NodeKind.ofCodec(JsonType.ARRAY));
+        for (JsonType shape : new JsonType[]{JsonType.INTEGER, JsonType.NULL, JsonType.UNKNOWN}) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> NodeKind.ofCodec(shape));
+        }
     }
 
     @Test

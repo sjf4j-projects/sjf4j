@@ -1145,10 +1145,7 @@ public final class NodeMapper {
         while (node != null) {
             if (codec != null) {
                 Object raw = codec.valueToRaw(node);
-                if (out != null && codec.kind == NodeKind.UNKNOWN) {
-                    throw new NodeException("unsupported ValueCodec raw type " + Types.name(node));
-                }
-                return _valueRaw(raw, codec.kind, out);
+                return out == null ? raw : _valueRaw(raw, NodeKind.ofCodec(codec.rawJsonType), out);
             }
             Class<?> clazz = node.getClass();
             if (clazz == String.class) return _valueRaw(node, NodeKind.VALUE_STRING, out);

@@ -149,9 +149,6 @@ public final class Instance {
         Class<?> clazz = node.getClass();
         NodeKind kind = NodeKind.plainOf(clazz);
         if (kind == NodeKind.UNKNOWN) return inferManaged(node, clazz, property, ctx, reuseLeaf);
-        if (kind == NodeKind.VALUE_STRING && clazz != String.class) {
-            kind = clazz == Character.class ? NodeKind.VALUE_STRING_CHARACTER : NodeKind.VALUE_STRING_ENUM;
-        }
         return plain(node, kind, ctx, reuseLeaf);
     }
 
@@ -169,15 +166,25 @@ public final class Instance {
         TypeInfo ti = declared != null && declared.clazz == clazz
                 ? declared.get() : TypeRegistry.registerTypeInfo(clazz);
         if (ti.valueSet != null) return encode(node, ti.valueSet.defaultInfo);
-        NodeKind kind = ti.nodeKind(node);
-        if (kind.isOptional()) return inferOptional(node, ctx, reuseLeaf);
-        Instance result = plain(node, kind, ctx, reuseLeaf);
-        if (kind.isObject()) result.typeInfo = ti;
-        return result;
+        if (ti.oneOfInfo != null) return new Instance(node, node, NodeKind.UNKNOWN);
+        if (ti.externalNode != null) {
+            NodeKind kind = ti.externalNode.nodeKind(node);
+            Instance result = plain(node, kind, ctx, reuseLeaf);
+            if (kind.jsonType() == JsonType.OBJECT) result.typeInfo = ti;
+            return result;
+        }
+        if (ti.pojoInfo != null) {
+            Instance result = new Instance(node, node, NodeKind.OBJECT_POJO);
+            result.typeInfo = ti;
+            return result;
+        }
+        if (ti.optionalKind != null) return inferOptional(node, ctx, reuseLeaf);
+        return new Instance(node, node, NodeKind.UNKNOWN);
     }
 
     private static Instance encode(Object node, ValueInfo codec) {
-        return new Instance(node, NodeMapper.toValueRaw(node, codec, null, NodeConfig.DEFAULT), codec.kind);
+        return new Instance(node, NodeMapper.toValueRaw(node, codec, null, NodeConfig.DEFAULT),
+                NodeKind.ofCodec(codec.rawJsonType));
     }
 
     /** Optional contents have no fixed kind; only this path needs projection scratch. */
@@ -278,7 +285,7 @@ public final class Instance {
         }
 
         Instance subInstance = infer(subNode, property, ctx, true).bindPathKey(this, key);
-        if (subInstance.kind.isValueCodec()) {
+        if (subInstance != ctx.reusedLeaf() && subInstance.kind.isValueCodec()) {
             if (subInstanceCache == null) subInstanceCache = new HashMap<>();
             subInstanceCache.put(key, subInstance);
         }
@@ -299,7 +306,7 @@ public final class Instance {
         }
 
         Instance subInstance = inferLeaf(subNode, ctx).bindPathIndex(this, idx);
-        if (subInstance.kind.isValueCodec()) {
+        if (subInstance != ctx.reusedLeaf() && subInstance.kind.isValueCodec()) {
             if (subInstanceCache == null) subInstanceCache = new HashMap<>();
             subInstanceCache.put(idx, subInstance);
         }

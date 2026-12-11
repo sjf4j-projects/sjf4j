@@ -18,8 +18,6 @@ public final class ValueInfo {
     public final Class<?> valueClazz;
     public final Class<?> rawClazz;
     public final JsonType rawJsonType;
-    /** Logical atomic kind of the selected raw encoding. */
-    public final NodeKind kind;
     public final ValueCodec<Object, Object> codec;
     public final ValueCodec.StreamingValueCodec.Parser<Object> streamParser;
     public final ValueCodec.StreamingValueCodec.Generator<Object> streamGenerator;
@@ -38,14 +36,6 @@ public final class ValueInfo {
         this.valueClazz = valueClazz;
         this.rawClazz = Types.box(rawClazz);
         this.rawJsonType = NodeKind.plainOf(rawClazz).jsonType();
-        switch (rawJsonType) {
-            case STRING: this.kind = NodeKind.VALUE_CODEC_STRING; break;
-            case NUMBER: this.kind = NodeKind.VALUE_CODEC_NUMBER; break;
-            case BOOLEAN: this.kind = NodeKind.VALUE_CODEC_BOOLEAN; break;
-            case OBJECT: this.kind = NodeKind.VALUE_CODEC_MAP; break;
-            case ARRAY: this.kind = NodeKind.VALUE_CODEC_LIST; break;
-            default: this.kind = NodeKind.UNKNOWN;
-        }
         this.codec = (ValueCodec<Object, Object>) codec;
         if (codec instanceof ValueCodec.StreamingValueCodec) {
             ValueCodec.StreamingValueCodec<Object, Object> streaming =
@@ -102,7 +92,6 @@ public final class ValueInfo {
         this.valueClazz = info.valueClazz;
         this.rawClazz = info.rawClazz;
         this.rawJsonType = info.rawJsonType;
-        this.kind = info.kind;
         this.codec = info.codec;
         this.streamParser = info.streamParser;
         this.streamGenerator = info.streamGenerator;
