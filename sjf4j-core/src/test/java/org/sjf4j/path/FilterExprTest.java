@@ -122,8 +122,16 @@ class FilterExprTest {
     @Test
     void comparesResolvedMissingSeparatelyFromNullAndUnknown() {
         Object missing = NodeWalker.MISSING;
-        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, missing, NodeKind.MISSING, null, NodeKind.MISSING));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, missing, NodeKind.MISSING, missing, NodeKind.MISSING));
         assertTrue(FilterExpr.compare(FilterExpr.Op.LE, missing, NodeKind.MISSING, missing, null));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.GE, missing, null, missing, NodeKind.MISSING));
+        assertTrue(FilterExpr.compare(FilterExpr.Op.EQ, missing, null, missing, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.NE, missing, NodeKind.MISSING, missing, NodeKind.MISSING));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.GT, missing, NodeKind.MISSING, missing, NodeKind.MISSING));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.LT, missing, NodeKind.MISSING, missing, NodeKind.MISSING));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.NIN, missing, NodeKind.MISSING, Collections.emptyList(), null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.NIN, null, NodeKind.VALUE_NULL, missing, null));
+        assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, null, NodeKind.VALUE_NULL, missing, NodeKind.MISSING));
         assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, missing, NodeKind.MISSING, null, NodeKind.VALUE_NULL));
         assertFalse(FilterExpr.compare(FilterExpr.Op.EQ, missing, NodeKind.MISSING, new Object(), NodeKind.UNKNOWN));
         assertTrue(FilterExpr.compare(FilterExpr.Op.NE, missing, NodeKind.MISSING, null, NodeKind.VALUE_NULL));

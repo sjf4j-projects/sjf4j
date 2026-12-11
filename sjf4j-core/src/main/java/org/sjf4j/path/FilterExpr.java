@@ -556,6 +556,7 @@ public interface FilterExpr {
      * Evaluates comparison operators with JSONPath Nothing semantics.
      * Non-null kinds identify already converted ValueRaw values. A null kind
      * requests conversion of an ordinary node, e.g. for direct API calls.
+     * Missing operands carry the NodeWalker.MISSING sentinel, not Access.node.
      */
     static boolean compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
         // Keep the common resolved numeric ordering path small enough to inline
@@ -574,10 +575,8 @@ public interface FilterExpr {
     }
 
     static boolean _compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
-        boolean aMissing = ak == NodeKind.MISSING || a == NodeWalker.MISSING;
-        boolean bMissing = bk == NodeKind.MISSING || b == NodeWalker.MISSING;
-        if (aMissing || bMissing) {
-            boolean bothMissing = aMissing && bMissing;
+        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) {
+            boolean bothMissing = a == b;
             switch (op) {
                 case EQ:
                 case LE:
