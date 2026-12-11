@@ -124,18 +124,6 @@ class NodeKindTest {
     }
 
     @Test
-    void derivesAtomicCodecKindsFromRawShapes() {
-        assertEquals(NodeKind.VALUE_CODEC_STRING, NodeKind.ofCodec(JsonType.STRING));
-        assertEquals(NodeKind.VALUE_CODEC_NUMBER, NodeKind.ofCodec(JsonType.NUMBER));
-        assertEquals(NodeKind.VALUE_CODEC_BOOLEAN, NodeKind.ofCodec(JsonType.BOOLEAN));
-        assertEquals(NodeKind.VALUE_CODEC_MAP, NodeKind.ofCodec(JsonType.OBJECT));
-        assertEquals(NodeKind.VALUE_CODEC_LIST, NodeKind.ofCodec(JsonType.ARRAY));
-        for (JsonType shape : new JsonType[]{JsonType.INTEGER, JsonType.NULL, JsonType.UNKNOWN}) {
-            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> NodeKind.ofCodec(shape));
-        }
-    }
-
-    @Test
     void classifiesManagedValues() {
         assertEquals(NodeKind.VALUE_NULL, NodeKind.of(null));
         assertEquals(NodeKind.OBJECT_POJO, NodeKind.of(new PlainPojo()));

@@ -112,32 +112,25 @@ public enum NodeKind {
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
         if (ti.valueSet != null) {
-            return ofCodec(ti.valueSet.defaultInfo.rawJsonType);
+            switch (ti.valueSet.defaultInfo.rawJsonType) {
+                case STRING: return VALUE_CODEC_STRING;
+                case NUMBER: return VALUE_CODEC_NUMBER;
+                case BOOLEAN: return VALUE_CODEC_BOOLEAN;
+                case OBJECT: return VALUE_CODEC_MAP;
+                case ARRAY: return VALUE_CODEC_LIST;
+                default: throw new IllegalStateException("unsupported ValueCodec raw JSON type");
+            }
         } else if (ti.oneOfInfo != null) {
-            return UNKNOWN;
+            return NodeKind.UNKNOWN;
         } else if (ti.externalNode != null) {
             return ti.externalNode.nodeKind(node);
         } else if (ti.pojoInfo != null) {
-            return OBJECT_POJO;
+            return NodeKind.OBJECT_POJO;
         } else if (ti.optionalKind != null) {
             return ti.optionalKind;
         }
-        return UNKNOWN;
-    }
 
-    /**
-     * Returns the atomic codec kind for a supported raw JSON shape.
-     * Map/List encodings remain atomic even though their raw shape is OBJECT/ARRAY.
-     */
-    public static NodeKind ofCodec(JsonType rawJsonType) {
-        switch (rawJsonType) {
-            case STRING: return VALUE_CODEC_STRING;
-            case NUMBER: return VALUE_CODEC_NUMBER;
-            case BOOLEAN: return VALUE_CODEC_BOOLEAN;
-            case OBJECT: return VALUE_CODEC_MAP;
-            case ARRAY: return VALUE_CODEC_LIST;
-            default: throw new IllegalArgumentException("unsupported ValueCodec raw JSON type: " + rawJsonType);
-        }
+        return NodeKind.UNKNOWN;
     }
 
     /**
