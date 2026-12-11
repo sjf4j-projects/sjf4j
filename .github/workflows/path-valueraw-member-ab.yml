@@ -1,5 +1,5 @@
-# Temporary P0 diagnostics; remove before merging.
-name: Path ValueRaw Member Quick A/B
+# Temporary focused regression confirmation; remove before merge.
+name: Path ValueRaw Focused Confirmation
 
 on:
   pull_request:
@@ -10,23 +10,25 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: path-valueraw-member-ab-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
-  benchmark:
+  confirm:
     if: github.head_ref == 'perf/valueraw-member-access'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        group: [map, jsonnode, pojo]
+        include:
+          - query: map_descendant
+            size: 10
+          - query: map_wildcard
+            size: 100
+          - query: jsonnode_slice
+            size: 100
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fe601e8c29ad34137eaa4701bd4d433ef4a1de30
+          ref: f6aa7c432a1c2d9bc81a2ad551d07164d40d732c
           path: baseline
       - uses: actions/checkout@v4
         with:
@@ -41,52 +43,60 @@ jobs:
         run: |
           mkdir -p results
           { lscpu; java -version 2>&1; git -C baseline rev-parse HEAD; git -C candidate rev-parse HEAD; } | tee results/runner.txt
-      - name: Build benchmark jars
+      - name: Build both benchmark jars
         run: |
-          (cd baseline && ./gradlew :sjf4j-testbench:jmhJar :sjf4j-core:jar)
-          (cd candidate && ./gradlew :sjf4j-testbench:jmhJar :sjf4j-core:jar)
-          for side in baseline candidate; do
-            find "$side/sjf4j-core/build/libs" -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -printf '%s %p\n'
-          done | tee results/jar-sizes.txt
-      - name: Run same-runner Quick A/B
+          (cd baseline && ./gradlew :sjf4j-testbench:jmhJar)
+          (cd candidate && ./gradlew :sjf4j-testbench:jmhJar)
+      - name: Confirm exact suspect cases (same runner)
         shell: bash
+        env:
+          QUERY: ${{ matrix.query }}
+          SIZE: ${{ matrix.size }}
         run: |
           set -euo pipefail
-          group="${{ matrix.group }}"
           for side in baseline candidate; do
-            (cd "$side" && PATH_SKIP_BUILD=1 bash scripts/benchmark-path.sh quick "$group" "../results/$side")
+            jar="$(find "$side/sjf4j-testbench/build/libs" -maxdepth 1 -name '*-jmh.jar' -print -quit)"
+            java -jar "$jar" "^org\.sjf4j\.testbench\.path\.PathFullBenchmark\.${QUERY}_(jayway|runtime|compiled)$" \
+              -p "sizeKb=$SIZE" -t 1 -f 3 -wi 3 -i 3 -w 500ms -r 500ms -prof gc \
+              -rf json -rff "results/$side.json" | tee "results/$side.log"
           done
-      - name: Summarize ratios and allocations
+      - name: Summarize diagnostic relative performance
         shell: bash
         run: |
-          python3 - "${{ matrix.group }}" <<'PY' | tee results/report.md >> "$GITHUB_STEP_SUMMARY"
-          import json, sys
-          group = sys.argv[1]
-          def load(side):
-              with open(f"results/{side}/path-{group}.json") as f:
-                  return {(r["benchmark"].rsplit(".", 1)[1], r["params"]["sizeKb"]): r for r in json.load(f)}
-          before, after = load("baseline"), load("candidate")
-          assert before.keys() == after.keys()
-          def score(rows, method, size):
-              return rows[method, size]["primaryMetric"]["score"]
-          def alloc(rows, method, size):
-              return rows[method, size]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
-          print("## Quick A/B (same runner; diagnostic only)")
-          print("| Reference / measured | Size | Before | After | Change | Measured B/op before | After |")
-          print("|---|---:|---:|---:|---:|---:|---:|")
-          for query in ("filter", "direct", "wildcard", "descendant", "slice"):
-              prefix = f"{group}_{query}_"
-              pairs = [("runtime", "compiled")] if group == "pojo" else [("jayway", "runtime"), ("jayway", "compiled")]
-              for ref, measured in pairs:
-                  for size in ("1", "10", "100"):
-                      old = score(before, prefix + ref, size) / score(before, prefix + measured, size)
-                      new = score(after, prefix + ref, size) / score(after, prefix + measured, size)
-                      print(f"| {prefix + ref} / {prefix + measured} | {size}KB | {old:.3f}x | {new:.3f}x | {(new/old-1)*100:+.2f}% | {alloc(before, prefix + measured, size):.2f} | {alloc(after, prefix + measured, size):.2f} |")
-          print("\nRuntime / Compiled on POJO is a relative control, not an isolated Runtime speedup.")
+          python3 - <<'PY' | tee results/report.md >> "$GITHUB_STEP_SUMMARY"
+          import json, math
+          def read(side):
+              with open(f"results/{side}.json") as f:
+                  rows = json.load(f)
+              assert len(rows) == 3
+              result = {}
+              for row in rows:
+                  name = row["benchmark"].rsplit("_", 1)[1]
+                  metric = row["primaryMetric"]
+                  assert metric["scoreUnit"] == "ns/op"
+                  raw = metric["rawData"]
+                  assert len(raw) == 3 and all(len(fork) == 3 for fork in raw)
+                  means = [sum(fork) / len(fork) for fork in raw]
+                  assert all(math.isfinite(x) and x > 0 for x in means)
+                  result[name] = (sum(sorted(means)[:2]) / 2, row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"], means)
+              assert set(result) == {"jayway", "runtime", "compiled"}
+              return result
+          before, after = read("baseline"), read("candidate")
+          print("## Focused confirmation (3 forks, best 2 mean; diagnostic only)")
+          print("| Reference / measured | Before | After | Change | B/op before | After |")
+          print("|---|---:|---:|---:|---:|---:|")
+          for measured in ("runtime", "compiled"):
+              old = before["jayway"][0] / before[measured][0]
+              new = after["jayway"][0] / after[measured][0]
+              print(f"| Jayway / {measured} | {old:.3f}x | {new:.3f}x | {(new/old-1)*100:+.2f}% | {before[measured][1]:.2f} | {after[measured][1]:.2f} |")
+          print("\nRaw per-fork means (ns/op):")
+          for side, rows in (("baseline", before), ("candidate", after)):
+              for name, (_, _, means) in rows.items():
+                  print(f"- {side} {name}: {means}")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: path-valueraw-member-ab-${{ matrix.group }}-${{ github.run_id }}
+          name: path-valueraw-confirm-${{ matrix.query }}-${{ github.run_id }}
           path: results/
           retention-days: 30

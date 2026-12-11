@@ -68,7 +68,8 @@ class CodeGenerationIntegrationTest {
 
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(source.contains("GsonNativeReadSupport.readRaw(nativeParser, false)"), source);
+        assertTrue(source.contains("parser.readRaw(NodeConfig.DEFAULT)"), source);
+        assertFalse(source.contains(".nativeParser()"), source);
         assertFalse(source.contains("(Object) parser.readRaw(NodeConfig.DEFAULT)"), source);
         assertFalse(source.contains("StreamingIO.readRaw(parser)"), source);
     }

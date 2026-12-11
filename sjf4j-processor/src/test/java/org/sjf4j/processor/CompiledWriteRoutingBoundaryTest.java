@@ -35,7 +35,7 @@ class CompiledWriteRoutingBoundaryTest {
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             if ("SIMPLE".equals(backend)) {
                 assertFalse(generated.contains("private static void _writeString("), backend);
-            } else if (backend.startsWith("JACKSON")) {
+            } else if (backend.startsWith("JACKSON") || "GSON".equals(backend)) {
                 assertTrue(generated.contains("private static void _writeString("), backend);
                 assertTrue(generated.contains(" generator, String value)"), backend);
                 assertTrue(generated.contains("_writeString(generator,"), backend);
