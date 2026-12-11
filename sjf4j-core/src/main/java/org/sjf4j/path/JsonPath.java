@@ -1569,6 +1569,7 @@ public class JsonPath {
         if (end <= 1) return PathSupport.valueRaw(container, access);
         Object owner = _findOne(container, 1, end - 1, access);
         if (owner == NodeWalker.MISSING || owner == null) return NodeWalker.MISSING;
+
         PathSegment tail = segments[end - 1];
         if (tail instanceof PathSegment.Name) {
             return PathSupport.valueRawInObject(owner, ((PathSegment.Name) tail).name, access);
