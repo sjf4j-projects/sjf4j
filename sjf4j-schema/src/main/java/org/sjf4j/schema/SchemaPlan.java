@@ -138,7 +138,7 @@ public final class SchemaPlan {
     boolean evaluate(Object node, PathSegment instancePs, ValidationContext ctx) {
         Asserts.notNull(ctx, "ctx");
         try {
-            return evaluate(Instance.infer(node), instancePs, ctx);
+            return evaluate(Instance.infer(node, ctx), instancePs, ctx);
         } catch (ValidationException failure) {
             if (!ctx.isAbortFailure(failure)) throw failure;
             return false;

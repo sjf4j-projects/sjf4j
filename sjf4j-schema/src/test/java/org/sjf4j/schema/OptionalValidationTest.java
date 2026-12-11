@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeKind;
 import org.sjf4j.annotation.node.NodeProperty;
 
 import java.time.Instant;
@@ -28,24 +29,31 @@ class OptionalValidationTest {
     @Test
     void instancePreservesOriginalAndReusesLeafWithoutStaleRawValue() {
         Object wrapped = Optional.of(OptionalInt.of(7));
-        Instance leaf = Instance.infer(null);
-        assertSame(leaf, Instance.infer(wrapped, leaf));
+        ValidationContext ctx = new ValidationContext(true, false, true);
+        Instance leaf = ctx.reusedLeaf();
+        assertSame(leaf, Instance.inferLeaf(wrapped, ctx));
         assertSame(wrapped, leaf.node());
         assertEquals(7, leaf.raw());
         assertEquals(JsonType.NUMBER, leaf.jsonType());
-        assertFalse(leaf.converted());
+        assertFalse(leaf.kind().isValueCodec());
 
         Object empty = Optional.of(OptionalLong.empty());
-        assertSame(leaf, Instance.infer(empty, leaf));
+        assertSame(leaf, Instance.inferLeaf(empty, ctx));
         assertSame(empty, leaf.node());
         assertNull(leaf.raw());
         assertEquals(JsonType.NULL, leaf.jsonType());
-        assertFalse(leaf.converted());
+        assertFalse(leaf.kind().isValueCodec());
 
-        assertSame(leaf, Instance.infer("plain", leaf));
+        assertSame(leaf, Instance.inferLeaf("plain", ctx));
         assertEquals("plain", leaf.node());
         assertEquals("plain", leaf.raw());
         assertEquals(JsonType.STRING, leaf.jsonType());
+        assertSame(leaf, Instance.inferLeaf('x', ctx));
+        assertEquals(NodeKind.VALUE_STRING_CHARACTER, leaf.kind());
+        assertSame(leaf, Instance.inferLeaf(Thread.State.NEW, ctx));
+        assertEquals(NodeKind.VALUE_STRING_ENUM, leaf.kind());
+        assertSame(leaf, Instance.inferLeaf(1, ctx));
+        assertEquals(NodeKind.VALUE_NUMBER, leaf.kind());
 
         JsonObject object = JsonObject.of("x", 1);
         Object container = Optional.of(Optional.of(object));
@@ -53,7 +61,7 @@ class OptionalValidationTest {
         assertSame(container, instance.node());
         assertSame(object, instance.raw());
         assertEquals(JsonType.OBJECT, instance.jsonType());
-        assertFalse(instance.converted());
+        assertFalse(instance.kind().isValueCodec());
     }
 
     @Test
@@ -176,8 +184,9 @@ class OptionalValidationTest {
         Object wrapped = Optional.of(Optional.of(scalar));
         Instance instance = Instance.infer(wrapped);
         assertSame(wrapped, instance.node());
-        assertTrue(instance.converted());
+        assertTrue(instance.kind().isValueCodec());
         assertEquals(JsonType.STRING, instance.jsonType());
+        assertEquals(NodeKind.VALUE_CODEC_STRING, instance.kind());
         assertEquals("value", instance.raw());
         assertTrue(plan("{\"type\":\"string\",\"const\":\"value\"}").isValid(wrapped));
 

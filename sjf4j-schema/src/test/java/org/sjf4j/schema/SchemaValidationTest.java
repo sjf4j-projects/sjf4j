@@ -3,6 +3,7 @@ package org.sjf4j.schema;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeKind;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.annotation.node.NodeValue;
 import org.sjf4j.annotation.node.RawToValue;
@@ -63,7 +64,8 @@ public class SchemaValidationTest {
 
         assertSame(value, node.node());
         assertEquals(JsonType.OBJECT, node.jsonType());
-        assertFalse(node.converted());
+        assertEquals(NodeKind.OBJECT_POJO, node.kind());
+        assertFalse(node.kind().isValueCodec());
     }
 
     @Test
@@ -72,7 +74,7 @@ public class SchemaValidationTest {
         Instance instance = Instance.infer(value);
 
         assertSame(value, instance.node());
-        assertTrue(instance.converted());
+        assertTrue(instance.kind().isValueCodec());
         assertEquals("value", instance.raw());
         assertEquals(JsonType.STRING, instance.jsonType());
         assertEquals(1, value.encodes);
@@ -85,10 +87,10 @@ public class SchemaValidationTest {
         assertTrue(JsonSchema.fromJson("{\"enum\":[\"value\"]}").formulate().isValid(value));
 
         // Reusing the wrapper must never expose a stale converted value.
-        instance.reuse("plain", JsonType.STRING, false);
+        instance.reuse("plain", "plain", NodeKind.VALUE_STRING);
         assertEquals("plain", instance.node());
         assertEquals("plain", instance.raw());
-        assertFalse(instance.converted());
+        assertFalse(instance.kind().isValueCodec());
     }
 
     @Test
@@ -98,7 +100,8 @@ public class SchemaValidationTest {
         assertSame(objectValue, mapInstance.node());
         assertEquals(Collections.emptyMap(), mapInstance.raw());
         assertEquals(JsonType.UNKNOWN, mapInstance.jsonType());
-        assertTrue(mapInstance.converted());
+        assertEquals(NodeKind.VALUE_CODEC_MAP, mapInstance.kind());
+        assertTrue(mapInstance.kind().isValueCodec());
         assertTrue(JsonSchema.fromJson("{\"const\":{}}").formulate().isValid(objectValue));
         assertFalse(JsonSchema.fromJson("{\"type\":\"object\"}").formulate().isValid(objectValue));
 
@@ -107,6 +110,7 @@ public class SchemaValidationTest {
         assertSame(listValue, listInstance.node());
         assertEquals(Collections.emptyList(), listInstance.raw());
         assertEquals(JsonType.UNKNOWN, listInstance.jsonType());
+        assertEquals(NodeKind.VALUE_CODEC_LIST, listInstance.kind());
         assertTrue(JsonSchema.fromJson("{\"const\":[]}").formulate().isValid(listValue));
         assertFalse(JsonSchema.fromJson("{\"type\":\"array\"}").formulate().isValid(listValue));
     }

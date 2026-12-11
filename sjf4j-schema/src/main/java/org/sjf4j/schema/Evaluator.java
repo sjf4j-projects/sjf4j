@@ -493,10 +493,10 @@ interface Evaluator {
             boolean valid;
             // The fast paths are safe even with custom codecs: they apply only
             // when the encoded JSON text is the Java type's standard spelling.
-            if (instance.converted() && raw instanceof String && "uuid".equals(format)
+            if (instance.kind().isValueCodec() && raw instanceof String && "uuid".equals(format)
                     && node instanceof UUID && raw.equals(node.toString())) {
                 valid = true;
-            } else if (instance.converted() && raw instanceof String
+            } else if (instance.kind().isValueCodec() && raw instanceof String
                     && node instanceof URI
                     && ("uri".equals(format) || "uri-reference".equals(format))
                     && raw.equals(node.toString())) {
@@ -735,7 +735,7 @@ interface Evaluator {
             if (properties != null) {
                 SchemaPlan plan = properties.get(key);
                 if (plan != null) {
-                    Instance subInstance = instance.inferSubByKey(key, value, property, ctx.reusedLeaf());
+                    Instance subInstance = instance.inferSubByKey(key, value, property, ctx);
                     PathSegment cps = ps == null ? null : new PathSegment.Name(ps, key);
                     boolean subResult = plan.evaluate(subInstance, cps, ctx);
                     if (subResult) instance.markEvaluated(propIdx);
@@ -750,7 +750,7 @@ interface Evaluator {
                     if (patterns[i].find(key)) {
                         SchemaPlan plan = patternPlans[i];
                         if (plan != null) {
-                            Instance subInstance = instance.inferSubByKey(key, value, property, ctx.reusedLeaf());
+                            Instance subInstance = instance.inferSubByKey(key, value, property, ctx);
                             PathSegment cps = ps == null ? null : new PathSegment.Name(ps, key);
                             boolean subResult = plan.evaluate(subInstance, cps, ctx);
                             if (subResult) instance.markEvaluated(propIdx);
@@ -763,7 +763,7 @@ interface Evaluator {
             }
 
             if (additionalPropertiesPlan != null && !matched) {
-                Instance subInstance = instance.inferSubByKey(key, value, property, ctx.reusedLeaf());
+                Instance subInstance = instance.inferSubByKey(key, value, property, ctx);
                 PathSegment cps = ps == null ? null : new PathSegment.Name(ps, key);
                 boolean subResult = additionalPropertiesPlan.evaluate(subInstance, cps, ctx);
                 if (subResult) instance.markEvaluated(propIdx);
@@ -944,7 +944,7 @@ interface Evaluator {
                 ctx.pushIgnoreError();
                 boolean probed;
                 try {
-                    probed = propertyNamesPlan.evaluate(Instance.infer(key, ctx.reusedLeaf()), ps, ctx);
+                    probed = propertyNamesPlan.evaluate(Instance.inferLeaf(key, ctx), ps, ctx);
                 } finally {
                     if (annotationMark >= 0) ctx.rollbackAnnotations(annotationMark);
                     ctx.popIgnoreError();
@@ -1063,14 +1063,14 @@ interface Evaluator {
 //            final boolean[] result = new boolean[] {true};
 //            boolean shouldAbort = NodeWalker.anyMatchInArray(instance.raw(), (i, sub) -> {
 //                if (prefixItemsPlans != null && i < prefixItemsPlans.length) {
-//                    InstancedNode subInstance = instance.inferSubByIndex(i, sub, ctx.reusedLeaf());
+//                    InstancedNode subInstance = instance.inferSubByIndex(i, sub, ctx);
 //                    PathSegment cps = ps == null ? null : new PathSegment.Index(ps, i);
 //                    boolean subResult = prefixItemsPlans[i].evaluate(subInstance, cps, ctx);
 //                    result[0] = result[0] && subResult;
 //                    if (!subResult && ctx.isFailFast()) return true;
 //                    if (result[0]) instance.markEvaluated(i);
 //                } else if (itemsPlan != null) {
-//                    InstancedNode subInstance = instance.inferSubByIndex(i, sub, ctx.reusedLeaf());
+//                    InstancedNode subInstance = instance.inferSubByIndex(i, sub, ctx);
 //                    PathSegment cps = ps == null ? null : new PathSegment.Index(ps, i);
 //                    boolean subResult = itemsPlan.evaluate(subInstance, cps, ctx);
 //                    result[0] = result[0] && subResult;
@@ -1086,7 +1086,7 @@ interface Evaluator {
             int i = 0;
             if (prefixItemsPlans != null) {
                 for (; i < prefixItemsPlans.length && it.hasNext(); i++) {
-                    Instance subInstance = instance.inferSubByIndex(i, it.next(), ctx.reusedLeaf());
+                    Instance subInstance = instance.inferSubByIndex(i, it.next(), ctx);
                     PathSegment cps = ps == null ? null : new PathSegment.Index(ps, i);
                     boolean subResult = prefixItemsPlans[i].evaluate(subInstance, cps, ctx);
                     result = result && subResult;
@@ -1097,7 +1097,7 @@ interface Evaluator {
 
             if (itemsPlan != null) {
                 for (; it.hasNext(); i++) {
-                    Instance subInstance = instance.inferSubByIndex(i, it.next(), ctx.reusedLeaf());
+                    Instance subInstance = instance.inferSubByIndex(i, it.next(), ctx);
                     PathSegment cps = ps == null ? null : new PathSegment.Index(ps, i);
                     boolean subResult = itemsPlan.evaluate(subInstance, cps, ctx);
                     result = result && subResult;
@@ -1187,7 +1187,7 @@ interface Evaluator {
                 ctx.pushIgnoreError();
                 boolean result;
                 try {
-                    Instance subInstance = instance.inferSubByIndex(i, subActual, ctx.reusedLeaf());
+                    Instance subInstance = instance.inferSubByIndex(i, subActual, ctx);
                     PathSegment cps = ps == null ? null : new PathSegment.Index(ps, i);
                     result = containsPlan.evaluate(subInstance, cps, ctx);
                 } finally {
@@ -1516,7 +1516,7 @@ interface Evaluator {
                     for (int i = 0; it.hasNext(); i++) {
                         Object subActual = it.next();
                         if (!merged.get(i)) {
-                            Instance subInstance = instance.inferSubByIndex(i, subActual, ctx.reusedLeaf());
+                            Instance subInstance = instance.inferSubByIndex(i, subActual, ctx);
                             PathSegment cps = ps == null ? null : new PathSegment.Index(ps, i);
                             boolean subResult = unevaluatedItemsPlan.evaluate(subInstance, cps, ctx);
                             if (subResult) instance.markEvaluated(i);
@@ -1603,7 +1603,7 @@ interface Evaluator {
 
         private boolean evaluateProperty(Instance instance, int propIdx, String key, Object value,
                                          PropertyInfo property, PathSegment ps, ValidationContext ctx) {
-            Instance subInstance = instance.inferSubByKey(key, value, property, ctx.reusedLeaf());
+            Instance subInstance = instance.inferSubByKey(key, value, property, ctx);
             PathSegment cps = ps == null ? null : new PathSegment.Name(ps, key);
             boolean valid = unevaluatedPropertiesPlan.evaluate(subInstance, cps, ctx);
             if (valid) instance.markEvaluated(propIdx);

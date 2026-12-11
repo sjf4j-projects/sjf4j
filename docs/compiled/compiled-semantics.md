@@ -77,6 +77,12 @@ These APIs establish the Runtime contract; existing generated Validator,
 Navigator and Mapping selection behavior is unchanged until their separate
 integration work.
 
+Runtime schema `Instance` retains the original node and its ValueRaw representation,
+with `NodeKind` as the source of logical shape and codec classification. Plain OBNT
+bypasses projection; managed values use `NodeMapper.toValueRaw` with resolved
+declared metadata where available. Validation-scoped scratch and encoded-child
+caches avoid per-node projection holders and repeated codec encoding.
+
 ## 1. Responsibilities
 
 | Layer | Owns | Must not own |

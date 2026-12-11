@@ -1141,6 +1141,16 @@ public final class NodeMapper {
      */
     public static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
                                     NodeConfig config) {
+        return toValueRaw(node, codec, null, out, config);
+    }
+
+    /**
+     * Converts ValueRaw using already resolved metadata for the input class.
+     * The supplied metadata must describe the original node; Optional contents
+     * are resolved independently. Null means resolve metadata on demand.
+     */
+    public static Object toValueRaw(Object node, ValueInfo codec, TypeInfo resolvedType,
+                                    NodeWalker.Access out, NodeConfig config) {
         Asserts.notNull(config, "config");
         while (node != null) {
             if (codec != null) {
@@ -1168,7 +1178,8 @@ public final class NodeMapper {
                 return out == null ? node : _valueRaw(node, NodeKind.plainOf(clazz), out);
             }
 
-            TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
+            TypeInfo ti = resolvedType != null ? resolvedType : TypeRegistry.registerTypeInfo(clazz);
+            resolvedType = null;
             if (ti.valueSet != null) {
                 codec = ti.requireValueInfo(config.valueFormat(clazz));
                 continue;
