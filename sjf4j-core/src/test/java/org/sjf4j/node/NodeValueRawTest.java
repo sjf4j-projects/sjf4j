@@ -333,6 +333,31 @@ class NodeValueRawTest {
     }
 
     @Test
+    void duplicateDetectionEncodesEachVisitedCodecOnce() {
+        NullableText first = new NullableText("Aa");
+        NullableText collision = new NullableText("BB"); // same String hash
+        NullableText duplicate = new NullableText("Aa");
+        assertTrue(NodeWalker.hasDuplicateInArray(Arrays.asList(first, collision,
+                Optional.of(duplicate)), DEFAULT));
+        assertEquals(1, first.encodes);
+        assertEquals(1, collision.encodes);
+        assertEquals(1, duplicate.encodes);
+
+        assertTrue(NodeWalker.hasDuplicateInArray(Arrays.asList("x", new NullableText("x")), DEFAULT));
+        assertTrue(NodeWalker.hasDuplicateInArray(Arrays.asList(new NullableText("x"), "x"), DEFAULT));
+        assertTrue(NodeWalker.hasDuplicateInArray(Arrays.asList(new NullableText(null),
+                new NullableText(null)), DEFAULT));
+        assertFalse(NodeWalker.hasDuplicateInArray(Arrays.asList(new NullableText(null), null), DEFAULT));
+        assertFalse(NodeWalker.hasDuplicateInArray(Arrays.asList(null, new NullableText(null)), DEFAULT));
+        assertTrue(NodeWalker.hasDuplicateInArray(Arrays.asList(Optional.of(WHEN), 2000L), EPOCH));
+        assertFalse(NodeWalker.hasDuplicateInArray(Arrays.asList(Optional.of(WHEN), 2000L), DEFAULT));
+        assertTrue(NodeWalker.hasDuplicateInArray(Arrays.asList(new EncodedList(Arrays.asList(1, 2)),
+                new EncodedList(Arrays.asList(1, 2))), DEFAULT));
+        assertFalse(NodeWalker.hasDuplicateInArray(Arrays.asList(new EncodedList(Arrays.asList(1, 2)),
+                Arrays.asList(1, 2)), DEFAULT));
+    }
+
+    @Test
     void equalityRetainsPresenceAndTransparentOptionalSemantics() {
         Map<String, Object> present = Collections.singletonMap("x", Optional.empty());
         assertEquivalent(present, Collections.singletonMap("x", null), DEFAULT);
@@ -408,8 +433,9 @@ class NodeValueRawTest {
     @NodeValue
     static class NullableText {
         final String raw;
+        int encodes;
         NullableText(String raw) { this.raw = raw; }
-        @ValueToRaw String encode() { return raw; }
+        @ValueToRaw String encode() { encodes++; return raw; }
         @RawToValue static NullableText decode(String raw) { return new NullableText(raw); }
     }
 

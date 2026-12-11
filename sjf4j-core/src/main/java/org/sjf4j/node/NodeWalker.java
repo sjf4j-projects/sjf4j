@@ -1894,20 +1894,53 @@ public final class NodeWalker {
 
         Object[] table = new Object[capacity];
         int[] hashes = new int[capacity];
+        // Only codec encodings need to retain their resolved kind across probes.
+        NodeKind[] codecKinds = null;
+        Access access = null;
         int mask = capacity - 1;
         while (it.hasNext()) {
             Object value = it.next();
-            int hash = hash(value, config);
+            NodeKind codecKind = null;
+            int hash;
+            if (value == null || value instanceof Number
+                    || value instanceof String || value instanceof Boolean) {
+                hash = hash(value, config);
+            } else {
+                NodeKind kind = NodeKind.of(value);
+                if (kind.isOptional()) {
+                    value = Optionals.unwrapAll(value);
+                    kind = NodeKind.of(value);
+                }
+                if (kind.isValueCodec()) {
+                    if (access == null) access = new Access();
+                    NodeMapper.toValueRaw(value, null, access, config);
+                    value = access.node;
+                    kind = access.kind;
+                    codecKind = kind;
+                }
+                hash = hash(value, kind, config);
+            }
             int slot = (hash ^ (hash >>> 16)) & mask;
             while (true) {
                 Object previous = table[slot];
                 if (previous == null) {
                     table[slot] = value == null ? NULL_ARRAY_ITEM : value;
                     hashes[slot] = hash;
+                    if (codecKind != null) {
+                        if (codecKinds == null) codecKinds = new NodeKind[capacity];
+                        codecKinds[slot] = codecKind;
+                    }
                     break;
                 }
-                if (hashes[slot] == hash && equals(previous == NULL_ARRAY_ITEM ? null : previous, value, config)) {
-                    return true;
+                if (hashes[slot] == hash) {
+                    if (previous == NULL_ARRAY_ITEM) previous = null;
+                    NodeKind previousKind = codecKinds == null ? null : codecKinds[slot];
+                    if (previousKind == null && codecKind == null) {
+                        if (equals(previous, value, config)) return true;
+                    } else if (equals(previous, previousKind == null ? NodeKind.of(previous) : previousKind,
+                            value, codecKind == null ? NodeKind.of(value) : codecKind, config)) {
+                        return true;
+                    }
                 }
                 slot = (slot + 1) & mask;
             }

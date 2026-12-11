@@ -1,0 +1,79 @@
+# Temporary same-runner diagnostic; remove before merge.
+name: Duplicate ValueRaw Quick A/B
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/duplicate-valueraw-ab.yml'
+      - 'sjf4j-core/src/main/java/org/sjf4j/node/NodeWalker.java'
+      - 'sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/node/ValueRawDuplicateBenchmark.java'
+permissions:
+  contents: read
+concurrency:
+  group: duplicate-valueraw-ab-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    if: github.head_ref == 'perf/unique-items-valueraw'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 70776fdef7ecb5fa55355ce49db272ac93eb5d8a
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build identical workloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp candidate/sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/node/ValueRawDuplicateBenchmark.java baseline/sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/node/ValueRawDuplicateBenchmark.java
+          mkdir -p results
+          { lscpu; java -version 2>&1; } > results/runner.txt
+          for side in baseline candidate; do
+            git -C "$side" rev-parse HEAD >> results/runner.txt
+            (cd "$side" && ./gradlew :sjf4j-core:jar :sjf4j-testbench:jmhJar)
+            wc -c "$side"/sjf4j-core/build/libs/*.jar >> results/jar-sizes.txt
+          done
+      - name: Run same-runner Quick A/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          for side in baseline candidate; do
+            java -jar "$side"/sjf4j-testbench/build/libs/*-jmh.jar \
+              '.*ValueRawDuplicateBenchmark.duplicates' -f 2 -wi 2 -i 2 -w 200ms -r 200ms \
+              -prof gc -rf json -rff "results/$side.json" | tee "results/$side.log"
+          done
+      - name: Summarize speedup and allocation
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee results/report.md >> "$GITHUB_STEP_SUMMARY"
+          import json
+          def load(side):
+              with open(f"results/{side}.json") as f:
+                  return {tuple(sorted(row["params"].items())): row for row in json.load(f)}
+          a, b = load("baseline"), load("candidate")
+          assert a.keys() == b.keys() and len(a) == 30
+          print("| Representation | Size | Scenario | Baseline / candidate | Baseline B/op | Candidate B/op |")
+          print("| --- | ---: | --- | ---: | ---: | ---: |")
+          for k, old in sorted(a.items()):
+              new = b[k]
+              p = dict(k)
+              ratio = old["primaryMetric"]["score"] / new["primaryMetric"]["score"]
+              alloc = lambda r: r["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+              print(f"| {p['representation']} | {p['size']} | {p['scenario']} | {ratio:.3f}x | {alloc(old):.1f} | {alloc(new):.1f} |")
+          PY
+          cat results/jar-sizes.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: duplicate-valueraw-ab
+          path: results/
