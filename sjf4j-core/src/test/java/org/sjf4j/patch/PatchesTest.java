@@ -353,6 +353,85 @@ public class PatchesTest {
         assertEquals(Arrays.asList(7, 8), target.get(3));
     }
 
+    @Test
+    void indexedMergeRootMismatchDoesNotReplaceRoot() {
+        Map<String, Object> object = new HashMap<>(Collections.singletonMap("a", 1));
+        List<Object> array = new ArrayList<>(Collections.singletonList(2));
+        Patches.indexedMerge(object, array, true, true);
+        Patches.indexedMerge(array, object, true, true);
+        Patches.indexedMerge(object, 3, true, true);
+        Patches.indexedMerge(3, object, true, true);
+        Patches.indexedMerge(Optional.empty(), array, true, true);
+        assertEquals(Collections.singletonMap("a", 1), object);
+        assertEquals(Collections.singletonList(2), array);
+    }
+
+    @Test
+    void indexedMergeAssignsNullObjectMembersAndPreservesNonNullWithoutOverwrite() {
+        Map<String, Object> target = new HashMap<>(Collections.singletonMap("keep", 1));
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("keep", null);
+        patch.put("missing", null);
+        Patches.indexedMerge(target, patch, false, true);
+        assertEquals(1, target.get("keep"));
+        assertTrue(target.containsKey("missing"));
+        assertNull(target.get("missing"));
+        Patches.indexedMerge(target, patch, true, true);
+        assertTrue(target.containsKey("keep"));
+        assertNull(target.get("keep"));
+    }
+
+    @Test
+    void indexedMergeDoesNotCreateHolesBeyondArrayLength() {
+        List<Object> target = new ArrayList<>(Collections.singletonList(1));
+        Patches.indexedMerge(target, Arrays.asList(2, null, null), true, false);
+        assertEquals(Collections.singletonList(2), target);
+        assertThrows(NodeException.class, () ->
+                Patches.indexedMerge(target, Arrays.asList(3, null, 4), true, false));
+        assertEquals(Collections.singletonList(3), target);
+    }
+
+    @Test
+    void indexedMergeTruncatesEvenWithoutOverwriteAndNeverExtendsForSentinel() {
+        List<Object> target = new ArrayList<>(Arrays.asList(1, 2, 3));
+        Patches.indexedMerge(target, Arrays.asList(9, null), false, true);
+        assertEquals(Collections.singletonList(1), target);
+        Patches.indexedMerge(target, Arrays.asList(9, null, null), false, true);
+        assertEquals(Collections.singletonList(1), target);
+    }
+
+    @Test
+    void indexedMergeRecursesIntoExistingContainersWithoutReplacingThem() {
+        Map<String, Object> child = new HashMap<>(Collections.singletonMap("keep", 1));
+        Map<String, Object> incoming = new HashMap<>();
+        incoming.put("keep", 9);
+        incoming.put("new", 2);
+        List<Object> array = new ArrayList<>(Collections.singletonList(child));
+        Map<String, Object> object = new HashMap<>(Collections.singletonMap("child", child));
+        Patches.indexedMerge(object, Collections.singletonMap("child", incoming), false, true);
+        Patches.indexedMerge(array, Collections.singletonList(incoming), false, true);
+        assertSame(child, object.get("child"));
+        assertSame(child, array.get(0));
+        assertEquals(1, child.get("keep"));
+        assertEquals(2, child.get("new"));
+    }
+
+    @Test
+    void indexedMergeTreatsNewContainerAsValueNotRecursivePatch() {
+        List<Object> nested = new ArrayList<>(Arrays.asList(1, null));
+        Map<String, Object> incoming = new HashMap<>(Collections.singletonMap("array", nested));
+        Map<String, Object> target = new HashMap<>();
+        Patches.indexedMerge(target, Collections.singletonMap("object", incoming), true, false);
+        assertSame(incoming, target.get("object"));
+        assertEquals(Arrays.asList(1, null), nested);
+        Map<String, Object> copied = new HashMap<>();
+        Patches.indexedMerge(copied, Collections.singletonMap("object", incoming), true, true);
+        Map<?, ?> copiedObject = (Map<?, ?>) copied.get("object");
+        assertNotSame(incoming, copiedObject);
+        assertNotSame(nested, copiedObject.get("array"));
+        assertEquals(Arrays.asList(1, null), copiedObject.get("array"));
+    }
+
     @SuppressWarnings("unchecked")
     @Test
     public void testIndexedMergeDeepCopyControlsAssignedContainerAliasing() {

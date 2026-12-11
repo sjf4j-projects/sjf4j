@@ -852,14 +852,10 @@ public abstract class JsonContainer {
     }
 
     /**
-     * Applies indexed deep merge to this container in place.
-     * Object {@code null} is a normal assigned value. In array-to-array merge, non-final
-     * {@code null} means skip that index and a final {@code null} means truncate the
-     * target array to the preceding length, so {@code [null]} clears the array. When a
-     * trailing-{@code null} array patch is assigned into a non-array slot, the stored value
-     * is the same array without that sentinel.
-     * {@code overwrite} controls replacement of existing non-null values; {@code deepCopy}
-     * controls whether composite patch values are copied before assignment.
+     * Applies indexed deep merge to this container in place, following
+     * {@link Patches#indexedMerge(Object, Object, boolean, boolean)}.
+     * The root is never replaced. Object null is a value; array null skips an
+     * index or, at the end of a patch, truncates the target array.
      */
     public void indexedMerge(Object mergePatch, boolean overwrite, boolean deepCopy) {
         Patches.indexedMerge(this, mergePatch, overwrite, deepCopy);
