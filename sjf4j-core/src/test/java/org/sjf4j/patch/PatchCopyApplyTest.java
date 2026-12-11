@@ -15,7 +15,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class PatchApplyCopyTest {
+class PatchCopyApplyTest {
 
     private static PatchOperation op(String name, String path, Object value) {
         return new PatchOperation(name, JsonPointer.parse(path), value, null);
@@ -33,7 +33,7 @@ class PatchApplyCopyTest {
         patch.add(op(PatchOperation.STD_REPLACE, "/added/x", 2));
         patch.add(op(PatchOperation.STD_REPLACE, "/original/x", 3));
 
-        JsonObject result = (JsonObject) patch.applyCopy(source);
+        JsonObject result = (JsonObject) patch.copyApply(source);
         assertNotSame(source, result);
         assertEquals(2, result.getJsonObject("added").getInt("x"));
         assertEquals(1, result.getJsonObject("replace").getInt("x"));
@@ -46,7 +46,7 @@ class PatchApplyCopyTest {
         assertEquals(1, payload.getInt("x"));
         assertNotSame(payload, result.getNode("replace"));
         assertNotSame(result.getNode("replace"), result.getNode("ensured"));
-        assertTrue(Nodes.equals(result, patch.applyCopy(source)));
+        assertTrue(Nodes.equals(result, patch.copyApply(source)));
 
         JsonPatch inPlace = new JsonPatch();
         inPlace.add(op(PatchOperation.STD_ADD, "/a", payload));
@@ -60,20 +60,20 @@ class PatchApplyCopyTest {
         JsonPatch patch = new JsonPatch();
         patch.add(op(PatchOperation.STD_ADD, "", payload));
         patch.add(op(PatchOperation.STD_REPLACE, "/x", 2));
-        JsonObject result = (JsonObject) patch.applyCopy(null);
+        JsonObject result = (JsonObject) patch.copyApply(null);
         assertNotSame(payload, result);
         assertEquals(2, result.getInt("x"));
         assertEquals(1, payload.getInt("x"));
 
         patch.add(op(PatchOperation.STD_REMOVE, "", null));
-        assertNull(patch.applyCopy(null));
+        assertNull(patch.copyApply(null));
         assertEquals(1, payload.getInt("x"));
 
         for (String name : new String[]{PatchOperation.STD_REPLACE, PatchOperation.EXT_ENSURE_PUT}) {
             JsonPatch root = new JsonPatch();
             root.add(op(name, "", payload));
-            assertNotSame(payload, root.applyCopy(null));
-            assertTrue(Nodes.equals(payload, root.applyCopy(null)));
+            assertNotSame(payload, root.copyApply(null));
+            assertTrue(Nodes.equals(payload, root.copyApply(null)));
         }
     }
 
@@ -86,7 +86,7 @@ class PatchApplyCopyTest {
         patch.add(op(PatchOperation.STD_REPLACE, "/a/y", 3));
         patch.add(op(PatchOperation.STD_REPLACE, "/x", 4));
         patch.add(op(PatchOperation.STD_TEST, "/x", 99));
-        assertThrows(PatchException.class, () -> patch.applyCopy(source));
+        assertThrows(PatchException.class, () -> patch.copyApply(source));
         assertFalse(source.containsKey("a"));
         assertEquals(1, source.getInt("x"));
         assertEquals(2, payload.getInt("y"));
@@ -97,11 +97,11 @@ class PatchApplyCopyTest {
         JsonObject source = new JsonObject();
         JsonObject expected = JsonObject.of("a", JsonObject.of("x", 1));
         JsonPatch patch = JsonPatch.diff(source, expected);
-        JsonObject result = (JsonObject) patch.applyCopy(source);
+        JsonObject result = (JsonObject) patch.copyApply(source);
         assertTrue(Nodes.equals(expected, result));
         result.getJsonObject("a").put("x", 9);
         assertEquals(1, expected.getJsonObject("a").getInt("x"));
-        assertTrue(Nodes.equals(expected, patch.applyCopy(source)));
+        assertTrue(Nodes.equals(expected, patch.copyApply(source)));
         assertTrue(source.isEmpty());
     }
 
@@ -114,7 +114,7 @@ class PatchApplyCopyTest {
         Optional<JsonObject> payload = Optional.of(JsonObject.of("x", 1));
         JsonPatch patch = new JsonPatch();
         patch.add(op(PatchOperation.STD_ADD, "/list/-", payload));
-        Object root = patch.applyCopy(source);
+        Object root = patch.copyApply(source);
         assertInstanceOf(LinkedHashMap.class, root);
         Object wrapped = ((Map<?, ?>) root).get("list");
         assertInstanceOf(Optional.class, wrapped);
@@ -129,16 +129,16 @@ class PatchApplyCopyTest {
     @Test
     void missingValueRemainsInvalidOnCopyApply() {
         JsonPatch patch = Sjf4j.global().fromJson("[{\"op\":\"add\",\"path\":\"/a\"}]", JsonPatch.class);
-        assertThrows(PatchException.class, () -> patch.applyCopy(new JsonObject()));
+        assertThrows(PatchException.class, () -> patch.copyApply(new JsonObject()));
     }
 
     @Test
     void emptyPatchStillCopiesTheTarget() {
         JsonObject source = JsonObject.of("x", 1);
-        Object result = new JsonPatch().applyCopy(source);
+        Object result = new JsonPatch().copyApply(source);
         assertNotSame(source, result);
         assertTrue(Nodes.equals(source, result));
-        assertNull(new JsonPatch().applyCopy(null));
+        assertNull(new JsonPatch().copyApply(null));
     }
 
     @Test
@@ -148,7 +148,7 @@ class PatchApplyCopyTest {
         JsonObject payload = JsonObject.of("x", 1);
         JsonPatch patch = new JsonPatch();
         patch.add(op(name, "", payload));
-        Object result = patch.applyCopy(null);
+        Object result = patch.copyApply(null);
         assertNotSame(payload, result);
         assertTrue(Nodes.equals(payload, result));
         assertSame(payload, patch.apply((Object) null));
