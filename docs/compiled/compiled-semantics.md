@@ -196,9 +196,11 @@ JSON shape is selectable (or the format is explicit). Otherwise the whole plan f
 back before acquiring the native cursor. Ineligible
 Fastjson2 plans retain packed-name and native scalar optimizations;
 ineligible Jackson plans retain portable traversal. Gson always uses Portable compiled reads. Native cursor
-helpers pass the cursor throughout the supported graph. Generated helpers and
-separate native matcher fields are retained only when referenced by reachable
-members; shared matcher metadata remains available to both strategies. Native denotes
+helpers pass the cursor throughout the supported graph. Generated helpers,
+name matchers, prepared member names, packed-name guards and enum metadata
+are retained only when referenced by reachable members. Shared matcher
+metadata remains available to both strategies. Fastjson2 retains enum
+encodings only for the output modes that actually use them. Native denotes
 backend-specialized execution, not a requirement to bypass concrete backend
 adapters or eliminate every semantic fallback. Explicit
 `Implementation.PORTABLE` disables native specialization.

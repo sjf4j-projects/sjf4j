@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Expand native CompiledBinder reads for Jackson 2/3 and Fastjson2 to supported scalar roots, collections, raw OBNT graphs, POJO/creator plans and guarded built-in UUID/temporal codecs. Keep Portable and semantic fallbacks.
 - Optimize native compiled writes for Fastjson2 and JSON-P; retain Jackson 2/3's measured faster concrete generator strategy with prepared names and encoded enums.
 - Use Portable compiled binding for Gson in both implementation modes; retain optimized raw reads in the runtime parser. Previously generated Gson Native binders must be regenerated and recompiled with the upgraded processor/backend, including binders shipped in dependencies.
+- Prune unused CompiledBinder static metadata (name matchers, prepared names, packed-name guards and per-output enum encodings); share built-in native codec selection between read and write planning.
 - Fix Fastjson2 member-name hash collisions and exact enum-name matching, validate array element boundaries, and preserve null-returning codec encodings.
 - Reuse lazily compiled global schema plans in a fixed global planning environment.
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.

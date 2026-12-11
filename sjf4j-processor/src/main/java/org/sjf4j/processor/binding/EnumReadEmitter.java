@@ -61,12 +61,12 @@ final class EnumReadEmitter {
         return field + "(" + parser + ")";
     }
 
-    void emitFields(JavaWriter out) {
+    void registerFields(GeneratedClass generated) {
         for (TypeMirror type : enums.values()) {
             String rawType = type.toString();
             String base = BindingNames.fieldType(type);
             String ordinals = names.enumField(type, "ordinals", base + "_ORDINALS");
-            operations.emitEnumFields(out, rawType, ordinals);
+            generated.addHelper(ordinals, out -> operations.emitEnumFields(out, rawType, ordinals));
         }
     }
 

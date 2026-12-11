@@ -241,6 +241,25 @@ final class BindingValue {
         this.valuePattern = pattern;
     }
 
+    String standardStringCodec() {
+        if (valuePattern() != null) return null;
+        String format = valueFormat();
+        if ("java.util.UUID".equals(type().toString())) {
+            return format == null || "standard".equals(format) ? "UUID_CODEC" : null;
+        }
+        if (format != null && !"iso".equals(format)) return null;
+        switch (type().toString()) {
+            case "java.time.LocalDate": return "LOCAL_DATE";
+            case "java.time.LocalTime": return "LOCAL_TIME";
+            case "java.time.LocalDateTime": return "LOCAL_DATE_TIME";
+            case "java.time.OffsetDateTime": return "OFFSET_DATE_TIME";
+            case "java.time.OffsetTime": return "OFFSET_TIME";
+            case "java.time.ZonedDateTime": return "ZONED_DATE_TIME";
+            case "java.time.Instant": return "INSTANT_STR";
+            default: return null;
+        }
+    }
+
     String valueFormat() {
         return valueFormat;
     }

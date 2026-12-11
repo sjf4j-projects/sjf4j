@@ -215,7 +215,7 @@ final class BindingHelperEmitter {
         if ((value.kind() == BindingValue.Kind.POJO
                 || value.kind() == BindingValue.Kind.JOJO) && writes.usesCompiledNames()) {
             writes.prepareCompiledNames(value);
-            generated.addField(out -> writes.emitCompiledNames(out, value));
+            writes.registerCompiledNames(generated, value);
         }
         writes.registerHelpers(generated, value);
     }

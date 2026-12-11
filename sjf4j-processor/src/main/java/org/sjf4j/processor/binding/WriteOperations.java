@@ -231,30 +231,12 @@ class WriteOperations {
     boolean nativeNumber() { return false; }
 
     /** Only the selected built-in codec may bypass its general streaming callback. */
-    String nativeCodecConstant(BindingValue value) { return null; }
+    String nativeCodecConstant(BindingValue value) { return nativeCodecWriter() ? value.standardStringCodec() : null; }
 
     void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
         throw new UnsupportedOperationException("No native codec");
     }
 
-    static String standardStringCodec(BindingValue value) {
-        if (value.valuePattern() != null) return null;
-        String format = value.valueFormat();
-        if ("java.util.UUID".equals(value.type().toString())) {
-            return format == null || "standard".equals(format) ? "UUID_CODEC" : null;
-        }
-        if (format != null && !"iso".equals(format)) return null;
-        switch (value.type().toString()) {
-            case "java.time.LocalDate": return "LOCAL_DATE";
-            case "java.time.LocalTime": return "LOCAL_TIME";
-            case "java.time.LocalDateTime": return "LOCAL_DATE_TIME";
-            case "java.time.OffsetDateTime": return "OFFSET_DATE_TIME";
-            case "java.time.OffsetTime": return "OFFSET_TIME";
-            case "java.time.ZonedDateTime": return "ZONED_DATE_TIME";
-            case "java.time.Instant": return "INSTANT_STR";
-            default: return null;
-        }
-    }
 
     String codecRawArgument(String raw) {
         String value = "((" + raw + ") rawValue)";

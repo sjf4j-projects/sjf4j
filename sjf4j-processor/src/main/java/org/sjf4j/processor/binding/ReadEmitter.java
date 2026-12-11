@@ -54,7 +54,7 @@ final class ReadEmitter {
 
     void emitEnumFields(GeneratedClass generated) {
         if (enums == null || !enums.hasEnums()) return;
-        generated.addField(out -> enums.emitFields(out));
+        enums.registerFields(generated);
         enums.registerHelpers(generated);
     }
 
@@ -251,7 +251,7 @@ final class ReadEmitter {
             aliases.add(property.aliases());
         }
         String matcher = matcherFieldName(value);
-        generated.addField(out -> operations.emitMatcherField(out, matcher,
+        generated.addHelper(matcher, out -> operations.emitMatcherField(out, matcher,
                 operations.matcherType(), propertyNames, aliases));
         if (supportsNative(value) && nativeOperations.hasSeparateNativeMatcher()) {
             String nativeMatcher = nativeMatcherFieldName(value);

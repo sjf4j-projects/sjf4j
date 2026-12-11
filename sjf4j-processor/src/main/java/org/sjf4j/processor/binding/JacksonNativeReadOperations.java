@@ -57,10 +57,6 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return supportType + ".readEnum(" + parser + ", " + value.type() + ".class)";
     }
 
-    @Override String nativeCodecConstant(BindingValue value) {
-        return WriteOperations.standardStringCodec(value);
-    }
-
     @Override String nativeCodecRead(BindingValue value, String parser) {
         String method;
         switch (nativeCodecConstant(value)) {
