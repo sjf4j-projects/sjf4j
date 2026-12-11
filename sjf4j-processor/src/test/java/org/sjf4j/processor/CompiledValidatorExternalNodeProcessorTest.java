@@ -83,7 +83,7 @@ class CompiledValidatorExternalNodeProcessorTest {
             assertTrue(code.contains("Extensions.ADAPTER." + operation + "("), code);
         }
         assertFalse(code.contains("SchemaPlan"), code);
-        assertFalse(code.contains("scalarValueInObject("), code);
+        assertFalse(code.contains("accessForValueRawInObject("), code);
         assertFalse(code.contains("Nodes.iteratorInArray("), code);
         try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> tree = loader.loadClass("fixture.Tree");

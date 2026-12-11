@@ -15,6 +15,7 @@ import org.sjf4j.schema.JsonSchema;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -94,6 +95,27 @@ public class CompiledValidatorValueBindingTest {
 
         @ValidJsonSchema("{\"properties\":{\"items\":{\"type\":\"object\"}}}")
         boolean objectDynamic(Object value);
+
+        @ValidJsonSchema("{\"properties\":{\"items\":{\"anyOf\":[{\"type\":\"object\"},{\"type\":\"array\"}]}}}")
+        boolean anyOfDynamic(Object value);
+
+        @ValidJsonSchema("{\"properties\":{\"items\":{\"if\":{\"type\":\"object\"},\"then\":false,\"else\":true}}}")
+        boolean conditionalDynamic(Object value);
+
+        @ValidJsonSchema("{\"patternProperties\":{\"^x\":{\"type\":\"object\"}},"
+                + "\"additionalProperties\":{\"type\":\"array\"}}")
+        boolean patternDynamic(Object value);
+
+        @ValidJsonSchema("{\"properties\":{\"items\":{\"const\":{\"name\":\"Alice\"}}}}")
+        boolean literalDynamic(Object value);
+
+        @ValidJsonSchema("{\"properties\":{\"items\":{\"type\":\"null\"}}}")
+        boolean nullDynamic(Object value);
+
+        @ValidJsonSchema("{\"properties\":{\"items\":{\"type\":\"object\","
+                + "\"properties\":{\"child\":{\"type\":\"number\"}},"
+                + "\"not\":{\"type\":\"array\"}}}}")
+        boolean nestedKind(Object value);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -154,5 +176,30 @@ public class CompiledValidatorValueBindingTest {
         assertEquals(true, compiled.objectDynamic(Map.of("items", Map.of("name", "Alice"))));
         assertEquals(false, compiled.objectDynamic(Map.of("items", wrapped)));
         assertEquals(false, compiled.objectDynamic(new Holder(wrapped)));
+    }
+
+    @Test
+    void dynamicMembersRetainTheirResolvedKindsAcrossNestedChecks() {
+        Validator compiled = CompiledInstances.create(Validator.class);
+        MapValue atomic = new MapValue(Map.of("name", "Alice"));
+        ListValue list = new ListValue();
+        Map<String, Object> raw = Map.of("name", "Alice");
+
+        assertEquals(true, compiled.anyOfDynamic(Map.of("items", raw)));
+        assertEquals(false, compiled.anyOfDynamic(Map.of("items", atomic)));
+        assertEquals(false, compiled.anyOfDynamic(Map.of("items", Optional.of(list))));
+        assertEquals(false, compiled.conditionalDynamic(Map.of("items", raw)));
+        assertEquals(true, compiled.conditionalDynamic(Map.of("items", atomic)));
+        assertEquals(true, compiled.patternDynamic(Map.of("x", raw, "y", List.of(1))));
+        assertEquals(false, compiled.patternDynamic(Map.of("x", atomic)));
+        assertEquals(false, compiled.patternDynamic(Map.of("y", list)));
+        assertEquals(true, compiled.literalDynamic(Map.of("items", raw)));
+        assertEquals(false, compiled.literalDynamic(Map.of("items", atomic)));
+        assertEquals(true, compiled.nullDynamic(Map.of()));
+        assertEquals(true, compiled.nullDynamic(Map.of("items", Optional.empty())));
+        assertEquals(false, compiled.nullDynamic(Map.of("items", atomic)));
+        assertEquals(true, compiled.nestedKind(Map.of("items", Map.of("child", 1))));
+        assertEquals(false, compiled.nestedKind(Map.of("items", Map.of("child", "bad"))));
+        assertEquals(false, compiled.nestedKind(Map.of("items", atomic)));
     }
 }

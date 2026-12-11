@@ -30,12 +30,19 @@ final class SchemaEmitter {
     private final String helperPrefix;
     private final String engine;
     private NameAllocator locals;
+    // Reuse the caller's scratch Access in applicator predicates. Snapshot
+    // each selected kind before nested reads can overwrite the holder.
+    // Recursive reference predicates retain their independent scratch scope.
+    private String access;
+    private Map<String, String> rawKinds = new LinkedHashMap<String, String>();
     private static final String DEFAULT_CONFIG = "org.sjf4j.NodeConfig.DEFAULT";
     private final Map<String, String> decimalConstants = new LinkedHashMap<String, String>();
     private int helperCount;
     private final Map<TypeKind, String> uniqueArrayHelpers = new LinkedHashMap<TypeKind, String>();
     private final Map<String, String> failureHelpers = new LinkedHashMap<String, String>();
     private final Map<SchemaCheck.ReferenceCheck, String> referenceHelpers =
+            new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
+    private final Map<SchemaCheck.ReferenceCheck, String> rawReferenceHelpers =
             new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
 
     SchemaEmitter(GeneratedClass generated, String helperPrefix, NameAllocator locals, String engine) {
@@ -194,11 +201,14 @@ final class SchemaEmitter {
         // keywords on null when no object type is required.
         List<String> lines = new ArrayList<String>();
         emitValue(lines, check, value, variable, helperPrefix, strictFormat, 0, onFailure);
+        declareAccess(lines);
         return DIAGNOSTIC_FAILURE.equals(onFailure) ? formatDiagnosticLines(lines) : lines;
     }
 
     List<String> emit(SchemaCheck.ObjectCheck check, String variable, String strictFormat, String onFailure) {
-        return emit(check, variable, null, strictFormat, "", onFailure);
+        List<String> lines = emit(check, variable, null, strictFormat, "", onFailure);
+        declareAccess(lines);
+        return lines;
     }
 
     private List<String> emit(SchemaCheck.ObjectCheck check, String variable, SchemaValue owner,
@@ -314,8 +324,10 @@ final class SchemaEmitter {
                     statements.add("        " + covered + " = true;");
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
                         String element = locals.newName("element");
-                        statements.add("        " + (adapter == null ? "Object" : owner.childType.toString())
-                                + " " + element + " = " + objectRead(adapter, variable, key) + ";");
+                        if (adapter == null) {
+                            rawKinds.put(element, locals.newName(element + "Kind"));
+                        }
+                        emitObjectRead(statements, "        ", adapter, owner, variable, key, element);
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         List<String> children = new ArrayList<String>();
@@ -333,8 +345,10 @@ final class SchemaEmitter {
                         && check.additionalPropertiesCheck.kind != SchemaCheck.Kind.PASS) {
                     String element = locals.newName("additional");
                     statements.add("    if (!" + covered + ") {");
-                    statements.add("        " + (adapter == null ? "Object" : owner.childType.toString())
-                                + " " + element + " = " + objectRead(adapter, variable, key) + ";");
+                    if (adapter == null) {
+                        rawKinds.put(element, locals.newName(element + "Kind"));
+                    }
+                    emitObjectRead(statements, "        ", adapter, owner, variable, key, element);
                     InstancePath previousPath = instancePath;
                     instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                     List<String> children = new ArrayList<String>();
@@ -351,6 +365,8 @@ final class SchemaEmitter {
         int index = 0;
         for (SchemaCheck.PropertyCheck property : check.properties) {
             String local = locals.newName(property.name);
+            boolean rawRead = property.staticAccess == null && adapter == null;
+            if (rawRead) rawKinds.put(local, locals.newName(local + "Kind"));
             List<String> lines = new ArrayList<String>();
             InstancePath parentPath = instancePath;
             instancePath = namePath(literal(property.name), property.name,
@@ -374,10 +390,12 @@ final class SchemaEmitter {
             if (conditional) {
                 statements.add("if (" + objectContains(check, adapter, variable, key) + ") {");
             }
-            if (reads) {
+            if (reads && rawRead) {
+                emitObjectRead(statements, conditional ? "    " : "", adapter, owner, variable, key, local);
+            } else if (reads) {
                 String read = property.staticAccess != null
                         ? NodeReadEmitter.property(property.staticAccess, variable)
-                        : objectRead(adapter, variable, key);
+                        : NodeReadEmitter.externalName(adapter, variable, key);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
                         : adapter != null ? owner.childType.toString()
@@ -423,10 +441,25 @@ final class SchemaEmitter {
         return "org.sjf4j.node.NodeWalker.containsInObject(" + variable + ", " + key + ")";
     }
 
-    private static String objectRead(String adapter, String variable, String key) {
-        return adapter == null
-                ? "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + key + ", " + DEFAULT_CONFIG + ")"
-                : NodeReadEmitter.externalName(adapter, variable, key);
+    private void emitObjectRead(List<String> lines, String indent, String adapter,
+                                SchemaValue owner, String variable, String key, String local) {
+        if (adapter != null) {
+            lines.add(indent + owner.childType + " " + local + " = "
+                    + NodeReadEmitter.externalName(adapter, variable, key) + ";");
+            return;
+        }
+        if (access == null) access = locals.newName("access");
+        lines.add(indent + "org.sjf4j.node.NodeWalker.accessForValueRawInObject("
+                + variable + ", " + key + ", " + access + ", " + DEFAULT_CONFIG + ");");
+        lines.add(indent + "Object " + local + " = " + access + ".node;");
+        lines.add(indent + "org.sjf4j.NodeKind " + rawKinds.get(local) + " = " + access + ".kind;");
+    }
+
+    private void declareAccess(List<String> lines) {
+        if (access != null) {
+            lines.add(0, "org.sjf4j.node.NodeWalker.Access " + access
+                    + " = new org.sjf4j.node.NodeWalker.Access();");
+        }
     }
 
     private final Map<String, String> codecFields = new LinkedHashMap<>();
@@ -500,32 +533,46 @@ final class SchemaEmitter {
             case REFERENCE:
                 SchemaCheck.ReferenceCheck reference = (SchemaCheck.ReferenceCheck) check;
                 if (reference.target == null) throw new IllegalStateException("unbound schema reference: " + reference.uri);
-                String helper = referenceHelpers.get(reference);
+                String rawKind = rawKinds.get(expression);
+                Map<SchemaCheck.ReferenceCheck, String> helpers =
+                        rawKind == null ? referenceHelpers : rawReferenceHelpers;
+                String helper = helpers.get(reference);
                 if (helper == null) {
                     helper = generated.names().helperMethod("matchesReference");
-                    referenceHelpers.put(reference, helper);
+                    helpers.put(reference, helper);
                     final String method = helper;
                     final String parameterType = value.type == null ? "Object" : value.type.toString();
                     List<String> body = new ArrayList<String>();
                     NameAllocator parentLocals = locals;
-            locals = generated.names().helperLocals("value", "strictFormat");
+                    String parentAccess = access;
+                    Map<String, String> parentKinds = rawKinds;
+                    locals = generated.names().helperLocals("value", "strictFormat", "valueKind");
+                    access = null;
+                    rawKinds = new LinkedHashMap<String, String>();
+                    if (rawKind != null) rawKinds.put("value", "valueKind");
                     try {
                         emitValue(body, reference.target, value.declaredNullability(), "value", method,
                                 "strictFormat", 0, "return false;");
+                        declareAccess(body);
                     } finally {
                         locals = parentLocals;
+                        access = parentAccess;
+                        rawKinds = parentKinds;
                     }
                     final boolean alwaysRejects = !body.isEmpty()
                             && "return false;".equals(body.get(body.size() - 1));
                     generated.addHelper(method, out -> {
                         out.beginBlock("private static boolean " + method + "("
-                                + parameterType + " value, boolean strictFormat)");
+                                + parameterType + " value"
+                                + (rawKind == null ? "" : ", org.sjf4j.NodeKind valueKind")
+                                + ", boolean strictFormat)");
                         for (String statement : body) out.line(statement);
                         if (!alwaysRejects) out.line("return true;");
                         out.endBlock();
                     });
                 }
-                lines.add("if (!" + helper + "(" + expression + ", " + strictFormat
+                lines.add("if (!" + helper + "(" + expression
+                        + (rawKind == null ? "" : ", " + rawKind) + ", " + strictFormat
                         + ")) " + fail(onFailure, reference.diagnostic));
                 return;
             case FALLBACK:
@@ -780,29 +827,49 @@ final class SchemaEmitter {
         String helper = generated.names().helperMethod("matchesSchema");
         List<String> body = new ArrayList<String>();
         // A nested boolean helper owns an independent method-level namespace.
+        String rawKind = rawKinds.get(expression);
         NameAllocator parentLocals = locals;
-        locals = generated.names().helperLocals("value", "strictFormat");
+        String parentAccess = access;
+        Map<String, String> parentKinds = rawKinds;
+        locals = generated.names().helperLocals("value", "strictFormat", "valueKind");
+        access = null;
+        rawKinds = new LinkedHashMap<String, String>();
+        if (rawKind != null) rawKinds.put("value", "valueKind");
+        String helperAccess;
         try {
             emitValue(body, branch, value, "value", helper, "strictFormat", 0,
                     "return false;");
+            helperAccess = access;
         } finally {
             locals = parentLocals;
+            access = parentAccess;
+            rawKinds = parentKinds;
         }
         if (body.isEmpty()) return "true";
+        // A branch that performs dynamic reads borrows its caller's holder.
+        // The generated local node and kind snapshots survive nested probes.
+        if (helperAccess != null && access == null) access = locals.newName("access");
         boolean alwaysRejects = "return false;".equals(body.get(body.size() - 1));
         String parameterType = value.type == null ? "Object" : value.type.toString();
         generated.addHelper(helper, out -> {
             out.beginBlock("private static boolean " + helper + "("
-                    + parameterType + " value, boolean strictFormat)");
+                    + parameterType + " value"
+                    + (rawKind == null ? "" : ", org.sjf4j.NodeKind valueKind")
+                    + (helperAccess == null ? "" : ", org.sjf4j.node.NodeWalker.Access " + helperAccess)
+                    + ", boolean strictFormat)");
             for (String source : body) out.line(source);
             if (!alwaysRejects) out.line("return true;");
             out.endBlock();
         });
-        return helper + "(" + expression + ", " + strictFormat + ")";
+        return helper + "(" + expression
+                + (rawKind == null ? "" : ", " + rawKind)
+                + (helperAccess == null ? "" : ", " + access) + ", " + strictFormat + ")";
     }
 
     /** Native JSON null and Java null have the same schema shape; never pass Java null to an adapter. */
-    private static String jsonShape(SchemaValue value, String expression) {
+    private String jsonShape(SchemaValue value, String expression) {
+        String rawKind = rawKinds.get(expression);
+        if (rawKind != null) return rawKind + ".jsonType()";
         if (value.externalAdapter == null) return "org.sjf4j.JsonType.of(" + expression + ")";
         String shape = value.externalAdapter + ".jsonType(" + expression + ")";
         return value.nullable ? "(" + expression + " == null ? org.sjf4j.JsonType.NULL : " + shape + ")" : shape;
@@ -845,7 +912,7 @@ final class SchemaEmitter {
                 } else {
                     branch = shape;
                 }
-                if (value.nullable && !"false".equals(branch)) {
+                if (value.nullable && !rawKinds.containsKey(expression) && !"false".equals(branch)) {
                     branch = "true".equals(branch) ? expression + " != null"
                             : "(" + expression + " != null && " + branch + ")";
                 }
@@ -912,7 +979,14 @@ final class SchemaEmitter {
             disjunction.append("org.sjf4j.Nodes.equals(").append(expected).append(", ")
                     .append(expression).append(")");
         }
-        lines.add("if (!(" + disjunction + ")) " + fail(onFailure, check.diagnostic));
+        // Keep the existing dynamic-member literal semantics: a Map/List
+        // codec is not equal to a schema JSON literal, even when its encoding
+        // happens to be a matching structural value. Static codec and Runtime
+        // literal comparison are intentionally unchanged in this migration.
+        String rawKind = rawKinds.get(expression);
+        String atomic = rawKind == null ? "" : rawKind + " == org.sjf4j.NodeKind.VALUE_CODEC_MAP || "
+                + rawKind + " == org.sjf4j.NodeKind.VALUE_CODEC_LIST || ";
+        lines.add("if (" + atomic + "!(" + disjunction + ")) " + fail(onFailure, check.diagnostic));
     }
 
     private void emitOneOf(List<String> lines, SchemaCheck.OneOfCheck check, SchemaValue value, String expression, String name,
