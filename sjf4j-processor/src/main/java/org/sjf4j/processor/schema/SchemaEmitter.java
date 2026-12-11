@@ -387,12 +387,17 @@ final class SchemaEmitter {
             boolean reads = property.check.kind != SchemaCheck.Kind.REJECT;
             boolean conditional = check.dynamic && property.staticAccess == null && !required;
             String key = literal(property.name);
-            if (conditional) {
-                statements.add("if (" + objectContains(check, adapter, variable, key) + ") {");
-            }
             if (reads && rawRead) {
-                emitObjectRead(statements, conditional ? "    " : "", adapter, owner, variable, key, local);
-            } else if (reads) {
+                // ValueRaw already resolves physical presence. Snapshot the
+                // node and kind before nested assertions reuse the Access.
+                emitObjectRead(statements, "", adapter, owner, variable, key, local);
+            }
+            if (conditional) {
+                String present = reads && rawRead ? access + ".present"
+                        : objectContains(check, adapter, variable, key);
+                statements.add("if (" + present + ") {");
+            }
+            if (reads && !rawRead) {
                 String read = property.staticAccess != null
                         ? NodeReadEmitter.property(property.staticAccess, variable)
                         : NodeReadEmitter.externalName(adapter, variable, key);
