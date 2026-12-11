@@ -39,7 +39,9 @@ atomic Value and is not a structural traversal target.
   `NodeMapper.toValueRaw(node, null, access, config)` after ordinary access if needed;
   the method returns `access.node` directly; pass an explicit property codec
   instead of `null` when required. `PathSupport` only provides
-  selector-based traversal, not standalone value conversion.
+  selector-based traversal, not standalone value conversion. RFC 9535 `match()`
+  and `search()` helpers (including invalid-pattern handling) live in
+  `FunctionRegistry`; generated typed regex paths retain direct matching.
   The conversion method changes only `node` and `kind`. For absent array
   elements, skip conversion. Ordinary access does not populate `kind`.
 - Path filter comparisons and built-in value-consuming functions convert only the
