@@ -49,7 +49,9 @@ atomic Value and is not a structural traversal target.
   structural navigation retain stored nodes. Singular reads that need an
   Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node.
   Known missing ValueRaw selections skip conversion via `Access.missingValueRaw()`,
-  clearing node/presence and setting kind to UNKNOWN. `Access.present` remains
+  clearing node/presence and setting kind to `NodeKind.MISSING`. A present
+  unclassified value remains `UNKNOWN`; missing has no JSON shape (maps to
+  `JsonType.UNKNOWN`) and is not a compile-time Java representation. `Access.present` remains
   the independent presence contract. Generated filters retain direct
   property/codec access and use a shared precomputed String/Integer selector array
   for dynamic suffixes and exact-class fallbacks, without per-candidate path arrays.
@@ -194,9 +196,11 @@ JSON shape is selectable (or the format is explicit). Otherwise the whole plan f
 back before acquiring the native cursor. Ineligible
 Fastjson2 plans retain packed-name and native scalar optimizations;
 ineligible Jackson plans retain portable traversal. Gson always uses Portable compiled reads. Native cursor
-helpers pass the cursor throughout the supported graph. Generated helpers and
-separate native matcher fields are retained only when referenced by reachable
-members; shared matcher metadata remains available to both strategies. Native denotes
+helpers pass the cursor throughout the supported graph. Generated helpers,
+name matchers, prepared member names, packed-name guards and enum metadata
+are retained only when referenced by reachable members. Shared matcher
+metadata remains available to both strategies. Fastjson2 retains enum
+encodings only for the output modes that actually use them. Native denotes
 backend-specialized execution, not a requirement to bypass concrete backend
 adapters or eliminate every semantic fallback. Explicit
 `Implementation.PORTABLE` disables native specialization.

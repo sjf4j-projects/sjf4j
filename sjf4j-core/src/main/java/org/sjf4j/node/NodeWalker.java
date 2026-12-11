@@ -53,7 +53,8 @@ public final class NodeWalker {
 
     /**
      * Identity sentinel for an absent node, distinct from a present JSON null.
-     * This is not an OBNT node and must not be stored in a node graph.
+     * Its runtime kind is {@link NodeKind#MISSING}. This is not an OBNT node and
+     * must not be stored in a node graph.
      */
     public static final Object MISSING = new Object();
 
@@ -685,7 +686,7 @@ public final class NodeWalker {
     /**
      * Reads and converts a member to ValueRaw in {@code out.node}, retaining physical
      * presence and the selected logical representation in {@code out.kind}.
-     * Missing members have null node and UNKNOWN kind. A present logical null
+     * Missing members have null node and MISSING kind. A present logical null
      * has VALUE_NULL kind. A present unknown value retains its identity and UNKNOWN
      * kind. Map/List codec encodings remain atomic value kinds.
      */
@@ -709,7 +710,7 @@ public final class NodeWalker {
         Asserts.notNull(config, "config");
         if (out != null) {
             out.node = null;
-            out.kind = NodeKind.UNKNOWN;
+            out.kind = NodeKind.MISSING;
             out.present = false;
         }
         node = Optionals.unwrapAll(node);
@@ -853,7 +854,7 @@ public final class NodeWalker {
         /** Reports a missing ValueRaw selection without converting the absence sentinel. */
         public Object missingValueRaw() {
             node = null;
-            kind = NodeKind.UNKNOWN;
+            kind = NodeKind.MISSING;
             present = false;
             return MISSING;
         }
@@ -1710,7 +1711,8 @@ public final class NodeWalker {
      * Compares ValueRaw nodes using their resolved node kinds.
      * The caller must supply the result of ValueRaw conversion and its selected kind.
      * Scalar encodings compare by value; container-shaped and null encodings
-     * are opaque and compare only with the same codec kind.
+     * are opaque and compare only with the same codec kind. Missing selections
+     * compare only with other missing selections, independent of their carrier.
      */
     public static boolean equals(Object source, NodeKind sourceKind,
                                  Object target, NodeKind targetKind, NodeConfig config) {
@@ -1723,6 +1725,12 @@ public final class NodeWalker {
 
         JsonType jtSource = sourceKind.jsonType();
         if (jtSource != targetKind.jsonType()) return false;
+        if (jtSource == JsonType.UNKNOWN) {
+            if (sourceKind == NodeKind.MISSING || targetKind == NodeKind.MISSING) {
+                return sourceKind == targetKind;
+            }
+            return Objects.equals(source, target);
+        }
         if (source == target || jtSource.isNull()) return true;
         switch (jtSource) {
             case NUMBER:
@@ -1761,8 +1769,6 @@ public final class NodeWalker {
                     if (!equals(itSource.next(), itTarget.next(), config)) return false;
                 }
                 return true;
-            case UNKNOWN:
-                return Objects.equals(source, target);
             default:
                 return false;
         }
@@ -1826,7 +1832,7 @@ public final class NodeWalker {
                         arrayHash[0] = 31 * arrayHash[0] + hash(v, config));
                 return arrayHash[0];
             case UNKNOWN:
-                return Objects.hashCode(node);
+                return kind == NodeKind.MISSING ? MISSING.hashCode() : Objects.hashCode(node);
             default:
                 return 0;
         }

@@ -16,11 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NodeKind.plainOf()` and `NodeKind.of()` distinguish Character and Enum from String without changing their JSON string shape.
 - Align OBNT equality, hashing and duplicate detection with selected property/type-level ValueRaw codecs; atomic Map/List and null codec encodings compare only within the same codec kind. Path shares kind-aware equality and carries raw values plus their resolved kinds directly through runtime and generated filters, without encoded-value wrappers.
 - Make `Nodes` a default-configuration facade: move structural equality/hash, duplicate detection and inspection to `NodeWalker` with `NodeConfig`, and shallow copy and numeric conversions to `NodeMapper`. Runtime Path, Patch and Schema consume the implementation layer directly; existing `Nodes` APIs remain unchanged.
-- Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; present null and ordinary access semantics are unchanged.
+- Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; `NodeKind.MISSING` distinguishes absent ValueRaw selections from present `UNKNOWN` and `VALUE_NULL` values. `JsonType` and ordinary access semantics are unchanged.
 - Narrow ValueRaw to codec encoding and Optional unwrapping; preserve non-codec node representations, including native external nulls and unknown values.
 - Expand native CompiledBinder reads for Jackson 2/3 and Fastjson2 to supported scalar roots, collections, raw OBNT graphs, POJO/creator plans and guarded built-in UUID/temporal codecs. Keep Portable and semantic fallbacks.
 - Optimize native compiled writes for Fastjson2 and JSON-P; retain Jackson 2/3's measured faster concrete generator strategy with prepared names and encoded enums.
 - Use Portable compiled binding for Gson in both implementation modes; retain optimized raw reads in the runtime parser. Previously generated Gson Native binders must be regenerated and recompiled with the upgraded processor/backend, including binders shipped in dependencies.
+- Prune unused CompiledBinder static metadata (name matchers, prepared names, packed-name guards and per-output enum encodings); share built-in native codec selection between read and write planning.
 - Fix Fastjson2 member-name hash collisions and exact enum-name matching, validate array element boundaries, and preserve null-returning codec encodings.
 - Reuse lazily compiled global schema plans in a fixed global planning environment.
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
