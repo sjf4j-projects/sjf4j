@@ -26,7 +26,7 @@ class CompiledValidatorArchitectureTest {
                     + "\"items\":{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"number\"}]}}}}";
 
     @Test
-    void dynamicObjectUsesPublicPresenceBeforeScalarReads() throws Exception {
+    void dynamicObjectReusesAccessAndResolvedKinds() throws Exception {
         String schema = "{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{"
                 + "\"id\":{\"type\":\"string\",\"minLength\":1},"
                 + "\"name\":{\"type\":\"string\",\"minLength\":2},"
@@ -41,10 +41,11 @@ class CompiledValidatorArchitectureTest {
         String output = result.generatedSource("fixture/Check_Impl.java");
         assertFalse(output.contains("keySetInObject("), output);
         assertEquals(3, occurrences(output, "NodeWalker.containsInObject("), output);
-        assertEquals(3, occurrences(output, "scalarValueInObject("), output);
-        assertFalse(output.contains("accessScalarInObject("), output);
-        assertFalse(output.contains("NodeWalker.Access"), output);
-        assertEquals(4, occurrences(output, "JsonType.of("), output);
+        assertEquals(3, occurrences(output, "NodeWalker.accessForValueRawInObject("), output);
+        assertFalse(output.contains("scalarValueInObject("), output);
+        assertEquals(1, occurrences(output, "new org.sjf4j.node.NodeWalker.Access()"), output);
+        assertEquals(1, occurrences(output, "JsonType.of("), output);
+        assertEquals(3, occurrences(output, ".kind;"), output);
         assertEquals(1, occurrences(output, "Nodes.toNumber("), output);
     }
 

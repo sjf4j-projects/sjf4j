@@ -3,6 +3,7 @@ package org.sjf4j.schema;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeConfig;
+import org.sjf4j.NodeKind;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.annotation.node.NodeValue;
@@ -30,30 +31,30 @@ class SchemaSupportTest {
         Event event = new Event();
         event.declared = instant;
         event.dynamic = instant;
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
-                event, "declared", NodeConfig.DEFAULT));
-        assertEquals(instant.toString(), SchemaSupport.scalarValueInObject(
-                event, "dynamic", NodeConfig.DEFAULT));
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
-                event, "dynamic", epochMillis));
+        assertEquals(2_000L, readValueRaw(
+                event, "declared", NodeConfig.DEFAULT).node);
+        assertEquals(instant.toString(), readValueRaw(
+                event, "dynamic", NodeConfig.DEFAULT).node);
+        assertEquals(2_000L, readValueRaw(
+                event, "dynamic", epochMillis).node);
 
         Map<String, Object> map = Map.of("when", instant);
-        assertEquals(instant.toString(), SchemaSupport.scalarValueInObject(
-                map, "when", NodeConfig.DEFAULT));
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
-                map, "when", epochMillis));
+        assertEquals(instant.toString(), readValueRaw(
+                map, "when", NodeConfig.DEFAULT).node);
+        assertEquals(2_000L, readValueRaw(
+                map, "when", epochMillis).node);
 
         Jojo jojo = new Jojo();
         jojo.declared = instant;
         jojo.put("dynamic", instant);
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
-                jojo, "declared", NodeConfig.DEFAULT));
-        assertEquals(instant.toString(), SchemaSupport.scalarValueInObject(
-                jojo, "dynamic", NodeConfig.DEFAULT));
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
-                jojo, "dynamic", epochMillis));
-        assertNull(SchemaSupport.scalarValueInObject(
-                jojo, "missing", epochMillis));
+        assertEquals(2_000L, readValueRaw(
+                jojo, "declared", NodeConfig.DEFAULT).node);
+        assertEquals(instant.toString(), readValueRaw(
+                jojo, "dynamic", NodeConfig.DEFAULT).node);
+        assertEquals(2_000L, readValueRaw(
+                jojo, "dynamic", epochMillis).node);
+        assertNull(readValueRaw(
+                jojo, "missing", epochMillis).node);
     }
 
     @Test
@@ -61,14 +62,20 @@ class SchemaSupportTest {
         MapValue mapValue = new MapValue(Map.of("member", 1));
         ListValue listValue = new ListValue();
         Map<String, Object> values = Map.of("map", mapValue, "list", listValue);
-        assertSame(mapValue, SchemaSupport.scalarValueInObject(
-                values, "map", NodeConfig.DEFAULT));
-        assertSame(listValue, SchemaSupport.scalarValueInObject(
-                values, "list", NodeConfig.DEFAULT));
+        NodeWalker.Access access = readValueRaw(values, "map", NodeConfig.DEFAULT);
+        assertEquals(Map.of("member", 1), access.node);
+        assertEquals(NodeKind.VALUE_CODEC_MAP, access.kind);
+        assertTrue(access.present);
+        NodeWalker.accessForValueRawInObject(values, "list", access, NodeConfig.DEFAULT);
+        assertEquals(List.of(1), access.node);
+        assertEquals(NodeKind.VALUE_CODEC_LIST, access.kind);
+        NodeWalker.accessForValueRawInObject(values, "missing", access, NodeConfig.DEFAULT);
+        assertFalse(access.present);
+        assertEquals(NodeKind.MISSING, access.kind);
 
         Object plain = new Event();
-        assertSame(plain, SchemaSupport.scalarValueInObject(
-                Map.of("plain", plain), "plain", NodeConfig.DEFAULT));
+        assertSame(plain, readValueRaw(
+                Map.of("plain", plain), "plain", NodeConfig.DEFAULT).node);
     }
 
     @Test
@@ -77,21 +84,29 @@ class SchemaSupportTest {
         event.declared = Instant.ofEpochMilli(2000);
         Optional<Event> wrapped = Optional.of(event);
         assertTrue(NodeWalker.containsInObject(wrapped, "declared"));
-        assertEquals(2000L, SchemaSupport.scalarValueInObject(wrapped, "declared", NodeConfig.DEFAULT));
+        assertEquals(2000L, readValueRaw(wrapped, "declared", NodeConfig.DEFAULT).node);
         assertTrue(NodeWalker.containsInObject(event, "dynamic"));
-        assertNull(SchemaSupport.scalarValueInObject(event, "dynamic", NodeConfig.DEFAULT));
+        assertNull(readValueRaw(event, "dynamic", NodeConfig.DEFAULT).node);
         assertFalse(NodeWalker.containsInObject(event, "missing"));
         Map<String, Object> nil = Collections.singletonMap("nil", null);
         assertTrue(NodeWalker.containsInObject(nil, "nil"));
-        assertNull(SchemaSupport.scalarValueInObject(nil, "nil", NodeConfig.DEFAULT));
+        assertNull(readValueRaw(nil, "nil", NodeConfig.DEFAULT).node);
         MapValue atomic = new MapValue(Map.of("x", 1));
-        assertSame(atomic, SchemaSupport.scalarValueInObject(Map.of("value", atomic), "value", NodeConfig.DEFAULT));
+        NodeWalker.Access access = readValueRaw(Map.of("value", atomic), "value", NodeConfig.DEFAULT);
+        assertEquals(Map.of("x", 1), access.node);
+        assertEquals(NodeKind.VALUE_CODEC_MAP, access.kind);
         Jojo jojo = new Jojo();
         jojo.declared = event.declared;
         jojo.put("dynamic", event.declared);
-        assertEquals(2000L, SchemaSupport.scalarValueInObject(jojo, "declared", NodeConfig.DEFAULT));
+        assertEquals(2000L, readValueRaw(jojo, "declared", NodeConfig.DEFAULT).node);
         assertTrue(NodeWalker.containsInObject(jojo, "dynamic"));
-        assertEquals(event.declared.toString(), SchemaSupport.scalarValueInObject(jojo, "dynamic", NodeConfig.DEFAULT));
+        assertEquals(event.declared.toString(), readValueRaw(jojo, "dynamic", NodeConfig.DEFAULT).node);
+    }
+
+    private static NodeWalker.Access readValueRaw(Object owner, String key, NodeConfig config) {
+        NodeWalker.Access access = new NodeWalker.Access();
+        NodeWalker.accessForValueRawInObject(owner, key, access, config);
+        return access;
     }
 
     static final class Event {

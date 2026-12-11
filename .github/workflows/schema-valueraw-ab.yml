@@ -1,4 +1,4 @@
-# Temporary diagnostics for PR #626; remove before merging.
+# Temporary diagnostics for dynamic Schema ValueRaw migration; restore before merging.
 name: Schema ValueRaw Quick A/B
 
 on:
@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/schema-valueraw-ab.yml"
       - "sjf4j-schema/src/**"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/**"
       - "sjf4j-core/src/main/java/org/sjf4j/node/NodeMapper.java"
 
 permissions:
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   benchmark:
-    if: github.head_ref == 'refactor/schema-instance-valueraw'
+    if: github.head_ref == 'refactor/schema-valueraw-access'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -27,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3c1488f264c07c2c29b4593f168221d70b8e74d4
+          ref: 7baecd9b993c0e0b13f07c8b560ed33ea00043e5
           path: baseline
       - uses: actions/checkout@v4
         with:
