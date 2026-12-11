@@ -67,6 +67,68 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Indexed and Myers array diff — PR #645
+
+[First Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48852317216)
+(`b43dd54`) exposed regressions in the default Indexed object path.
+[Final same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48854533552):
+baseline `a26e30a8`, candidate `19d65e7`, Temurin 25.0.5.1,
+2 forks, 2 x 200ms warmup and measurement; raw results and runner
+metadata are in the workflow artifact. Ordinary Map/JsonObject traversal
+is direct again, with explicit property codec handling isolated.
+All 20 Indexed cases retain baseline performance within 1% or improve;
+Object ratios are 1.009–1.185x, Array ratios 0.991–1.180x
+(baseline/candidate). No material Indexed allocation regression observed.
+
+| Workload (256 elements) | Indexed/Myers | Indexed/Myers ops | Indexed/Myers JSON bytes |
+| --- | ---: | ---: | ---: |
+| Array insert | 5.782x | 172/1 | 9424/50 |
+| Array delete | 5.175x | 171/1 | 9377/55 |
+| Object insert | 2.546x | 343/1 | 23790/82 |
+| Object delete | 2.527x | 341/1 | 23634/61 |
+
+Myers allocates 85–93% less in these four cases. Disjoint arrays/objects
+remain slower (Indexed/Myers 0.106–0.462x across sizes) and allocate
+more; the bounded search cost is accepted for the explicitly selected
+algorithm. Keep Indexed as default and retain the current per-array
+Myers budgets/fallback. Core jar +4073 B (+0.87%). These are diagnostic
+results, not accepted Full baselines. Keep `PatchDiffBenchmark` and
+`MyersDiffBenchmark` for reproduction; remove temporary A/B workflow.
+
+### Compiled ExternalNode native reads — PR #644
+
+[Same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48848450440),
+2026-12-11, `6d60d6f4` vs `4fb1cd8a`, Temurin 25.0.5.1+2, Ubuntu 24.04
+x86-64, 1 fork, 4 x 300ms warmup and 3 x 300ms measurement.
+Both revisions use the same `ExternalEligibleReadBenchmark` fixture
+with a local recursive adapter, exact numbers, root and envelope workloads,
+String and byte[] inputs. No Runtime comparison: local adapter scope must
+not be changed for a benchmark. Ratios below are Portable / Compiled,
+calculated within each revision from unrounded JMH JSON.
+
+| Backend / CPU | Root String | Root Bytes | Envelope String | Envelope Bytes | Geometric mean |
+| --- | --- | --- | --- | --- | --- |
+| Jackson2 / Intel Xeon 6975P-C | 1.007 -> 1.069 | 0.975 -> 1.110 | 1.050 -> 1.045 | 1.007 -> 1.060 | 1.009 -> 1.071 (+6.1%) |
+| Jackson3 / AMD EPYC 7763 | 1.016 -> 1.070 | 0.986 -> 1.207 | 1.033 -> 1.095 | 1.010 -> 1.083 | 1.011 -> 1.112 (+10.0%) |
+| Fastjson2 / AMD EPYC 9V45 | 1.013 -> 1.161 | 1.267 -> 1.218 | 0.982 -> 1.270 | 1.108 -> 1.305 | 1.087 -> 1.237 (+13.8%) |
+
+Ten of twelve ratios improve. Fastjson2 byte[] root ratio declines 3.8%
+while both measured latencies decrease and Compiled allocation falls
+32 B/op; Portable control movement contributes to the relative decline.
+Jackson2 String envelope is essentially flat (-0.5%). Keep Fastjson2
+byte[] root as a watch item for subsequent multi-fork measurements,
+not an established regression.
+
+Compiled allocation falls 32 B/op in ten cases, 72 B/op for Jackson2
+byte[] root, and is unchanged for Jackson3 byte[] envelope. Core jar
+is unchanged (470,429 B); processor jar shrinks 321 B
+(744,733 -> 744,412 B, -0.043%). Retain the shared native traversal
+and removal of redundant capability flags; preserve graph eligibility
+and initialized codec guards. No Runtime SPI or write changes.
+This is a local adapter diagnostic, not coverage of every third-party
+node representation or an accepted Full baseline. Exact environment,
+raw timings, allocation and jar sizes remain in the run artifacts.
+
 ### Indexed Merge child dispatch — PR #643
 
 [Same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48848218840):
