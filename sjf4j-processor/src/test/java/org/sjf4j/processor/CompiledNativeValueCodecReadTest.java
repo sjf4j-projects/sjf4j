@@ -123,7 +123,7 @@ class CompiledNativeValueCodecReadTest {
             }
             assertNull(type.getMethod("text", String.class).invoke(binder, "null"));
             assertEquals("stream:token", field(type.getMethod("streamed", String.class)
-                    .invoke(binder, "\\\"token\\\""), "raw"));
+                    .invoke(binder, "\"token\""), "raw"));
             assertNull(type.getMethod("streamed", String.class).invoke(binder, "null"));
             Object empty = type.getMethod("read", String.class).invoke(binder,
                     "{\"text\":null,\"count\":null,\"flag\":null,\"obj\":null,\"arr\":null,\"after\":8}");
