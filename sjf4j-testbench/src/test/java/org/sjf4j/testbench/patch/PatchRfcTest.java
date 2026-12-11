@@ -66,12 +66,22 @@ public final class PatchRfcTest {
         Object source = Sjf4j.global().fromJson(row.get("doc").toString());
         String patchJson = row.get("patch").toString();
         if (row.has("error")) {
+            Object original = FIXTURES.convertValue(row.get("doc"), Object.class);
+            assertThrows(NodeException.class, () -> JsonPatch.fromJson(patchJson).applyCopy(source),
+                    row.get("error").asText());
+            assertTrue(Nodes.equals(original, source), "Copy apply changed the source on failure");
             assertThrows(NodeException.class, () -> JsonPatch.fromJson(patchJson).apply(source),
                     row.get("error").asText());
         } else {
             assertTrue(row.has("expected"), "Missing expected result");
             Object expected = FIXTURES.convertValue(row.get("expected"), Object.class);
-            Object actual = JsonPatch.fromJson(patchJson).apply(source);
+            JsonPatch patch = JsonPatch.fromJson(patchJson);
+            Object original = FIXTURES.convertValue(row.get("doc"), Object.class);
+            Object copied = patch.applyCopy(source);
+            assertTrue(Nodes.equals(expected, copied),
+                    () -> "Copy apply expected " + row.get("expected") + ", actual " + Nodes.inspect(copied));
+            assertTrue(Nodes.equals(original, source), "Copy apply changed the source");
+            Object actual = patch.apply(source);
             assertTrue(Nodes.equals(expected, actual),
                     () -> "Expected " + row.get("expected") + ", actual " + Nodes.inspect(actual));
         }

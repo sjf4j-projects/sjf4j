@@ -18,6 +18,38 @@ import java.util.List;
 public class JsonPatch extends JsonArray {
 
     /**
+     * Applies this patch to a deep copy of the target, copying each operation's
+     * value before execution. The original target and patch payloads are not
+     * modified by the built-in operations, even when a later operation fails.
+     * Root replacement and removal follow {@link #apply(Object)}.
+     *
+     * <p>Isolation follows {@link Sjf4j#deepCopy(Object)}: immutable values may
+     * be shared; unsupported values or custom handlers/codecs must satisfy
+     * their own copy and mutation contracts. This is not a graph-identity
+     * preserving copy. Each operation receives its own copied payload.
+     *
+     * @return the resulting copied root, possibly null
+     */
+    public Object applyCopy(Object target) {
+        Sjf4j sjf4j = Sjf4j.global();
+        try {
+            Object current = sjf4j.deepCopy(target);
+            int size = size();
+            for (int i = 0; i < size; i++) {
+                PatchOperation operation = _operationAt(i);
+                Object value = sjf4j.deepCopy(operation.getValue());
+                current = new PatchOperation(operation.getOp(), operation.getPath(),
+                        value, operation.getFrom()).apply(current);
+            }
+            return current;
+        } catch (PatchException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new PatchException("failed to apply patch to a copy", e);
+        }
+    }
+
+    /**
      * Returns patch operation element type.
      */
     @Override
