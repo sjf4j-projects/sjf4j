@@ -108,6 +108,19 @@ class ReadOperationsTest {
     }
 
     @Test
+    void keyOneOfCapabilityIsIndependentOfImplementation() {
+        for (Backend backend : Backend.values()) {
+            boolean expected = backend == Backend.JACKSON2 || backend == Backend.JACKSON3
+                    || backend == Backend.FASTJSON2;
+            for (org.sjf4j.annotation.binding.Implementation implementation :
+                    org.sjf4j.annotation.binding.Implementation.values()) {
+                assertEquals(expected, ReadOperations.forBackend(backend, implementation).supportsKeyOneOf(),
+                        backend + "/" + implementation);
+            }
+        }
+    }
+
+    @Test
     void discriminatorLoopsUseSelectedCursor() throws IOException {
         for (Backend backend : Arrays.asList(Backend.JACKSON2, Backend.JACKSON3, Backend.FASTJSON2)) {
             ReadOperations reads = ReadOperations.forBackend(backend);

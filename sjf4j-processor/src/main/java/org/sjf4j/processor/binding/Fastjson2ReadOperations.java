@@ -11,6 +11,10 @@ import java.util.function.IntConsumer;
 /** Emits native Fastjson2 cursor and pending scalar operations. */
 class Fastjson2ReadOperations extends ReadOperations {
 
+    Fastjson2ReadOperations() {
+        super(true);
+    }
+
     @Override
     ReadOperations nativeOperations() {
         return new Fastjson2NativeReadOperations();

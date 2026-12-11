@@ -3,7 +3,6 @@ package org.sjf4j.processor.binding;
 import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.annotation.binding.Backend;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NamingStrategy;
@@ -52,7 +51,7 @@ final class BindingCompiler {
     private final CompilationContext context;
     private final BindingNames names;
     private final CompiledMetadata metadata;
-    private final boolean keyOneOf;
+    private final ReadOperations reads;
     private final WriteOperations writes;
     private final StandardCreatorResolver creators;
 
@@ -69,8 +68,7 @@ final class BindingCompiler {
         this.context = context;
         this.names = names;
         this.metadata = metadata;
-        this.keyOneOf = backend.backend() == Backend.JACKSON2 || backend.backend() == Backend.JACKSON3
-                || backend.backend() == Backend.FASTJSON2;
+        this.reads = backend.readOperations();
         this.writes = backend.writeOperations();
         this.creators = new StandardCreatorResolver(context);
 
@@ -470,7 +468,7 @@ final class BindingCompiler {
         if (oneOf.discriminatorKey.isEmpty()) {
             return compileOneOfJsonTypeRead(value, oneOf, method, generated);
         }
-        if (!keyOneOf) return true;
+        if (!reads.supportsKeyOneOf()) return true;
 
         // Preflight the complete set before compiling children: a fallback
         // must not accidentally introduce compiler diagnostics.

@@ -197,8 +197,10 @@ A native cursor read strategy is selected when the recursive read plan is
 supported, with guards for runtime-selected codec metadata where necessary. Jackson 2, Jackson 3,
 and Fastjson2 support owned byte/stream and String/Reader inputs,
 native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
-raw OBNT graphs, and statically resolved POJO/creator plans, including recursive
-references. Statically compiled JSON-type OneOf plans and Jackson2/3 and Fastjson2 discriminator-key
+raw OBNT graphs, plain JsonObject/JsonArray (adopting owned raw storage), and statically
+resolved POJO/creator and no-args JOJO plans, including recursive
+references. JOJO uses the same declared-property instructions and reads dynamic extras
+as raw OBNT values, respecting ignored names and readDynamic. Statically compiled JSON-type OneOf plans and Jackson2/3 and Fastjson2 discriminator-key
 OneOf plans may also own the native cursor when every subtype is eligible.
 Key dispatch uses the prepared discriminator name and preserves prefix replay and duplicate-discriminator checks.
 UUID and selected temporal codecs may use native instructions only

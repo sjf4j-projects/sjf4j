@@ -83,3 +83,5 @@ reports and CI enforcement remain separate work.
 [baseline]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java
 [codec]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsCodecTest.java
 [boundary]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsBoundaryTest.java
+
+Native OBNT binding coverage: `CompiledNativeObntReadTest` checks plain JsonObject/JsonArray and JOJO declared/dynamic members (N04–N07) across Jackson2/3 and Fastjson2, both implementations and owned inputs.
