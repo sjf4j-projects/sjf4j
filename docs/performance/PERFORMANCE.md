@@ -67,6 +67,34 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Indexed and Myers array diff — PR #645
+
+[First Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48852317216)
+(`b43dd54`) exposed regressions in the default Indexed object path.
+[Final same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48854533552):
+baseline `a26e30a8`, candidate `19d65e7`, Temurin 25.0.5.1,
+2 forks, 2 x 200ms warmup and measurement; raw results and runner
+metadata are in the workflow artifact. Ordinary Map/JsonObject traversal
+is direct again, with explicit property codec handling isolated.
+All 20 Indexed cases retain baseline performance within 1% or improve;
+Object ratios are 1.009–1.185x, Array ratios 0.991–1.180x
+(baseline/candidate). No material Indexed allocation regression observed.
+
+| Workload (256 elements) | Indexed/Myers | Indexed/Myers ops | Indexed/Myers JSON bytes |
+| --- | ---: | ---: | ---: |
+| Array insert | 5.782x | 172/1 | 9424/50 |
+| Array delete | 5.175x | 171/1 | 9377/55 |
+| Object insert | 2.546x | 343/1 | 23790/82 |
+| Object delete | 2.527x | 341/1 | 23634/61 |
+
+Myers allocates 85–93% less in these four cases. Disjoint arrays/objects
+remain slower (Indexed/Myers 0.106–0.462x across sizes) and allocate
+more; the bounded search cost is accepted for the explicitly selected
+algorithm. Keep Indexed as default and retain the current per-array
+Myers budgets/fallback. Core jar +4073 B (+0.87%). These are diagnostic
+results, not accepted Full baselines. Keep `PatchDiffBenchmark` and
+`MyersDiffBenchmark` for reproduction; remove temporary A/B workflow.
+
 ### Compiled ExternalNode native reads — PR #644
 
 [Same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48848450440),

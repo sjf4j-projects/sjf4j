@@ -86,6 +86,15 @@ public class JsonPatch extends JsonArray {
         return new JsonPatch(ops);
     }
 
+    /**
+     * Computes patch operations with the selected array matching strategy.
+     *
+     * @see Patches#diff(Object, Object, Patches.ArrayDiff)
+     */
+    public static JsonPatch diff(Object source, Object target, Patches.ArrayDiff arrayDiff) {
+        return new JsonPatch(Patches.diff(source, target, arrayDiff));
+    }
+
 
     /**
      * Adds one patch operation.
