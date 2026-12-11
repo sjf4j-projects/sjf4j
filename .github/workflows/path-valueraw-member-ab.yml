@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b43446f6d30dcf526bc8ab212f77acc3b8ee18ec
+          ref: fe601e8c29ad34137eaa4701bd4d433ef4a1de30
           path: baseline
       - uses: actions/checkout@v4
         with:

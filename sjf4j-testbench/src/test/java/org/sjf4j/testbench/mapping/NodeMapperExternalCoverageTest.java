@@ -79,7 +79,7 @@ class NodeMapperExternalCoverageTest {
             NodeWalker.tryAccessForValueRawInObject(node, "absent", access, NodeConfig.DEFAULT);
             assertFalse(access.present);
             assertNull(access.node);
-            assertEquals(NodeKind.UNKNOWN, access.kind);
+            assertEquals(NodeKind.MISSING, access.kind);
             NodeWalker.accessForValueRawInObject(node, "array", access, NodeConfig.DEFAULT);
             assertTrue(access.present);
             assertSame(array, access.node);
@@ -91,13 +91,13 @@ class NodeMapperExternalCoverageTest {
             NodeWalker.tryAccessForValueRawInObject(array, "absent", access, NodeConfig.DEFAULT);
             assertFalse(access.present);
             assertNull(access.node);
-            assertEquals(NodeKind.UNKNOWN, access.kind);
+            assertEquals(NodeKind.MISSING, access.kind);
             assertThrows(org.sjf4j.exception.NodeException.class,
                     () -> NodeWalker.accessForValueRawInObject(array, "absent", access, NodeConfig.DEFAULT));
             NodeWalker.accessForValueRawInObject(node, "absent", access, NodeConfig.DEFAULT);
             assertFalse(access.present);
             assertNull(access.node);
-            assertEquals(NodeKind.UNKNOWN, access.kind);
+            assertEquals(NodeKind.MISSING, access.kind);
             Object element = NodeWalker.getInArray(array, 0);
             NodeWalker.tryAccessForGetInArray(array, 0, access);
             NodeMapper.toValueRaw(access.node, null, access, NodeConfig.DEFAULT);

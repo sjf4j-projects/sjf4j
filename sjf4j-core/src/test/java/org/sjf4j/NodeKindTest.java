@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeKind;
+import org.sjf4j.node.NodeWalker;
 
 import java.net.URI;
 import java.util.Arrays;
@@ -80,7 +81,7 @@ class NodeKindTest {
                 NodeKind.OBJECT_POJO, NodeKind.OBJECT_EXTERNAL);
         assertKinds(seen, JsonType.ARRAY, NodeKind.ARRAY_LIST, NodeKind.ARRAY_JSON_ARRAY, NodeKind.ARRAY_JAJO,
                 NodeKind.ARRAY_ARRAY, NodeKind.ARRAY_SET, NodeKind.ARRAY_EXTERNAL);
-        assertKinds(seen, JsonType.UNKNOWN, NodeKind.VALUE_CODEC_MAP, NodeKind.VALUE_CODEC_LIST, NodeKind.UNKNOWN,
+        assertKinds(seen, JsonType.UNKNOWN, NodeKind.VALUE_CODEC_MAP, NodeKind.VALUE_CODEC_LIST, NodeKind.UNKNOWN, NodeKind.MISSING,
                 NodeKind.OPTIONAL, NodeKind.OPTIONAL_INT, NodeKind.OPTIONAL_LONG, NodeKind.OPTIONAL_DOUBLE);
         assertEquals(EnumSet.allOf(NodeKind.class), seen);
     }
@@ -100,6 +101,7 @@ class NodeKindTest {
             assertEquals(codec, kind.isValueCodec(), kind.name());
             assertEquals(shape.isValue() || codec, kind.isValue(), kind.name());
             assertEquals(kind == NodeKind.UNKNOWN, kind.isUnknown(), kind.name());
+            assertEquals(kind == NodeKind.MISSING, kind.isMissing(), kind.name());
             assertEquals(kind.name().startsWith("OPTIONAL"), kind.isOptional(), kind.name());
             assertEquals(kind == NodeKind.VALUE_STRING || kind == NodeKind.VALUE_NUMBER
                     || kind == NodeKind.VALUE_BOOLEAN || kind == NodeKind.VALUE_NULL
@@ -121,6 +123,15 @@ class NodeKindTest {
         assertEquals(NodeKind.OPTIONAL_LONG, NodeKind.of(OptionalLong.empty()));
         assertEquals(NodeKind.OPTIONAL_DOUBLE, NodeKind.of(OptionalDouble.of(1.5)));
         assertEquals(NodeKind.OPTIONAL_DOUBLE, NodeKind.of(OptionalDouble.empty()));
+    }
+
+    @Test
+    void distinguishesMissingFromUnknownNullAndEnumValues() {
+        assertEquals(NodeKind.MISSING, NodeKind.of(NodeWalker.MISSING));
+        assertEquals(JsonType.UNKNOWN, JsonType.of(NodeWalker.MISSING));
+        assertEquals(NodeKind.UNKNOWN, NodeKind.of(new Object()));
+        assertEquals(NodeKind.VALUE_NULL, NodeKind.of(null));
+        assertEquals(NodeKind.VALUE_STRING_ENUM, NodeKind.of(NodeKind.MISSING));
     }
 
     @Test
