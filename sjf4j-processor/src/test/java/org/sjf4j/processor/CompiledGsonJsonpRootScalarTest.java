@@ -40,8 +40,10 @@ class CompiledGsonJsonpRootScalarTest {
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
-            assertTrue(generated.contains("nativeGenerator2 = generator.nativeGenerator();"), backend);
-            assertTrue(generated.contains("_writeString(nativeGenerator, value);"), backend);
+            boolean jsonp = backend.equals("JSONP");
+            assertEquals(jsonp, generated.contains("nativeGenerator2 = generator.nativeGenerator();"), backend);
+            assertEquals(jsonp, generated.contains("_writeString(nativeGenerator, value);"), backend);
+            if (!jsonp) assertFalse(generated.contains(".nativeGenerator()"), backend);
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
                 Class<?> impl = loader.loadClass("fixture.Binder_Impl");
                 Class<?> choice = loader.loadClass("fixture.Choice");

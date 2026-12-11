@@ -185,7 +185,7 @@ scalar/enum instruction generation. `ReadEmitter` owns construction,
 property assignment, OneOf, codec selection and recursive helper planning.
 A native cursor read strategy is selected when the recursive read plan is
 supported, with guards for runtime-selected codec metadata where necessary. Jackson 2, Jackson 3,
-Fastjson2 and Gson support owned byte/stream and String/Reader inputs,
+and Fastjson2 support owned byte/stream and String/Reader inputs,
 native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
 raw OBNT graphs, and statically resolved POJO/creator plans, including recursive
 references. UUID and selected temporal codecs may use native instructions only
@@ -193,7 +193,7 @@ when the initialized ValueInfo is the original built-in codec and no alternate
 JSON shape is selectable (or the format is explicit). Otherwise the whole plan falls
 back before acquiring the native cursor. Ineligible
 Fastjson2 plans retain packed-name and native scalar optimizations;
-ineligible Jackson and Gson plans retain portable traversal. Native cursor
+ineligible Jackson plans retain portable traversal. Gson always uses Portable compiled reads. Native cursor
 helpers pass the cursor throughout the supported graph. Generated helpers and
 separate native matcher fields are retained only when referenced by reachable
 members; shared matcher metadata remains available to both strategies. Native denotes
@@ -221,8 +221,8 @@ null-specialized string member helpers and indexed list traversal. This
 backend-specific strategy is independent of PORTABLE; use measured performance,
 correctness and simplicity rather than cursor exposure to choose native code.
 Fastjson2 retains its specialized native writer and UTF-8/UTF-16 encoded names,
-including direct built-in codec and Number writes. Gson and JSON-P use their
-native writer instructions. Backends with direct native writer strategies
+including direct built-in codec and Number writes. JSON-P uses its native writer
+instructions; Gson uses Portable writes in both implementation modes. Backends with direct native writer strategies
 acquire the writer once and pass it through the structural helpers. Built-in
 codec shortcuts require identity guards; custom codecs and dynamic values
 retain semantic streaming fallback.

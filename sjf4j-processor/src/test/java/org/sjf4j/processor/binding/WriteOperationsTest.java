@@ -79,9 +79,9 @@ class WriteOperationsTest {
     void outputCapabilitiesMatchExistingPlanningBoundaries() {
         for (Backend backend : Backend.values()) {
             WriteOperations ops = WriteOperations.forBackend(backend);
-            boolean nativeOutput = backend == Backend.FASTJSON2 || backend == Backend.GSON || backend == Backend.JSONP;
+            boolean nativeOutput = backend == Backend.FASTJSON2 || backend == Backend.JSONP;
             assertEquals(nativeOutput, ops.nativeOutput(), backend.name());
-            assertEquals(nativeOutput || backend == Backend.JACKSON2 || backend == Backend.JACKSON3,
+            assertEquals(nativeOutput || backend == Backend.JACKSON2 || backend == Backend.JACKSON3 || backend == Backend.GSON,
                     ops.directOutput(), backend.name());
             assertEquals(backend == Backend.FASTJSON2, ops.bufferedOutput(), backend.name());
         }
@@ -132,7 +132,7 @@ class WriteOperationsTest {
         assertEquals("((java.lang.Byte) rawValue).byteValue()", fastjson.codecRawArgument("java.lang.Byte"));
         assertEquals("writeByteValue", fastjson.codecRawMethod("java.lang.Byte", false));
         assertNull(fastjson.codecRawMethod("java.lang.Number", true));
-        assertTrue(WriteOperations.forBackend(Backend.GSON).nativeCodecWriter());
+        assertFalse(WriteOperations.forBackend(Backend.GSON).nativeCodecWriter());
         assertTrue(WriteOperations.forBackend(Backend.JSONP).nativeCodecWriter());
     }
 }
