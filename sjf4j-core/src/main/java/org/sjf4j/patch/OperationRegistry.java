@@ -17,17 +17,20 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Handlers are registered at startup for RFC 6902 ops and
  * SJF4J-specific extensions. Registration replaces a handler with the same
- * name globally. Custom handlers receive a non-null target for non-root paths;
- * root replacement is handled by {@link #apply(Object, PatchOperation)}.
+ * name globally, for both root and non-root paths. All handlers return the
+ * resulting root document, including when the root is replaced or removed.
  */
 public class OperationRegistry {
 
     /**
-     * Patch operation handler.
+     * Patch operation handler. A handler receives a validated non-null operation
+     * and path; the target may be null for root paths. Return the resulting root
+     * (the original target after an in-place mutation, or a replacement including
+     * null). Callers must use this return value.
      */
     @FunctionalInterface
     public interface OperationHandler {
-        void apply(Object target, PatchOperation operation);
+        Object apply(Object target, PatchOperation operation);
     }
 
     private static final Map<String, OperationHandler> OPERATION_CACHE = new ConcurrentHashMap<>();
@@ -64,67 +67,16 @@ public class OperationRegistry {
         Asserts.notNull(operation, "operation");
         JsonPointer path = _requirePath(operation);
         try {
-            if (_isRoot(path)) {
-                return _applyAtRoot(target, operation);
-            }
-            if (target == null) {
+            if (target == null && !_isRoot(path)) {
                 throw new NodeException("cannot apply patch operation '" + operation.getOp() +
                         "' to null target at non-root path '" + path + "'");
             }
             OperationHandler handler = OPERATION_CACHE.get(operation.getOp());
             if (handler == null) throw new NodeException("no operation handler for '" + operation.getOp() + "'");
-            handler.apply(target, operation);
-            return target;
+            return handler.apply(target, operation);
         } catch (Exception e) {
             throw new NodeException("failed to apply patch operation '" + operation.getOp() +
                     "' at path '" + path + "'", e);
-        }
-    }
-
-    private static Object _applyAtRoot(Object target, PatchOperation operation) {
-        switch (operation.getOp()) {
-            case PatchOperation.STD_ADD:
-            case PatchOperation.STD_REPLACE:
-                return operation.getValue();
-            case PatchOperation.STD_REMOVE:
-                return null;
-            case PatchOperation.STD_TEST:
-                if (!NodeWalker.equals(target, operation.getValue(), NodeConfig.DEFAULT)) {
-                    throw new NodeException("'test' operation failed at root path '': expected " +
-                            operation.getValue() + ", but was " + target);
-                }
-                return target;
-            case PatchOperation.STD_COPY: {
-                JsonPointer from = _requireFrom(operation);
-                if (!_contains(target, from)) {
-                    throw new NodeException("'copy' operation failed at from " + from + ": no value exists");
-                }
-                return Sjf4j.global().deepCopy(_valueAt(target, from));
-            }
-            case PatchOperation.STD_MOVE: {
-                JsonPointer from = _requireFrom(operation);
-                if (from.equals(operation.getPath())) {
-                    return target;
-                }
-                if (!_contains(target, from)) {
-                    throw new NodeException("'move' operation failed at from " + from + ": no value exists");
-                }
-                return _isRoot(from) ? target : from.removeIfPresent(target);
-            }
-            case PatchOperation.EXT_EXIST:
-                return target;
-            default: {
-                OperationHandler handler = OPERATION_CACHE.get(operation.getOp());
-                if (handler == null) {
-                    throw new NodeException("no operation handler for '" + operation.getOp() + "'");
-                }
-                if (target == null) {
-                    throw new NodeException("cannot apply patch operation '" + operation.getOp() +
-                            "' to null root target");
-                }
-                handler.apply(target, operation);
-                return target;
-            }
         }
     }
 
@@ -165,11 +117,10 @@ public class OperationRegistry {
         return false;
     }
 
-    // Pre-register build-in PatchOperations
+    // Pre-register built-in patch operations.
     static {
-        // test
-        OperationRegistry.register(PatchOperation.STD_TEST, (target, operation) -> {
-            JsonPointer path = _requirePath(operation);
+        register(PatchOperation.STD_TEST, (target, operation) -> {
+            JsonPointer path = operation.getPath();
             if (!_contains(target, path)) {
                 throw new NodeException("'test' operation failed at path " + path + ": no value exists");
             }
@@ -178,53 +129,59 @@ public class OperationRegistry {
                 throw new NodeException("'test' operation failed at path " + path + ": expected " +
                         operation.getValue() + ", but was " + node);
             }
+            return target;
         });
 
-        // add
-        OperationRegistry.register(PatchOperation.STD_ADD, (target, operation) -> {
-            _requirePath(operation).add(target, operation.getValue());
+        register(PatchOperation.STD_ADD, (target, operation) -> {
+            JsonPointer path = operation.getPath();
+            if (_isRoot(path)) return operation.getValue();
+            path.add(target, operation.getValue());
+            return target;
         });
 
-        // remove
-        OperationRegistry.register(PatchOperation.STD_REMOVE, (target, operation) -> {
-            JsonPointer path = _requirePath(operation);
+        register(PatchOperation.STD_REMOVE, (target, operation) -> {
+            JsonPointer path = operation.getPath();
+            if (_isRoot(path)) return null;
             if (!path.contains(target)) {
                 throw new NodeException("'remove' operation failed at path " + path + ": no value exists");
             }
             path.removeIfPresent(target);
+            return target;
         });
 
-        // replace
-        OperationRegistry.register(PatchOperation.STD_REPLACE, (target, operation) -> {
-            _requirePath(operation).replace(target, operation.getValue());
+        register(PatchOperation.STD_REPLACE, (target, operation) -> {
+            JsonPointer path = operation.getPath();
+            if (_isRoot(path)) return operation.getValue();
+            path.replace(target, operation.getValue());
+            return target;
         });
 
-        // copy
-        OperationRegistry.register(PatchOperation.STD_COPY, (target, operation) -> {
+        register(PatchOperation.STD_COPY, (target, operation) -> {
             JsonPointer from = _requireFrom(operation);
             if (!_contains(target, from)) {
                 throw new NodeException("'copy' operation failed at from " + from + ": no value exists");
             }
             Object value = Sjf4j.global().deepCopy(_valueAt(target, from));
-            _requirePath(operation).add(target, value);
+            JsonPointer path = operation.getPath();
+            if (_isRoot(path)) return value;
+            path.add(target, value);
+            return target;
         });
 
-        // move
-        OperationRegistry.register(PatchOperation.STD_MOVE, (target, operation) -> {
+        register(PatchOperation.STD_MOVE, (target, operation) -> {
             JsonPointer from = _requireFrom(operation);
-            JsonPointer path = _requirePath(operation);
-            if (from.equals(path)) {
-                return;
+            JsonPointer path = operation.getPath();
+            if (!_contains(target, from)) {
+                throw new NodeException("'move' operation failed at from " + from + ": no value exists");
             }
+            if (from.equals(path)) return target;
             if (_isProperPrefix(from, path)) {
                 throw new NodeException("'move' operation failed: from " + from +
                         " is a proper prefix of path " + path);
             }
-            if (!_contains(target, from)) {
-                throw new NodeException("'move' operation failed at from " + from + ": no value exists");
-            }
 
             Object value = from.removeIfPresent(target);
+            if (_isRoot(path)) return value;
             try {
                 path.add(target, value);
             } catch (RuntimeException e) {
@@ -235,21 +192,23 @@ public class OperationRegistry {
                 }
                 throw e;
             }
+            return target;
         });
 
-        // exist
-        OperationRegistry.register(PatchOperation.EXT_EXIST, (target, operation) -> {
-            JsonPointer path = _requirePath(operation);
-            if (!path.contains(target)) {
+        register(PatchOperation.EXT_EXIST, (target, operation) -> {
+            JsonPointer path = operation.getPath();
+            if (!_contains(target, path)) {
                 throw new NodeException("'exist' operation failed at path " + path);
             }
+            return target;
         });
 
-        // ensurePut
-        OperationRegistry.register(PatchOperation.EXT_ENSURE_PUT, (target, operation) -> {
-            _requirePath(operation).ensurePut(target, operation.getValue());
+        register(PatchOperation.EXT_ENSURE_PUT, (target, operation) -> {
+            JsonPointer path = operation.getPath();
+            if (_isRoot(path)) return operation.getValue();
+            path.ensurePut(target, operation.getValue());
+            return target;
         });
-
     }
 
 }
