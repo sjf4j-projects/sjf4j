@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Patch utilities for OBNT documents: RFC 7386 JSON Merge Patch, indexed deep
+ * Patch utilities for OBNT documents: RFC 7396 JSON Merge Patch, indexed deep
  * merge, and JSON Patch diff.
  */
 public final class Patches {
@@ -24,28 +24,37 @@ public final class Patches {
     /**
      * Applies indexed deep-merge semantics to {@code target} in place.
      *
-     * <p>This is a practical merge utility, not RFC 7386. Object members merge by key,
+     * <p>This is a practical merge utility, not RFC 7396. Object members merge by key,
      * array elements merge by index, and recursion happens only when both sides are the
-     * same container shape. Otherwise the patch value is assigned according to
-     * {@code overwrite}.</p>
+     * same container shape. At a child slot, otherwise the patch value is assigned
+     * according to {@code overwrite}. This method never replaces the root: null
+     * arguments, scalar roots and mismatched root shapes are no-ops.</p>
      *
      * <p>Object {@code null} is a normal assigned value. In array-to-array merge, non-final
      * array {@code null} means skip that index; a final {@code null} means truncate to the
      * preceding length. Examples: {@code [null, 2, 3]} updates indexes 1 and 2 only,
      * {@code [1, 2, null]} becomes {@code [1, 2]}, and {@code [null]} clears the array.
-     * When such a trailing-{@code null} array patch is assigned into a non-array target slot,
-     * the stored value is the patch array with the sentinel removed.</p>
+     * Truncation is independent of {@code overwrite}, and never extends an array.
+     * Skipping a missing index does not create a slot; later writes beyond the
+     * current length fail rather than creating holes. When such a trailing-{@code null}
+     * array patch is assigned into a non-array target slot, the stored value is a
+     * copy of the patch array with that sentinel removed. Otherwise a newly assigned
+     * container is treated as a value: nested arrays inside it are not interpreted
+     * recursively as patches.</p>
      *
      * <p>Use {@code overwrite=true} to replace existing non-null values, or
      * {@code overwrite=false} to fill only missing or {@code null} target values.
-     * Use {@code deepCopy=true} when composite patch values should not be shared by
-     * reference.</p>
+     * Use {@code deepCopy=true} to copy assigned object and array values.
+     * Non-container values are assigned as-is. Existing same-shaped containers
+     * are merged in place even with {@code deepCopy=true}. The patch is not
+     * directly mutated, but a target that aliases the patch may mutate shared
+     * values. A failed merge does not roll back earlier writes.</p>
      *
      * <p>Set is not an indexed array: array-to-array merges reject Set on either side,
      * and a Set patch cannot supply positional array-patch semantics, even when empty.
      * Optional wrappers do not change this restriction. Fixed-size Java arrays cannot
      * be truncated and fail with {@code NodeException}.
-     * If you need RFC 7386 semantics instead (array replace and object {@code null}
+     * If you need RFC 7396 semantics instead (array replace and object {@code null}
      * means remove), use {@link #mergePatch(Object, Object)}.</p>
      */
     public static void indexedMerge(Object target, Object patch, boolean overwrite, boolean deepCopy) {
@@ -55,25 +64,10 @@ public final class Patches {
 
         if (targetJt.isObject() && patchJt.isObject()) {
             NodeWalker.forEachObject(patch, (key, subPatch) -> {
-                Object subTarget = NodeWalker.getInObject(target, key);
-                JsonType subTargetJt = JsonType.of(subTarget);
-                JsonType subPatchJt = JsonType.of(subPatch);
-                if (subPatchJt.isObject()) {
-                    if (subTargetJt.isObject()) {
-                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
-                    } else if (overwrite || subTargetJt.isNull()) {
-                        subPatch = deepCopy ? Sjf4j.global().deepCopy(subPatch) : subPatch;
-                        NodeWalker.putInObject(target, key, subPatch);
-                    }
-                } else if (subPatchJt.isArray()) {
-                    if (subTargetJt.isArray()) {
-                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
-                    } else if (overwrite || subTargetJt.isNull()) {
-                        subPatch = _normalizeArrayPatch(subPatch, deepCopy);
-                        NodeWalker.putInObject(target, key, subPatch);
-                    }
-                } else if (overwrite || subTargetJt.isNull()) {
-                    NodeWalker.putInObject(target, key, subPatch);
+                Object value = _indexedMergeValue(NodeWalker.getInObject(target, key),
+                        subPatch, JsonType.of(subPatch), overwrite, deepCopy);
+                if (value != NodeWalker.MISSING) {
+                    NodeWalker.putInObject(target, key, value);
                 }
             });
         } else if (targetJt.isArray() && patchJt.isArray()) {
@@ -84,26 +78,12 @@ public final class Patches {
             int size = truncate ? patchSize - 1 : patchSize;
             for (int i = 0; i < size; i++) {
                 Object subPatch = NodeWalker.getInArray(patch, i);
-                if (JsonType.of(subPatch).isNull()) continue;
-                Object subTarget = NodeWalker.getInArray(target, i);
-                JsonType subTargetJt = JsonType.of(subTarget);
                 JsonType subPatchJt = JsonType.of(subPatch);
-                if (subPatchJt.isObject()) {
-                    if (subTargetJt.isObject()) {
-                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
-                    } else if (overwrite || subTargetJt.isNull()) {
-                        subPatch = deepCopy ? Sjf4j.global().deepCopy(subPatch) : subPatch;
-                        NodeWalker.putInArray(target, i, subPatch);
-                    }
-                } else if (subPatchJt.isArray()) {
-                    if (subTargetJt.isArray()) {
-                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
-                    } else if (overwrite || subTargetJt.isNull()) {
-                        subPatch = _normalizeArrayPatch(subPatch, deepCopy);
-                        NodeWalker.putInArray(target, i, subPatch);
-                    }
-                } else if (overwrite || subTargetJt.isNull()) {
-                    NodeWalker.putInArray(target, i, subPatch);
+                if (subPatchJt.isNull()) continue;
+                Object value = _indexedMergeValue(NodeWalker.getInArray(target, i),
+                        subPatch, subPatchJt, overwrite, deepCopy);
+                if (value != NodeWalker.MISSING) {
+                    NodeWalker.putInArray(target, i, value);
                 }
             }
             if (truncate) {
@@ -112,6 +92,20 @@ public final class Patches {
                 }
             }
         }
+    }
+
+    // MISSING means no assignment (recursed into the existing container or
+    // retained a non-null value); explicit null remains a valid assignment.
+    private static Object _indexedMergeValue(Object target, Object patch, JsonType patchJt,
+                                             boolean overwrite, boolean deepCopy) {
+        JsonType targetJt = JsonType.of(target);
+        if (targetJt == patchJt && (patchJt.isObject() || patchJt.isArray())) {
+            indexedMerge(target, patch, overwrite, deepCopy);
+            return NodeWalker.MISSING;
+        }
+        if (!overwrite && !targetJt.isNull()) return NodeWalker.MISSING;
+        if (patchJt.isArray()) return _normalizeArrayPatch(patch, deepCopy);
+        return deepCopy && patchJt.isObject() ? Sjf4j.global().deepCopy(patch) : patch;
     }
 
     /**
@@ -140,14 +134,14 @@ public final class Patches {
     }
 
     /**
-     * Applies RFC 7386 JSON Merge Patch semantics and returns the possibly replaced root.
+     * Applies RFC 7396 JSON Merge Patch semantics and returns the possibly replaced root.
      *
      * <p>If {@code patch} is not an object, it replaces the entire target and is returned as-is.
      * If {@code patch} is an object, object members are merged recursively. A {@code null}
      * patch member means remove that member from the target object. Non-object patch values,
      * including arrays, replace the target value at that member.</p>
      *
-     * <p>When the target is not an object and the patch is an object, RFC 7386 treats the target
+     * <p>When the target is not an object and the patch is an object, RFC 7396 treats the target
      * as an empty object. This implementation uses a new {@link JsonObject} for that result.</p>
      *
      * <p>For an object target, this method applies changes to that target in place and therefore
