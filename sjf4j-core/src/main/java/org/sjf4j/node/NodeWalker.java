@@ -716,22 +716,52 @@ public final class NodeWalker {
         node = Optionals.unwrapAll(node);
         if (strict) Asserts.notNull(node, "node");
         if (node == null) return null;
-        if (!(node instanceof Map) && node.getClass() != JsonObject.class) {
+
+        Object value;
+        if (node instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) node;
+            value = map.get(key);
+            if (out != null && value == null && !map.containsKey(key)) return null;
+        } else if (node.getClass() == JsonObject.class) {
+            JsonObject jo = (JsonObject) node;
+            value = jo.getNode(key);
+            if (out != null && value == null && !jo.containsKey(key)) return null;
+        } else {
             TypeInfo ti = TypeRegistry.registerTypeInfo(node.getClass());
             if (ti.pojoInfo != null) {
                 PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
                 if (property != null && property.gettable) {
-                    Object value = property.invokeGetter(node);
+                    value = property.invokeGetter(node);
                     if (out != null) out.present = true;
                     return NodeMapper.toValueRaw(value, property.valueInfo, out, config);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
+
+            // The metadata-free strict read of a JsonObject subclass uses its
+            // object view; holder-based reads require the registered shape.
+            if (out == null && strict && node instanceof JsonObject) {
+                value = ((JsonObject) node).getNode(key);
+            } else if (!strict && node instanceof JsonArray) {
+                return null;
+            } else if (ti.externalNode != null
+                    && (strict || node instanceof JsonObject
+                    ? ti.externalNode.jsonType(node) : ti.externalNode.nodeKind(node).jsonType()) == JsonType.OBJECT) {
+                value = ti.externalNode.getInObject(node, key);
+                if (out != null && value == null && !ti.externalNode.containsInObject(node, key)) return null;
+            } else if (ti.pojoInfo != null && ti.pojoInfo.isJojo) {
+                JsonObject jo = (JsonObject) node;
+                value = jo.getNode(key);
+                if (out != null && value == null && !jo.containsKey(key)) return null;
+            } else {
+                if (strict || node instanceof JsonObject) {
+                    throw new NodeException("expected object node, but was " + Types.name(node));
+                }
+                return null;
+            }
         }
-        if (out == null) return NodeMapper.toValueRaw(getInObject(node, key), config);
-        if (strict) accessForGetInObject(node, key, out);
-        else tryAccessForGetInObject(node, key, out);
-        return out.present ? NodeMapper.toValueRaw(out.node, null, out, config) : null;
+        if (out != null) out.present = true;
+        return NodeMapper.toValueRaw(value, null, out, config);
     }
 
     /**

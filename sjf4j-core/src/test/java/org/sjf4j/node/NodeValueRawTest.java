@@ -194,6 +194,54 @@ class NodeValueRawTest {
     }
 
     @Test
+    void memberAccessReadsOnceAndOnlyChecksPresenceForNull() {
+        int[] calls = new int[2];
+        Map<String, Object> map = new LinkedHashMap<String, Object>() {
+            @Override
+            public Object get(Object key) {
+                calls[0]++;
+                return super.get(key);
+            }
+
+            @Override
+            public boolean containsKey(Object key) {
+                calls[1]++;
+                return super.containsKey(key);
+            }
+        };
+        map.put("value", WHEN);
+        map.put("nil", null);
+        map.put("empty", Optional.empty());
+        NodeWalker.Access access = new NodeWalker.Access();
+        access.type = Instant.class;
+        access.puttable = true;
+
+        NodeWalker.tryAccessForValueRawInObject(Optional.of(map), "value", access, EPOCH);
+        assertValueRaw(access, true, 2000L, NodeKind.VALUE_CODEC_NUMBER);
+        assertArrayEquals(new int[]{1, 0}, calls);
+        NodeWalker.accessForValueRawInObject(map, "nil", access, DEFAULT);
+        assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
+        assertArrayEquals(new int[]{2, 1}, calls);
+        NodeWalker.tryAccessForValueRawInObject(map, "missing", access, DEFAULT);
+        assertValueRaw(access, false, null, NodeKind.MISSING);
+        assertArrayEquals(new int[]{3, 2}, calls);
+        NodeWalker.accessForValueRawInObject(map, "empty", access, DEFAULT);
+        assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
+        assertArrayEquals(new int[]{4, 2}, calls);
+        assertNull(NodeWalker.valueRawInObject(map, "missing", DEFAULT));
+        assertArrayEquals(new int[]{5, 2}, calls);
+        assertSame(Instant.class, access.type);
+        assertTrue(access.puttable);
+
+        DynamicEvent jojo = new DynamicEvent();
+        jojo.put("nil", null);
+        NodeWalker.tryAccessForValueRawInObject(Optional.of(jojo), "nil", access, DEFAULT);
+        assertValueRaw(access, true, null, NodeKind.VALUE_NULL);
+        NodeWalker.tryAccessForValueRawInObject(jojo, "missing", access, DEFAULT);
+        assertValueRaw(access, false, null, NodeKind.MISSING);
+    }
+
+    @Test
     void arrayAndRootValueRawReuseOrdinaryAccess() {
         NodeWalker.Access access = new NodeWalker.Access();
         List<Object> list = Arrays.asList(WHEN, Optional.empty(), 3);
