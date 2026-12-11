@@ -165,6 +165,71 @@ class CompiledBinderNamingTest {
         }
     }
 
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"JACKSON2,NATIVE_FIRST", "JACKSON2,PORTABLE",
+            "JACKSON3,NATIVE_FIRST", "JACKSON3,PORTABLE", "FASTJSON2,NATIVE_FIRST", "FASTJSON2,PORTABLE"})
+    void creatorLocalsAvoidNativeAndOneOfReplayNames(String backend, String implementation) throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of("fixture/Binder.java", """
+                package fixture;
+                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.node.*;
+                import org.sjf4j.value.ValueCodec;
+                import java.util.*;
+                @CompiledBinder(backend=Backend.%s, implementation=Implementation.%s)
+                public interface Binder {
+                    @NodeValue(format="number")
+                    ValueCodec<UUID,Long> UUID_NUMBER = new ValueCodec.SimpleValueCodec<>(
+                            UUID.class, Long.class, UUID::getLeastSignificantBits, v -> new UUID(0, v));
+                    @Read Bean direct(String json);
+                    @Read Variant read(String json);
+                    @Read Variant bytes(byte[] json);
+                    @OneOf(discriminatorKey="kind", cases=@OneOfCase(type=Bean.class, when="bean"))
+                    interface Variant {}
+                    class Bean implements Variant {
+                        public final String token, nameToken, prefixCodec;
+                        public final List<String> prefixValue;
+                        public final UUID id;
+                        @NodeCreator public Bean(
+                            @NodeProperty("token") String token,
+                            @NodeProperty("nameToken") String nameToken,
+                            @NodeProperty("prefixCodec") String prefixCodec,
+                            @NodeProperty("prefixValue") List<String> prefixValue,
+                            @NodeProperty("id") UUID id) {
+                            this.token=token; this.nameToken=nameToken; this.prefixCodec=prefixCodec;
+                            this.prefixValue=prefixValue; this.id=id;
+                        }
+                    }
+                }
+                """.formatted(backend, implementation)), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(generated.contains("prefixCodec2"), generated);
+        assertTrue(generated.contains("prefixValue2"), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Binder_Impl");
+            Object binder = type.getConstructor().newInstance();
+            String fields = "\"token\":\"t\",\"nameToken\":\"n\",\"prefixCodec\":\"c\","
+                    + "\"prefixValue\":[\"v\"],\"id\":7";
+            String first = "{\"kind\":\"bean\"," + fields + "}";
+            String last = "{" + fields + ",\"kind\":\"bean\"}";
+            for (Object bean : java.util.List.of(
+                    type.getMethod("direct", String.class).invoke(binder, "{" + fields + "}"),
+                    type.getMethod("read", String.class).invoke(binder, first),
+                    type.getMethod("read", String.class).invoke(binder, last),
+                    type.getMethod("bytes", byte[].class).invoke(binder,
+                            (Object) last.getBytes(java.nio.charset.StandardCharsets.UTF_8)))) {
+                org.junit.jupiter.api.Assertions.assertEquals("t", bean.getClass().getField("token").get(bean));
+                org.junit.jupiter.api.Assertions.assertEquals("n", bean.getClass().getField("nameToken").get(bean));
+                org.junit.jupiter.api.Assertions.assertEquals("c", bean.getClass().getField("prefixCodec").get(bean));
+                org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("v"),
+                        bean.getClass().getField("prefixValue").get(bean));
+                org.junit.jupiter.api.Assertions.assertEquals(new java.util.UUID(0, 7),
+                        bean.getClass().getField("id").get(bean));
+            }
+        }
+    }
+
     @Test
     void structuralHelperHintsIncludeTypeArgumentsAndNativeSuffixBeforeNumbering() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();

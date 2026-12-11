@@ -801,9 +801,16 @@ backlog. D/Y/F changes require an explicit decision.
 | B10 | Unmapped actual write class | F ordinary Runtime value write; read mapping is not a write whitelist |
 
 B03/B05: the discriminator-first path allocates no prefix buffer. Generic
-prefix conversion preserves the declared target Type. Prefix conversion
-can use different metadata visibility from the compiled suffix; no
-implicit local registry propagation. A String Creator discriminator can
+prefix conversion preserves the declared target Type. Selected direct
+ValueCodecs decode buffered raw values through `ValueInfo.rawToValue`;
+values after the discriminator may use `streamParser`. Runtime key
+dispatch has the same raw-prefix/streaming-suffix boundary. Streaming
+codecs should return equivalent logical values in both directions of
+this read optimization; the prefix is not replayed as original tokens.
+A streaming decoder with different raw-decoder semantics may therefore
+observe discriminator order. Complex prefix conversion can use different
+metadata visibility from the compiled suffix; no implicit local registry
+propagation. A String Creator discriminator can
 be bound directly today; ordinary property/alias binding and non-String
 Creator cases are B06.
 
