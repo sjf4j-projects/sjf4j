@@ -52,7 +52,7 @@ the respective module. Existing targeted tests retain their current location.
 | M11 | CompiledFilterExtensionsGenerationTest, CompiledValidatorRegexEngineProcessorTest | CompiledRegexEngineTest, CompiledValidatorRegexEngineTest | Engine selection and fallback tested separately from node metadata |
 | B01 | CompiledOneOfJsonTypeTest, CompiledSemanticsTest | CompiledCreatorOneOfTest | Seven-backend dispatch; Jackson2/3 and Fastjson2 native-cursor generation checked |
 | B02 | CompiledSemanticsBoundaryTest, CompiledOneOfDiagnosticsTest | CompiledOneOfFallbackTest (adjacent fallback cases) | Unknown local codec raw-shape delegation probe added |
-| B03-B05 | CompiledOneOfComplexPrefixTest, CompiledOneOfDiagnosticsTest | CompiledOneOfOrderedReadTest, CompiledOneOfBoundaryTest | All seven backends: recursive subtypes, discriminator order/escaping and duplicate handling; Jackson2/3 and Fastjson2 additionally check native cursor and alternate codec guard |
+| B03-B05 | CompiledOneOfComplexPrefixTest, CompiledOneOfDiagnosticsTest | CompiledOneOfOrderedReadTest, CompiledOneOfBoundaryTest | All seven backends: recursive subtypes, discriminator order/escaping and duplicate handling, direct streaming codec raw-prefix/streaming-suffix contract and nulls; Jackson2/3 and Fastjson2 additionally check native cursor, alternate codec guard and Creator local collisions |
 | B06-B08 | CompiledSemanticsBoundaryTest, CompiledSemanticsTest (path), CompiledOneOfDiagnosticsTest | CompiledOneOfBoundaryTest, CompiledOneOfFallbackTest | Key writable-discriminator, merged alias conflicts and PARENT subtree delegation probes; other ineligible key shapes retain specialized tests |
 | B09-B10 | CompiledOneOfWriteTest | CompiledOneOfWriteTest | Compare generated, cached PojoInfo and unmapped Runtime branches |
 | X10 | CompiledValidatorOneOfProcessorTest, CompiledOneOfDiagnosticsTest | CompiledValidatorOneOfTest, CompiledValidatorOneOfGetterTest | Schema exactly-one-match is independent of binding OneOf; malformed Java hints cannot specialize it |
@@ -76,8 +76,9 @@ Run the official compiled schema suite for schema-specific matrix changes.
 The baseline does not alter production code, introduce a new test framework,
 or enforce a machine-readable matrix. The non-Binding final review focuses on concrete semantic boundaries and
 existing generated-code assertions, not exhaustive permutation tests. The new
-probes require CI confirmation. Binding-specific review and future plan-based
-reports and CI enforcement remain separate work.
+probes require CI confirmation. Binding final review adds Creator naming and OneOf streaming codec
+boundary probes; future plan-based reports and CI enforcement remain
+separate work.
 
 [models]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/SemanticsModels.java
 [baseline]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java

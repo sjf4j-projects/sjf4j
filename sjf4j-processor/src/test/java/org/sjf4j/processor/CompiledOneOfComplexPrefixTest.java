@@ -159,6 +159,74 @@ class CompiledOneOfComplexPrefixTest {
         }
     }
 
+
+    @ParameterizedTest
+    @CsvSource({"JACKSON2,NATIVE_FIRST", "JACKSON2,PORTABLE", "JACKSON3,NATIVE_FIRST",
+            "JACKSON3,PORTABLE", "FASTJSON2,NATIVE_FIRST", "FASTJSON2,PORTABLE",
+            "GSON,PORTABLE", "JSONP,PORTABLE", "SIMPLE,PORTABLE", "SNAKE,PORTABLE"})
+    void streamingCodecUsesRawPrefixAndStreamingSuffix(String backend, String implementation) throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of("fixture/CodecOrder.java", """
+                package fixture;
+                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.node.*;
+                import org.sjf4j.value.ValueCodec;
+                @CompiledBinder(backend=Backend.%s, implementation=Implementation.%s%s)
+                public interface CodecOrder {
+                    ValueCodec<Token,String> TOKEN = new ValueCodec.StreamingValueCodec<>(
+                            Token.class, String.class, t -> t.raw,
+                            raw -> new Token(raw, false),
+                            parser -> new Token(parser.readString(), true), null);
+                    @Read Variant read(String json);
+                    @Read Variant bytes(byte[] json);
+                    @OneOf(discriminatorKey="kind", cases={
+                            @OneOfCase(type=Bean.class, when="bean"),
+                            @OneOfCase(type=Ctor.class, when="ctor")})
+                    interface Variant {}
+                    class Token {
+                        public final String raw;
+                        public final boolean streamed;
+                        public Token(String raw, boolean streamed) { this.raw=raw; this.streamed=streamed; }
+                    }
+                    class Bean implements Variant { public Token token; public int after; }
+                    class Ctor implements Variant {
+                        public final Token token;
+                        public int after;
+                        @NodeCreator public Ctor(@NodeProperty("token") Token token) { this.token=token; }
+                    }
+                }
+                """.formatted(backend, implementation, "SNAKE".equals(backend) ? ",format=Format.YAML" : "")),
+                CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String source = result.generatedSource("fixture/CodecOrder_Impl.java");
+        assertTrue(source.contains(".rawToValue("), source);
+        assertTrue(source.contains(".streamParser"), source);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.CodecOrder_Impl");
+            Object binder = type.getConstructor().newInstance();
+            Method read = type.getMethod("read", String.class);
+            Method bytes = type.getMethod("bytes", byte[].class);
+            for (String kind : List.of("bean", "ctor")) {
+                for (boolean prefix : new boolean[]{false, true}) {
+                    String discriminator = "\"kind\":\"" + kind + "\"";
+                    String token = "\"token\":\"ok\"";
+                    String json = "{" + (prefix ? token + "," + discriminator : discriminator + "," + token)
+                            + ",\"after\":9}";
+                    for (Object bean : List.of(read.invoke(binder, json),
+                            bytes.invoke(binder, (Object) json.getBytes(java.nio.charset.StandardCharsets.UTF_8)))) {
+                        Object value = field(bean, "token");
+                        assertEquals("ok", field(value, "raw"));
+                        // The flag exposes the existing raw/stream execution boundary.
+                        assertEquals(!prefix, field(value, "streamed"));
+                        assertEquals(9, field(bean, "after"));
+                    }
+                    String nullToken = "\"token\":null";
+                    String nullJson = "{" + (prefix ? nullToken + "," + discriminator : discriminator + "," + nullToken) + "}";
+                    assertNull(field(read.invoke(binder, nullJson), "token"));
+                }
+            }
+        }
+    }
+
     private static Object field(Object owner, String name) throws Exception {
         return owner.getClass().getField(name).get(owner);
     }

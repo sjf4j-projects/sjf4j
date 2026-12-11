@@ -241,7 +241,7 @@ final class WriteEmitter {
             String nativeGenerator = null;
             String item = "item";
             if (ops.nativeOutput() && (value.helperRequired()
-                    ? requiresWriteHelper(value) && StructuralWriteEmitter.needsNativeGenerator(value, ops)
+                    ? requiresWriteHelper(value) && StructuralWriteEmitter.needsNativeGenerator(value)
                     : StructuralWriteEmitter.needsNativeValue(value, ops, false))) {
                 nativeGenerator = names.newName("nativeGenerator");
                 ops.emitNativeGenerator(out, generator, nativeGenerator);
@@ -316,7 +316,7 @@ final class WriteEmitter {
 
     private void emitHelper(JavaWriter out, BindingValue value, WriteOperations cursor) {
         String generatorType = cursor.bufferedOutput() ? cursor.bufferedGeneratorType() : backend.generatorType();
-        boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value, cursor);
+        boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value);
         out.beginBlock("private void " + helperName(value, cursor) + "(" + generatorType + " generator, "
                 + (nativeHelper ? cursor.nativeGeneratorType() + " nativeGenerator, " : "")
                 + value.type() + " value) throws java.io.IOException");
@@ -421,7 +421,7 @@ final class WriteEmitter {
 
     private void emitHelperCall(JavaWriter out, BindingValue value, String expression, String generator,
                                 String nativeGenerator, WriteOperations cursor) {
-        boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value, cursor);
+        boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value);
         out.line(helperName(value, cursor) + "(" + generator + ", "
                 + (nativeHelper ? nativeGenerator + ", " : "") + expression + ");");
     }

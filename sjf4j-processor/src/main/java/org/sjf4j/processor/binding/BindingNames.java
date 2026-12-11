@@ -123,7 +123,8 @@ final class BindingNames {
     void prepareCreatorLocals(BindingValue value) {
         NameAllocator locals = propertyLocals("parser", "nativeParser", "value", "seen",
                 "name", "nameIndex", "expectedNameIndex", "prefixNames", "prefixValues",
-                "prefixSize", "prefixIndex", "prefixRaw", "discriminator", "unknownName", "dynamic");
+                "prefixSize", "prefixIndex", "prefixRaw", "prefixValue", "prefixCodec",
+                "token", "nameToken", "discriminator", "unknownName", "dynamic");
         for (BindingProperty property : value.properties()) {
             if (property.creatorIndex() < 0 && property.pendingIndex() < 0) continue;
             String hint = NameHints.lowerCamel(property.name());

@@ -38,7 +38,7 @@ final class StructuralWriteEmitter {
     }
 
     /** Structural containers emit native tokens; delegation-only helpers do not. */
-    static boolean needsNativeGenerator(BindingValue value, WriteOperations ops) {
+    static boolean needsNativeGenerator(BindingValue value) {
         switch (value.kind()) {
             case JSON_OBJECT:
             case JSON_ARRAY:

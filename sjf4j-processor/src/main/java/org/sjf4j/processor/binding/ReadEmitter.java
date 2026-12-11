@@ -82,9 +82,9 @@ final class ReadEmitter {
         operations.emitDocumentStart(out, parser);
 
         ReadOperations cursor = nativeCursor(plan);
+        boolean nativeRead = supportsNative(value);
         String expression;
-        if (nativeInput(plan) && (value.helperRequired() || value.kind() == BindingValue.Kind.ONE_OF)
-                && supportsNative(value)) {
+        if (nativeRead && (value.helperRequired() || value.kind() == BindingValue.Kind.ONE_OF)) {
             expression = nativeHelperName(value, cursor) + "(" + cursor.nativeParser(parser) + ")";
             String guard = nativeCodecGuard(value);
             if (!guard.isEmpty()) {
@@ -92,7 +92,7 @@ final class ReadEmitter {
                 // codec or additional format must keep its normal streaming semantics.
                 expression = "(" + guard + " ? " + expression + " : " + readExpression(value, parser) + ")";
             }
-        } else if (nativeInput(plan) && supportsNative(value)) {
+        } else if (nativeRead) {
             // Scalars and raw OBNT roots also own their native cursor. Select
             // before consuming any token so custom codecs retain portable behavior.
             String guard = nativeCodecGuard(value);
@@ -121,22 +121,6 @@ final class ReadEmitter {
 
         operations.emitDocumentEnd(out, parser);
         out.line("return " + result + ";");
-    }
-
-    /**
-     * Select owned input sources at compilation. Native eligibility is decided
-     * by the complete read plan, independent of byte or character input.
-     */
-    private boolean nativeInput(BindingPlan plan) {
-        javax.lang.model.type.TypeMirror input =
-                plan.method().type().getParameterTypes().get(0);
-        if ("byte[]".equals(input.toString()) || "java.lang.String".equals(input.toString())) return true;
-        javax.lang.model.element.TypeElement reader = context.elements.getTypeElement("java.io.Reader");
-        if (reader != null && context.typeUtils.isAssignable(input, reader.asType())) return true;
-        javax.lang.model.element.TypeElement stream =
-                context.elements.getTypeElement("java.io.InputStream");
-        return stream != null && context.typeUtils.isAssignable(
-                input, stream.asType());
     }
 
     private ReadOperations nativeCursor(BindingPlan plan) {

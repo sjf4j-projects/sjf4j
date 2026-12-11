@@ -33,7 +33,7 @@ class ReadOperations {
         }
     }
 
-    /** Returns the optional fully native cursor strategy for this backend. */
+    /** Returns the optional owned native cursor strategy for this backend. */
     ReadOperations nativeOperations() {
         return null;
     }
@@ -43,7 +43,7 @@ class ReadOperations {
         return false;
     }
 
-    /** Built-in codec identity required by a native read; null means unsupported. */
+    /** Identity for a specialized built-in read; null selects the ordinary raw codec path when eligible. */
     String nativeCodecConstant(BindingValue value) { return nativeOnly() ? value.standardStringCodec() : null; }
 
     String nativeCodecRead(BindingValue value, String parser) {
