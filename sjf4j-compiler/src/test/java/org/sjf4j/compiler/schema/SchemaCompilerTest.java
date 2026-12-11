@@ -1,7 +1,11 @@
 package org.sjf4j.compiler.schema;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.sjf4j.compiler.CompilationException;
+import org.sjf4j.compiler.JavaSourceCompiler;
 import org.sjf4j.schema.ValidationException;
 import org.sjf4j.schema.JsonSchema;
 import org.sjf4j.schema.SchemaPlan;
@@ -9,6 +13,9 @@ import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.schema.SchemaRegistry;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.Map;
 import java.util.Collections;
@@ -166,6 +173,52 @@ class SchemaCompilerTest {
         assertTrue(validator.isValid(value));
         assertDoesNotThrow(() -> validator.requireValid(value));
         assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void exportsDynamicJavaSources(@TempDir Path directory) throws Exception {
+        String property = "sjf4j.compiler.sourceDir";
+        String previous = System.getProperty(property);
+        try {
+            System.setProperty(property, directory.toString());
+            DynamicValidator direct = SchemaCompiler.compile("{\"type\":\"integer\"}");
+            DynamicValidator fallback = SchemaCompiler.compile(
+                    "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
+                            + "\"unevaluatedProperties\":false}", "", true);
+            assertTrue(direct.isValid(1));
+            assertTrue(fallback.isValid(Collections.singletonMap("a", 1)));
+            for (DynamicValidator validator : new DynamicValidator[]{direct, fallback}) {
+                Class<?> implementation = validator.getClass();
+                Class<?> declaration = implementation.getInterfaces()[0];
+                Path input = directory.resolve(declaration.getName().replace('.', '/') + ".java");
+                Path generated = directory.resolve(implementation.getName().replace('.', '/') + ".java");
+                String original = new String(Files.readAllBytes(input), StandardCharsets.UTF_8);
+                String output = new String(Files.readAllBytes(generated), StandardCharsets.UTF_8);
+                assertTrue(original.contains("@org.sjf4j.annotation.schema.CompiledValidator"));
+                assertTrue(output.contains("boolean isValid("));
+                assertTrue(output.contains("void requireValid("));
+                assertEquals(validator == fallback,
+                        output.contains("new org.sjf4j.schema.SchemaRegistry("));
+                assertFalse(Files.exists(directory.resolve(
+                        implementation.getName().replace('.', '/') + ".class")));
+            }
+
+            String broken = "package fixture; public class Broken {";
+            assertThrows(CompilationException.class, () -> JavaSourceCompiler.compile(
+                    "fixture.Broken", broken, Collections.emptyMap()));
+            assertEquals(broken, new String(Files.readAllBytes(
+                    directory.resolve("fixture/Broken.java")), StandardCharsets.UTF_8));
+
+            System.clearProperty(property);
+            DynamicValidator disabled = SchemaCompiler.compile("true");
+            assertTrue(disabled.isValid(null));
+            assertFalse(Files.exists(directory.resolve(
+                    disabled.getClass().getName().replace('.', '/') + ".java")));
+        } finally {
+            if (previous == null) System.clearProperty(property);
+            else System.setProperty(property, previous);
+        }
     }
 
     @Test

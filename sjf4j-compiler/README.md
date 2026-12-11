@@ -68,6 +68,34 @@ the compiler.
 
 Run the focused tests with `./gradlew :sjf4j-compiler:test`.
 
+## Inspecting generated Java source
+
+By default compilation stays entirely in memory. Set the JVM system property
+below to export both the submitted Java source and all processor-generated
+Java sources, as UTF-8 files under their package directories:
+
+```text
+-Dsjf4j.compiler.sourceDir=build/generated/dynamic
+```
+
+For a programmatic JMH launch with forks, pass it to the forked JVMs:
+
+```java
+"-jvmArgsAppend", "-Dsjf4j.compiler.sourceDir=build/generated/dynamic"
+```
+
+A dynamic validator's implementation can be located by its class name.
+For example, `validator.getClass().getName()` identifies its exported
+`_Impl.java` file. The input interface is exported alongside it. This also
+exports any sources produced before an ordinary compilation diagnostic failure.
+Class files and schema resource documents are not exported. Existing source files
+with the same binary name are overwritten; dynamic validator names are unique
+per compilation. The property is read at compilation time; unset or blank
+disables export. An unwritable destination fails compilation with a diagnostic.
+Use a trusted output directory; generated source may contain schema literals.
+Disable this option when measuring compilation performance. Validator execution
+does not consult the property or access the exported files.
+
 ## Performance diagnostics
 
 The isolated compiler JMH jar avoids pulling javac/processor into the existing
