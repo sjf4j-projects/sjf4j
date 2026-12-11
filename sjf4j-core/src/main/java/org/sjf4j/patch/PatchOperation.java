@@ -84,8 +84,8 @@ public final class PatchOperation {
      * Applies this operation via {@link OperationRegistry}.
      * <p>
      * Mutating non-root operations write the addressed target container; {@code test}
-     * and {@code exist} are read-only. Root add and replace return the operation
-     * value; root remove returns {@code null}. The operation itself is not directly
+     * and {@code exist} are read-only. Root add, replace, and ensurePut return the operation
+     * value; root remove returns {@code null}. Registered handlers may return a new root. The operation itself is not directly
      * modified. A failed operation can leave changes from earlier operations
      * in the same patch document in place.
      *

@@ -183,6 +183,63 @@ class JsonPatchSemanticsTest {
     }
 
     @Test
+    void registeredHandlerControlsBothRootAndNonRootOperations() {
+        OperationRegistry.OperationHandler original = OperationRegistry.get(PatchOperation.STD_ADD);
+        JsonObject replacement = JsonObject.of("fromHandler", true);
+        try {
+            OperationRegistry.register(PatchOperation.STD_ADD, (target, operation) -> replacement);
+
+            assertSame(replacement, new PatchOperation(PatchOperation.STD_ADD,
+                    JsonPointer.parse(""), 1, null).apply(null));
+            JsonObject target = new JsonObject();
+            assertSame(replacement, new PatchOperation(PatchOperation.STD_ADD,
+                    JsonPointer.parse("/a"), 1, null).apply(target));
+            assertFalse(target.containsKey("a"));
+
+            JsonPatch patch = new JsonPatch();
+            patch.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.parse(""), 1, null));
+            patch.add(new PatchOperation(PatchOperation.EXT_ENSURE_PUT,
+                    JsonPointer.parse("/next"), 2, null));
+            assertSame(replacement, patch.apply((Object) null));
+            assertEquals(2, replacement.getInt("next"));
+
+            OperationRegistry.register(PatchOperation.STD_ADD, (root, operation) -> null);
+            assertNull(new PatchOperation(PatchOperation.STD_ADD,
+                    JsonPointer.parse("/a"), 1, null).apply(target));
+            assertThrows(NodeException.class, () -> new PatchOperation(PatchOperation.STD_ADD,
+                    JsonPointer.parse("/a"), 1, null).apply(null));
+        } finally {
+            OperationRegistry.register(PatchOperation.STD_ADD, original);
+        }
+    }
+
+    @Test
+    void rootEnsurePutReturnsReplacement() {
+        JsonObject replacement = JsonObject.of("a", 1);
+        PatchOperation operation = new PatchOperation(PatchOperation.EXT_ENSURE_PUT,
+                JsonPointer.parse(""), replacement, null);
+        assertSame(replacement, operation.apply(null));
+        assertSame(replacement, operation.apply(new JsonObject()));
+    }
+
+    @Test
+    void moveChildToRootReturnsPhysicalValue() {
+        Object child = Optional.of(JsonObject.of("x", 1));
+        JsonObject target = JsonObject.of("child", child);
+        PatchOperation operation = new PatchOperation(PatchOperation.STD_MOVE,
+                JsonPointer.parse(""), null, JsonPointer.parse("/child"));
+        assertSame(child, operation.apply(target));
+        assertFalse(target.containsKey("child"));
+    }
+
+    @Test
+    void moveToSameMissingPathFails() {
+        JsonPointer path = JsonPointer.parse("/missing");
+        PatchOperation operation = new PatchOperation(PatchOperation.STD_MOVE, path, null, path);
+        assertThrows(NodeException.class, () -> operation.apply(new JsonObject()));
+    }
+
+    @Test
     void testCopyPreservesExplicitNull() {
         JsonObject target = JsonObject.of("a", null);
         JsonPatch patch = new JsonPatch();
