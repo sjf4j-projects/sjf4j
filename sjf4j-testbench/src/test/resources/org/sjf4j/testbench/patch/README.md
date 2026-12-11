@@ -11,17 +11,13 @@ repository, pinned at [2a928f9044aad35c74e2788d498bcf2c6b91adea](https://github.
 Copyright 2014 The Authors; Apache-2.0 (see `rfc6902/LICENSE.txt`).
 This is a community suite, not an IETF certification suite.
 
-Four upstream-disabled cases remain skipped, including cases with duplicate
-JSON member names. The fixtures are parsed using the existing test-only
-Jackson dependency; the document and patch are then parsed and applied
-through SJF4J. The expected document is independently decoded and compared
-using JSON-semantic equality. Error cases expect a NodeException, not a
-particular upstream error message.
-
-All 108 upstream-enabled cases are strict regressions, including missing
-required value members. Each case exercises both apply and copyApply and
-checks source isolation for copyApply. Only the four upstream-disabled
-cases are skipped. A fixture passes only when both modes pass.
+All 112 cases are executed, including the four upstream-disabled cases:
+scalar root replacement, whole-document test (expected original document),
+and two duplicate-op documents. The original fixture files are unchanged.
+The fixture reader preserves the original patch JSON text, so duplicate
+members reach SJF4J intact; duplicate-op cases must fail during parsing.
+Other error cases must fail during parsing or application. Each successful
+case exercises both apply and copyApply and checks source isolation.
 
 ## RFC 7396
 
