@@ -5,6 +5,8 @@ import org.sjf4j.compiler.CompilationException;
 import org.sjf4j.schema.ValidationException;
 import org.sjf4j.schema.JsonSchema;
 import org.sjf4j.schema.SchemaPlan;
+import org.sjf4j.schema.SchemaDialect;
+import org.sjf4j.schema.SchemaRegistry;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Optional;
@@ -125,6 +127,45 @@ class SchemaCompilerTest {
         assertFalse(optionalCheck.isValid(value));
         value.remove("extra");
         assertTrue(optionalCheck.isValid(value));
+    }
+
+    @Test
+    void defaultDialectAndExplicitSchemaOverride() {
+        String schema = "{\"type\":\"array\",\"prefixItems\":[false]}";
+        for (SchemaDialect dialect : SchemaDialect.values()) {
+            DynamicValidator validator = SchemaCompiler.compile(schema, dialect);
+            Object value = Collections.singletonList(1);
+            boolean expected = dialect != SchemaDialect.DRAFT_2020_12;
+            assertEquals(expected, JsonSchema.fromJson(schema).formulate(new SchemaRegistry(dialect)).isValid(value));
+            assertEquals(expected, validator.isValid(value));
+            if (expected) assertDoesNotThrow(() -> validator.requireValid(value));
+            else assertThrows(ValidationException.class, () -> validator.requireValid(value));
+        }
+        assertFalse(SchemaCompiler.compile(schema).isValid(Collections.singletonList(1)));
+        String explicit = "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + schema.substring(1);
+        assertFalse(SchemaCompiler.compile(explicit, SchemaDialect.DRAFT_07)
+                .isValid(Collections.singletonList(1)));
+    }
+
+    @Test
+    void defaultDialectReachesExternalDocumentsAndRuntimeFallback() {
+        String schema = "{\"$ref\":\"https://example.test/common\"}";
+        String external = "{\"https://example.test/common\":{\"type\":\"array\",\"prefixItems\":[false]}}";
+        assertTrue(SchemaCompiler.compile(schema, external, SchemaDialect.DRAFT_2019_09, false)
+                .isValid(Collections.singletonList(1)));
+        assertFalse(SchemaCompiler.compile(schema, external, SchemaDialect.DRAFT_2020_12, false)
+                .isValid(Collections.singletonList(1)));
+
+        String fallback = "{\"anyOf\":[{\"properties\":{\"a\":{\"prefixItems\":[false]}}},"
+                + "{\"properties\":{\"b\":true}}],\"unevaluatedProperties\":false}";
+        assertThrows(CompilationException.class,
+                () -> SchemaCompiler.compile(fallback, SchemaDialect.DRAFT_2019_09));
+        DynamicValidator validator = SchemaCompiler.compile(fallback, "", SchemaDialect.DRAFT_2019_09, true);
+        Object value = Collections.singletonMap("a", Collections.singletonList(1));
+        assertTrue(validator.isValid(value));
+        assertDoesNotThrow(() -> validator.requireValid(value));
+        assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
     }
 
     @Test

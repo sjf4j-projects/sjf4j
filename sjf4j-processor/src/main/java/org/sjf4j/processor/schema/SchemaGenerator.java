@@ -38,7 +38,7 @@ public final class SchemaGenerator {
         // A fresh method generator per interface preserves plan sharing within
         // that interface without leaking metadata across generated classes.
         CompiledMetadata metadata = context.metadata;
-        SchemaMethodGenerator methods = new SchemaMethodGenerator(context, generated, metadata, engine);
+        SchemaMethodGenerator methods = new SchemaMethodGenerator(context, generated, metadata, engine, options.defaultDialect());
         for (ResolvedMethod method : context.methods.abstractMethods(iface)) {
             methods.generate(method, generated, options.fallback());
         }

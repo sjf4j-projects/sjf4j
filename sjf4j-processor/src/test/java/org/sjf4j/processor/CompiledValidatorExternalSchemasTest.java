@@ -172,6 +172,40 @@ class CompiledValidatorExternalSchemasTest {
         assertFalse(compiled.success);
     }
 
+    @Test
+    void defaultDialectIsScopedToEachInterfaceAndSharedByFallback() throws Exception {
+        String root = "{\"$ref\":\"#/definitions/target\",\"definitions\":{\"target\":{\"type\":\"string\"}},"
+                + "\"type\":\"integer\"}";
+        String explicit = "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + root.substring(1);
+        Map<String, String> sources = new LinkedHashMap<>();
+        for (String draft : new String[]{"DRAFT_07", "DRAFT_2019_09", "DRAFT_2020_12"}) {
+            String name = "V" + draft;
+            sources.put("fixture/" + name + ".java",
+                    "package fixture; import org.sjf4j.annotation.schema.*; import org.sjf4j.schema.*; "
+                    + "@CompiledValidator(defaultDialect=SchemaDialect." + draft + ",fallback=true) "
+                    + "public interface " + name + " { "
+                    + "@ValidJsonSchema(value=" + quote(root) + ") boolean valid(Object value); "
+                    + "@ValidJsonSchema(value=" + quote(root) + ") ValidationResult result(Object value); "
+                    + "@ValidJsonSchema(value=" + quote(explicit) + ") boolean explicit(Object value); }");
+        }
+        NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(compiled.success, compiled.diagnostics());
+        try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
+            for (String draft : new String[]{"DRAFT_07", "DRAFT_2019_09", "DRAFT_2020_12"}) {
+                Class<?> type = loader.loadClass("fixture.V" + draft);
+                Object validator = CompiledInstances.create(type);
+                boolean expected = "DRAFT_07".equals(draft);
+                assertEquals(expected, type.getMethod("valid", Object.class).invoke(validator, "ok"));
+                assertEquals(expected, ((ValidationResult) type.getMethod("result", Object.class)
+                        .invoke(validator, "ok")).isValid());
+                assertEquals(false, type.getMethod("explicit", Object.class).invoke(validator, "ok"));
+                String generated = compiled.generatedSource("fixture/V" + draft + "_Impl.java");
+                assertTrue(generated.contains("SchemaDialect." + draft), generated);
+            }
+        }
+    }
+
     private static String source(String simpleName, String schema, String ref, boolean fallback) {
         return source(simpleName, schema, ref, fallback, false);
     }
