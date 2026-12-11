@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CompiledBindingMetadataReachabilityTest {
     @Test
-    void fastjson2RetainsOnlyReferencedPackedGuardAndEnumEncoding() {
+    void fastjson2RetainsOnlyReferencedPackedGuardAndEnumEncoding() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                     package fixture;
