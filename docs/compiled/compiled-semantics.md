@@ -28,6 +28,10 @@ atomic Value and is not a structural traversal target.
   other values use NodeConfig/default format. Missing members and Java null
   or empty Optional values return Java null; native external nulls retain their
   representation. Ordinary access keeps the stored value.
+- `NodeWalker.scalarValueRawInObject` shares the same member read and codec
+  selection but only projects scalar codec encodings. Generated validators
+  that still consume an Object without a resolved kind use this operation;
+  Map/List codec values retain their stored representation, without encoding.
 - `NodeWalker.accessForValueRawInObject` and `tryAccessForValueRawInObject`
   fill `Access.node` with the converted value, `present` with physical presence,
   and `kind` with the actual selected logical kind. A missing member has

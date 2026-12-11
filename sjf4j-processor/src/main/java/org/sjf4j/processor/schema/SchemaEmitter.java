@@ -425,7 +425,7 @@ final class SchemaEmitter {
 
     private static String objectRead(String adapter, String variable, String key) {
         return adapter == null
-                ? "org.sjf4j.schema.SchemaSupport.scalarValueInObject(" + variable + ", " + key + ", " + DEFAULT_CONFIG + ")"
+                ? "org.sjf4j.node.NodeWalker.scalarValueRawInObject(" + variable + ", " + key + ", " + DEFAULT_CONFIG + ")"
                 : NodeReadEmitter.externalName(adapter, variable, key);
     }
 

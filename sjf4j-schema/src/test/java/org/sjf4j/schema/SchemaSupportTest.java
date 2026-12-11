@@ -30,29 +30,29 @@ class SchemaSupportTest {
         Event event = new Event();
         event.declared = instant;
         event.dynamic = instant;
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
+        assertEquals(2_000L, NodeWalker.scalarValueRawInObject(
                 event, "declared", NodeConfig.DEFAULT));
-        assertEquals(instant.toString(), SchemaSupport.scalarValueInObject(
+        assertEquals(instant.toString(), NodeWalker.scalarValueRawInObject(
                 event, "dynamic", NodeConfig.DEFAULT));
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
+        assertEquals(2_000L, NodeWalker.scalarValueRawInObject(
                 event, "dynamic", epochMillis));
 
         Map<String, Object> map = Map.of("when", instant);
-        assertEquals(instant.toString(), SchemaSupport.scalarValueInObject(
+        assertEquals(instant.toString(), NodeWalker.scalarValueRawInObject(
                 map, "when", NodeConfig.DEFAULT));
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
+        assertEquals(2_000L, NodeWalker.scalarValueRawInObject(
                 map, "when", epochMillis));
 
         Jojo jojo = new Jojo();
         jojo.declared = instant;
         jojo.put("dynamic", instant);
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
+        assertEquals(2_000L, NodeWalker.scalarValueRawInObject(
                 jojo, "declared", NodeConfig.DEFAULT));
-        assertEquals(instant.toString(), SchemaSupport.scalarValueInObject(
+        assertEquals(instant.toString(), NodeWalker.scalarValueRawInObject(
                 jojo, "dynamic", NodeConfig.DEFAULT));
-        assertEquals(2_000L, SchemaSupport.scalarValueInObject(
+        assertEquals(2_000L, NodeWalker.scalarValueRawInObject(
                 jojo, "dynamic", epochMillis));
-        assertNull(SchemaSupport.scalarValueInObject(
+        assertNull(NodeWalker.scalarValueRawInObject(
                 jojo, "missing", epochMillis));
     }
 
@@ -61,13 +61,23 @@ class SchemaSupportTest {
         MapValue mapValue = new MapValue(Map.of("member", 1));
         ListValue listValue = new ListValue();
         Map<String, Object> values = Map.of("map", mapValue, "list", listValue);
-        assertSame(mapValue, SchemaSupport.scalarValueInObject(
+        assertSame(mapValue, NodeWalker.scalarValueRawInObject(
                 values, "map", NodeConfig.DEFAULT));
-        assertSame(listValue, SchemaSupport.scalarValueInObject(
+        assertSame(listValue, NodeWalker.scalarValueRawInObject(
                 values, "list", NodeConfig.DEFAULT));
+        assertSame(mapValue, NodeWalker.scalarValueRawInObject(
+                Map.of("wrapped", Optional.of(Optional.of(mapValue))), "wrapped", NodeConfig.DEFAULT));
+        assertEquals(0, mapValue.encodes);
+        assertEquals(0, listValue.encodes);
+
+        // The ordinary ValueRaw API still encodes atomic values.
+        assertEquals(Map.of("member", 1), NodeWalker.valueRawInObject(values, "map", NodeConfig.DEFAULT));
+        assertEquals(List.of(1), NodeWalker.valueRawInObject(values, "list", NodeConfig.DEFAULT));
+        assertEquals(1, mapValue.encodes);
+        assertEquals(1, listValue.encodes);
 
         Object plain = new Event();
-        assertSame(plain, SchemaSupport.scalarValueInObject(
+        assertSame(plain, NodeWalker.scalarValueRawInObject(
                 Map.of("plain", plain), "plain", NodeConfig.DEFAULT));
     }
 
@@ -77,21 +87,21 @@ class SchemaSupportTest {
         event.declared = Instant.ofEpochMilli(2000);
         Optional<Event> wrapped = Optional.of(event);
         assertTrue(NodeWalker.containsInObject(wrapped, "declared"));
-        assertEquals(2000L, SchemaSupport.scalarValueInObject(wrapped, "declared", NodeConfig.DEFAULT));
+        assertEquals(2000L, NodeWalker.scalarValueRawInObject(wrapped, "declared", NodeConfig.DEFAULT));
         assertTrue(NodeWalker.containsInObject(event, "dynamic"));
-        assertNull(SchemaSupport.scalarValueInObject(event, "dynamic", NodeConfig.DEFAULT));
+        assertNull(NodeWalker.scalarValueRawInObject(event, "dynamic", NodeConfig.DEFAULT));
         assertFalse(NodeWalker.containsInObject(event, "missing"));
         Map<String, Object> nil = Collections.singletonMap("nil", null);
         assertTrue(NodeWalker.containsInObject(nil, "nil"));
-        assertNull(SchemaSupport.scalarValueInObject(nil, "nil", NodeConfig.DEFAULT));
+        assertNull(NodeWalker.scalarValueRawInObject(nil, "nil", NodeConfig.DEFAULT));
         MapValue atomic = new MapValue(Map.of("x", 1));
-        assertSame(atomic, SchemaSupport.scalarValueInObject(Map.of("value", atomic), "value", NodeConfig.DEFAULT));
+        assertSame(atomic, NodeWalker.scalarValueRawInObject(Map.of("value", atomic), "value", NodeConfig.DEFAULT));
         Jojo jojo = new Jojo();
         jojo.declared = event.declared;
         jojo.put("dynamic", event.declared);
-        assertEquals(2000L, SchemaSupport.scalarValueInObject(jojo, "declared", NodeConfig.DEFAULT));
+        assertEquals(2000L, NodeWalker.scalarValueRawInObject(jojo, "declared", NodeConfig.DEFAULT));
         assertTrue(NodeWalker.containsInObject(jojo, "dynamic"));
-        assertEquals(event.declared.toString(), SchemaSupport.scalarValueInObject(jojo, "dynamic", NodeConfig.DEFAULT));
+        assertEquals(event.declared.toString(), NodeWalker.scalarValueRawInObject(jojo, "dynamic", NodeConfig.DEFAULT));
     }
 
     static final class Event {
@@ -108,8 +118,9 @@ class SchemaSupportTest {
     @NodeValue
     public static final class MapValue {
         private final Map<String, Object> raw;
+        private int encodes;
         public MapValue(Map<String, Object> raw) { this.raw = raw; }
-        @ValueToRaw public Map<String, Object> toRaw() { return raw; }
+        @ValueToRaw public Map<String, Object> toRaw() { encodes++; return raw; }
         @RawToValue public static MapValue fromRaw(Map<String, Object> raw) {
             return new MapValue(raw);
         }
@@ -117,7 +128,8 @@ class SchemaSupportTest {
 
     @NodeValue
     public static final class ListValue {
-        @ValueToRaw public List<Object> toRaw() { return List.of(1); }
+        private int encodes;
+        @ValueToRaw public List<Object> toRaw() { encodes++; return List.of(1); }
         @RawToValue public static ListValue fromRaw(List<Object> raw) {
             return new ListValue();
         }

@@ -680,7 +680,17 @@ public final class NodeWalker {
      * @throws NodeException if the owner is not an object node
      */
     public static Object valueRawInObject(Object node, String key, NodeConfig config) {
-        return _valueRawInObject(node, key, null, true, config);
+        return _valueRawInObject(node, key, null, true, config, false);
+    }
+
+    /**
+     * Reads a member with scalar ValueRaw projection. Map/List codec values
+     * retain their stored representation so callers without a NodeKind carrier
+     * cannot mistake them for structural nodes. Optional wrappers are transparent.
+     * Explicit property codecs take precedence over the configured type codec.
+     */
+    public static Object scalarValueRawInObject(Object node, String key, NodeConfig config) {
+        return _valueRawInObject(node, key, null, true, config, true);
     }
 
     /**
@@ -692,7 +702,7 @@ public final class NodeWalker {
      */
     public static void accessForValueRawInObject(Object node, String key, Access out, NodeConfig config) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, out, true, config);
+        _valueRawInObject(node, key, out, true, config, false);
     }
 
     /**
@@ -701,11 +711,11 @@ public final class NodeWalker {
      */
     public static void tryAccessForValueRawInObject(Object node, String key, Access out, NodeConfig config) {
         Asserts.notNull(out, "out");
-        _valueRawInObject(node, key, out, false, config);
+        _valueRawInObject(node, key, out, false, config, false);
     }
 
     private static Object _valueRawInObject(Object node, String key, Access out,
-                                            boolean strict, NodeConfig config) {
+                                            boolean strict, NodeConfig config, boolean scalarOnly) {
         Asserts.notNull(key, "key");
         Asserts.notNull(config, "config");
         if (out != null) {
@@ -733,7 +743,7 @@ public final class NodeWalker {
                 if (property != null && property.gettable) {
                     value = property.invokeGetter(node);
                     if (out != null) out.present = true;
-                    return NodeMapper.toValueRaw(value, property.valueInfo, out, config);
+                    return NodeMapper.toValueRaw(value, property.valueInfo, out, config, scalarOnly);
                 }
                 if (!ti.pojoInfo.isJojo) return null;
             }
@@ -761,7 +771,7 @@ public final class NodeWalker {
             }
         }
         if (out != null) out.present = true;
-        return NodeMapper.toValueRaw(value, null, out, config);
+        return NodeMapper.toValueRaw(value, null, out, config, scalarOnly);
     }
 
     /**

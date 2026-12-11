@@ -41,7 +41,7 @@ class CompiledValidatorArchitectureTest {
         String output = result.generatedSource("fixture/Check_Impl.java");
         assertFalse(output.contains("keySetInObject("), output);
         assertEquals(3, occurrences(output, "NodeWalker.containsInObject("), output);
-        assertEquals(3, occurrences(output, "scalarValueInObject("), output);
+        assertEquals(3, occurrences(output, "scalarValueRawInObject("), output);
         assertFalse(output.contains("accessScalarInObject("), output);
         assertFalse(output.contains("NodeWalker.Access"), output);
         assertEquals(4, occurrences(output, "JsonType.of("), output);

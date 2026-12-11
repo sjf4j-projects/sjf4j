@@ -73,7 +73,7 @@ class CompiledValidatorContractProcessorTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Check_Impl.java");
         assertTrue(generated.contains(".containsKey(\"b\")"), generated);
-        assertTrue(generated.contains("SchemaSupport.scalarValueInObject("), generated);
+        assertTrue(generated.contains("NodeWalker.scalarValueRawInObject("), generated);
         assertTrue(generated.contains(".size()"), generated);
         assertFalse(generated.contains(".keySet()"), generated);
         assertFalse(generated.contains("Nodes.getInObject("), generated);
@@ -100,7 +100,7 @@ class CompiledValidatorContractProcessorTest {
         assertFalse(generated.contains(".containsKey(\"name\")"), generated);
         assertFalse(generated.contains(".containsKey(\"when\")"), generated);
         assertTrue(generated.contains(".containsKey(\"extra\")"), generated);
-        assertTrue(generated.contains("SchemaSupport.scalarValueInObject(value, \"extra\","), generated);
+        assertTrue(generated.contains("NodeWalker.scalarValueRawInObject(value, \"extra\","), generated);
         assertFalse(generated.contains(".isValid("), generated);
     }
 

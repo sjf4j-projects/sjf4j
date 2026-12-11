@@ -1142,10 +1142,18 @@ public final class NodeMapper {
      */
     public static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
                                     NodeConfig config) {
+        return toValueRaw(node, codec, out, config, false);
+    }
+
+    // Scalar-only projection retains atomic Map/List codec values for callers
+    // that consume an Object without carrying its resolved kind.
+    static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
+                             NodeConfig config, boolean scalarOnly) {
         Asserts.notNull(config, "config");
         while (node != null) {
             if (codec != null) {
                 if (node == NodeWalker.MISSING) return out == null ? node : out.missingValueRaw();
+                if (scalarOnly && !codec.nodeKind.jsonType().isValue()) return node;
                 Object raw = codec.valueToRaw(node);
                 if (out != null && codec.nodeKind == NodeKind.UNKNOWN) {
                     throw new NodeException("unsupported ValueCodec raw type " + Types.name(node));
@@ -1173,7 +1181,7 @@ public final class NodeMapper {
             }
             if (ti.oneOfInfo != null) return _valueRaw(node, NodeKind.UNKNOWN, out);
             if (ti.externalNode != null) {
-                return _valueRaw(node, ti.externalNode.nodeKind(node), out);
+                return scalarOnly ? node : _valueRaw(node, ti.externalNode.nodeKind(node), out);
             }
             if (ti.pojoInfo != null) return _valueRaw(node, NodeKind.OBJECT_POJO, out);
             if (ti.optionalKind != null) {
