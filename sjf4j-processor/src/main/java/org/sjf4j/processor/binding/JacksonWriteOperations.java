@@ -21,7 +21,6 @@ final class JacksonWriteOperations extends NativeWriteOperations {
     }
 
     @Override String nativeGeneratorType() { return generatorType; }
-    @Override boolean supportsStringMember() { return true; }
     @Override boolean encodedEnums() { return true; }
     @Override boolean nativeNumber() { return true; }
 
