@@ -126,6 +126,27 @@ class PatchReviewTest {
     }
 
     @Test
+    void moveDistinguishesTokenBoundariesAndLeadingZeros() {
+        Map<String, Object> object = new LinkedHashMap<>();
+        object.put("a", 1);
+        object.put("a/b", 2);
+        object.put("01", 3);
+        object.put("1", 4);
+        new PatchOperation("move", JsonPointer.parse("/a~1b"), null,
+                JsonPointer.parse("/a")).apply(object);
+        assertEquals(1, object.get("a/b"));
+        assertFalse(object.containsKey("a"));
+        new PatchOperation("move", JsonPointer.parse("/1"), null,
+                JsonPointer.parse("/01")).apply(object);
+        assertEquals(3, object.get("1"));
+        assertFalse(object.containsKey("01"));
+        object.put("-", new LinkedHashMap<String, Object>());
+        assertThrows(PatchException.class, () -> new PatchOperation("move",
+                JsonPointer.parse("/-/child"), null, JsonPointer.parse("/-")).apply(object));
+        assertTrue(object.containsKey("-"));
+    }
+
+    @Test
     void testRespectsTypedTokensAndPresence() {
         Map<String, Object> object = new LinkedHashMap<>();
         object.put("0", null);

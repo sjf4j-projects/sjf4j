@@ -52,26 +52,30 @@ public class JsonPointer extends JsonPath {
             if (segment == null || segment.parent() != segments[i - 1]) {
                 throw new NodeException("invalid JSON Pointer segment chain");
             }
-            if (segment instanceof PathSegment.Name) {
-                if (((PathSegment.Name) segment).name == null) {
-                    throw new NodeException("JSON Pointer name must not be null");
-                }
-            } else if (segment instanceof PathSegment.Index) {
-                PathSegment.Index index = (PathSegment.Index) segment;
-                if (index.index < 0 || (index.pointerRaw != null
-                        && !Integer.toString(index.index).equals(index.pointerRaw))) {
-                    throw new NodeException("invalid JSON Pointer index");
-                }
-            } else if (segment instanceof PathSegment.Append) {
-                String token = ((PathSegment.Append) segment).pointerRaw;
-                if (i != segments.length - 1 || (token != null && !"-".equals(token))) {
-                    throw new NodeException("invalid JSON Pointer append segment");
-                }
-            } else {
-                throw new NodeException("unsupported JSON Pointer segment: " + segment.getClass().getName());
-            }
+            _validateSegment(segment, i == segments.length - 1);
         }
         return segments;
+    }
+
+    private static void _validateSegment(PathSegment segment, boolean terminal) {
+        if (segment instanceof PathSegment.Name) {
+            if (((PathSegment.Name) segment).name == null) {
+                throw new NodeException("JSON Pointer name must not be null");
+            }
+        } else if (segment instanceof PathSegment.Index) {
+            PathSegment.Index index = (PathSegment.Index) segment;
+            if (index.index < 0 || (index.pointerRaw != null
+                    && !Integer.toString(index.index).equals(index.pointerRaw))) {
+                throw new NodeException("invalid JSON Pointer index");
+            }
+        } else if (segment instanceof PathSegment.Append) {
+            String token = ((PathSegment.Append) segment).pointerRaw;
+            if (!terminal || (token != null && !"-".equals(token))) {
+                throw new NodeException("invalid JSON Pointer append segment");
+            }
+        } else {
+            throw new NodeException("unsupported JSON Pointer segment: " + segment.getClass().getName());
+        }
     }
 
     /**
@@ -100,8 +104,19 @@ public class JsonPointer extends JsonPath {
      */
     public static JsonPointer fromLast(PathSegment lastSegment) {
         Asserts.notNull(lastSegment, "lastSegment");
-        PathSegment[] segments = PathSyntax.linearize(lastSegment);
-        return new JsonPointer(null, segments);
+        // Validate while counting the chain, rather than rescanning the array.
+        int size = 1;
+        for (PathSegment p = lastSegment; p != PathSegment.Root.INSTANCE; p = p.parent()) {
+            if (p == null) throw new NodeException("JSON Pointer must start with the root segment");
+            _validateSegment(p, p == lastSegment);
+            size++;
+        }
+        PathSegment[] segments = new PathSegment[size];
+        int idx = size - 1;
+        for (PathSegment p = lastSegment; p != null; p = p.parent()) {
+            segments[idx--] = p;
+        }
+        return new JsonPointer(null, segments, true);
     }
 
     /**

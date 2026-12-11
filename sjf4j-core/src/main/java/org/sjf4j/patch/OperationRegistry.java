@@ -2,6 +2,7 @@ package org.sjf4j.patch;
 
 
 import org.sjf4j.NodeConfig;
+import org.sjf4j.NodeKind;
 import org.sjf4j.JsonType;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.path.PathSegment;
@@ -102,7 +103,7 @@ public class OperationRegistry {
             return;
         }
 
-        Object owner = _valueAt(target, path.parent());
+        Object owner = path.length() == 2 ? target : _valueAt(target, path.parent());
         PathSegment tail = path.tail();
         NodeWalker.Access actual = new NodeWalker.Access();
         if (tail instanceof PathSegment.Name) {
@@ -122,12 +123,46 @@ public class OperationRegistry {
         if (!actual.present) {
             throw new PatchException("'test' operation failed at path " + path + ": no value exists");
         }
-        NodeWalker.Access value = new NodeWalker.Access();
-        NodeMapper.toValueRaw(expected, null, value, NodeConfig.DEFAULT);
-        if (!NodeWalker.equals(actual.node, actual.kind, value.node, value.kind, NodeConfig.DEFAULT)) {
+        Object node = actual.node;
+        NodeKind kind = actual.kind;
+        NodeMapper.toValueRaw(expected, null, actual, NodeConfig.DEFAULT);
+        if (!NodeWalker.equals(node, kind, actual.node, actual.kind, NodeConfig.DEFAULT)) {
             throw new PatchException("'test' operation failed at path " + path + ": expected " +
-                    expected + ", but was " + actual.node);
+                    expected + ", but was " + node);
         }
+    }
+
+    // Compare decoded RFC 6901 tokens. Validated index segments have canonical
+    // nonnegative integer tokens; only mixed name/index comparisons need text.
+    private static boolean _hasTokenPrefix(JsonPointer prefix, JsonPointer path) {
+        PathSegment[] a = prefix.segments();
+        PathSegment[] b = path.segments();
+        if (a.length > b.length) return false;
+        for (int i = 1; i < a.length; i++) {
+            PathSegment left = a[i];
+            PathSegment right = b[i];
+            if (left == right) continue;
+            if (left instanceof PathSegment.Name) {
+                String name = ((PathSegment.Name) left).name;
+                if (right instanceof PathSegment.Name) {
+                    if (!name.equals(((PathSegment.Name) right).name)) return false;
+                } else if (right instanceof PathSegment.Index) {
+                    if (!name.equals(Integer.toString(((PathSegment.Index) right).index))) return false;
+                } else if (!"-".equals(name)) return false;
+            } else if (left instanceof PathSegment.Index) {
+                int index = ((PathSegment.Index) left).index;
+                if (right instanceof PathSegment.Index) {
+                    if (index != ((PathSegment.Index) right).index) return false;
+                } else if (right instanceof PathSegment.Name) {
+                    if (!Integer.toString(index).equals(((PathSegment.Name) right).name)) return false;
+                } else return false;
+            } else if (right instanceof PathSegment.Name) {
+                if (!"-".equals(((PathSegment.Name) right).name)) return false;
+            } else if (!(right instanceof PathSegment.Append)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Pre-register built-in patch operations.
@@ -179,16 +214,13 @@ public class OperationRegistry {
             if (!_contains(target, from)) {
                 throw new PatchException("'move' operation failed at from " + from + ": no value exists");
             }
-            // RFC 6901 token identity, not the Java segment representation.
-            String fromExpr = from.toPointerExpr();
-            String pathExpr = path.toPointerExpr();
-            if (fromExpr.equals(pathExpr)) {
-                if (!_contains(target, path)) {
-                    throw new PatchException("'move' operation failed at path " + path + ": no value exists");
+            if (_hasTokenPrefix(from, path)) {
+                if (from.length() == path.length()) {
+                    if (!_contains(target, path)) {
+                        throw new PatchException("'move' operation failed at path " + path + ": no value exists");
+                    }
+                    return target;
                 }
-                return target;
-            }
-            if (pathExpr.startsWith(fromExpr + "/")) {
                 throw new PatchException("'move' operation failed: from " + from +
                         " is a proper prefix of path " + path);
             }
