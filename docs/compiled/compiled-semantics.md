@@ -40,13 +40,15 @@ atomic Value and is not a structural traversal target.
   the method returns `access.node` directly; pass an explicit property codec
   instead of `null` when required. `PathSupport` only provides
   selector-based traversal, not standalone value conversion.
-  the conversion overload changes only `node` and `kind`. For absent array
+  The conversion method changes only `node` and `kind`. For absent array
   elements, skip conversion. Ordinary access does not populate `kind`.
 - Path filter comparisons and built-in value-consuming functions convert only the
   terminal singular value to ValueRaw, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Singular reads that need an
-  Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node and must not enter ValueRaw conversion. Missing ValueRaw selections
-  clear node/presence and set kind to UNKNOWN. `Access.present` remains the independent presence contract. Generated filters retain direct
+  Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node.
+  Known missing ValueRaw selections skip conversion via `Access.missingValueRaw()`,
+  clearing node/presence and setting kind to UNKNOWN. `Access.present` remains
+  the independent presence contract. Generated filters retain direct
   property/codec access and use a shared precomputed String/Integer selector array
   for dynamic suffixes and exact-class fallbacks, without per-candidate path arrays.
   Registered external scalars remain native until consumption, avoiding eager
@@ -56,7 +58,9 @@ atomic Value and is not a structural traversal target.
   same-kind encoded values compare by raw equivalence, but never become
   structural arrays/objects or logical null. Runtime and generated comparisons
   pass the raw values and their resolved NodeKind explicitly to shared comparison
-  operations. Singular scalar evaluation reports its kind in Access.kind; the
+  operations. Resolved ordinary numeric ordering uses the shared `Numbers.compare`
+  fast path; other representations use the general comparison contract.
+  Singular scalar evaluation reports its kind in Access.kind; the
   caller captures it before reusing Access. FilterExpr.evalValueRaw returns the
   converted value and its kind; eval preserves stored-node semantics and evalTruth
   handles logical contexts, including query existence. No encoded-value wrapper is needed.
