@@ -38,7 +38,7 @@ class TypedFormatRuntimeTest {
     void uuidCodecPreservesRawStringAndTypedFormatHint() {
         Instance instance = Instance.infer(UUID_VALUE);
         assertEquals(JsonType.STRING, instance.jsonType());
-        assertTrue(instance.converted());
+        assertTrue(instance.kind().isValueCodec());
         assertSame(UUID_VALUE, instance.node());
         assertEquals(UUID_VALUE.toString(), instance.raw());
     }

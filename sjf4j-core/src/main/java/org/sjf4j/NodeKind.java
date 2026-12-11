@@ -112,14 +112,7 @@ public enum NodeKind {
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
         if (ti.valueSet != null) {
-            switch (ti.valueSet.defaultInfo.rawJsonType) {
-                case STRING: return VALUE_CODEC_STRING;
-                case NUMBER: return VALUE_CODEC_NUMBER;
-                case BOOLEAN: return VALUE_CODEC_BOOLEAN;
-                case OBJECT: return VALUE_CODEC_MAP;
-                case ARRAY: return VALUE_CODEC_LIST;
-                default: throw new IllegalStateException("unsupported ValueCodec raw JSON type");
-            }
+            return ti.valueSet.defaultInfo.nodeKind;
         } else if (ti.oneOfInfo != null) {
             return NodeKind.UNKNOWN;
         } else if (ti.externalNode != null) {
@@ -148,7 +141,7 @@ public enum NodeKind {
             return VALUE_BOOLEAN;
         } else if (clazz.isPrimitive()) {
             if (clazz == char.class) {
-                return VALUE_STRING;
+                return VALUE_STRING_CHARACTER;
             } else if (clazz == boolean.class) {
                 return VALUE_BOOLEAN;
             } else if (clazz == void.class) {
@@ -174,8 +167,10 @@ public enum NodeKind {
             return ARRAY_ARRAY;
         } else if (Set.class.isAssignableFrom(clazz)) {
             return ARRAY_SET;
-        } else if (clazz == Character.class || Enum.class.isAssignableFrom(clazz)) {
-            return VALUE_STRING;
+        } else if (clazz == Character.class) {
+            return VALUE_STRING_CHARACTER;
+        } else if (Enum.class.isAssignableFrom(clazz)) {
+            return VALUE_STRING_ENUM;
         } else if (clazz == Void.class) {
             return VALUE_NULL;
         }

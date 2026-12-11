@@ -77,10 +77,6 @@ public interface FilterExpr {
                 kind = NodeKind.VALUE_NULL;
             } else if (value == NodeWalker.MISSING) {
                 kind = NodeKind.UNKNOWN;
-            } else if (value instanceof Character) {
-                kind = NodeKind.VALUE_STRING_CHARACTER;
-            } else if (value instanceof Enum) {
-                kind = NodeKind.VALUE_STRING_ENUM;
             } else {
                 NodeKind plain = NodeKind.plainOf(value.getClass());
                 kind = plain == NodeKind.UNKNOWN ? null : plain;

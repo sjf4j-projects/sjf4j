@@ -31,8 +31,7 @@ import java.util.Map;
 public final class Instance {
     private Object node;
     private Object raw;
-    private JsonType jsonType;
-    private boolean converted;
+    private NodeKind kind;
     // Lazily cached for POJO, JOJO, and external object traversal.
     private TypeInfo typeInfo;
 
@@ -50,11 +49,10 @@ public final class Instance {
     private Deque<SchemaPlan> nestedActiveRefs;
 
 
-    private Instance(Object node, JsonType jsonType, boolean converted) {
+    private Instance(Object node, Object raw, NodeKind kind) {
         this.node = node;
-        this.raw = node;
-        this.jsonType = jsonType;
-        this.converted = converted;
+        this.raw = raw;
+        this.kind = kind;
     }
 
     /** Returns the original Java node, including any Optional layers. */
@@ -69,11 +67,12 @@ public final class Instance {
 
     /** Returns the JSON-semantic shape of the evaluated representation. */
     public JsonType jsonType() {
-        return jsonType;
+        return kind.jsonType();
     }
-    /** Returns whether a value binding encoded the domain node into raw OBNT. */
-    public boolean converted() {
-        return converted;
+
+    /** Returns the logical representation selected by ValueRaw conversion. */
+    public NodeKind kind() {
+        return kind;
     }
 
     /** Resolves object-binding metadata at most once for this instance. */
@@ -86,11 +85,10 @@ public final class Instance {
         return info;
     }
 
-    Instance reuse(Object node, JsonType jsonType, boolean converted) {
+    Instance reuse(Object node, Object raw, NodeKind kind) {
         this.node = node;
-        this.raw = node;
-        this.jsonType = jsonType;
-        this.converted = converted;
+        this.raw = raw;
+        this.kind = kind;
         this.typeInfo = null;
         return reset();
     }
@@ -131,60 +129,44 @@ public final class Instance {
         return infer(node, null);
     }
 
-    /**
-     * Infers node metadata and wraps it as an InstancedNode.
-     * <p>
-     * Registered logical value nodes are encoded for leaf assertions (such as
-     * const/enum/scalar keywords). A container-shaped raw encoding remains an
-     * atomic value: object and array structural keywords must not traverse it.
-     */
     static Instance infer(Object node, Instance reusedLeaf) {
         return infer(node, null, reusedLeaf);
     }
 
-    /** Reuses metadata for a matching declared property type without losing runtime polymorphism. */
-    private static Instance infer(Object node, LazyTypeInfo declaredType, Instance reusedLeaf) {
+    /** Plain nodes need no ValueRaw conversion. */
+    private static Instance infer(Object node, PropertyInfo property, Instance reusedLeaf) {
         Class<?> clazz = node == null ? null : node.getClass();
         NodeKind kind = clazz == null ? NodeKind.VALUE_NULL : NodeKind.plainOf(clazz);
-        JsonType jsonType = kind.jsonType();
+        if (property != null && property.valueInfo != null && node != null) {
+            ValueInfo codec = property.valueInfo;
+            return new Instance(node, codec.valueToRaw(node), codec.nodeKind);
+        }
         TypeInfo ti = null;
-        if (jsonType == JsonType.UNKNOWN) {
-            ti = declaredType != null && declaredType.clazz == clazz
-                    ? declaredType.get() : TypeRegistry.registerTypeInfo(clazz);
+        if (kind == NodeKind.UNKNOWN) {
+            LazyTypeInfo declared = property == null ? null : property.typeInfo;
+            ti = declared != null && declared.clazz == clazz
+                    ? declared.get() : TypeRegistry.registerTypeInfo(clazz);
             if (ti.valueSet != null) {
-                return infer(node, ti.valueSet.defaultInfo, declaredType, reusedLeaf);
+                ValueInfo codec = ti.valueSet.defaultInfo;
+                return new Instance(node, codec.valueToRaw(node), codec.nodeKind);
+            } else if (ti.oneOfInfo != null) {
+                kind = NodeKind.UNKNOWN;
             } else if (ti.externalNode != null) {
                 kind = ti.externalNode.nodeKind(node);
             } else if (ti.pojoInfo != null) {
                 kind = NodeKind.OBJECT_POJO;
             } else if (ti.optionalKind != null) {
-                Instance instance = infer(Optionals.unwrapAll(node), null, reusedLeaf);
+                Instance instance = infer(Optionals.unwrapAll(node), reusedLeaf);
                 instance.node = node;
                 return instance;
             }
-            jsonType = kind.jsonType();
         }
-        if (jsonType.isValue() && reusedLeaf != null) {
-            return reusedLeaf.reuse(node, jsonType, false);
+        if (reusedLeaf != null && kind.jsonType().isValue()) {
+            return reusedLeaf.reuse(node, node, kind);
         }
-        Instance result = new Instance(node, jsonType, false);
+        Instance result = new Instance(node, node, kind);
         result.typeInfo = ti;
         return result;
-    }
-
-    /**
-     * Classifies an explicitly codec-bound property. Container-shaped encodings
-     * remain atomic value leaves; they cannot become structural Object/Array nodes.
-     */
-    private static Instance infer(Object node, ValueInfo codec, LazyTypeInfo declaredType, Instance reusedLeaf) {
-        if (codec == null || node == null) return infer(node, declaredType, reusedLeaf);
-        Object raw = codec.valueToRaw(node);
-        JsonType rawType = codec.rawJsonType;
-        JsonType logicalType = rawType == JsonType.OBJECT || rawType == JsonType.ARRAY
-                ? JsonType.UNKNOWN : rawType;
-        Instance instance = new Instance(node, logicalType, true);
-        instance.raw = raw;
-        return instance;
     }
 
     /**
@@ -265,23 +247,16 @@ public final class Instance {
      * <p>
      * Encoded children are cached by key to avoid repeated value-binding encoding.
      */
-    Instance inferSubByKey(String key, Object subNode, Instance reusedLeaf) {
-        return inferSubByKey(key, subNode, null, reusedLeaf);
-    }
-
-    /** Infers a declared member using its codec and type metadata, with cached encoding. */
     Instance inferSubByKey(String key, Object subNode, PropertyInfo property, Instance reusedLeaf) {
-        if (jsonType != JsonType.OBJECT)
-            throw new NodeException("Type mismatch: inferSubByKey() requires OBJECT node, but was " + jsonType);
+        if (jsonType() != JsonType.OBJECT)
+            throw new NodeException("Type mismatch: inferSubByKey() requires OBJECT node, but was " + jsonType());
         if (subInstanceCache != null) {
             Instance subInstance = subInstanceCache.get(key);
             if (subInstance != null) return subInstance.reset();
         }
 
-        Instance subInstance = Instance.infer(subNode,
-                property == null ? null : property.valueInfo,
-                property == null ? null : property.typeInfo, reusedLeaf).bindPathKey(this, key);
-        if (subInstance.converted) {
+        Instance subInstance = infer(subNode, property, reusedLeaf).bindPathKey(this, key);
+        if (subInstance != reusedLeaf && subInstance.kind.isValueCodec()) {
             if (subInstanceCache == null) subInstanceCache = new HashMap<>();
             subInstanceCache.put(key, subInstance);
         }
@@ -294,15 +269,15 @@ public final class Instance {
      * Encoded children are cached by index key to avoid repeated encoding.
      */
     Instance inferSubByIndex(int idx, Object subNode, Instance reusedLeaf) {
-        if (jsonType != JsonType.ARRAY)
-            throw new NodeException("Type mismatch: inferSubByIndex() requires ARRAY node, but was " + jsonType);
+        if (jsonType() != JsonType.ARRAY)
+            throw new NodeException("Type mismatch: inferSubByIndex() requires ARRAY node, but was " + jsonType());
         if (subInstanceCache != null) {
             Instance subInstance = subInstanceCache.get(idx);
             if (subInstance != null) return subInstance.reset();
         }
 
-        Instance subInstance = Instance.infer(subNode, reusedLeaf).bindPathIndex(this, idx);
-        if (subInstance.converted) {
+        Instance subInstance = infer(subNode, reusedLeaf).bindPathIndex(this, idx);
+        if (subInstance != reusedLeaf && subInstance.kind.isValueCodec()) {
             if (subInstanceCache == null) subInstanceCache = new HashMap<>();
             subInstanceCache.put(idx, subInstance);
         }

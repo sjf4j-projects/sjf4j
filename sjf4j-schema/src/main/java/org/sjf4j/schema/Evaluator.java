@@ -493,10 +493,10 @@ interface Evaluator {
             boolean valid;
             // The fast paths are safe even with custom codecs: they apply only
             // when the encoded JSON text is the Java type's standard spelling.
-            if (instance.converted() && raw instanceof String && "uuid".equals(format)
+            if (instance.kind().isValueCodec() && raw instanceof String && "uuid".equals(format)
                     && node instanceof UUID && raw.equals(node.toString())) {
                 valid = true;
-            } else if (instance.converted() && raw instanceof String
+            } else if (instance.kind().isValueCodec() && raw instanceof String
                     && node instanceof URI
                     && ("uri".equals(format) || "uri-reference".equals(format))
                     && raw.equals(node.toString())) {

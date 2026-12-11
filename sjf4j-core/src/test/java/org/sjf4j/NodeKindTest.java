@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NodeKindTest {
 
-    enum SampleEnum { A }
+    enum SampleEnum { A, B { @Override public String toString() { return "b"; } } }
 
     static class SampleJojo extends JsonObject {}
 
@@ -34,12 +34,15 @@ class NodeKindTest {
     void classifiesPlainJavaTypes() {
         assertEquals(NodeKind.VALUE_NULL, NodeKind.plainOf(void.class));
         assertEquals(NodeKind.VALUE_NULL, NodeKind.plainOf(Void.class));
-        assertEquals(NodeKind.VALUE_STRING, NodeKind.plainOf(char.class));
+        assertEquals(NodeKind.VALUE_STRING_CHARACTER, NodeKind.plainOf(char.class));
         assertEquals(NodeKind.VALUE_BOOLEAN, NodeKind.plainOf(boolean.class));
         assertEquals(NodeKind.VALUE_NUMBER, NodeKind.plainOf(int.class));
         assertEquals(NodeKind.VALUE_STRING, NodeKind.plainOf(String.class));
-        assertEquals(NodeKind.VALUE_STRING, NodeKind.plainOf(Character.class));
-        assertEquals(NodeKind.VALUE_STRING, NodeKind.plainOf(SampleEnum.class));
+        assertEquals(NodeKind.VALUE_STRING_CHARACTER, NodeKind.plainOf(Character.class));
+        assertEquals(NodeKind.VALUE_STRING_ENUM, NodeKind.plainOf(SampleEnum.class));
+        assertEquals(NodeKind.VALUE_STRING_ENUM, NodeKind.plainOf(SampleEnum.B.getClass()));
+        assertEquals(NodeKind.VALUE_STRING_CHARACTER, NodeKind.of('c'));
+        assertEquals(NodeKind.VALUE_STRING_ENUM, NodeKind.of(SampleEnum.B));
         assertEquals(NodeKind.VALUE_NUMBER, NodeKind.plainOf(Integer.class));
         assertEquals(NodeKind.VALUE_BOOLEAN, NodeKind.plainOf(Boolean.class));
         assertEquals(NodeKind.OBJECT_MAP, NodeKind.plainOf(Collections.emptyMap().getClass()));
