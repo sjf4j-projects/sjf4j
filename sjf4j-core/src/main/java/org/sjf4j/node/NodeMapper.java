@@ -1137,13 +1137,15 @@ public final class NodeMapper {
      * Optional wrappers are transparent, and unknown values retain their identity.
      * When out is non-null, records the returned value in out.node and the
      * resolved kind in out.kind, including for atomic Map/List codec encodings.
-     * Other fields, including presence, are not changed.
+     * Other fields, including presence, are not changed, except that the absence
+     * sentinel clears node/presence and records MISSING.
      */
     public static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
                                     NodeConfig config) {
         Asserts.notNull(config, "config");
         while (node != null) {
             if (codec != null) {
+                if (node == NodeWalker.MISSING) return out == null ? node : out.missingValueRaw();
                 Object raw = codec.valueToRaw(node);
                 if (out != null && codec.nodeKind == NodeKind.UNKNOWN) {
                     throw new NodeException("unsupported ValueCodec raw type " + Types.name(node));
@@ -1161,6 +1163,9 @@ public final class NodeMapper {
                 return out == null ? node : _valueRaw(node, NodeKind.plainOf(clazz), out);
             }
 
+            if (clazz == Object.class && node == NodeWalker.MISSING) {
+                return out == null ? node : out.missingValueRaw();
+            }
             TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
             if (ti.valueSet != null) {
                 codec = ti.requireValueInfo(config.valueFormat(clazz));

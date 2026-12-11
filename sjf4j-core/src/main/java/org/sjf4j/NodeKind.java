@@ -2,6 +2,7 @@ package org.sjf4j;
 
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.meta.TypeInfo;
+import org.sjf4j.node.NodeWalker;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.value.ValueCodec;
 
@@ -82,7 +83,10 @@ public enum NodeKind {
     OPTIONAL_DOUBLE(JsonType.UNKNOWN),
 
     /** Represents an unclassified runtime representation. */
-    UNKNOWN(JsonType.UNKNOWN);
+    UNKNOWN(JsonType.UNKNOWN),
+
+    /** An absent selection, not an OBNT value or a JSON shape. */
+    MISSING(JsonType.UNKNOWN);
 
     private final JsonType jsonType;
 
@@ -109,6 +113,7 @@ public enum NodeKind {
         Class<?> clazz = node.getClass();
         NodeKind kind = plainOf(clazz);
         if (kind != NodeKind.UNKNOWN) return kind;
+        if (clazz == Object.class && node == NodeWalker.MISSING) return MISSING;
 
         TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
         if (ti.valueSet != null) {
@@ -234,6 +239,11 @@ public enum NodeKind {
      */
     public boolean isUnknown() {
         return this == UNKNOWN;
+    }
+
+    /** Returns true for an absent selection, not a present unknown value. */
+    public boolean isMissing() {
+        return this == MISSING;
     }
 
     /**

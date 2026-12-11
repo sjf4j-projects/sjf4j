@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NodeKind.plainOf()` and `NodeKind.of()` distinguish Character and Enum from String without changing their JSON string shape.
 - Align OBNT equality, hashing and duplicate detection with selected property/type-level ValueRaw codecs; atomic Map/List and null codec encodings compare only within the same codec kind. Path shares kind-aware equality and carries raw values plus their resolved kinds directly through runtime and generated filters, without encoded-value wrappers.
 - Make `Nodes` a default-configuration facade: move structural equality/hash, duplicate detection and inspection to `NodeWalker` with `NodeConfig`, and shallow copy and numeric conversions to `NodeMapper`. Runtime Path, Patch and Schema consume the implementation layer directly; existing `Nodes` APIs remain unchanged.
-- Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; present null and ordinary access semantics are unchanged.
+- Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; `NodeKind.MISSING` distinguishes absent ValueRaw selections from present `UNKNOWN` and `VALUE_NULL` values. `JsonType` and ordinary access semantics are unchanged.
 - Narrow ValueRaw to codec encoding and Optional unwrapping; preserve non-codec node representations, including native external nulls and unknown values.
 - Extend Fastjson2 fully native reads to arrays, typed maps, raw OBNT graphs and guarded built-in UUID/temporal codecs.
 - Fix Fastjson2 member-name hash collisions and exact enum-name matching, and validate hybrid array element boundaries.

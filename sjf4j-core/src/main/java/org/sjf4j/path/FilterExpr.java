@@ -34,7 +34,7 @@ public interface FilterExpr {
 
     /**
      * Evaluates this expression as ValueRaw and records its resolved kind in access.kind.
-     * Missing is returned as NodeWalker.MISSING, never as logical null.
+     * Missing is returned as NodeWalker.MISSING with NodeKind.MISSING, never as logical null.
      * Callers must save the kind before evaluating another expression.
      * The default implementation supports custom expressions; built-in expressions
      * can supply a known kind or preserve the kind from a ValueRaw access directly.
@@ -76,7 +76,7 @@ public interface FilterExpr {
             if (value == null) {
                 kind = NodeKind.VALUE_NULL;
             } else if (value == NodeWalker.MISSING) {
-                kind = NodeKind.UNKNOWN;
+                kind = NodeKind.MISSING;
             } else {
                 NodeKind plain = NodeKind.plainOf(value.getClass());
                 kind = plain == NodeKind.UNKNOWN ? null : plain;
@@ -94,7 +94,7 @@ public interface FilterExpr {
 
         @Override
         public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
-            if (value == NodeWalker.MISSING) return access.missingValueRaw();
+            if (kind == NodeKind.MISSING) return access.missingValueRaw();
             if (kind == null) return NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
             access.node = value;
             access.kind = kind;
@@ -384,8 +384,7 @@ public interface FilterExpr {
             Object result;
             if (regexCall != null) {
                 Object argument = args.get(1).evalValueRaw(rootNode, currentNode, access);
-                result = target != NodeWalker.MISSING && argument != NodeWalker.MISSING
-                        && kind.jsonType().isString() && access.kind.jsonType().isString()
+                result = kind.jsonType().isString() && access.kind.jsonType().isString()
                         && (Boolean) regexCall.apply(target, argument);
             } else {
                 Object[] values = size <= 1 ? NO_ARGS : new Object[size - 1];
@@ -575,8 +574,10 @@ public interface FilterExpr {
     }
 
     static boolean _compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) {
-            boolean bothMissing = a == NodeWalker.MISSING && b == NodeWalker.MISSING;
+        boolean aMissing = ak == NodeKind.MISSING || a == NodeWalker.MISSING;
+        boolean bMissing = bk == NodeKind.MISSING || b == NodeWalker.MISSING;
+        if (aMissing || bMissing) {
+            boolean bothMissing = aMissing && bMissing;
             switch (op) {
                 case EQ:
                 case LE:
@@ -645,7 +646,6 @@ public interface FilterExpr {
 
     /** Compares resolved values, including dynamic array literal elements. */
     static boolean equalsValue(Object a, NodeKind ak, Object b, NodeKind bk) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) return a == b;
         boolean aLiteral = ak == NodeKind.ARRAY_LIST && a instanceof NodeWalker.Access[];
         boolean bLiteral = bk == NodeKind.ARRAY_LIST && b instanceof NodeWalker.Access[];
         if (!aLiteral && !bLiteral) return NodeWalker.equals(a, ak, b, bk, NodeConfig.DEFAULT);
@@ -678,7 +678,7 @@ public interface FilterExpr {
 
     /** Matches a string or a string element of an array using the supplied regex. */
     static boolean match(Object a, NodeKind ak, Object b) {
-        if (a == null || a == NodeWalker.MISSING || !(b instanceof Pattern || b instanceof Regex)) return false;
+        if (a == null || !(b instanceof Pattern || b instanceof Regex)) return false;
         if (ak.jsonType().isString()) {
             String text = NodeMapper.toString(a, NodeConfig.DEFAULT);
             return text != null && (b instanceof Pattern ? ((Pattern) b).matcher(text).find() : ((Regex) b).find(text));
@@ -705,7 +705,7 @@ public interface FilterExpr {
 
     /** Returns true when array-like b contains a under the ValueRaw contract. */
     static boolean in(Object a, NodeKind ak, Object b, NodeKind bk) {
-        if (a == NodeWalker.MISSING || b == NodeWalker.MISSING || !bk.isArray()) return false;
+        if (ak == NodeKind.MISSING || !bk.isArray()) return false;
         boolean literal = bk == NodeKind.ARRAY_LIST && b instanceof NodeWalker.Access[];
         // Keep the common literal-membership path allocation-free: ordinary
         // nodes and non-null scalar encodings can use the stored-node equality API.
@@ -727,7 +727,7 @@ public interface FilterExpr {
                 value = NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
                 kind = access.kind;
             }
-            if (value != NodeWalker.MISSING && equalsValue(a, ak, value, kind)) return true;
+            if (kind != NodeKind.MISSING && equalsValue(a, ak, value, kind)) return true;
         }
         return false;
     }
@@ -737,7 +737,7 @@ public interface FilterExpr {
      * A null kind means an ordinary node, not an already converted value.
      */
     static boolean truth(Object x, NodeKind kind) {
-        if (x == null || x == NodeWalker.MISSING) return false;
+        if (x == null || kind == NodeKind.MISSING || x == NodeWalker.MISSING) return false;
         JsonType xjt = kind == null ? JsonType.of(x) : kind.jsonType();
         if (xjt.isNull()) return false;
         if (xjt.isBoolean()) return Boolean.TRUE.equals(NodeMapper.toBoolean(x, NodeConfig.DEFAULT));
