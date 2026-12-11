@@ -513,7 +513,8 @@ final class ReadEmitter {
         out.line("prefixNames = java.util.Arrays.copyOf(prefixNames, prefixSize << 1);");
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
-        out.line("prefixNames[prefixSize] = " + cursor.currentName("parser") + ";");
+        out.line("prefixNames[prefixSize] = "
+                + (cursor.usesNameMatcher() ? cursor.currentName("parser") : "name") + ";");
         out.line("prefixValues[prefixSize++] = " + raw + ";");
         out.endBlock(); // while
 

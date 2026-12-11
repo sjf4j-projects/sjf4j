@@ -9,7 +9,6 @@ final class JacksonReadOperations extends ReadOperations {
     private final boolean nativeFirst;
 
     JacksonReadOperations(Backend backend, boolean nativeFirst) {
-        super(true);
         jackson2 = backend == Backend.JACKSON2;
         this.nativeFirst = nativeFirst;
     }

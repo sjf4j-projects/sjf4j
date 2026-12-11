@@ -18,7 +18,6 @@ final class JacksonNativeReadOperations extends ReadOperations {
     }
 
     JacksonNativeReadOperations(boolean jackson2, boolean characterInput) {
-        super(true);
         this.jackson2 = jackson2;
         this.characterInput = characterInput;
         tokenType = jackson2 ? "com.fasterxml.jackson.core.JsonToken" : "tools.jackson.core.JsonToken";

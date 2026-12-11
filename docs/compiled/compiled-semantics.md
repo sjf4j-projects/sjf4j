@@ -200,9 +200,8 @@ native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
 raw OBNT graphs, plain JsonObject/JsonArray (adopting owned raw storage), and statically
 resolved POJO/creator and no-args JOJO plans, including recursive
 references. JOJO uses the same declared-property instructions and reads dynamic extras
-as raw OBNT values, respecting ignored names and readDynamic. Statically compiled JSON-type OneOf plans and Jackson2/3 and Fastjson2 discriminator-key
-OneOf plans may also own the native cursor when every subtype is eligible.
-Key dispatch uses the prepared discriminator name and preserves prefix replay and duplicate-discriminator checks.
+as raw OBNT values, respecting ignored names and readDynamic. Statically compiled JSON-type and discriminator-key OneOf plans may also own the native cursor when every subtype is eligible.
+Key dispatch uses a prepared discriminator name where available, otherwise ordinary member-name matching; both preserve prefix replay and duplicate-discriminator checks.
 UUID and selected temporal codecs may use native instructions only
 when the initialized ValueInfo is the original built-in codec and no alternate
 JSON shape is selectable (or the format is explicit). Otherwise the whole plan falls
@@ -788,7 +787,7 @@ backlog. D/Y/F changes require an explicit decision.
 | --- | --- | --- |
 | B01 | CURRENT + JSON Type + all candidate raw shapes known | D dispatch; recurse into normal read plan per subtype; native cursor when all subtypes are eligible |
 | B02 | CURRENT + JSON Type + unknown raw shape (including dynamic codec/external shape) | F entire OneOf value |
-| B03 | CURRENT + discriminatorKey + accessible ordinary POJO/record, resolvable Creator, no conflicting discriminator property | D dispatch on capable backend (currently Jackson2/3 and Fastjson2); normal subtype-content plan after selection, native cursor when all subtypes are eligible |
+| B03 | CURRENT + discriminatorKey + accessible ordinary POJO/record, resolvable Creator, no conflicting discriminator property | D dispatch on all backends; normal subtype-content plan after selection, native cursor when all subtypes are eligible |
 | B04 | B03 + complex/recursive POJO, collection, codec, nested CURRENT or unknown child after discriminator | D/Y/F per normal child plan; no separate subtype restriction |
 | B05 | B03 + discriminator not first | D raw-prefix loop; Y raw buffering; D scalar/selected codec replay; F complex property conversion via NodeMapper; F explicit member/Creator OneOf via Runtime member metadata |
 | B06 | CURRENT + key + JOJO, ineligible Creator/access, writable discriminator name/alias, non-String discriminator Creator argument | F entire OneOf value under current key preflight |
@@ -852,7 +851,8 @@ constraints. Unknown rows are audit work, not feature work. X07/X18 have explici
 The semantic matrix is independent of native parser/generator choices.
 `BackendSpec` provides the shared read/write strategies and binder initialization.
 Binding planning queries operation capabilities (native output, buffered
-output, discriminator matching) rather than concrete backend identities.
+output, optimized name matching) rather than concrete backend identities.
+Both OneOf dispatch forms are common compiled semantics, independent of the backend; only the cursor instructions differ.
 This preserves the existing realization boundaries below.
 Backend capability can lower a supported binding plan's execution mode but
 must not redefine the declaration contract. Do not duplicate B/X rows
@@ -863,7 +863,7 @@ Current overrides to the semantic matrix:
 | Boundary | Binding backend realization |
 | --- | --- |
 | JSON Type OneOf | All seven backends compile dispatch where B01 applies |
-| CURRENT key OneOf | Jackson2/3 and Fastjson2 implement B03-B05; other backends use F value |
+| CURRENT key OneOf | All seven backends compile dispatch where B03-B05 apply |
 | Java array write | Native JSON backends direct; Simple/Snake delegate |
 | Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see WriteEmitter graph checks |
 | Fastjson2 write | F whole write if native writer features disallow raw-name fast path |

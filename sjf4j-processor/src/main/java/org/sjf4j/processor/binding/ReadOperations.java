@@ -27,25 +27,10 @@ class ReadOperations {
                 return new JacksonReadOperations(backend, implementation == Implementation.NATIVE_FIRST);
             case FASTJSON2:
                 return implementation == Implementation.NATIVE_FIRST
-                        ? new Fastjson2ReadOperations() : new ReadOperations(true);
+                        ? new Fastjson2ReadOperations() : new ReadOperations();
             default:
                 return new ReadOperations();
         }
-    }
-
-    private final boolean keyOneOf;
-
-    ReadOperations() {
-        this(false);
-    }
-
-    ReadOperations(boolean keyOneOf) {
-        this.keyOneOf = keyOneOf;
-    }
-
-    /** Semantic key-dispatch capability, independent of native cursor ownership. */
-    final boolean supportsKeyOneOf() {
-        return keyOneOf;
     }
 
     /** Returns the optional fully native cursor strategy for this backend. */

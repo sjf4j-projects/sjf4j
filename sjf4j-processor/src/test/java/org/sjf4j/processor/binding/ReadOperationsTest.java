@@ -108,16 +108,21 @@ class ReadOperationsTest {
     }
 
     @Test
-    void keyOneOfCapabilityIsIndependentOfImplementation() {
-        for (Backend backend : Backend.values()) {
-            boolean expected = backend == Backend.JACKSON2 || backend == Backend.JACKSON3
-                    || backend == Backend.FASTJSON2;
-            for (org.sjf4j.annotation.binding.Implementation implementation :
-                    org.sjf4j.annotation.binding.Implementation.values()) {
-                assertEquals(expected, ReadOperations.forBackend(backend, implementation).supportsKeyOneOf(),
-                        backend + "/" + implementation);
-            }
+    void portableDiscriminatorUsesOrdinaryMemberNames() throws IOException {
+        ReadOperations reads = ReadOperations.forBackend(Backend.SIMPLE);
+        StringWriter source = new StringWriter();
+        try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+            out.beginBlock("class Generated");
+            out.beginBlock("void read()");
+            reads.emitDiscriminatorLoopStart(out, null, "kind", null);
+            out.line("consume(name);");
+            out.endBlock();
+            out.endBlock();
+            out.endBlock();
         }
+        assertTrue(source.toString().contains("parser.nextName()"), source.toString());
+        assertTrue(source.toString().contains("\"kind\".equals(name)"), source.toString());
+        assertFalse(source.toString().contains("parser.currentName()"), source.toString());
     }
 
     @Test
