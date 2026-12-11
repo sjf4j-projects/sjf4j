@@ -1,0 +1,106 @@
+name: OneOf Native P1 Quick A/B
+on:
+  push:
+    branches: [benchmark/oneof-native-p1]
+permissions:
+  contents: read
+jobs:
+  ab:
+    name: ${{ matrix.benchmark }} / Jackson2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        benchmark: [OneOfReadBenchmark, CreatorOneOfBenchmark]
+    env:
+      BENCHMARK: ${{ matrix.benchmark }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Build matched benchmark revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          { lscpu; java -version 2>&1; uname -a; } | tee results/hardware.txt
+          printf '%s\n' 'before 9c04baa2542db14cfcf26c09ae25809daa09ef2d' 'after 4884e4aaecc8a913ba32503c3f34b66efd8d4b7f' > results/revisions.txt
+          while read -r rev sha; do
+            dir="$RUNNER_TEMP/sjf4j-$rev"
+            git worktree add --detach "$dir" "$sha"
+            (cd "$dir" && ./gradlew --no-daemon :sjf4j-testbench:jmhJar)
+            (cd "$dir" && ./gradlew --no-daemon :sjf4j-testbench:dependencies --configuration jmhRuntimeClasspath) > "results/$rev-dependencies.txt"
+            (
+              cd "$dir"
+              find . -path '*/build/libs/*.jar' -type f ! -name '*-jmh.jar' -printf '%s %p\n' | sort -k2
+            ) > "results/$rev-jars.txt"
+            (
+              cd "$dir"
+              find sjf4j-testbench/build/generated -name '*_Impl.java' -print0 | tar --null -T - -czf "$GITHUB_WORKSPACE/results/$rev-generated.tar.gz"
+            )
+          done < results/revisions.txt
+      - name: Run matched OneOf Quick A/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r rev sha; do
+            jar=$(find "$RUNNER_TEMP/sjf4j-$rev/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print | head -n 1)
+            java -jar "$jar" "org.sjf4j.testbench.binding.compiled.${BENCHMARK}\\..*_(compiled|runtime|jackson(2)?_native|jackson(2)?_blackbird)$" \
+              -p discriminatorOrder=first,last -f 1 -wi 4 -i 3 -w 300ms -r 300ms -prof gc -foe true -rf json -rff "results/$rev.json" \
+              | tee "results/$rev.log"
+          done < results/revisions.txt
+      - name: Compare normalized ratios and allocation
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          from statistics import mean
+          bench = os.environ["BENCHMARK"]
+          revisions = ["before", "after"]
+          results = {}
+          for rev in revisions:
+              data = {}
+              for row in json.loads(Path(f"results/{rev}.json").read_text()):
+                  method = row["benchmark"].rsplit(".", 1)[1]
+                  case, impl = None, None
+                  for suffix, kind in [("_jackson2_blackbird", "blackbird"), ("_jackson_blackbird", "blackbird"), ("_jackson2_native", "native"), ("_jackson_native", "native"), ("_compiled", "compiled"), ("_runtime", "runtime")]:
+                      if method.endswith(suffix):
+                          case, impl = method[:-len(suffix)], kind
+                          break
+                  assert case is not None, method
+                  key = (case, row["params"]["discriminatorOrder"], impl)
+                  raw = row["primaryMetric"]["rawData"]
+                  assert len(raw) == 1 and len(raw[0]) == 3, key
+                  assert row["primaryMetric"]["scoreUnit"] == "us/op", row["primaryMetric"]["scoreUnit"]
+                  assert key not in data, key
+                  data[key] = (mean(raw[0]), row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
+              expected = 32 if bench == "OneOfReadBenchmark" else 16
+              assert len(data) == expected, (rev, len(data), expected)
+              results[rev] = data
+          assert set(results["before"]) == set(results["after"])
+          cases = sorted({k[:2] for k in results["before"]})
+          def ratio(rev, case, numerator, denominator):
+              return results[rev][case+(numerator,)][0] / results[rev][case+(denominator,)][0]
+          def triple(case, numerator, denominator):
+              a,b = [ratio(rev,case,numerator,denominator) for rev in revisions]
+              return f"{a:.3f} | {b:.3f} | {(b/a-1)*100:+.1f}%"
+          print("Quick diagnostic: same runner per benchmark; higher latency ratios are better. Not a Full baseline.")
+          print("| Case / discriminator | Main N/C | Candidate N/C | Delta | Main N/R | Candidate N/R | Delta | Main BB/C | Candidate BB/C | Delta | Main R/C | Candidate R/C | Delta | Compiled B/op old | new | Delta |")
+          print("|---|"+ "---:|"*15)
+          for case in cases:
+              a,b = [results[rev][case+("compiled",)][1] for rev in revisions]
+              print(f"| {case[0]}/{case[1]} | {triple(case,'native','compiled')} | {triple(case,'native','runtime')} | {triple(case,'blackbird','compiled')} | {triple(case,'runtime','compiled')} | {a:.1f} | {b:.1f} | {(b/a-1)*100:+.1f}% |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oneof-native-p1-${{ matrix.benchmark }}
+          path: results/
+          if-no-files-found: warn
