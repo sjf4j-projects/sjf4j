@@ -1,6 +1,6 @@
 # JSON Patch and Merge Patch regression fixtures
 
-The ordinary core JUnit test `org.sjf4j.patch.PatchRfcTest` executes these
+The ordinary testbench JUnit test `org.sjf4j.testbench.patch.PatchRfcTest` executes these
 fixtures offline. No runtime dependency or download task is required.
 
 ## RFC 6902
@@ -32,4 +32,20 @@ cases are strict regressions.
 into the same doc/patch/expected format. All are enabled.
 See `rfc7396/LICENSE.txt` for the IETF code component license.
 
-Run: `./gradlew :sjf4j-core:test --tests org.sjf4j.patch.PatchRfcTest`
+## Run and debug
+
+JUnit: `./gradlew :sjf4j-testbench:test --tests org.sjf4j.testbench.patch.PatchRfcTest`
+
+Run `org.sjf4j.testbench.patch.PatchRfcMain` from the IDE with the testbench
+test runtime classpath. With no arguments it runs all files. Optional program
+arguments are `[file.json [caseIndex]]`, using zero-based fixture indexes.
+
+Examples:
+
+- `tests.json`: community cases only
+- `tests.json 77`: one missing-value case
+- `spec_tests.json 14`: RFC 6902 escape ordering case
+- `appendix-a.json 14`: final RFC 7396 example
+
+The standalone runner reports pass, fail, error and skip counts and prints
+non-passing cases; unexpected failures produce a failing exit status.
