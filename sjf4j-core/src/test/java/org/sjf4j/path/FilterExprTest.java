@@ -13,6 +13,7 @@ import org.sjf4j.regex.RegexEngine;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,7 +31,7 @@ class FilterExprTest {
         FilterExpr.PathExpr absent = new FilterExpr.PathExpr(JsonPath.parse("@.absent"));
         FilterExpr.PathExpr present = new FilterExpr.PathExpr(JsonPath.parse("@.nil"));
         assertSame(NodeWalker.MISSING, absent.eval(root, root, access));
-        assertSame(NodeWalker.MISSING, absent.evalValue(root, root, access));
+        assertSame(NodeWalker.MISSING, absent.evalValueRaw(root, root, access));
         assertSame(NodeKind.UNKNOWN, access.kind);
         assertSame(NodeWalker.MISSING, PathSupport.value(root, new Object[]{"absent"}, 0, 1, access));
         assertSame(NodeWalker.MISSING, PathSupport.valueRaw(root, new Object[]{"absent"}, 0, access));
@@ -41,7 +42,7 @@ class FilterExprTest {
         assertSame(NodeWalker.MISSING, access.node);
         assertEquals(NodeKind.UNKNOWN, access.kind);
         assertSame(null, present.eval(root, root, access));
-        assertSame(null, present.evalValue(root, root, access));
+        assertSame(null, present.evalValueRaw(root, root, access));
         assertSame(NodeKind.VALUE_NULL, access.kind);
         assertSame(null, PathSupport.valueRaw(root, new Object[]{"nil"}, 0, access));
         assertFalse(absent.evalTruth(root, root, access));
@@ -49,6 +50,44 @@ class FilterExprTest {
         assertSame(null, JsonPath.parse("$.absent").getNode(root));
         assertFalse(JsonPath.parse("$.absent").contains(root));
         assertTrue(JsonPath.parse("$.nil").contains(root));
+    }
+
+    @Test
+    void valueRawEvaluationReportsKnownKindsAndPreservesDynamicValues() {
+        NodeWalker.Access access = new NodeWalker.Access();
+        access.present = true;
+        Object object = JsonObject.of("a", 1);
+        Object[] literals = {null, "x", 1, true, 'a', NodeKind.UNKNOWN,
+                object, Arrays.asList(1), Optional.of(2), Optional.empty(), NodeWalker.MISSING};
+        Object[] raw = {null, "x", 1, true, 'a', NodeKind.UNKNOWN,
+                object, literals[7], 2, null, NodeWalker.MISSING};
+        NodeKind[] kinds = {NodeKind.VALUE_NULL, NodeKind.VALUE_STRING,
+                NodeKind.VALUE_NUMBER, NodeKind.VALUE_BOOLEAN, NodeKind.VALUE_STRING_CHARACTER,
+                NodeKind.VALUE_STRING_ENUM, NodeKind.OBJECT_JSON_OBJECT, NodeKind.ARRAY_LIST,
+                NodeKind.VALUE_NUMBER, NodeKind.VALUE_NULL, NodeKind.UNKNOWN};
+        for (int i = 0; i < literals.length; i++) {
+            FilterExpr expr = new FilterExpr.LiteralExpr(literals[i]);
+            assertSame(literals[i], expr.eval(null, null, access));
+            assertEquals(raw[i], expr.evalValueRaw(null, null, access));
+            assertEquals(raw[i], access.node);
+            assertSame(kinds[i], access.kind);
+            assertTrue(access.present);
+        }
+        FilterExpr custom = (root, current, scratch) -> Optional.of(3);
+        assertEquals(3, custom.evalValueRaw(null, null, access));
+        assertSame(NodeKind.VALUE_NUMBER, access.kind);
+
+        JsonObject root = JsonObject.of("n", 1);
+        for (String expression : Arrays.asList("!false", "@.n == 1", "@.n > 2",
+                "@.n == 1 && true", "@.n == 2 || true")) {
+            FilterExpr expr = PathSyntax.parseFilter(expression);
+            boolean expected = !expression.equals("@.n > 2");
+            assertEquals(expected, expr.evalTruth(root, root, access));
+            assertEquals(expected, expr.eval(root, root, access));
+            assertEquals(expected, expr.evalValueRaw(root, root, access));
+            assertEquals(expected, access.node);
+            assertSame(NodeKind.VALUE_BOOLEAN, access.kind);
+        }
     }
 
     @Test

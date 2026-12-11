@@ -62,6 +62,24 @@ class NullableValueCodecTest {
     }
 
     @Test
+    void codecLiteralIsConvertedAtEvaluationTime() {
+        Map<String, Object> raw = new LinkedHashMap<>();
+        MapValue value = new MapValue(raw);
+        FilterExpr expr = new FilterExpr.LiteralExpr(value);
+        NodeWalker.Access access = new NodeWalker.Access();
+        assertSame(value, expr.eval(null, null, access));
+        assertSame(raw, expr.evalValueRaw(null, null, access));
+        assertSame(NodeKind.VALUE_CODEC_MAP, access.kind);
+        raw.put("x", 1);
+        assertSame(raw, expr.evalValueRaw(null, null, access));
+        assertSame(NodeKind.VALUE_CODEC_MAP, access.kind);
+
+        FilterExpr nullable = new FilterExpr.LiteralExpr(new Text(null));
+        assertNull(nullable.evalValueRaw(null, null, access));
+        assertSame(NodeKind.VALUE_CODEC_STRING, access.kind);
+    }
+
+    @Test
     void scalarComparisonsAndTruthiness() {
         assertTrue(FilterExpr.truth(new Logical(true), null));
         assertFalse(FilterExpr.truth(new Logical(false), null));
@@ -125,12 +143,12 @@ class NullableValueCodecTest {
         FilterExpr left = new FilterExpr.PathExpr(JsonPath.parse("@.left"));
         FilterExpr right = new FilterExpr.PathExpr(JsonPath.parse("@.right"));
         FilterExpr object = new FilterExpr.PathExpr(JsonPath.parse("@.object"));
-        assertSame(raw, left.evalValue(row, row, access));
+        assertSame(raw, left.evalValueRaw(row, row, access));
         assertSame(NodeKind.VALUE_CODEC_MAP, access.kind);
-        assertSame(raw, object.evalValue(row, row, access));
+        assertSame(raw, object.evalValueRaw(row, row, access));
         assertSame(NodeKind.OBJECT_MAP, access.kind);
         FilterExpr value = new FilterExpr.FunctionExpr("value", Collections.singletonList(left), RegexEngine.DEFAULT);
-        assertSame(raw, value.evalValue(row, row, access));
+        assertSame(raw, value.evalValueRaw(row, row, access));
         assertSame(NodeKind.VALUE_CODEC_MAP, access.kind);
         FilterExpr array = new FilterExpr.ArrayExpr(Collections.singletonList(right));
         FilterExpr plainArray = new FilterExpr.ArrayExpr(Collections.singletonList(object));
@@ -143,7 +161,7 @@ class NullableValueCodecTest {
         FilterExpr nestedB = new FilterExpr.ArrayExpr(Collections.singletonList(array));
         assertTrue(new FilterExpr.BinaryExpr(nestedA, nestedB, FilterExpr.Op.EQ).evalTruth(row, row, access));
         FilterExpr length = new FilterExpr.FunctionExpr("length", Collections.singletonList(array), RegexEngine.DEFAULT);
-        assertEquals(1, length.evalValue(row, row, access));
+        assertEquals(1, length.evalValueRaw(row, row, access));
         assertSame(NodeKind.VALUE_NUMBER, access.kind);
 
         String[] matches = {

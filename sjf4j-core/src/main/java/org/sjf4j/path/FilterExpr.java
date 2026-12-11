@@ -33,11 +33,13 @@ public interface FilterExpr {
     Object eval(Object rootNode, Object currentNode, NodeWalker.Access access);
 
     /**
-     * Evaluates a value expression and records its resolved ValueRaw kind in access.kind.
+     * Evaluates this expression as ValueRaw and records its resolved kind in access.kind.
      * Missing is returned as NodeWalker.MISSING, never as logical null.
      * Callers must save the kind before evaluating another expression.
+     * The default implementation supports custom expressions; built-in expressions
+     * can supply a known kind or preserve the kind from a ValueRaw access directly.
      */
-    default Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+    default Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
         return NodeMapper.toValueRaw(eval(rootNode, currentNode, access), null, access, NodeConfig.DEFAULT);
     }
 
@@ -60,12 +62,27 @@ public interface FilterExpr {
      */
     class LiteralExpr implements FilterExpr {
         private final Object value;
+        private final NodeKind kind;
 
         /**
          * Creates a literal expression.
          */
         public LiteralExpr(Object value) {
             this.value = value;
+            // Only cache representations that require no codec or Optional conversion.
+            // Dynamic values, including external nodes, are resolved at evaluation time.
+            if (value == null) {
+                kind = NodeKind.VALUE_NULL;
+            } else if (value == NodeWalker.MISSING) {
+                kind = NodeKind.UNKNOWN;
+            } else if (value instanceof Character) {
+                kind = NodeKind.VALUE_STRING_CHARACTER;
+            } else if (value instanceof Enum) {
+                kind = NodeKind.VALUE_STRING_ENUM;
+            } else {
+                NodeKind plain = NodeKind.plainOf(value.getClass());
+                kind = plain == NodeKind.UNKNOWN ? null : plain;
+            }
         }
 
         public Object value() {
@@ -74,6 +91,14 @@ public interface FilterExpr {
 
         @Override
         public Object eval(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return value;
+        }
+
+        @Override
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            if (kind == null) return NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
+            access.node = value;
+            access.kind = kind;
             return value;
         }
 
@@ -116,7 +141,7 @@ public interface FilterExpr {
         }
 
         @Override
-        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
             Object container = path.rooted() ? rootNode : currentNode;
             if (path.singleGet) return path._findValueRaw(container, path.length(), access);
             if (path.singleEval) {
@@ -144,7 +169,7 @@ public interface FilterExpr {
             // Function paths are SJF4J extensions: they evaluate a value,
             // unlike ordinary JSONPath queries, which yield node lists.
             if (path.tail() instanceof PathSegment.Function) {
-                return truth(evalValue(rootNode, currentNode, access), access.kind);
+                return truth(evalValueRaw(rootNode, currentNode, access), access.kind);
             }
             return !((List<?>) path._eval(container)).isEmpty();
         }
@@ -183,7 +208,19 @@ public interface FilterExpr {
 
         @Override
         public Object eval(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return evalTruth(rootNode, currentNode, access);
+        }
+
+        @Override
+        public boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
             return truth == unary.evalTruth(rootNode, currentNode, access);
+        }
+
+        @Override
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            boolean result = evalTruth(rootNode, currentNode, access);
+            access.kind = NodeKind.VALUE_BOOLEAN;
+            return access.node = result;
         }
 
         /**
@@ -235,6 +272,18 @@ public interface FilterExpr {
          */
         @Override
         public Object eval(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            return evalTruth(rootNode, currentNode, access);
+        }
+
+        @Override
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            boolean result = evalTruth(rootNode, currentNode, access);
+            access.kind = NodeKind.VALUE_BOOLEAN;
+            return access.node = result;
+        }
+
+        @Override
+        public boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
             if (op == Op.AND) {
                 return left.evalTruth(rootNode, currentNode, access)
                         && right.evalTruth(rootNode, currentNode, access);
@@ -244,9 +293,9 @@ public interface FilterExpr {
                         || right.evalTruth(rootNode, currentNode, access);
             }
 
-            Object a = left.evalValue(rootNode, currentNode, access);
+            Object a = left.evalValueRaw(rootNode, currentNode, access);
             NodeKind ak = access.kind;
-            Object b = right.evalValue(rootNode, currentNode, access);
+            Object b = right.evalValueRaw(rootNode, currentNode, access);
             NodeKind bk = access.kind;
             _requireScalarFunctionResult(left, ak);
             _requireScalarFunctionResult(right, bk);
@@ -317,25 +366,25 @@ public interface FilterExpr {
         }
 
         @Override
-        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
             return _eval(rootNode, currentNode, access, true);
         }
 
         @Override
         public boolean evalTruth(Object rootNode, Object currentNode, NodeWalker.Access access) {
-            return truth(evalValue(rootNode, currentNode, access), access.kind);
+            return truth(evalValueRaw(rootNode, currentNode, access), access.kind);
         }
 
         private Object _eval(Object rootNode, Object currentNode, NodeWalker.Access access, boolean scalar) {
             int size = args.size();
             if (size == 0) throw new NodeException("function '" + name + "' requires a target argument");
             boolean valueRaw = FunctionRegistry.usesValueRaw(name) || (scalar && "value".equals(name));
-            Object target = valueRaw ? args.get(0).evalValue(rootNode, currentNode, access)
+            Object target = valueRaw ? args.get(0).evalValueRaw(rootNode, currentNode, access)
                     : args.get(0).eval(rootNode, currentNode, access);
             NodeKind kind = valueRaw ? access.kind : null;
             Object result;
             if (regexCall != null) {
-                Object argument = args.get(1).evalValue(rootNode, currentNode, access);
+                Object argument = args.get(1).evalValueRaw(rootNode, currentNode, access);
                 result = target != NodeWalker.MISSING && argument != NodeWalker.MISSING
                         && kind.jsonType().isString() && access.kind.jsonType().isString()
                         && (Boolean) regexCall.apply(target, argument);
@@ -393,7 +442,7 @@ public interface FilterExpr {
         }
 
         @Override
-        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
             if (literalValues != null) {
                 access.kind = NodeKind.ARRAY_LIST;
                 return literalValues;
@@ -404,7 +453,7 @@ public interface FilterExpr {
             NodeWalker.Access[] values = new NodeWalker.Access[exprs.size()];
             for (int i = 0; i < values.length; i++) {
                 NodeWalker.Access element = new NodeWalker.Access();
-                element.node = exprs.get(i).evalValue(rootNode, currentNode, element);
+                element.node = exprs.get(i).evalValueRaw(rootNode, currentNode, element);
                 values[i] = element;
             }
             access.kind = NodeKind.ARRAY_LIST;
@@ -464,7 +513,7 @@ public interface FilterExpr {
         }
 
         @Override
-        public Object evalValue(Object rootNode, Object currentNode, NodeWalker.Access access) {
+        public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
             access.kind = NodeKind.UNKNOWN;
             return regex;
         }

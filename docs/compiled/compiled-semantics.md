@@ -57,7 +57,9 @@ atomic Value and is not a structural traversal target.
   structural arrays/objects or logical null. Runtime and generated comparisons
   pass the raw values and their resolved NodeKind explicitly to shared comparison
   operations. Singular scalar evaluation reports its kind in Access.kind; the
-  caller captures it before reusing Access. No encoded-value wrapper is needed.
+  caller captures it before reusing Access. FilterExpr.evalValueRaw returns the
+  converted value and its kind; eval preserves stored-node semantics and evalTruth
+  handles logical contexts, including query existence. No encoded-value wrapper is needed.
   The value() function preserves this kind, size and regex functions consume it,
   and dynamic array literals retain element kinds using the existing Access
   carrier. Custom function arguments retain stored-node semantics; non-singular
