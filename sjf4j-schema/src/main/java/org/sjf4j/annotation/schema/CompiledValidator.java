@@ -1,5 +1,7 @@
 package org.sjf4j.annotation.schema;
 
+import org.sjf4j.schema.SchemaDialect;
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -25,7 +27,7 @@ import java.lang.annotation.Target;
  * the interface or a superinterface selects the regex engine for generated predicates,
  * regex format validation and runtime fallback. Custom engines receive original expressions. Otherwise the
  * guarded ECMA-262-compatible default engine is used. Explicitly select
- * {@code Ecma262RegexEngine.JDK_ENGINE} to disable the guard.
+ * {@code org.sjf4j.schema.Ecma262RegexEngine.JDK_ENGINE} to disable the guard.
  * Multiple fields are rejected.
  * Custom expressions are compiled when generated code initializes, not during
  * annotation processing.</p>
@@ -40,6 +42,9 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.SOURCE)
 public @interface CompiledValidator {
+    /** Default draft for schema documents without an explicit $schema. */
+    SchemaDialect defaultDialect() default SchemaDialect.DRAFT_2020_12;
+
     /** Whether unsupported checks and ValidationResult methods may use SchemaPlan at runtime. */
     boolean fallback() default false;
 }

@@ -104,9 +104,11 @@ final class SchemaResourceResolver {
 
     private final CompilationContext context;
     private final PlanningOptions planningOptions;
+    private final SchemaDialect defaultDialect;
 
-    SchemaResourceResolver(CompilationContext context, RegexEngine engine) {
+    SchemaResourceResolver(CompilationContext context, RegexEngine engine, SchemaDialect defaultDialect) {
         this.context = context;
+        this.defaultDialect = defaultDialect;
         this.planningOptions = PlanningOptions.builder().regexEngine(engine).build();
     }
 
@@ -193,7 +195,7 @@ final class SchemaResourceResolver {
         for (List<URI> queue = new ArrayList<URI>(resources.keySet()); !queue.isEmpty();) {
             URI uri = queue.remove(0);
             SchemaAnalyzer.Analysis analysis = SchemaAnalyzer.analyze(
-                    uri, JsonSchema.fromJson(resources.get(uri)));
+                    uri, JsonSchema.fromJson(resources.get(uri)), defaultDialect);
             customDialect |= analysis.customDialect;
             hasDynamicRef |= analysis.hasDynamicRef;
             for (URI document : analysis.referencedDocuments) {
@@ -210,7 +212,7 @@ final class SchemaResourceResolver {
         Snapshot snapshot = new Snapshot(resources, selectedUri, external.keySet());
         // Every binding owns a fresh registry. Index its root, directly loaded
         // references, and explicit external resources without sharing plans.
-        SchemaRegistry registry = new SchemaRegistry(planningOptions);
+        SchemaRegistry registry = new SchemaRegistry(defaultDialect, planningOptions);
         for (int i = 0; i < snapshot.uris.length; i++) {
             if (snapshot.externalUris.contains(snapshot.uris[i])) continue;
             registry.index(URI.create(snapshot.uris[i]), JsonSchema.fromJson(snapshot.documents[i]));
