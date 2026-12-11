@@ -1,4 +1,4 @@
-name: ValueRaw Quick A/B (#624)
+name: ValueRaw Path Quick retest (#624)
 
 on:
   pull_request:
@@ -97,8 +97,6 @@ jobs:
           - { suite: path, group: jsonnode }
           - { suite: path, group: pojo }
           - { suite: path, group: parse }
-          - { suite: schema, group: validation }
-          - { suite: schema, group: roundtrip }
     env:
       SUITE: ${{ matrix.suite }}
       GROUP: ${{ matrix.group }}
@@ -135,17 +133,44 @@ jobs:
             echo "Baseline: $BASE_SHA"
             echo "Candidate: $CANDIDATE_SHA"
             echo "Profile: quick (1 fork, 2 x 200ms warmup, 2 x 200ms measurement, GC profiler)"
-            echo "Order: baseline then candidate, same runner"
+            echo "Order: candidate then baseline, same runner (reverse-order retest)"
             lscpu
             grep Cpus_allowed_list /proc/self/status || true
             free -h
             java -version 2>&1
           } > results/runner.txt
           cat results/runner.txt
-          for revision in baseline candidate; do
+          for revision in candidate baseline; do
             (
               cd "$revision"
-              bash "scripts/benchmark-$SUITE.sh" quick "$GROUP" "../results/$revision"
+              mkdir -p "../results/$revision"
+              case "$GROUP" in
+                map) queries='direct|wildcard|filter|slice'; impl='jayway|runtime|compiled'; expected=36 ;;
+                jsonnode) queries='direct|wildcard|filter|descendant|slice'; impl='jayway|runtime|compiled'; expected=45 ;;
+                pojo) queries='descendant|filter|slice'; impl='runtime|compiled'; expected=18 ;;
+                parse)
+                  bash scripts/benchmark-path.sh quick parse "../results/$revision"
+                  exit 0 ;;
+                *) exit 1 ;;
+              esac
+              jar="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | head -n 1)"
+              test -n "$jar"
+              selector="^org[.]sjf4j[.]testbench[.]path[.]PathFullBenchmark[.]${GROUP}_(${queries})_(${impl})$"
+              result="../results/$revision/path-$GROUP.json"
+              java -jar "$jar" "$selector" -t 1 -f 1 -wi 2 -i 2 -w 200ms -r 200ms -prof gc -foe true -rf json -rff "$result" 2>&1 | tee "../results/$revision/path-$GROUP.log"
+              python3 - "$result" "$GROUP" "$queries" "$impl" "$expected" <<'PY'
+          import json, math, sys
+          path, group, queries, impl, expected = sys.argv[1:]
+          rows = json.load(open(path))
+          names = {f"{group}_{q}_{i}" for q in queries.split("|") for i in impl.split("|")}
+          keys = {(r["benchmark"].rsplit(".", 1)[-1], r["params"]["sizeKb"]) for r in rows}
+          assert len(rows) == int(expected) and keys == {(n, size) for n in names for size in ("1", "10", "100")}
+          for r in rows:
+              m = r["primaryMetric"]
+              assert m["scoreUnit"] == "ns/op" and math.isfinite(m["score"]) and m["score"] > 0
+              assert len(m["rawData"]) == 1 and len(m["rawData"][0]) == 2
+          print(f"Verified {len(rows)} targeted Quick cases")
+          PY
             )
           done
       - name: Compare within-run ratios and allocation
@@ -211,7 +236,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: value-raw-quick-${{ matrix.suite }}-${{ matrix.group }}-${{ github.run_id }}
+          name: value-raw-path-retest-${{ matrix.group }}-${{ github.run_id }}
           path: results/
           if-no-files-found: warn
           retention-days: 30
