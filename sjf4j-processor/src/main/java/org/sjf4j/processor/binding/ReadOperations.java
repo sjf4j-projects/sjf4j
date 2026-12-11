@@ -43,21 +43,6 @@ class ReadOperations {
         return false;
     }
 
-    /** Whether the native strategy can read this scalar without a wrapper. */
-    boolean supportsScalar(Scalar scalar) {
-        return false;
-    }
-
-    /** Whether the native strategy supports typed sets. */
-    boolean supportsSet() {
-        return false;
-    }
-
-    /** Native array, map and raw graph capabilities are independent of scalar support. */
-    boolean supportsArray() { return false; }
-    boolean supportsMap() { return false; }
-    boolean supportsRaw() { return false; }
-
     /** Built-in codec identity required by a native read; null means unsupported. */
     String nativeCodecConstant(BindingValue value) { return nativeOnly() ? value.standardStringCodec() : null; }
 

@@ -11,20 +11,6 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
         return true;
     }
 
-    @Override
-    boolean supportsScalar(Scalar scalar) {
-        return scalar != null;
-    }
-
-    @Override
-    boolean supportsSet() {
-        return true;
-    }
-
-    @Override boolean supportsArray() { return true; }
-    @Override boolean supportsMap() { return true; }
-    @Override boolean supportsRaw() { return true; }
-
 
     @Override
     String nativeCodecRead(BindingValue value, String parser) {

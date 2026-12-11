@@ -46,11 +46,6 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return jackson2;
     }
 
-    @Override boolean supportsScalar(Scalar scalar) { return scalar != null; }
-    @Override boolean supportsArray() { return true; }
-    @Override boolean supportsSet() { return true; }
-    @Override boolean supportsMap() { return true; }
-    @Override boolean supportsRaw() { return true; }
     @Override boolean nativeEnums() { return true; }
 
     @Override String nativeEnumRead(BindingValue value, String parser) {

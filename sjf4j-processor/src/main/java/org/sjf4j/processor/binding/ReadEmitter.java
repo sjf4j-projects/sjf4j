@@ -163,30 +163,27 @@ final class ReadEmitter {
         // A recursive reference has already been checked on this traversal path.
         if (!visiting.add(value)) return true;
         try {
-            if (value.scalar() != null) return nativeOperations.supportsScalar(value.scalar());
+            if (value.scalar() != null) return true;
             switch (value.kind()) {
                 case OPTIONAL:
                 case LIST:
-                    return supportsNative(value.elementValue(), visiting);
                 case ARRAY:
-                    return nativeOperations.supportsArray() && supportsNative(value.elementValue(), visiting);
+                case SET:
+                case EXTERNAL:
+                    return supportsNative(value.elementValue(), visiting);
                 case MAP:
-                    return nativeOperations.supportsMap() && supportsNative(value.mapValue(), visiting);
+                    return supportsNative(value.mapValue(), visiting);
                 case JSON_OBJECT:
                 case JSON_ARRAY:
                 case RAW_MAP:
                 case RAW_LIST:
-                    return nativeOperations.supportsRaw();
+                case ENUM:
+                    return true;
                 case RUNTIME:
-                    return nativeOperations.supportsRaw() && context.types.isObject(value.type());
+                    return context.types.isObject(value.type());
                 case VALUE_CODEC:
                     return nativeOperations.nativeCodecConstant(value) != null
-                            || (codecRawScalar(value) != null && nativeOperations.supportsScalar(codecRawScalar(value)))
-                            || (codecRawContainer(value) != null && nativeOperations.supportsRaw());
-                case SET:
-                    return nativeOperations.supportsSet() && supportsNative(value.elementValue(), visiting);
-                case ENUM:
-                    return nativeOperations.nativeEnums();
+                            || codecRawScalar(value) != null || codecRawContainer(value) != null;
                 case ONE_OF:
                     if (!value.oneOfByJsonType() && value.oneOfKey() == null) return false;
                     for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
@@ -194,7 +191,6 @@ final class ReadEmitter {
                     }
                     return true;
                 case JOJO:
-                    if (value.readDynamic() && !nativeOperations.supportsRaw()) return false;
                     // Declared JOJO properties use the ordinary POJO plan.
                 case POJO:
                     if (value.creator() == null) return false;
@@ -318,7 +314,7 @@ final class ReadEmitter {
                 emitOptional(out, value, cursor);
                 break;
             case EXTERNAL:
-                emitExternal(out, value);
+                emitExternal(out, value, cursor);
                 break;
             case POJO:
             case JOJO:
@@ -1015,37 +1011,50 @@ final class ReadEmitter {
     }
 
     /** Construct native nodes as the input is consumed; never materialize a raw tree. */
-    private void emitExternal(JavaWriter out, BindingValue value) {
+    private void emitExternal(JavaWriter out, BindingValue value, ReadOperations cursor) {
         String adapter = value.externalAdapter();
         String type = value.type().toString();
         String classLiteral = context.typeUtils.erasure(value.type()) + ".class";
         BindingValue child = value.elementValue();
-        out.beginBlock("switch (" + operations.peek("parser") + ")");
-        out.line("case NULL:");
-        out.indent();
-        out.line(operations.readIfNull("parser") + ";");
-        out.line("return null;");
-        out.dedent();
+        if (cursor.nativeOnly()) {
+            cursor.emitPeekType(out);
+            out.beginBlock("switch (jsonType)");
+        } else {
+            out.beginBlock("switch (" + cursor.peek("parser") + ")");
+        }
+        out.beginBlock("case NULL:");
+        if (cursor.nativeOnly()) {
+            cursor.emitNullCheck(out, "return null;");
+            out.line("throw new java.io.IOException(\"Expected null\");");
+        } else {
+            out.line(cursor.readIfNull("parser") + ";");
+            out.line("return null;");
+        }
+        out.endBlock();
         out.line("case STRING: return (" + type + ") " + adapter + ".createValueNode("
-                + operations.scalarRead("parser", Scalar.STRING, false, exactNumbers) + ");");
+                + cursor.scalarRead("parser", Scalar.STRING, false, exactNumbers) + ");");
         out.line("case NUMBER: return (" + type + ") " + adapter + ".createValueNode("
-                + operations.scalarRead("parser", Scalar.NUMBER, false, exactNumbers) + ");");
+                + cursor.scalarRead("parser", Scalar.NUMBER, false, exactNumbers) + ");");
         out.line("case BOOLEAN: return (" + type + ") " + adapter + ".createValueNode("
-                + operations.scalarRead("parser", Scalar.BOOLEAN, true, exactNumbers) + ");");
+                + cursor.scalarRead("parser", Scalar.BOOLEAN, true, exactNumbers) + ");");
         out.beginBlock("case OBJECT:");
-        operations.emitKnownContainerStart(out, JsonType.OBJECT);
+        if (cursor.nativeOnly()) cursor.emitObjectStart(out, false, "return null;");
+        else cursor.emitKnownContainerStart(out, JsonType.OBJECT);
         out.line(type + " value = (" + type + ") " + adapter + ".createObjectNode(" + classLiteral + ");");
-        operations.emitNameLoopStart(out);
-        out.line(adapter + ".putInObject(value, name, " + readExpression(child, "parser") + ");");
+        if (cursor.nativeOnly()) cursor.emitNativeMapLoopStart(out);
+        else cursor.emitNameLoopStart(out);
+        out.line(adapter + ".putInObject(value, name, " + readExpression(child, "parser", cursor) + ");");
         out.endBlock();
         out.line("return value;");
         out.endBlock();
         out.beginBlock("case ARRAY:");
-        operations.emitKnownContainerStart(out, JsonType.ARRAY);
+        if (cursor.nativeOnly()) cursor.emitArrayStart(out, false, "return null;");
+        else cursor.emitKnownContainerStart(out, JsonType.ARRAY);
         out.line(type + " value = (" + type + ") " + adapter + ".createArrayNode(" + classLiteral + ");");
-        if (operations.nativeContainers()) operations.emitArrayStart(out, true, "return null;");
-        operations.emitArrayLoopStart(out);
-        out.line(adapter + ".addInArray(value, " + arrayElementReadExpression(child) + ");");
+        if (!cursor.nativeOnly() && cursor.nativeContainers()) cursor.emitArrayStart(out, true, "return null;");
+        cursor.emitArrayLoopStart(out, child);
+        out.line(adapter + ".addInArray(value, " + cursor.arrayElementReadExpression(child.scalar(), child.primitive(),
+                readExpression(child, "parser", cursor)) + ");");
         out.endBlock();
         out.line("return value;");
         out.endBlock();
@@ -1103,11 +1112,6 @@ final class ReadEmitter {
 
         out.endBlock();
         out.line("return value;");
-    }
-
-    private String arrayElementReadExpression(BindingValue element) {
-        return operations.arrayElementReadExpression(element.scalar(), element.primitive(),
-                readExpression(element, "parser"));
     }
 
     private void emitObjectStart(JavaWriter out) {
