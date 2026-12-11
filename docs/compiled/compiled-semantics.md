@@ -202,10 +202,14 @@ resolved POJO/creator and no-args JOJO plans, including recursive
 references. JOJO uses the same declared-property instructions and reads dynamic extras
 as raw OBNT values, respecting ignored names and readDynamic. Statically compiled JSON-type and discriminator-key OneOf plans may also own the native cursor when every subtype is eligible.
 Key dispatch uses a prepared discriminator name where available, otherwise ordinary member-name matching; both preserve prefix replay and duplicate-discriminator checks.
-UUID and selected temporal codecs may use native instructions only
+UUID and selected temporal codecs may use specialized native instructions only
 when the initialized ValueInfo is the original built-in codec and no alternate
-JSON shape is selectable (or the format is explicit). Otherwise the whole plan falls
-back before acquiring the native cursor. Ineligible
+JSON shape is selectable (or the format is explicit). Other codecs with a
+statically known supported raw scalar, Map or List use the native raw reader
+and the initialized ValueInfo.rawToValue; their raw class must match and they
+must not own a streaming parser. Unknown raw types, automatic multi-shape
+selection and incompatible initialized metadata retain the existing fallback
+before acquiring the native cursor. Ineligible
 Fastjson2 plans retain packed-name and native scalar optimizations;
 ineligible Jackson plans retain portable traversal. Gson always uses Portable compiled reads. Native cursor
 helpers pass the cursor throughout the supported graph. Generated helpers,
