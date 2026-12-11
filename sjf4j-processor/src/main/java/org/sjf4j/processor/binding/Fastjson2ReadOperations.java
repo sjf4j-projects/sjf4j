@@ -168,6 +168,14 @@ class Fastjson2ReadOperations extends ReadOperations {
         out.endBlock();
     }
 
+    /** Single prepared raw name, using the same packed encoding as POJO dispatch. */
+    final String packedNameMatch(String name, String endianField) {
+        if (!rawEligible(name)) return null;
+        int prefix = (int) pack("\"" + name + "\":", 0, 4);
+        return endianField + " && nativeParser.getRawInt() == 0x" + Integer.toHexString(prefix)
+                + " && " + rawMatchCall(name);
+    }
+
     private static boolean rawEligible(String name) {
         int length = name.length();
         if (length < 2 || length > 43) return false;

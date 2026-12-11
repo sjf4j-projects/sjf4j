@@ -108,10 +108,29 @@ class ReadOperationsTest {
     }
 
     @Test
-    void discriminatorMatcherCapability() {
-        for (Backend backend : Backend.values()) {
-            assertEquals(backend == Backend.JACKSON2,
-                    ReadOperations.forBackend(backend).supportsDiscriminatorMatcher(), backend.name());
+    void discriminatorLoopsUseSelectedCursor() throws IOException {
+        for (Backend backend : Arrays.asList(Backend.JACKSON2, Backend.JACKSON3, Backend.FASTJSON2)) {
+            ReadOperations reads = ReadOperations.forBackend(backend);
+            StringWriter source = new StringWriter();
+            try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
+                out.beginBlock("class Generated");
+                out.beginBlock("void read()");
+                reads.nativeOperations().emitDiscriminatorLoopStart(out, "matcher", "kind", "littleEndian");
+                out.line("consume(nameIndex);");
+                out.endBlock();
+                out.endBlock();
+                out.endBlock();
+            }
+            String generated = source.toString();
+            assertTrue(generated.contains("consume(nameIndex)"), backend.name());
+            if (backend == Backend.JACKSON2) {
+                assertTrue(generated.contains("parser.nextFieldName(matcher.serializedName(0))"), generated);
+            } else if (backend == Backend.JACKSON3) {
+                assertTrue(generated.contains("parser.nextNameMatch(matcher.nativeMatcher())"), generated);
+            } else {
+                assertTrue(generated.contains("nativeParser.nextIfName4Match4("), generated);
+                assertTrue(generated.contains("matcher.matchName(parser)"), generated);
+            }
         }
     }
 

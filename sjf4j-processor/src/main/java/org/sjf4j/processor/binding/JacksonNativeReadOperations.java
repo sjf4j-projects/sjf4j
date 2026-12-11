@@ -84,10 +84,10 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return supportType + "." + method + "(" + parser + ", " + exactNumbers + ")";
     }
 
-    @Override void emitNativeMapLoopStart(JavaWriter out) {
+    @Override void emitNativeMapLoopStart(JavaWriter out, String name) {
         out.beginBlock("while (true)");
-        out.line("String name = parser." + (jackson2 ? "nextFieldName" : "nextName") + "();");
-        out.beginBlock("if (name == null)");
+        out.line("String " + name + " = parser." + (jackson2 ? "nextFieldName" : "nextName") + "();");
+        out.beginBlock("if (" + name + " == null)");
         out.line("if (parser.currentToken() == " + tokenType + ".END_OBJECT) break;");
         out.line("throw new java.io.IOException(\"Expected map member name\");");
         out.endBlock();
@@ -126,6 +126,24 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.line(tokenType + " token = parser.currentToken();");
         out.beginBlock("if (token == null || token == " + tokenType + "." + nameToken + ")");
         out.line("token = parser.nextToken();");
+        out.endBlock();
+    }
+
+    @Override
+    void emitPeekType(JavaWriter out) {
+        out.line("org.sjf4j.JsonType jsonType;");
+        out.beginBlock("");
+        emitPendingToken(out);
+        out.line("if (token == null) throw new java.io.IOException(\"Expected value\");");
+        out.beginBlock("switch (token)");
+        out.line("case START_OBJECT: jsonType = org.sjf4j.JsonType.OBJECT; break;");
+        out.line("case START_ARRAY: jsonType = org.sjf4j.JsonType.ARRAY; break;");
+        out.line("case VALUE_STRING: jsonType = org.sjf4j.JsonType.STRING; break;");
+        out.line("case VALUE_NUMBER_INT: case VALUE_NUMBER_FLOAT: jsonType = org.sjf4j.JsonType.NUMBER; break;");
+        out.line("case VALUE_TRUE: case VALUE_FALSE: jsonType = org.sjf4j.JsonType.BOOLEAN; break;");
+        out.line("case VALUE_NULL: jsonType = org.sjf4j.JsonType.NULL; break;");
+        out.line("default: throw new java.io.IOException(\"Expected value but was \" + token);");
+        out.endBlock();
         out.endBlock();
     }
 
@@ -223,6 +241,52 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.endBlock();
         out.endBlock();
         // The pinned Jackson 3 API leaves the cursor on the property name.
+        out.line("parser.nextToken();");
+    }
+
+    /** Probe the prepared discriminator on every member; a failed probe already advanced. */
+    @Override
+    void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
+        if (!jackson2) {
+            emitJackson3DiscriminatorLoop(out, matcher);
+            return;
+        }
+        out.beginBlock("while (true)");
+        out.line("int nameIndex;");
+        out.beginBlock("if (parser.nextFieldName(" + matcher + ".serializedName(0)))");
+        out.line("nameIndex = 0;");
+        out.endBlock(" else {");
+        out.indent();
+        out.line(tokenType + " nameToken = parser.currentToken();");
+        out.line("if (nameToken == " + tokenType + ".END_OBJECT) break;");
+        out.beginBlock("if (nameToken != " + tokenType + ".FIELD_NAME)");
+        out.line("throw new java.io.IOException(\"Expected discriminator field name but was \" + nameToken);");
+        out.endBlock();
+        out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
+        out.endBlock();
+        out.line("parser.nextToken();");
+    }
+
+    private void emitJackson3DiscriminatorLoop(JavaWriter out, String matcher) {
+        out.beginBlock("while (true)");
+        out.line("int nameIndex;");
+        if (characterInput) {
+            out.beginBlock("if (parser.nextName(" + matcher + ".serializedName(0)))");
+            out.line("nameIndex = 0;");
+            out.endBlock(" else {");
+            out.indent();
+            out.line("nameIndex = parser.currentNameMatch(" + matcher + ".nativeMatcher());");
+            out.endBlock();
+        } else {
+            out.line("nameIndex = parser.nextNameMatch(" + matcher + ".nativeMatcher());");
+        }
+        out.beginBlock("if (nameIndex < 0)");
+        out.line("if (nameIndex == " + MATCHER + ".MATCH_END_OBJECT) break;");
+        out.beginBlock("if (nameIndex != " + MATCHER + ".MATCH_UNKNOWN_NAME)");
+        emitUnexpectedName(out);
+        out.endBlock();
+        out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
+        out.endBlock();
         out.line("parser.nextToken();");
     }
 

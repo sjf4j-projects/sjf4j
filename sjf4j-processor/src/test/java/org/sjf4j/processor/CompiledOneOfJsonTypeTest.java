@@ -49,6 +49,10 @@ class CompiledOneOfJsonTypeTest {
             assertTrue(result.success, backend + ": " + result.diagnostics());
             String generated = result.generatedSource("fixture/Binder_Impl.java");
             assertTrue(generated.contains("switch (jsonType)"), backend);
+            if ("JACKSON2".equals(backend) || "JACKSON3".equals(backend) || "FASTJSON2".equals(backend)) {
+                assertTrue(generated.contains("Native(") || generated.contains("NativeChars("), generated);
+                assertTrue(generated.contains(".nativeParser()"), generated);
+            }
             assertFalse(generated.contains("OneOfIO.readOneOf"), backend);
             assertFalse(generated.contains("OneOfInfo"), backend);
             try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {

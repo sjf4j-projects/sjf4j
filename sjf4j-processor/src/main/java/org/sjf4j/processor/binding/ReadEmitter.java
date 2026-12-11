@@ -83,7 +83,8 @@ final class ReadEmitter {
 
         ReadOperations cursor = nativeCursor(plan);
         String expression;
-        if (nativeInput(plan) && value.helperRequired() && supportsNative(value)) {
+        if (nativeInput(plan) && (value.helperRequired() || value.kind() == BindingValue.Kind.ONE_OF)
+                && supportsNative(value)) {
             expression = nativeHelperName(value, cursor) + "(" + cursor.nativeParser(parser) + ")";
             String guard = nativeCodecGuard(value);
             if (!guard.isEmpty()) {
@@ -182,6 +183,12 @@ final class ReadEmitter {
                     return nativeOperations.supportsSet() && supportsNative(value.elementValue(), visiting);
                 case ENUM:
                     return nativeOperations.nativeEnums();
+                case ONE_OF:
+                    if (!value.oneOfByJsonType() && value.oneOfKey() == null) return false;
+                    for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
+                        if (!supportsNative(subtype.compiled, visiting)) return false;
+                    }
+                    return true;
                 case POJO:
                     if (value.creator() == null) return false;
                     for (BindingProperty property : value.properties()) {
@@ -223,6 +230,9 @@ final class ReadEmitter {
         }
         collectNativeCodecGuards(value.elementValue(), seen, conditions);
         collectNativeCodecGuards(value.mapValue(), seen, conditions);
+        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
+            collectNativeCodecGuards(subtype.compiled, seen, conditions);
+        }
     }
 
     private String nativeHelperName(BindingValue value, ReadOperations cursor) {
@@ -262,8 +272,14 @@ final class ReadEmitter {
         }
     }
 
-    void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
-        operations.emitDiscriminatorMatcher(out, field, key);
+    void registerDiscriminatorMatcher(GeneratedClass generated, BindingValue value) {
+        if (!operations.usesNameMatcher()) return;
+        String field = discriminatorMatcher(value);
+        generated.addHelper(field, out -> operations.emitDiscriminatorMatcher(out, field, value.oneOfKey()));
+    }
+
+    private String discriminatorMatcher(BindingValue value) {
+        return names.field(value, "discriminator", BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER");
     }
 
     boolean packedNames() {
@@ -343,28 +359,62 @@ final class ReadEmitter {
         }
     }
 
+    void registerOneOfHelpers(GeneratedClass generated, BindingValue value) {
+        registerOneOfHelpers(generated, value, operations);
+        if (supportsNative(value)) {
+            registerOneOfHelpers(generated, value, nativeOperations);
+            if (nativeCharacterOperations != null) {
+                registerOneOfHelpers(generated, value, nativeCharacterOperations);
+            }
+        }
+    }
+
+    private void registerOneOfHelpers(GeneratedClass generated, BindingValue value, ReadOperations cursor) {
+        String helper = cursor.nativeOnly() ? nativeHelperName(value, cursor) : names.primaryHelper(value);
+        if (value.oneOfByJsonType()) {
+            generated.addHelper(helper, out -> emitOneOfJsonTypeRead(out, value, cursor));
+        } else {
+            generated.addHelper(helper, out -> emitOneOfReadHelper(out, value, cursor));
+            for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
+                int index = i;
+                generated.addHelper(oneOfContentName(value, index, cursor),
+                        out -> emitOneOfSubtypeContent(out, value, value.oneOfSubtypes().get(index).compiled,
+                                index, cursor));
+            }
+        }
+    }
+
+    private String oneOfContentName(BindingValue value, int index, ReadOperations cursor) {
+        String suffix = !cursor.nativeOnly() ? "" : cursor == nativeCharacterOperations ? "NativeChars" : "Native";
+        return names.helper(value, "subtypeContent:" + index + suffix,
+                "read" + BindingNames.simpleType(value.oneOfSubtypes().get(index).type) + "Content" + suffix);
+    }
+
     /** Dispatch on the next JSON token, then reuse the normal compiled reader. */
-    void emitOneOfJsonTypeRead(JavaWriter out, BindingValue value) {
-        out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(" + parserType + " parser) throws java.io.IOException");
-        out.line("org.sjf4j.JsonType jsonType = " + operations.peek("parser") + ";");
+    private void emitOneOfJsonTypeRead(JavaWriter out, BindingValue value, ReadOperations cursor) {
+        out.beginBlock("private " + value.type() + " "
+                + (cursor.nativeOnly() ? nativeHelperName(value, cursor) : names.primaryHelper(value))
+                + "(" + (cursor.nativeOnly() ? cursor.nativeParserType() : parserType)
+                + " parser) throws java.io.IOException");
+        cursor.emitPeekType(out);
         out.beginBlock("switch (jsonType)");
         out.line("case NULL:");
         out.indent();
-        out.line(operations.readIfNull("parser") + ";");
+        if (cursor.nativeOnly()) cursor.emitSkip(out, "parser");
+        else out.line(operations.readIfNull("parser") + ";");
         out.line("return null;");
         out.dedent();
         for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
             BindingValue child = subtype.compiled;
             out.line("case " + subtype.jsonType.name() + ":");
             out.indent();
-            out.line("return " + readExpression(child, "parser") + ";");
+            out.line("return " + readExpression(child, "parser", cursor) + ";");
             out.dedent();
         }
         out.line("default:");
         out.indent();
         if (value.oneOfFallbackNull()) {
-            operations.emitSkip(out, "parser");
+            cursor.emitSkip(out, "parser");
             out.line("return null;");
         } else {
             out.line("throw new org.sjf4j.exception.BindingException("
@@ -377,28 +427,32 @@ final class ReadEmitter {
     }
 
     /** Compile CURRENT/key OneOf without depending on discriminator position. */
-    void emitOneOfReadHelper(JavaWriter out, BindingValue value) {
-        out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(" + parserType + " parser) throws java.io.IOException");
+    private void emitOneOfReadHelper(JavaWriter out, BindingValue value, ReadOperations cursor) {
+        out.beginBlock("private " + value.type() + " "
+                + (cursor.nativeOnly() ? nativeHelperName(value, cursor) : names.primaryHelper(value))
+                + "(" + (cursor.nativeOnly() ? cursor.nativeParserType() : parserType)
+                + " parser) throws java.io.IOException");
         if (value.oneOfFallbackNull()) {
-            out.beginBlock("if (" + operations.peek("parser") + " != org.sjf4j.JsonType.OBJECT)");
-            operations.emitSkip(out, "parser");
+            cursor.emitPeekType(out);
+            out.beginBlock("if (jsonType != org.sjf4j.JsonType.OBJECT)");
+            cursor.emitSkip(out, "parser");
             out.line("return null;");
             out.endBlock();
         }
-        operations.emitLogicalObjectStart(out, "return null;");
+        if (cursor.nativeOnly()) cursor.emitObjectStart(out, false, "return null;");
+        else cursor.emitLogicalObjectStart(out, "return null;");
 
         // The usual discriminator-first layout allocates nothing for buffering.
         // Earlier names retain their actual JSON order for duplicate detection.
         out.line("String[] prefixNames = null;");
         out.line("Object[] prefixValues = null;");
         out.line("int prefixSize = 0;");
-        out.line("int nameIndex;");
-        out.beginBlock("while ((nameIndex = " + operations.logicalNameMatch(
-                names.field(value, "discriminator", BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER"), "0")
-                + ") != " + operations.nameEnd() + ")");
+        cursor.emitDiscriminatorLoopStart(out, cursor.usesNameMatcher() ? discriminatorMatcher(value) : null,
+                value.oneOfKey(), cursor.nativeOnly() && cursor.packedNames() ? packedNameGuardField() : null);
         out.beginBlock("if (nameIndex == 0)");
-        out.line("Object discriminator = " + operations.readRaw("parser", readConfig()) + ";");
+        String raw = cursor.nativeOnly() ? cursor.nativeRawRead("parser", BindingValue.Kind.RUNTIME, exactNumbers)
+                : cursor.readRaw("parser", readConfig());
+        out.line("Object discriminator = " + raw + ";");
         out.beginBlock("if (discriminator != null)");
         out.beginBlock("switch (String.valueOf(discriminator))");
         for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
@@ -407,16 +461,16 @@ final class ReadEmitter {
                 out.line("case " + JavaWriter.stringLiteral(when) + ":");
             }
             out.indent();
-            out.line("return " + names.helper(value, "subtypeContent:" + i,
-                    "read" + BindingNames.simpleType(subtype.type) + "Content")
+            out.line("return " + oneOfContentName(value, i, cursor)
                     + "(parser, prefixNames, prefixValues, prefixSize, discriminator);");
             out.dedent();
         }
         out.endBlock(); // switch
         out.endBlock(); // if non-null
         if (value.oneOfFallbackNull()) {
-            out.beginBlock("while (" + operations.nextName("parser") + " != null)");
-            operations.emitSkip(out, "parser");
+            if (cursor.nativeOnly()) cursor.emitNativeMapLoopStart(out, "ignoredName");
+            else out.beginBlock("while (" + operations.nextName("parser") + " != null)");
+            cursor.emitSkip(out, "parser");
             out.endBlock();
             out.line("return null;");
         } else {
@@ -439,8 +493,8 @@ final class ReadEmitter {
         out.line("prefixNames = java.util.Arrays.copyOf(prefixNames, prefixSize << 1);");
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
-        out.line("prefixNames[prefixSize] = " + operations.currentName("parser") + ";");
-        out.line("prefixValues[prefixSize++] = " + operations.readRaw("parser", readConfig()) + ";");
+        out.line("prefixNames[prefixSize] = " + cursor.currentName("parser") + ";");
+        out.line("prefixValues[prefixSize++] = " + raw + ";");
         out.endBlock(); // while
 
         if (value.oneOfFallbackNull()) {
@@ -454,14 +508,13 @@ final class ReadEmitter {
     }
 
     /** Continue parsing after the discriminator; replay only the raw prefix. */
-    void emitOneOfSubtypeContent(JavaWriter out, BindingValue owner,
-                                 BindingValue subtype, int index) {
-        out.beginBlock("private " + subtype.type() + " " + names.helper(owner,
-                "subtypeContent:" + index, "read" + BindingNames.simpleType(subtype.type()) + "Content")
-                + "(" + parserType
+    private void emitOneOfSubtypeContent(JavaWriter out, BindingValue owner,
+                                        BindingValue subtype, int index, ReadOperations cursor) {
+        out.beginBlock("private " + subtype.type() + " " + oneOfContentName(owner, index, cursor)
+                + "(" + (cursor.nativeOnly() ? cursor.nativeParserType() : parserType)
                 + " parser, String[] prefixNames, Object[] prefixValues, int prefixSize,"
                 + " Object discriminator) throws java.io.IOException");
-        emitPojo(out, subtype, true, owner.oneOfKey(), operations);
+        emitPojo(out, subtype, true, owner.oneOfKey(), cursor);
         out.endBlock();
     }
 
@@ -658,20 +711,24 @@ final class ReadEmitter {
                                       String consumedDiscriminator, boolean creator) {
         if (cursor.nativeOnly() && value.properties().isEmpty()) {
             cursor.emitNativeMapLoopStart(out);
+            emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
             cursor.emitSkip(out, "parser");
             out.endBlock();
             return;
         }
         if (cursor.packedNames() && !value.properties().isEmpty()) {
             if (cursor.nativeOnly()) {
-                emitNativePackedProperties(out, value, cursor, creator);
+                emitNativePackedProperties(out, value, cursor, consumedDiscriminator, creator);
             } else {
                 emitPackedProperties(out, value, consumedDiscriminator, creator);
             }
         } else if (cursor.usesNameMatcher() && !value.properties().isEmpty()) {
             cursor.emitMatchedNameLoopStart(out, matcherFieldName(value),
                     cursor.nativeOnly() ? nativeMatcherFieldName(value) : null,
-                    () -> cursor.emitSkip(out, "parser"));
+                    () -> {
+                        emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
+                        cursor.emitSkip(out, "parser");
+                    });
             emitMatchedPojoProperty(out, value, cursor, true, consumedDiscriminator);
         } else {
             if (cursor.nativeOnly()) cursor.emitNativeMapLoopStart(out);
@@ -683,7 +740,7 @@ final class ReadEmitter {
 
     /** Native packed dispatch shares the ordinary assignment and recursive read plan. */
     private void emitNativePackedProperties(JavaWriter out, BindingValue value, ReadOperations cursor,
-                                            boolean creator) {
+                                            String consumedDiscriminator, boolean creator) {
         cursor.emitPackedObjectLoopStart(out);
         List<String> propertyNames = new ArrayList<>();
         for (BindingProperty property : value.properties()) propertyNames.add(property.name());
@@ -692,9 +749,10 @@ final class ReadEmitter {
             emitPropertyReadExpression(out, property, "value",
                     readExpression(property.value(), "parser", cursor));
         });
-        if (creator) {
+        if (creator || consumedDiscriminator != null) {
             cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
             out.beginBlock("if (nameIndex < 0)");
+            emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
             cursor.emitSkip(out, "parser");
             out.line("continue;");
             out.endBlock();
@@ -738,7 +796,7 @@ final class ReadEmitter {
                 emitPropertyRead(out, property, "value", "parser");
             }
         });
-        if (creator) {
+        if (creator || consumedDiscriminator != null) {
             out.line("int nameIndex = " + operations.logicalNameMatch(matcherFieldName(value), null) + ";");
             emitMatchedPojoProperty(out, value, operations, false, consumedDiscriminator);
         } else {
@@ -831,8 +889,10 @@ final class ReadEmitter {
 
         out.line("default:");
         out.indent();
-        if (cursor.nativeOnly()) cursor.emitSkip(out, "parser");
-        else {
+        if (cursor.nativeOnly()) {
+            emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
+            cursor.emitSkip(out, "parser");
+        } else {
             emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
             emitUnknownObjectProperty(out, value, "name");
         }
@@ -1052,7 +1112,7 @@ final class ReadEmitter {
     }
 
     private String readExpression(BindingValue value, String parser, ReadOperations cursor) {
-        if (value.helperRequired()) {
+        if (value.helperRequired() || (cursor.nativeOnly() && value.kind() == BindingValue.Kind.ONE_OF)) {
             String helper = cursor.nativeOnly() ? nativeHelperName(value, cursor) : names.primaryHelper(value);
             return helper + "(" + parser + ")";
         }

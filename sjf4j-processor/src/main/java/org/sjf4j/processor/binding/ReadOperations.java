@@ -78,7 +78,11 @@ class ReadOperations {
     void emitNativeRootValueStart(JavaWriter out, String parser) {}
 
     /** Native typed map loop. */
-    void emitNativeMapLoopStart(JavaWriter out) {
+    final void emitNativeMapLoopStart(JavaWriter out) {
+        emitNativeMapLoopStart(out, "name");
+    }
+
+    void emitNativeMapLoopStart(JavaWriter out, String name) {
         throw new UnsupportedOperationException("No native map loop");
     }
 
@@ -105,11 +109,6 @@ class ReadOperations {
     /** Emits an invalid matcher-result branch for a native-only cursor. */
     void emitUnexpectedName(JavaWriter out) {
         throw new UnsupportedOperationException("No native matcher");
-    }
-
-    /** Whether the cursor can match a declared discriminator name directly. */
-    boolean supportsDiscriminatorMatcher() {
-        return false;
     }
 
     /** Whether this cursor uses compiled property-name matching. */
@@ -190,6 +189,11 @@ class ReadOperations {
         return parser + ".peek()";
     }
 
+    /** Emits the pending JSON type without consuming the value. */
+    void emitPeekType(JavaWriter out) {
+        out.line("org.sjf4j.JsonType jsonType = " + peek("parser") + ";");
+    }
+
     /** Consumes a pending null if present. */
     final String readIfNull(String parser) {
         return parser + ".readIfNull()";
@@ -222,7 +226,7 @@ class ReadOperations {
     }
 
     /** Returns the current object name. */
-    final String currentName(String parser) {
+    String currentName(String parser) {
         return parser + ".currentName()";
     }
 
@@ -245,6 +249,17 @@ class ReadOperations {
         if (expected) out.line("int expectedNameIndex = 0;");
         String match = logicalNameMatch(matcher, expected ? "expectedNameIndex" : null);
         out.beginBlock("while ((nameIndex = " + match + ") != " + nameEnd() + ")");
+    }
+
+    /** Matches a single discriminator; a miss leaves the actual member pending for prefix replay. */
+    void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
+        if (usesNameMatcher()) {
+            out.line("int nameIndex;");
+            out.beginBlock("while ((nameIndex = " + logicalNameMatch(matcher, "0") + ") != " + nameEnd() + ")");
+        } else {
+            emitNameLoopStart(out);
+            out.line("int nameIndex = " + JavaWriter.stringLiteral(key) + ".equals(name) ? 0 : -1;");
+        }
     }
 
     final String nameEnd() {
@@ -292,7 +307,9 @@ class ReadOperations {
 
     /** Emits a single-name matcher for a supported native discriminator path. */
     void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
-        throw new UnsupportedOperationException("No native discriminator matcher");
+        String type = matcherType();
+        out.line("private static final " + type + " " + field + " = new " + type
+                + "(" + JavaWriter.stringLiteral(key) + ");");
     }
 
     /** Whether packed name dispatch is available for this cursor. */

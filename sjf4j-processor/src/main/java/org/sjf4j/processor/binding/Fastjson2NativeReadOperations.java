@@ -54,10 +54,10 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    void emitNativeMapLoopStart(JavaWriter out) {
+    void emitNativeMapLoopStart(JavaWriter out, String name) {
         out.beginBlock("while (!parser.nextIfObjectEnd())");
-        out.line("String name = parser.readFieldName();");
-        out.beginBlock("if (name == null)");
+        out.line("String " + name + " = parser.readFieldName();");
+        out.beginBlock("if (" + name + " == null)");
         out.line("throw new java.io.IOException(\"Expected map member name\");");
         out.endBlock();
     }
@@ -131,6 +131,20 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
+    void emitPeekType(JavaWriter out) {
+        out.line("org.sjf4j.JsonType jsonType;");
+        out.beginBlock("switch (parser.current())");
+        out.line("case '{': jsonType = org.sjf4j.JsonType.OBJECT; break;");
+        out.line("case '[': jsonType = org.sjf4j.JsonType.ARRAY; break;");
+        out.line("case '\"': jsonType = org.sjf4j.JsonType.STRING; break;");
+        out.line("case 't': case 'f': jsonType = org.sjf4j.JsonType.BOOLEAN; break;");
+        out.line("case 'n': jsonType = org.sjf4j.JsonType.NULL; break;");
+        out.line("case '-': case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9': jsonType = org.sjf4j.JsonType.NUMBER; break;");
+        out.line("default: throw new java.io.IOException(\"Expected value but was \" + parser.current());");
+        out.endBlock();
+    }
+
+    @Override
     void emitNullCheck(JavaWriter out, String onNull) {
         out.beginBlock("if (" + SUPPORT + ".readIfNull(parser))");
         out.line(onNull);
@@ -140,6 +154,28 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     @Override
     void emitSkip(JavaWriter out, String parser) {
         out.line(SUPPORT + ".skip(" + parser + ");");
+    }
+
+    @Override
+    String currentName(String parser) {
+        return parser + ".getFieldName()";
+    }
+
+    @Override
+    void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
+        emitPackedObjectLoopStart(out);
+        String packed = packedNameMatch(key, endianField);
+        if (packed != null) {
+            out.line("int nameIndex;");
+            out.beginBlock("if (" + packed + ")");
+            out.line("nameIndex = 0;");
+            out.endBlock(" else {");
+            out.indent();
+            out.line("nameIndex = " + matcher + ".matchName(parser);");
+            out.endBlock();
+        } else {
+            emitPackedFallbackMatch(out, matcher);
+        }
     }
 
     @Override
