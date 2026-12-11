@@ -43,10 +43,36 @@ class CompiledValidatorArchitectureTest {
         assertEquals(3, occurrences(output, "NodeWalker.containsInObject("), output);
         assertEquals(3, occurrences(output, "NodeWalker.accessForValueRawInObject("), output);
         assertFalse(output.contains("scalarValueInObject("), output);
-        assertEquals(1, occurrences(output, "new org.sjf4j.node.NodeWalker.Access()"), output);
+        assertEquals(1, occurrences(output, "new NodeWalker.Access()"), output);
         assertEquals(1, occurrences(output, "JsonType.of("), output);
         assertEquals(3, occurrences(output, ".kind;"), output);
         assertEquals(1, occurrences(output, "Nodes.toNumber("), output);
+    }
+
+    @Test
+    void applicatorHelpersBorrowCallerAccess() throws Exception {
+        String schema = "{\"type\":\"array\",\"items\":{\"oneOf\":["
+                + "{\"type\":\"object\",\"required\":[\"a\"],\"properties\":{\"a\":{\"type\":\"string\"}}},"
+                + "{\"type\":\"object\",\"required\":[\"b\"],\"properties\":{\"b\":{\"type\":\"number\"}}}]}}";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                + "boolean valid(Object value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", validator), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String output = result.generatedSource("fixture/Check_Impl.java");
+        assertEquals(1, occurrences(output, "new NodeWalker.Access()"), output);
+        assertEquals(2, occurrences(output, "NodeWalker.accessForValueRawInObject("), output);
+        assertTrue(occurrences(output, "NodeWalker.Access ") >= 3, output);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", Object.class);
+            assertEquals(true, valid.invoke(check, java.util.List.of(Map.of("a", "x"), Map.of("b", 1))));
+            assertEquals(false, valid.invoke(check, java.util.List.of(Map.of("a", "x", "b", 1))));
+            assertEquals(false, valid.invoke(check, java.util.List.of(Map.of("b", "x"))));
+        }
     }
 
     @Test

@@ -30,8 +30,9 @@ final class SchemaEmitter {
     private final String helperPrefix;
     private final String engine;
     private NameAllocator locals;
-    // One scratch Access per emitted method. Snapshot each selected kind before
-    // nested member reads can overwrite the holder.
+    // Reuse the caller's scratch Access in applicator predicates. Snapshot
+    // each selected kind before nested reads can overwrite the holder.
+    // Recursive reference predicates retain their independent scratch scope.
     private String access;
     private Map<String, String> rawKinds = new LinkedHashMap<String, String>();
     private static final String DEFAULT_CONFIG = "org.sjf4j.NodeConfig.DEFAULT";
@@ -834,29 +835,35 @@ final class SchemaEmitter {
         access = null;
         rawKinds = new LinkedHashMap<String, String>();
         if (rawKind != null) rawKinds.put("value", "valueKind");
+        String helperAccess;
         try {
             emitValue(body, branch, value, "value", helper, "strictFormat", 0,
                     "return false;");
-            declareAccess(body);
+            helperAccess = access;
         } finally {
             locals = parentLocals;
             access = parentAccess;
             rawKinds = parentKinds;
         }
         if (body.isEmpty()) return "true";
+        // A branch that performs dynamic reads borrows its caller's holder.
+        // The generated local node and kind snapshots survive nested probes.
+        if (helperAccess != null && access == null) access = locals.newName("access");
         boolean alwaysRejects = "return false;".equals(body.get(body.size() - 1));
         String parameterType = value.type == null ? "Object" : value.type.toString();
         generated.addHelper(helper, out -> {
             out.beginBlock("private static boolean " + helper + "("
                     + parameterType + " value"
                     + (rawKind == null ? "" : ", org.sjf4j.NodeKind valueKind")
+                    + (helperAccess == null ? "" : ", org.sjf4j.node.NodeWalker.Access " + helperAccess)
                     + ", boolean strictFormat)");
             for (String source : body) out.line(source);
             if (!alwaysRejects) out.line("return true;");
             out.endBlock();
         });
         return helper + "(" + expression
-                + (rawKind == null ? "" : ", " + rawKind) + ", " + strictFormat + ")";
+                + (rawKind == null ? "" : ", " + rawKind)
+                + (helperAccess == null ? "" : ", " + access) + ", " + strictFormat + ")";
     }
 
     /** Native JSON null and Java null have the same schema shape; never pass Java null to an adapter. */

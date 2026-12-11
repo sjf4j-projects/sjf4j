@@ -77,9 +77,10 @@ atomic Value and is not a structural traversal target.
 
 These APIs establish the Runtime contract. Compiled Schema uses
 `NodeWalker.accessForValueRawInObject` for dynamic members, retaining the
-resolved kind in a local before reusing the method's Access. Type and
-keyword applicability use `kind.jsonType()`; nested applicator and reference
-predicates carry the same resolved kind. Named presence checks, statically
+resolved kind in a local before reusing Access. Applicator helpers borrow
+the caller's Access only when they perform dynamic member reads; recursive
+reference helpers retain an independent scratch scope. Type and keyword
+applicability use `kind.jsonType()`; nested predicates carry the resolved kind. Named presence checks, statically
 selected codecs and local external adapters keep their existing paths.
 Dynamic member literal comparisons retain their existing atomic Map/List
 codec exclusion; Runtime and statically encoded literals are unchanged.
