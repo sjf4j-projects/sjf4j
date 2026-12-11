@@ -40,13 +40,54 @@ class CompiledValidatorArchitectureTest {
         assertTrue(result.success, result.diagnostics());
         String output = result.generatedSource("fixture/Check_Impl.java");
         assertFalse(output.contains("keySetInObject("), output);
-        assertEquals(3, occurrences(output, "NodeWalker.containsInObject("), output);
+        assertEquals(1, occurrences(output, "NodeWalker.containsInObject("), output);
+        assertEquals(2, occurrences(output, ".present)"), output);
         assertEquals(3, occurrences(output, "NodeWalker.accessForValueRawInObject("), output);
         assertFalse(output.contains("scalarValueInObject("), output);
         assertEquals(1, occurrences(output, "new NodeWalker.Access()"), output);
         assertEquals(1, occurrences(output, "JsonType.of("), output);
         assertEquals(3, occurrences(output, ".kind;"), output);
         assertEquals(1, occurrences(output, "Nodes.toNumber("), output);
+    }
+
+    @Test
+    void optionalDynamicMemberDistinguishesMissingFromNullAndAvoidsDuplicateLookup() throws Exception {
+        String schema = "{\"properties\":{\"name\":{\"type\":\"string\"},\"forbidden\":false}}";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                + "boolean valid(Object value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", validator), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String output = result.generatedSource("fixture/Check_Impl.java");
+        assertEquals(1, occurrences(output, "NodeWalker.containsInObject("), output);
+        assertEquals(1, occurrences(output, "NodeWalker.accessForValueRawInObject("), output);
+        assertEquals(1, occurrences(output, ".present)"), output);
+        assertTrue(output.contains("containsInObject(value, \"forbidden\")"), output);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", Object.class);
+            assertEquals(true, valid.invoke(check, Map.of()));
+            assertEquals(false, valid.invoke(check, java.util.Collections.singletonMap("name", null)));
+            assertEquals(false, valid.invoke(check, Map.of("name", java.util.Optional.empty())));
+            assertEquals(false, valid.invoke(check, java.util.Collections.singletonMap("forbidden", null)));
+            int[] nameLookups = new int[2];
+            Map<String, Object> counted = new java.util.HashMap<String, Object>() {
+                @Override public Object get(Object key) {
+                    if ("name".equals(key)) nameLookups[0]++;
+                    return super.get(key);
+                }
+                @Override public boolean containsKey(Object key) {
+                    if ("name".equals(key)) nameLookups[1]++;
+                    return super.containsKey(key);
+                }
+            };
+            counted.put("name", "ok");
+            assertEquals(true, valid.invoke(check, counted));
+            assertArrayEquals(new int[]{1, 0}, nameLookups);
+        }
     }
 
     @Test
