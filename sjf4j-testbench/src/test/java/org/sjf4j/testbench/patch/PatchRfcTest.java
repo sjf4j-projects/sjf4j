@@ -1,9 +1,12 @@
 package org.sjf4j.testbench.patch;
 
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
-import org.opentest4j.TestAbortedException;
 import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.NodeException;
@@ -12,10 +15,10 @@ import org.sjf4j.patch.Patches;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 public final class PatchRfcTest {
     private static final ObjectMapper FIXTURES = new ObjectMapper();
@@ -27,13 +30,24 @@ public final class PatchRfcTest {
         runStandalone(new String[0]);
     }
 
-    private static void runPatchCase(JsonNode row) {
-        assumeFalse(row.path("disabled").asBoolean(false), "Disabled by upstream");
+    private static void runPatchCase(String file, int index, JsonNode row) {
         assertTrue(row.has("doc") && row.has("patch"), "Incomplete fixture");
+        boolean duplicateOp = ("tests.json".equals(file) && index == 85)
+                || ("spec_tests.json".equals(file) && index == 13);
+        boolean rootTest = "tests.json".equals(file) && index == 56;
+        if (row.path("disabled").asBoolean(false)) {
+            assertTrue(duplicateOp || rootTest || ("tests.json".equals(file) && index == 10),
+                    "Unreviewed upstream-disabled fixture");
+        }
 
         Object source = Sjf4j.global().fromJson(row.get("doc").toString());
-        String patchJson = row.get("patch").toString();
-        if (row.has("error")) {
+        String patchJson = row.get("patch").textValue();
+        if (duplicateOp) {
+            // Duplicate op members must fail during parsing, not during execution
+            // (the last op could otherwise fail for an unrelated reason).
+            assertThrows(org.sjf4j.exception.PatchException.class,
+                    () -> JsonPatch.fromJson(patchJson), row.get("error").asText());
+        } else if (row.has("error")) {
             Object original = FIXTURES.convertValue(row.get("doc"), Object.class);
             assertThrows(NodeException.class, () -> JsonPatch.fromJson(patchJson).copyApply(source),
                     row.get("error").asText());
@@ -41,23 +55,24 @@ public final class PatchRfcTest {
             assertThrows(NodeException.class, () -> JsonPatch.fromJson(patchJson).apply(source),
                     row.get("error").asText());
         } else {
-            assertTrue(row.has("expected"), "Missing expected result");
-            Object expected = FIXTURES.convertValue(row.get("expected"), Object.class);
+            assertTrue(row.has("expected") || rootTest, "Missing expected result");
+            JsonNode expectedNode = rootTest && !row.has("expected") ? row.get("doc") : row.get("expected");
+            Object expected = FIXTURES.convertValue(expectedNode, Object.class);
             JsonPatch patch = JsonPatch.fromJson(patchJson);
             Object original = FIXTURES.convertValue(row.get("doc"), Object.class);
             Object copied = patch.copyApply(source);
             assertTrue(Nodes.equals(expected, copied),
-                    () -> "Copy apply expected " + row.get("expected") + ", actual " + Nodes.inspect(copied));
+                    () -> "Copy apply expected " + expectedNode + ", actual " + Nodes.inspect(copied));
             assertTrue(Nodes.equals(original, source), "Copy apply changed the source");
             Object actual = patch.apply(source);
             assertTrue(Nodes.equals(expected, actual),
-                    () -> "Expected " + row.get("expected") + ", actual " + Nodes.inspect(actual));
+                    () -> "Expected " + expectedNode + ", actual " + Nodes.inspect(actual));
         }
     }
 
     private static void runMergeCase(JsonNode row) {
         Object source = Sjf4j.global().fromJson(row.get("doc").toString());
-        Object patch = Sjf4j.global().fromJson(row.get("patch").toString());
+        Object patch = Sjf4j.global().fromJson(row.get("patch").textValue());
         Object expected = FIXTURES.convertValue(row.get("expected"), Object.class);
         Object actual = Patches.mergePatch(source, patch);
         assertTrue(Nodes.equals(expected, actual),
@@ -67,8 +82,32 @@ public final class PatchRfcTest {
     private static JsonNode readCases(String file) throws IOException {
         try (InputStream input = PatchRfcTest.class.getResourceAsStream(file)) {
             assertNotNull(input, "Missing fixture: " + file);
-            JsonNode cases = FIXTURES.readTree(input);
-            assertTrue(cases.isArray(), "Expected array of cases: " + file);
+            String json = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            ArrayNode cases = FIXTURES.createArrayNode();
+            // Keep the original patch JSON text, including duplicate member names.
+            // Other fixture fields can be decoded normally.
+            try (JsonParser parser = FIXTURES.getFactory().createParser(json)) {
+                assertEquals(JsonToken.START_ARRAY, parser.nextToken(), file);
+                while (parser.nextToken() != JsonToken.END_ARRAY) {
+                    assertEquals(JsonToken.START_OBJECT, parser.currentToken(), file);
+                    ObjectNode row = cases.addObject();
+                    while (parser.nextToken() != JsonToken.END_OBJECT) {
+                        assertEquals(JsonToken.FIELD_NAME, parser.currentToken(), file);
+                        String name = parser.currentName();
+                        assertNotNull(parser.nextToken(), file);
+                        if ("patch".equals(name)) {
+                            int start = Math.toIntExact(parser.currentTokenLocation().getCharOffset());
+                            parser.skipChildren();
+                            parser.finishToken();
+                            int end = Math.toIntExact(parser.currentLocation().getCharOffset());
+                            row.put(name, json.substring(start, end));
+                        } else {
+                            row.set(name, FIXTURES.readTree(parser));
+                        }
+                    }
+                }
+                assertNull(parser.nextToken(), file);
+            }
             return cases;
         }
     }
@@ -95,12 +134,9 @@ public final class PatchRfcTest {
                 String name = file + "#" + i + " " + row.path("comment").asText("");
                 try {
                     if (MERGE_FILE.equals(file)) runMergeCase(row);
-                    else runPatchCase(row);
+                    else runPatchCase(file, i, row);
                     p++;
                     if (index != null) System.out.println("  PASS " + name);
-                } catch (TestAbortedException aborted) {
-                    s++;
-                    System.out.println("  SKIP " + name + ": " + aborted.getMessage());
                 } catch (AssertionError failure) {
                     f++;
                     System.out.println("  FAIL " + name);

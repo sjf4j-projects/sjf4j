@@ -82,17 +82,25 @@ public class ExternalEligibleReadBenchmark {
 
     public interface Methods {
         ExternalNode<TreeBase, Tree> TREE = new ExternalNode<TreeBase, Tree>() {
+            @Override
             public Class<TreeBase> nodeType() { return TreeBase.class; }
+            @Override
             public Class<Tree> childType() { return Tree.class; }
+            @Override
             public JsonType jsonType(TreeBase node) { return JsonType.of(node.raw); }
+            @Override
             public TreeBase createValueNode(Object value) { return new Tree(value); }
+            @Override
             public TreeBase createObjectNode(Class<?> type) { return new Tree(new LinkedHashMap<String, Tree>()); }
+            @Override
             public TreeBase createArrayNode(Class<?> type) { return new Tree(new ArrayList<Tree>()); }
             @SuppressWarnings("unchecked")
+            @Override
             public Tree putInObject(TreeBase node, String key, Object value) {
                 return ((Map<String, Tree>) node.raw).put(key, (Tree) value);
             }
             @SuppressWarnings("unchecked")
+            @Override
             public void addInArray(TreeBase node, Object value) { ((List<Tree>) node.raw).add((Tree) value); }
         };
         @Read Tree tree(String json) throws IOException;
