@@ -233,7 +233,7 @@ final class ReadEmitter {
                 conditions.add(info + ".codec == (Object) org.sjf4j.value.ValueCodec." + constant);
             } else {
                 conditions.add(info + ".streamParser == null");
-                conditions.add(info + ".rawClazz == " + value.codecRawType() + ".class");
+                conditions.add(info + ".rawClazz == " + context.typeUtils.erasure(value.codecRawType()) + ".class");
             }
             conditions.add("(" + info + ".runtimeClazz == null || " + info + ".runtimeClazz == " + info + ".valueClazz)");
         }
@@ -1135,7 +1135,7 @@ final class ReadEmitter {
 
     private BindingValue.Kind codecRawContainer(BindingValue value) {
         if (value.codecRawType() == null) return null;
-        switch (value.codecRawType().toString()) {
+        switch (context.typeUtils.erasure(value.codecRawType()).toString()) {
             case "java.util.Map": return BindingValue.Kind.RAW_MAP;
             case "java.util.List": return BindingValue.Kind.RAW_LIST;
             default: return null;

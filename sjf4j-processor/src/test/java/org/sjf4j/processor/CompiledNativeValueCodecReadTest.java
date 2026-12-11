@@ -28,6 +28,10 @@ class CompiledNativeValueCodecReadTest {
                 public interface Binder {
                     ValueCodec<Count,Long> COUNT = new ValueCodec.SimpleValueCodec<>(
                             Count.class, Long.class, v -> v.raw, Count::new);
+                    ValueCodec<Streamed,String> STREAMED = new ValueCodec.StreamingValueCodec<>(
+                            Streamed.class, String.class, v -> v.raw, Streamed::new,
+                            parser -> new Streamed("stream:" + parser.readString()), null);
+                    @Read Streamed streamed(String json);
                     @Read Text text(String json);
                     @Read Envelope read(String json);
                     @Read Envelope bytes(byte[] json);
@@ -40,6 +44,10 @@ class CompiledNativeValueCodecReadTest {
                         @RawToValue public static Text decode(String raw) {
                             return new Text(Objects.requireNonNull(raw));
                         }
+                    }
+                    class Streamed {
+                        public final String raw;
+                        public Streamed(String raw) { this.raw = raw; }
                     }
                     class Count {
                         public final Long raw;
@@ -114,6 +122,9 @@ class CompiledNativeValueCodecReadTest {
                 assertEquals(7, field(bean, "after"));
             }
             assertNull(type.getMethod("text", String.class).invoke(binder, "null"));
+            assertEquals("stream:token", field(type.getMethod("streamed", String.class)
+                    .invoke(binder, "\\\"token\\\""), "raw"));
+            assertNull(type.getMethod("streamed", String.class).invoke(binder, "null"));
             Object empty = type.getMethod("read", String.class).invoke(binder,
                     "{\"text\":null,\"count\":null,\"flag\":null,\"obj\":null,\"arr\":null,\"after\":8}");
             for (String name : List.of("text", "count", "flag", "obj", "arr")) assertNull(field(empty, name));
