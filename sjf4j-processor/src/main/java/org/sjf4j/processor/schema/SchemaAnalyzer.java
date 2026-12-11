@@ -26,9 +26,9 @@ final class SchemaAnalyzer {
         boolean hasDynamicRef;
     }
 
-    static Analysis analyze(URI retrievalUri, JsonSchema schema) {
+    static Analysis analyze(URI retrievalUri, JsonSchema schema, SchemaDialect defaultDialect) {
         Analysis result = new Analysis();
-        collectReferences(schema, retrievalUri, SchemaDialect.DRAFT_2020_12, result);
+        collectReferences(schema, retrievalUri, defaultDialect, result);
         return result;
     }
 

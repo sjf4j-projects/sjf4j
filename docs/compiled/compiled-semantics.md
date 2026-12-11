@@ -852,6 +852,13 @@ cached Runtime writer.
 | X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns stored value; predicates honor explicit property codec (D/Y), while ordinary Mapper conversion still uses the default codec. Validator supports explicit property format. |
 | X18 | Runtime-only registered concrete class not statically recognized as an extension | Typed Binder/Mapper/Navigator continue ordinary declared POJO plans (D); Object/runtime boundaries see registered codec (Y/F). JDBC custom typed column uses driver (Y). Validator dynamic projection uses Runtime metadata (Y); typed static projection follows compile-time facts. A service-discovered Runtime-only ExternalNode follows the same visibility rule; the typed plan does not consult the Runtime registry. |
 
+For X13, `@CompiledValidator.defaultDialect` defaults to Draft 2020-12
+and is used for resource discovery, planning and generated runtime fallback.
+The Dynamic Compiler forwards the same option to the annotation.
+An explicit document `$schema` or inherited subschema dialect takes
+precedence; custom vocabulary handling and fallback eligibility are unchanged.
+The schema annotations reside in the schema artifact (unchanged package).
+
 For X15, support is operation-specific: e.g. JDBC is not a recursive
 JSON mapping engine; an immutable target cannot be updated; a Validator
 child F promotes to method F. The rule is not permission to ignore these

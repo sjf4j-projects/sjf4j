@@ -1,6 +1,7 @@
 package org.sjf4j.processor.schema;
 
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.discovery.RegexEngineResolver;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -19,11 +20,11 @@ final class SchemaMethodGenerator {
     private int methodSerial;
 
     SchemaMethodGenerator(CompilationContext context, GeneratedClass generated,
-                          CompiledMetadata metadata, String engine) {
+                          CompiledMetadata metadata, String engine, SchemaDialect defaultDialect) {
         this.engine = engine;
         this.fallbacks = new SchemaFallbackEmitter(generated.names(), engine);
         this.compiler = new SchemaMethodCompiler(context, metadata,
-                new SchemaResourceResolver(context, RegexEngineResolver.parsingEngine(engine)), fallbacks);
+                new SchemaResourceResolver(context, RegexEngineResolver.parsingEngine(engine), defaultDialect), fallbacks);
     }
 
     void emitFallbacks(GeneratedClass generated) {
