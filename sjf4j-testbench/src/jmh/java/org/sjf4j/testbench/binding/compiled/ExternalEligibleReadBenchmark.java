@@ -64,9 +64,14 @@ public class ExternalEligibleReadBenchmark {
 
     @Benchmark public Object read() throws IOException { return read.read(); }
 
-    public static final class Tree {
+    // A concrete node below the adapter root keeps the required cast valid
+    // in both the baseline and candidate generated code under -Werror.
+    public static class TreeBase {
         public final Object raw;
-        public Tree(Object raw) { this.raw = raw; }
+        protected TreeBase(Object raw) { this.raw = raw; }
+    }
+    public static final class Tree extends TreeBase {
+        public Tree(Object raw) { super(raw); }
     }
 
     public static final class Envelope {
@@ -76,19 +81,19 @@ public class ExternalEligibleReadBenchmark {
     }
 
     public interface Methods {
-        ExternalNode<Tree, Tree> TREE = new ExternalNode<Tree, Tree>() {
-            public Class<Tree> nodeType() { return Tree.class; }
+        ExternalNode<TreeBase, Tree> TREE = new ExternalNode<TreeBase, Tree>() {
+            public Class<TreeBase> nodeType() { return TreeBase.class; }
             public Class<Tree> childType() { return Tree.class; }
-            public JsonType jsonType(Tree node) { return JsonType.of(node.raw); }
-            public Tree createValueNode(Object value) { return new Tree(value); }
-            public Tree createObjectNode(Class<?> type) { return new Tree(new LinkedHashMap<String, Tree>()); }
-            public Tree createArrayNode(Class<?> type) { return new Tree(new ArrayList<Tree>()); }
+            public JsonType jsonType(TreeBase node) { return JsonType.of(node.raw); }
+            public TreeBase createValueNode(Object value) { return new Tree(value); }
+            public TreeBase createObjectNode(Class<?> type) { return new Tree(new LinkedHashMap<String, Tree>()); }
+            public TreeBase createArrayNode(Class<?> type) { return new Tree(new ArrayList<Tree>()); }
             @SuppressWarnings("unchecked")
-            public Tree putInObject(Tree node, String key, Object value) {
+            public Tree putInObject(TreeBase node, String key, Object value) {
                 return ((Map<String, Tree>) node.raw).put(key, (Tree) value);
             }
             @SuppressWarnings("unchecked")
-            public void addInArray(Tree node, Object value) { ((List<Tree>) node.raw).add((Tree) value); }
+            public void addInArray(TreeBase node, Object value) { ((List<Tree>) node.raw).add((Tree) value); }
         };
         @Read Tree tree(String json) throws IOException;
         @Read Tree tree(byte[] json) throws IOException;

@@ -96,7 +96,8 @@ class CompiledBinderExternalReadTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, backend + ": " + result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(generated.contains("Extensions.TREE.createValueNode("), backend);
+        assertTrue(generated.contains("return Extensions.TREE.createValueNode("), backend);
+        assertTrue(generated.contains("value = Extensions.TREE.createObjectNode("), backend);
         assertTrue(generated.contains("Extensions.TREE.createObjectNode("), backend);
         assertTrue(generated.contains("Extensions.TREE.createArrayNode("), backend);
         assertTrue(generated.contains("Extensions.TREE.putInObject("), backend);

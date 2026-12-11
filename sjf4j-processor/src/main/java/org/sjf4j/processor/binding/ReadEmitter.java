@@ -1014,6 +1014,8 @@ final class ReadEmitter {
     private void emitExternal(JavaWriter out, BindingValue value, ReadOperations cursor) {
         String adapter = value.externalAdapter();
         String type = value.type().toString();
+        String cast = context.typeUtils.isSameType(value.type(), context.metadata.externalNode(value.type()).nodeType)
+                ? "" : "(" + type + ") ";
         String classLiteral = context.typeUtils.erasure(value.type()) + ".class";
         BindingValue child = value.elementValue();
         if (cursor.nativeOnly()) {
@@ -1031,16 +1033,16 @@ final class ReadEmitter {
             out.line("return null;");
         }
         out.endBlock();
-        out.line("case STRING: return (" + type + ") " + adapter + ".createValueNode("
+        out.line("case STRING: return " + cast + adapter + ".createValueNode("
                 + cursor.scalarRead("parser", Scalar.STRING, false, exactNumbers) + ");");
-        out.line("case NUMBER: return (" + type + ") " + adapter + ".createValueNode("
+        out.line("case NUMBER: return " + cast + adapter + ".createValueNode("
                 + cursor.scalarRead("parser", Scalar.NUMBER, false, exactNumbers) + ");");
-        out.line("case BOOLEAN: return (" + type + ") " + adapter + ".createValueNode("
+        out.line("case BOOLEAN: return " + cast + adapter + ".createValueNode("
                 + cursor.scalarRead("parser", Scalar.BOOLEAN, true, exactNumbers) + ");");
         out.beginBlock("case OBJECT:");
         if (cursor.nativeOnly()) cursor.emitObjectStart(out, false, "return null;");
         else cursor.emitKnownContainerStart(out, JsonType.OBJECT);
-        out.line(type + " value = (" + type + ") " + adapter + ".createObjectNode(" + classLiteral + ");");
+        out.line(type + " value = " + cast + adapter + ".createObjectNode(" + classLiteral + ");");
         if (cursor.nativeOnly()) cursor.emitNativeMapLoopStart(out);
         else cursor.emitNameLoopStart(out);
         out.line(adapter + ".putInObject(value, name, " + readExpression(child, "parser", cursor) + ");");
@@ -1050,7 +1052,7 @@ final class ReadEmitter {
         out.beginBlock("case ARRAY:");
         if (cursor.nativeOnly()) cursor.emitArrayStart(out, false, "return null;");
         else cursor.emitKnownContainerStart(out, JsonType.ARRAY);
-        out.line(type + " value = (" + type + ") " + adapter + ".createArrayNode(" + classLiteral + ");");
+        out.line(type + " value = " + cast + adapter + ".createArrayNode(" + classLiteral + ");");
         if (!cursor.nativeOnly() && cursor.nativeContainers()) cursor.emitArrayStart(out, true, "return null;");
         cursor.emitArrayLoopStart(out, child);
         out.line(adapter + ".addInArray(value, " + cursor.arrayElementReadExpression(child.scalar(), child.primitive(),
