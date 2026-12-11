@@ -78,14 +78,19 @@ atomic Value and is not a structural traversal target.
 These APIs establish the Runtime contract. Compiled Schema uses
 `NodeWalker.accessForValueRawInObject` for dynamic members, retaining the
 resolved kind in a local before reusing Access. Applicator helpers borrow
-the caller's Access only when they perform dynamic member reads; recursive
+the caller's Access only when they perform dynamic reads; recursive
 reference helpers retain an independent scratch scope. Type and keyword
 applicability use `kind.jsonType()`; nested predicates carry the resolved kind.
 Optional dynamic members that need a value check reuse `Access.present` from
 the same read. Presence-only checks, statically selected codecs and local
-external adapters keep their existing paths.
-Dynamic member literal comparisons retain their existing atomic Map/List
-codec exclusion; Runtime and statically encoded literals are unchanged.
+external adapters keep their existing paths. Dynamic array elements in
+`items`, `prefixItems`, and `contains` use `NodeMapper.toValueRaw` with
+the same scratch Access; only active elements are projected, and sequential
+iteration is preserved. Static element types and local external adapters
+keep their existing paths.
+Dynamic member and array literal comparisons retain their existing atomic
+Map/List codec exclusion. Array literals also distinguish null codec encodings
+from logical null; Runtime and statically encoded literals are unchanged.
 
 Runtime schema `Instance` retains the original node and its ValueRaw representation,
 with `NodeKind` as the source of logical shape and codec classification.

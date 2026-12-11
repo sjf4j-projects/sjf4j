@@ -1,4 +1,4 @@
-# Temporary diagnostics for PR #626; remove before merging.
+# Temporary diagnostics for Schema presence and array ValueRaw; restore before merging.
 name: Schema ValueRaw Quick A/B
 
 on:
@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/schema-valueraw-ab.yml"
       - "sjf4j-schema/src/**"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/**"
       - "sjf4j-core/src/main/java/org/sjf4j/node/NodeMapper.java"
 
 permissions:
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   benchmark:
-    if: github.head_ref == 'refactor/schema-instance-valueraw'
+    if: github.head_ref == 'refactor/schema-presence-array-valueraw'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -27,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3c1488f264c07c2c29b4593f168221d70b8e74d4
+          ref: 9c04baa2542db14cfcf26c09ae25809daa09ef2d
           path: baseline
       - uses: actions/checkout@v4
         with:
@@ -71,11 +72,13 @@ jobs:
               return rows[name]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
           pairs = {
               "validation": [
-                  ("pojo_isValid_compiled", "pojo_isValid_runtime"),
-                  ("map_isValid_compiled", "map_isValid_runtime"),
+                  ("pojo_isValid_runtime", "pojo_isValid_compiled"),
+                  ("map_isValid_runtime", "map_isValid_compiled"),
                   ("jsonNode_isValid_networknt", "jsonNode_isValid_runtime"),
               ],
               "roundtrip": [
+                  ("roundtrip_jackson", "roundtrip_isValid_runtime"),
+                  ("roundtrip_jackson", "roundtrip_isValid_compiled"),
                   ("roundtrip_compiled", "roundtrip_isValid_runtime"),
                   ("roundtrip_compiled", "roundtrip_isValid_compiled"),
               ]
