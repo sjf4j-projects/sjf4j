@@ -2,10 +2,11 @@ package org.sjf4j.processor;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import java.lang.reflect.InvocationTargetException;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import java.net.URLClassLoader;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URLClassLoader;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -99,6 +100,57 @@ class CompiledOneOfComplexPrefixTest {
                 assertEquals(9, number(field(root, "shape")));
                 assertEquals(10, field(root, "after"));
             }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"JACKSON2", "JACKSON3", "FASTJSON2"})
+    void alternateCodecShapeInOneOfSubtypeSelectsWrapperBeforeNativeRead(String backend) throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Alternative.java", """
+                package fixture;
+                import java.util.UUID;
+                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.node.*;
+                import org.sjf4j.value.ValueCodec;
+                @CompiledBinder(backend=Backend.%s)
+                public interface Alternative {
+                    @NodeValue(format="number")
+                    ValueCodec<UUID, Long> NUMBER = new ValueCodec.SimpleValueCodec<>(
+                            UUID.class, Long.class, UUID::getLeastSignificantBits,
+                            raw -> new UUID(0, raw));
+                    @Read Variant read(String json);
+                    @Read Variant bytes(byte[] json);
+                    @OneOf(discriminatorKey="kind", cases={
+                        @OneOfCase(type=Bean.class, when="bean"),
+                        @OneOfCase(type=Empty.class, when="empty")
+                    }, onNoMatch=OneOf.OnNoMatch.RETURN_NULL)
+                    interface Variant {}
+                    class Bean implements Variant { public UUID id; }
+                    class Empty implements Variant {}
+                }
+                """.formatted(backend)), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String source = result.generatedSource("fixture/Alternative_Impl.java");
+        assertTrue(source.contains(".multiples"), source);
+        assertTrue(source.contains("BeanContentNative"), source);
+        assertTrue(source.contains(".nativeParser()"), source);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Alternative_Impl");
+            Object binder = type.getConstructor().newInstance();
+            Method read = type.getMethod("read", String.class);
+            Method bytes = type.getMethod("bytes", byte[].class);
+            for (String json : List.of("{\"kind\":\"bean\",\"id\":7}", "{\"id\":7,\"kind\":\"bean\"}")) {
+                for (Object value : List.of(read.invoke(binder, json),
+                        bytes.invoke(binder, (Object) json.getBytes(java.nio.charset.StandardCharsets.UTF_8)))) {
+                    assertEquals(new java.util.UUID(0, 7), field(value, "id"), backend);
+                }
+            }
+            for (String json : List.of("null", "[1,2]", "{\"kind\":\"missing\",\"id\":7}", "{}")) {
+                assertNull(read.invoke(binder, json), backend);
+                assertNull(bytes.invoke(binder, (Object) json.getBytes(java.nio.charset.StandardCharsets.UTF_8)), backend);
+            }
+            assertEquals("Empty", read.invoke(binder, "{\"kind\":\"empty\"}").getClass().getSimpleName());
         }
     }
 
