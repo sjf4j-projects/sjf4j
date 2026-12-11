@@ -18,12 +18,10 @@ through SJF4J. The expected document is independently decoded and compared
 using JSON-semantic equality. Error cases expect a NodeException, not a
 particular upstream error message.
 
-Known conformance gap pending PatchOperation validation:
-`tests.json` #77, #78, #79 (zero-based indexes) require rejection of missing
-value for add, replace and test. These are executed and reported as aborted
-when accepted by the current implementation; rejection passes the case.
-Remove this exception when the validation change lands. All other enabled
-cases are strict regressions.
+All 108 upstream-enabled cases are strict regressions, including missing
+required value members. Each case exercises both apply and copyApply and
+checks source isolation for copyApply. Only the four upstream-disabled
+cases are skipped. A fixture passes only when both modes pass.
 
 ## RFC 7396
 
@@ -47,5 +45,7 @@ Examples:
 - `spec_tests.json 14`: RFC 6902 escape ordering case
 - `appendix-a.json 14`: final RFC 7396 example
 
-The standalone runner reports pass, fail, error and skip counts and prints
-non-passing cases; unexpected failures produce a failing exit status.
+JUnit and the standalone main share one runner. Both print per-file and
+total pass, fail, error and skip counts, including non-passing case details.
+The ordinary Gradle test task forwards this suite's output to CI.
+Unexpected failures fail the JUnit test or standalone run.

@@ -868,6 +868,7 @@ Current overrides to the semantic matrix:
 | --- | --- |
 | JSON Type OneOf | All seven backends compile dispatch where B01 applies |
 | CURRENT key OneOf | All seven backends compile dispatch where B03-B05 apply |
+| Known ValueCodec read | Jackson2/3 and Fastjson2: native raw scalar/Map/List with compatible initialized codec metadata; specialized built-in instructions where identity guards pass; otherwise normal read fallback |
 | Java array write | Native JSON backends direct; Simple/Snake delegate |
 | Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see WriteEmitter graph checks |
 | Fastjson2 write | F whole write if native writer features disallow raw-name fast path |

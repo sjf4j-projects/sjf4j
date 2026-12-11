@@ -115,6 +115,12 @@ tasks.test {
     useJUnitPlatform()
     exclude("**/OfficialRuntimeTest.class",
             "**/OfficialCompiledTest.class", "**/OfficialAnnotationTest.class")
+    // Print the Patch RFC suite summary in CI without enabling all test stdout.
+    addTestOutputListener(org.gradle.api.tasks.testing.TestOutputListener { descriptor, event ->
+        if (descriptor.className == "org.sjf4j.testbench.patch.PatchRfcTest") {
+            logger.lifecycle(event.message.trimEnd())
+        }
+    })
     jvmArgs(
         "-Xshare:off"
     )
