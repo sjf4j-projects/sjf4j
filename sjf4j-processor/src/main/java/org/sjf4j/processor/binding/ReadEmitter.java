@@ -241,7 +241,7 @@ final class ReadEmitter {
         return names.field(value, "nativeMatcher", BindingNames.fieldType(value.type()) + "_NATIVE_NAME_MATCHER");
     }
 
-    void emitNameMatcherField(JavaWriter out, BindingValue value) {
+    void registerNameMatcherFields(GeneratedClass generated, BindingValue value) {
         if (!operations.usesNameMatcher() ||
                 (value.kind() != BindingValue.Kind.POJO && value.kind() != BindingValue.Kind.JOJO) ||
                 value.properties().isEmpty()) {
@@ -254,9 +254,15 @@ final class ReadEmitter {
             propertyNames.add(property.name());
             aliases.add(property.aliases());
         }
-        operations.emitMatcherField(out, matcherFieldName(value), operations.matcherType(), propertyNames, aliases);
+        String matcher = matcherFieldName(value);
+        generated.addField(out -> operations.emitMatcherField(out, matcher,
+                operations.matcherType(), propertyNames, aliases));
         if (supportsNative(value) && nativeOperations.hasSeparateNativeMatcher()) {
-            nativeOperations.emitNativeMatcherField(out, nativeMatcherFieldName(value), matcherFieldName(value));
+            String nativeMatcher = nativeMatcherFieldName(value);
+            // A compatible child may be reachable only through a portable parent.
+            // Retain the native matcher only when a retained helper references it.
+            generated.addHelper(nativeMatcher, out -> nativeOperations.emitNativeMatcherField(
+                    out, nativeMatcher, matcher));
         }
     }
 

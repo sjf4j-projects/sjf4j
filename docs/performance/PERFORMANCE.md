@@ -83,6 +83,25 @@ string-helper shape experiments without new evidence. These are diagnostic
 results, not accepted Full benchmark baselines; the restored candidate requires
 normal CI and targeted Quick verification.
 
+[Restoration Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48707815331)
+(`ca78c29` vs `9559bbd`, same runner per backend, Temurin 25.0.5.1,
+1 fork, 2 x 200ms warmup and measurement, seeds 12345 and 324;
+exact CPU/environment and raw results in the backend artifacts).
+Native / Compiled ratios below are approximate, calculated from the equal-weight
+mean of the two seed timings reconstructed from the rounded job summaries.
+
+| Backend / model | 1KB | 10KB | 100KB |
+| --- | --- | --- | --- |
+| Jackson2 Users | 1.241 -> 1.222 | 1.313 -> 1.307 | 1.300 -> 1.360 |
+| Jackson2 Clients | 1.125 -> 1.115 | 1.401 -> 1.533 | 1.406 -> 1.500 |
+| Jackson3 Users | 1.304 -> 1.311 | 1.046 -> 1.173 | 1.077 -> 1.083 |
+| Jackson3 Clients | 1.414 -> 1.401 | 1.296 -> 1.309 | 1.361 -> 1.258 |
+
+The systematic Users regression is gone and allocation is effectively unchanged.
+Jackson3 Clients 100KB remains a watch item (-7.6% ratio, both seeds lower);
+Blackbird Users is noisy. No further write changes based on single-fork noise;
+revisit the watch item in the next normal multi-fork run. Quick is not a release baseline.
+
 ### Compiled Binding native reads — PR #602
 
 [Final same-runner A/B (Jackson 2/3)](https://github.com/sjf4j-projects/sjf4j/actions/runs/48502502813)

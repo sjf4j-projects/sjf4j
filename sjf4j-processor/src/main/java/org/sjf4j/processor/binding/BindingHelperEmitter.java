@@ -204,11 +204,7 @@ final class BindingHelperEmitter {
     }
 
     private void emitReadHelper(BindingValue value, GeneratedClass generated) {
-        if ((value.kind() == BindingValue.Kind.POJO
-                || value.kind() == BindingValue.Kind.JOJO) && reads.usesNameMatcher()) {
-            reads.matcherFieldName(value);
-            generated.addField(out -> reads.emitNameMatcherField(out, value));
-        }
+        reads.registerNameMatcherFields(generated, value);
         // Reserve the packed-name fallback helper before source emission.
         reads.prepareHelperNames(value);
         reads.registerHelpers(generated, value);
