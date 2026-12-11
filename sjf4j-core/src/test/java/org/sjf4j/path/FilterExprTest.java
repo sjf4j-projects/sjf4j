@@ -120,6 +120,25 @@ class FilterExprTest {
     }
 
     @Test
+    void resolvedNumericOrderingMatchesStoredNodeComparison() {
+        Number[] numbers = {1, 2L, 1.0f, 2.0, -0.0, 0.0,
+                new java.math.BigDecimal("9007199254740993"),
+                new java.math.BigInteger("9007199254740992")};
+        FilterExpr.Op[] operators = {FilterExpr.Op.GT, FilterExpr.Op.GE,
+                FilterExpr.Op.LT, FilterExpr.Op.LE, FilterExpr.Op.EQ, FilterExpr.Op.NE,
+                FilterExpr.Op.IN, FilterExpr.Op.NIN};
+        for (Number a : numbers) {
+            for (Number b : numbers) {
+                for (FilterExpr.Op op : operators) {
+                    assertEquals(FilterExpr.compare(op, a, null, b, null),
+                            FilterExpr.compare(op, a, NodeKind.VALUE_NUMBER, b, NodeKind.VALUE_NUMBER),
+                            op + ": " + a + ", " + b);
+                }
+            }
+        }
+    }
+
+    @Test
     void kindSensitiveValuesAreNotStructuralOrLogicalNull() {
         Object raw = Collections.singletonMap("x", 1);
         Object equivalent = Collections.singletonMap("x", 1L);

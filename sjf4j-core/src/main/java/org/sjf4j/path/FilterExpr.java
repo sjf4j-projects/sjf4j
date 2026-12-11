@@ -563,6 +563,22 @@ public interface FilterExpr {
      * requests conversion of an ordinary node, e.g. for direct API calls.
      */
     static boolean compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
+        // Keep the common resolved numeric ordering path small enough to inline
+        // into generated predicates. Other representations retain the shared
+        // ValueRaw dispatch below; Numbers owns numeric comparison semantics.
+        if (ak == NodeKind.VALUE_NUMBER && bk == NodeKind.VALUE_NUMBER
+                && a instanceof Number && b instanceof Number) {
+            switch (op) {
+                case GT: case GE: case LT: case LE:
+                    return _testOrder(op, Numbers.compare((Number) a, (Number) b));
+                default:
+                    break;
+            }
+        }
+        return _compare(op, a, ak, b, bk);
+    }
+
+    private static boolean _compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) {
             boolean bothMissing = a == NodeWalker.MISSING && b == NodeWalker.MISSING;
             switch (op) {
@@ -618,6 +634,10 @@ public interface FilterExpr {
         } else {
             return false;
         }
+        return _testOrder(op, order);
+    }
+
+    private static boolean _testOrder(Op op, int order) {
         switch (op) {
             case GT: return order > 0;
             case GE: return order >= 0;

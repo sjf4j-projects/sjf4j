@@ -1,4 +1,4 @@
-name: ValueRaw Path Quick retest (#624)
+name: ValueRaw Filter Quick A/B (#624)
 
 on:
   pull_request:
@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 env:
-  BASE_SHA: ca78c29cd63bc1540ccda61541f11ed581ccc2ca
-  CANDIDATE_SHA: 9313403a5acf605974db07dd1b16394a1bda3e54
+  BASE_SHA: 3a1ede4d7531b87f4cb026d7881b41bd2d65f223
+  CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
 
 concurrency:
   group: value-raw-quick-ab-${{ github.event.pull_request.number }}
@@ -96,7 +96,6 @@ jobs:
           - { suite: path, group: map }
           - { suite: path, group: jsonnode }
           - { suite: path, group: pojo }
-          - { suite: path, group: parse }
     env:
       SUITE: ${{ matrix.suite }}
       GROUP: ${{ matrix.group }}
@@ -145,12 +144,8 @@ jobs:
               cd "$revision"
               mkdir -p "../results/$revision"
               case "$GROUP" in
-                map) queries='direct|wildcard|filter|slice'; impl='jayway|runtime|compiled'; expected=36 ;;
-                jsonnode) queries='direct|wildcard|filter|descendant|slice'; impl='jayway|runtime|compiled'; expected=45 ;;
-                pojo) queries='descendant|filter|slice'; impl='runtime|compiled'; expected=18 ;;
-                parse)
-                  bash scripts/benchmark-path.sh quick parse "../results/$revision"
-                  exit 0 ;;
+                map|jsonnode) queries='filter'; impl='jayway|runtime|compiled'; expected=9 ;;
+                pojo) queries='filter'; impl='runtime|compiled'; expected=6 ;;
                 *) exit 1 ;;
               esac
               jar="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | head -n 1)"

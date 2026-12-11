@@ -44,7 +44,8 @@ class CompiledFilterPojoGenerationTest {
         assertTrue(generated.contains(".minimum()"), generated);
         assertTrue(generated.contains(".getExtra()"), generated);
         assertTrue(generated.contains("if (filterValue0 == null)"), generated);
-        assertTrue(generated.contains("NodeWalker.MISSING"), generated);
+        assertTrue(generated.contains("access.missingValueRaw()"), generated);
+        assertFalse(generated.contains("NodeMapper.toValueRaw(org.sjf4j.node.NodeWalker.MISSING"), generated);
         assertTrue(generated.contains("PathSupport.valueRaw(filterValue0,"), generated);
         assertTrue(generated.contains("FilterExpr.compare("), generated);
         assertFalse(generated.contains(".evalTruth("), generated);
