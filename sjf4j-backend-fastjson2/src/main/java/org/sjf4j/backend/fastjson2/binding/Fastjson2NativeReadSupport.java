@@ -37,6 +37,25 @@ public final class Fastjson2NativeReadSupport {
         reader.skipValue();
     }
 
+    /** Reads a non-null single-character string with the portable char semantics. */
+    public static char readCharValue(JSONReader reader) {
+        String value = reader.readString();
+        if (value == null || value.length() != 1) {
+            throw new BindingException("cannot read char: expected single-character string");
+        }
+        return value.charAt(0);
+    }
+
+    /** Reads a nullable Character. */
+    public static Character readChar(JSONReader reader) {
+        return readIfNull(reader) ? null : readCharValue(reader);
+    }
+
+    /** OffsetTime has no native Fastjson2 scalar reader; decode its ISO string. */
+    public static java.time.OffsetTime readOffsetTime(JSONReader reader) {
+        return readIfNull(reader) ? null : org.sjf4j.value.FastOffsetTime.parse(reader.readString());
+    }
+
     /** Reads an owned raw object without constructing a streaming wrapper. */
     public static Map<String, Object> readRawObject(JSONReader reader) throws IOException {
         if (reader.current() == '{') return readRawObjectBody(reader);

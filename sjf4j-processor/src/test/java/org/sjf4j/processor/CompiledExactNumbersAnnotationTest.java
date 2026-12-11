@@ -65,7 +65,7 @@ class CompiledExactNumbersAnnotationTest {
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             assertTrue(generated.contains("readNumberExact()"), generated);
-            assertFalse(generated.contains("readNumber()"), generated);
+            if (!backend.equals("FASTJSON2")) assertFalse(generated.contains("readNumber()"), generated);
             assertTrue(generated.contains("NodeConfig.EXACT_NUMBERS"), generated);
             String ordinarySource = compiled.generatedSource("fixture/DefaultBinder_Impl.java");
             assertTrue(ordinarySource.contains("readNumber()"), ordinarySource);

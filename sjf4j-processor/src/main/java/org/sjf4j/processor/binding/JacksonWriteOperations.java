@@ -2,7 +2,7 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
 
-/** Jackson logical output with prepared names and string values. */
+/** Jackson native output through the concrete backend generator, with prepared names and strings. */
 final class JacksonWriteOperations extends WriteOperations {
     private final String generatorType;
     private final String nameType;

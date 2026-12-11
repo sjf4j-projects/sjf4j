@@ -64,7 +64,7 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
     @Override void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                                       Scalar scalar, boolean primitive, String expression) {
         if (scalar == Scalar.NUMBER) {
-            call(out, generator, "writeNumber", expression);
+            call(out, "org.sjf4j.backend.fastjson2.binding.Fastjson2Generator", "writeNativeNumber", nativeGenerator + ", " + expression);
             return;
         }
         if (scalar == Scalar.CHARACTER) {
@@ -118,7 +118,35 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         out.endBlock();
     }
 
+    @Override boolean nativeNumber() { return true; }
     @Override boolean nativeCodecWriter() { return true; }
+
+    @Override String nativeCodecConstant(BindingValue value) {
+        return standardStringCodec(value);
+    }
+
+    @Override void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
+        String method;
+        switch (constant) {
+            case "UUID_CODEC": method = "writeUUID"; break;
+            case "LOCAL_DATE": method = "writeLocalDate"; break;
+            case "INSTANT_STR": method = "writeInstant"; break;
+            case "LOCAL_DATE_TIME":
+                call(out, nativeWriter, "writeString", expression + ".toString()");
+                return;
+            case "LOCAL_TIME": method = "writeNativeLocalTime"; break;
+            case "OFFSET_DATE_TIME": method = "writeNativeOffsetDateTime"; break;
+            case "OFFSET_TIME": method = "writeNativeOffsetTime"; break;
+            case "ZONED_DATE_TIME": method = "writeNativeZonedDateTime"; break;
+            default: throw new AssertionError(constant);
+        }
+        if (method.startsWith("writeNative")) {
+            call(out, "org.sjf4j.backend.fastjson2.binding.Fastjson2Generator", method,
+                    nativeWriter + ", " + expression);
+        } else {
+            call(out, nativeWriter, method, expression);
+        }
+    }
 
     @Override String codecRawMethod(String raw, boolean nativeWriter) {
         if (!nativeWriter) return super.codecRawMethod(raw, false);

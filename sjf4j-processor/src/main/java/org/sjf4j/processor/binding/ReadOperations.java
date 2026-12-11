@@ -28,16 +28,23 @@ class ReadOperations {
             case FASTJSON2:
                 return implementation == Implementation.NATIVE_FIRST
                         ? new Fastjson2ReadOperations() : new ReadOperations();
+            case GSON:
+                return implementation == Implementation.NATIVE_FIRST
+                        ? new ReadOperations(new GsonNativeReadOperations()) : new ReadOperations();
             default:
                 return new ReadOperations();
         }
     }
 
-    ReadOperations() {}
+    private final ReadOperations nativeCursor;
+
+    ReadOperations() { this(null); }
+
+    private ReadOperations(ReadOperations nativeCursor) { this.nativeCursor = nativeCursor; }
 
     /** Returns the optional fully native cursor strategy for this backend. */
     ReadOperations nativeOperations() {
-        return null;
+        return nativeCursor;
     }
 
     /** Whether this strategy owns the native parser rather than a wrapper. */
@@ -67,9 +74,15 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native codec read");
     }
 
-    String nativeRawRead(String parser, BindingValue.Kind kind) {
+    String nativeRawRead(String parser, BindingValue.Kind kind, boolean exactNumbers) {
         throw new UnsupportedOperationException("No native raw read");
     }
+
+    /** Native enum expression; null selects the backend's generated enum helper. */
+    String nativeEnumRead(BindingValue value, String parser) { return null; }
+
+    /** Jackson positions a physical token before a scalar/raw root read. */
+    void emitNativeRootValueStart(JavaWriter out, String parser) {}
 
     /** Native typed map loop. */
     void emitNativeMapLoopStart(JavaWriter out) {
@@ -86,7 +99,12 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native parser");
     }
 
-    /** Emits the native matcher derived from the portable matcher. */
+    /** Whether the backend needs a distinct native matcher in addition to prepared names. */
+    boolean hasSeparateNativeMatcher() {
+        return false;
+    }
+
+    /** Emits a distinct native matcher derived from the prepared name metadata. */
     void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
         throw new UnsupportedOperationException("No native matcher");
     }
@@ -257,7 +275,7 @@ class ReadOperations {
     final void emitMatcherField(JavaWriter out, String field, String matcherType,
                                        List<String> names, List<String[]> aliases) {
         StringBuilder line = new StringBuilder();
-        line.append("private static final org.sjf4j.binding.NameMatcher")
+        line.append("private static final ").append(matcherType)
                 .append(' ').append(field).append(" = new ").append(matcherType)
                 .append("(new String[]{");
         for (int i = 0; i < names.size(); i++) {

@@ -34,7 +34,7 @@ final class StructuralWriteEmitter {
         if (value.isCodec()) {
             return CodecWriteEmitter.needsNativeWriter(value, ops, knownNonNull);
         }
-        return nonNullScalar(value);
+        return nonNullScalar(value) || (value.kind() == BindingValue.Kind.NUMBER && ops.nativeNumber());
     }
 
     /** Structural containers emit native tokens; delegation-only helpers do not. */
@@ -43,12 +43,8 @@ final class StructuralWriteEmitter {
             case JSON_OBJECT:
             case JSON_ARRAY:
                 return false;
+            case OPTIONAL:
             case ONE_OF:
-                for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
-                    if (!subtype.cachedPojo && subtype.compiled != null
-                            && needsNativeValue(subtype.compiled, ops, true)) return true;
-                }
-                return false;
             case POJO:
             case JOJO:
             case ARRAY:

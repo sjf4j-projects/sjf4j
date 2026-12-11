@@ -21,7 +21,10 @@ final class OtherNativeWriteOperations extends NativeWriteOperations {
                                       Scalar scalar, boolean primitive, String expression) {
         String arg = expression;
         switch (scalar) {
-            case NUMBER: call(out, generator, "writeNumber", expression); return;
+            case NUMBER:
+                if (gson) call(out, nativeGenerator, "value", expression);
+                else call(out, "org.sjf4j.backend.jsonp.binding.JsonpGenerator", "writeNativeNumber", nativeGenerator + ", " + expression);
+                return;
             case CHARACTER:
                 arg = primitive ? "Character.toString(" + expression + ")" : expression + ".toString()";
                 break;
@@ -36,6 +39,20 @@ final class OtherNativeWriteOperations extends NativeWriteOperations {
             default: break;
         }
         call(out, nativeGenerator, gson ? "value" : "write", arg);
+    }
+
+    @Override boolean nativeNumber() { return true; }
+    @Override boolean nativeCodecWriter() { return true; }
+    @Override String nativeCodecConstant(BindingValue value) { return standardStringCodec(value); }
+
+    @Override void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
+        call(out, nativeWriter, gson ? "value" : "write", "UUID_CODEC".equals(constant)
+                ? "org.sjf4j.value.FastUuid.toString(" + expression + ")" : expression + ".toString()");
+    }
+
+    @Override String codecRawMethod(String raw, boolean nativeWriter) {
+        if (!nativeWriter) return super.codecRawMethod(raw, false);
+        return super.codecRawMethod(raw, false) == null ? null : gson ? "value" : "write";
     }
 
     @Override void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {

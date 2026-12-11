@@ -1,5 +1,6 @@
 package org.sjf4j.processor;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.sjf4j.exception.BindingException;
@@ -19,6 +20,46 @@ import java.util.OptionalInt;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CompiledJacksonNativeReadTest {
+
+    @Test
+    void jackson3PortableParentDoesNotRetainUnusedNativeChildMatcher() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Binder.java", """
+                package fixture;
+                import org.sjf4j.JsonObject;
+                import org.sjf4j.annotation.binding.*;
+                @CompiledBinder(backend=Backend.JACKSON3) public interface Binder {
+                    @Read Parent read(byte[] json);
+                    class Parent { public Child child; public JsonObject extra; }
+                    class Child { public int id; }
+                }
+                """,
+                "fixture/NativeBinder.java", """
+                package fixture;
+                import org.sjf4j.annotation.binding.*;
+                @CompiledBinder(backend=Backend.JACKSON3) public interface NativeBinder extends Binder {
+                    @Read Child readChild(byte[] json);
+                }
+                """), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String source = result.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(source.contains("Jackson3NameMatcher CHILD_NAME_MATCHER"), source);
+        assertFalse(source.contains("CHILD_NATIVE_NAME_MATCHER"), source);
+        assertFalse(source.contains("_readChildNative("), source);
+        assertFalse(source.contains("_readChildNativeChars("), source);
+        String nativeSource = result.generatedSource("fixture/NativeBinder_Impl.java");
+        assertTrue(nativeSource.contains("PropertyNameMatcher CHILD_NATIVE_NAME_MATCHER"), nativeSource);
+        assertTrue(nativeSource.contains("_readChildNative("), nativeSource);
+        assertFalse(nativeSource.contains("_readChildNativeChars("), nativeSource);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> type = loader.loadClass("fixture.Binder_Impl");
+            Object binder = type.getConstructor().newInstance();
+            Object parent = type.getMethod("read", byte[].class).invoke(binder,
+                    "{\"child\":{\"id\":7},\"extra\":{}}".getBytes(StandardCharsets.UTF_8));
+            Object child = parent.getClass().getField("child").get(parent);
+            assertEquals(7, child.getClass().getField("id").get(child));
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"JACKSON2", "JACKSON3"})
@@ -56,10 +97,15 @@ class CompiledJacksonNativeReadTest {
         assertTrue(result.success, result.diagnostics());
         String source = result.generatedSource("fixture/Binder_Impl.java");
         if ("JACKSON2".equals(backend)) {
+            assertTrue(source.contains("Jackson2NameMatcher BEAN_NAME_MATCHER"), source);
+            assertFalse(source.contains("_NATIVE_NAME_MATCHER"), source);
             assertTrue(source.contains("parser.nextFieldName("), source);
             assertTrue(source.contains(".serializedName(expectedNameIndex)"), source);
             assertFalse(source.contains("Jackson2NativeReadSupport.matchName(parser,"), source);
         } else {
+            assertTrue(source.contains("Jackson3NameMatcher BEAN_NAME_MATCHER"), source);
+            assertTrue(source.contains("PropertyNameMatcher BEAN_NATIVE_NAME_MATCHER"), source);
+            assertFalse(source.contains("(Jackson3NameMatcher)"), source);
             assertTrue(source.contains("parser.nextNameMatch("), source);
             assertTrue(source.contains("if (nameIndex < 0)"), source);
             assertTrue(source.contains("parser.nextName("), source);
@@ -69,8 +115,8 @@ class CompiledJacksonNativeReadTest {
             assertFalse(source.contains("if (nameIndex >= 0)"), source);
         }
         assertTrue(source.contains("parser.getIntValue()"), source);
-        assertEquals(5, source.split("\\.nativeParser\\(\\)\\)", -1).length - 1, source);
-        assertTrue(source.contains("parser.nextNameMatch("), source);
+        assertEquals(7, source.split("\\.nativeParser\\(\\)", -1).length - 1, source);
+        if ("JACKSON2".equals(backend)) assertFalse(source.contains("parser.nextNameMatch("), source);
         assertTrue(source.contains(("JACKSON2".equals(backend) ? "Jackson2" : "Jackson3")
                 + "NativeReadSupport.readString(parser)"), source);
         assertFalse(source.contains("Jackson2NativeReadSupport.nextIntValue("), source);

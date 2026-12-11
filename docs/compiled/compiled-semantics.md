@@ -183,22 +183,27 @@ Binding metadata or native cursor requirements to other compiled modules.
 `ReadOperations` handles Binding's name matching, container traversal and
 scalar/enum instruction generation. `ReadEmitter` owns construction,
 property assignment, OneOf, codec selection and recursive helper planning.
-A fully native strategy is selected only when the entire recursive read plan
-is supported, without generated runtime dispatch. Jackson 2 and Jackson 3
-support owned byte/stream and String/Reader inputs. Fastjson2 supports complete
-native JSONReader traversal on the same inputs for supported scalars (except
-Character), enums, Optional, Java arrays, List, Set, typed Map, raw OBNT graphs
-and no-args POJO plans. UUID and selected temporal codecs may use native
-instructions only when the initialized ValueInfo is the original built-in
-codec and no alternate JSON shape is selectable. Otherwise the whole plan falls
+A native cursor read strategy is selected when the recursive read plan is
+supported, with guards for runtime-selected codec metadata where necessary. Jackson 2, Jackson 3,
+Fastjson2 and Gson support owned byte/stream and String/Reader inputs,
+native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
+raw OBNT graphs, and statically resolved POJO/creator plans, including recursive
+references. UUID and selected temporal codecs may use native instructions only
+when the initialized ValueInfo is the original built-in codec and no alternate
+JSON shape is selectable (or the format is explicit). Otherwise the whole plan falls
 back before acquiring the native cursor. Ineligible
-Fastjson2 plans retain hybrid packed-name and native scalar optimizations;
-ineligible Jackson plans retain portable traversal. Explicit
-`Implementation.PORTABLE` disables native cursor specialization.
+Fastjson2 plans retain packed-name and native scalar optimizations;
+ineligible Jackson and Gson plans retain portable traversal. Native cursor
+helpers pass the cursor throughout the supported graph. Generated helpers and
+separate native matcher fields are retained only when referenced by reachable
+members; shared matcher metadata remains available to both strategies. Native denotes
+backend-specialized execution, not a requirement to bypass concrete backend
+adapters or eliminate every semantic fallback. Explicit
+`Implementation.PORTABLE` disables native specialization.
 Fastjson2 packed-name matches compare complete encoded names; hash fallback
 confirms the decoded property name (including aliases) before assignment.
 Enum names use exact `Enum.valueOf` semantics; ordinal and null handling
-remain unchanged. Hybrid array loops validate pending value boundaries.
+remain unchanged. Array loops validate pending value boundaries.
 
 Native Jackson 2 retains its expected-name fast path and inline fallback.
 Native Jackson 3 selects byte or character helpers at compile time. Byte
@@ -209,10 +214,18 @@ primary-name or alias resolution. Unknown names are skipped and malformed name
 tokens rejected. Public read input types are unchanged.
 
 `WriteOperations` handles Binding output tokens, separators, encoded names,
-scalars, enums and typed raw writes. Jackson compiled writes use the logical
-generator throughout, retaining prepared names, encoded enum strings,
-null-specialized string member helpers and indexed list traversal. Fastjson2
-retains its specialized native writer and UTF-8/UTF-16 encoded names.
+scalars, enums and typed raw writes. Jackson native compiled writes use the
+concrete Jackson2Generator / Jackson3Generator adapters for structure, prepared
+names, encoded enum strings, scalars and typed raw values, retaining
+null-specialized string member helpers and indexed list traversal. This
+backend-specific strategy is independent of PORTABLE; use measured performance,
+correctness and simplicity rather than cursor exposure to choose native code.
+Fastjson2 retains its specialized native writer and UTF-8/UTF-16 encoded names,
+including direct built-in codec and Number writes. Gson and JSON-P use their
+native writer instructions. Backends with direct native writer strategies
+acquire the writer once and pass it through the structural helpers. Built-in
+codec shortcuts require identity guards; custom codecs and dynamic values
+retain semantic streaming fallback.
 `StructuralWriteEmitter` owns traversal and null inclusion; `WriteEmitter`
 owns value dispatch, recursive helpers, codec selection and runtime fallback.
 `@CompiledBinder(implementation = Implementation.NATIVE_FIRST)` (default)
@@ -607,7 +620,7 @@ JSON null produces an empty outer wrapper; a present value delegates to
 its ordinary content plan and is wrapped directly. Missing POJO members
 retain their initial value; missing Creator arguments retain the ordinary
 Java default (null for an Optional reference). Primitive wrappers consume
-non-null scalar values without boxing. Wrapper and fully native cursors use
+non-null scalar values without boxing. Wrapper and native cursors use
 their existing null and consumption contracts. Optional composes the ordinary
 content plan, including type-level CURRENT OneOf, ValueCodec and local
 ExternalNode reads. OneOf/codec declarations on the wrapper itself remain

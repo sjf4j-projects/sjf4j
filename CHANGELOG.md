@@ -18,9 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Make `Nodes` a default-configuration facade: move structural equality/hash, duplicate detection and inspection to `NodeWalker` with `NodeConfig`, and shallow copy and numeric conversions to `NodeMapper`. Runtime Path, Patch and Schema consume the implementation layer directly; existing `Nodes` APIs remain unchanged.
 - Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; present null and ordinary access semantics are unchanged.
 - Narrow ValueRaw to codec encoding and Optional unwrapping; preserve non-codec node representations, including native external nulls and unknown values.
-- Extend Fastjson2 fully native reads to arrays, typed maps, raw OBNT graphs and guarded built-in UUID/temporal codecs.
-- Fix Fastjson2 member-name hash collisions and exact enum-name matching, and validate hybrid array element boundaries.
-- Compile complete eligible Fastjson2 read plans directly against JSONReader, retaining hybrid and explicit Portable paths; use native Jackson 3 readers for owned String and Reader input with prepared-name prefix matching.
+- Expand native CompiledBinder reads for Jackson 2/3, Fastjson2 and Gson to supported scalar roots, collections, raw OBNT graphs, POJO/creator plans and guarded built-in UUID/temporal codecs. Keep Portable and semantic fallbacks.
+- Optimize native compiled writes for Fastjson2, Gson and JSON-P; retain Jackson 2/3's measured faster concrete generator strategy with prepared names and encoded enums.
+- Fix Fastjson2 member-name hash collisions and exact enum-name matching, validate array element boundaries, and preserve null-returning codec encodings.
 - Reuse lazily compiled global schema plans in a fixed global planning environment.
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
 
@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed redundant `NodeMapper.projectValue()` and `NodeWalker.tryAccessForValueInObject()`; use `toValueRaw()` and `tryAccessForValueRawInObject()` instead. ValueRaw no longer extracts non-codec scalar representations; use strict scalar conversions or recursive Raw conversion when needed.
 - Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamics()`. Update mapper annotations and imports before regenerating; conversion semantics and defaults are unchanged.
 - Removed the unpublished `sjf4j` aggregate Gradle subproject. Depend on individual modules and use `./gradlew test` to run all module tests.
-- Jackson 2/3 compiled reads now use a unified logical cursor or a complete native read. Removed `Jackson2Parser`/`Jackson3Parser.reuseCurrentToken()` and `readCurrentString()`, and `Jackson2NameMatcher.matchNext()`. Previously generated binders that call these methods are binary-incompatible with the new backend jars and can fail with `NoSuchMethodError`. Regenerate and recompile affected CompiledBinder implementations, including those packaged in dependencies, when upgrading the backend jars.
+- Jackson 2/3 compiled reads now use Portable or native read strategies. Removed `Jackson2Parser`/`Jackson3Parser.reuseCurrentToken()` and `readCurrentString()`, and `Jackson2NameMatcher.matchNext()`. Previously generated binders that call these methods are binary-incompatible with the new backend jars and can fail with `NoSuchMethodError`. Regenerate and recompile affected CompiledBinder implementations, including those packaged in dependencies, when upgrading the backend jars.
 - Structural path Ensure and conditional writes distinguish Java null/empty Optional from native JSON null. Native null is an existing scalar; Ensure does not replace it automatically. JSON encoding, mapping, validation and RFC patch null semantics remain unchanged.
 - Removed `ExternalNode.convertContainer()`; mapping cannot construct immutable external containers.
 - Removed `ExternalNode.getAccessInObject/Array` and `putAccessInObject/Array`. Adapters provide native reads, key membership, array size and `childType()` instead; NodeWalker owns access metadata.
