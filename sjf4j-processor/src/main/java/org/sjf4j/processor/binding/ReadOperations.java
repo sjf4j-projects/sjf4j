@@ -78,7 +78,11 @@ class ReadOperations {
     void emitNativeRootValueStart(JavaWriter out, String parser) {}
 
     /** Native typed map loop. */
-    void emitNativeMapLoopStart(JavaWriter out) {
+    final void emitNativeMapLoopStart(JavaWriter out) {
+        emitNativeMapLoopStart(out, "name");
+    }
+
+    void emitNativeMapLoopStart(JavaWriter out, String name) {
         throw new UnsupportedOperationException("No native map loop");
     }
 
@@ -188,6 +192,11 @@ class ReadOperations {
     /** Returns the logical type of the pending value without consuming it. */
     final String peek(String parser) {
         return parser + ".peek()";
+    }
+
+    /** Emits the pending JSON type without consuming the value. */
+    void emitPeekType(JavaWriter out) {
+        out.line("org.sjf4j.JsonType jsonType = " + peek("parser") + ";");
     }
 
     /** Consumes a pending null if present. */

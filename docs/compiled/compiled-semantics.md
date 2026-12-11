@@ -196,7 +196,10 @@ supported, with guards for runtime-selected codec metadata where necessary. Jack
 and Fastjson2 support owned byte/stream and String/Reader inputs,
 native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
 raw OBNT graphs, and statically resolved POJO/creator plans, including recursive
-references. UUID and selected temporal codecs may use native instructions only
+references. Statically compiled JSON-type OneOf plans and Jackson2 discriminator-key
+OneOf plans may also own the native cursor when every subtype is eligible.
+Key dispatch preserves prefix replay and duplicate-discriminator checks.
+UUID and selected temporal codecs may use native instructions only
 when the initialized ValueInfo is the original built-in codec and no alternate
 JSON shape is selectable (or the format is explicit). Otherwise the whole plan falls
 back before acquiring the native cursor. Ineligible
@@ -779,9 +782,9 @@ backlog. D/Y/F changes require an explicit decision.
 
 | ID | Combination | Current mode and boundary |
 | --- | --- | --- |
-| B01 | CURRENT + JSON Type + all candidate raw shapes known | D dispatch; recurse into normal read plan per subtype |
+| B01 | CURRENT + JSON Type + all candidate raw shapes known | D dispatch; recurse into normal read plan per subtype; native cursor when all subtypes are eligible |
 | B02 | CURRENT + JSON Type + unknown raw shape (including dynamic codec/external shape) | F entire OneOf value |
-| B03 | CURRENT + discriminatorKey + accessible ordinary POJO/record, resolvable Creator, no conflicting discriminator property | D dispatch on capable backend (currently Jackson2); normal subtype-content plan after selection |
+| B03 | CURRENT + discriminatorKey + accessible ordinary POJO/record, resolvable Creator, no conflicting discriminator property | D dispatch on capable backend (currently Jackson2); normal subtype-content plan after selection, native cursor when all subtypes are eligible |
 | B04 | B03 + complex/recursive POJO, collection, codec, nested CURRENT or unknown child after discriminator | D/Y/F per normal child plan; no separate subtype restriction |
 | B05 | B03 + discriminator not first | D raw-prefix loop; Y raw buffering; D scalar/selected codec replay; F complex property conversion via NodeMapper; F explicit member/Creator OneOf via Runtime member metadata |
 | B06 | CURRENT + key + JOJO, ineligible Creator/access, writable discriminator name/alias, non-String discriminator Creator argument | F entire OneOf value under current key preflight |

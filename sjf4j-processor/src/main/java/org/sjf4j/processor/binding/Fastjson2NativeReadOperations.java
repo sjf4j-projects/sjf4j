@@ -54,10 +54,10 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    void emitNativeMapLoopStart(JavaWriter out) {
+    void emitNativeMapLoopStart(JavaWriter out, String name) {
         out.beginBlock("while (!parser.nextIfObjectEnd())");
-        out.line("String name = parser.readFieldName();");
-        out.beginBlock("if (name == null)");
+        out.line("String " + name + " = parser.readFieldName();");
+        out.beginBlock("if (" + name + " == null)");
         out.line("throw new java.io.IOException(\"Expected map member name\");");
         out.endBlock();
     }
@@ -128,6 +128,20 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     @Override
     String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
         return normalRead;
+    }
+
+    @Override
+    void emitPeekType(JavaWriter out) {
+        out.line("org.sjf4j.JsonType jsonType;");
+        out.beginBlock("switch (parser.current())");
+        out.line("case '{': jsonType = org.sjf4j.JsonType.OBJECT; break;");
+        out.line("case '[': jsonType = org.sjf4j.JsonType.ARRAY; break;");
+        out.line("case '\"': jsonType = org.sjf4j.JsonType.STRING; break;");
+        out.line("case 't': case 'f': jsonType = org.sjf4j.JsonType.BOOLEAN; break;");
+        out.line("case 'n': jsonType = org.sjf4j.JsonType.NULL; break;");
+        out.line("case '-': case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9': jsonType = org.sjf4j.JsonType.NUMBER; break;");
+        out.line("default: throw new java.io.IOException(\"Expected value but was \" + parser.current());");
+        out.endBlock();
     }
 
     @Override

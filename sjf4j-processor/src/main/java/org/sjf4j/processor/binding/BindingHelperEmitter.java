@@ -46,7 +46,7 @@ final class BindingHelperEmitter {
 
     private void emitOneOfRead(BindingValue value, GeneratedClass generated) {
         if (value.oneOfByJsonType()) {
-            generated.addHelper(names.primaryHelper(value), out -> reads.emitOneOfJsonTypeRead(out, value));
+            reads.registerOneOfHelpers(generated, value);
             return;
         }
         if (value.oneOfKey() == null) {
@@ -60,15 +60,8 @@ final class BindingHelperEmitter {
 
         String discriminator = names.field(value, "discriminator",
                 BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER");
-        generated.addField(out -> reads.emitDiscriminatorMatcher(out, discriminator, value.oneOfKey()));
-        generated.addHelper(names.primaryHelper(value), out -> reads.emitOneOfReadHelper(out, value));
-        for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
-            BindingValue compiled = value.oneOfSubtypes().get(i).compiled;
-            int index = i;
-            String helper = names.helper(value, "subtypeContent:" + index,
-                    "read" + BindingNames.simpleType(value.oneOfSubtypes().get(index).type) + "Content");
-            generated.addHelper(helper, out -> reads.emitOneOfSubtypeContent(out, value, compiled, index));
-        }
+        generated.addHelper(discriminator, out -> reads.emitDiscriminatorMatcher(out, discriminator, value.oneOfKey()));
+        reads.registerOneOfHelpers(generated, value);
     }
 
     static String oneOfInfoSource(CompilationContext context, BindingValue value) {

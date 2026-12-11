@@ -84,10 +84,10 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return supportType + "." + method + "(" + parser + ", " + exactNumbers + ")";
     }
 
-    @Override void emitNativeMapLoopStart(JavaWriter out) {
+    @Override void emitNativeMapLoopStart(JavaWriter out, String name) {
         out.beginBlock("while (true)");
-        out.line("String name = parser." + (jackson2 ? "nextFieldName" : "nextName") + "();");
-        out.beginBlock("if (name == null)");
+        out.line("String " + name + " = parser." + (jackson2 ? "nextFieldName" : "nextName") + "();");
+        out.beginBlock("if (" + name + " == null)");
         out.line("if (parser.currentToken() == " + tokenType + ".END_OBJECT) break;");
         out.line("throw new java.io.IOException(\"Expected map member name\");");
         out.endBlock();
@@ -126,6 +126,24 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.line(tokenType + " token = parser.currentToken();");
         out.beginBlock("if (token == null || token == " + tokenType + "." + nameToken + ")");
         out.line("token = parser.nextToken();");
+        out.endBlock();
+    }
+
+    @Override
+    void emitPeekType(JavaWriter out) {
+        out.line("org.sjf4j.JsonType jsonType;");
+        out.beginBlock("");
+        emitPendingToken(out);
+        out.line("if (token == null) throw new java.io.IOException(\"Expected value\");");
+        out.beginBlock("switch (token)");
+        out.line("case START_OBJECT: jsonType = org.sjf4j.JsonType.OBJECT; break;");
+        out.line("case START_ARRAY: jsonType = org.sjf4j.JsonType.ARRAY; break;");
+        out.line("case VALUE_STRING: jsonType = org.sjf4j.JsonType.STRING; break;");
+        out.line("case VALUE_NUMBER_INT: case VALUE_NUMBER_FLOAT: jsonType = org.sjf4j.JsonType.NUMBER; break;");
+        out.line("case VALUE_TRUE: case VALUE_FALSE: jsonType = org.sjf4j.JsonType.BOOLEAN; break;");
+        out.line("case VALUE_NULL: jsonType = org.sjf4j.JsonType.NULL; break;");
+        out.line("default: throw new java.io.IOException(\"Expected value but was \" + token);");
+        out.endBlock();
         out.endBlock();
     }
 

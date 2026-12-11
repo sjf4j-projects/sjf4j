@@ -43,6 +43,8 @@ class CompiledOneOfComplexPrefixTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
+        assertTrue(generated.contains("BranchContentNative"), generated);
+        assertTrue(generated.contains("com.fasterxml.jackson.core.JsonParser parser"), generated);
         assertTrue(generated.contains("BranchContent"), generated);
         assertTrue(generated.contains("CtorContent"), generated);
         assertTrue(generated.contains("NodeMapper.convert"), generated);
