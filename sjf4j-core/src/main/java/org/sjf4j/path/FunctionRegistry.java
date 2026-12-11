@@ -7,6 +7,7 @@ import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.exception.RegexCompileException;
 import org.sjf4j.exception.RegexRejectedException;
 import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
@@ -126,8 +127,8 @@ public class FunctionRegistry {
                             throw new NodeException(name + "(): expected exactly 1 argument, but got " + args.length);
                         JsonType argumentType = JsonType.of(args[0]);
                         return "match".equals(name)
-                                ? PathSupport.match(target, type, args[0], argumentType, RegexEngine.DEFAULT)
-                                : PathSupport.search(target, type, args[0], argumentType, RegexEngine.DEFAULT);
+                                ? match(target, type, args[0], argumentType, RegexEngine.DEFAULT)
+                                : search(target, type, args[0], argumentType, RegexEngine.DEFAULT);
                 }
             }
             return fd.invoke(target, args);
@@ -155,12 +156,12 @@ public class FunctionRegistry {
         if (!fullMatch && !"search".equals(name)) return null;
 
         if (literal instanceof String) {
-            Regex compiled = PathSupport.compileRegex(engine, (String) literal);
-            return fullMatch ? (target, argument) -> PathSupport.match(target, JsonType.STRING, compiled)
-                    : (target, argument) -> PathSupport.search(target, JsonType.STRING, compiled);
+            Regex compiled = compileRegex(engine, (String) literal);
+            return fullMatch ? (target, argument) -> match(target, JsonType.STRING, compiled)
+                    : (target, argument) -> search(target, JsonType.STRING, compiled);
         }
-        return fullMatch ? (target, argument) -> PathSupport.match(target, JsonType.STRING, argument, JsonType.STRING, engine)
-                : (target, argument) -> PathSupport.search(target, JsonType.STRING, argument, JsonType.STRING, engine);
+        return fullMatch ? (target, argument) -> match(target, JsonType.STRING, argument, JsonType.STRING, engine)
+                : (target, argument) -> search(target, JsonType.STRING, argument, JsonType.STRING, engine);
     }
 
     /** Built-ins whose target consumes ValueRaw rather than a stored node. */
@@ -188,6 +189,51 @@ public class FunctionRegistry {
         return type.isArray() ? NodeWalker.sizeInArray(node) : null;
     }
 
+    // RFC 9535 sections 2.4.6 and 2.4.7: invalid I-Regexp patterns yield LogicalFalse.
+    // Cache that result for invalid literals without a null check on the matching path.
+    // RegexRejectedException is not a syntax error and must propagate.
+    private static final Regex NEVER_MATCH = new Regex() {
+        @Override public boolean matches(String input) { return false; }
+        @Override public boolean find(String input) { return false; }
+    };
+
+    /** Compiles an RFC 9535 function pattern; invalid patterns never match. */
+    public static Regex compileRegex(RegexEngine engine, String expression) {
+        try {
+            return engine.create(expression);
+        } catch (RegexCompileException invalidPattern) {
+            // Invalid or unsupported expressions do not match; security rejections propagate.
+            return NEVER_MATCH;
+        }
+    }
+
+    // RFC 9535: either non-string argument yields LogicalFalse.
+    public static boolean match(Object target, JsonType targetType, Object argument, JsonType argumentType, RegexEngine engine) {
+        if (targetType != JsonType.STRING || argumentType != JsonType.STRING) return false;
+        String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
+        String pattern = NodeMapper.toString(argument, NodeConfig.DEFAULT);
+        return text != null && pattern != null && compileRegex(engine, pattern).matches(text);
+    }
+
+    public static boolean search(Object target, JsonType targetType, Object argument, JsonType argumentType, RegexEngine engine) {
+        if (targetType != JsonType.STRING || argumentType != JsonType.STRING) return false;
+        String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
+        String pattern = NodeMapper.toString(argument, NodeConfig.DEFAULT);
+        return text != null && pattern != null && compileRegex(engine, pattern).find(text);
+    }
+
+    public static boolean match(Object target, JsonType targetType, Regex compiled) {
+        if (targetType != JsonType.STRING) return false;
+        String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
+        return text != null && compiled.matches(text);
+    }
+
+    public static boolean search(Object target, JsonType targetType, Regex compiled) {
+        if (targetType != JsonType.STRING) return false;
+        String text = NodeMapper.toString(target, NodeConfig.DEFAULT);
+        return text != null && compiled.find(text);
+    }
+
     // Pre-register built-in functions
     static {
         register(new FunctionDescriptor("length", (target, args) -> length(target, JsonType.of(target), args)));
@@ -195,12 +241,12 @@ public class FunctionRegistry {
         register(new FunctionDescriptor("match", (target, args) -> {
             if (args.length != 1)
                 throw new NodeException("match(): expected exactly 1 argument, but got " + args.length);
-            return PathSupport.match(target, JsonType.of(target), args[0], JsonType.of(args[0]), RegexEngine.DEFAULT);
+            return match(target, JsonType.of(target), args[0], JsonType.of(args[0]), RegexEngine.DEFAULT);
         }));
         register(new FunctionDescriptor("search", (target, args) -> {
             if (args.length != 1)
                 throw new NodeException("search(): expected exactly 1 argument, but got " + args.length);
-            return PathSupport.search(target, JsonType.of(target), args[0], JsonType.of(args[0]), RegexEngine.DEFAULT);
+            return search(target, JsonType.of(target), args[0], JsonType.of(args[0]), RegexEngine.DEFAULT);
         }));
 
         // value

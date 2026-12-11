@@ -67,11 +67,11 @@ class CompiledNavigatorArchitectureTest {
         assertTrue(source.contains("root.values()"), source);
         assertTrue(source.contains(".listIterator("), source);
         assertTrue(source.contains("root.length"), source);
-        assertTrue(source.contains("PathSupport.compileRegex("), source);
+        assertTrue(source.contains("FunctionRegistry.compileRegex("), source);
         assertTrue(source.contains(".matches(text)"), source);
         assertTrue(source.contains(".getClass() != OpenItem.class")
                 || source.contains(".getClass() != fixture.OpenItem.class"), source);
-        assertTrue(source.contains("PathSupport.match("), source);
+        assertTrue(source.contains("FunctionRegistry.match("), source);
         assertTrue(source.contains("NodeWalker.forEachObject("), source);
         assertTrue(source.contains("NodeWalker.forEachArray("), source);
         assertFalse(source.contains(".evalTruth("), source);

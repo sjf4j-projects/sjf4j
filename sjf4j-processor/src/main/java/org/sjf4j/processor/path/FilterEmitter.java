@@ -59,7 +59,7 @@ final class FilterEmitter {
                 String field = generated.names().field("FILTER_REGEX");
                 constants.put(plan, field);
                 generated.addField(out -> out.line("private static final org.sjf4j.regex.Regex " + field +
-                        " = org.sjf4j.path.PathSupport.compileRegex(" + engine + ", " +
+                        " = org.sjf4j.path.FunctionRegistry.compileRegex(" + engine + ", " +
                         JavaWriter.stringLiteral((String) plan.right.literal) + ");"));
             }
             prepareRegexHelper(plan, generated);
@@ -184,7 +184,7 @@ final class FilterEmitter {
             if (constant) {
                 out.line("return text != null && compiled." + operation + "(text);");
             } else {
-                out.line("return text != null && pattern != null && org.sjf4j.path.PathSupport.compileRegex("
+                out.line("return text != null && pattern != null && org.sjf4j.path.FunctionRegistry.compileRegex("
                         + engine + ", pattern)." + operation + "(text);");
             }
             out.endBlock();
@@ -417,7 +417,7 @@ final class FilterEmitter {
                     + valueWithKind(plan.left) + ", " + valueWithKind(plan.right) + ")";
         }
         String method = plan.kind == FilterPlan.Kind.REGEX_MATCH ? "match" : "search";
-        return "org.sjf4j.path.PathSupport." + method + "(" + target + ", "
+        return "org.sjf4j.path.FunctionRegistry." + method + "(" + target + ", "
                 + valueKind(plan.left) + ".jsonType(), "
                 + (compiled != null ? compiled : value(plan.right) + ", " + valueKind(plan.right) + ".jsonType(), " + engine) + ")";
     }
