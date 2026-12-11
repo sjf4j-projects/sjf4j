@@ -1,7 +1,6 @@
 package org.sjf4j.schema;
 
 import org.sjf4j.path.PathSegment;
-import org.sjf4j.node.NodeWalker;
 
 import java.net.URI;
 import java.util.ArrayDeque;
@@ -30,8 +29,6 @@ final class ValidationContext {
 
     // Reused for non-converted scalar children only.
     private final Instance reusedLeaf;
-    // Scratch only for Optional projection, where the contained kind is not fixed.
-    private NodeWalker.Access valueAccess;
 
     private int ignoreErrorAdding;
     private Deque<SchemaPlan> planStack;
@@ -192,11 +189,6 @@ final class ValidationContext {
 
     Instance reusedLeaf() {
         return reusedLeaf;
-    }
-
-    NodeWalker.Access valueAccess() {
-        if (valueAccess == null) valueAccess = new NodeWalker.Access();
-        return valueAccess;
     }
 
     /** Accumulates an assertion error, unless errors are being suppressed. */

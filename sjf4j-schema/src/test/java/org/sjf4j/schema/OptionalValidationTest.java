@@ -29,30 +29,29 @@ class OptionalValidationTest {
     @Test
     void instancePreservesOriginalAndReusesLeafWithoutStaleRawValue() {
         Object wrapped = Optional.of(OptionalInt.of(7));
-        ValidationContext ctx = new ValidationContext(true, false, true);
-        Instance leaf = ctx.reusedLeaf();
-        assertSame(leaf, Instance.inferLeaf(wrapped, ctx));
+        Instance leaf = Instance.infer(null);
+        assertSame(leaf, Instance.infer(wrapped, leaf));
         assertSame(wrapped, leaf.node());
         assertEquals(7, leaf.raw());
         assertEquals(JsonType.NUMBER, leaf.jsonType());
         assertFalse(leaf.kind().isValueCodec());
 
         Object empty = Optional.of(OptionalLong.empty());
-        assertSame(leaf, Instance.inferLeaf(empty, ctx));
+        assertSame(leaf, Instance.infer(empty, leaf));
         assertSame(empty, leaf.node());
         assertNull(leaf.raw());
         assertEquals(JsonType.NULL, leaf.jsonType());
         assertFalse(leaf.kind().isValueCodec());
 
-        assertSame(leaf, Instance.inferLeaf("plain", ctx));
+        assertSame(leaf, Instance.infer("plain", leaf));
         assertEquals("plain", leaf.node());
         assertEquals("plain", leaf.raw());
         assertEquals(JsonType.STRING, leaf.jsonType());
-        assertSame(leaf, Instance.inferLeaf('x', ctx));
+        assertSame(leaf, Instance.infer('x', leaf));
         assertEquals(NodeKind.VALUE_STRING_CHARACTER, leaf.kind());
-        assertSame(leaf, Instance.inferLeaf(Thread.State.NEW, ctx));
+        assertSame(leaf, Instance.infer(Thread.State.NEW, leaf));
         assertEquals(NodeKind.VALUE_STRING_ENUM, leaf.kind());
-        assertSame(leaf, Instance.inferLeaf(1, ctx));
+        assertSame(leaf, Instance.infer(1, leaf));
         assertEquals(NodeKind.VALUE_NUMBER, leaf.kind());
 
         JsonObject object = JsonObject.of("x", 1);
@@ -62,6 +61,15 @@ class OptionalValidationTest {
         assertSame(object, instance.raw());
         assertEquals(JsonType.OBJECT, instance.jsonType());
         assertFalse(instance.kind().isValueCodec());
+
+        Bean bean = new Bean();
+        Object wrappedBean = Optional.of(Optional.of(bean));
+        Instance pojo = Instance.infer(wrappedBean, leaf);
+        assertNotSame(leaf, pojo);
+        assertSame(wrappedBean, pojo.node());
+        assertSame(bean, pojo.raw());
+        assertEquals(NodeKind.OBJECT_POJO, pojo.kind());
+        assertSame(org.sjf4j.meta.TypeRegistry.registerTypeInfo(Bean.class), pojo.typeInfo());
     }
 
     @Test
