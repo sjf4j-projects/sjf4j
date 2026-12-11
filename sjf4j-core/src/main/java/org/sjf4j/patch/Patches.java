@@ -279,7 +279,26 @@ public final class Patches {
             JsonType sourceJt = JsonType.of(source);
             JsonType targetJt = JsonType.of(target);
             if (sourceJt.isObject() && targetJt.isObject()) {
-                _diffObject(operations, ps, source, target, arrayDiff);
+                if (!((source instanceof Map || source.getClass() == JsonObject.class)
+                        && (target instanceof Map || target.getClass() == JsonObject.class))
+                        && _diffCodecObject(operations, ps, source, target, arrayDiff)) {
+                    return;
+                }
+                NodeWalker.forEachObject(source, (k, v) -> {
+                    PathSegment cps = new PathSegment.Name(ps, k);
+                    if (NodeWalker.containsInObject(target, k)) {
+                        Object newTarget = NodeWalker.getInObject(target, k);
+                        _diff(operations, cps, v, newTarget, false, arrayDiff);
+                    } else {
+                        operations.add(new PatchOperation(PatchOperation.STD_REMOVE, JsonPointer.fromLast(cps), null, null));
+                    }
+                });
+                NodeWalker.forEachObject(target, (k, v) -> {
+                    if (!NodeWalker.containsInObject(source, k)) {
+                        PathSegment cps = new PathSegment.Name(ps, k);
+                        operations.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.fromLast(cps), v, null));
+                    }
+                });
             } else if (sourceJt.isArray() && targetJt.isArray()
                     && !(Optionals.unwrapAll(source) instanceof Set)
                     && !(Optionals.unwrapAll(target) instanceof Set)) {
@@ -298,21 +317,24 @@ public final class Patches {
         }
     }
 
-    private static void _diffObject(List<PatchOperation> operations, PathSegment ps, Object source, Object target,
-                                    ArrayDiff arrayDiff) {
+    // Handle only explicit property codec contexts. Ordinary objects use the
+    // direct recursive traversal, without capturing metadata in their callbacks.
+    private static boolean _diffCodecObject(List<PatchOperation> operations, PathSegment ps,
+                                            Object source, Object target, ArrayDiff arrayDiff) {
         PojoInfo sourcePojo = _diffPojoInfo(source);
         PojoInfo targetPojo = _diffPojoInfo(target);
-        if (sourcePojo != targetPojo && (_hasPropertyCodec(sourcePojo) || _hasPropertyCodec(targetPojo))) {
+        if (!_hasPropertyCodec(sourcePojo) && !_hasPropertyCodec(targetPojo)) return false;
+        if (sourcePojo != targetPojo) {
             if (!NodeWalker.equals(source, target, NodeConfig.DEFAULT)) {
                 operations.add(new PatchOperation(PatchOperation.STD_REPLACE, JsonPointer.fromLast(ps), target, null));
             }
-            return;
+            return true;
         }
         NodeWalker.forEachObject(source, (k, v) -> {
             PathSegment cps = new PathSegment.Name(ps, k);
             if (NodeWalker.containsInObject(target, k)) {
                 Object newTarget = NodeWalker.getInObject(target, k);
-                PropertyInfo property = sourcePojo == null ? null : sourcePojo.getPropertyNoAlias(k);
+                PropertyInfo property = sourcePojo.getPropertyNoAlias(k);
                 ValueInfo codec = property == null ? null : property.valueInfo;
                 if (codec == null) {
                     _diff(operations, cps, v, newTarget, false, arrayDiff);
@@ -336,6 +358,7 @@ public final class Patches {
                 operations.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.fromLast(cps), v, null));
             }
         });
+        return true;
     }
 
     private static PojoInfo _diffPojoInfo(Object node) {

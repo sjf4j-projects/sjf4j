@@ -161,6 +161,29 @@ class PatchDiffTest {
         }
     }
 
+    @Test
+    void ordinaryObjectDiffAndWrappedCodecObjectsKeepTheirContracts() {
+        for (Patches.ArrayDiff algorithm : Patches.ArrayDiff.values()) {
+            Map<String, Object> source = new LinkedHashMap<>();
+            source.put("remove", 1);
+            source.put("change", list(1, 2, 3));
+            JsonObject target = JsonObject.of("change", list(0, 1, 2, 3), "add", null);
+            assertRoundTrip(source, target, algorithm);
+            assertRoundTrip(target, source, algorithm);
+            assertRoundTrip(Optional.of(source), Optional.of(target), algorithm);
+
+            Event first = new Event();
+            first.when = Instant.ofEpochMilli(1234);
+            Event second = new Event();
+            second.when = Instant.ofEpochMilli(5678);
+            JsonPatch patch = JsonPatch.diff(Optional.of(first), Optional.of(second), algorithm);
+            assertEquals(1, patch.size());
+            assertEquals("/when", op(patch, 0).getPath().toString());
+            assertSame(second.when, op(patch, 0).getValue());
+            assertRoundTrip(Optional.of(first), Optional.of(second), algorithm);
+        }
+    }
+
     static class Event {
         @NodeProperty(valueFormat = "epochMillis")
         public Instant when;
