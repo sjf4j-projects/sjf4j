@@ -28,8 +28,8 @@ class CompiledBinderNamingTest {
                 String generated = result.generatedSource("fixture/Binder_Impl.java");
                 String used = include ? "IncludeNulls" : "OmitNulls";
                 String unused = include ? "OmitNulls" : "IncludeNulls";
-                assertTrue(generated.contains("private static void _writeStringMember" + used + "("), generated);
-                assertFalse(generated.contains("private static void _writeStringMember" + unused + "("), generated);
+                assertTrue(generated.contains("NativeWriteSupport.writeStringMember" + used + "("), generated);
+                assertFalse(generated.contains("NativeWriteSupport.writeStringMember" + unused + "("), generated);
                 assertFalse(generated.contains("private static void _writeString("), generated);
             }
         }
@@ -59,8 +59,8 @@ class CompiledBinderNamingTest {
     private static void assertEqualsPolicyHelper(String generated, boolean include) {
         String used = include ? "IncludeNulls" : "OmitNulls";
         String unused = include ? "OmitNulls" : "IncludeNulls";
-        assertTrue(generated.contains("private static void _writeStringMember" + used + "("), generated);
-        assertFalse(generated.contains("private static void _writeStringMember" + unused + "("), generated);
+        assertTrue(generated.contains("NativeWriteSupport.writeStringMember" + used + "("), generated);
+        assertFalse(generated.contains("NativeWriteSupport.writeStringMember" + unused + "("), generated);
         assertFalse(generated.contains("private static void _writeString("), generated);
     }
 
@@ -118,7 +118,8 @@ class CompiledBinderNamingTest {
                 assertTrue(generated.contains("BEAN_NAME2"), backend);
             }
             if ("JACKSON2".equals(backend)) {
-                assertTrue(generated.contains("_writeStringMemberIncludeNulls2("), backend);
+                assertTrue(generated.contains("Jackson2NativeWriteSupport.writeStringMemberIncludeNulls("), backend);
+                assertFalse(generated.contains("_writeStringMemberIncludeNulls2("), backend);
                 assertFalse(generated.contains("private static void _writeStringMemberOmitNulls("), backend);
             }
             if ("FASTJSON2".equals(backend)) {

@@ -50,7 +50,8 @@ class WriteOperationsTest {
             WriteOperations jsonp = WriteOperations.forBackend(Backend.JSONP);
             j2.writeName(out, "id", "ID");
             j3.writeName(out, "id", "ID");
-            j3.writeStringMember(out, "writeMember", "ID", "value");
+            j3.writeStringMember(out, true, "ID", "value");
+            j3.writeStringMember(out, false, "ID", "value");
             f8.writeName(out, "abcdefghi", "ID");
             f8.writeName(out, "名字", "ID");
             f16.writeName(out, "名字", "ID");
@@ -63,7 +64,8 @@ class WriteOperationsTest {
         String code = source.toString();
         assertTrue(code.contains("nativeGenerator.writeFieldName(ID);"));
         assertTrue(code.contains("nativeGenerator.writeName(ID);"));
-        assertTrue(code.contains("writeMember(nativeGenerator, ID, value);"));
+        assertTrue(code.contains("Jackson3NativeWriteSupport.writeStringMemberIncludeNulls(nativeGenerator, ID, value);"));
+        assertTrue(code.contains("Jackson3NativeWriteSupport.writeStringMemberOmitNulls(nativeGenerator, ID, value);"));
         assertTrue(code.contains("nativeGenerator.writeName9Raw(ID.rawName0, (int) ID.rawName1);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf8);"));
         assertTrue(code.contains("nativeGenerator.writeNameRaw(ID.rawNameUtf16);"));
