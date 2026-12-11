@@ -22,8 +22,9 @@ class WriteOperations {
             case FASTJSON2:
                 return fastjson2(true);
             case GSON:
+                return new PortableWriteOperations(backend);
             case JSONP:
-                return new OtherNativeWriteOperations(backend == Backend.GSON);
+                return new JsonpWriteOperations();
             case SIMPLE:
                 return new WriteOperations("org.sjf4j.binding.CompiledName", true);
             case SNAKE:

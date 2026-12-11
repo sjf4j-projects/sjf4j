@@ -15,7 +15,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Gson and JSON-P emit structure natively, with localized Codec/Runtime fallback. */
+/** Portable Gson and native JSON-P preserve the same write semantics. */
 class CompiledGsonJsonpUnifiedWriteTest {
 
     @Test
@@ -67,10 +67,11 @@ class CompiledGsonJsonpUnifiedWriteTest {
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
-            assertTrue(generated.contains("instanceof RandomAccess"), backend);
-            assertTrue(generated.contains("_writeString(nativeGenerator,"), backend);
-            assertTrue(generated.contains("generator.nativeGenerator()"), backend);
-            assertTrue(generated.contains("_writeAnimalList(generator, nativeGenerator, animals);"), backend);
+            boolean jsonp = backend.equals("JSONP");
+            assertEquals(jsonp, generated.contains("instanceof RandomAccess"), backend);
+            assertEquals(jsonp, generated.contains("_writeString(nativeGenerator,"), backend);
+            assertEquals(jsonp, generated.contains("generator.nativeGenerator()"), backend);
+            if (jsonp) assertTrue(generated.contains("_writeAnimalList(generator, nativeGenerator, animals);"), backend);
             assertFalse(generated.contains("this.config.includeNulls"), backend);
             assertTrue(generated.contains("StreamingIO.writeNode(generator,"), backend);
             assertFalse(generated.contains("StructuralWriteEmitter"), backend);

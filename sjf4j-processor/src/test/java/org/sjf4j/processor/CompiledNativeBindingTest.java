@@ -55,11 +55,12 @@ class CompiledNativeBindingTest {
         assertTrue(result.success, result.diagnostics());
         String nativeSource = result.generatedSource("fixture/Binder_Impl.java");
         String portableSource = result.generatedSource("fixture/Portable_Impl.java");
-        assertTrue(nativeSource.contains("_readModelNative("), nativeSource);
-        assertTrue(nativeSource.contains(".nativeParser()"), nativeSource);
-        assertTrue(nativeSource.contains("ValueCodec.UUID_CODEC"), nativeSource);
+        boolean gson = backend.equals("GSON");
+        assertEquals(!gson, nativeSource.contains("_readModelNative("), nativeSource);
+        assertEquals(!gson, nativeSource.contains(".nativeParser()"), nativeSource);
+        if (!gson) assertTrue(nativeSource.contains("ValueCodec.UUID_CODEC"), nativeSource);
         boolean jackson = backend.startsWith("JACKSON");
-        assertEquals(jackson ? 0 : 1,
+        assertEquals(jackson || gson ? 0 : 1,
                 nativeSource.split("\\.nativeGenerator\\(\\)", -1).length - 1, nativeSource);
         assertFalse(portableSource.contains(".nativeParser()"), portableSource);
         assertFalse(portableSource.contains(".nativeGenerator()"), portableSource);

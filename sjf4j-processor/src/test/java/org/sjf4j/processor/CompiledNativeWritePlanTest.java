@@ -46,12 +46,12 @@ class CompiledNativeWritePlanTest {
                         .contains(".nativeGenerator()"), backend);
             } else {
                 assertFalse(body(generated, "String writeAny(").contains(".nativeGenerator()"), backend);
-                assertEquals(!backend.startsWith("JACKSON"),
+                assertEquals(backend.equals("JSONP") || fastjson,
                         body(generated, "String writeNumber(").contains(".nativeGenerator()"), backend);
             }
             String bean = body(generated, "private void _writeBean" + suffix + "(");
             assertFalse(bean.contains(".nativeGenerator()"), backend);
-            assertEquals(!backend.startsWith("JACKSON"), bean.contains(" nativeGenerator,"), backend);
+            assertEquals(backend.equals("JSONP") || fastjson, bean.contains(" nativeGenerator,"), backend);
             assertFalse(bean.contains("codecValue == null"), backend);
             assertTrue(bean.contains("rawValue == null"), backend);
             assertTrue(bean.contains(".streamGenerator.write("), backend);

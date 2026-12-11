@@ -21,12 +21,6 @@ public final class GsonGenerator extends StreamingGenerator {
         this.writer = Asserts.notNull(writer, "writer");
     }
 
-    /**
-     * Native Gson writer for compiled binding hot paths.
-     * @return the native writer
-     */
-    public JsonWriter nativeGenerator() { return writer; }
-
     @Override
     public void beginObject() throws IOException {
         writer.beginObject();
