@@ -1,7 +1,7 @@
 name: Users write JIT isolation (PR 623)
 on:
   push:
-    branches: [benchmark/users-write-jit-623]
+    branches: [benchmark/users-write-jit-623-v2]
 permissions:
   contents: read
 jobs:
@@ -57,18 +57,30 @@ jobs:
             classes="$RUNNER_TEMP/variants/$variant-classes"
             mkdir -p "$classes"
             javac -proc:none -cp "$current" -d "$classes" "$src"
-            jar="$RUNNER_TEMP/variants/$variant.jar"
-            cp "$current" "$jar"
-            jar --update --file "$jar" -C "$classes" .
-            javap -classpath "$jar" -p -c "org.sjf4j.testbench.binding.fabien.$name" > "results/$variant-bytecode.txt"
+            javap -classpath "$classes:$current" -p -c "org.sjf4j.testbench.binding.fabien.$name" > "results/$variant-bytecode.txt"
+          done
+      - name: Verify each classpath variant with forked JMH smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          for rev in cursor static concrete; do
+            cp="$RUNNER_TEMP/variants/$rev-classes:$RUNNER_TEMP/variants/current.jar"
+            java -cp "$cp" org.openjdk.jmh.Main 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
+              -p backend="$BACKEND" -p implementation=compiled -p model=users -p shape=pojo \
+              -p sizeKb=1 -p seed=12345 -f 1 -wi 0 -i 1 -r 100ms -foe true \
+              -jvmArgsAppend '-Xlog:class+load=info' > "results/smoke-$rev.log" 2>&1
+            grep -F "source: file:$RUNNER_TEMP/variants/$rev-classes/" "results/smoke-$rev.log" | grep 'FabienBindings.*_Impl'
           done
       - name: Measure Users POJO write only
         shell: bash
         run: |
           set -euo pipefail
           for rev in original current cursor static concrete; do
-            jar="$RUNNER_TEMP/variants/$rev.jar"
-            java -jar "$jar" 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
+            cp="$RUNNER_TEMP/variants/$rev.jar"
+            if [[ "$rev" != original && "$rev" != current ]]; then
+              cp="$RUNNER_TEMP/variants/$rev-classes:$RUNNER_TEMP/variants/current.jar"
+            fi
+            java -cp "$cp" org.openjdk.jmh.Main 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
               -p backend="$BACKEND" -p implementation=native,runtime,compiled,blackbird \
               -p model=users -p shape=pojo -p sizeKb=1,10,100 -p seed=12345 \
               -f 3 -wi 4 -i 3 -w 1s -r 1s -prof gc -foe true -rf json -rff "results/$rev.json" \
@@ -79,8 +91,12 @@ jobs:
         run: |
           set -euo pipefail
           for rev in original current cursor static concrete; do
+            cp="$RUNNER_TEMP/variants/$rev.jar"
+            if [[ "$rev" != original && "$rev" != current ]]; then
+              cp="$RUNNER_TEMP/variants/$rev-classes:$RUNNER_TEMP/variants/current.jar"
+            fi
             for size in 1 10; do
-              java -jar "$RUNNER_TEMP/variants/$rev.jar" 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
+              java -cp "$cp" org.openjdk.jmh.Main 'org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write' \
                 -p backend="$BACKEND" -p implementation=compiled -p model=users -p shape=pojo -p sizeKb="$size" -p seed=12345 \
                 -f 1 -wi 5 -i 1 -w 1s -r 1s -foe true \
                 -jvmArgsAppend '-XX:+UnlockDiagnosticVMOptions -XX:+PrintCompilation -XX:+PrintInlining' \
@@ -88,7 +104,7 @@ jobs:
             done
           done
       - name: Summarize complete-fork ratios
-        if: always()
+        if: success()
         shell: bash
         run: |
           python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
