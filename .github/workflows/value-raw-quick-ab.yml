@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - ".github/workflows/value-raw-quick-ab.yml"
+      - "sjf4j-core/src/main/java/org/sjf4j/path/FilterExpr.java"
 
 permissions:
   contents: read

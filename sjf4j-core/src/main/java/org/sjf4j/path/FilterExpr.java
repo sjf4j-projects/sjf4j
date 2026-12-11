@@ -578,7 +578,7 @@ public interface FilterExpr {
         return _compare(op, a, ak, b, bk);
     }
 
-    private static boolean _compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
+    static boolean _compare(Op op, Object a, NodeKind ak, Object b, NodeKind bk) {
         if (a == NodeWalker.MISSING || b == NodeWalker.MISSING) {
             boolean bothMissing = a == NodeWalker.MISSING && b == NodeWalker.MISSING;
             switch (op) {
@@ -637,7 +637,7 @@ public interface FilterExpr {
         return _testOrder(op, order);
     }
 
-    private static boolean _testOrder(Op op, int order) {
+    static boolean _testOrder(Op op, int order) {
         switch (op) {
             case GT: return order > 0;
             case GE: return order >= 0;
