@@ -1,4 +1,4 @@
-# Temporary diagnostics for PR #626; remove before merging.
+# Temporary diagnostics for PR #631; restore this workflow before merging.
 name: Schema ValueRaw Quick A/B
 
 on:
@@ -17,17 +17,17 @@ concurrency:
 
 jobs:
   benchmark:
-    if: github.head_ref == 'refactor/schema-instance-valueraw'
+    if: github.head_ref == 'refactor/schema-scalar-value-raw'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        group: [validation, roundtrip]
+        group: [validation, roundtrip, path-map, path-jsonnode, path-pojo]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3c1488f264c07c2c29b4593f168221d70b8e74d4
+          ref: 7baecd9b993c0e0b13f07c8b560ed33ea00043e5
           path: baseline
       - uses: actions/checkout@v4
         with:
@@ -52,7 +52,11 @@ jobs:
           set -euo pipefail
           group="${{ matrix.group }}"
           for side in baseline candidate; do
-            (cd "$side" && SCHEMA_SKIP_BUILD=1 bash scripts/benchmark-schema.sh quick "$group" "../results/$side")
+            if [[ "$group" == path-* ]]; then
+              (cd "$side" && PATH_SKIP_BUILD=1 bash scripts/benchmark-path.sh quick "${group#path-}" "../results/$side")
+            else
+              (cd "$side" && SCHEMA_SKIP_BUILD=1 bash scripts/benchmark-schema.sh quick "$group" "../results/$side")
+            fi
           done
       - name: Summarize diagnostic ratios and allocation
         shell: bash
@@ -60,6 +64,29 @@ jobs:
           python3 - "${{ matrix.group }}" <<'PY' | tee results/report.md >> "$GITHUB_STEP_SUMMARY"
           import json, sys
           group = sys.argv[1]
+          if group.startswith("path-"):
+              shape = group[5:]
+              def path_rows(side):
+                  with open(f"results/{side}/path-{shape}.json") as f:
+                      return {(r["benchmark"].rsplit(".", 1)[1], r["params"]["sizeKb"]): r
+                              for r in json.load(f)}
+              before, after = path_rows("baseline"), path_rows("candidate")
+              assert before.keys() == after.keys()
+              print("## Path Quick A/B (same runner; diagnostic only)")
+              print("| Query | Size | Reference / measured | Before | After | Relative change | Measured B/op before | After |")
+              print("|---|---:|---|---:|---:|---:|---:|---:|")
+              for query in ("direct", "wildcard", "filter", "descendant", "slice"):
+                  for size in ("1", "10", "100"):
+                      pairs = [("runtime", "compiled")] if shape == "pojo" else [
+                          ("jayway", "runtime"), ("jayway", "compiled")]
+                      for reference, measured in pairs:
+                          a, b = (f"{shape}_{query}_{reference}", size), (f"{shape}_{query}_{measured}", size)
+                          old = before[a]["primaryMetric"]["score"] / before[b]["primaryMetric"]["score"]
+                          new = after[a]["primaryMetric"]["score"] / after[b]["primaryMetric"]["score"]
+                          alloc1 = before[b]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+                          alloc2 = after[b]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+                          print(f"| {query} | {size} KiB | {reference} / {measured} | {old:.3f}x | {new:.3f}x | {(new/old-1)*100:+.1f}% | {alloc1:.1f} | {alloc2:.1f} |")
+              sys.exit(0)
           def read(side):
               with open(f"results/{side}/schema-{group}.json") as f:
                   return {r["benchmark"].rsplit(".", 1)[1]: r for r in json.load(f)}
