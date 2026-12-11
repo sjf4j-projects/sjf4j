@@ -111,11 +111,6 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native matcher");
     }
 
-    /** Whether the cursor can match a declared discriminator name directly. */
-    boolean supportsDiscriminatorMatcher() {
-        return false;
-    }
-
     /** Whether this cursor uses compiled property-name matching. */
     boolean usesNameMatcher() {
         return false;
@@ -231,7 +226,7 @@ class ReadOperations {
     }
 
     /** Returns the current object name. */
-    final String currentName(String parser) {
+    String currentName(String parser) {
         return parser + ".currentName()";
     }
 
@@ -257,9 +252,14 @@ class ReadOperations {
     }
 
     /** Matches a single discriminator; a miss leaves the actual member pending for prefix replay. */
-    void emitDiscriminatorLoopStart(JavaWriter out, String matcher) {
-        out.line("int nameIndex;");
-        out.beginBlock("while ((nameIndex = " + logicalNameMatch(matcher, "0") + ") != " + nameEnd() + ")");
+    void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
+        if (usesNameMatcher()) {
+            out.line("int nameIndex;");
+            out.beginBlock("while ((nameIndex = " + logicalNameMatch(matcher, "0") + ") != " + nameEnd() + ")");
+        } else {
+            emitNameLoopStart(out);
+            out.line("int nameIndex = " + JavaWriter.stringLiteral(key) + ".equals(name) ? 0 : -1;");
+        }
     }
 
     final String nameEnd() {
@@ -307,7 +307,9 @@ class ReadOperations {
 
     /** Emits a single-name matcher for a supported native discriminator path. */
     void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
-        throw new UnsupportedOperationException("No native discriminator matcher");
+        String type = matcherType();
+        out.line("private static final " + type + " " + field + " = new " + type
+                + "(" + JavaWriter.stringLiteral(key) + ");");
     }
 
     /** Whether packed name dispatch is available for this cursor. */

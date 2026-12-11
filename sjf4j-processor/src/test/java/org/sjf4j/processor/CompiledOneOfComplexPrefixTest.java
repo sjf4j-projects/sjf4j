@@ -1,6 +1,8 @@
 package org.sjf4j.processor;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import java.lang.reflect.InvocationTargetException;
 
 import java.net.URLClassLoader;
 import java.lang.reflect.Method;
@@ -12,8 +14,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CompiledOneOfComplexPrefixTest {
 
-    @Test
-    void readsComplexAndRecursiveSubtypesRegardlessOfDiscriminatorPosition() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"JACKSON2,NATIVE_FIRST", "JACKSON2,PORTABLE", "JACKSON3,NATIVE_FIRST", "JACKSON3,PORTABLE",
+            "FASTJSON2,NATIVE_FIRST", "FASTJSON2,PORTABLE"})
+    void readsComplexAndRecursiveSubtypesRegardlessOfDiscriminatorPosition(String backend, String implementation) throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Variant.java",
                 "package fixture; import org.sjf4j.annotation.node.*; import java.util.*; "
@@ -38,14 +42,18 @@ class CompiledOneOfComplexPrefixTest {
                         + "{ this.values=values; this.shape=shape; } } }");
         sources.put("fixture/Binder.java",
                 "package fixture; import org.sjf4j.annotation.binding.*; "
-                        + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binder { "
+                        + "@CompiledBinder(backend=Backend." + backend + ",implementation=Implementation." + implementation + ") public interface Binder { "
                         + "@Read Variant read(String json); @Read Variant readBytes(byte[] json); }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Binder_Impl.java");
-        assertTrue(generated.contains("BranchContentNative"), generated);
-        assertTrue(generated.contains("JsonParser parser"), generated);
-        assertTrue(generated.contains(".serializedName(0)"), generated);
+        if ("NATIVE_FIRST".equals(implementation)) {
+            assertTrue(generated.contains("BranchContentNative"), generated);
+            assertTrue(generated.contains(".nativeParser()"), generated);
+            if ("JACKSON2".equals(backend)) assertTrue(generated.contains(".serializedName(0)"), generated);
+        } else {
+            assertFalse(generated.contains("BranchContentNative"), generated);
+        }
         assertTrue(generated.contains("BranchContent"), generated);
         assertTrue(generated.contains("CtorContent"), generated);
         assertTrue(generated.contains("NodeMapper.convert"), generated);
@@ -76,6 +84,13 @@ class CompiledOneOfComplexPrefixTest {
                     assertEquals(6, number(field(root, "shape")));
                     assertEquals(7, number(field(root, "keyed")));
                 }
+            }
+            for (String invalid : List.of("{\"kind\":\"leaf\",\"n\":1,\"kind\":\"leaf\"}",
+                    "{\"n\":1,\"kind\":\"leaf\",\"kind\":\"leaf\"}",
+                    "{\"kind\":\"unknown\"}", "{}")) {
+                assertThrows(InvocationTargetException.class, () -> read.invoke(binder, invalid), invalid);
+                assertThrows(InvocationTargetException.class, () -> readBytes.invoke(binder,
+                        (Object) invalid.getBytes(java.nio.charset.StandardCharsets.UTF_8)), invalid);
             }
             for (String json : new String[]{"{\"kind\":\"ctor\",\"values\":[{\"n\":8}],\"shape\":{\"n\":9},\"after\":10}",
                     "{\"values\":[{\"n\":8}],\"shape\":{\"n\":9},\"after\":10,\"kind\":\"ctor\"}"}) {

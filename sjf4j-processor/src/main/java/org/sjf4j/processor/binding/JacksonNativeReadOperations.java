@@ -246,8 +246,11 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     /** Probe the prepared discriminator on every member; a failed probe already advanced. */
     @Override
-    void emitDiscriminatorLoopStart(JavaWriter out, String matcher) {
-        if (!jackson2) throw new UnsupportedOperationException("No native discriminator matcher");
+    void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
+        if (!jackson2) {
+            emitJackson3DiscriminatorLoop(out, matcher);
+            return;
+        }
         out.beginBlock("while (true)");
         out.line("int nameIndex;");
         out.beginBlock("if (parser.nextFieldName(" + matcher + ".serializedName(0)))");
@@ -258,6 +261,29 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.line("if (nameToken == " + tokenType + ".END_OBJECT) break;");
         out.beginBlock("if (nameToken != " + tokenType + ".FIELD_NAME)");
         out.line("throw new java.io.IOException(\"Expected discriminator field name but was \" + nameToken);");
+        out.endBlock();
+        out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
+        out.endBlock();
+        out.line("parser.nextToken();");
+    }
+
+    private void emitJackson3DiscriminatorLoop(JavaWriter out, String matcher) {
+        out.beginBlock("while (true)");
+        out.line("int nameIndex;");
+        if (characterInput) {
+            out.beginBlock("if (parser.nextName(" + matcher + ".serializedName(0)))");
+            out.line("nameIndex = 0;");
+            out.endBlock(" else {");
+            out.indent();
+            out.line("nameIndex = parser.currentNameMatch(" + matcher + ".nativeMatcher());");
+            out.endBlock();
+        } else {
+            out.line("nameIndex = parser.nextNameMatch(" + matcher + ".nativeMatcher());");
+        }
+        out.beginBlock("if (nameIndex < 0)");
+        out.line("if (nameIndex == " + MATCHER + ".MATCH_END_OBJECT) break;");
+        out.beginBlock("if (nameIndex != " + MATCHER + ".MATCH_UNKNOWN_NAME)");
+        emitUnexpectedName(out);
         out.endBlock();
         out.line("nameIndex = " + matcher + ".fallback(parser.currentName());");
         out.endBlock();

@@ -272,8 +272,14 @@ final class ReadEmitter {
         }
     }
 
-    void emitDiscriminatorMatcher(JavaWriter out, String field, String key) {
-        operations.emitDiscriminatorMatcher(out, field, key);
+    void registerDiscriminatorMatcher(GeneratedClass generated, BindingValue value) {
+        if (!operations.usesNameMatcher()) return;
+        String field = discriminatorMatcher(value);
+        generated.addHelper(field, out -> operations.emitDiscriminatorMatcher(out, field, value.oneOfKey()));
+    }
+
+    private String discriminatorMatcher(BindingValue value) {
+        return names.field(value, "discriminator", BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER");
     }
 
     boolean packedNames() {
@@ -441,8 +447,8 @@ final class ReadEmitter {
         out.line("String[] prefixNames = null;");
         out.line("Object[] prefixValues = null;");
         out.line("int prefixSize = 0;");
-        cursor.emitDiscriminatorLoopStart(out, names.field(value, "discriminator",
-                BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER"));
+        cursor.emitDiscriminatorLoopStart(out, cursor.usesNameMatcher() ? discriminatorMatcher(value) : null,
+                value.oneOfKey(), cursor.nativeOnly() && cursor.packedNames() ? packedNameGuardField() : null);
         out.beginBlock("if (nameIndex == 0)");
         String raw = cursor.nativeOnly() ? cursor.nativeRawRead("parser", BindingValue.Kind.RUNTIME, exactNumbers)
                 : cursor.readRaw("parser", readConfig());
@@ -712,7 +718,7 @@ final class ReadEmitter {
         }
         if (cursor.packedNames() && !value.properties().isEmpty()) {
             if (cursor.nativeOnly()) {
-                emitNativePackedProperties(out, value, cursor, creator);
+                emitNativePackedProperties(out, value, cursor, consumedDiscriminator, creator);
             } else {
                 emitPackedProperties(out, value, consumedDiscriminator, creator);
             }
@@ -734,7 +740,7 @@ final class ReadEmitter {
 
     /** Native packed dispatch shares the ordinary assignment and recursive read plan. */
     private void emitNativePackedProperties(JavaWriter out, BindingValue value, ReadOperations cursor,
-                                            boolean creator) {
+                                            String consumedDiscriminator, boolean creator) {
         cursor.emitPackedObjectLoopStart(out);
         List<String> propertyNames = new ArrayList<>();
         for (BindingProperty property : value.properties()) propertyNames.add(property.name());
@@ -743,9 +749,10 @@ final class ReadEmitter {
             emitPropertyReadExpression(out, property, "value",
                     readExpression(property.value(), "parser", cursor));
         });
-        if (creator) {
+        if (creator || consumedDiscriminator != null) {
             cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
             out.beginBlock("if (nameIndex < 0)");
+            emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
             cursor.emitSkip(out, "parser");
             out.line("continue;");
             out.endBlock();
@@ -789,7 +796,7 @@ final class ReadEmitter {
                 emitPropertyRead(out, property, "value", "parser");
             }
         });
-        if (creator) {
+        if (creator || consumedDiscriminator != null) {
             out.line("int nameIndex = " + operations.logicalNameMatch(matcherFieldName(value), null) + ";");
             emitMatchedPojoProperty(out, value, operations, false, consumedDiscriminator);
         } else {

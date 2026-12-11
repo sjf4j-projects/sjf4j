@@ -198,7 +198,7 @@ supported, with guards for runtime-selected codec metadata where necessary. Jack
 and Fastjson2 support owned byte/stream and String/Reader inputs,
 native scalar/enum roots, Optional, Java arrays, List, Set, typed Map,
 raw OBNT graphs, and statically resolved POJO/creator plans, including recursive
-references. Statically compiled JSON-type OneOf plans and Jackson2 discriminator-key
+references. Statically compiled JSON-type OneOf plans and Jackson2/3 and Fastjson2 discriminator-key
 OneOf plans may also own the native cursor when every subtype is eligible.
 Key dispatch uses the prepared discriminator name and preserves prefix replay and duplicate-discriminator checks.
 UUID and selected temporal codecs may use native instructions only
@@ -786,7 +786,7 @@ backlog. D/Y/F changes require an explicit decision.
 | --- | --- | --- |
 | B01 | CURRENT + JSON Type + all candidate raw shapes known | D dispatch; recurse into normal read plan per subtype; native cursor when all subtypes are eligible |
 | B02 | CURRENT + JSON Type + unknown raw shape (including dynamic codec/external shape) | F entire OneOf value |
-| B03 | CURRENT + discriminatorKey + accessible ordinary POJO/record, resolvable Creator, no conflicting discriminator property | D dispatch on capable backend (currently Jackson2); normal subtype-content plan after selection, native cursor when all subtypes are eligible |
+| B03 | CURRENT + discriminatorKey + accessible ordinary POJO/record, resolvable Creator, no conflicting discriminator property | D dispatch on capable backend (currently Jackson2/3 and Fastjson2); normal subtype-content plan after selection, native cursor when all subtypes are eligible |
 | B04 | B03 + complex/recursive POJO, collection, codec, nested CURRENT or unknown child after discriminator | D/Y/F per normal child plan; no separate subtype restriction |
 | B05 | B03 + discriminator not first | D raw-prefix loop; Y raw buffering; D scalar/selected codec replay; F complex property conversion via NodeMapper; F explicit member/Creator OneOf via Runtime member metadata |
 | B06 | CURRENT + key + JOJO, ineligible Creator/access, writable discriminator name/alias, non-String discriminator Creator argument | F entire OneOf value under current key preflight |
@@ -861,7 +861,7 @@ Current overrides to the semantic matrix:
 | Boundary | Binding backend realization |
 | --- | --- |
 | JSON Type OneOf | All seven backends compile dispatch where B01 applies |
-| CURRENT key OneOf | Jackson2 implements B03-B05; other backends use F value |
+| CURRENT key OneOf | Jackson2/3 and Fastjson2 implement B03-B05; other backends use F value |
 | Java array write | Native JSON backends direct; Simple/Snake delegate |
 | Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see WriteEmitter graph checks |
 | Fastjson2 write | F whole write if native writer features disallow raw-name fast path |

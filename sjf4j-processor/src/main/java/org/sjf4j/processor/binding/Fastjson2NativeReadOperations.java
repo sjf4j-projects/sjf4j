@@ -157,6 +157,28 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
+    String currentName(String parser) {
+        return parser + ".getFieldName()";
+    }
+
+    @Override
+    void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
+        emitPackedObjectLoopStart(out);
+        String packed = packedNameMatch(key, endianField);
+        if (packed != null) {
+            out.line("int nameIndex;");
+            out.beginBlock("if (" + packed + ")");
+            out.line("nameIndex = 0;");
+            out.endBlock(" else {");
+            out.indent();
+            out.line("nameIndex = " + matcher + ".matchName(parser);");
+            out.endBlock();
+        } else {
+            emitPackedFallbackMatch(out, matcher);
+        }
+    }
+
+    @Override
     void emitPackedFallbackMatch(JavaWriter out, String matcher) {
         out.line("int nameIndex = " + matcher + ".matchName(parser);");
     }

@@ -58,9 +58,7 @@ final class BindingHelperEmitter {
             return;
         }
 
-        String discriminator = names.field(value, "discriminator",
-                BindingNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER");
-        generated.addHelper(discriminator, out -> reads.emitDiscriminatorMatcher(out, discriminator, value.oneOfKey()));
+        reads.registerDiscriminatorMatcher(generated, value);
         reads.registerOneOfHelpers(generated, value);
     }
 
