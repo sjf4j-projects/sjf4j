@@ -45,8 +45,8 @@ atomic Value and is not a structural traversal target.
 - Path filter comparisons and built-in value-consuming functions convert only the
   terminal singular value to ValueRaw, honoring property codecs. Existence and ordinary
   structural navigation retain stored nodes. Singular reads that need an
-  Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node.
-  `Access.present` remains the independent presence contract. Generated filters retain direct
+  Object-only absence result share `NodeWalker.MISSING`; it is not an OBNT node and must not enter ValueRaw conversion. Missing ValueRaw selections
+  clear node/presence and set kind to UNKNOWN. `Access.present` remains the independent presence contract. Generated filters retain direct
   property/codec access and use a shared precomputed String/Integer selector array
   for dynamic suffixes and exact-class fallbacks, without per-candidate path arrays.
   Registered external scalars remain native until consumption, avoiding eager

@@ -40,7 +40,9 @@ public interface FilterExpr {
      * can supply a known kind or preserve the kind from a ValueRaw access directly.
      */
     default Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
-        return NodeMapper.toValueRaw(eval(rootNode, currentNode, access), null, access, NodeConfig.DEFAULT);
+        Object value = eval(rootNode, currentNode, access);
+        return value == NodeWalker.MISSING ? access.missingValueRaw()
+                : NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
     }
 
     /**
@@ -96,6 +98,7 @@ public interface FilterExpr {
 
         @Override
         public Object evalValueRaw(Object rootNode, Object currentNode, NodeWalker.Access access) {
+            if (value == NodeWalker.MISSING) return access.missingValueRaw();
             if (kind == null) return NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
             access.node = value;
             access.kind = kind;
@@ -395,11 +398,14 @@ public interface FilterExpr {
                 }
                 result = FunctionRegistry.invoke(name, target, kind, values);
                 if (scalar && "value".equals(name)) {
+                    if (result == NodeWalker.MISSING) return access.missingValueRaw();
                     access.kind = kind;
                     return result;
                 }
             }
-            return scalar ? NodeMapper.toValueRaw(result, null, access, NodeConfig.DEFAULT) : result;
+            if (!scalar) return result;
+            return result == NodeWalker.MISSING ? access.missingValueRaw()
+                    : NodeMapper.toValueRaw(result, null, access, NodeConfig.DEFAULT);
         }
     }
 

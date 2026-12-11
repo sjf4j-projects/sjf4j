@@ -1,7 +1,6 @@
 package org.sjf4j.path;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeKind;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.exception.RegexCompileException;
@@ -25,11 +24,13 @@ public final class PathSupport {
     public static Object valueRaw(Object current, Object[] selectors, int start,
                                   NodeWalker.Access access) {
         int end = selectors.length;
-        if (start == end) return NodeMapper.toValueRaw(current, null, access, NodeConfig.DEFAULT);
+        if (start == end) {
+            return current == NodeWalker.MISSING ? access.missingValueRaw()
+                    : NodeMapper.toValueRaw(current, null, access, NodeConfig.DEFAULT);
+        }
         Object owner = value(current, selectors, start, end - 1, access);
         if (owner == null || owner == NodeWalker.MISSING) {
-            access.kind = NodeKind.UNKNOWN;
-            return NodeWalker.MISSING;
+            return access.missingValueRaw();
         }
         Object selector = selectors[end - 1];
         if (selector instanceof String) {
@@ -37,7 +38,8 @@ public final class PathSupport {
             return access.present ? access.node : NodeWalker.MISSING;
         }
         NodeWalker.tryAccessForGetInArray(owner, (Integer) selector, access);
-        return NodeMapper.toValueRaw(access.present ? access.node : NodeWalker.MISSING, null, access, NodeConfig.DEFAULT);
+        return access.present ? NodeMapper.toValueRaw(access.node, null, access, NodeConfig.DEFAULT)
+                : access.missingValueRaw();
     }
 
     /**

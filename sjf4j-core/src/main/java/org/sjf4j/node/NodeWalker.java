@@ -849,6 +849,14 @@ public final class NodeWalker {
          * Mutation itself may still fail, for example on an immutable container.
          */
         public boolean puttable;
+
+        /** Reports a missing ValueRaw selection without converting the absence sentinel. */
+        public Object missingValueRaw() {
+            node = null;
+            kind = NodeKind.UNKNOWN;
+            present = false;
+            return MISSING;
+        }
     }
 
     /**

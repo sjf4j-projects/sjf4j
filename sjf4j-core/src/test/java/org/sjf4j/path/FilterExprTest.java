@@ -4,8 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeKind;
-import org.sjf4j.NodeConfig;
-import org.sjf4j.node.NodeMapper;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.regex.RegexEngine;
@@ -38,8 +36,9 @@ class FilterExprTest {
         assertSame(root, PathSupport.value(root, new Object[]{"absent"}, 0, 0, access));
         assertSame(null, PathSupport.value(root, new Object[]{"nil", "absent"}, 0, 1, access));
         assertSame(null, PathSupport.value(root, new Object[]{"absent", "nil"}, 1, 2, access));
-        assertSame(NodeWalker.MISSING, NodeMapper.toValueRaw(NodeWalker.MISSING, null, access, NodeConfig.DEFAULT));
-        assertSame(NodeWalker.MISSING, access.node);
+        assertSame(NodeWalker.MISSING, access.missingValueRaw());
+        assertNull(access.node);
+        assertFalse(access.present);
         assertEquals(NodeKind.UNKNOWN, access.kind);
         assertSame(null, present.eval(root, root, access));
         assertSame(null, present.evalValueRaw(root, root, access));
@@ -50,6 +49,35 @@ class FilterExprTest {
         assertSame(null, JsonPath.parse("$.absent").getNode(root));
         assertFalse(JsonPath.parse("$.absent").contains(root));
         assertTrue(JsonPath.parse("$.nil").contains(root));
+    }
+
+    @Test
+    void missingValueRawClearsReusedAccessForEverySelector() {
+        JsonObject root = JsonObject.of("nil", null, "items", JsonArray.of(1));
+        NodeWalker.Access access = new NodeWalker.Access();
+        String[] paths = {"@.absent", "@.nil.child", "@.absent.child", "@.items[1]"};
+        Object[][] selectors = {{"absent"}, {"nil", "child"}, {"absent", "child"}, {"items", 1}};
+        for (int i = 0; i < paths.length; i++) {
+            access.node = 42;
+            access.kind = NodeKind.VALUE_NUMBER;
+            access.present = true;
+            assertSame(NodeWalker.MISSING,
+                    new FilterExpr.PathExpr(JsonPath.parse(paths[i])).evalValueRaw(root, root, access));
+            assertNull(access.node);
+            assertSame(NodeKind.UNKNOWN, access.kind);
+            assertFalse(access.present);
+
+            access.node = 42;
+            access.kind = NodeKind.VALUE_NUMBER;
+            access.present = true;
+            assertSame(NodeWalker.MISSING, PathSupport.valueRaw(root, selectors[i], 0, access));
+            assertNull(access.node);
+            assertSame(NodeKind.UNKNOWN, access.kind);
+            assertFalse(access.present);
+        }
+        assertNull(PathSupport.valueRaw(root, new Object[]{"nil"}, 0, access));
+        assertSame(NodeKind.VALUE_NULL, access.kind);
+        assertTrue(access.present);
     }
 
     @Test
@@ -69,9 +97,9 @@ class FilterExprTest {
             FilterExpr expr = new FilterExpr.LiteralExpr(literals[i]);
             assertSame(literals[i], expr.eval(null, null, access));
             assertEquals(raw[i], expr.evalValueRaw(null, null, access));
-            assertEquals(raw[i], access.node);
+            assertEquals(raw[i] == NodeWalker.MISSING ? null : raw[i], access.node);
             assertSame(kinds[i], access.kind);
-            assertTrue(access.present);
+            assertEquals(raw[i] != NodeWalker.MISSING, access.present);
         }
         FilterExpr custom = (root, current, scratch) -> Optional.of(3);
         assertEquals(3, custom.evalValueRaw(null, null, access));

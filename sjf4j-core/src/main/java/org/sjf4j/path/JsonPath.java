@@ -1,6 +1,5 @@
 package org.sjf4j.path;
 
-import org.sjf4j.NodeKind;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonArray;
@@ -1567,11 +1566,13 @@ public class JsonPath {
 
     /** Converts only the terminal selection of a singular value expression to ValueRaw. */
     Object _findValueRaw(Object container, int end, NodeWalker.Access access) {
-        if (end <= 1) return NodeMapper.toValueRaw(container, null, access, NodeConfig.DEFAULT);
+        if (end <= 1) {
+            return container == NodeWalker.MISSING ? access.missingValueRaw()
+                    : NodeMapper.toValueRaw(container, null, access, NodeConfig.DEFAULT);
+        }
         Object owner = _findOne(container, 1, end - 1, access);
         if (owner == NodeWalker.MISSING || owner == null) {
-            access.kind = NodeKind.UNKNOWN;
-            return NodeWalker.MISSING;
+            return access.missingValueRaw();
         }
         PathSegment tail = segments[end - 1];
         if (tail instanceof PathSegment.Name) {
@@ -1580,10 +1581,12 @@ public class JsonPath {
         }
         if (tail instanceof PathSegment.Index && ((PathSegment.Index) tail).pointerRaw == null) {
             NodeWalker.tryAccessForGetInArray(owner, ((PathSegment.Index) tail).index, access);
-            return NodeMapper.toValueRaw(access.present ? access.node : NodeWalker.MISSING, null, access, NodeConfig.DEFAULT);
+            return access.present ? NodeMapper.toValueRaw(access.node, null, access, NodeConfig.DEFAULT)
+                    : access.missingValueRaw();
         }
         Object value = _findOne(owner, end - 1, end, access);
-        return NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
+        return value == NodeWalker.MISSING ? access.missingValueRaw()
+                : NodeMapper.toValueRaw(value, null, access, NodeConfig.DEFAULT);
     }
 
     /**
