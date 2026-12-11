@@ -1,0 +1,100 @@
+name: OneOf eligible Native P1 Quick A/B
+on:
+  push:
+    branches: [benchmark/oneof-eligible-p1]
+permissions:
+  contents: read
+jobs:
+  ab:
+    name: ${{ matrix.backend }} / eligible OneOf
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3, fastjson2]
+    env:
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Build isolated revisions with identical benchmark source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          { lscpu; java -version 2>&1; uname -a; } | tee results/hardware.txt
+          printf '%s\n' 'before 9c04baa2542db14cfcf26c09ae25809daa09ef2d' 'after c91e9496c9916ef969ba959199da7c7104d97cf9' > results/revisions.txt
+          while read -r rev sha; do
+            dir="$RUNNER_TEMP/sjf4j-$rev"
+            git worktree add --detach "$dir" "$sha"
+            git show 'c91e9496c9916ef969ba959199da7c7104d97cf9:sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/compiled/OneOfEligibleReadBenchmark.java' > "$dir/sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/compiled/OneOfEligibleReadBenchmark.java"
+            (cd "$dir" && ./gradlew --no-daemon :sjf4j-testbench:jmhJar)
+            (
+              cd "$dir"
+              find . -path '*/build/libs/*.jar' -type f ! -name '*-jmh.jar' -printf '%s %p\n' | sort -k2
+            ) > "results/$rev-jars.txt"
+            (
+              cd "$dir"
+              find sjf4j-testbench/build/generated -name '*_Impl.java' -print0 | tar --null -T - -czf "$GITHUB_WORKSPACE/results/$rev-generated.tar.gz"
+            )
+          done < results/revisions.txt
+      - name: Run OneOf and unchanged POJO control
+        shell: bash
+        run: |
+          set -euo pipefail
+          workloads=shapeEnvelope
+          if [[ "$BACKEND" == jackson2 ]]; then workloads=keyRoot,keyEnvelope,shapeEnvelope; fi
+          case "$BACKEND" in
+            jackson2) control=Jackson2EligibleReadBenchmark ;;
+            jackson3) control=Jackson3EligibleReadBenchmark ;;
+            fastjson2) control=Fastjson2EligibleReadBenchmark ;;
+          esac
+          while read -r rev sha; do
+            jar=$(find "$RUNNER_TEMP/sjf4j-$rev/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print | head -n 1)
+            java -jar "$jar" '.*OneOfEligibleReadBenchmark.read$' -p backend="$BACKEND" -p workload="$workloads" -p input=string,bytes -p order=first,last -p implementation=compiled,portable,runtime -f 1 -wi 4 -i 3 -w 300ms -r 300ms -prof gc -foe true -rf json -rff "results/$rev.json" | tee "results/$rev.log"
+            java -jar "$jar" ".*${control}.read$" -p input=string,bytes -p order=ordered,reversed -p implementation=compiled,portable,native -f 1 -wi 4 -i 3 -w 300ms -r 300ms -prof gc -foe true -rf json -rff "results/$rev-control.json" | tee "results/$rev-control.log"
+          done < results/revisions.txt
+      - name: Report normalized ratios and allocations
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          from statistics import mean
+          for suffix, expected, reference in [("",36 if os.environ["BACKEND"]=="jackson2" else 12,"runtime"),("-control",12,"native")]:
+              results = {}
+              for rev in ("before","after"):
+                  data={}
+                  for row in json.loads(Path(f"results/{rev}{suffix}.json").read_text()):
+                      p=row["params"]
+                      key=(p.get("workload","ordinary POJO"),p["input"],p["order"],p["implementation"])
+                      raw=row["primaryMetric"]["rawData"]
+                      assert len(raw)==1 and len(raw[0])==3 and key not in data,key
+                      data[key]=(mean(raw[0]),row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
+                  assert len(data)==expected,(rev,suffix,len(data),expected)
+                  results[rev]=data
+              assert set(results["before"])==set(results["after"])
+              print(f"Quick A/B {suffix or 'eligible OneOf'}: same runner, higher is better")
+              print(f"| Case | Main Portable/Compiled | Candidate Portable/Compiled | Delta | Main {reference}/Compiled | Candidate {reference}/Compiled | Delta | Main B/op | Candidate B/op |")
+              print("|---|"+"---:|"*8)
+              for case in sorted({k[:3] for k in results["before"]}):
+                  def ratio(rev,impl):
+                      return results[rev][case+(impl,)][0]/results[rev][case+("compiled",)][0]
+                  p,q=[ratio(rev,"portable") for rev in ("before","after")]
+                  n,m=[ratio(rev,reference) for rev in ("before","after")]
+                  a,b=[results[rev][case+("compiled",)][1] for rev in ("before","after")]
+                  print(f"| {'/'.join(case)} | {p:.3f} | {q:.3f} | {(q/p-1)*100:+.1f}% | {n:.3f} | {m:.3f} | {(m/n-1)*100:+.1f}% | {a:.0f} | {b:.0f} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oneof-eligible-${{ matrix.backend }}
+          path: results/
+          if-no-files-found: warn
