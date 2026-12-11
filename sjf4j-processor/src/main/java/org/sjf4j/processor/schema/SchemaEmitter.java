@@ -34,7 +34,7 @@ final class SchemaEmitter {
     // each selected kind before nested reads can overwrite the holder.
     // Recursive reference predicates retain their independent scratch scope.
     private String access;
-    private Map<String, RawSelection> rawKinds = new LinkedHashMap<String, RawSelection>();
+    private Map<String, String> rawKinds = new LinkedHashMap<String, String>();
     private static final String DEFAULT_CONFIG = "org.sjf4j.NodeConfig.DEFAULT";
     private final Map<String, String> decimalConstants = new LinkedHashMap<String, String>();
     private int helperCount;
@@ -44,23 +44,6 @@ final class SchemaEmitter {
             new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
     private final Map<SchemaCheck.ReferenceCheck, String> rawReferenceHelpers =
             new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
-    private final Map<SchemaCheck.ReferenceCheck, String> arrayRawReferenceHelpers =
-            new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
-
-    /** Compile-time metadata for an already projected dynamic expression. */
-    private static final class RawSelection {
-        final String kind;
-        final boolean arrayItem;
-
-        RawSelection(String kind, boolean arrayItem) {
-            this.kind = kind;
-            this.arrayItem = arrayItem;
-        }
-    }
-
-    private void registerRawSelection(String variable, boolean arrayItem) {
-        rawKinds.put(variable, new RawSelection(locals.newName(variable + "Kind"), arrayItem));
-    }
 
     SchemaEmitter(GeneratedClass generated, String helperPrefix, NameAllocator locals, String engine) {
         this.engine = engine;
@@ -342,7 +325,7 @@ final class SchemaEmitter {
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
                         String element = locals.newName("element");
                         if (adapter == null) {
-                            registerRawSelection(element, false);
+                            rawKinds.put(element, locals.newName(element + "Kind"));
                         }
                         emitObjectRead(statements, "        ", adapter, owner, variable, key, element);
                         InstancePath previousPath = instancePath;
@@ -363,7 +346,7 @@ final class SchemaEmitter {
                     String element = locals.newName("additional");
                     statements.add("    if (!" + covered + ") {");
                     if (adapter == null) {
-                        registerRawSelection(element, false);
+                        rawKinds.put(element, locals.newName(element + "Kind"));
                     }
                     emitObjectRead(statements, "        ", adapter, owner, variable, key, element);
                     InstancePath previousPath = instancePath;
@@ -383,7 +366,7 @@ final class SchemaEmitter {
         for (SchemaCheck.PropertyCheck property : check.properties) {
             String local = locals.newName(property.name);
             boolean rawRead = property.staticAccess == null && adapter == null;
-            if (rawRead) registerRawSelection(local, false);
+            if (rawRead) rawKinds.put(local, locals.newName(local + "Kind"));
             List<String> lines = new ArrayList<String>();
             InstancePath parentPath = instancePath;
             instancePath = namePath(literal(property.name), property.name,
@@ -474,14 +457,7 @@ final class SchemaEmitter {
         lines.add(indent + "org.sjf4j.node.NodeWalker.accessForValueRawInObject("
                 + variable + ", " + key + ", " + access + ", " + DEFAULT_CONFIG + ");");
         lines.add(indent + "Object " + local + " = " + access + ".node;");
-        lines.add(indent + "org.sjf4j.NodeKind " + rawKinds.get(local).kind + " = " + access + ".kind;");
-    }
-
-    private void emitArrayValueRaw(List<String> lines, String variable) {
-        if (access == null) access = locals.newName("access");
-        lines.add("    " + variable + " = org.sjf4j.node.NodeMapper.toValueRaw("
-                + variable + ", null, " + access + ", " + DEFAULT_CONFIG + ");");
-        lines.add("    org.sjf4j.NodeKind " + rawKinds.get(variable).kind + " = " + access + ".kind;");
+        lines.add(indent + "org.sjf4j.NodeKind " + rawKinds.get(local) + " = " + access + ".kind;");
     }
 
     private void declareAccess(List<String> lines) {
@@ -562,10 +538,9 @@ final class SchemaEmitter {
             case REFERENCE:
                 SchemaCheck.ReferenceCheck reference = (SchemaCheck.ReferenceCheck) check;
                 if (reference.target == null) throw new IllegalStateException("unbound schema reference: " + reference.uri);
-                RawSelection selection = rawKinds.get(expression);
-                String rawKind = selection == null ? null : selection.kind;
-                Map<SchemaCheck.ReferenceCheck, String> helpers = selection == null ? referenceHelpers
-                        : selection.arrayItem ? arrayRawReferenceHelpers : rawReferenceHelpers;
+                String rawKind = rawKinds.get(expression);
+                Map<SchemaCheck.ReferenceCheck, String> helpers =
+                        rawKind == null ? referenceHelpers : rawReferenceHelpers;
                 String helper = helpers.get(reference);
                 if (helper == null) {
                     helper = generated.names().helperMethod("matchesReference");
@@ -575,11 +550,11 @@ final class SchemaEmitter {
                     List<String> body = new ArrayList<String>();
                     NameAllocator parentLocals = locals;
                     String parentAccess = access;
-                    Map<String, RawSelection> parentKinds = rawKinds;
+                    Map<String, String> parentKinds = rawKinds;
                     locals = generated.names().helperLocals("value", "strictFormat", "valueKind");
                     access = null;
-                    rawKinds = new LinkedHashMap<String, RawSelection>();
-                    if (selection != null) rawKinds.put("value", new RawSelection("valueKind", selection.arrayItem));
+                    rawKinds = new LinkedHashMap<String, String>();
+                    if (rawKind != null) rawKinds.put("value", "valueKind");
                     try {
                         emitValue(body, reference.target, value.declaredNullability(), "value", method,
                                 "strictFormat", 0, "return false;");
@@ -857,15 +832,14 @@ final class SchemaEmitter {
         String helper = generated.names().helperMethod("matchesSchema");
         List<String> body = new ArrayList<String>();
         // A nested boolean helper owns an independent method-level namespace.
-        RawSelection selection = rawKinds.get(expression);
-        String rawKind = selection == null ? null : selection.kind;
+        String rawKind = rawKinds.get(expression);
         NameAllocator parentLocals = locals;
         String parentAccess = access;
-        Map<String, RawSelection> parentKinds = rawKinds;
+        Map<String, String> parentKinds = rawKinds;
         locals = generated.names().helperLocals("value", "strictFormat", "valueKind");
         access = null;
-        rawKinds = new LinkedHashMap<String, RawSelection>();
-        if (selection != null) rawKinds.put("value", new RawSelection("valueKind", selection.arrayItem));
+        rawKinds = new LinkedHashMap<String, String>();
+        if (rawKind != null) rawKinds.put("value", "valueKind");
         String helperAccess;
         try {
             emitValue(body, branch, value, "value", helper, "strictFormat", 0,
@@ -899,8 +873,8 @@ final class SchemaEmitter {
 
     /** Native JSON null and Java null have the same schema shape; never pass Java null to an adapter. */
     private String jsonShape(SchemaValue value, String expression) {
-        RawSelection selection = rawKinds.get(expression);
-        if (selection != null) return selection.kind + ".jsonType()";
+        String rawKind = rawKinds.get(expression);
+        if (rawKind != null) return rawKind + ".jsonType()";
         if (value.externalAdapter == null) return "org.sjf4j.JsonType.of(" + expression + ")";
         String shape = value.externalAdapter + ".jsonType(" + expression + ")";
         return value.nullable ? "(" + expression + " == null ? org.sjf4j.JsonType.NULL : " + shape + ")" : shape;
@@ -1014,17 +988,9 @@ final class SchemaEmitter {
         // codec is not equal to a schema JSON literal, even when its encoding
         // happens to be a matching structural value. Static codec and Runtime
         // literal comparison are intentionally unchanged in this migration.
-        RawSelection selection = rawKinds.get(expression);
-        String rawKind = selection == null ? null : selection.kind;
+        String rawKind = rawKinds.get(expression);
         String atomic = rawKind == null ? "" : rawKind + " == org.sjf4j.NodeKind.VALUE_CODEC_MAP || "
                 + rawKind + " == org.sjf4j.NodeKind.VALUE_CODEC_LIST || ";
-        // Array items previously used ordinary OBNT equality on the physical
-        // node. Preserve the distinction between a null codec encoding and
-        // a logical null, without re-encoding the selected value.
-        if (selection != null && selection.arrayItem) {
-            atomic += rawKind + " == org.sjf4j.NodeKind.MISSING || ("
-                    + expression + " == null && " + rawKind + ".isValueCodec()) || ";
-        }
         lines.add("if (" + atomic + "!(" + disjunction + ")) " + fail(onFailure, check.diagnostic));
     }
 
@@ -1277,11 +1243,6 @@ final class SchemaEmitter {
                            String onFailure, boolean shapeGuarded) {
         boolean knownCollection = value.shape == SchemaValue.Shape.COLLECTION;
         boolean knownArray = value.shape == SchemaValue.Shape.ARRAY;
-        // Only Object-typed elements need Runtime projection. Statically
-        // selected codecs, typed collections/arrays and local adapters keep
-        // their existing emission paths.
-        boolean rawItems = check.itemValue.shape == SchemaValue.Shape.DYNAMIC
-                && check.itemValue.externalAdapter == null && value.externalAdapter == null;
         String subject = expression;
         if (value.shape == SchemaValue.Shape.DYNAMIC && !shapeGuarded) {
             lines.add("if (" + jsonShape(value, subject)
@@ -1324,7 +1285,6 @@ final class SchemaEmitter {
                 matches = "0";
             } else {
                 String candidate = locals.newName("candidate");
-                if (rawItems) registerRawSelection(candidate, true);
                 String test = branchPredicate(check.contains, check.itemValue,
                         candidate, strictFormat);
                 if ("true".equals(test)) {
@@ -1345,11 +1305,10 @@ final class SchemaEmitter {
                     String match = "    if (" + test + " && ++" + matches + stop + ") break;";
                     TypeMirror candidateType = value.itemType();
                     if (knownCollection || knownArray) {
-                        String javaType = rawItems || candidateType == null
+                        String javaType = candidateType == null
                                 || candidateType.getKind() == TypeKind.WILDCARD
                                 ? "Object" : candidateType.toString();
                         lines.add("for (" + javaType + " " + candidate + " : " + subject + ") {");
-                        if (rawItems) emitArrayValueRaw(lines, candidate);
                         lines.add(match);
                         lines.add("}");
                     } else {
@@ -1360,7 +1319,6 @@ final class SchemaEmitter {
                                 + ".iteratorInArray(" + subject + ");");
                         lines.add("while (" + iterator + ".hasNext()) {");
                         lines.add("    " + javaType + " " + candidate + " = " + iterator + ".next();");
-                        if (rawItems) emitArrayValueRaw(lines, candidate);
                         lines.add(match);
                         lines.add("}");
                     }
@@ -1383,7 +1341,6 @@ final class SchemaEmitter {
         // read an element, but still occupy a prefix position for the suffix.
         String indexVar = locals.newName("index");
         String itemVar = locals.newName("item");
-        if (rawItems) registerRawSelection(itemVar, true);
         InstancePath parentPath = instancePath;
         boolean diagnostic = DIAGNOSTIC_FAILURE.equals(onFailure);
         List<List<String>> prefixes = new ArrayList<List<String>>();
@@ -1439,7 +1396,7 @@ final class SchemaEmitter {
         boolean rejectSuffix = !suffix.isEmpty() && check.items.kind == SchemaCheck.Kind.REJECT;
         if (rejectSuffix) suffix.clear();
         TypeMirror itemType = value.itemType();
-        String itemJavaType = rawItems ? "Object" : knownCollection || knownArray
+        String itemJavaType = knownCollection || knownArray
                 ? (itemType == null || itemType.getKind() == TypeKind.WILDCARD
                         ? "Object" : itemType.toString())
                 : (value.externalAdapter == null ? "Object" : value.childType.toString());
@@ -1451,8 +1408,6 @@ final class SchemaEmitter {
                 if (child.isEmpty()) continue;
                 lines.add("if (" + size + " > " + i + ") {");
                 lines.add("    " + itemJavaType + " " + itemVar + " = " + subject + "[" + i + "];");
-                if (rawItems && check.prefixItems.get(i).kind != SchemaCheck.Kind.REJECT)
-                    emitArrayValueRaw(lines, itemVar);
                 for (String statement : child) lines.add("    " + statement);
                 lines.add("}");
             }
@@ -1504,8 +1459,6 @@ final class SchemaEmitter {
                 }
                 lines.add("if (" + iterator + ".hasNext()) {");
                 lines.add("    " + itemJavaType + " " + itemVar + " = " + iterator + ".next();");
-                if (rawItems && check.prefixItems.get(i).kind != SchemaCheck.Kind.REJECT)
-                    emitArrayValueRaw(lines, itemVar);
                 for (String statement : child) lines.add("    " + statement);
                 lines.add("}");
             }
@@ -1522,7 +1475,6 @@ final class SchemaEmitter {
             lines.add("    " + itemJavaType + " " + itemVar + " = " + iterator + ".next();");
             if (diagnostic) suffix.add(indexVar + "++;");
         }
-        if (rawItems) emitArrayValueRaw(lines, itemVar);
         for (String statement : suffix) lines.add("    " + statement);
         lines.add("}");
     }

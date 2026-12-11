@@ -117,35 +117,6 @@ class CompiledValidatorArchitectureTest {
     }
 
     @Test
-    void dynamicArrayProjectsOnlyActiveElementsAndKeepsStaticFastPaths() throws Exception {
-        String schema = "{\"type\":\"array\",\"prefixItems\":[true,{\"type\":\"string\"}],"
-                + "\"items\":{\"type\":\"number\"},\"contains\":{\"type\":\"number\"}}";
-        String staticSchema = "{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":1}}";
-        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
-                + "@CompiledValidator(fallback=false) public interface Check { "
-                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
-                + "boolean valid(Object value); "
-                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(staticSchema) + ") "
-                + "boolean typed(java.util.List<String> value); }";
-        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
-                Map.of("fixture/Check.java", validator), CodegenProcessor.class);
-        assertTrue(result.success, result.diagnostics());
-        String output = result.generatedSource("fixture/Check_Impl.java");
-        assertEquals(3, occurrences(output, "NodeMapper.toValueRaw("), output);
-        assertEquals(1, occurrences(output, "new NodeWalker.Access()"), output);
-        assertTrue(output.contains("iteratorInArray("), output);
-        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
-            Class<?> impl = loader.loadClass("fixture.Check_Impl");
-            Object check = impl.getConstructor().newInstance();
-            java.lang.reflect.Method valid = impl.getMethod("valid", Object.class);
-            assertEquals(true, valid.invoke(check, new java.util.LinkedList<>(java.util.List.of(1, "x", 2))));
-            assertEquals(false, valid.invoke(check, java.util.List.of(1, 2, 3)));
-            assertEquals(false, valid.invoke(check, java.util.List.of("x", "y")));
-            assertEquals(true, impl.getMethod("typed", java.util.List.class).invoke(check, java.util.List.of("x")));
-        }
-    }
-
-    @Test
     void closedRequiredObjectUsesCardinalityButOptionalAndPatternScopesKeepTraversal() throws Exception {
         String closed = "{\"type\":\"object\",\"required\":[\"a\",\"b\"],"
                 + "\"properties\":{\"a\":true,\"b\":true},\"additionalProperties\":false}";

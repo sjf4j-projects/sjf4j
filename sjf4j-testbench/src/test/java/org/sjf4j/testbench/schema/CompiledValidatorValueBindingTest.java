@@ -56,9 +56,8 @@ public class CompiledValidatorValueBindingTest {
     @NodeValue
     public static final class StringValue {
         private final String raw;
-        private int encodes;
         public StringValue(String raw) { this.raw = raw; }
-        @ValueToRaw public String toRaw() { encodes++; return raw; }
+        @ValueToRaw public String toRaw() { return raw; }
         @RawToValue public static StringValue fromRaw(String raw) { return new StringValue(raw); }
     }
 
@@ -117,25 +116,6 @@ public class CompiledValidatorValueBindingTest {
                 + "\"properties\":{\"child\":{\"type\":\"number\"}},"
                 + "\"not\":{\"type\":\"array\"}}}}")
         boolean nestedKind(Object value);
-
-        @ValidJsonSchema("{\"type\":\"array\",\"items\":{\"allOf\":["
-                + "{\"type\":\"string\",\"minLength\":2},{\"pattern\":\"^a\"}]}}")
-        boolean stringItems(List<Object> value);
-
-        @ValidJsonSchema("{\"prefixItems\":[true,{\"type\":\"string\",\"minLength\":2}],\"items\":false}")
-        boolean prefix(Object[] value);
-
-        @ValidJsonSchema("{\"contains\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"number\"}]}}")
-        boolean contains(Object value);
-
-        @ValidJsonSchema("{\"items\":{\"anyOf\":[{\"type\":\"object\"},{\"type\":\"array\"}]}}")
-        boolean structuralItems(Object value);
-
-        @ValidJsonSchema("{\"items\":{\"anyOf\":[{\"const\":null},{\"enum\":[{\"name\":\"Alice\"},\"abc\"]}]}}")
-        boolean literalItems(Object value);
-
-        @ValidJsonSchema("{\"items\":{\"type\":\"null\"}}")
-        boolean nullItems(Object value);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -196,40 +176,6 @@ public class CompiledValidatorValueBindingTest {
         assertEquals(true, compiled.objectDynamic(Map.of("items", Map.of("name", "Alice"))));
         assertEquals(false, compiled.objectDynamic(Map.of("items", wrapped)));
         assertEquals(false, compiled.objectDynamic(new Holder(wrapped)));
-    }
-
-    @Test
-    void dynamicArrayItemsRetainResolvedKindsAndEncodeOncePerVisit() {
-        Validator compiled = CompiledInstances.create(Validator.class);
-        StringValue text = new StringValue("abc");
-        assertEquals(true, compiled.stringItems(List.of(Optional.of(text))));
-        assertEquals(1, text.encodes);
-        assertEquals(false, compiled.stringItems(List.of(new StringValue("xbc"))));
-
-        StringValue skipped = new StringValue("skip");
-        StringValue active = new StringValue("abc");
-        assertEquals(true, compiled.prefix(new Object[]{skipped, active}));
-        assertEquals(0, skipped.encodes);
-        assertEquals(1, active.encodes);
-        assertEquals(false, compiled.prefix(new Object[]{skipped, active, "extra"}));
-        assertEquals(0, skipped.encodes);
-
-        StringValue candidate = new StringValue("abc");
-        assertEquals(true, compiled.contains(List.of(Optional.of(candidate))));
-        assertEquals(1, candidate.encodes);
-        assertEquals(false, compiled.contains(List.of(new MapValue(Map.of()), new ListValue())));
-
-        MapValue atomic = new MapValue(Map.of("name", "Alice"));
-        assertEquals(true, compiled.structuralItems(List.of(Map.of("name", "Alice"), List.of(1))));
-        assertEquals(false, compiled.structuralItems(List.of(atomic)));
-        assertEquals(false, compiled.structuralItems(List.of(Optional.of(new ListValue()))));
-
-        assertEquals(true, compiled.literalItems(List.of(Map.of("name", "Alice"), new StringValue("abc"))));
-        assertEquals(false, compiled.literalItems(List.of(atomic)));
-        assertEquals(true, compiled.literalItems(List.of(Optional.empty())));
-        assertEquals(false, compiled.literalItems(List.of(new StringValue(null))));
-        assertEquals(true, compiled.nullItems(List.of(Optional.empty())));
-        assertEquals(false, compiled.nullItems(List.of(new StringValue(null))));
     }
 
     @Test
