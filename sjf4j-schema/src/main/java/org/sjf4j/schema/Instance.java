@@ -139,34 +139,56 @@ public final class Instance {
         return infer(node, null, ctx, true);
     }
 
-    /** Plain OBNT needs no projection; managed values share the core ValueRaw contract. */
+    /** Plain nodes need no ValueRaw conversion or temporary access holder. */
     private static Instance infer(Object node, PropertyInfo property, ValidationContext ctx,
                                   boolean reuseLeaf) {
-        Class<?> clazz = node == null ? null : node.getClass();
-        NodeKind kind = clazz == null ? NodeKind.VALUE_NULL : NodeKind.plainOf(clazz);
-        ValueInfo codec = property == null ? null : property.valueInfo;
-        Object raw = node;
-        TypeInfo ti = null;
-        // plainOf groups Character and Enum under STRING; ValueRaw retains their exact kind.
-        if (node != null && (codec != null || kind == NodeKind.UNKNOWN
-                || (kind == NodeKind.VALUE_STRING && clazz != String.class))) {
-            if (codec == null && kind == NodeKind.UNKNOWN) {
-                LazyTypeInfo declaredType = property == null ? null : property.typeInfo;
-                ti = declaredType != null && declaredType.clazz == clazz
-                        ? declaredType.get() : TypeRegistry.registerTypeInfo(clazz);
-            }
-            NodeWalker.Access access = ctx == null ? new NodeWalker.Access() : ctx.valueAccess();
-            raw = NodeMapper.toValueRaw(node, codec, ti, access, NodeConfig.DEFAULT);
-            kind = access.kind;
-            // The cached metadata describes the original node, not unwrapped or encoded contents.
-            if (raw != node || kind.isValueCodec()) ti = null;
+        if (node == null) return plain(null, NodeKind.VALUE_NULL, ctx, reuseLeaf);
+        if (property != null && property.valueInfo != null) {
+            return encode(node, property.valueInfo);
         }
-        if (reuseLeaf && kind.isValue() && !kind.isValueCodec()) {
+        Class<?> clazz = node.getClass();
+        NodeKind kind = NodeKind.plainOf(clazz);
+        if (kind == NodeKind.UNKNOWN) return inferManaged(node, clazz, property, ctx, reuseLeaf);
+        if (kind == NodeKind.VALUE_STRING && clazz != String.class) {
+            kind = clazz == Character.class ? NodeKind.VALUE_STRING_CHARACTER : NodeKind.VALUE_STRING_ENUM;
+        }
+        return plain(node, kind, ctx, reuseLeaf);
+    }
+
+    private static Instance plain(Object node, NodeKind kind, ValidationContext ctx, boolean reuseLeaf) {
+        if (reuseLeaf && ctx != null && kind.jsonType().isValue()) {
+            return ctx.reusedLeaf().reuse(node, node, kind);
+        }
+        return new Instance(node, node, kind);
+    }
+
+    /** Managed classification and codec selection use the cached type metadata. */
+    private static Instance inferManaged(Object node, Class<?> clazz, PropertyInfo property,
+                                         ValidationContext ctx, boolean reuseLeaf) {
+        LazyTypeInfo declared = property == null ? null : property.typeInfo;
+        TypeInfo ti = declared != null && declared.clazz == clazz
+                ? declared.get() : TypeRegistry.registerTypeInfo(clazz);
+        if (ti.valueSet != null) return encode(node, ti.valueSet.defaultInfo);
+        NodeKind kind = ti.nodeKind(node);
+        if (kind.isOptional()) return inferOptional(node, ctx, reuseLeaf);
+        Instance result = plain(node, kind, ctx, reuseLeaf);
+        if (kind.isObject()) result.typeInfo = ti;
+        return result;
+    }
+
+    private static Instance encode(Object node, ValueInfo codec) {
+        return new Instance(node, NodeMapper.toValueRaw(node, codec, null, NodeConfig.DEFAULT), codec.kind);
+    }
+
+    /** Optional contents have no fixed kind; only this path needs projection scratch. */
+    private static Instance inferOptional(Object node, ValidationContext ctx, boolean reuseLeaf) {
+        NodeWalker.Access access = ctx == null ? new NodeWalker.Access() : ctx.valueAccess();
+        Object raw = NodeMapper.toValueRaw(node, null, access, NodeConfig.DEFAULT);
+        NodeKind kind = access.kind;
+        if (reuseLeaf && ctx != null && kind.jsonType().isValue() && !kind.isValueCodec()) {
             return ctx.reusedLeaf().reuse(node, raw, kind);
         }
-        Instance result = new Instance(node, raw, kind);
-        result.typeInfo = ti;
-        return result;
+        return new Instance(node, raw, kind);
     }
 
     /**
@@ -248,7 +270,7 @@ public final class Instance {
      * Encoded children are cached by key to avoid repeated value-binding encoding.
      */
     Instance inferSubByKey(String key, Object subNode, PropertyInfo property, ValidationContext ctx) {
-        if (!kind.isObject())
+        if (jsonType() != JsonType.OBJECT)
             throw new NodeException("Type mismatch: inferSubByKey() requires OBJECT node, but was " + jsonType());
         if (subInstanceCache != null) {
             Instance subInstance = subInstanceCache.get(key);
@@ -269,7 +291,7 @@ public final class Instance {
      * Encoded children are cached by index key to avoid repeated encoding.
      */
     Instance inferSubByIndex(int idx, Object subNode, ValidationContext ctx) {
-        if (!kind.isArray())
+        if (jsonType() != JsonType.ARRAY)
             throw new NodeException("Type mismatch: inferSubByIndex() requires ARRAY node, but was " + jsonType());
         if (subInstanceCache != null) {
             Instance subInstance = subInstanceCache.get(idx);

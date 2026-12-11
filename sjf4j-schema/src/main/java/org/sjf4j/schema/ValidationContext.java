@@ -30,7 +30,7 @@ final class ValidationContext {
 
     // Reused for non-converted scalar children only.
     private final Instance reusedLeaf;
-    // Scratch for managed ValueRaw conversions; plain OBNT never needs it.
+    // Scratch only for Optional projection, where the contained kind is not fixed.
     private NodeWalker.Access valueAccess;
 
     private int ignoreErrorAdding;

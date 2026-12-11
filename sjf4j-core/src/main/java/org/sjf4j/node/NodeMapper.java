@@ -1141,31 +1141,14 @@ public final class NodeMapper {
      */
     public static Object toValueRaw(Object node, ValueInfo codec, NodeWalker.Access out,
                                     NodeConfig config) {
-        return toValueRaw(node, codec, null, out, config);
-    }
-
-    /**
-     * Converts ValueRaw using already resolved metadata for the input class.
-     * The supplied metadata must describe the original node; Optional contents
-     * are resolved independently. Null means resolve metadata on demand.
-     */
-    public static Object toValueRaw(Object node, ValueInfo codec, TypeInfo resolvedType,
-                                    NodeWalker.Access out, NodeConfig config) {
         Asserts.notNull(config, "config");
         while (node != null) {
             if (codec != null) {
                 Object raw = codec.valueToRaw(node);
-                if (out != null) {
-                    switch (codec.rawJsonType) {
-                        case STRING: return _valueRaw(raw, NodeKind.VALUE_CODEC_STRING, out);
-                        case NUMBER: return _valueRaw(raw, NodeKind.VALUE_CODEC_NUMBER, out);
-                        case BOOLEAN: return _valueRaw(raw, NodeKind.VALUE_CODEC_BOOLEAN, out);
-                        case OBJECT: return _valueRaw(raw, NodeKind.VALUE_CODEC_MAP, out);
-                        case ARRAY: return _valueRaw(raw, NodeKind.VALUE_CODEC_LIST, out);
-                        default: throw new NodeException("unsupported ValueCodec raw type " + Types.name(node));
-                    }
+                if (out != null && codec.kind == NodeKind.UNKNOWN) {
+                    throw new NodeException("unsupported ValueCodec raw type " + Types.name(node));
                 }
-                return raw;
+                return _valueRaw(raw, codec.kind, out);
             }
             Class<?> clazz = node.getClass();
             if (clazz == String.class) return _valueRaw(node, NodeKind.VALUE_STRING, out);
@@ -1178,8 +1161,7 @@ public final class NodeMapper {
                 return out == null ? node : _valueRaw(node, NodeKind.plainOf(clazz), out);
             }
 
-            TypeInfo ti = resolvedType != null ? resolvedType : TypeRegistry.registerTypeInfo(clazz);
-            resolvedType = null;
+            TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
             if (ti.valueSet != null) {
                 codec = ti.requireValueInfo(config.valueFormat(clazz));
                 continue;

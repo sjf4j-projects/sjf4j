@@ -62,6 +62,21 @@ public final class TypeInfo {
         return this == NONE;
     }
 
+    /** Classifies a managed node using its already resolved runtime metadata. */
+    public NodeKind nodeKind(Object node) {
+        if (valueSet != null) {
+            NodeKind kind = valueSet.defaultInfo.kind;
+            if (kind == NodeKind.UNKNOWN) {
+                throw new IllegalStateException("unsupported ValueCodec raw JSON type");
+            }
+            return kind;
+        }
+        if (oneOfInfo != null) return NodeKind.UNKNOWN;
+        if (externalNode != null) return externalNode.nodeKind(node);
+        if (pojoInfo != null) return NodeKind.OBJECT_POJO;
+        return optionalKind != null ? optionalKind : NodeKind.UNKNOWN;
+    }
+
     /** Returns the default or named codec for this value type. */
     public ValueInfo getValueInfo(String valueFormat) {
         return valueSet == null ? null : valueSet.findFormat(valueFormat);

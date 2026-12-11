@@ -1,7 +1,6 @@
 package org.sjf4j;
 
 import org.sjf4j.meta.TypeRegistry;
-import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.value.ValueCodec;
 
@@ -45,11 +44,11 @@ public enum NodeKind {
      * MAP and LIST remain atomic value nodes, not traversable object/array nodes.
      * A different NodeConfig format may select another encoding.
      */
-    VALUE_CODEC_STRING(JsonType.STRING),
-    VALUE_CODEC_NUMBER(JsonType.NUMBER),
-    VALUE_CODEC_BOOLEAN(JsonType.BOOLEAN),
-    VALUE_CODEC_MAP(JsonType.UNKNOWN),
-    VALUE_CODEC_LIST(JsonType.UNKNOWN),
+    VALUE_CODEC_STRING(JsonType.STRING, true),
+    VALUE_CODEC_NUMBER(JsonType.NUMBER, true),
+    VALUE_CODEC_BOOLEAN(JsonType.BOOLEAN, true),
+    VALUE_CODEC_MAP(JsonType.UNKNOWN, true),
+    VALUE_CODEC_LIST(JsonType.UNKNOWN, true),
 
     /** Represents a {@link Map} object. */
     OBJECT_MAP(JsonType.OBJECT),
@@ -85,9 +84,15 @@ public enum NodeKind {
     UNKNOWN(JsonType.UNKNOWN);
 
     private final JsonType jsonType;
+    private final boolean valueCodec;
 
     NodeKind(JsonType jsonType) {
+        this(jsonType, false);
+    }
+
+    NodeKind(JsonType jsonType, boolean valueCodec) {
         this.jsonType = jsonType;
+        this.valueCodec = valueCodec;
     }
 
     /**
@@ -110,27 +115,7 @@ public enum NodeKind {
         NodeKind kind = plainOf(clazz);
         if (kind != NodeKind.UNKNOWN) return kind;
 
-        TypeInfo ti = TypeRegistry.registerTypeInfo(clazz);
-        if (ti.valueSet != null) {
-            switch (ti.valueSet.defaultInfo.rawJsonType) {
-                case STRING: return VALUE_CODEC_STRING;
-                case NUMBER: return VALUE_CODEC_NUMBER;
-                case BOOLEAN: return VALUE_CODEC_BOOLEAN;
-                case OBJECT: return VALUE_CODEC_MAP;
-                case ARRAY: return VALUE_CODEC_LIST;
-                default: throw new IllegalStateException("unsupported ValueCodec raw JSON type");
-            }
-        } else if (ti.oneOfInfo != null) {
-            return NodeKind.UNKNOWN;
-        } else if (ti.externalNode != null) {
-            return ti.externalNode.nodeKind(node);
-        } else if (ti.pojoInfo != null) {
-            return NodeKind.OBJECT_POJO;
-        } else if (ti.optionalKind != null) {
-            return ti.optionalKind;
-        }
-
-        return NodeKind.UNKNOWN;
+        return TypeRegistry.registerTypeInfo(clazz).nodeKind(node);
     }
 
     /**
@@ -208,9 +193,7 @@ public enum NodeKind {
     }
 
     public boolean isValueCodec() {
-        return this == VALUE_CODEC_STRING || this == VALUE_CODEC_NUMBER
-                || this == VALUE_CODEC_BOOLEAN || this == VALUE_CODEC_MAP
-                || this == VALUE_CODEC_LIST;
+        return valueCodec;
     }
 
     public boolean isValue() {

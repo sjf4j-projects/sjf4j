@@ -78,10 +78,12 @@ Navigator and Mapping selection behavior is unchanged until their separate
 integration work.
 
 Runtime schema `Instance` retains the original node and its ValueRaw representation,
-with `NodeKind` as the source of logical shape and codec classification. Plain OBNT
-bypasses projection; managed values use `NodeMapper.toValueRaw` with resolved
-declared metadata where available. Validation-scoped scratch and encoded-child
-caches avoid per-node projection holders and repeated codec encoding.
+with `NodeKind` as the source of logical shape and codec classification.
+Plain OBNT, POJO and external nodes need classification only. Managed classification
+uses `TypeInfo.nodeKind`; selected codecs carry their atomic kind in `ValueInfo`
+and encode through `NodeMapper.toValueRaw`. Only Optional projection needs a
+validation-scoped Access holder. Declared type metadata and encoded-child caches
+avoid redundant metadata lookup and repeated codec encoding.
 
 ## 1. Responsibilities
 
