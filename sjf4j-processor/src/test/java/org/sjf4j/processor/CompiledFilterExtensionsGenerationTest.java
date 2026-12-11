@@ -47,7 +47,7 @@ class CompiledFilterExtensionsGenerationTest {
         String generated = compiled.generatedSource("fixture/Paths_Impl.java");
         assertTrue(generated.contains("FILTER_REGEX"), generated);
         assertTrue(generated.contains("RegexEngine.DEFAULT.create("), generated);
-        assertTrue(generated.contains("PathSupport.compileRegex("), generated);
+        assertTrue(generated.contains("FunctionRegistry.compileRegex("), generated);
         assertTrue(generated.contains(".matches(text)"), generated);
         assertTrue(generated.contains(".find(text)"), generated);
         assertFalse(generated.contains("Pattern.compile("), generated);
