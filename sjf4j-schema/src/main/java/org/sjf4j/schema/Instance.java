@@ -138,7 +138,8 @@ public final class Instance {
         Class<?> clazz = node == null ? null : node.getClass();
         NodeKind kind = clazz == null ? NodeKind.VALUE_NULL : NodeKind.plainOf(clazz);
         if (property != null && property.valueInfo != null && node != null) {
-            return encode(node, property.valueInfo);
+            ValueInfo codec = property.valueInfo;
+            return new Instance(node, codec.valueToRaw(node), codec.nodeKind);
         }
         TypeInfo ti = null;
         if (kind == NodeKind.UNKNOWN) {
@@ -146,7 +147,8 @@ public final class Instance {
             ti = declared != null && declared.clazz == clazz
                     ? declared.get() : TypeRegistry.registerTypeInfo(clazz);
             if (ti.valueSet != null) {
-                return encode(node, ti.valueSet.defaultInfo);
+                ValueInfo codec = ti.valueSet.defaultInfo;
+                return new Instance(node, codec.valueToRaw(node), codec.nodeKind);
             } else if (ti.oneOfInfo != null) {
                 kind = NodeKind.UNKNOWN;
             } else if (ti.externalNode != null) {
@@ -165,10 +167,6 @@ public final class Instance {
         Instance result = new Instance(node, node, kind);
         result.typeInfo = ti;
         return result;
-    }
-
-    private static Instance encode(Object node, ValueInfo codec) {
-        return new Instance(node, codec.valueToRaw(node), codec.nodeKind);
     }
 
     /**
