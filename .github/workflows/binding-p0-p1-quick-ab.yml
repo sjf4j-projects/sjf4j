@@ -1,0 +1,130 @@
+name: Binding P0/P1 Quick A/B (PRs 628/629)
+on:
+  push:
+    branches: [benchmark/binding-p0-p1-quick-ab]
+permissions:
+  contents: read
+jobs:
+  ab:
+    name: ${{ matrix.backend }} / binding
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3, fastjson2, gson]
+    env:
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Define isolated revisions and record environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          { lscpu; java -version 2>&1; uname -a; } > results/hardware.txt
+          if [[ "$BACKEND" == gson ]]; then
+            printf '%s\n' 'main b43446f6d30dcf526bc8ab212f77acc3b8ee18ec' 'candidate f4f03c8edd2ddbc6f30bb9eb53747987d185d673' > results/revisions.txt
+          else
+            printf '%s\n' 'main f4f03c8edd2ddbc6f30bb9eb53747987d185d673' 'candidate 1a7cfe7f680d47b1aa065250821d321784bc22da' > results/revisions.txt
+          fi
+      - name: Build all revisions and capture generated source
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r rev sha; do
+            dir="$RUNNER_TEMP/sjf4j-$rev"
+            git worktree add --detach "$dir" "$sha"
+            (cd "$dir" && ./gradlew --no-daemon :sjf4j-testbench:jmhJar)
+            (
+              cd "$dir"
+              find . -path '*/build/libs/*.jar' -type f ! -name '*-jmh.jar' -printf '%s %p\n' | sort -k2
+            ) > "results/$rev-jars.txt"
+            (
+              cd "$dir"
+              find sjf4j-testbench/build/generated -name '*_Impl.java' -print0 | tar --null -T - -czf "$GITHUB_WORKSPACE/results/$rev-generated.tar.gz"
+            )
+          done < results/revisions.txt
+      - name: Run targeted same-runner binding diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$BACKEND" in
+            jackson2|jackson3) implementations=native,blackbird,runtime,compiled ;;
+            fastjson2|gson) implementations=native,runtime,compiled ;;
+            jsonp) implementations=runtime,compiled ;;
+          esac
+          benchmark='org.sjf4j.testbench.binding.fabien.Fabien(ReadBenchmark.read|WriteBenchmark.write)'
+          if [[ "$BACKEND" == jsonp ]]; then
+            benchmark='org.sjf4j.testbench.binding.fabien.FabienWriteBenchmark.write'
+          fi
+          shapes=pojo,map
+          sizes=10,100
+          while read -r rev sha; do
+            jar=$(find "$RUNNER_TEMP/sjf4j-$rev/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print | head -n 1)
+            java -jar "$jar" "$benchmark" \
+              -p backend="$BACKEND" -p implementation="$implementations" \
+              -p model=users,clients -p shape="$shapes" -p sizeKb="$sizes" -p seed=12345,324 \
+              -f 1 -wi 2 -i 2 -w 200ms -r 200ms -prof gc -foe true -rf json -rff "results/$rev.json" \
+              | tee "results/$rev.log"
+          done < results/revisions.txt
+      - name: Report exact-case normalized results and allocations
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          from statistics import mean
+          backend = os.environ["BACKEND"]
+          expected = 128 if backend.startswith("jackson") else 96 if backend in ("fastjson2", "gson") else 32
+          revisions = [line.split()[0] for line in Path("results/revisions.txt").read_text().splitlines()]
+          results = {}
+          for rev in revisions:
+              data = {}
+              for row in json.loads(Path(f"results/{rev}.json").read_text()):
+                  p = row["params"]
+                  op = row["benchmark"].rsplit(".", 1)[1]
+                  key = (op, p["model"], p["shape"], int(p["sizeKb"]), int(p["seed"]), p["implementation"])
+                  raw = row["primaryMetric"]["rawData"]
+                  assert len(raw) == 1 and len(raw[0]) == 2, key
+                  assert key not in data, key
+                  data[key] = (mean(raw[0]), row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
+              assert len(data) == expected, (rev, len(data), expected)
+              results[rev] = data
+          assert set(results["main"]) == set(results["candidate"])
+          cases = sorted({k[:4] for k in results["main"]})
+          print("Quick A/B: equal-weight mean of seed-specific single-fork means; higher ratios are better.")
+          print("| Case | Main Native/Compiled | Candidate Native/Compiled | Delta | Main Runtime/Compiled | Candidate Runtime/Compiled | Delta | Main Blackbird/Compiled | Candidate Blackbird/Compiled | Main Compiled B/op | Candidate Compiled B/op |")
+          print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+          for case in cases:
+              def aggregate(rev, impl, metric):
+                  values = [results[rev][case + (seed, impl)][metric] for seed in (12345, 324)
+                            if case + (seed, impl) in results[rev]]
+                  return mean(values) if len(values) == 2 else None
+              def ratio(rev, impl):
+                  n = aggregate(rev, impl, 0)
+                  return n / aggregate(rev, "compiled", 0) if n is not None else None
+              def fmt(x):
+                  return f"{x:.3f}" if x is not None else "-"
+              def change(a, b):
+                  return f"{(b/a-1)*100:+.1f}%" if a is not None and b is not None else "-"
+              n0, n1 = (ratio(rev, "native") for rev in revisions)
+              r0, r1 = (ratio(rev, "runtime") for rev in revisions)
+              b0, b1 = (ratio(rev, "blackbird") for rev in revisions)
+              a0, a1 = (aggregate(rev, "compiled", 1) for rev in revisions)
+              label = f"{case[0]}/{case[1]}/{case[2]}/{case[3]}KB"
+              print(f"| {label} | {fmt(n0)} | {fmt(n1)} | {change(n0,n1)} | {fmt(r0)} | {fmt(r1)} | {change(r0,r1)} | {fmt(b0)} | {fmt(b1)} | {a0:.0f} | {a1:.0f} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: binding-p0-p1-${{ matrix.backend }}
+          path: results/
+          if-no-files-found: warn
