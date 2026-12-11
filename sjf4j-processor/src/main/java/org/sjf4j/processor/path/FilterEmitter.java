@@ -51,7 +51,7 @@ final class FilterEmitter {
         return method;
     }
 
-    private final Map<FilterPlan, String> projectionFields = new IdentityHashMap<>();
+    private final Map<FilterPlan, String> codecFields = new IdentityHashMap<>();
 
     private void prepare(FilterPlan plan, GeneratedClass generated) {
         if (isRegexFunction(plan)) {
@@ -87,13 +87,13 @@ final class FilterEmitter {
                             + domain + ".class, " + nullableLiteral(format) + ", " + nullableLiteral(pattern) + ")";
                 }
                 String field = generated.names().field("FILTER_CODEC");
-                projectionFields.put(plan, field);
+                codecFields.put(plan, field);
                 String init = initializer;
                 generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo " + field
                         + " = " + init + ";"));
             } else if (codec != null && codec.declaration == null) {
                 String field = generated.names().field("FILTER_CODEC");
-                projectionFields.put(plan, field);
+                codecFields.put(plan, field);
                 generated.addField(out -> out.line("private static final org.sjf4j.value.ValueInfo " + field
                         + " = org.sjf4j.value.ValueRegistry.analyzeByAnnotation("
                         + codec.domain + ".class);"));
@@ -105,7 +105,7 @@ final class FilterEmitter {
                 generated.addHelper(helper, out -> {
                     out.beginBlock("private static Object " + helper
                             + "(Object node, org.sjf4j.node.NodeWalker.Access access)");
-                    emitProjection(out, NameAllocator.forParameters("node", "access"), plan, "node", false);
+                    emitValueRaw(out, NameAllocator.forParameters("node", "access"), plan, "node", false);
                     out.endBlock();
                 });
             }
@@ -216,7 +216,9 @@ final class FilterEmitter {
      */
     private void emitDirectPath(JavaWriter out, String helper, FilterPlan plan) {
         boolean stringPath = stringPaths.contains(plan);
-        String missing = stringPath ? "null" : "org.sjf4j.node.NodeWalker.MISSING";
+        String missing = stringPath ? "null" : plan.valueRaw
+                ? "access.missingValueRaw()"
+                : "org.sjf4j.node.NodeWalker.MISSING";
         out.beginBlock("private static " + (stringPath ? "String " : "Object ") + helper +
                 "(Object node, org.sjf4j.node.NodeWalker.Access access)");
         out.line("if (node == null) return " + missing + ";");
@@ -286,12 +288,16 @@ final class FilterEmitter {
         } else if (prefix.length < plan.members.length) {
             out.line("return " + pathValue(plan, owner, prefix.length) + ";");
         } else {
-            emitProjection(out, names, plan, owner, true);
+            emitValueRaw(out, names, plan, owner, true);
         }
         out.endBlock();
     }
 
-    private void emitProjection(JavaWriter out, NameAllocator names, FilterPlan plan, String node, boolean typed) {
+    private void emitValueRaw(JavaWriter out, NameAllocator names, FilterPlan plan, String node, boolean typed) {
+        if (stringPaths.contains(plan)) {
+            out.line("return " + node + ";");
+            return;
+        }
         TypeMirror leafType = plan.leafType;
         if (types.nodeKind(leafType).isOptional() && (plan.codec != null || plan.propertyCodec != null || plan.externalScalar != null)) {
             String wrapper = names.newName("leafWrapper");
@@ -302,47 +308,53 @@ final class FilterEmitter {
             leafType = types.unwrapOptionalType(leafType);
         }
         if (plan.externalScalar == null) {
-            out.line("return " + projection(plan, node, typed) + ";");
+            if (plan.valueRaw && plan.codec == null && plan.propertyCodec == null) {
+                CompiledNodeKind kind = types.nodeKind(leafType);
+                if (kind.jsonType().isValue()) {
+                    String resolved = "org.sjf4j.NodeKind." + kind.name();
+                    out.line("access.kind = " + (leafType.getKind().isPrimitive() ? resolved
+                            : node + " == null ? org.sjf4j.NodeKind.VALUE_NULL : " + resolved) + ";");
+                    out.line("return " + node + ";");
+                    return;
+                }
+            }
+            if (plan.propertyCodec != null) {
+                out.line("return org.sjf4j.node.NodeMapper.toValueRaw(" + node + ", "
+                        + codecFields.get(plan) + ", access, org.sjf4j.NodeConfig.DEFAULT);");
+            } else if (plan.codec != null) {
+                NavigatorCodec codec = plan.codec;
+                String raw = codec.declaration == null
+                        ? codecFields.get(plan) + ".valueToRaw(" + node + ")"
+                        : codec.reference() + ".valueToRaw("
+                                + (typed ? node : "(" + codec.domain + ") " + node) + ")";
+                out.line("if (" + node + " == null) { access.kind = org.sjf4j.NodeKind.VALUE_NULL; return null; }");
+                out.line("access.kind = org.sjf4j.NodeKind." + codec.kind.name() + ";");
+                out.line("return " + raw + ";");
+            } else {
+                out.line("return " + (plan.valueRaw
+                        ? "org.sjf4j.node.NodeMapper.toValueRaw(" + node + ", null, access, org.sjf4j.NodeConfig.DEFAULT)" : node) + ";");
+            }
             return;
         }
         String value = typed ? node : "externalValue";
         if (!typed) out.line(javaType(leafType) + " " + value + " = (" + javaType(leafType) + ") " + node + ";");
-        out.line("if (" + value + " == null) return null;");
+        out.line("if (" + value + " == null) { access.kind = org.sjf4j.NodeKind.VALUE_NULL; return null; }");
         String adapter = plan.externalScalar;
         out.beginBlock("switch (" + adapter + ".jsonType(" + value + "))");
-        out.line("case NULL: return null;");
-        out.line("case STRING: return " + adapter + ".toString(" + value + ");");
-        out.line("case NUMBER: return " + adapter + ".toNumber(" + value + ");");
-        out.line("case BOOLEAN: return " + adapter + ".toBoolean(" + value + ");");
-        out.line("default: return " + value + ";");
+        out.line("case NULL: access.kind = org.sjf4j.NodeKind.VALUE_NULL; return null;");
+        out.line("case STRING: access.kind = org.sjf4j.NodeKind.VALUE_STRING; return " + adapter + ".toString(" + value + ");");
+        out.line("case NUMBER: access.kind = org.sjf4j.NodeKind.VALUE_NUMBER; return " + adapter + ".toNumber(" + value + ");");
+        out.line("case BOOLEAN: access.kind = org.sjf4j.NodeKind.VALUE_BOOLEAN; return " + adapter + ".toBoolean(" + value + ");");
+        out.line("case OBJECT: access.kind = org.sjf4j.NodeKind.OBJECT_EXTERNAL; return " + value + ";");
+        out.line("case ARRAY: access.kind = org.sjf4j.NodeKind.ARRAY_EXTERNAL; return " + value + ";");
+        out.line("default: access.kind = org.sjf4j.NodeKind.UNKNOWN; return " + value + ";");
         out.endBlock();
     }
 
-    private String projection(FilterPlan plan, String node, boolean typed) {
-        if (plan.propertyCodec != null) {
-            return "org.sjf4j.path.PathSupport.codecValue(" + node + ", " + projectionFields.get(plan) + ")";
-        }
-        NavigatorCodec codec = plan.codec;
-        if (codec == null) {
-            if (!plan.project) return node;
-            CompiledNodeKind kind = types.nodeKind(plan.leafType);
-            if (kind.isRaw() || kind.isObject() || kind.isArray()
-                    || kind == CompiledNodeKind.VALUE_STRING_CHARACTER || kind == CompiledNodeKind.VALUE_STRING_ENUM) {
-                return node;
-            }
-            return "org.sjf4j.path.PathSupport.valueRaw(" + node + ", access)";
-        }
-        String raw = codec.declaration == null
-                ? projectionFields.get(plan) + ".valueToRaw(" + node + ")"
-                : codec.reference() + ".valueToRaw("
-                        + (typed ? node : "(" + codec.domain + ") " + node) + ")";
-        return node + " == null ? null : org.sjf4j.path.PathSupport.codecRaw("
-                + raw + ", org.sjf4j.NodeKind." + codec.kind.name() + ")";
-    }
-
     private String pathValue(FilterPlan plan, String node, int start) {
-        return "org.sjf4j.path.PathSupport." + (plan.project ? "valueRaw(" : "value(")
-                + node + ", " + paths.get(plan) + ", " + start + ", access)";
+        return "org.sjf4j.path.PathSupport." + (plan.valueRaw ? "valueRaw(" : "value(")
+                + node + ", " + paths.get(plan) + ", " + start
+                + (plan.valueRaw ? "" : ", " + plan.members.length) + ", access)";
     }
 
     private String javaType(TypeMirror type) {
@@ -367,7 +379,7 @@ final class FilterEmitter {
         switch (plan.kind) {
             case LITERAL:
             case FUNCTION:
-                return "org.sjf4j.path.FilterExpr.truth(" + value(plan) + ")";
+                return "org.sjf4j.path.FilterExpr.truth(" + valueWithKind(plan) + ")";
             case PATH:
                 if (plan.members.length == 0) return "true";
                 if (plan.missingSuffix && plan.accessPrefix.length == 0) return "false";
@@ -384,8 +396,8 @@ final class FilterEmitter {
             case COMPARE:
                 if (isRegexOperator(plan)) return regexPredicate(plan);
                 return "org.sjf4j.path.FilterExpr.compare(org.sjf4j.path.FilterExpr.Op." +
-                        plan.operator.name() + ", " + value(plan.left) + ", " +
-                        value(plan.right) + ")";
+                        plan.operator.name() + ", " + valueWithKind(plan.left) + ", " +
+                        valueWithKind(plan.right) + ")";
             default:
                 throw new AssertionError(plan.kind);
         }
@@ -401,11 +413,41 @@ final class FilterEmitter {
                     (compiled != null ? compiled : value(plan.right)) + ")";
         }
         if (operator) {
-            return "org.sjf4j.path.FilterExpr.matchRegex(" + target + ", " + value(plan.right) + ")";
+            return "org.sjf4j.path.FilterExpr.compare(org.sjf4j.path.FilterExpr.Op.MATCH, "
+                    + valueWithKind(plan.left) + ", " + valueWithKind(plan.right) + ")";
         }
         String method = plan.kind == FilterPlan.Kind.REGEX_MATCH ? "match" : "search";
-        return "org.sjf4j.path.PathSupport." + method + "(" + target + ", " +
-                (compiled != null ? compiled : value(plan.right) + ", " + engine) + ")";
+        return "org.sjf4j.path.PathSupport." + method + "(" + target + ", "
+                + valueKind(plan.left) + ".jsonType(), "
+                + (compiled != null ? compiled : value(plan.right) + ", " + valueKind(plan.right) + ".jsonType(), " + engine) + ")";
+    }
+
+    // Java evaluates arguments left-to-right: read each value and its kind
+    // before the next evaluation can overwrite the shared Access.
+    private String valueWithKind(FilterPlan plan) {
+        return value(plan) + ", " + valueKind(plan);
+    }
+
+    private String valueKind(FilterPlan plan) {
+        switch (plan.kind) {
+            case LITERAL:
+                String kind = plan.literal == null ? "VALUE_NULL"
+                        : plan.literal instanceof String ? "VALUE_STRING"
+                        : plan.literal instanceof Number ? "VALUE_NUMBER"
+                        : plan.literal instanceof Boolean ? "VALUE_BOOLEAN"
+                        : plan.literal instanceof List ? "ARRAY_LIST" : "UNKNOWN";
+                return "org.sjf4j.NodeKind." + kind;
+            case PATH:
+                return "access.kind";
+            case FUNCTION:
+                if ("value".equals(plan.functionName) && plan.arguments.length == 1)
+                    return valueKind(plan.arguments[0]);
+                return "access.kind";
+            case REGEX_MATCH: case REGEX_SEARCH:
+            case NOT: case AND: case OR: case COMPARE:
+                return "org.sjf4j.NodeKind.VALUE_BOOLEAN";
+            default: throw new AssertionError(plan.kind);
+        }
     }
 
     private String value(FilterPlan plan) {
@@ -421,13 +463,17 @@ final class FilterEmitter {
                     return directPaths.get(plan) + "(" +
                             (plan.rooted ? "root" : "current") + ", access)";
                 }
-                if (plan.missingSuffix) return "org.sjf4j.node.NodeWalker.MISSING";
+                if (plan.missingSuffix) return plan.valueRaw
+                        ? "access.missingValueRaw()"
+                        : "org.sjf4j.node.NodeWalker.MISSING";
                 if (plan.members.length == 0) {
                     String node = plan.rooted ? "root" : "current";
-                    return plan.project ? "org.sjf4j.path.PathSupport.valueRaw(" + node + ", access)" : node;
+                    return plan.valueRaw ? "org.sjf4j.node.NodeMapper.toValueRaw(" + node + ", null, access, org.sjf4j.NodeConfig.DEFAULT)" : node;
                 }
                 return pathValue(plan, plan.rooted ? "root" : "current", 0);
             case FUNCTION:
+                if ("value".equals(plan.functionName) && plan.arguments.length == 1)
+                    return value(plan.arguments[0]);
                 StringBuilder args = new StringBuilder();
                 if (plan.arguments.length == 1) {
                     args.append(noArgsField);
@@ -439,9 +485,12 @@ final class FilterEmitter {
                     }
                     args.append("}");
                 }
-                return "org.sjf4j.path.FunctionRegistry.invoke(" +
+                boolean typedTarget = "length".equals(plan.functionName) || "count".equals(plan.functionName)
+                        || ("value".equals(plan.functionName) && plan.valueRaw);
+                String result = "org.sjf4j.path.FunctionRegistry.invoke(" +
                         JavaWriter.stringLiteral(plan.functionName) + ", " +
-                        value(plan.arguments[0]) + ", " + args + ")";
+                        (typedTarget ? valueWithKind(plan.arguments[0]) : value(plan.arguments[0]) + ", null") + ", " + args + ")";
+                return plan.valueRaw ? "org.sjf4j.node.NodeMapper.toValueRaw(" + result + ", null, access, org.sjf4j.NodeConfig.DEFAULT)" : result;
             case REGEX_MATCH: case REGEX_SEARCH:
             case NOT: case AND: case OR: case COMPARE:
                 return "Boolean.valueOf(" + predicate(plan) + ")";

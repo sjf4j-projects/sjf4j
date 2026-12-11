@@ -1,6 +1,7 @@
 package org.sjf4j.path;
 
 import org.sjf4j.NodeConfig;
+import org.sjf4j.NodeKind;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
@@ -105,14 +106,30 @@ public class FunctionRegistry {
     }
 
     /**
-     * Invokes a registered function by name.
+     * Invokes a registered function by name. A non-null kind identifies an
+     * already converted ValueRaw target; null denotes an ordinary stored node.
      *
      * @throws NodeException when function is missing or invocation fails
      */
-    public static Object invoke(String name, Object target, Object[] args) {
+    public static Object invoke(String name, Object target, NodeKind kind, Object[] args) {
         FunctionDescriptor fd = get(name);
         if (fd == null) throw new NodeException("function '" + name + "' does not exist");
         try {
+            if (kind != null) {
+                JsonType type = kind.jsonType();
+                switch (name) {
+                    case "length": return length(target, type, args);
+                    case "count": return count(target, type, args);
+                    case "match":
+                    case "search":
+                        if (args.length != 1)
+                            throw new NodeException(name + "(): expected exactly 1 argument, but got " + args.length);
+                        JsonType argumentType = JsonType.of(args[0]);
+                        return "match".equals(name)
+                                ? PathSupport.match(target, type, args[0], argumentType, RegexEngine.DEFAULT)
+                                : PathSupport.search(target, type, args[0], argumentType, RegexEngine.DEFAULT);
+                }
+            }
             return fd.invoke(target, args);
         } catch (BindingException | RegexRejectedException e) {
             throw e;
@@ -139,59 +156,51 @@ public class FunctionRegistry {
 
         if (literal instanceof String) {
             Regex compiled = PathSupport.compileRegex(engine, (String) literal);
-            return fullMatch ? (target, argument) -> PathSupport.match(target, compiled)
-                    : (target, argument) -> PathSupport.search(target, compiled);
+            return fullMatch ? (target, argument) -> PathSupport.match(target, JsonType.STRING, compiled)
+                    : (target, argument) -> PathSupport.search(target, JsonType.STRING, compiled);
         }
-        return fullMatch ? (target, argument) -> PathSupport.match(target, argument, engine)
-                : (target, argument) -> PathSupport.search(target, argument, engine);
+        return fullMatch ? (target, argument) -> PathSupport.match(target, JsonType.STRING, argument, JsonType.STRING, engine)
+                : (target, argument) -> PathSupport.search(target, JsonType.STRING, argument, JsonType.STRING, engine);
     }
 
-    /** Built-ins whose target consumes a Value representation rather than a stored node. */
-    static boolean projectsTarget(String name) {
+    /** Built-ins whose target consumes ValueRaw rather than a stored node. */
+    static boolean usesValueRaw(String name) {
         return "length".equals(name) || "count".equals(name)
                 || "match".equals(name) || "search".equals(name);
     }
 
-    // Pre-register build-in functions
+    private static Object length(Object node, JsonType type, Object[] args) {
+        if (args.length != 0)
+            throw new NodeException("length(): expected exactly 0 arguments, but got " + args.length);
+        switch (type) {
+            case STRING:
+                String text = NodeMapper.toString(node, NodeConfig.DEFAULT);
+                return text == null ? null : text.length();
+            case OBJECT: return NodeWalker.sizeInObject(node);
+            case ARRAY: return NodeWalker.sizeInArray(node);
+            default: return null;
+        }
+    }
+
+    private static Object count(Object node, JsonType type, Object[] args) {
+        if (args.length != 0)
+            throw new NodeException("count(): expected exactly 0 arguments, but got " + args.length);
+        return type.isArray() ? NodeWalker.sizeInArray(node) : null;
+    }
+
+    // Pre-register built-in functions
     static {
-        // length
-        FunctionRegistry.register(new FunctionDescriptor("length", (target, args) -> {
-            if (args.length != 0)
-                throw new NodeException("length(): expected exactly 0 arguments, but got " + args.length);
-            Object node = target;
-            switch (PathSupport.operandType(node)) {
-                case STRING:
-                    String text = NodeMapper.toString(node, NodeConfig.DEFAULT);
-                    return text == null ? null : text.length();
-                case OBJECT:
-                    return NodeWalker.sizeInObject(node);
-                case ARRAY:
-                    return NodeWalker.sizeInArray(node);
-            }
-            return null;
-        }));
-
-        // count
-        FunctionRegistry.register(new FunctionDescriptor("count", (target, args) -> {
-            if (args.length != 0)
-                throw new NodeException("count(): expected exactly 0 arguments, but got " + args.length);
-            Object node = target;
-            switch (PathSupport.operandType(node)) {
-                case ARRAY:
-                    return NodeWalker.sizeInArray(node);
-            }
-            return null;
-        }));
-
+        register(new FunctionDescriptor("length", (target, args) -> length(target, JsonType.of(target), args)));
+        register(new FunctionDescriptor("count", (target, args) -> count(target, JsonType.of(target), args)));
         register(new FunctionDescriptor("match", (target, args) -> {
             if (args.length != 1)
                 throw new NodeException("match(): expected exactly 1 argument, but got " + args.length);
-            return PathSupport.match(target, args[0], RegexEngine.DEFAULT);
+            return PathSupport.match(target, JsonType.of(target), args[0], JsonType.of(args[0]), RegexEngine.DEFAULT);
         }));
         register(new FunctionDescriptor("search", (target, args) -> {
             if (args.length != 1)
                 throw new NodeException("search(): expected exactly 1 argument, but got " + args.length);
-            return PathSupport.search(target, args[0], RegexEngine.DEFAULT);
+            return PathSupport.search(target, JsonType.of(target), args[0], JsonType.of(args[0]), RegexEngine.DEFAULT);
         }));
 
         // value

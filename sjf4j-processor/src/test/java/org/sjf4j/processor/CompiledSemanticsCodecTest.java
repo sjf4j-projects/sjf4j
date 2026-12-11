@@ -2,6 +2,7 @@ package org.sjf4j.processor;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.path.JsonPath;
 
 import java.net.URLClassLoader;
 import java.util.LinkedHashMap;
@@ -60,7 +61,7 @@ class CompiledSemanticsCodecTest {
         String paths = result.generatedSource("fixture/Paths_Impl.java");
         assertTrue(paths.contains("Codecs.TEXT.valueToRaw("), paths);
         assertTrue(paths.contains("Codecs.NUMBER"), paths);
-        assertTrue(paths.contains("PathSupport.codecValue("), paths);
+        assertTrue(paths.contains("NodeMapper.toValueRaw("), paths);
         assertFalse(paths.contains(".evalTruth("), paths);
         String mapping = result.generatedSource("fixture/Mapper_Impl.java");
         assertTrue(mapping.contains("Codecs.TEXT.valueToRaw("), mapping);
@@ -101,4 +102,87 @@ class CompiledSemanticsCodecTest {
             assertEquals(false, checkType.getMethod("item", item).invoke(validator, tooSmall));
         }
     }
+
+    @Test
+    void kindAwareFiltersMatchRuntimeWithoutEncodedWrappers() throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("fixture/MapValue.java",
+                "package fixture; import java.util.Map; import org.sjf4j.annotation.node.*; "
+                        + "@NodeValue public final class MapValue { private final Map<String,Object> raw; "
+                        + "public MapValue(Map<String,Object> raw) { this.raw=raw; } "
+                        + "@ValueToRaw public Map<String,Object> encode() { return raw; } "
+                        + "@RawToValue public static MapValue decode(Map<String,Object> raw) { return new MapValue(raw); } }");
+        sources.put("fixture/ListValue.java",
+                "package fixture; import java.util.List; import org.sjf4j.annotation.node.*; "
+                        + "@NodeValue public final class ListValue { private final List<Object> raw; "
+                        + "public ListValue(List<Object> raw) { this.raw=raw; } "
+                        + "@ValueToRaw public List<Object> encode() { return raw; } "
+                        + "@RawToValue public static ListValue decode(List<Object> raw) { return new ListValue(raw); } }");
+        sources.put("fixture/Text.java",
+                "package fixture; import org.sjf4j.annotation.node.*; "
+                        + "@NodeValue public final class Text { private final String raw; "
+                        + "public Text(String raw) { this.raw=raw; } "
+                        + "@ValueToRaw public String encode() { return raw; } "
+                        + "@RawToValue public static Text decode(String raw) { return new Text(raw); } }");
+        sources.put("fixture/Row.java",
+                "package fixture; import java.util.*; public final class Row { "
+                        + "public MapValue map, otherMap; public Map<String,Object> rawMap; "
+                        + "public ListValue list; public List<Object> rawList; public List<MapValue> items; "
+                        + "public Text text, otherText; public Object dynamic, nil; }");
+        String[] predicates = {
+                "@.map == @.otherMap", "@.map == @.dynamic.map", "@.map in @.items",
+                "value(@.map) == @.otherMap", "@.text == @.otherText", "@.text != @.nil",
+                "length(@.map) == null", "count(@.list) == null",
+                "length(@.rawMap) == 1", "count(@.rawList) == 1",
+                "@.map == @.rawMap", "@.rawMap == @.map", "@.list == @.rawList",
+                "@.text == @.nil", "@.nil == @.text", "match(@.text, 'x')", "search(@.text, 'x')"
+        };
+        StringBuilder pathsSource = new StringBuilder("package fixture; import java.util.List; "
+                + "import org.sjf4j.annotation.path.*; @CompiledNavigator public interface Paths { ");
+        for (int i = 0; i < predicates.length; i++) {
+            String path = "$[?(" + predicates[i] + ")]";
+            pathsSource.append("@FindByPath(").append(JavaWriter.stringLiteral(path))
+                    .append(") List<Row> find").append(i).append("(List<Row> rows); ");
+        }
+        sources.put("fixture/Paths.java", pathsSource.append("}").toString());
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String source = result.generatedSource("fixture/Paths_Impl.java");
+        assertTrue(source.contains("access.kind"), source);
+        assertTrue(source.contains("FilterExpr.compare("), source);
+        assertFalse(source.contains("EncodedValue"), source);
+        assertFalse(source.contains("PathSupport.codecRaw("), source);
+        assertFalse(source.contains("PathSupport.codecValue("), source);
+        assertFalse(source.contains(".evalTruth("), source);
+
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> rowType = loader.loadClass("fixture.Row");
+            Class<?> mapType = loader.loadClass("fixture.MapValue");
+            Class<?> listType = loader.loadClass("fixture.ListValue");
+            Class<?> textType = loader.loadClass("fixture.Text");
+            Object row = rowType.getConstructor().newInstance();
+            Map<String, Object> rawMap = Map.of("x", 1);
+            List<Object> rawList = List.of(1);
+            Object map = mapType.getConstructor(Map.class).newInstance(rawMap);
+            Object otherMap = mapType.getConstructor(Map.class).newInstance(Map.of("x", 1L));
+            rowType.getField("map").set(row, map);
+            rowType.getField("otherMap").set(row, otherMap);
+            rowType.getField("rawMap").set(row, rawMap);
+            rowType.getField("list").set(row, listType.getConstructor(List.class).newInstance(rawList));
+            rowType.getField("rawList").set(row, rawList);
+            rowType.getField("items").set(row, List.of(otherMap));
+            rowType.getField("dynamic").set(row, Map.of("map", otherMap));
+            rowType.getField("text").set(row, textType.getConstructor(String.class).newInstance((Object) null));
+            rowType.getField("otherText").set(row, textType.getConstructor(String.class).newInstance((Object) null));
+            Class<?> paths = loader.loadClass("fixture.Paths_Impl");
+            Object navigator = paths.getConstructor().newInstance();
+            List<Object> rows = List.of(row);
+            for (int i = 0; i < predicates.length; i++) {
+                List<Object> expected = i < 10 ? rows : List.of();
+                assertEquals(expected, JsonPath.parse("$[?(" + predicates[i] + ")]").find(rows), predicates[i]);
+                assertEquals(expected, paths.getMethod("find" + i, List.class).invoke(navigator, rows), predicates[i]);
+            }
+        }
+    }
+
 }
