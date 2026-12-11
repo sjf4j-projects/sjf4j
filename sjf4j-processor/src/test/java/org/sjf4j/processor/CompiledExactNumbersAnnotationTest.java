@@ -64,13 +64,28 @@ class CompiledExactNumbersAnnotationTest {
                     NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
-            assertTrue(generated.contains("readNumberExact()"), generated);
-            if (!backend.equals("FASTJSON2")) assertFalse(generated.contains("readNumber()"), generated);
-            assertTrue(generated.contains("NodeConfig.EXACT_NUMBERS"), generated);
             String ordinarySource = compiled.generatedSource("fixture/DefaultBinder_Impl.java");
-            assertTrue(ordinarySource.contains("readNumber()"), ordinarySource);
-            assertFalse(ordinarySource.contains("readNumberExact()"), ordinarySource);
-            assertTrue(ordinarySource.contains("NodeConfig.DEFAULT"), ordinarySource);
+            if (backend.equals("JACKSON2") || backend.equals("JACKSON3")) {
+                assertTrue(generated.contains("getNumberValueExact()"), generated);
+                assertTrue(generated.contains("readRawObject(parser, true)"), generated);
+                assertTrue(generated.contains("readRawArray(parser, true)"), generated);
+                assertTrue(ordinarySource.contains("getNumberValue()"), ordinarySource);
+                assertFalse(ordinarySource.contains("getNumberValueExact()"), ordinarySource);
+                assertTrue(ordinarySource.contains("readRawObject(parser, false)"), ordinarySource);
+                assertTrue(ordinarySource.contains("readRawArray(parser, false)"), ordinarySource);
+            } else if (backend.equals("FASTJSON2")) {
+                // Native JSONReader uses its configured number policy rather than a per-call flag.
+                assertTrue(generated.contains(".readNumber()"), generated);
+                assertTrue(ordinarySource.contains(".readNumber()"), ordinarySource);
+                assertTrue(generated.contains(".nativeParser()"), generated);
+            } else {
+                assertTrue(generated.contains("readNumberExact()"), generated);
+                assertFalse(generated.contains("readNumber()"), generated);
+                assertTrue(generated.contains("NodeConfig.EXACT_NUMBERS"), generated);
+                assertTrue(ordinarySource.contains("readNumber()"), ordinarySource);
+                assertFalse(ordinarySource.contains("readNumberExact()"), ordinarySource);
+                assertTrue(ordinarySource.contains("NodeConfig.DEFAULT"), ordinarySource);
+            }
             assertEquals(backend.equals("FASTJSON2"), generated.contains(".forCompiledRead("), generated);
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
                 Class type = loader.loadClass("fixture.Binder");
