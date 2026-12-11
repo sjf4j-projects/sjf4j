@@ -64,10 +64,25 @@ public final class Patches {
 
         if (targetJt.isObject() && patchJt.isObject()) {
             NodeWalker.forEachObject(patch, (key, subPatch) -> {
-                Object value = _indexedMergeValue(NodeWalker.getInObject(target, key),
-                        subPatch, JsonType.of(subPatch), overwrite, deepCopy);
-                if (value != NodeWalker.MISSING) {
-                    NodeWalker.putInObject(target, key, value);
+                Object subTarget = NodeWalker.getInObject(target, key);
+                JsonType subTargetJt = JsonType.of(subTarget);
+                JsonType subPatchJt = JsonType.of(subPatch);
+                if (subPatchJt.isObject()) {
+                    if (subTargetJt.isObject()) {
+                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
+                    } else if (overwrite || subTargetJt.isNull()) {
+                        subPatch = deepCopy ? Sjf4j.global().deepCopy(subPatch) : subPatch;
+                        NodeWalker.putInObject(target, key, subPatch);
+                    }
+                } else if (subPatchJt.isArray()) {
+                    if (subTargetJt.isArray()) {
+                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
+                    } else if (overwrite || subTargetJt.isNull()) {
+                        subPatch = _normalizeArrayPatch(subPatch, deepCopy);
+                        NodeWalker.putInObject(target, key, subPatch);
+                    }
+                } else if (overwrite || subTargetJt.isNull()) {
+                    NodeWalker.putInObject(target, key, subPatch);
                 }
             });
         } else if (targetJt.isArray() && patchJt.isArray()) {
@@ -78,12 +93,26 @@ public final class Patches {
             int size = truncate ? patchSize - 1 : patchSize;
             for (int i = 0; i < size; i++) {
                 Object subPatch = NodeWalker.getInArray(patch, i);
+                if (JsonType.of(subPatch).isNull()) continue;
+                Object subTarget = NodeWalker.getInArray(target, i);
+                JsonType subTargetJt = JsonType.of(subTarget);
                 JsonType subPatchJt = JsonType.of(subPatch);
-                if (subPatchJt.isNull()) continue;
-                Object value = _indexedMergeValue(NodeWalker.getInArray(target, i),
-                        subPatch, subPatchJt, overwrite, deepCopy);
-                if (value != NodeWalker.MISSING) {
-                    NodeWalker.putInArray(target, i, value);
+                if (subPatchJt.isObject()) {
+                    if (subTargetJt.isObject()) {
+                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
+                    } else if (overwrite || subTargetJt.isNull()) {
+                        subPatch = deepCopy ? Sjf4j.global().deepCopy(subPatch) : subPatch;
+                        NodeWalker.putInArray(target, i, subPatch);
+                    }
+                } else if (subPatchJt.isArray()) {
+                    if (subTargetJt.isArray()) {
+                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
+                    } else if (overwrite || subTargetJt.isNull()) {
+                        subPatch = _normalizeArrayPatch(subPatch, deepCopy);
+                        NodeWalker.putInArray(target, i, subPatch);
+                    }
+                } else if (overwrite || subTargetJt.isNull()) {
+                    NodeWalker.putInArray(target, i, subPatch);
                 }
             }
             if (truncate) {
@@ -92,20 +121,6 @@ public final class Patches {
                 }
             }
         }
-    }
-
-    // MISSING means no assignment (recursed into the existing container or
-    // retained a non-null value); explicit null remains a valid assignment.
-    private static Object _indexedMergeValue(Object target, Object patch, JsonType patchJt,
-                                             boolean overwrite, boolean deepCopy) {
-        JsonType targetJt = JsonType.of(target);
-        if (targetJt == patchJt && (patchJt.isObject() || patchJt.isArray())) {
-            indexedMerge(target, patch, overwrite, deepCopy);
-            return NodeWalker.MISSING;
-        }
-        if (!overwrite && !targetJt.isNull()) return NodeWalker.MISSING;
-        if (patchJt.isArray()) return _normalizeArrayPatch(patch, deepCopy);
-        return deepCopy && patchJt.isObject() ? Sjf4j.global().deepCopy(patch) : patch;
     }
 
     /**

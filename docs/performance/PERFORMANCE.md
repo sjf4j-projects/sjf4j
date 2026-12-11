@@ -67,6 +67,60 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Indexed Merge child dispatch — PR #643
+
+[Same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48848218840):
+baseline `3825d28`, candidate `6334da5`, Temurin 25.0.5.1,
+2 forks, 2 x 200ms warmup and measurement. The diagnostic uses existing
+Map/List containers, stable topology, scalar/mixed children, 16/256
+elements and both overwrite settings. Baseline/candidate latency ratios
+are 1.102–1.275x for scalar arrays, but 0.724–0.813x for mixed arrays
+and 0.745–0.961x for mixed objects. All eight mixed cases decline.
+Allocation also varies (e.g. mixed array 16 overwrite=true: 0.02 → 48.02
+B/op; mixed object 256 overwrite=true: 1560.38 → 24.43 B/op).
+Core jar savings are only 81 bytes. JIT/escape-analysis sensitivity is
+a hypothesis, not established causality.
+
+Reject the extracted child-decision helper and restore the original
+separate object/array execution paths. Retain contract tests, documentation
+and `IndexedMergeBenchmark`; remove the temporary A/B workflow. Do not
+repeat method-shape experiments without new evidence. These diagnostic
+results are not a Full baseline. This benchmark covers existing-container
+merge, not assignment/copy or truncation performance.
+
+### Compiled ValueCodec native reads — PR #641
+
+[Same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48840968542),
+2026-12-11, `acf8cd80` vs `0808fc5c`, Temurin 25.0.5.1+2, Ubuntu 24.04
+x86-64, 1 fork, 4 x 300ms warmup and 3 x 300ms measurement. Jackson2/3
+used AMD EPYC 9V45; Fastjson2 used Intel Xeon Platinum 8573C. The same
+`ValueCodecEligibleReadBenchmark` fixture was used in both revisions.
+Geometric means of the four per-case ratios (root/envelope, String/byte[])
+from unrounded JMH JSON:
+
+| Backend | Portable / Compiled | Runtime / Compiled |
+| --- | --- | --- |
+| Jackson2 | 1.043x -> 1.042x (-0.1%) | 1.344x -> 1.313x (-2.3%) |
+| Jackson3 | 1.026x -> 1.056x (+2.8%) | 1.234x -> 1.272x (+3.1%) |
+| Fastjson2 | 1.308x -> 1.266x (-3.2%) | 1.643x -> 1.640x (-0.2%) |
+
+Envelope allocation decreases by 32 B/op on both inputs for all three
+backends; Jackson2 String root also saves 32 B/op. Other root allocations
+are unchanged. Core jar is unchanged (468,350 B); processor jar grows
+302 B (744,431 -> 744,733 B, +0.04%). No backend source changes.
+
+Latency is broadly comparable in this single-fork diagnostic; Fastjson2
+String root Portable / Compiled falls 21.2%, predominantly from the unchanged
+Portable control becoming faster. Runtime / Compiled there falls 2.1%.
+Watch Fastjson2 byte envelope (-6.2% Runtime / Compiled), Jackson3 byte
+envelope (-6.3% Runtime / Compiled), and Jackson2 byte root (-4.0%
+Portable / Compiled) in subsequent multi-fork measurements; allocation
+does not regress. Keep the native raw decode plan for wider coverage and
+allocation savings; no JIT-shape experiments without new evidence.
+Map/List raw codecs are correctness-tested, not separately benchmarked.
+These Quick results are not accepted Full baselines. Raw results, exact
+runner metadata and jar sizes are in the run artifacts.
+
 ### Jackson native writes — PR #623
 
 [Same-runner write A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48601092632),

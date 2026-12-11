@@ -180,7 +180,9 @@ final class ReadEmitter {
                 case RUNTIME:
                     return nativeOperations.supportsRaw() && context.types.isObject(value.type());
                 case VALUE_CODEC:
-                    return nativeOperations.nativeCodecConstant(value) != null;
+                    return nativeOperations.nativeCodecConstant(value) != null
+                            || (codecRawScalar(value) != null && nativeOperations.supportsScalar(codecRawScalar(value)))
+                            || (codecRawContainer(value) != null && nativeOperations.supportsRaw());
                 case SET:
                     return nativeOperations.supportsSet() && supportsNative(value.elementValue(), visiting);
                 case ENUM:
@@ -208,7 +210,7 @@ final class ReadEmitter {
         }
     }
 
-    /** Only built-in, single-shape, unmodified codec metadata may use native instructions. */
+    /** Select native reads before consuming input; streaming and alternate shapes retain fallback. */
     private String nativeCodecGuard(BindingValue value) {
         java.util.LinkedHashSet<String> conditions = new java.util.LinkedHashSet<>();
         collectNativeCodecGuards(value, Collections.newSetFromMap(
@@ -227,7 +229,12 @@ final class ReadEmitter {
                         BindingNames.lowerType(value.type()) + "ValueSet");
                 conditions.add("!" + set + ".multiples");
             }
-            conditions.add(info + ".codec == (Object) org.sjf4j.value.ValueCodec." + constant);
+            if (constant != null) {
+                conditions.add(info + ".codec == (Object) org.sjf4j.value.ValueCodec." + constant);
+            } else {
+                conditions.add(info + ".streamParser == null");
+                conditions.add(info + ".rawClazz == " + context.typeUtils.erasure(value.codecRawType()) + ".class");
+            }
             conditions.add("(" + info + ".runtimeClazz == null || " + info + ".runtimeClazz == " + info + ".valueClazz)");
         }
         for (BindingProperty property : value.properties()) {
@@ -1126,6 +1133,15 @@ final class ReadEmitter {
         }
     }
 
+    private BindingValue.Kind codecRawContainer(BindingValue value) {
+        if (value.codecRawType() == null) return null;
+        switch (context.typeUtils.erasure(value.codecRawType()).toString()) {
+            case "java.util.Map": return BindingValue.Kind.RAW_MAP;
+            case "java.util.List": return BindingValue.Kind.RAW_LIST;
+            default: return null;
+        }
+    }
+
     private String readExpression(BindingValue value, String parser) {
         return readExpression(value, parser, operations);
     }
@@ -1144,7 +1160,14 @@ final class ReadEmitter {
                 return expression == null ? enums.readExpression(value, parser) : expression;
             }
             switch (value.kind()) {
-                case VALUE_CODEC: return cursor.nativeCodecRead(value, parser);
+                case VALUE_CODEC:
+                    if (cursor.nativeCodecConstant(value) != null) return cursor.nativeCodecRead(value, parser);
+                    Scalar rawScalar = codecRawScalar(value);
+                    String raw = rawScalar != null
+                            ? cursor.scalarRead(parser, rawScalar, false, exactNumbers)
+                            : cursor.nativeRawRead(parser, codecRawContainer(value), exactNumbers);
+                    String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
+                    return "(" + value.type() + ") " + info + ".rawToValue(" + raw + ")";
                 case RAW_MAP: return rawReadExpression(value, parser, true, cursor);
                 case RAW_LIST: return rawReadExpression(value, parser, false, cursor);
                 case RUNTIME: return cursor.nativeRawRead(parser, value.kind(), exactNumbers);
