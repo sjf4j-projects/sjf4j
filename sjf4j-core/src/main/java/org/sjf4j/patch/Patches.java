@@ -273,7 +273,7 @@ public final class Patches {
     // Materialize the current segment only for a traversed container or an emitted operation.
     private static PathSegment _diffSegment(PathSegment parent, String key, int index) {
         if (parent == null) return PathSegment.Root.INSTANCE;
-        return key == null ? new PathSegment.Index(parent, index) : new PathSegment.Name(parent, key);
+        return index >= 0 ? new PathSegment.Index(parent, index) : new PathSegment.Name(parent, key);
     }
 
     private static void _diff(List<PatchOperation> operations, PathSegment parent, String key, int index,
@@ -304,7 +304,7 @@ public final class Patches {
                 NodeWalker.forEachObject(source, (k, v) -> {
                     if (NodeWalker.containsInObject(target, k)) {
                         Object newTarget = NodeWalker.getInObject(target, k);
-                        _diff(operations, ps, k, 0, v, newTarget, arrayDiff);
+                        _diff(operations, ps, k, -1, v, newTarget, arrayDiff);
                     } else {
                         operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
                                 JsonPointer.fromLast(new PathSegment.Name(ps, k)), null, null));
@@ -348,7 +348,7 @@ public final class Patches {
         ExternalNode<Object, Object> right = TypeRegistry.registerTypeInfo(target.getClass()).externalNode;
         left.forEachObject(source, (k, v) -> {
             if (right.containsInObject(target, k)) {
-                _diff(operations, ps, k, 0, v, right.getInObject(target, k), arrayDiff);
+                _diff(operations, ps, k, -1, v, right.getInObject(target, k), arrayDiff);
             } else {
                 operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
                         JsonPointer.fromLast(new PathSegment.Name(ps, k)), null, null));
@@ -404,7 +404,7 @@ public final class Patches {
                 PropertyInfo property = sourcePojo.getPropertyNoAlias(k);
                 ValueInfo codec = property == null ? null : property.valueInfo;
                 if (codec == null) {
-                    _diff(operations, ps, k, 0, v, newTarget, arrayDiff);
+                    _diff(operations, ps, k, -1, v, newTarget, arrayDiff);
                 } else {
                     NodeWalker.Access left = new NodeWalker.Access();
                     NodeWalker.Access right = new NodeWalker.Access();
