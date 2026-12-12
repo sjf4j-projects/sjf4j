@@ -1,0 +1,113 @@
+package org.sjf4j.testbench.patch;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.Test;
+import org.sjf4j.JsonArray;
+import org.sjf4j.JsonObject;
+import org.sjf4j.Nodes;
+import org.sjf4j.Sjf4j;
+import org.sjf4j.exception.PatchException;
+import org.sjf4j.patch.JsonPatch;
+import org.sjf4j.patch.Patches;
+import org.sjf4j.path.JsonPointer;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PatchObntContractTest {
+    private static final Sjf4j JSON = Sjf4j.global();
+    private static final ObjectMapper JACKSON = new ObjectMapper();
+
+    public static class Bean {
+        public List<Integer> items = new ArrayList<>();
+        public Integer count;
+    }
+
+    public record RecordWithList(List<Integer> items) {}
+
+    private static void assertRoundTrip(Object source, Object expected) {
+        Object original = JSON.deepCopy(source);
+        for (Patches.ArrayDiff strategy : Patches.ArrayDiff.values()) {
+            JsonPatch diff = JsonPatch.diff(source, expected, strategy);
+            diff.validate();
+            Object result = diff.copyApply(source);
+            assertTrue(Nodes.equals(expected, result), strategy.name());
+            assertTrue(Nodes.equals(original, source));
+            assertTrue(Nodes.equals(expected, diff.apply(JSON.deepCopy(source))));
+        }
+    }
+
+    @Test
+    void diffAndCopyApplyAcrossMutableRepresentations() throws Exception {
+        String left = "{\"items\":[1,2,3],\"count\":null}";
+        String right = "{\"items\":[0,1,3,4],\"count\":5}";
+        assertRoundTrip(JSON.fromJson(left, JsonObject.class), JSON.fromJson(right, JsonObject.class));
+        assertRoundTrip(JSON.fromJson(left, LinkedHashMap.class), JSON.fromJson(right, LinkedHashMap.class));
+        assertRoundTrip(JSON.fromJson(left, Bean.class), JSON.fromJson(right, Bean.class));
+        assertRoundTrip(JACKSON.readTree(left), JACKSON.readTree(right));
+
+        Map<String, Object> wrapped = new LinkedHashMap<>();
+        wrapped.put("items", Optional.of(new ArrayList<>(List.of(1, 2, 3))));
+        wrapped.put("count", Optional.empty());
+        Map<String, Object> expected = new LinkedHashMap<>();
+        expected.put("items", Optional.of(new ArrayList<>(List.of(0, 1, 3, 4))));
+        expected.put("count", Optional.of(5));
+        assertRoundTrip(wrapped, expected);
+        assertRoundTrip(JsonArray.of(1, 2, 3), JsonArray.of(0, 1, 3, 4));
+        assertRoundTrip(new int[]{1, 2}, new int[]{3, 4});
+        assertRoundTrip(new int[]{1, 2}, new int[]{3, 4, 5});
+    }
+
+    @Test
+    void recordCanPatchMutableChildButNotReplaceComponentInPlace() {
+        RecordWithList source = new RecordWithList(new ArrayList<>(List.of(1, 2)));
+        RecordWithList expected = new RecordWithList(new ArrayList<>(List.of(1, 3, 4)));
+        assertRoundTrip(source, expected);
+        JsonPatch replace = JsonPatch.fromJson("[{\"op\":\"replace\",\"path\":\"/items\",\"value\":[4]}]");
+        assertThrows(PatchException.class, () -> replace.copyApply(source));
+        assertEquals(List.of(1, 2), source.items());
+    }
+
+    @Test
+    void externalNullAndPhysicalCopyMoveRetainPresence() throws Exception {
+        ObjectNode source = (ObjectNode) JACKSON.readTree("{\"nil\":null,\"items\":[{\"x\":1}]}");
+        JsonPatch patch = JsonPatch.fromJson("""
+                [{"op":"test","path":"/nil","value":null},
+                 {"op":"copy","from":"/items/0","path":"/copy"},
+                 {"op":"move","from":"/nil","path":"/moved"},
+                 {"op":"replace","path":"/items/0/x","value":2}]
+                """);
+        ObjectNode result = (ObjectNode) patch.copyApply(source);
+        assertNotSame(source, result);
+        assertFalse(result.has("nil"));
+        assertTrue(result.get("moved").isNull());
+        assertEquals(1, result.get("copy").get("x").intValue());
+        assertEquals(2, result.get("items").get(0).get("x").intValue());
+        assertTrue(source.get("nil").isNull());
+        assertFalse(source.has("copy"));
+        assertEquals(1, source.get("items").get(0).get("x").intValue());
+
+        JsonPatch missing = JsonPatch.fromJson("[{\"op\":\"test\",\"path\":\"/missing\",\"value\":null}]");
+        assertThrows(PatchException.class, () -> missing.apply(source));
+        assertSame(result, JsonPatch.fromJson("[{\"op\":\"exist\",\"path\":\"/moved\"}]").apply(result));
+    }
+
+    @Test
+    void fixedSizeArrayRejectsInsertionAndDiffCanReplaceRoot() {
+        int[] source = {1, 2};
+        JsonPatch append = JsonPatch.fromJson("[{\"op\":\"add\",\"path\":\"/-\",\"value\":3}]");
+        assertThrows(PatchException.class, () -> append.apply(source));
+        assertArrayEquals(new int[]{1, 2}, source);
+        int[] target = {1, 2, 3};
+        JsonPatch diff = JsonPatch.diff(source, target);
+        assertArrayEquals(target, (int[]) diff.copyApply(source));
+        assertArrayEquals(new int[]{1, 2}, source);
+        assertTrue(JsonPointer.parse("").contains(target));
+    }
+}
