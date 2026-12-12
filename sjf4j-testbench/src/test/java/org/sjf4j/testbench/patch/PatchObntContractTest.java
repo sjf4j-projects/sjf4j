@@ -121,6 +121,7 @@ class PatchObntContractTest {
         assertArrayEquals(new int[]{1, 2}, source);
         assertTrue(JsonPointer.parse("").contains(target));
     }
+
     @Test
     void diffExternalPreservesNumericEqualityAndEscapedPhysicalPaths() throws Exception {
         ObjectNode source = (ObjectNode) JACKSON.readTree(
@@ -141,4 +142,10 @@ class PatchObntContractTest {
         }
     }
 
+    @Test
+    void externalArrayDiffHandlesEmptyArraysAndTailRemoval() throws Exception {
+        assertRoundTrip(JACKSON.readTree("[1,null,3]"), JACKSON.readTree("[]"));
+        assertRoundTrip(JACKSON.readTree("[]"), JACKSON.readTree("[1,null,3]"));
+        assertRoundTrip(JACKSON.readTree("[1,null,3]"), JACKSON.readTree("[1]"));
+    }
 }
