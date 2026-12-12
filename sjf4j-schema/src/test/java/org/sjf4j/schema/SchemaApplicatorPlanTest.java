@@ -28,6 +28,23 @@ class SchemaApplicatorPlanTest {
     }
 
     @Test
+    void absentLocalConstraintsDoNotProveDiscriminator() {
+        SchemaPlan plan = JsonSchema.fromJson("{\"dependentRequired\":{\"trigger\":[\"kind\"]},"
+                + "\"patternProperties\":{\"^kind$\":{\"const\":\"a\"}}}").formulate();
+        int found = 0;
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.RequiredEvaluator) {
+                assertFalse(((Evaluator.RequiredEvaluator) evaluator).requires("kind"));
+                found++;
+            } else if (evaluator instanceof Evaluator.PropertiesEvaluator) {
+                assertNull(((Evaluator.PropertiesEvaluator) evaluator).property("kind"));
+                found++;
+            }
+        }
+        assertEquals(2, found);
+    }
+
+    @Test
     void exposesBoundReferenceAndDefensiveChildPlanArrays() {
         SchemaPlan plan = JsonSchema.fromJson("{\"$id\":\"https://example.test/plan\","
                 + "\"$defs\":{\"target\":{\"type\":\"integer\"}},"
