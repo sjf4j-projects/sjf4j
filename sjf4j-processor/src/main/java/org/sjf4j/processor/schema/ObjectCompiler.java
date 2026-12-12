@@ -40,16 +40,15 @@ final class ObjectCompiler {
     }
 
     /** Compiles a concrete nested object without changing root schema selection. */
-    SchemaCheck compileNested(TypeMirror type, SchemaResourceResolver.Snapshot snapshot,
-                                           SchemaPlan plan, StaticCoverage coverage,
+    SchemaCheck compileNested(TypeMirror type, SchemaPlan plan, StaticCoverage coverage,
                                            int depth) {
         if (!useDynamicAccess(type) && context.types.nodeKind(type) != CompiledNodeKind.OBJECT_POJO)
             return null;
-        return compileResolved(type, snapshot, plan, coverage, depth);
+        return compileResolved(type, plan, coverage, depth);
     }
 
     private SchemaCheck compileResolved(TypeMirror type,
-                    SchemaResourceResolver.Snapshot snapshot, SchemaPlan plan,
+                    SchemaPlan plan,
                     StaticCoverage coverage, int depth) {
         String rootUri = plan.schemaUri().toString();
         boolean dynamic = useDynamicAccess(type);
@@ -106,17 +105,17 @@ final class ObjectCompiler {
         for (String expression : coveredPatterns) {
             SchemaPlan child = patternMap.get(expression);
             SchemaCheck check = child == null ? new SchemaCheck.Pass()
-                    : schemaCompiler.compileValue(snapshot, child, elementValue, depth + 1);
+                    : schemaCompiler.compileValue(child, elementValue, depth + 1);
             if (check == null || check.hasFallback()) return null;
             patternChecks.add(new SchemaCheck.PatternProperty(expression, check));
         }
         SchemaCheck propertyNamesCheck = propertyNames == null ? null
-                : schemaCompiler.compileValue(snapshot, propertyNames, schemaCompiler.schemaValue(null), depth + 1);
+                : schemaCompiler.compileValue(propertyNames, schemaCompiler.schemaValue(null), depth + 1);
         if (propertyNames != null && (propertyNamesCheck == null || propertyNamesCheck.hasFallback())) return null;
         List<SchemaCheck.DependentSchema> dependentSchemaChecks = new ArrayList<>();
-        if (dependent != null && !compileDependentSchemas(snapshot, dependent.dependentPlans(),
+        if (dependent != null && !compileDependentSchemas(dependent.dependentPlans(),
                 dependentValue, depth, dependentSchemaChecks)) return null;
-        if (legacy != null && !compileDependentSchemas(snapshot, legacy.dependentPlans(),
+        if (legacy != null && !compileDependentSchemas(legacy.dependentPlans(),
                 dependentValue, depth, dependentSchemaChecks)) return null;
         // JOJO is open even when its Java class is final. Only its proven
         // declared members can use the ordinary static property projection.
@@ -147,7 +146,7 @@ final class ObjectCompiler {
                 if (!dynamic && rejectAdditional && !coveredNames.containsAll(javaProperties.keySet()))
                     return missingObjectConstraint(rootUri, additionalKeyword);
             } else {
-                additionalCheck = schemaCompiler.compileValue(snapshot, additional, elementValue, depth + 1);
+                additionalCheck = schemaCompiler.compileValue(additional, elementValue, depth + 1);
                 if (additionalCheck == null || additionalCheck.hasFallback()) return null;
             }
         }
@@ -207,9 +206,9 @@ final class ObjectCompiler {
                 value = value.nonNull();
             }
             SchemaCheck check = explicitCodec
-                    ? schemaCompiler.compilePropertyCodec(snapshot, propertySchema, declared,
+                    ? schemaCompiler.compilePropertyCodec(propertySchema, declared,
                             property.valueFormat(), property.valuePattern(), depth + 1)
-                    : schemaCompiler.compileValue(snapshot, propertySchema, value, depth + 1);
+                    : schemaCompiler.compileValue(propertySchema, value, depth + 1);
             // A fallback on just the child value loses @NodeProperty codec selection.
             if (explicitCodec && (check == null || check.hasFallback())) return null;
             if (check == null) check = new SchemaCheck.Fallback(uri);
@@ -239,11 +238,10 @@ final class ObjectCompiler {
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
     }
 
-    private boolean compileDependentSchemas(SchemaResourceResolver.Snapshot snapshot,
-                                            Map<String, SchemaPlan> plans, SchemaValue value,
+    private boolean compileDependentSchemas(Map<String, SchemaPlan> plans, SchemaValue value,
                                             int depth, List<SchemaCheck.DependentSchema> checks) {
         for (Map.Entry<String, SchemaPlan> entry : plans.entrySet()) {
-            SchemaCheck child = schemaCompiler.compileValue(snapshot, entry.getValue(), value, depth + 1);
+            SchemaCheck child = schemaCompiler.compileValue(entry.getValue(), value, depth + 1);
             if (child == null || child.hasFallback()) return false;
             if (child.kind != SchemaCheck.Kind.PASS)
                 checks.add(new SchemaCheck.DependentSchema(entry.getKey(), child));
