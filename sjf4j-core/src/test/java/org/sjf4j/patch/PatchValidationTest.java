@@ -20,6 +20,10 @@ class PatchValidationTest {
             assertThrows(PatchException.class, () -> JsonPatch.fromJson(missing));
             JsonPatch bound = Sjf4j.global().fromJson(missing, JsonPatch.class);
             assertThrows(PatchException.class, bound::validate);
+            PatchOperation missingOperation = (PatchOperation) bound.getNode(0);
+            assertThrows(PatchException.class, missingOperation::getValue);
+            assertThrows(RuntimeException.class, () -> Sjf4j.global().deepCopy(missingOperation));
+            assertThrows(PatchException.class, () -> bound.copyApply(JsonObject.of("x", null)));
             assertThrows(PatchException.class, () -> bound.apply(JsonObject.of("x", null)));
 
             JsonPatch explicit = JsonPatch.fromJson("[{\"op\":\"" + op
@@ -214,6 +218,76 @@ class PatchValidationTest {
         assertThrows(PatchException.class, () -> same.apply(new JsonObject()));
         JsonPatch childToRoot = JsonPatch.fromJson("[{\"op\":\"move\",\"from\":\"/a\",\"path\":\"\"}]");
         assertNull(childToRoot.apply(source));
+    }
+
+
+    @Test
+    void irrelevantBuiltInFieldsAreDiscardedInAllConstructionPaths() {
+        JsonPointer path = JsonPointer.parse("/x");
+        JsonPointer from = JsonPointer.parse("/source");
+        Object payload = JsonObject.of("ignored", true);
+        for (String name : new String[]{"remove", "copy", "move", "exist"}) {
+            boolean usesFrom = name.equals("copy") || name.equals("move");
+            PatchOperation direct = new PatchOperation(name, path, payload, from);
+            assertNull(direct.getValue());
+            assertEquals(usesFrom ? from : null, direct.getFrom());
+
+            JsonPatch parsed = JsonPatch.fromJson("[{\"op\":\"" + name
+                    + "\",\"path\":\"/x\",\"from\":\"/source\",\"value\":{\"ignored\":true}}]");
+            PatchOperation operation = (PatchOperation) parsed.getNode(0);
+            assertNull(operation.getValue());
+            assertEquals(direct.getFrom(), operation.getFrom());
+            PatchOperation copied = Sjf4j.global().deepCopy(direct);
+            assertNull(copied.getValue());
+            assertEquals(direct.getFrom(), copied.getFrom());
+            PatchOperation roundTrip = (PatchOperation) JsonPatch.fromJson(parsed.toJson()).getNode(0);
+            assertNull(roundTrip.getValue());
+            assertEquals(direct.getFrom(), roundTrip.getFrom());
+
+            JsonObject target = JsonObject.of("x", 1, "source", 2);
+            JsonObject result = (JsonObject) parsed.copyApply(target);
+            assertEquals(1, target.getNode("x"));
+            if (name.equals("remove")) {
+                assertFalse(result.containsKey("x"));
+            } else if (usesFrom) {
+                assertEquals(2, result.getNode("x"));
+                assertEquals(!name.equals("move"), result.containsKey("source"));
+            } else {
+                assertEquals(1, result.getNode("x"));
+            }
+        }
+
+        for (String name : new String[]{"add", "replace", "test", "ensurePut"}) {
+            PatchOperation direct = new PatchOperation(name, path, payload, from);
+            assertSame(payload, direct.getValue());
+            assertNull(direct.getFrom());
+            JsonPatch parsed = JsonPatch.fromJson("[{\"op\":\"" + name
+                    + "\",\"path\":\"/x\",\"from\":{\"not\":\"a pointer\"},\"value\":null}]");
+            PatchOperation operation = (PatchOperation) parsed.getNode(0);
+            assertNull(operation.getFrom());
+            assertNull(operation.getValue());
+        }
+    }
+
+    @Test
+    void customOperationsRetainBothOptionalFields() {
+        String name = "validation-custom-both-fields";
+        OperationRegistry.register(name, (target, operation) -> operation.getValue());
+        JsonPointer from = JsonPointer.parse("/source");
+        JsonObject payload = JsonObject.of("x", 1);
+        PatchOperation direct = new PatchOperation(name, JsonPointer.parse(""), payload, from);
+        assertSame(payload, direct.getValue());
+        assertEquals(from, direct.getFrom());
+        PatchOperation copied = Sjf4j.global().deepCopy(direct);
+        assertEquals(from, copied.getFrom());
+        assertNotSame(payload, copied.getValue());
+
+        JsonPatch parsed = JsonPatch.fromJson("[{\"op\":\"" + name
+                + "\",\"path\":\"\",\"from\":\"/source\",\"value\":1}]");
+        PatchOperation operation = (PatchOperation) parsed.getNode(0);
+        assertEquals(from, operation.getFrom());
+        assertEquals(1, operation.getValue());
+        assertEquals(1, parsed.copyApply(null));
     }
 
 }
