@@ -10,7 +10,7 @@ Performance comes first. Explicitly disclose changes that may regress performanc
 
 ## Benchmark workflows
 
-All six benchmark workflows use one manual input, `profile`
+All seven benchmark workflows use one manual input, `profile`
 (`smoke`, `quick`, `full`; default `smoke`). Build the shared JMH jar or
 Native Image once, then run backend/shape/group jobs in parallel on
 Ubuntu 24.04. All comparable implementations within each group share its
