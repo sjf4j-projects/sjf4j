@@ -32,6 +32,46 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class Jackson2NodeTest {
     @Test
+    void nativeEqualityAndHashRetainObntSemantics() throws Exception {
+        ExternalNode<JsonNode, JsonNode> adapter = node();
+        JsonNode left = MAPPER.readTree("{\"a\":[1,0,-1,true,null,\"x\"],\"b\":{\"v\":2}}");
+        JsonNode right = MAPPER.readTree("{\"b\":{\"v\":2.0},\"a\":[1.0,-0.0,-1.0,true,null,\"x\"]}");
+        assertTrue(adapter.equals(left, right, NodeConfig.DEFAULT));
+        assertTrue(Nodes.equals(left, right));
+        assertEquals(adapter.hash(left, NodeConfig.DEFAULT), adapter.hash(right, NodeConfig.DEFAULT));
+        assertEquals(Nodes.hash(left), Nodes.hash(right));
+        Map<String, Object> raw = new java.util.LinkedHashMap<>();
+        raw.put("a", Arrays.asList(1L, 0, -1, true, null, "x"));
+        raw.put("b", java.util.Collections.singletonMap("v", new BigDecimal("2.00")));
+        assertTrue(Nodes.equals(left, raw));
+        assertTrue(Nodes.equals(raw, right));
+        assertEquals(Nodes.hash(raw), Nodes.hash(left));
+        assertEquals(Nodes.hash(raw), Nodes.hash(right));
+        assertTrue(Nodes.equals(Optional.of(left), right));
+        assertEquals(Nodes.hash(Optional.of(left)), Nodes.hash(right));
+        for (String different : new String[]{
+                "{\"a\":[0,1,-1,true,null,\"x\"],\"b\":{\"v\":2}}",
+                "{\"a\":[1,0,-1,true,null,\"x\"],\"c\":{\"v\":2}}",
+                "{\"a\":[1,0,-1,true,null,\"x\"],\"b\":{\"v\":\"2\"}}",
+                "{\"a\":[1,0,-1,true,null,\"x\"],\"b\":{\"v\":[]}}",
+                "{\"a\":[1,0,-1,true,null,\"x\"],\"b\":{\"v\":3}}"}) {
+            JsonNode other = MAPPER.readTree(different);
+            assertFalse(adapter.equals(left, other, NodeConfig.DEFAULT));
+            assertFalse(Nodes.equals(left, other));
+            assertFalse(Nodes.equals(other, left));
+        }
+        JsonNode big = MAPPER.readTree("9007199254740993");
+        JsonNode rounded = MAPPER.readTree("9007199254740992.0");
+        assertFalse(Nodes.equals(big, rounded));
+        assertTrue(Nodes.equals(NullNode.instance, null));
+        assertEquals(Nodes.hash(null), Nodes.hash(NullNode.instance));
+        assertTrue(NodeWalker.hasDuplicateInArray(
+                MAPPER.readTree("[{\"v\":1},{\"v\":1.0}]"), NodeConfig.DEFAULT));
+        assertFalse(NodeWalker.hasDuplicateInArray(
+                MAPPER.readTree("[{\"v\":1},{\"v\":2}]"), NodeConfig.DEFAULT));
+    }
+
+    @Test
     void preservesNativeNullInStructureButNotScalarFactory() throws Exception {
         ExternalNode<JsonNode, JsonNode> adapter = node();
         assertSame(JsonNode.class, adapter.childType());

@@ -9,15 +9,18 @@ import com.fasterxml.jackson.databind.node.NumericNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeConfig;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 import org.sjf4j.util.Types;
+import org.sjf4j.util.Numbers;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.AbstractSet;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +30,42 @@ import java.util.function.BiPredicate;
 
 /** Jackson 2 {@link JsonNode} implementation of the external node contract. */
 public final class Jackson2Node implements ExternalNode<JsonNode, JsonNode> {
+    private static final Comparator<JsonNode> SEMANTIC_COMPARATOR = (left, right) -> {
+        if (left == right) return 0;
+        if (left.isNumber() && right.isNumber()) {
+            return Numbers.compare(left.numberValue(), right.numberValue());
+        }
+        return left.equals(right) ? 0 : 1;
+    };
+
+    @Override
+    public boolean equals(JsonNode source, JsonNode target, NodeConfig config) {
+        return source == target || source.equals(SEMANTIC_COMPARATOR, target);
+    }
+
+    @Override
+    public int hash(JsonNode node, NodeConfig config) {
+        if (node.isNull()) return 0;
+        if (node.isNumber()) return Numbers.hash(node.numberValue());
+        if (node.isTextual()) return node.textValue().hashCode();
+        if (node.isBoolean()) return Boolean.hashCode(node.booleanValue());
+        if (node.isObject()) {
+            int result = 1;
+            for (Map.Entry<String, JsonNode> entry : node.properties()) {
+                result += 31 * entry.getKey().hashCode() + hash(entry.getValue(), config);
+            }
+            return result;
+        }
+        if (node.isArray()) {
+            int result = 1;
+            for (JsonNode child : node) {
+                result = 31 * result + hash(child, config);
+            }
+            return result;
+        }
+        return node.hashCode();
+    }
+
     @Override
     public Class<JsonNode> nodeType() {
         return JsonNode.class;

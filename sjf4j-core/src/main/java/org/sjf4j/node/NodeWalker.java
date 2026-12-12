@@ -8,6 +8,7 @@ import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.NodeKind;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.external.ExternalNode;
 import org.sjf4j.meta.PojoInfo;
 import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeInfo;
@@ -1762,6 +1763,12 @@ public final class NodeWalker {
             return Objects.equals(source, target);
         }
         if (source == target || jtSource.isNull()) return true;
+        if (sourceKind == targetKind && _isExternal(sourceKind)) {
+            ExternalNode<Object, Object> adapter = TypeRegistry.registerTypeInfo(source.getClass()).externalNode;
+            if (adapter == TypeRegistry.registerTypeInfo(target.getClass()).externalNode) {
+                return adapter.equals(source, target, config);
+            }
+        }
         switch (jtSource) {
             case NUMBER:
                 Number a = NodeMapper.toNumber(source, config);
@@ -1832,6 +1839,9 @@ public final class NodeWalker {
         if (_isKindSensitive(node, kind)) {
             return 31 * kind.hashCode() + hash(node, config);
         }
+        if (_isExternal(kind)) {
+            return TypeRegistry.registerTypeInfo(node.getClass()).externalNode.hash(node, config);
+        }
         switch (kind.jsonType()) {
             case NULL:
                 return 0;
@@ -1866,6 +1876,12 @@ public final class NodeWalker {
             default:
                 return 0;
         }
+    }
+
+    private static boolean _isExternal(NodeKind kind) {
+        return kind == NodeKind.OBJECT_EXTERNAL || kind == NodeKind.ARRAY_EXTERNAL
+                || kind == NodeKind.VALUE_NUMBER_EXTERNAL || kind == NodeKind.VALUE_STRING_EXTERNAL
+                || kind == NodeKind.VALUE_BOOLEAN_EXTERNAL;
     }
 
     private static boolean _isKindSensitive(Object raw, NodeKind kind) {
