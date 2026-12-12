@@ -12,6 +12,7 @@ import org.sjf4j.exception.PatchException;
 import org.sjf4j.path.JsonPointer;
 import org.sjf4j.util.Asserts;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -21,7 +22,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Handlers are registered at startup for RFC 6902 ops and
  * SJF4J-specific extensions. Registration replaces a handler with the same
- * name globally, for both root and non-root paths. All handlers return the
+ * name globally, for both root and non-root paths. Replacing a built-in handler
+ * preserves its structural contract and adds the replacement's validation.
+ * All handlers return the
  * resulting root document, including when the root is replaced or removed.
  */
 public class OperationRegistry {
@@ -30,22 +33,60 @@ public class OperationRegistry {
      * Patch operation handler. A handler receives a validated non-null operation
      * and path; the target may be null for root paths. Return the resulting root
      * (the original target after an in-place mutation, or a replacement including
-     * null). Callers must use this return value.
+     * null). Callers must use this return value. Registered handlers may be used
+     * concurrently and should not keep per-operation mutable state.
      */
     @FunctionalInterface
     public interface OperationHandler {
+        /**
+         * Checks operation-specific structure without inspecting a target or
+         * modifying the operation. Called by explicit validation and again
+         * before execution; implementations must be repeatable and side-effect-free.
+         * Reject invalid structure with {@link PatchException}.
+         */
+        default void validate(PatchOperation operation) {
+        }
+
         Object apply(Object target, PatchOperation operation);
     }
 
+    private static final Map<String, OperationHandler> BUILTIN_HANDLERS = new HashMap<>();
     private static final Map<String, OperationHandler> OPERATION_CACHE = new ConcurrentHashMap<>();
 
+    // Only overrides pay the extra dispatch. Preserve the original built-in
+    // validator even when a caller replaces the same operation repeatedly.
+    private static final class ReplacementHandler implements OperationHandler {
+        private final OperationHandler builtin;
+        private final OperationHandler replacement;
+
+        private ReplacementHandler(OperationHandler builtin, OperationHandler replacement) {
+            this.builtin = builtin;
+            this.replacement = replacement;
+        }
+
+        @Override
+        public void validate(PatchOperation operation) {
+            builtin.validate(operation);
+            replacement.validate(operation);
+        }
+
+        @Override
+        public Object apply(Object target, PatchOperation operation) {
+            return replacement.apply(target, operation);
+        }
+    }
+
     /**
-     * Registers handler for operation name.
+     * Registers or replaces a handler globally. Built-in field rules and
+     * structural validation remain in effect when a built-in name is replaced.
      */
     public static void register(String opName, OperationHandler opHandler) {
         Asserts.notNull(opName, "opName");
         Asserts.notNull(opHandler, "opHandler");
-        OPERATION_CACHE.put(opName, opHandler);
+        if (opName.isEmpty()) throw new IllegalArgumentException("opName must not be empty");
+        OperationHandler builtin = BUILTIN_HANDLERS.get(opName);
+        OPERATION_CACHE.put(opName, builtin != null && builtin != opHandler
+                ? new ReplacementHandler(builtin, opHandler) : opHandler);
     }
 
     /**
@@ -56,10 +97,36 @@ public class OperationRegistry {
     }
 
     /**
-     * Returns handler for operation name, or null.
+     * Returns the registered handler itself, or null. Use PatchOperation or
+     * this registry to apply the common and built-in validation contract.
      */
     public static OperationHandler get(String op) {
-        return OPERATION_CACHE.get(op);
+        OperationHandler handler = OPERATION_CACHE.get(op);
+        return handler instanceof ReplacementHandler
+                ? ((ReplacementHandler) handler).replacement : handler;
+    }
+
+    static OperationHandler validatedHandler(PatchOperation operation) {
+        if (operation == null) throw new PatchException("patch operation is null");
+        String name = operation.getOp();
+        if (name == null || name.isEmpty()) {
+            throw new PatchException("patch operation is missing op");
+        }
+        if (operation.getPath() == null) {
+            throw new PatchException("patch operation '" + name + "' is missing path");
+        }
+        OperationHandler handler = OPERATION_CACHE.get(name);
+        if (handler == null) {
+            throw new PatchException("no operation handler for '" + name + "'");
+        }
+        try {
+            handler.validate(operation);
+        } catch (PatchException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new PatchException("invalid patch operation '" + name + "'", e);
+        }
+        return handler;
     }
 
     /**
@@ -68,8 +135,7 @@ public class OperationRegistry {
      * the original failure is preserved as the cause.
      */
     public static Object apply(Object target, PatchOperation operation) {
-        if (operation == null) throw new PatchException("patch operation is null");
-        OperationHandler handler = operation.validatedHandler();
+        OperationHandler handler = validatedHandler(operation);
         JsonPointer path = operation.getPath();
         try {
             if (target == null && !_isRoot(path)) {
@@ -134,7 +200,7 @@ public class OperationRegistry {
 
     // Compare decoded RFC 6901 tokens. Validated index segments have canonical
     // nonnegative integer tokens; only mixed name/index comparisons need text.
-    static boolean hasTokenPrefix(JsonPointer prefix, JsonPointer path) {
+    private static boolean _hasTokenPrefix(JsonPointer prefix, JsonPointer path) {
         PathSegment[] a = prefix.segments();
         PathSegment[] b = path.segments();
         if (a.length > b.length) return false;
@@ -165,93 +231,162 @@ public class OperationRegistry {
         return true;
     }
 
-    // Pre-register built-in patch operations.
+    private static JsonPointer _requireFrom(PatchOperation operation) {
+        JsonPointer from = operation.getFrom();
+        if (from == null) {
+            throw new PatchException("patch operation '" + operation.getOp() + "' is missing from");
+        }
+        return from;
+    }
+
+    // Pre-register built-in patch operations using the same handler contract.
     static {
-        register(PatchOperation.STD_TEST, (target, operation) -> {
-            _test(target, operation.getPath(), operation.getValue());
-            return target;
-        });
-
-        register(PatchOperation.STD_ADD, (target, operation) -> {
-            JsonPointer path = operation.getPath();
-            if (_isRoot(path)) return operation.getValue();
-            path.add(target, operation.getValue());
-            return target;
-        });
-
-        register(PatchOperation.STD_REMOVE, (target, operation) -> {
-            JsonPointer path = operation.getPath();
-            if (_isRoot(path)) return null;
-            if (!path.contains(target)) {
-                throw new PatchException("'remove' operation failed at path " + path + ": no value exists");
+        BUILTIN_HANDLERS.put(PatchOperation.STD_TEST, new OperationHandler() {
+            @Override
+            public void validate(PatchOperation operation) {
+                operation.getValue(); // Reject missing required value; explicit null is valid.
             }
-            path.removeIfPresent(target);
-            return target;
-        });
 
-        register(PatchOperation.STD_REPLACE, (target, operation) -> {
-            JsonPointer path = operation.getPath();
-            if (_isRoot(path)) return operation.getValue();
-            path.replace(target, operation.getValue());
-            return target;
-        });
-
-        register(PatchOperation.STD_COPY, (target, operation) -> {
-            JsonPointer from = operation.getFrom();
-            if (!_contains(target, from)) {
-                throw new PatchException("'copy' operation failed at from " + from + ": no value exists");
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                _test(target, operation.getPath(), operation.getValue());
+                return target;
             }
-            Object value = Sjf4j.global().deepCopy(_valueAt(target, from));
-            JsonPointer path = operation.getPath();
-            if (_isRoot(path)) return value;
-            path.add(target, value);
-            return target;
         });
 
-        register(PatchOperation.STD_MOVE, (target, operation) -> {
-            JsonPointer from = operation.getFrom();
-            JsonPointer path = operation.getPath();
-            if (!_contains(target, from)) {
-                throw new PatchException("'move' operation failed at from " + from + ": no value exists");
+        BUILTIN_HANDLERS.put(PatchOperation.STD_ADD, new OperationHandler() {
+            @Override
+            public void validate(PatchOperation operation) {
+                operation.getValue(); // Reject missing required value; explicit null is valid.
             }
-            // Proper prefixes were rejected by structural validation. Only
-            // equal-length tokens can denote a same-location move.
-            if (from.length() == path.length() && hasTokenPrefix(from, path)) {
-                if (!_contains(target, path)) {
-                    throw new PatchException("'move' operation failed at path " + path + ": no value exists");
+
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                JsonPointer path = operation.getPath();
+                if (_isRoot(path)) return operation.getValue();
+                path.add(target, operation.getValue());
+                return target;
+            }
+        });
+
+        BUILTIN_HANDLERS.put(PatchOperation.STD_REMOVE, new OperationHandler() {
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                JsonPointer path = operation.getPath();
+                if (_isRoot(path)) return null;
+                if (!path.contains(target)) {
+                    throw new PatchException("'remove' operation failed at path " + path + ": no value exists");
+                }
+                path.removeIfPresent(target);
+                return target;
+            }
+        });
+
+        BUILTIN_HANDLERS.put(PatchOperation.STD_REPLACE, new OperationHandler() {
+            @Override
+            public void validate(PatchOperation operation) {
+                operation.getValue(); // Reject missing required value; explicit null is valid.
+            }
+
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                JsonPointer path = operation.getPath();
+                if (_isRoot(path)) return operation.getValue();
+                path.replace(target, operation.getValue());
+                return target;
+            }
+        });
+
+        BUILTIN_HANDLERS.put(PatchOperation.STD_COPY, new OperationHandler() {
+            @Override
+            public void validate(PatchOperation operation) {
+                _requireFrom(operation);
+            }
+
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                JsonPointer from = operation.getFrom();
+                if (!_contains(target, from)) {
+                    throw new PatchException("'copy' operation failed at from " + from + ": no value exists");
+                }
+                Object value = Sjf4j.global().deepCopy(_valueAt(target, from));
+                JsonPointer path = operation.getPath();
+                if (_isRoot(path)) return value;
+                path.add(target, value);
+                return target;
+            }
+        });
+
+        BUILTIN_HANDLERS.put(PatchOperation.STD_MOVE, new OperationHandler() {
+            @Override
+            public void validate(PatchOperation operation) {
+                JsonPointer from = _requireFrom(operation);
+                JsonPointer path = operation.getPath();
+                if (from.length() < path.length() && _hasTokenPrefix(from, path)) {
+                    throw new PatchException("'move' operation failed: from " + from +
+                            " is a proper prefix of path " + path);
+                }
+            }
+
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                JsonPointer from = operation.getFrom();
+                JsonPointer path = operation.getPath();
+                if (!_contains(target, from)) {
+                    throw new PatchException("'move' operation failed at from " + from + ": no value exists");
+                }
+                // Proper prefixes were rejected by structural validation. Only
+                // equal-length tokens can denote a same-location move.
+                if (from.length() == path.length() && _hasTokenPrefix(from, path)) {
+                    if (!_contains(target, path)) {
+                        throw new PatchException("'move' operation failed at path " + path + ": no value exists");
+                    }
+                    return target;
+                }
+
+                Object value = from.removeIfPresent(target);
+                if (_isRoot(path)) return value;
+                try {
+                    path.add(target, value);
+                } catch (RuntimeException e) {
+                    try {
+                        from.add(target, value);
+                    } catch (RuntimeException rollback) {
+                        e.addSuppressed(rollback);
+                    }
+                    throw e;
                 }
                 return target;
             }
+        });
 
-            Object value = from.removeIfPresent(target);
-            if (_isRoot(path)) return value;
-            try {
-                path.add(target, value);
-            } catch (RuntimeException e) {
-                try {
-                    from.add(target, value);
-                } catch (RuntimeException rollback) {
-                    e.addSuppressed(rollback);
+        BUILTIN_HANDLERS.put(PatchOperation.EXT_EXIST, new OperationHandler() {
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                JsonPointer path = operation.getPath();
+                if (!_contains(target, path)) {
+                    throw new PatchException("'exist' operation failed at path " + path);
                 }
-                throw e;
+                return target;
             }
-            return target;
         });
 
-        register(PatchOperation.EXT_EXIST, (target, operation) -> {
-            JsonPointer path = operation.getPath();
-            if (!_contains(target, path)) {
-                throw new PatchException("'exist' operation failed at path " + path);
+        BUILTIN_HANDLERS.put(PatchOperation.EXT_ENSURE_PUT, new OperationHandler() {
+            @Override
+            public void validate(PatchOperation operation) {
+                operation.getValue(); // Reject missing required value; explicit null is valid.
             }
-            return target;
+
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                JsonPointer path = operation.getPath();
+                if (_isRoot(path)) return operation.getValue();
+                path.ensurePut(target, operation.getValue());
+                return target;
+            }
         });
 
-        register(PatchOperation.EXT_ENSURE_PUT, (target, operation) -> {
-            JsonPointer path = operation.getPath();
-            if (_isRoot(path)) return operation.getValue();
-            path.ensurePut(target, operation.getValue());
-            return target;
-        });
+        OPERATION_CACHE.putAll(BUILTIN_HANDLERS);
     }
 
 }
