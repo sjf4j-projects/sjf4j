@@ -107,12 +107,29 @@ class CompiledValidatorApplicatorProcessorTest {
                 "{\"allOf\":[{\"type\":\"integer\",\"unevaluatedItems\":false}]}",
                 "{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"integer\",\"unevaluatedItems\":false}]}",
                 "{\"not\":{\"type\":\"integer\",\"unevaluatedItems\":false}}",
-                "{\"allOf\":[{\"type\":\"integer\"}],\"unevaluatedItems\":false}"
+                "{\"allOf\":[{\"contains\":{\"type\":\"integer\"}}],\"unevaluatedItems\":false}"
         }) {
             NavigatorTestCompiler.Result result = compile(schema, false);
             assertFalse(result.success, schema + "\n" + result.diagnostics());
             assertTrue(result.diagnostics().contains("requires runtime fallback"),
                     schema + "\n" + result.diagnostics());
+        }
+    }
+
+    @Test
+    void assertionOnlyAllOfHasNoEvaluatedCoverage() throws Exception {
+        String schema = "{\"allOf\":[{\"type\":\"integer\"}],\"unevaluatedItems\":false}";
+        NavigatorTestCompiler.Result result = compile(schema, false);
+        assertTrue(result.success, result.diagnostics());
+        assertFalse(result.generatedSource("fixture/Validator_Impl.java").contains("SchemaPlan"));
+        org.sjf4j.schema.SchemaPlan runtime = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> implementation = loader.loadClass("fixture.Validator_Impl");
+            Object validator = implementation.getDeclaredConstructor().newInstance();
+            java.lang.reflect.Method valid = implementation.getMethod("valid", Integer.class);
+            for (Integer value : new Integer[]{null, -1, 0, 1}) {
+                assertEquals(runtime.isValid(value), valid.invoke(validator, value), String.valueOf(value));
+            }
         }
     }
 
