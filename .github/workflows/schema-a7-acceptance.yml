@@ -1,0 +1,196 @@
+name: Schema A7 acceptance (temporary)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/schema-a7-acceptance.yml'
+      - 'scripts/ci-schema-isolation.sh'
+      - 'sjf4j-schema/**'
+      - 'sjf4j-processor/**'
+      - 'sjf4j-compiler/**'
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    name: Full A/B / ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [validation, roundtrip, dynamic-validation, preparation]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 34649a1f6c3b119cb8178b3add12e6964d33be1f
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Record identical fixture hashes and environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results/{baseline,candidate}
+          {
+            echo 'Group: ${{ matrix.group }}'
+            for tree in baseline candidate; do
+              echo "$tree: $(git -C "$tree" rev-parse HEAD)"
+            done
+            lscpu
+            grep Cpus_allowed_list /proc/self/status || true
+            free -h
+            java -version 2>&1
+          } | tee results/runner.txt
+          for file in \
+            sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/CreekSchemaBenchmark.java \
+            sjf4j-testbench/src/jmh/resources/schema/creek-2020-12.json \
+            sjf4j-compiler/src/jmh/java/org/sjf4j/compiler/schema/SchemaCompilationBenchmark.java \
+            sjf4j-compiler/src/jmh/java/org/sjf4j/compiler/schema/DynamicValidationBenchmark.java \
+            sjf4j-compiler/src/jmh/java/org/sjf4j/compiler/schema/SchemaWorkloads.java; do
+            cmp "baseline/$file" "candidate/$file"
+            sha256sum "baseline/$file" "candidate/$file"
+          done | tee results/fixture-hashes.txt
+      - name: Build both revisions before timing
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tree in baseline candidate; do
+            (
+              cd "$tree"
+              case '${{ matrix.group }}' in
+                validation|roundtrip) ./gradlew :sjf4j-testbench:jmhJar ;;
+                dynamic-validation) ./gradlew :sjf4j-compiler:jmhJar ;;
+                preparation) ./gradlew :sjf4j-compiler:jmhJar :sjf4j-core:jar :sjf4j-schema:jar :sjf4j-processor:jar :sjf4j-compiler:jar ;;
+              esac
+            )
+          done
+      - name: Capture jar sizes and generated Creek validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tree in baseline candidate; do
+            if [[ '${{ matrix.group }}' == preparation ]]; then
+              for module in sjf4j-core sjf4j-schema sjf4j-processor sjf4j-compiler; do
+                jar=$(find "$tree/$module/build/libs" -maxdepth 1 -type f -name "$module-*.jar" ! -name '*-jmh.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print -quit)
+                test -n "$jar"
+                printf '%s\t%s\n' "$module" "$(stat -c '%s' "$jar")"
+              done > "results/$tree/jars.tsv"
+            fi
+            if [[ '${{ matrix.group }}' == validation ]]; then
+              generated=$(find "$tree/sjf4j-testbench/build/generated" -name '*CreekValidator*Impl.java' -print -quit)
+              test -n "$generated"
+              cp "$generated" "results/$tree/CreekValidator_Impl.java"
+              grep -nE 'boolean isValid\(|SchemaFallbacks|\.ROOT\.(isValid|requireValid|validate)\(' "$generated" || true
+            fi
+          done
+          if [[ '${{ matrix.group }}' == preparation ]]; then
+            (cd candidate && bash scripts/ci-schema-isolation.sh) | tee results/isolation.log
+          fi
+      - name: Full measurements on the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tree in baseline candidate; do
+            out="$GITHUB_WORKSPACE/results/$tree"
+            (
+              cd "$tree"
+              case '${{ matrix.group }}' in
+                validation|roundtrip)
+                  SCHEMA_SKIP_BUILD=1 bash scripts/benchmark-schema.sh full '${{ matrix.group }}' "$out"
+                  cp "$out/schema-${{ matrix.group }}.json" "$out/jmh.json"
+                  ;;
+                dynamic-validation|preparation)
+                  jar=$(find sjf4j-compiler/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)
+                  test -n "$jar"
+                  if [[ '${{ matrix.group }}' == dynamic-validation ]]; then
+                    selector='.*DynamicValidationBenchmark.*'
+                    timing=(-w 1s -r 1s)
+                  else
+                    selector='.*SchemaCompilationBenchmark.*'
+                    timing=()
+                  fi
+                  java -jar "$jar" "$selector" -f 3 -wi 5 -i 5 "${timing[@]}" -t 1 -prof gc -foe true -rf json -rff "$out/jmh.json" 2>&1 | tee "$out/jmh.log"
+                  ;;
+              esac
+            )
+          done
+      - name: Review paired Full results
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - '${{ matrix.group }}' <<'PY' | tee results/comparison.md
+          import json, math, statistics, sys
+          from pathlib import Path
+          group = sys.argv[1]
+          def read(tree):
+              rows = json.loads(Path(f'results/{tree}/jmh.json').read_text())
+              out = {}
+              for row in rows:
+                  name = row['benchmark'].rsplit('.', 1)[-1]
+                  params = tuple(sorted(row.get('params', {}).items()))
+                  m = row['primaryMetric']
+                  raw = m['rawData']
+                  assert len(raw) == 3 and all(len(f) == 5 for f in raw), (tree, name, params, raw)
+                  forks = sorted(statistics.mean(f) for f in raw)
+                  score = statistics.mean(forks[:2])
+                  assert math.isfinite(score) and score > 0
+                  alloc = row['secondaryMetrics']['gc.alloc.rate.norm']['score']
+                  out[name, params] = (score, m['scoreUnit'], alloc, forks)
+              assert len(out) == {'validation': 6, 'roundtrip': 4, 'dynamic-validation': 16, 'preparation': 4}[group], out
+              return out
+          b, c = read('baseline'), read('candidate')
+          assert b.keys() == c.keys()
+          print(f'## {group}: same-runner Full A/B (Best 2 Mean)')
+          print('| Case | Baseline | Candidate | B/C | B/op baseline | B/op candidate |')
+          print('|---|---:|---:|---:|---:|---:|')
+          for key, (old, unit, ob, _) in sorted(b.items()):
+              new, nu, nb, _ = c[key]
+              assert unit == nu
+              label = key[0] + ' ' + ','.join(f'{k}={v}' for k,v in key[1])
+              print(f'| {label} | {old:.6g} {unit} | {new:.6g} {unit} | {old/new:.3f}x | {ob:.2f} | {nb:.2f} |')
+          def relative(label, reference, subject, params=()):
+              old = b[reference, params][0]/b[subject, params][0]
+              new = c[reference, params][0]/c[subject, params][0]
+              print(f'| {label} | {old:.3f}x | {new:.3f}x | {(new/old-1)*100:+.2f}% |')
+          print('\n| Relative performance | Baseline | Candidate | Change |')
+          print('|---|---:|---:|---:|')
+          if group == 'validation':
+              relative('POJO Runtime / Compiled', 'pojo_isValid_runtime', 'pojo_isValid_compiled')
+              relative('Map Runtime / Compiled', 'map_isValid_runtime', 'map_isValid_compiled')
+              relative('JsonNode NetworkNT / Runtime', 'jsonNode_isValid_networknt', 'jsonNode_isValid_runtime')
+          elif group == 'roundtrip':
+              relative('Jackson2 / CompiledBinder', 'roundtrip_jackson', 'roundtrip_compiled')
+              relative('Jackson2+Runtime / CompiledBinder+Compiled', 'roundtrip_isValid_runtime', 'roundtrip_isValid_compiled')
+          elif group == 'dynamic-validation':
+              for params in sorted({key[1] for key in b}):
+                  for subject in ('runtime', 'apt', 'dynamic'):
+                      relative(f'NetworkNT / {subject} {dict(params)}', 'networknt', subject, params)
+          else:
+              print('| Preparation has no equivalent external control | — | — | — |')
+              print('\n| Module | Baseline bytes | Candidate bytes | Change |')
+              print('|---|---:|---:|---:|')
+              def sizes(tree):
+                  return {k: int(v) for k,v in (line.split('\t') for line in Path(f'results/{tree}/jars.tsv').read_text().splitlines())}
+              x,y=sizes('baseline'),sizes('candidate')
+              assert x.keys() == y.keys()
+              for k in x:
+                  print(f'| {k} | {x[k]} | {y[k]} | {(y[k]/x[k]-1)*100:+.2f}% |')
+          PY
+          cat results/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-a7-${{ matrix.group }}-${{ github.run_id }}
+          path: results/
+          retention-days: 30
+          if-no-files-found: error
