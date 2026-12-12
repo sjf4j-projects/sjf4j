@@ -335,3 +335,23 @@ excluded fork. In each report row:
 - Treat a slowest-to-fastest fork divergence above **15%** as a reason to inspect all three raw forks and report instability, not as evidence of regression.
 - **Best 2 Mean** is biased toward lower observed latency; preserve the original three-fork JMH mean and allocation for context. JMH scoreError does not describe Best 2.
 - GitHub-hosted runs are exploratory. Compare matching CPU baselines per group; different group runners can have different CPU models.
+
+## Primitive array deep-copy diagnostic (2026-12-12)
+
+[Quick A/B #48942850860](https://github.com/sjf4j-projects/sjf4j/actions/runs/48942850860):
+baseline `b4a99d9`, candidate `f7c3e82`, Intel Xeon 6975P-C, Temurin JDK 25.
+Two forks, 2 × 200ms warmup and measurement, same runner, original JMH
+mean; B/C greater than one is faster. Diagnostic only, not a Mapping Full baseline.
+
+| Type | 32 B/C | 256 B/C | 4096 B/C | 4096 B/op before | 4096 B/op after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| int[] | 82.016x | 137.036x | 154.575x | 180,249 | 16,400 |
+| double[] | 56.394x | 71.239x | 60.283x | 229,401 | 32,784 |
+| int[][] | 28.816x | 108.881x | 138.271x | 360,570 | 32,872 |
+| Integer[] | 1.002x | 0.998x | 1.004x | 114,712 | 114,712 |
+
+The nested fixture contains two primitive arrays of the parameterized length.
+The compatible primitive branch uses System.arraycopy; reference arrays and
+cross-type conversion retain recursion. No path-diagnostic contract change.
+Core jar +42 bytes (482,414 to 482,456). Keep the reusable
+`PrimitiveArrayCopyBenchmark` and remove the temporary A/B workflow.
