@@ -18,7 +18,7 @@ final class ArrayCompiler {
     }
 
     SchemaCheck compile(SchemaResourceResolver.Snapshot snapshot, SchemaPlan plan,
-                        StaticAllOfCoverage coverage, SchemaValue value, int depth) {
+                        StaticCoverage coverage, SchemaValue value, int depth) {
         if (!value.isArrayLike() && value.shape != SchemaValue.Shape.DYNAMIC) return null;
         String uri = plan.schemaUri().toString();
         Evaluator.ArrayEvaluator size = null;
@@ -45,11 +45,11 @@ final class ArrayCompiler {
         }
 
         // A successful local items assertion covers the entire remaining suffix.
-        // Static allOf coverage only extends an unevaluatedItems boundary,
+        // Static cross-schema coverage only extends an unevaluatedItems boundary,
         // never the boundary of an actual items assertion.
         if (itemPlan == null && unevaluated != null) {
             if (coverage != null && !coverage.object) {
-                if (coverage.kind == StaticAllOfCoverage.Kind.ALL) unevaluated = null;
+                if (coverage.kind == StaticCoverage.Kind.ALL) unevaluated = null;
                 else while (prefixChecks.size() < coverage.prefixLength)
                     prefixChecks.add(new SchemaCheck.Pass());
             }
