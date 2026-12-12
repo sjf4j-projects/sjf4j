@@ -130,7 +130,8 @@ public class JsonPatch extends JsonArray {
 
     /**
      * Applies this patch to a deep copy of the target, copying each operation's
-     * value before execution. The original target and patch payloads are not
+     * relevant value before execution. Irrelevant built-in fields are discarded
+     * by PatchOperation. The original target and patch payloads are not
      * modified by the built-in operations, even when a later operation fails.
      * Root replacement and removal follow {@link #apply(Object)}.
      *
