@@ -20,6 +20,15 @@ class SchemaRegexEngineTest {
         return new SchemaRegistry(PlanningOptions.builder().regexEngine(engine).build());
     }
 
+    private static Regex translated(String expression, String replacement, int flags) {
+        Regex delegate = RegexEngine.JDK_ENGINE.create(replacement, flags);
+        return new Regex() {
+            @Override public String expression() { return expression; }
+            @Override public boolean matches(String input) { return delegate.matches(input); }
+            @Override public boolean find(String input) { return delegate.find(input); }
+        };
+    }
+
     @Test
     void defaultEngineAndNullRejection() {
         assertSame(Ecma262RegexEngine.DEFAULT, PlanningOptions.DEFAULT.getRegexEngine());
@@ -32,7 +41,7 @@ class SchemaRegexEngineTest {
         RegexEngine engine = (expression, flags) -> {
             assertEquals(0, flags);
             compiled.add(expression);
-            return RegexEngine.JDK_ENGINE.create(expression.equals("custom") ? "a" : expression, flags);
+            return translated(expression, expression.equals("custom") ? "a" : expression, flags);
         };
         SchemaPlan plan = JsonSchema.fromJson(
                 "{\"patternProperties\":{\"custom\":{\"pattern\":\"custom\"}},\"additionalProperties\":false}")
@@ -47,6 +56,14 @@ class SchemaRegexEngineTest {
 
     @Test
     void defaultEnginePreservesEcma262Normalization() {
+        String expression = "\\p{Letter}\\s";
+        Regex regex = Ecma262RegexEngine.DEFAULT.create(expression);
+        assertEquals(expression, regex.expression());
+        assertTrue(regex.matches("a\u00a0"));
+        SchemaPlan patternProperties = JsonSchema.fromJson(
+                "{\"patternProperties\":{\"\\\\s\":true}}").formulate();
+        Evaluator.PropertiesEvaluator properties = (Evaluator.PropertiesEvaluator) patternProperties.evaluators()[0];
+        assertTrue(properties.patternProperties().containsKey("\\s"));
         SchemaPlan plan = JsonSchema.fromJson("{\"pattern\":\"\\\\p{Letter}\\\\s\"}").formulate();
         assertTrue(plan.isValid("a\u00a0"));
         assertFalse(plan.isValid("a"));
@@ -64,6 +81,7 @@ class SchemaRegexEngineTest {
             if ("reject".equals(expression)) throw new RegexRejectedException("policy");
             if (!"*custom\\s".equals(expression)) throw new RegexCompileException("invalid");
             return new Regex() {
+                @Override public String expression() { return expression; }
                 @Override public boolean matches(String input) { throw new AssertionError("syntax only"); }
                 @Override public boolean find(String input) { throw new AssertionError("syntax only"); }
             };
@@ -102,7 +120,7 @@ class SchemaRegexEngineTest {
         List<String> compiled = new ArrayList<>();
         RegexEngine engine = (expression, flags) -> {
             compiled.add(expression);
-            return RegexEngine.JDK_ENGINE.create("a", flags);
+            return translated(expression, "a", flags);
         };
         SchemaPlan plan = JsonSchema.fromJson(
                 "{\"patternProperties\":{\"\\\\p{Letter}\":{\"pattern\":\"\\\\s\"}},\"additionalProperties\":false}")
@@ -133,7 +151,7 @@ class SchemaRegexEngineTest {
         List<String> compiled = new ArrayList<>();
         SchemaRegistry local = registry((expression, flags) -> {
             compiled.add(expression);
-            return RegexEngine.JDK_ENGINE.create("replacement", flags);
+            return translated(expression, "replacement", flags);
         });
         local.indexRegistry(source);
         URI target = URI.create(external + "#/$defs/target");
@@ -170,6 +188,7 @@ class SchemaRegexEngineTest {
                 JsonSchema.fromJson("{\"patternProperties\":{\"(a+)+\":true}}").formulate(guarded));
 
         RegexEngine limited = (expression, flags) -> new Regex() {
+            @Override public String expression() { return expression; }
             @Override
             public boolean matches(String input) {
                 throw new AssertionError("Schema uses find");

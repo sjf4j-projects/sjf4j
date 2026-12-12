@@ -1,6 +1,7 @@
 package org.sjf4j.schema;
 
 import org.sjf4j.exception.RegexCompileException;
+import org.sjf4j.regex.Regex;
 import org.sjf4j.regex.RegexEngine;
 import org.sjf4j.regex.RegexGuard;
 
@@ -34,7 +35,17 @@ public final class Ecma262RegexEngine {
     /** Unguarded schema engine. Adapts the expression before JDK compilation. */
     public static final RegexEngine JDK_ENGINE = (expression, flags) -> {
         String normalized = normalizeUnicodeProperties(normalizeEcma262Regex(expression));
-        return RegexEngine.JDK_ENGINE.create(normalized, flags);
+        final Pattern pattern;
+        try {
+            pattern = Pattern.compile(normalized, flags);
+        } catch (IllegalArgumentException e) {
+            throw new RegexCompileException(e.getMessage(), e);
+        }
+        return new Regex() {
+            @Override public String expression() { return expression; }
+            @Override public boolean matches(String input) { return pattern.matcher(input).matches(); }
+            @Override public boolean find(String input) { return pattern.matcher(input).find(); }
+        };
     };
 
     /** Default schema engine. Checks the original expression before normalization. */

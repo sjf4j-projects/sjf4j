@@ -19,6 +19,7 @@ public final class Re2jRegexEngine implements RegexEngine {
             throw new RegexCompileException(e.getMessage(), e);
         }
         return new Regex() {
+            @Override public String expression() { return expression; }
             @Override
             public boolean matches(String input) {
                 return pattern.matcher(input).matches();

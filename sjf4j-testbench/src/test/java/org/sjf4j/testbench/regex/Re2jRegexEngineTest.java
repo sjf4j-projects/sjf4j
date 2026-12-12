@@ -62,6 +62,7 @@ class Re2jRegexEngineTest {
     @Test
     void flagsAndMatchOperations() {
         Regex regex = ENGINE.create("ab", Pattern.CASE_INSENSITIVE);
+        assertEquals("ab", regex.expression());
         assertTrue(regex.matches("AB"));
         assertFalse(regex.matches("xAB"));
         assertTrue(regex.find("xAB"));

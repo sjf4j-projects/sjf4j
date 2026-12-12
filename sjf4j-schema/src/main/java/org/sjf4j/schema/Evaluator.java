@@ -474,7 +474,6 @@ public interface Evaluator {
     final class PatternEvaluator implements Evaluator {
         final PathSegment keywordPs;
         final URI schemaUri;
-        final String pattern;
         final Regex regex;
         /**
          * Creates evaluator for pattern keyword.
@@ -482,11 +481,11 @@ public interface Evaluator {
         public PatternEvaluator(PathSegment keywordPs, URI schemaUri, String pattern, RegexEngine engine) {
             this.keywordPs = keywordPs;
             this.schemaUri = schemaUri;
-            this.pattern = Asserts.notNull(pattern,  "pattern");
-            this.regex = SchemaUtil.compileRegex(pattern, "pattern", keywordPs, schemaUri, engine);
+            this.regex = SchemaUtil.compileRegex(Asserts.notNull(pattern, "pattern"),
+                    "pattern", keywordPs, schemaUri, engine);
         }
 
-        public String pattern() { return pattern; }
+        public String pattern() { return regex.expression(); }
 
         /**
          * Ensures a string matches the configured regex pattern.
@@ -498,7 +497,7 @@ public interface Evaluator {
             String node = NodeMapper.toString(instance.raw(), NodeConfig.DEFAULT);
             if (!regex.find(node)) {
                 ctx.addError(instance, ps, keywordPs, schemaUri, "pattern",
-                        ctx.needsErrorDetail() ? ("expected string matching pattern '" + pattern + "'") : null);
+                        ctx.needsErrorDetail() ? ("expected string matching pattern '" + regex.expression() + "'") : null);
                 return false;
             }
             return true;
@@ -686,7 +685,6 @@ public interface Evaluator {
     final class PropertiesEvaluator implements Evaluator {
         final Map<String, SchemaPlan> properties;
         final Regex[] patterns;
-        final String[] patternExpressions;
         final SchemaPlan[] patternPlans;
         final SchemaPlan additionalPropertiesPlan;
         public PropertiesEvaluator(PathSegment patternPropertiesKeywordPs, URI schemaUri,
@@ -696,19 +694,16 @@ public interface Evaluator {
             this.properties = properties;
             if (patternProperties != null) {
                 this.patterns = new Regex[patternProperties.size()];
-                this.patternExpressions = new String[patternProperties.size()];
                 this.patternPlans = new SchemaPlan[patternProperties.size()];
                 int i = 0;
                 for (Map.Entry<String, SchemaPlan> entry : patternProperties.entrySet()) {
                     this.patterns[i] = SchemaUtil.compileRegex(entry.getKey(), "patternProperties",
                             new PathSegment.Name(patternPropertiesKeywordPs, entry.getKey()), schemaUri, engine);
-                    this.patternExpressions[i] = entry.getKey();
                     this.patternPlans[i] = entry.getValue();
                     i++;
                 }
             } else {
                 this.patterns = null;
-                this.patternExpressions = null;
                 this.patternPlans = null;
             }
             this.additionalPropertiesPlan = additionalPropertiesPlan;
@@ -728,7 +723,7 @@ public interface Evaluator {
         public Map<String, SchemaPlan> patternProperties() {
             if (patternPlans == null) return Collections.emptyMap();
             Map<String, SchemaPlan> result = new LinkedHashMap<>();
-            for (int i = 0; i < patternPlans.length; i++) result.put(patternExpressions[i], patternPlans[i]);
+            for (int i = 0; i < patternPlans.length; i++) result.put(patterns[i].expression(), patternPlans[i]);
             return result;
         }
 

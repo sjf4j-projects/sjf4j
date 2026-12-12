@@ -59,11 +59,17 @@ jobs:
                 -rf json -rff "$OUT/compilation.json" 2>&1 | tee "$OUT/compilation.log"
               python3 scripts/analyze-dynamic-schema-benchmark.py "$OUT" quick > "$OUT/report.md"
               bash scripts/benchmark-schema.sh quick validation "$OUT/creek"
+              mkdir -p "$OUT/generated"
+              find sjf4j-testbench/build/generated -type f -name '*Creek*Validator*Impl.java' -exec cp {} "$OUT/generated/" \;
+              find sjf4j-compiler/build/generated -type f -name '*Validator*Impl.java' -exec cp {} "$OUT/generated/" \;
               for module in core schema processor; do
                 find "sjf4j-$module/build/libs" -maxdepth 1 -name '*.jar' -printf '%f %s\n'
               done > "$OUT/jar-sizes.txt"
             )
           done
+      - name: Compare generated validators
+        run: |
+          diff -ru results/baseline/generated results/candidate/generated > results/generated.diff || test "$?" -eq 1
       - name: Compare within-run ratios
         shell: bash
         run: |

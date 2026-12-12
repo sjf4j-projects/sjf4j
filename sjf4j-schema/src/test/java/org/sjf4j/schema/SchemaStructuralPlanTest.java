@@ -3,10 +3,33 @@ package org.sjf4j.schema;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class SchemaStructuralPlanTest {
+    @Test
+    void plannedObjectMapsRetainDeclarationOrder() {
+        SchemaPlan plan = JsonSchema.fromJson("{\"properties\":{\"z\":true,\"a\":true,\"m\":true},"
+                + "\"patternProperties\":{\"^z\":true,\"^a\":true,\"^m\":true},"
+                + "\"dependentSchemas\":{\"z\":true,\"a\":true,\"m\":true},"
+                + "\"dependencies\":{\"z\":true,\"a\":true,\"m\":true}}").formulate();
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.PropertiesEvaluator) {
+                Evaluator.PropertiesEvaluator properties = (Evaluator.PropertiesEvaluator) evaluator;
+                assertEquals(Arrays.asList("z", "a", "m"), new ArrayList<>(properties.properties().keySet()));
+                assertEquals(Arrays.asList("^z", "^a", "^m"), new ArrayList<>(properties.patternProperties().keySet()));
+            } else if (evaluator instanceof Evaluator.DependentSchemasEvaluator) {
+                assertEquals(Arrays.asList("z", "a", "m"), new ArrayList<>(
+                        ((Evaluator.DependentSchemasEvaluator) evaluator).dependentPlans().keySet()));
+            } else if (evaluator instanceof Evaluator.DependenciesEvaluator) {
+                assertEquals(Arrays.asList("z", "a", "m"), new ArrayList<>(
+                        ((Evaluator.DependenciesEvaluator) evaluator).dependentPlans().keySet()));
+            }
+        }
+    }
+
     @Test
     void arrayMetadataIsNormalizedAndDefensive() {
         SchemaPlan plan = JsonSchema.fromJson("{\"minItems\":1,\"maxItems\":4,\"uniqueItems\":true,"

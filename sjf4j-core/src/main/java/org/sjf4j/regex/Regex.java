@@ -8,6 +8,9 @@ import org.sjf4j.exception.RegexRejectedException;
  */
 public interface Regex {
 
+    /** Original expression supplied to the engine, before dialect translation. */
+    String expression();
+
     /**
      * Tests whether the entire input matches the expression.
      * @throws RegexRejectedException if a matching safety limit is exceeded

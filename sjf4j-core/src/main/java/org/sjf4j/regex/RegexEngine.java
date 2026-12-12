@@ -24,6 +24,9 @@ public interface RegexEngine {
         }
         return new Regex() {
             @Override
+            public String expression() { return pattern.pattern(); }
+
+            @Override
             public boolean matches(String input) {
                 return pattern.matcher(input).matches();
             }
@@ -40,7 +43,9 @@ public interface RegexEngine {
 
     /**
      * Compiles an expression with flags defined by {@link java.util.regex.Pattern}.
-     * External engines must translate supported flags and reject unsupported ones.
+     * The returned Regex must retain the original expression, even when the
+     * engine translates it internally. External engines must translate supported
+     * flags and reject unsupported ones.
      * They must translate backend syntax and unsupported-flag errors to
      * {@link RegexCompileException}, preserving the cause when available.
      * Unexpected implementation failures must not be translated to this exception.

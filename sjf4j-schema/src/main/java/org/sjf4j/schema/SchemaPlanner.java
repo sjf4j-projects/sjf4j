@@ -10,6 +10,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -326,10 +327,10 @@ public final class SchemaPlanner {
                 Object value = entry.getValue();
                 JsonType valueType = JsonType.of(value);
                 if (valueType.isArray()) {
-                    if (dependenciesRequired == null) dependenciesRequired = new HashMap<>();
+                    if (dependenciesRequired == null) dependenciesRequired = new LinkedHashMap<>();
                     dependenciesRequired.put(entry.getKey(), NodeMapper.toArray(value, String.class, NodeConfig.DEFAULT));
                 } else if (valueType.isObject() || valueType.isBoolean()) {
-                    if (dependenciesPlans == null) dependenciesPlans = new HashMap<>();
+                    if (dependenciesPlans == null) dependenciesPlans = new LinkedHashMap<>();
                     PathSegment ccps = new PathSegment.Name(cps, entry.getKey());
                     SchemaPlan childPlan = _buildPlanFromNode(value, resource, ccps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
                     dependenciesPlans.put(entry.getKey(), childPlan);
@@ -547,7 +548,7 @@ public final class SchemaPlanner {
                     cps, resourceUri));
         }
 
-        Map<String, SchemaPlan> planMap = new HashMap<>();
+        Map<String, SchemaPlan> planMap = new LinkedHashMap<>();
         NodeWalker.forEachObject(objectNode, (k, subNode) -> {
             PathSegment ccps = new PathSegment.Name(cps, k);
             SchemaPlan plan = _buildPlanFromNode(subNode, resource, ccps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
