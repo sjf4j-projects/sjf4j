@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * State shared by one schema planning operation, including referenced resources.
@@ -16,6 +17,7 @@ import java.util.List;
 final class PlanningContext {
     final SchemaRegistry registry;
     final RegexEngine regexEngine;
+    private final Function<URI, JsonSchema> loader;
     final List<Evaluator.RefEvaluator> refEvaluators = new ArrayList<>();
     final List<Evaluator.DynamicRefEvaluator> dynamicRefEvaluators = new ArrayList<>();
 
@@ -27,11 +29,24 @@ final class PlanningContext {
     private final Map<String, SchemaPlan> pendingPlans = new HashMap<>();
 
     PlanningContext(SchemaRegistry registry) {
+        this(registry, null);
+    }
+
+    PlanningContext(SchemaRegistry registry, Function<URI, JsonSchema> loader) {
         this.registry = registry;
+        this.loader = loader;
         PlanningOptions options = registry.getPlanningOptions();
         this.regexEngine = options.getRegexEngine();
         this.maxSchemas = options.getMaxSchemas();
         this.maxSchemaDepth = options.getMaxSchemaDepth();
+    }
+
+    /** Loads only on a local miss, before reference binding or global fallback. */
+    void loadResource(String id) {
+        if (loader == null || registry.findResource(id) != null || registry.findPlan(id) != null) return;
+        URI uri = URI.create(id);
+        JsonSchema schema = loader.apply(uri);
+        if (schema != null) registry.index(uri, schema);
     }
 
     SchemaPlan findPlan(String id) {
