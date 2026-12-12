@@ -41,7 +41,7 @@ final class ObjectCompiler {
 
     /** Compiles a concrete nested object without changing root schema selection. */
     SchemaCheck compileNested(TypeMirror type, SchemaResourceResolver.Snapshot snapshot,
-                                           SchemaPlan plan, StaticAllOfCoverage coverage,
+                                           SchemaPlan plan, StaticCoverage coverage,
                                            int depth) {
         if (!useDynamicAccess(type) && context.types.nodeKind(type) != CompiledNodeKind.OBJECT_POJO)
             return null;
@@ -50,7 +50,7 @@ final class ObjectCompiler {
 
     private SchemaCheck compileResolved(TypeMirror type,
                     SchemaResourceResolver.Snapshot snapshot, SchemaPlan plan,
-                    StaticAllOfCoverage coverage, int depth) {
+                    StaticCoverage coverage, int depth) {
         String rootUri = plan.schemaUri().toString();
         boolean dynamic = useDynamicAccess(type);
         SchemaValue owner = schemaCompiler.schemaValue(type);
@@ -85,7 +85,7 @@ final class ObjectCompiler {
         Set<String> coveredPatterns = patternMap.keySet();
         if (additional == null && unevaluated != null) {
             if (coverage != null && coverage.object) {
-                if (coverage.kind == StaticAllOfCoverage.Kind.ALL) unevaluated = null;
+                if (coverage.kind == StaticCoverage.Kind.ALL) unevaluated = null;
                 else {
                     coveredNames = new LinkedHashSet<>(coveredNames);
                     coveredNames.addAll(coverage.names);
