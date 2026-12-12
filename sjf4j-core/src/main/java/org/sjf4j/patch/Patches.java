@@ -1,12 +1,14 @@
 package org.sjf4j.patch;
 
 import org.sjf4j.NodeConfig;
+import org.sjf4j.NodeKind;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.external.ExternalNode;
 import org.sjf4j.meta.PojoInfo;
 import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeRegistry;
@@ -264,33 +266,48 @@ public final class Patches {
     public static List<PatchOperation> diff(Object source, Object target, ArrayDiff arrayDiff) {
         Objects.requireNonNull(arrayDiff, "arrayDiff");
         List<PatchOperation> operations = new ArrayList<>();
-        _diff(operations, PathSegment.Root.INSTANCE, source, target, true, arrayDiff);
+        _diff(operations, null, null, 0, source, target, arrayDiff);
         return operations;
     }
 
-    private static void _diff(List<PatchOperation> operations, PathSegment ps, Object source, Object target,
-                              boolean root, ArrayDiff arrayDiff) {
+    // Materialize the current segment only for a traversed container or an emitted operation.
+    private static PathSegment _diffSegment(PathSegment parent, String key, int index) {
+        if (parent == null) return PathSegment.Root.INSTANCE;
+        return key == null ? new PathSegment.Index(parent, index) : new PathSegment.Name(parent, key);
+    }
+
+    private static void _diff(List<PatchOperation> operations, PathSegment parent, String key, int index,
+                              Object source, Object target, ArrayDiff arrayDiff) {
         if (source == target) return;
-        if (root && source == null) {
-            operations.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.fromLast(ps), target, null));
-        } else if (root && target == null) {
-            operations.add(new PatchOperation(PatchOperation.STD_REMOVE, JsonPointer.fromLast(ps), null, null));
+        if (parent == null && source == null) {
+            operations.add(new PatchOperation(PatchOperation.STD_ADD,
+                    JsonPointer.fromLast(PathSegment.Root.INSTANCE), target, null));
+        } else if (parent == null && target == null) {
+            operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
+                    JsonPointer.fromLast(PathSegment.Root.INSTANCE), null, null));
         } else {
-            JsonType sourceJt = JsonType.of(source);
-            JsonType targetJt = JsonType.of(target);
+            NodeKind sourceKind = NodeKind.of(source);
+            NodeKind targetKind = NodeKind.of(target);
+            JsonType sourceJt = sourceKind.isOptional() ? JsonType.of(source) : sourceKind.jsonType();
+            JsonType targetJt = targetKind.isOptional() ? JsonType.of(target) : targetKind.jsonType();
             if (sourceJt.isObject() && targetJt.isObject()) {
+                PathSegment ps = _diffSegment(parent, key, index);
+                if (sourceKind == NodeKind.OBJECT_EXTERNAL && targetKind == NodeKind.OBJECT_EXTERNAL) {
+                    _diffExternalObject(operations, ps, source, target, arrayDiff);
+                    return;
+                }
                 if (!((source instanceof Map || source.getClass() == JsonObject.class)
                         && (target instanceof Map || target.getClass() == JsonObject.class))
                         && _diffCodecObject(operations, ps, source, target, arrayDiff)) {
                     return;
                 }
                 NodeWalker.forEachObject(source, (k, v) -> {
-                    PathSegment cps = new PathSegment.Name(ps, k);
                     if (NodeWalker.containsInObject(target, k)) {
                         Object newTarget = NodeWalker.getInObject(target, k);
-                        _diff(operations, cps, v, newTarget, false, arrayDiff);
+                        _diff(operations, ps, k, 0, v, newTarget, arrayDiff);
                     } else {
-                        operations.add(new PatchOperation(PatchOperation.STD_REMOVE, JsonPointer.fromLast(cps), null, null));
+                        operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
+                                JsonPointer.fromLast(new PathSegment.Name(ps, k)), null, null));
                     }
                 });
                 NodeWalker.forEachObject(target, (k, v) -> {
@@ -302,6 +319,7 @@ public final class Patches {
             } else if (sourceJt.isArray() && targetJt.isArray()
                     && !(Optionals.unwrapAll(source) instanceof Set)
                     && !(Optionals.unwrapAll(target) instanceof Set)) {
+                PathSegment ps = _diffSegment(parent, key, index);
                 int sourceSize = NodeWalker.sizeInArray(source);
                 int targetSize = NodeWalker.sizeInArray(target);
                 boolean fixed = Optionals.unwrapAll(source).getClass().isArray();
@@ -309,11 +327,60 @@ public final class Patches {
                     operations.add(new PatchOperation(PatchOperation.STD_REPLACE, JsonPointer.fromLast(ps), target, null));
                 } else if (fixed || arrayDiff == ArrayDiff.INDEXED
                         || !_diffMyers(operations, ps, source, target, sourceSize, targetSize)) {
-                    _diffIndexed(operations, ps, source, target, sourceSize, targetSize, arrayDiff);
+                    if (sourceKind == NodeKind.ARRAY_EXTERNAL && targetKind == NodeKind.ARRAY_EXTERNAL) {
+                        _diffExternalIndexed(operations, ps, source, target, sourceSize, targetSize, arrayDiff);
+                    } else {
+                        _diffIndexed(operations, ps, source, target, sourceSize, targetSize, arrayDiff);
+                    }
                 }
             } else if (!NodeWalker.equals(source, target, NodeConfig.DEFAULT)) {
-                operations.add(new PatchOperation(PatchOperation.STD_REPLACE, JsonPointer.fromLast(ps), target, null));
+                operations.add(new PatchOperation(PatchOperation.STD_REPLACE,
+                        JsonPointer.fromLast(_diffSegment(parent, key, index)), target, null));
             }
+        }
+    }
+
+    // Both owners have already been classified as external objects. Resolve
+    // each adapter once for the container rather than redispatching per member.
+    private static void _diffExternalObject(List<PatchOperation> operations, PathSegment ps,
+                                            Object source, Object target, ArrayDiff arrayDiff) {
+        ExternalNode<Object, Object> left = TypeRegistry.registerTypeInfo(source.getClass()).externalNode;
+        ExternalNode<Object, Object> right = TypeRegistry.registerTypeInfo(target.getClass()).externalNode;
+        left.forEachObject(source, (k, v) -> {
+            if (right.containsInObject(target, k)) {
+                _diff(operations, ps, k, 0, v, right.getInObject(target, k), arrayDiff);
+            } else {
+                operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
+                        JsonPointer.fromLast(new PathSegment.Name(ps, k)), null, null));
+            }
+        });
+        right.forEachObject(target, (k, v) -> {
+            if (!left.containsInObject(source, k)) {
+                operations.add(new PatchOperation(PatchOperation.STD_ADD,
+                        JsonPointer.fromLast(new PathSegment.Name(ps, k)), v, null));
+            }
+        });
+    }
+
+    private static void _diffExternalIndexed(List<PatchOperation> operations, PathSegment ps,
+                                             Object source, Object target, int sourceSize, int targetSize,
+                                             ArrayDiff arrayDiff) {
+        ExternalNode<Object, Object> left = TypeRegistry.registerTypeInfo(source.getClass()).externalNode;
+        ExternalNode<Object, Object> right = TypeRegistry.registerTypeInfo(target.getClass()).externalNode;
+        int size = Math.min(sourceSize, targetSize);
+        for (int i = 0; i < size; i++) {
+            _diff(operations, ps, null, i, left.getInArray(source, i),
+                    right.getInArray(target, i), arrayDiff);
+        }
+        if (targetSize > sourceSize) {
+            JsonPointer path = JsonPointer.fromLast(new PathSegment.Append(ps));
+            for (int i = sourceSize; i < targetSize; i++) {
+                operations.add(new PatchOperation(PatchOperation.STD_ADD, path, right.getInArray(target, i), null));
+            }
+        }
+        for (int i = sourceSize - 1; i >= targetSize; i--) {
+            operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
+                    JsonPointer.fromLast(new PathSegment.Index(ps, i)), null, null));
         }
     }
 
@@ -337,7 +404,7 @@ public final class Patches {
                 PropertyInfo property = sourcePojo.getPropertyNoAlias(k);
                 ValueInfo codec = property == null ? null : property.valueInfo;
                 if (codec == null) {
-                    _diff(operations, cps, v, newTarget, false, arrayDiff);
+                    _diff(operations, ps, k, 0, v, newTarget, arrayDiff);
                 } else {
                     NodeWalker.Access left = new NodeWalker.Access();
                     NodeWalker.Access right = new NodeWalker.Access();
@@ -380,8 +447,7 @@ public final class Patches {
                                      int sourceSize, int targetSize, ArrayDiff arrayDiff) {
         int size = Math.min(sourceSize, targetSize);
         for (int i = 0; i < size; i++) {
-            PathSegment cps = new PathSegment.Index(ps, i);
-            _diff(operations, cps, NodeWalker.getInArray(source, i), NodeWalker.getInArray(target, i), false, arrayDiff);
+            _diff(operations, ps, null, i, NodeWalker.getInArray(source, i), NodeWalker.getInArray(target, i), arrayDiff);
         }
         if (targetSize > sourceSize) {
             PathSegment cps = new PathSegment.Append(ps);
@@ -468,8 +534,8 @@ public final class Patches {
             // The prefix before this gap already has its target length, so sy
             // is the index in the evolving document, not in the original array.
             for (int j = 0; j < paired; j++) {
-                _diff(operations, new PathSegment.Index(ps, sy + j),
-                        left[sx + j], right[sy + j], false, ArrayDiff.MYERS);
+                _diff(operations, ps, null, sy + j,
+                        left[sx + j], right[sy + j], ArrayDiff.MYERS);
             }
             for (int j = removed - 1; j >= paired; j--) {
                 operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
