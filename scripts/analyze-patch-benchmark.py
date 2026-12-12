@@ -23,7 +23,7 @@ def main():
     args = parser.parse_args()
     diff = args.group != "apply"
     methods = DIFF if diff else APPLY
-    workloads = ("equal", "insert", "delete", "replace", "disjoint") if diff else ("replace", "mixed")
+    workloads = ("equal", "insert", "delete", "replace", "reorder", "disjoint") if diff else ("replace", "mixed")
     expected = {(s, w, m) for s in SIZES for w in workloads for m in methods}
     prefix = "org.sjf4j.testbench.patch.Patch" + ("Diff" if diff else "Apply") + "ComparisonBenchmark."
     results = {}
