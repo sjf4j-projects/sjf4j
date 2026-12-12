@@ -10,7 +10,10 @@ import org.sjf4j.Sjf4j;
 import org.sjf4j.patch.JsonPatch;
 import org.sjf4j.patch.Patches;
 
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /** Diff only: input trees and output verification are outside the measured region. */
@@ -21,7 +24,7 @@ public class PatchDiffComparisonBenchmark {
 
     @Param({"array", "object"})
     public String shape;
-    @Param({"equal", "insert", "delete", "replace", "disjoint"})
+    @Param({"equal", "insert", "delete", "replace", "reorder", "disjoint"})
     public String workload;
     @Param({"32", "256"})
     public int size;
@@ -43,6 +46,11 @@ public class PatchDiffComparisonBenchmark {
         fixture.setup();
         source = fixture.source;
         target = fixture.target;
+        if ("reorder".equals(workload)) {
+            List<?> items = "array".equals(shape) ? (List<?>) target
+                    : (List<?>) ((Map<?, ?>) target).get("items");
+            Collections.rotate(items, 1);
+        }
         nativeSource = JACKSON.valueToTree(source);
         nativeTarget = JACKSON.valueToTree(target);
         noMoves = DiffFlags.dontNormalizeOpIntoMoveAndCopy().clone();
