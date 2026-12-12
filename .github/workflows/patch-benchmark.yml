@@ -1,0 +1,96 @@
+name: Patch Benchmark (JDK 25)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/patch-benchmark.yml"
+      - "scripts/benchmark-patch.sh"
+      - "scripts/analyze-patch-benchmark.py"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/Patch*ComparisonBenchmark.java"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/PatchDiffBenchmark.java"
+      - "sjf4j-testbench/build.gradle.kts"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Benchmark profile
+        required: true
+        type: choice
+        default: smoke
+        options: [smoke, quick, full]
+
+permissions:
+  contents: read
+
+env:
+  PROFILE: ${{ inputs.profile || 'smoke' }}
+
+concurrency:
+  group: patch-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
+  cancel-in-progress: false
+
+jobs:
+  build-jmh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Validate scripts
+        run: |
+          bash -n scripts/benchmark-patch.sh
+          python3 -m py_compile scripts/analyze-patch-benchmark.py
+      - name: Build JMH and capture dependencies
+        run: |
+          ./gradlew :sjf4j-testbench:jmhJar
+          ./gradlew :sjf4j-testbench:dependencies --configuration jmhRuntimeClasspath > patch-dependencies.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-jmh-jar
+          path: sjf4j-testbench/build/libs/*-jmh.jar
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-dependencies-${{ github.run_id }}
+          path: patch-dependencies.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  benchmark:
+    name: ${{ inputs.profile || 'smoke' }} / ${{ matrix.group }}
+    needs: build-jmh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [array, object, apply]
+    env:
+      PATCH_SKIP_BUILD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v8
+        with:
+          name: patch-jmh-jar
+          path: sjf4j-testbench/build/libs
+      - name: Run patch suite
+        run: bash scripts/benchmark-patch.sh "$PROFILE" "${{ matrix.group }}" "build/performance/patch/${{ matrix.group }}"
+      - name: Publish summary
+        if: success()
+        run: cat "build/performance/patch/${{ matrix.group }}/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload raw results and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: patch-${{ env.PROFILE }}-${{ matrix.group }}-${{ github.run_id }}
+          path: build/performance/patch/${{ matrix.group }}/
+          if-no-files-found: warn
+          retention-days: 30
