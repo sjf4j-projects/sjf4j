@@ -14,6 +14,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -73,7 +74,16 @@ public final class JavaSourceCompiler {
                     Arrays.asList("-classpath", classpath(parent), "-encoding", "UTF-8"), null,
                     inputs);
             task.setProcessors(Collections.singletonList(new CodegenProcessor()));
-            if (!Boolean.TRUE.equals(task.call())) {
+            boolean success = Boolean.TRUE.equals(task.call());
+            String sourceDir = System.getProperty("sjf4j.compiler.sourceDir");
+            if (sourceDir != null && !sourceDir.trim().isEmpty()) {
+                try {
+                    files.writeSources(Paths.get(sourceDir), sources);
+                } catch (IOException e) {
+                    throw new CompilationException("cannot export Java sources to " + sourceDir, e);
+                }
+            }
+            if (!success) {
                 StringBuilder message = new StringBuilder("Java compilation failed:");
                 for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
                     if (diagnostic.getKind() == Diagnostic.Kind.ERROR) {
