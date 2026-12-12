@@ -12,7 +12,6 @@ import org.sjf4j.exception.PatchException;
 import org.sjf4j.path.JsonPointer;
 import org.sjf4j.util.Asserts;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -21,11 +20,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * Registry for patch operation handlers.
  *
  * <p>Handlers are registered at startup for RFC 6902 ops and
- * SJF4J-specific extensions. Registration replaces a handler with the same
- * name globally, for both root and non-root paths. Replacing a built-in handler
- * preserves its structural contract and adds the replacement's validation.
- * All handlers return the
- * resulting root document, including when the root is replaced or removed.
+ * SJF4J-specific extensions. Custom handlers can be registered under new names
+ * globally, for both root and non-root paths. An existing name cannot be
+ * registered again, including built-in names. All handlers return the resulting
+ * root document, including when the root is replaced or removed.
  */
 public class OperationRegistry {
 
@@ -50,43 +48,20 @@ public class OperationRegistry {
         Object apply(Object target, PatchOperation operation);
     }
 
-    private static final Map<String, OperationHandler> BUILTIN_HANDLERS = new HashMap<>();
     private static final Map<String, OperationHandler> OPERATION_CACHE = new ConcurrentHashMap<>();
 
-    // Only overrides pay the extra dispatch. Preserve the original built-in
-    // validator even when a caller replaces the same operation repeatedly.
-    private static final class ReplacementHandler implements OperationHandler {
-        private final OperationHandler builtin;
-        private final OperationHandler replacement;
-
-        private ReplacementHandler(OperationHandler builtin, OperationHandler replacement) {
-            this.builtin = builtin;
-            this.replacement = replacement;
-        }
-
-        @Override
-        public void validate(PatchOperation operation) {
-            builtin.validate(operation);
-            replacement.validate(operation);
-        }
-
-        @Override
-        public Object apply(Object target, PatchOperation operation) {
-            return replacement.apply(target, operation);
-        }
-    }
-
     /**
-     * Registers or replaces a handler globally. Built-in field rules and
-     * structural validation remain in effect when a built-in name is replaced.
+     * Registers a handler globally under a new, non-empty operation name.
+     *
+     * @throws IllegalArgumentException if the name is empty or already registered
      */
     public static void register(String opName, OperationHandler opHandler) {
         Asserts.notNull(opName, "opName");
         Asserts.notNull(opHandler, "opHandler");
         if (opName.isEmpty()) throw new IllegalArgumentException("opName must not be empty");
-        OperationHandler builtin = BUILTIN_HANDLERS.get(opName);
-        OPERATION_CACHE.put(opName, builtin != null && builtin != opHandler
-                ? new ReplacementHandler(builtin, opHandler) : opHandler);
+        if (OPERATION_CACHE.putIfAbsent(opName, opHandler) != null) {
+            throw new IllegalArgumentException("operation handler already registered for '" + opName + "'");
+        }
     }
 
     /**
@@ -101,9 +76,7 @@ public class OperationRegistry {
      * this registry to apply the common and built-in validation contract.
      */
     public static OperationHandler get(String op) {
-        OperationHandler handler = OPERATION_CACHE.get(op);
-        return handler instanceof ReplacementHandler
-                ? ((ReplacementHandler) handler).replacement : handler;
+        return OPERATION_CACHE.get(op);
     }
 
     static OperationHandler validatedHandler(PatchOperation operation) {
@@ -241,7 +214,7 @@ public class OperationRegistry {
 
     // Pre-register built-in patch operations using the same handler contract.
     static {
-        BUILTIN_HANDLERS.put(PatchOperation.STD_TEST, new OperationHandler() {
+        register(PatchOperation.STD_TEST, new OperationHandler() {
             @Override
             public void validate(PatchOperation operation) {
                 operation.getValue(); // Reject missing required value; explicit null is valid.
@@ -254,7 +227,7 @@ public class OperationRegistry {
             }
         });
 
-        BUILTIN_HANDLERS.put(PatchOperation.STD_ADD, new OperationHandler() {
+        register(PatchOperation.STD_ADD, new OperationHandler() {
             @Override
             public void validate(PatchOperation operation) {
                 operation.getValue(); // Reject missing required value; explicit null is valid.
@@ -269,7 +242,7 @@ public class OperationRegistry {
             }
         });
 
-        BUILTIN_HANDLERS.put(PatchOperation.STD_REMOVE, new OperationHandler() {
+        register(PatchOperation.STD_REMOVE, new OperationHandler() {
             @Override
             public Object apply(Object target, PatchOperation operation) {
                 JsonPointer path = operation.getPath();
@@ -282,7 +255,7 @@ public class OperationRegistry {
             }
         });
 
-        BUILTIN_HANDLERS.put(PatchOperation.STD_REPLACE, new OperationHandler() {
+        register(PatchOperation.STD_REPLACE, new OperationHandler() {
             @Override
             public void validate(PatchOperation operation) {
                 operation.getValue(); // Reject missing required value; explicit null is valid.
@@ -297,7 +270,7 @@ public class OperationRegistry {
             }
         });
 
-        BUILTIN_HANDLERS.put(PatchOperation.STD_COPY, new OperationHandler() {
+        register(PatchOperation.STD_COPY, new OperationHandler() {
             @Override
             public void validate(PatchOperation operation) {
                 _requireFrom(operation);
@@ -317,7 +290,7 @@ public class OperationRegistry {
             }
         });
 
-        BUILTIN_HANDLERS.put(PatchOperation.STD_MOVE, new OperationHandler() {
+        register(PatchOperation.STD_MOVE, new OperationHandler() {
             @Override
             public void validate(PatchOperation operation) {
                 JsonPointer from = _requireFrom(operation);
@@ -360,7 +333,7 @@ public class OperationRegistry {
             }
         });
 
-        BUILTIN_HANDLERS.put(PatchOperation.EXT_EXIST, new OperationHandler() {
+        register(PatchOperation.EXT_EXIST, new OperationHandler() {
             @Override
             public Object apply(Object target, PatchOperation operation) {
                 JsonPointer path = operation.getPath();
@@ -371,7 +344,7 @@ public class OperationRegistry {
             }
         });
 
-        BUILTIN_HANDLERS.put(PatchOperation.EXT_ENSURE_PUT, new OperationHandler() {
+        register(PatchOperation.EXT_ENSURE_PUT, new OperationHandler() {
             @Override
             public void validate(PatchOperation operation) {
                 operation.getValue(); // Reject missing required value; explicit null is valid.
@@ -386,7 +359,6 @@ public class OperationRegistry {
             }
         });
 
-        OPERATION_CACHE.putAll(BUILTIN_HANDLERS);
     }
 
 }
