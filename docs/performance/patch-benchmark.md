@@ -35,3 +35,39 @@ GitHub Actions: [Patch Benchmark (JDK 25)](https://github.com/sjf4j-projects/sjf
 ## CPU baseline index
 
 No accepted Full baseline yet.
+
+## External-node diff follow-up (2026-12-12)
+
+[Quick A/B #48940544894](https://github.com/sjf4j-projects/sjf4j/actions/runs/48940544894):
+baseline `b4a99d9`, candidate `125c8f1`, Temurin 25.0.5.1, two forks,
+2 × 200ms warmup and measurement. Array: AMD EPYC 7763; Object: Intel Xeon
+6973P-C. 32 cases per shape, same-runner A/B, no cross-CPU comparison.
+
+| Strategy / representation | Array B/C geomean | Object B/C geomean |
+| --- | ---: | ---: |
+| Indexed Map | 1.072x | 1.111x |
+| Indexed JsonNode | 1.178x | 1.280x |
+| Myers Map | 0.974x | 1.001x |
+| Myers JsonNode | 1.010x | 1.037x |
+
+Ratios use the original two-fork JMH mean. Higher is better; Quick is not a
+Full baseline. At 256 elements, Indexed Map Equal allocation drops from
+6,184 to 40 B/op; Indexed Map Replace from 6,376 to 256 B/op; Indexed
+JsonNode Object Replace from 35,286 to 8,616 B/op. Core jar +1,219 bytes (+0.25%).
+
+Tradeoffs: Myers Map Array 32 Insert 0.816x (one slow candidate fork:
+420 vs 570 ns/op fork means); Indexed Map Array 256 Disjoint 0.926x;
+Myers Map Array 256 Disjoint 0.933x; Myers Map Object 32 Replace 0.939x.
+Myers Map Object 256 Disjoint allocation increases from 129,155 to
+154,871 B/op (+19.9%). No further JIT-specific tuning in this PR.
+The adapter and path changes were measured together, not individually.
+Retain the candidate for its Indexed and allocation benefits; revisit
+these cases in the next Full suite.
+
+The independent `PatchDeepCopyBenchmark` in the Object job also compared
+SJF4J Map/List, SJF4J JsonNode and Jackson native deepCopy (32/256 elements).
+Relative to Jackson native, SJF4J Map/List achieved 0.79x/0.84x and SJF4J
+JsonNode 1.00x/1.06x. Allocation was identical for the two JsonNode methods
+(8,376/64,824 B/op). Map/List allocated 9,912/77,112 B/op. This comparison
+does not isolate container representation cost from framework traversal.
+Pure DeepCopy retains diagnostic PathSegment tracking.
