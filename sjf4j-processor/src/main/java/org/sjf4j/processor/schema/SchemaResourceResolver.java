@@ -3,8 +3,9 @@ package org.sjf4j.processor.schema;
 import org.sjf4j.util.Strings;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.processor.CompilationContext;
-import org.sjf4j.schema.SchemaException;
 import org.sjf4j.schema.SchemaPlan;
+import org.sjf4j.schema.Evaluator;
+import org.sjf4j.schema.VocabularyRegistry;
 import org.sjf4j.schema.SchemaRegistry;
 import org.sjf4j.schema.PlanningOptions;
 import org.sjf4j.regex.RegexEngine;
@@ -27,9 +28,7 @@ import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.nio.file.NoSuchFileException;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
@@ -48,47 +47,39 @@ final class SchemaResourceResolver {
         final Set<String> externalUris;
         final String selectedUri;
 
-        SchemaRegistry registry;
-        boolean customDialect;
-        boolean hasDynamicRef;
+        final SchemaPlan selectedPlan;
+        final SchemaDialect defaultDialect;
+        final String vocabularyFallback;
+        final boolean hasDynamicRef;
 
-        SchemaPlan resolvePlan(String location) {
-            if (registry == null) throw new IllegalStateException("schema registry not initialized");
-            return registry.resolve(URI.create(location));
-        }
-
-        /** Resolve the effective draft for a node, including nested $schema scopes. */
-        SchemaDialect dialect(String location) {
-            String candidate = canonicalLocation(location);
-            for (;;) {
-                try {
-                    SchemaPlan plan = resolvePlan(candidate);
-                    if (plan != null && plan.dialect() != null) return plan.dialect();
-                } catch (RuntimeException missingNode) {
-                    // Synthetic sibling/coverage schemas have no standalone plan.
+        Snapshot(Map<URI, String> resources, URI selectedUri, Set<URI> externalSchemas,
+                 SchemaRegistry registry, SchemaPlan selectedPlan) {
+            this.selectedPlan = selectedPlan;
+            this.defaultDialect = registry.getDefaultDialect();
+            String unsupportedVocabulary = null;
+            boolean dynamic = false;
+            for (SchemaPlan plan : registry.resolvedPlans()) {
+                String keyword = plan.declaresVocabulary() ? "$vocabulary"
+                        : plan.hasCustomMetaSchema() ? "$schema"
+                        : plan.hasVocabulary(VocabularyRegistry.DRAFT_2020_12_VOCAB_FORMAT_ASSERTION)
+                                ? "format-assertion" : null;
+                if (keyword != null) {
+                    String reason = keyword + " at " + plan.schemaUri()
+                            + " requires runtime vocabulary interpretation";
+                    if (unsupportedVocabulary == null || reason.compareTo(unsupportedVocabulary) < 0)
+                        unsupportedVocabulary = reason;
                 }
-                int hash = candidate.indexOf('#');
-                if (hash < 0) break;
-                int slash = candidate.lastIndexOf('/');
-                candidate = slash > hash ? candidate.substring(0, slash)
-                        : candidate.substring(0, hash);
+                if (!dynamic) {
+                    for (Evaluator evaluator : plan.evaluators()) {
+                        if (evaluator instanceof Evaluator.DynamicRefEvaluator) {
+                            dynamic = true;
+                            break;
+                        }
+                    }
+                }
             }
-            return registry.getDefaultDialect();
-        }
-
-        String canonicalLocation(String location) {
-            try {
-                SchemaPlan plan = resolvePlan(location);
-                return plan == null || plan.schemaUri() == null
-                        ? location : plan.schemaUri().toString();
-            } catch (IllegalArgumentException | SchemaException missingSubschema) {
-                // Some compiler keyword locations are synthetic (e.g. reduced
-                // sibling assertion maps), not independent runtime subschemas.
-                return location;
-            }
-        }
-
-        Snapshot(Map<URI, String> resources, URI selectedUri, Set<URI> externalSchemas) {
+            this.vocabularyFallback = unsupportedVocabulary;
+            this.hasDynamicRef = dynamic;
             this.selectedUri = selectedUri.toString();
             this.externalUris = new HashSet<String>();
             for (URI uri : externalSchemas) externalUris.add(uri.toString());
@@ -190,44 +181,22 @@ final class SchemaResourceResolver {
             }
         }
 
-        boolean customDialect = false;
-        boolean hasDynamicRef = false;
-        for (List<URI> queue = new ArrayList<URI>(resources.keySet()); !queue.isEmpty();) {
-            URI uri = queue.remove(0);
-            SchemaAnalyzer.Analysis analysis = SchemaAnalyzer.analyze(
-                    uri, JsonSchema.fromJson(resources.get(uri)), defaultDialect);
-            customDialect |= analysis.customDialect;
-            hasDynamicRef |= analysis.hasDynamicRef;
-            for (URI document : analysis.referencedDocuments) {
-                if (resources.containsKey(document)) continue;
-                if (!"classpath".equals(document.getScheme())
-                        && !"file".equals(document.getScheme())) continue;
-                String contents = read(document, resourceDirectory);
-                if (contents == null) continue;
-                resources.put(document, contents);
-                queue.add(document);
-            }
-        }
-
-        Snapshot snapshot = new Snapshot(resources, selectedUri, external.keySet());
-        // Every binding owns a fresh registry. Index its root, directly loaded
-        // references, and explicit external resources without sharing plans.
+        // Index the supplied documents once. The Planner discovers references
+        // while building the actual graph, and requests missing documents by
+        // their resolved retrieval URI. No second traversal of keyword JSON.
         SchemaRegistry registry = new SchemaRegistry(defaultDialect, planningOptions);
-        for (int i = 0; i < snapshot.uris.length; i++) {
-            if (snapshot.externalUris.contains(snapshot.uris[i])) continue;
-            registry.index(URI.create(snapshot.uris[i]), JsonSchema.fromJson(snapshot.documents[i]));
-        }
+        if (!rootFromExternal) registry.index(documentUri, JsonSchema.fromJson(rootDocument));
         external.forEach(registry::index);
-        // Boolean resources are now indexed alongside object resources, so the
-        // selected URI must always resolve during annotation processing.
-        if (registry.resolve(URI.create(snapshot.selectedUri)) == null) {
-            throw new IllegalArgumentException("unresolved selected schema: " + snapshot.selectedUri);
-        }
-        snapshot.registry = registry;
-        // SchemaAnalyzer inspected schema-bearing positions before plan construction.
-        snapshot.customDialect = customDialect;
-        snapshot.hasDynamicRef = hasDynamicRef;
-        return snapshot;
+        SchemaPlan selected = registry.resolve(selectedUri, uri -> {
+            if (!"classpath".equals(uri.getScheme()) && !"file".equals(uri.getScheme())) return null;
+            String contents = read(uri, resourceDirectory);
+            if (contents == null) return null;
+            JsonSchema loaded = JsonSchema.fromJson(contents);
+            resources.put(uri, contents);
+            return loaded;
+        });
+        if (selected == null) throw new IllegalArgumentException("unresolved selected schema: " + selectedUri);
+        return new Snapshot(resources, selectedUri, external.keySet(), registry, selected);
     }
 
     private String read(URI uri, Path resourceDirectory) {
