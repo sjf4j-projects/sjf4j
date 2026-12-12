@@ -49,7 +49,7 @@ final class ArrayCompiler {
         // never the boundary of an actual items assertion.
         if (itemPlan == null && unevaluated != null) {
             if (coverage != null && !coverage.object) {
-                if (coverage.allCovered) unevaluated = null;
+                if (coverage.kind == StaticAllOfCoverage.Kind.ALL) unevaluated = null;
                 else while (prefixChecks.size() < coverage.prefixLength)
                     prefixChecks.add(new SchemaCheck.Pass());
             }
