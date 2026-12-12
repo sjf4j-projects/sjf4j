@@ -1,9 +1,5 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.JsonObject;
-import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
-import org.sjf4j.schema.SchemaSupport;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
@@ -18,7 +14,6 @@ import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.ExecutableType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -110,21 +105,13 @@ final class SchemaMethodCompiler {
         if (isBoolean || isVoid) {
             for (int i = 0; i < plans.size(); i++) {
                 SchemaFallbackEmitter.Plan plan = plans.get(i);
-                String literal = compileBoolean(plan.snapshot);
-                SchemaCheck compiled;
-                if (literal != null) {
-                    compiled = "true".equals(literal) ? new SchemaCheck.Pass()
-                            : new SchemaCheck.Reject(
-                                    SchemaCompiler.schemaDiagnostic(plan.snapshot.selectedUri, "false"));
-                } else {
-                    SchemaCompiler compiler = new SchemaCompiler(context, metadata);
-                    compiled = compiler.compileRoot(parameterType, plan.snapshot);
-                    if (compiled == null || compiled.hasFallback()) {
-                        fallbackReason = "schema binding " + bindings.get(i).ownerName
-                                + " (" + plan.snapshot.selectedUri + ") requires runtime fallback: "
-                                + compiler.fallbackReason();
-                        break;
-                    }
+                SchemaCompiler compiler = new SchemaCompiler(context, metadata);
+                SchemaCheck compiled = compiler.compileRoot(parameterType, plan.snapshot);
+                if (compiled == null || compiled.hasFallback()) {
+                    fallbackReason = "schema binding " + bindings.get(i).ownerName
+                            + " (" + plan.snapshot.selectedUri + ") requires runtime fallback: "
+                            + compiler.fallbackReason();
+                    break;
                 }
                 directBindings.add(compiled);
             }
@@ -256,31 +243,6 @@ final class SchemaMethodCompiler {
                 : parameterType.toString();
     }
 
-
-    /**
-     * Boolean resource schemas, including a root that refers exclusively to a
-     * boolean resource, can be emitted without instantiating the fallback.
-     */
-    private String compileBoolean(SchemaResourceResolver.Snapshot snapshot) {
-        String literal = snapshot.documents[0].trim();
-        if (!"true".equals(literal) && !"false".equals(literal)) {
-            Object parsed = SchemaSupport.readJsonValue(literal);
-            if (!JsonType.of(parsed).isObject()) return null;
-            JsonObject os = Nodes.toJsonObject(parsed);
-            if (os.size() != 1 || os.getString("$ref") == null) return null;
-            URI base = URI.create(snapshot.uris[0]);
-            URI target = base.resolve(os.getString("$ref"));
-            if (target.getFragment() != null) return null;
-            for (int i = 0; i < snapshot.uris.length; i++) {
-                if (snapshot.uris[i].equals(target.toString())) {
-                    literal = snapshot.documents[i].trim();
-                    break;
-                }
-            }
-        }
-        if (!"true".equals(literal) && !"false".equals(literal)) return null;
-        return literal;
-    }
 
     private void fail(GeneratedClass generated, Element method, String message) {
         context.error(method, message);

@@ -6,8 +6,11 @@ import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+
+import static org.sjf4j.processor.schema.SchemaCompiler.diagnostic;
 
 /** Lowers already-planned scalar assertions to representation-specialized checks. */
 final class ScalarCompiler {
@@ -41,7 +44,7 @@ final class ScalarCompiler {
                 if (values.length == 0) {
                     return Collections.singletonList(new SchemaCheck.Reject(diagnostic(uri, "enum")));
                 }
-                SchemaCheck literal = literal(java.util.Arrays.asList(values), value, uri, "enum");
+                SchemaCheck literal = literal(Arrays.asList(values), value, uri, "enum");
                 if (literal == null) return null;
                 checks.add(literal);
             } else if (evaluator instanceof Evaluator.StringEvaluator) {
@@ -118,7 +121,4 @@ final class ScalarCompiler {
         return new SchemaCheck.LiteralCheck(values, diagnostic(uri, keyword));
     }
 
-    private static SchemaCheck.Diagnostic diagnostic(String uri, String keyword) {
-        return SchemaCompiler.diagnostic(uri, keyword);
-    }
 }

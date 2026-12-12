@@ -25,11 +25,11 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -40,8 +40,8 @@ import java.util.UUID;
  * Implementations validate one keyword (or tightly related keyword group)
  * against the current instance representation and report messages via context.
  * For {@code @NodeValue} inputs this is the raw OBNT representation encoded by
- * the configured value binding, not the domain instance. Parsing, resource registration, and reference binding
- * happen earlier in {@link SchemaPlanner}. Code generators may inspect the
+ * the configured value binding, not the domain instance. Parsing, resource
+ * registration, and reference binding happen earlier in {@link SchemaPlanner}. Code generators may inspect the
  * read-only constraint parameters on these same planned evaluators; execution
  * remains internal to the schema package. Borrowed schema literal nodes must
  * not be modified. Evaluators do not write the input graph,
@@ -316,7 +316,6 @@ public interface Evaluator {
             this.exclusiveMaximum = exclusiveMaximum;
         }
 
-
         public Number minimum() { return minimum; }
         public Number maximum() { return maximum; }
         public Number exclusiveMinimum() { return exclusiveMinimum; }
@@ -377,7 +376,6 @@ public interface Evaluator {
                     && divisor.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) <= 0
                     ? divisor.longValueExact() : 0L;
         }
-
 
         public Number multipleOf() { return multipleOf; }
 
@@ -478,7 +476,6 @@ public interface Evaluator {
             this.pattern = Asserts.notNull(pattern,  "pattern");
             this.regex = SchemaUtil.compileRegex(pattern, "pattern", keywordPs, schemaUri, engine);
         }
-
 
         public String pattern() { return pattern; }
 
