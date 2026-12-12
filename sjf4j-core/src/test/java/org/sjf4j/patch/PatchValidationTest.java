@@ -290,4 +290,86 @@ class PatchValidationTest {
         assertEquals(1, parsed.copyApply(null));
     }
 
+
+    @Test
+    void customHandlerValidatesBeforeExecutionInAllEntryPoints() {
+        String name = "validation-custom-hook";
+        int[] executions = {0};
+        OperationRegistry.OperationHandler handler = new OperationRegistry.OperationHandler() {
+            @Override
+            public void validate(PatchOperation operation) {
+                if (!(operation.getValue() instanceof Number)) {
+                    throw new PatchException("numeric value required");
+                }
+            }
+
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                executions[0]++;
+                return operation.getValue();
+            }
+        };
+        OperationRegistry.register(name, handler);
+        assertSame(handler, OperationRegistry.get(name));
+        String invalid = "[{\"op\":\"" + name + "\",\"path\":\"\",\"value\":\"bad\"}]";
+        assertThrows(PatchException.class, () -> JsonPatch.fromJson(invalid));
+        JsonPatch bound = Sjf4j.global().fromJson(invalid, JsonPatch.class);
+        assertThrows(PatchException.class, bound::validate);
+        assertThrows(PatchException.class, () -> bound.apply(null));
+        assertThrows(PatchException.class, () -> bound.copyApply(null));
+        assertEquals(0, executions[0]);
+
+        JsonPatch valid = JsonPatch.fromJson("[{\"op\":\"" + name + "\",\"path\":\"\",\"value\":7}]");
+        valid.validate();
+        assertEquals(0, executions[0]);
+        assertEquals(7, valid.apply(null));
+        assertEquals(7, valid.copyApply(null));
+        assertEquals(2, executions[0]);
+    }
+
+    @Test
+    void rejectsDuplicateRegistrationWithoutReplacingHandlers() {
+        OperationRegistry.OperationHandler replacement = (target, operation) -> 99;
+        for (String name : new String[]{"add", "remove", "replace", "copy", "move", "test", "exist", "ensurePut"}) {
+            OperationRegistry.OperationHandler original = OperationRegistry.get(name);
+            assertNotNull(original);
+            assertThrows(IllegalArgumentException.class, () -> OperationRegistry.register(name, replacement));
+            assertSame(original, OperationRegistry.get(name));
+        }
+
+        String name = "validation-duplicate-registration";
+        OperationRegistry.OperationHandler original = (target, operation) -> 7;
+        OperationRegistry.register(name, original);
+        assertThrows(IllegalArgumentException.class, () -> OperationRegistry.register(name, replacement));
+        assertThrows(IllegalArgumentException.class, () -> OperationRegistry.register(name, original));
+        assertSame(original, OperationRegistry.get(name));
+        assertEquals(7, new PatchOperation(name, JsonPointer.parse(""), null, null).apply(null));
+        assertThrows(IllegalArgumentException.class, () -> OperationRegistry.register("", replacement));
+
+        assertThrows(PatchException.class, () -> JsonPatch.fromJson(
+                "[{\"op\":\"add\",\"path\":\"\"}]"));
+        assertThrows(PatchException.class, () -> JsonPatch.fromJson(
+                "[{\"op\":\"move\",\"path\":\"/a/b\",\"from\":\"/a\"}]"));
+    }
+
+    @Test
+    void customValidationFailurePreservesUnexpectedCause() {
+        String name = "validation-custom-hook-failure";
+        IllegalStateException failure = new IllegalStateException("invalid configuration");
+        OperationRegistry.register(name, new OperationRegistry.OperationHandler() {
+            @Override
+            public void validate(PatchOperation operation) {
+                throw failure;
+            }
+
+            @Override
+            public Object apply(Object target, PatchOperation operation) {
+                throw new AssertionError("must not apply");
+            }
+        });
+        PatchOperation operation = new PatchOperation(name, JsonPointer.parse(""), null, null);
+        assertSame(failure, assertThrows(PatchException.class, operation::validate).getCause());
+        assertSame(failure, assertThrows(PatchException.class, () -> operation.apply(null)).getCause());
+    }
+
 }
