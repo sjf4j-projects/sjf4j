@@ -13,7 +13,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Only compile-time-constant coverage is projected across a simple allOf. */
+/** Success-path static coverage is projected without runtime evaluated-location state. */
 class CompiledValidatorStaticAllOfCoverageTest {
     private static final String PROPERTIES = """
             {"properties":{"foo":{"type":"string"}},
@@ -40,6 +40,44 @@ class CompiledValidatorStaticAllOfCoverageTest {
              "unevaluatedItems":false}
             """;
 
+    private static final String SCHEMA_PROPERTIES = """
+            {"allOf":[{"properties":{"foo":{"type":"string"}},
+                       "additionalProperties":{"type":"number"}}],
+             "unevaluatedProperties":false}
+            """;
+    private static final String SCHEMA_ITEMS = """
+            {"allOf":[{"prefixItems":[{"type":"string"}],"items":{"type":"number"}}],
+             "unevaluatedItems":false}
+            """;
+    private static final String REJECT_EXTRA = """
+            {"allOf":[{"properties":{"foo":true},"additionalProperties":false}],
+             "unevaluatedProperties":false}
+            """;
+    private static final String NO_COVERAGE = """
+            {"properties":{"foo":true},
+             "allOf":[{"required":["foo"]},{"minProperties":1}],
+             "unevaluatedProperties":false}
+            """;
+    private static final String FALSE_BRANCH = """
+            {"allOf":[false,{"additionalProperties":true}],"unevaluatedProperties":false}
+            """;
+    private static final String LEGACY_PREFIX = """
+            {"$schema":"https://json-schema.org/draft/2019-09/schema",
+             "items":[{"type":"string"}],
+             "allOf":[{"items":[true,{"type":"number"}]}],
+             "unevaluatedItems":false}
+            """;
+    private static final String LEGACY_ALL = """
+            {"$schema":"https://json-schema.org/draft/2019-09/schema",
+             "allOf":[{"items":[{"type":"string"}],"additionalItems":true}],
+             "unevaluatedItems":false}
+            """;
+    private static final String IGNORED_ADDITIONAL = """
+            {"$schema":"https://json-schema.org/draft/2019-09/schema",
+             "allOf":[{"additionalItems":{"type":"number"}}],
+             "unevaluatedItems":{"type":"string"}}
+            """;
+
     @CompiledValidator(fallback = false)
     public interface Direct {
         @ValidJsonSchema(PROPERTIES) boolean properties(Object node);
@@ -47,6 +85,14 @@ class CompiledValidatorStaticAllOfCoverageTest {
         @ValidJsonSchema(ALL_PROPERTIES) boolean allProperties(Object node);
         @ValidJsonSchema(PREFIX) boolean prefix(Object node);
         @ValidJsonSchema(ALL_ITEMS) boolean allItems(Object node);
+        @ValidJsonSchema(SCHEMA_PROPERTIES) boolean schemaProperties(Object node);
+        @ValidJsonSchema(SCHEMA_ITEMS) boolean schemaItems(Object node);
+        @ValidJsonSchema(REJECT_EXTRA) boolean rejectExtra(Object node);
+        @ValidJsonSchema(NO_COVERAGE) boolean noCoverage(Object node);
+        @ValidJsonSchema(FALSE_BRANCH) boolean falseBranch(Object node);
+        @ValidJsonSchema(LEGACY_PREFIX) boolean legacyPrefix(Object node);
+        @ValidJsonSchema(LEGACY_ALL) boolean legacyAll(Object node);
+        @ValidJsonSchema(IGNORED_ADDITIONAL) boolean ignoredAdditional(Object node);
     }
 
     @Test
@@ -82,5 +128,53 @@ class CompiledValidatorStaticAllOfCoverageTest {
             assertEquals(prefix.isValid(node), direct.prefix(node), String.valueOf(node));
             assertEquals(allItems.isValid(node), direct.allItems(node), String.valueOf(node));
         }
+    }
+
+    @Test
+    void fullCoverageDoesNotEraseBranchAssertions() {
+        Direct direct = CompiledInstances.create(Direct.class);
+        SchemaPlan properties = JsonSchema.fromJson(SCHEMA_PROPERTIES).formulate();
+        SchemaPlan items = JsonSchema.fromJson(SCHEMA_ITEMS).formulate();
+        SchemaPlan reject = JsonSchema.fromJson(REJECT_EXTRA).formulate();
+        SchemaPlan none = JsonSchema.fromJson(NO_COVERAGE).formulate();
+        for (Object node : Arrays.asList(null, 1, List.of(), Map.of(),
+                Map.of("foo", "ok"), Map.of("foo", "ok", "extra", 1),
+                Map.of("foo", "ok", "extra", "bad"), Map.of("foo", 1),
+                Map.of("extra", 1))) {
+            assertEquals(properties.isValid(node), direct.schemaProperties(node), String.valueOf(node));
+            assertEquals(reject.isValid(node), direct.rejectExtra(node), String.valueOf(node));
+            assertEquals(none.isValid(node), direct.noCoverage(node), String.valueOf(node));
+            assertEquals(false, direct.falseBranch(node), String.valueOf(node));
+        }
+        for (Object node : Arrays.asList(null, 1, Map.of(), List.of(),
+                List.of("ok"), List.of("ok", 1, 2), List.of("ok", "bad"), List.of(1))) {
+            assertEquals(items.isValid(node), direct.schemaItems(node), String.valueOf(node));
+        }
+        assertEquals(true, direct.schemaProperties(Map.of("foo", "ok", "extra", 1)));
+        assertEquals(false, direct.schemaProperties(Map.of("foo", "ok", "extra", "bad")));
+        assertEquals(true, direct.schemaItems(List.of("ok", 1)));
+        assertEquals(false, direct.schemaItems(List.of("ok", "bad")));
+        assertEquals(false, direct.rejectExtra(Map.of("extra", 1)));
+        assertEquals(false, direct.noCoverage(Map.of("foo", true, "extra", true)));
+    }
+
+    @Test
+    void legacyTupleCoverageUsesNormalizedEvaluator() {
+        Direct direct = CompiledInstances.create(Direct.class);
+        SchemaPlan prefix = JsonSchema.fromJson(LEGACY_PREFIX).formulate();
+        SchemaPlan all = JsonSchema.fromJson(LEGACY_ALL).formulate();
+        SchemaPlan ignored = JsonSchema.fromJson(IGNORED_ADDITIONAL).formulate();
+        for (Object node : Arrays.asList(null, 1, Map.of(), List.of(),
+                List.of("ok"), List.of("ok", 1), List.of("ok", 1, 2),
+                List.of("ok", "ok"), List.of(1))) {
+            assertEquals(prefix.isValid(node), direct.legacyPrefix(node), String.valueOf(node));
+            assertEquals(all.isValid(node), direct.legacyAll(node), String.valueOf(node));
+            assertEquals(ignored.isValid(node), direct.ignoredAdditional(node), String.valueOf(node));
+        }
+        assertEquals(true, direct.legacyPrefix(List.of("ok", 1)));
+        assertEquals(false, direct.legacyPrefix(List.of("ok", 1, 2)));
+        assertEquals(true, direct.legacyAll(List.of("ok", 1, 2)));
+        assertEquals(true, direct.ignoredAdditional(List.of("ok", "ok")));
+        assertEquals(false, direct.ignoredAdditional(List.of(1)));
     }
 }
