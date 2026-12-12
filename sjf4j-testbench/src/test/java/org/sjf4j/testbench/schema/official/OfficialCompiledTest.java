@@ -54,8 +54,9 @@ public final class OfficialCompiledTest {
             fallback(groups, "not.json", 8);
             fallback(groups, "recursiveRef.json", 9);
             fallback(groups, "ref.json", 13);
+            // Normalized tuple and ignored additionalItems coverage (11, 12, 15) is direct.
             fallback(groups, "unevaluatedItems.json",
-                    11, 12, 13, 15, 17, 19, 21, 25, 28, 30, 33, 35, 37, 45);
+                    13, 17, 19, 21, 25, 28, 30, 33, 35, 37, 45);
             // Group 46 combines unevaluatedItems and unevaluatedProperties.
             fallback(groups, "unevaluatedProperties.json",
                     10, 11, 12, 14, 15, 16, 17, 19, 20, 23, 24, 25, 26, 27,

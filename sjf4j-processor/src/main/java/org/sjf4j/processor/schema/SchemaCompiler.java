@@ -222,6 +222,10 @@ final class SchemaCompiler {
         SchemaPlan[] all = null;
         Evaluator.AnyOfEvaluator any = null;
         Evaluator.NotEvaluator not = null;
+        Evaluator.UnevaluatedEvaluator unevaluated = null;
+        boolean schemaDependencies = false;
+        boolean dependentSchemas = false;
+        boolean contains = false;
         for (Evaluator evaluator : semanticPlan.evaluators()) {
             if (evaluator instanceof Evaluator.RefEvaluator) ref = (Evaluator.RefEvaluator) evaluator;
             else if (evaluator instanceof Evaluator.DynamicRefEvaluator) dynamicRef = (Evaluator.DynamicRefEvaluator) evaluator;
@@ -230,6 +234,13 @@ final class SchemaCompiler {
             else if (evaluator instanceof Evaluator.AllOfEvaluator) all = ((Evaluator.AllOfEvaluator) evaluator).plans();
             else if (evaluator instanceof Evaluator.AnyOfEvaluator) any = (Evaluator.AnyOfEvaluator) evaluator;
             else if (evaluator instanceof Evaluator.NotEvaluator) not = (Evaluator.NotEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.UnevaluatedEvaluator) unevaluated = (Evaluator.UnevaluatedEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.DependenciesEvaluator)
+                schemaDependencies = !((Evaluator.DependenciesEvaluator) evaluator).dependentPlans().isEmpty();
+            else if (evaluator instanceof Evaluator.DependentSchemasEvaluator)
+                dependentSchemas = !((Evaluator.DependentSchemasEvaluator) evaluator).dependentPlans().isEmpty();
+            else if (evaluator instanceof Evaluator.ContainsEvaluator)
+                contains = ((Evaluator.ContainsEvaluator) evaluator).containsPlan() != null;
         }
         // Draft-07 planning has already discarded every sibling of $ref.
         if (ref != null && dialect == SchemaDialect.DRAFT_07) {
@@ -247,40 +258,28 @@ final class SchemaCompiler {
         // When every allOf branch has a statically known coverage footprint,
         // project it into the local unevaluated* check. The original branches
         // remain assertions, so failed branches still reject the instance.
-        StaticAllOfCoverage coverage = depth == 0 && all != null
-                ? StaticAllOfCoverage.project(schema) : null;
-        // Static local coverage is safe only for the selected root schema,
-        // with no applicator/reference or dependent-schema annotation exchange.
-        // Child schemas are compiled normally but cannot claim their parent's
-        // evaluated locations.
-        boolean unevaluatedObject = schema.containsKey("unevaluatedProperties")
-                && !(coverage != null && coverage.object && coverage.allCovered);
-        boolean unevaluatedArray = schema.containsKey("unevaluatedItems")
-                && !(coverage != null && !coverage.object && coverage.allCovered);
+        StaticAllOfCoverage coverage = depth == 0 && all != null && unevaluated != null
+                ? StaticAllOfCoverage.project(semanticPlan) : null;
+        if (coverage != null && coverage.kind == StaticAllOfCoverage.Kind.DYNAMIC) coverage = null;
+        // Only the selected root may consume a static projection. Nested
+        // unevaluated checks still require runtime evaluated-location tracking.
+        boolean unevaluatedObject = unevaluated != null && unevaluated.unevaluatedPropertiesPlan() != null
+                && !(coverage != null && coverage.object && coverage.kind == StaticAllOfCoverage.Kind.ALL);
+        boolean unevaluatedArray = unevaluated != null && unevaluated.unevaluatedItemsPlan() != null
+                && !(coverage != null && !coverage.object && coverage.kind == StaticAllOfCoverage.Kind.ALL);
         if (unevaluatedObject || unevaluatedArray) {
             String keyword = unevaluatedObject ? "unevaluatedProperties" : "unevaluatedItems";
-            // Schema-form dependencies can export evaluated property names.
-            // Until that coverage is tracked, delegate the entire schema to runtime.
-            String interfering = unevaluatedObject && hasSchemaDependencies(schema)
-                    ? "dependencies" : null;
-            for (String key : new String[]{"allOf", "anyOf", "oneOf", "if", "then",
-                    "else", "$ref", "$dynamicRef", "$recursiveRef",
-                    "dependentSchemas", "contains"}) {
-                if (interfering != null) break;
-                if (schema.containsKey(key) && (!"allOf".equals(key)
-                        || !(coverage != null || isTrivialTrueAllOf(all)))) {
-                    interfering = key;
-                    break;
-                }
-            }
-            // Same-schema additionalProperties evaluates every property not matched
-            // by properties/patternProperties. If that assertion succeeds, no
-            // unevaluated property remains; if it fails, the schema already fails.
-            // In a single schema object, successful 'items' covers all remaining
-            // indices after prefixItems; unevaluatedItems has no unvisited index.
-            // Its assertion still runs normally, so failure cannot be hidden.
-            if (interfering == null && unevaluatedObject && unevaluatedArray)
-                interfering = "unevaluatedItems";
+            String interfering = null;
+            if (unevaluatedObject && schemaDependencies) interfering = "dependencies";
+            else if (all != null && coverage == null && !isTrivialTrueAllOf(all)) interfering = "allOf";
+            else if (any != null) interfering = "anyOf";
+            else if (one != null) interfering = "oneOf";
+            else if (conditional != null && conditional.ifPlan() != null) interfering = "if";
+            else if (ref != null) interfering = "$ref";
+            else if (dynamicRef != null) interfering = dynamicRef.keyword();
+            else if (dependentSchemas) interfering = "dependentSchemas";
+            else if (contains) interfering = "contains";
+            else if (unevaluatedObject && unevaluatedArray) interfering = "unevaluatedItems";
             if (depth != 0 || interfering != null) {
                 String parent = interfering == null ? enclosingKeyword(schemaUri) : interfering;
                 if (parent == null && activeReferences > 0) parent = "$ref";
@@ -538,17 +537,6 @@ final class SchemaCompiler {
         }
         if (checks.isEmpty()) return new SchemaCheck.Pass();
         return checks.size() == 1 ? checks.get(0) : new SchemaCheck.AllCheck(checks);
-    }
-
-    /** Array-form dependencies do not export evaluated locations. */
-    private static boolean hasSchemaDependencies(JsonObject schema) {
-        Object raw = schema.getNode("dependencies");
-        if (JsonType.of(raw) != JsonType.OBJECT) return false;
-        for (Map.Entry<String, Object> entry : Nodes.entrySetInObject(raw)) {
-            JsonType type = JsonType.of(entry.getValue());
-            if (type == JsonType.OBJECT || type == JsonType.BOOLEAN) return true;
-        }
-        return false;
     }
 
     /** Literal true branches have no evaluated locations or assertions. */
