@@ -85,7 +85,7 @@ final class ObjectCompiler {
         Set<String> coveredPatterns = patternMap.keySet();
         if (additional == null && unevaluated != null) {
             if (coverage != null && coverage.object) {
-                if (coverage.allCovered) unevaluated = null;
+                if (coverage.kind == StaticAllOfCoverage.Kind.ALL) unevaluated = null;
                 else {
                     coveredNames = new LinkedHashSet<>(coveredNames);
                     coveredNames.addAll(coverage.names);
