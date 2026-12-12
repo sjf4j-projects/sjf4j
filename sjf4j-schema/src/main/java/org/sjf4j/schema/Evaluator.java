@@ -26,8 +26,10 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -38,12 +40,14 @@ import java.util.UUID;
  * Implementations validate one keyword (or tightly related keyword group)
  * against the current instance representation and report messages via context.
  * For {@code @NodeValue} inputs this is the raw OBNT representation encoded by
- * the configured value binding, not the domain instance. They are
- * runtime-only executors: parsing, resource registration, and reference binding
- * happen earlier in {@link SchemaPlanner}. Evaluators do not write the input graph,
+ * the configured value binding, not the domain instance. Parsing, resource
+ * registration, and reference binding happen earlier in {@link SchemaPlanner}. Code generators may inspect the
+ * read-only constraint parameters on these same planned evaluators; execution
+ * remains internal to the schema package. Borrowed schema literal nodes must
+ * not be modified. Evaluators do not write the input graph,
  * but getters, value bindings, and user extensions they invoke can have side effects.
  */
-interface Evaluator {
+public interface Evaluator {
 
     /**
      * Evaluates a keyword against the given instance.
@@ -172,6 +176,13 @@ interface Evaluator {
                         keywordPs, schemaUri));
             }
         }
+
+        /** Normalized JSON Schema type names, independent of Java representation. */
+        public List<String> types() {
+            return type != null ? Collections.singletonList(type)
+                    : Collections.unmodifiableList(Arrays.asList(types.clone()));
+        }
+
         /**
          * Validates instance type against a single or union type.
          */
@@ -227,6 +238,10 @@ interface Evaluator {
             this.schemaUri = schemaUri;
             this.constValue = constValue;
         }
+
+        /** Borrowed schema literal; callers must not mutate it. */
+        public Object constValue() { return constValue; }
+
         /**
          * Ensures the instance equals the const value using node semantics.
          */
@@ -255,6 +270,10 @@ interface Evaluator {
             this.schemaUri = schemaUri;
             this.enumValues = Asserts.notNull(enumValues,  "enumValues");
         }
+
+        /** A defensive array copy; the schema literal nodes are read-only. */
+        public Object[] enumValues() { return enumValues.clone(); }
+
         /**
          * Checks whether the instance matches any value in the enum.
          */
@@ -296,6 +315,11 @@ interface Evaluator {
             this.exclusiveMinimum = exclusiveMinimum;
             this.exclusiveMaximum = exclusiveMaximum;
         }
+
+        public Number minimum() { return minimum; }
+        public Number maximum() { return maximum; }
+        public Number exclusiveMinimum() { return exclusiveMinimum; }
+        public Number exclusiveMaximum() { return exclusiveMaximum; }
 
         /**
          * Enforces min/max and exclusive bounds for numbers.
@@ -353,6 +377,8 @@ interface Evaluator {
                     ? divisor.longValueExact() : 0L;
         }
 
+        public Number multipleOf() { return multipleOf; }
+
         /**
          * Validates that a numeric instance is a multiple of the divisor.
          */
@@ -406,6 +432,12 @@ interface Evaluator {
                 this.maxLength = -1;
             }
         }
+
+        /** Returns -1 when the minimum is absent. */
+        public int minLength() { return minLength; }
+        /** Returns -1 when the maximum is absent. */
+        public int maxLength() { return maxLength; }
+
         /**
          * Enforces minLength/maxLength for strings.
          */
@@ -445,6 +477,8 @@ interface Evaluator {
             this.regex = SchemaUtil.compileRegex(pattern, "pattern", keywordPs, schemaUri, engine);
         }
 
+        public String pattern() { return pattern; }
+
         /**
          * Ensures a string matches the configured regex pattern.
          */
@@ -480,6 +514,11 @@ interface Evaluator {
             this.formatValidator = FormatValidator.of(format, regexEngine);
             this.assertion = assertion;
         }
+
+        public String format() { return format; }
+        /** Whether format is asserted even without strictFormat. */
+        public boolean assertion() { return assertion; }
+
         /**
          * Validates a string against the configured format when assertion is enabled.
          */

@@ -6,6 +6,7 @@ import org.sjf4j.util.Asserts;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -227,6 +228,15 @@ public final class SchemaPlan {
         if (fragment == null || fragment.isEmpty()) return this;
         if (booleanSchema) return null;
         return fragment.startsWith("/") ? byPathPlans.get(fragment) : byAnchorPlans.get(fragment);
+    }
+
+    /**
+     * Planned keyword groups in evaluation order. Intended for code generation:
+     * the list is read-only, and no evaluator is created or copied.
+     * Validation continues to use the original array directly.
+     */
+    public List<Evaluator> evaluators() {
+        return Collections.unmodifiableList(Arrays.asList(evaluators));
     }
 
     /** Original parsed BooleanSchema or ObjectSchema, without conversion. */

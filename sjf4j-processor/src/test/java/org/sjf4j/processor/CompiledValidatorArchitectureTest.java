@@ -26,6 +26,33 @@ class CompiledValidatorArchitectureTest {
                     + "\"items\":{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"number\"}]}}}}";
 
     @Test
+    void scalarSiblingsUseOriginalPlanAcrossReferencesAndEscapedLocations() throws Exception {
+        String schema = "{\"$id\":\"https://example.org/root\",\"type\":\"object\","
+                + "\"$defs\":{\"part\":{\"type\":\"string\",\"maxLength\":4}},"
+                + "\"properties\":{\"a/b~ %\":{\"$ref\":\"#/$defs/part\",\"minLength\":3,"
+                + "\"allOf\":[{\"pattern\":\"^a\"}]}}}";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                + "boolean valid(Object value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", validator), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String output = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(output.contains(".ROOT.isValid("), output);
+        org.sjf4j.schema.SchemaPlan runtime = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", Object.class);
+            for (Object input : new Object[]{"abc", "abcd", "ab", "abcde", "bbb", 1}) {
+                Map<String, Object> instance = Map.of("a/b~ %", input);
+                assertEquals(runtime.isValid(instance), valid.invoke(check, instance), input.toString());
+            }
+        }
+    }
+
+    @Test
     void dynamicObjectReusesAccessAndResolvedKinds() throws Exception {
         String schema = "{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{"
                 + "\"id\":{\"type\":\"string\",\"minLength\":1},"
