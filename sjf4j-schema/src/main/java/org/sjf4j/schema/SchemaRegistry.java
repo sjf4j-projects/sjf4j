@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * Registry for schema resources and compiled plans indexed by absolute URI.
@@ -284,6 +285,21 @@ public class SchemaRegistry {
     public SchemaPlan resolve(URI uri) {
         Asserts.notNull(uri, "uri");
         return _resolve(SchemaUtil.normalizeUriKey(uri), uri.getFragment());
+    }
+
+    /**
+     * Resolves a schema, loading missing document URIs through a caller-supplied
+     * loader during this planning operation only. The loader may return null
+     * for unavailable resources; successful loads are indexed locally before
+     * reference binding. Already indexed resources take precedence.
+     */
+    public SchemaPlan resolve(URI uri, Function<URI, JsonSchema> loader) {
+        Asserts.notNull(uri, "uri");
+        Asserts.notNull(loader, "loader");
+        String id = SchemaUtil.normalizeUriKey(uri);
+        SchemaPlan root = byIdPlans.get(id);
+        if (root != null) return resolveFragmentOrThrow(root, uri.getFragment());
+        return SchemaPlanner.resolve(this, id, uri.getFragment(), loader);
     }
 
     /**
