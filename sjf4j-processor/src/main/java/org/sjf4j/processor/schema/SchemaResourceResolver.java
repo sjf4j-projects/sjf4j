@@ -59,9 +59,8 @@ final class SchemaResourceResolver {
             String unsupportedVocabulary = null;
             boolean dynamic = false;
             for (SchemaPlan plan : registry.resolvedPlans()) {
-                String metaSchema = plan.declaredMetaSchema();
                 String keyword = plan.declaresVocabulary() ? "$vocabulary"
-                        : metaSchema != null && SchemaDialect.detect(metaSchema) == null ? "$schema"
+                        : plan.hasCustomMetaSchema() ? "$schema"
                         : plan.hasVocabulary(VocabularyRegistry.DRAFT_2020_12_VOCAB_FORMAT_ASSERTION)
                                 ? "format-assertion" : null;
                 if (keyword != null) {
