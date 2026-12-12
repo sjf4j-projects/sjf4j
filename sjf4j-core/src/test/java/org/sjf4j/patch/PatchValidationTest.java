@@ -315,14 +315,14 @@ class PatchValidationTest {
         assertThrows(PatchException.class, () -> JsonPatch.fromJson(invalid));
         JsonPatch bound = Sjf4j.global().fromJson(invalid, JsonPatch.class);
         assertThrows(PatchException.class, bound::validate);
-        assertThrows(PatchException.class, () -> bound.apply(null));
+        assertThrows(PatchException.class, () -> bound.apply((Object) null));
         assertThrows(PatchException.class, () -> bound.copyApply(null));
         assertEquals(0, executions[0]);
 
         JsonPatch valid = JsonPatch.fromJson("[{\"op\":\"" + name + "\",\"path\":\"\",\"value\":7}]");
         valid.validate();
         assertEquals(0, executions[0]);
-        assertEquals(7, valid.apply(null));
+        assertEquals(7, valid.apply((Object) null));
         assertEquals(7, valid.copyApply(null));
         assertEquals(2, executions[0]);
     }
