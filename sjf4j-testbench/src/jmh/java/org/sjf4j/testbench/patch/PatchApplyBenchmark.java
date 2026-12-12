@@ -7,6 +7,7 @@ import org.openjdk.jmh.annotations.OutputTimeUnit;
 import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
+import org.sjf4j.patch.JsonPatch;
 import org.sjf4j.patch.PatchOperation;
 import org.sjf4j.path.JsonPointer;
 import org.sjf4j.path.PathSegment;
@@ -106,4 +107,16 @@ public class PatchApplyBenchmark {
 
     @Benchmark
     public JsonPointer generatedPointer() { return JsonPointer.fromLast(generated); }
+    @Benchmark
+    public PatchOperation constructOperation() {
+        return new PatchOperation("replace", replace.getPath(), 1, null);
+    }
+
+    @Benchmark
+    public JsonPatch parsePatch() {
+        return JsonPatch.fromJson("[{\"op\":\"add\",\"path\":\"/x\",\"value\":1},"
+                + "{\"op\":\"move\",\"path\":\"/y\",\"from\":\"/x\"},"
+                + "{\"op\":\"remove\",\"path\":\"/y\"}]");
+    }
+
 }

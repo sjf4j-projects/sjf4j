@@ -10,7 +10,7 @@ Performance comes first. Explicitly disclose changes that may regress performanc
 
 ## Benchmark workflows
 
-All six benchmark workflows use one manual input, `profile`
+All seven benchmark workflows use one manual input, `profile`
 (`smoke`, `quick`, `full`; default `smoke`). Build the shared JMH jar or
 Native Image once, then run backend/shape/group jobs in parallel on
 Ubuntu 24.04. All comparable implementations within each group share its
@@ -66,6 +66,27 @@ A relative performance decline greater than 3% is a signal to investigate, not a
 Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questions and the chosen implementation. Do not repeat the same investigation without new evidence (changed hot path, materially worse result on the same CPU, or a new relevant JDK/backend). Keep unresolved cases visible; do not use them to excuse unrelated regressions.
 
 ## Known performance characteristics
+
+### Patch operation validation and dispatch — PR #650
+
+[Final same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48924477507):
+baseline `6b832bc4`, candidate `bff41e1a`, JDK 25, 2 forks,
+2 x 200ms warmup and measurement. Runner, raw results and jar-size
+files remain in the artifact. The first field-normalization candidate
+(`0eafb859`, [run](https://github.com/sjf4j-projects/sjf4j/actions/runs/48920782816))
+had 0.467x constructor performance. Consolidated field classification
+and handler-owned validation recover construction (1.006x) without
+additional per-operation state.
+
+Final B/C: parse patch 1.068x, move 1.131x, copy 1.040x, ensure
+1.196x, replace 1.106x, test name 1.139x, test index 0.932x, test
+nested 0.927x, add/remove 0.976x, append/remove 1.054x. Indexed diff
+(32 elements): array insert 1.145x, array replace 1.064x, object
+insert 0.934x, object replace 0.987x. Allocation is effectively
+unchanged. These are diagnostic ratios, not accepted Full baselines;
+do not infer the cause of small fluctuations or compare different
+runners directly. Retain reusable construction, parsing and apply
+benchmarks; remove the temporary workflow.
 
 ### Patch correctness review — PR #647
 

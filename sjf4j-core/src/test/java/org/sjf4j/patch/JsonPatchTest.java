@@ -223,7 +223,7 @@ public class JsonPatchTest {
         NodeException prefixFailure = assertThrows(NodeException.class,
                 () -> new PatchOperation(PatchOperation.STD_MOVE,
                         intermediate, null, JsonPointer.parse("/nested/-")).apply(object));
-        assertTrue(prefixFailure.getCause().getMessage().contains("proper prefix"),
+        assertTrue(prefixFailure.getMessage().contains("proper prefix"),
                 prefixFailure.toString());
         new PatchOperation(PatchOperation.STD_REPLACE, intermediate, 5, null).apply(object);
         assertEquals(5, intermediate.getNode(object));

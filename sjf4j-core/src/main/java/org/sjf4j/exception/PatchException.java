@@ -1,7 +1,7 @@
 package org.sjf4j.exception;
 
 /**
- * Exception for JSON patch application errors.
+ * Exception for JSON Patch parsing, structural validation and application errors.
  */
 public class PatchException extends NodeException {
 

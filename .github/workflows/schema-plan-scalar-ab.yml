@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: 34649a1f6c3b119cb8178b3add12e6964d33be1f
           path: baseline
       - uses: actions/checkout@v4
         with:

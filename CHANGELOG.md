@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Added bounded Myers array alignment as an opt-in `Patches.ArrayDiff.MYERS` strategy, and `JsonPatch.validate()` plus custom `OperationHandler.validate()` for target-independent validation.
 - Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject()`; named object reads honor explicit property codecs without changing stored-value access. ValueRaw access methods retain presence and the selected logical node kind; array elements use ordinary indexed access followed by ValueRaw conversion.
 
 ### Changed
+- Align JSON Patch with RFC 6902 required members, decoded pointer tokens and JSON-facing test semantics. Keep explicit null distinct from missing required values; ignore irrelevant built-in fields consistently. Document root replacement, copy isolation and representation-specific mutation limits.
 - Runtime Schema instances share the selected codec's encoding and cached `ValueInfo.nodeKind` with ValueRaw conversion, preserving declared metadata and encoded-child reuse.
 - `NodeKind.plainOf()` and `NodeKind.of()` distinguish Character and Enum from String without changing their JSON string shape.
 - Align OBNT equality, hashing and duplicate detection with selected property/type-level ValueRaw codecs; atomic Map/List and null codec encodings compare only within the same codec kind. Path shares kind-aware equality and carries raw values plus their resolved kinds directly through runtime and generated filters, without encoded-value wrappers.
@@ -27,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
 
 ### Breaking Changes
+- `OperationRegistry.register()` now rejects existing operation names (built-in or custom) instead of replacing handlers. Use a new custom name. Built-in operations no longer retain irrelevant `from` or `value` fields.
 - Removed `SchemaSupport.scalarValueInObject()`; generated validators reuse `NodeWalker.accessForValueRawInObject()` and retain the selected kind for JSON shape tests. Regenerate and recompile affected CompiledValidator implementations, including those shipped in dependencies.
 - Replace `Instance.converted()` with `Instance.kind().isValueCodec()`; schema instances expose the resolved logical NodeKind.
 - Moved the generated RFC 9535 regex helpers (`compileRegex`, `match`, `search`) from `PathSupport` to `FunctionRegistry`. Regenerate and recompile affected CompiledNavigator implementations (including those shipped in dependencies); existing binaries invoking the removed helpers can fail with `NoSuchMethodError`. `PathSupport` retains only selector-based `value` and `valueRaw` access.
