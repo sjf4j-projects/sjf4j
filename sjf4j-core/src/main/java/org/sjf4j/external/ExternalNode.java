@@ -2,13 +2,17 @@ package org.sjf4j.external;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.NodeKind;
+import org.sjf4j.NodeConfig;
 import org.sjf4j.Nodes;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.node.NodeWalker;
+import org.sjf4j.util.Numbers;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
 
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -91,6 +95,82 @@ public interface ExternalNode<N, C> {
             case BOOLEAN: return NodeKind.VALUE_BOOLEAN_EXTERNAL;
             case NULL: return NodeKind.VALUE_NULL;
             default: return NodeKind.UNKNOWN;
+        }
+    }
+
+    /**
+     * Compares two nodes handled by this adapter using OBNT equality.
+     * Both arguments are non-null. Object order is ignored, array order is
+     * significant, and numeric values compare independently of numeric class.
+     * The default traverses children through NodeWalker so heterogeneous
+     * children and configured codecs retain their ordinary semantics.
+     * Overrides must agree with cross-representation OBNT equality.
+     */
+    default boolean equals(N source, N target, NodeConfig config) {
+        if (source == target) return true;
+        JsonType type = jsonType(source);
+        if (type != jsonType(target)) return false;
+        switch (type) {
+            case NULL:
+                return true;
+            case NUMBER:
+                Number a = toNumber(source);
+                Number b = toNumber(target);
+                return a == null || b == null ? a == b : Numbers.compare(a, b) == 0;
+            case STRING:
+                return Objects.equals(toString(source), toString(target));
+            case BOOLEAN:
+                return Objects.equals(toBoolean(source), toBoolean(target));
+            case OBJECT:
+                if (sizeInObject(source) != sizeInObject(target)) return false;
+                return !anyMatchObject(source, (key, value) -> {
+                    C other = getInObject(target, key);
+                    return (other == null && !containsInObject(target, key))
+                            || !NodeWalker.equals(value, other, config);
+                });
+            case ARRAY:
+                if (sizeInArray(source) != sizeInArray(target)) return false;
+                Iterator<C> left = iteratorInArray(source);
+                Iterator<C> right = iteratorInArray(target);
+                while (left.hasNext() && right.hasNext()) {
+                    if (!NodeWalker.equals(left.next(), right.next(), config)) return false;
+                }
+                return true;
+            default:
+                return Objects.equals(source, target);
+        }
+    }
+
+    /**
+     * Computes the OBNT hash of a non-null external node. Equal values must
+     * have the same hash even across adapters and ordinary Java representations.
+     * Use Numbers.hash for numeric values; object hash starts at 1 and sums
+     * 31 * key hash + child hash, array hash starts at 1 and folds child hashes
+     * in order with multiplier 31. JSON null hashes to zero.
+     */
+    default int hash(N node, NodeConfig config) {
+        switch (jsonType(node)) {
+            case NULL:
+                return 0;
+            case NUMBER:
+                Number number = toNumber(node);
+                return number == null ? 0 : Numbers.hash(number);
+            case STRING:
+                return Objects.hashCode(toString(node));
+            case BOOLEAN:
+                return Objects.hashCode(toBoolean(node));
+            case OBJECT:
+                final int[] objectHash = {1};
+                forEachObject(node, (key, value) ->
+                        objectHash[0] += 31 * key.hashCode() + NodeWalker.hash(value, config));
+                return objectHash[0];
+            case ARRAY:
+                final int[] arrayHash = {1};
+                forEachArray(node, (index, value) ->
+                        arrayHash[0] = 31 * arrayHash[0] + NodeWalker.hash(value, config));
+                return arrayHash[0];
+            default:
+                return node.hashCode();
         }
     }
 

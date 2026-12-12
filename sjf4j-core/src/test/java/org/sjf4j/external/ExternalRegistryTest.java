@@ -18,8 +18,11 @@ import org.sjf4j.meta.TypeRegistry;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Arrays;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -31,6 +34,40 @@ import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExternalRegistryTest {
+    @Test
+    void externalKindsIdentifyOnlyExternalRepresentations() {
+        for (NodeKind kind : NodeKind.values()) {
+            assertEquals(kind.name().endsWith("_EXTERNAL"), kind.isExternal(), kind.name());
+        }
+    }
+
+    @Test
+    void defaultEqualityAndHashPreserveHeterogeneousChildren() {
+        TestExternalObjectNode left = new TestExternalObjectNode();
+        TestExternalObjectNode right = new TestExternalObjectNode();
+        TestExternalArrayNode array = new TestExternalArrayNode();
+        array.elements.addAll(Arrays.asList(1, null, "x"));
+        left.values.put("items", array);
+        left.values.put("nil", null);
+        right.values.put("nil", new TestExternalNode(JsonType.NULL));
+        right.values.put("items", Arrays.asList(1L, null, "x"));
+
+        assertTrue(Nodes.equals(left, right));
+        assertEquals(Nodes.hash(left), Nodes.hash(right));
+        assertTrue(Nodes.equals(left, right.values));
+        assertEquals(Nodes.hash(left), Nodes.hash(right.values));
+        right.values.remove("nil");
+        right.values.put("missing", null);
+        assertFalse(Nodes.equals(left, right));
+
+        TestExternalArrayNode equal = new TestExternalArrayNode();
+        equal.elements.addAll(Arrays.asList(1.0, null, "x"));
+        assertTrue(Nodes.equals(array, equal));
+        assertEquals(Nodes.hash(array), Nodes.hash(equal));
+        equal.elements.set(2, "y");
+        assertFalse(Nodes.equals(array, equal));
+    }
+
     @Test
     void classifiesDiscoveredHierarchyWithoutPojoAnalysis() {
         TestExternalNode object = new TestExternalNode(JsonType.OBJECT);
@@ -374,6 +411,19 @@ class ExternalRegistryTest {
         @Override
         public void forEachObject(TestExternalNode node, BiConsumer<String, ? super Object> consumer) {
             node.values.forEach(consumer);
+        }
+
+        @Override
+        public boolean anyMatchObject(TestExternalNode node, BiPredicate<String, ? super Object> predicate) {
+            for (Map.Entry<String, Object> entry : node.values.entrySet()) {
+                if (predicate.test(entry.getKey(), entry.getValue())) return true;
+            }
+            return false;
+        }
+
+        @Override
+        public Iterator<Object> iteratorInArray(TestExternalNode node) {
+            return node.elements.iterator();
         }
 
         @Override

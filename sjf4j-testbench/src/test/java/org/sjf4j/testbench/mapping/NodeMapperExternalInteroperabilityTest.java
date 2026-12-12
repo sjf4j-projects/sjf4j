@@ -6,7 +6,13 @@ import com.google.gson.JsonParser;
 import jakarta.json.Json;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.NodeConfig;
+import org.sjf4j.Nodes;
 import org.sjf4j.exception.BindingException;
+import org.sjf4j.external.ExternalNode;
+import org.sjf4j.backend.gson.external.GsonNode;
+import org.sjf4j.backend.jsonp.external.JsonpNode;
+import java.io.StringReader;
+import java.util.function.Function;
 import org.sjf4j.node.NodeMapper;
 
 import java.math.BigDecimal;
@@ -16,6 +22,71 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NodeMapperExternalInteroperabilityTest {
+    @Test
+    void defaultAdapterEqualityAndHashContracts() {
+        verifyAdapter(new GsonNode(), JsonParser::parseString);
+        verifyAdapter(new JsonpNode(), text -> {
+            try (jakarta.json.JsonReader reader = Json.createReader(new StringReader(text))) {
+                return reader.readValue();
+            }
+        });
+    }
+
+    private static <N, C> void verifyAdapter(ExternalNode<N, C> adapter, Function<String, N> read) {
+        NodeConfig config = NodeConfig.DEFAULT;
+        String[][] equivalent = {
+                {"null", "null"}, {"1", "1.0"}, {"-0.0", "0"},
+                {"true", "true"}, {"\"x\"", "\"x\""},
+                {"[1,null]", "[1.0,null]"},
+                {"{\"a\":1,\"b\":null}", "{\"b\":null,\"a\":1.0}"}
+        };
+        for (String[] pair : equivalent) {
+            N left = read.apply(pair[0]);
+            N right = read.apply(pair[1]);
+            assertTrue(adapter.equals(left, left, config));
+            assertTrue(adapter.equals(left, right, config));
+            assertTrue(adapter.equals(right, left, config));
+            assertEquals(adapter.hash(left, config), adapter.hash(right, config));
+            assertEquals(Nodes.hash(left), adapter.hash(left, config));
+        }
+        String[][] unequal = {
+                {"1", "true"}, {"1", "2"}, {"true", "false"}, {"\"x\"", "\"y\""},
+                {"[1]", "[]"}, {"[1,2]", "[2,1]"},
+                {"{\"a\":1}", "{}"}, {"{\"a\":null}", "{\"b\":null}"},
+                {"{\"a\":1}", "{\"a\":2}"}
+        };
+        for (String[] pair : unequal) {
+            N left = read.apply(pair[0]);
+            N right = read.apply(pair[1]);
+            assertFalse(adapter.equals(left, right, config));
+            assertFalse(adapter.equals(right, left, config));
+        }
+    }
+
+    @Test
+    void equalityAndHashAgreeAcrossExternalRepresentations() throws Exception {
+        Object j2 = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree("{\"n\":1,\"items\":[true,null,\"x\"]}");
+        Object j3 = new tools.jackson.databind.ObjectMapper()
+                .readTree("{\"items\":[true,null,\"x\"],\"n\":1.0}");
+        Object gson = JsonParser.parseString("{\"n\":1.00,\"items\":[true,null,\"x\"]}");
+        Object jsonp = Json.createObjectBuilder()
+                .add("n", new BigDecimal("1.000"))
+                .add("items", Json.createArrayBuilder().add(true).addNull().add("x"))
+                .build();
+        Map<String, Object> raw = new java.util.LinkedHashMap<>();
+        raw.put("n", 1L);
+        raw.put("items", Arrays.asList(true, null, "x"));
+        Object[] values = {j2, j3, gson, jsonp, raw};
+        for (Object left : values) {
+            for (Object right : values) {
+                assertTrue(Nodes.equals(left, right),
+                        () -> left.getClass().getName() + " vs " + right.getClass().getName());
+                assertEquals(Nodes.hash(left), Nodes.hash(right));
+            }
+        }
+    }
+
     @Test
     void convertsGsonToJackson2And3WithoutIntermediateTrees() {
         JsonObject gson = JsonParser.parseString(

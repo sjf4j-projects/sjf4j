@@ -207,6 +207,16 @@ public enum NodeKind {
         return this == OPTIONAL || this == OPTIONAL_INT || this == OPTIONAL_LONG || this == OPTIONAL_DOUBLE;
     }
 
+    /**
+     * Returns whether this kind identifies an external node representation.
+     * External null and unknown nodes use the shared VALUE_NULL and UNKNOWN kinds.
+     */
+    public boolean isExternal() {
+        return this == OBJECT_EXTERNAL || this == ARRAY_EXTERNAL
+                || this == VALUE_NUMBER_EXTERNAL || this == VALUE_STRING_EXTERNAL
+                || this == VALUE_BOOLEAN_EXTERNAL;
+    }
+
     public boolean isValueCodec() {
         return this == VALUE_CODEC_STRING || this == VALUE_CODEC_NUMBER
                 || this == VALUE_CODEC_BOOLEAN || this == VALUE_CODEC_MAP
