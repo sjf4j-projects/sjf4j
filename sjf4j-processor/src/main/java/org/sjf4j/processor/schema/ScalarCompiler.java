@@ -9,11 +9,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 import static org.sjf4j.processor.schema.SchemaCompiler.diagnostic;
 
 /** Lowers already-planned scalar assertions to representation-specialized checks. */
 final class ScalarCompiler {
+    private final Consumer<String> unsupported;
+
+    ScalarCompiler(Consumer<String> unsupported) {
+        this.unsupported = unsupported;
+    }
 
     /**
      * The planner owns keyword activation, parsing and constraint normalization.
@@ -55,7 +61,10 @@ final class ScalarCompiler {
                 format = (Evaluator.FormatEvaluator) evaluator;
                 // Mandatory format assertions remain outside the current direct
                 // emitter contract. Never treat them as strictFormat-only.
-                if (format.assertion()) return null;
+                if (format.assertion()) {
+                    unsupported.accept("format-assertion at " + uri + " requires runtime evaluation");
+                    return null;
+                }
             } else if (evaluator instanceof Evaluator.NumberEvaluator) {
                 number = (Evaluator.NumberEvaluator) evaluator;
             } else if (evaluator instanceof Evaluator.MultipleOfEvaluator) {
@@ -104,7 +113,7 @@ final class ScalarCompiler {
         if (limit != null) bounds.add(new SchemaCheck.NumericBound(keyword, limit, diagnostic(uri, keyword)));
     }
 
-    private static SchemaCheck literal(List<Object> literals, SchemaValue value, String uri, String keyword) {
+    private SchemaCheck literal(List<Object> literals, SchemaValue value, String uri, String keyword) {
         List<Object> values = new ArrayList<>(literals.size());
         for (Object item : literals) {
             JsonType type = JsonType.of(item);
@@ -114,7 +123,11 @@ final class ScalarCompiler {
             else if (type == JsonType.NULL) values.add(null);
             else if (type == JsonType.OBJECT || type == JsonType.ARRAY) {
                 // Local external adapters do not implement structural equality.
-                if (value.externalAdapter != null) return null;
+                if (value.externalAdapter != null) {
+                    unsupported.accept("container const/enum on a local ExternalNode at " + uri
+                            + " requires runtime JSON equality");
+                    return null;
+                }
                 values.add(item);
             } else return null;
         }

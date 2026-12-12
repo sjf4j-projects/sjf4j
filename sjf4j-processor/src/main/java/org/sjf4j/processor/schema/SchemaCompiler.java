@@ -102,7 +102,7 @@ final class SchemaCompiler {
         this.context = context;
         this.metadata = metadata;
         this.objects = new ObjectCompiler(context, this);
-        this.scalars = new ScalarCompiler();
+        this.scalars = new ScalarCompiler(this::unsupported);
         this.arrays = new ArrayCompiler(this);
         this.oneOf = new OneOfCompiler(context, this);
     }

@@ -18,7 +18,7 @@ class ScalarPlanCompilerTest {
                 + "\"minLength\":1,\"maxLength\":4,\"pattern\":\"^a\",\"format\":\"email\","
                 + "\"minimum\":1,\"exclusiveMaximum\":10,\"multipleOf\":0.5}").formulate();
 
-        List<SchemaCheck> checks = new ScalarCompiler().compile(plan, SchemaValue.dynamic());
+        List<SchemaCheck> checks = new ScalarCompiler(reason -> fail(reason)).compile(plan, SchemaValue.dynamic());
         assertNotNull(checks);
         assertEquals(5, checks.size());
         assertEquals(Arrays.asList("string", "integer"), ((SchemaCheck.TypeCheck) checks.get(0)).types);
@@ -54,7 +54,7 @@ class ScalarPlanCompilerTest {
     @Test
     void emptyEnumLowersToConstantReject() {
         SchemaPlan plan = JsonSchema.fromJson("{\"type\":\"string\",\"enum\":[]}").formulate();
-        List<SchemaCheck> checks = new ScalarCompiler().compile(plan, SchemaValue.dynamic());
+        List<SchemaCheck> checks = new ScalarCompiler(reason -> fail(reason)).compile(plan, SchemaValue.dynamic());
         assertEquals(1, checks.size());
         assertEquals(SchemaCheck.Kind.REJECT, checks.get(0).kind);
         assertEquals("/enum", checks.get(0).diagnostic.keywordPointer);
