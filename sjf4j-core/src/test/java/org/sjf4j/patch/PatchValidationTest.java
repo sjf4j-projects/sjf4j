@@ -6,6 +6,7 @@ import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.exception.PatchException;
 import org.sjf4j.path.JsonPointer;
+import org.sjf4j.path.PathSegment;
 
 import java.util.Optional;
 
@@ -166,6 +167,53 @@ class PatchValidationTest {
         PatchException thrown = assertThrows(PatchException.class, () -> operation.apply(null));
         assertSame(failure, thrown.getCause());
         assertTrue(thrown.getMessage().contains(name));
+    }
+
+
+    @Test
+    void rejectsMoveIntoDescendantDuringStructuralValidation() {
+        for (String[] pair : new String[][]{
+                {"", "/a"}, {"/a", "/a/b"}, {"/a~1b", "/a~1b/c"},
+                {"/0", "/0/x"}, {"/-", "/-/x"}, {"/a~0b", "/a~0b/c"}
+        }) {
+            String json = "[{\"op\":\"move\",\"from\":\"" + pair[0]
+                    + "\",\"path\":\"" + pair[1] + "\"}]";
+            PatchException parsed = assertThrows(PatchException.class, () -> JsonPatch.fromJson(json));
+            assertTrue(parsed.getMessage().contains("proper prefix"));
+
+            JsonPatch bound = Sjf4j.global().fromJson(json, JsonPatch.class);
+            assertThrows(PatchException.class, bound::validate);
+            PatchOperation operation = (PatchOperation) bound.getNode(0);
+            assertThrows(PatchException.class, operation::validate);
+            JsonObject source = new JsonObject();
+            PatchException applied = assertThrows(PatchException.class, () -> bound.apply(source));
+            assertTrue(applied.getMessage().contains("proper prefix"));
+            assertTrue(source.isEmpty());
+            assertThrows(PatchException.class, () -> bound.copyApply(source));
+        }
+
+        JsonPointer typedName = JsonPointer.fromLast(new PathSegment.Name(PathSegment.Root.INSTANCE, "0"));
+        PatchOperation mixed = new PatchOperation("move", JsonPointer.parse("/0/x"), null, typedName);
+        assertThrows(PatchException.class, mixed::validate);
+    }
+
+    @Test
+    void moveValidationDoesNotRejectEqualOrUnrelatedTokens() {
+        for (String[] pair : new String[][]{
+                {"", ""}, {"/a", "/a"}, {"/a", "/ab/x"}, {"/a", "/a~1b/x"},
+                {"/01", "/1/x"}, {"/a/b", "/a"}, {"/a", ""}
+        }) {
+            PatchOperation operation = new PatchOperation("move", JsonPointer.parse(pair[1]), null,
+                    JsonPointer.parse(pair[0]));
+            assertDoesNotThrow(operation::validate);
+        }
+
+        JsonPatch same = JsonPatch.fromJson("[{\"op\":\"move\",\"from\":\"/a\",\"path\":\"/a\"}]");
+        JsonObject source = JsonObject.of("a", null);
+        assertSame(source, same.apply(source));
+        assertThrows(PatchException.class, () -> same.apply(new JsonObject()));
+        JsonPatch childToRoot = JsonPatch.fromJson("[{\"op\":\"move\",\"from\":\"/a\",\"path\":\"\"}]");
+        assertNull(childToRoot.apply(source));
     }
 
 }
