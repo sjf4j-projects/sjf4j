@@ -21,16 +21,6 @@ Versions are from the resolved benchmark dependencies in the linked Full run.
 Imports and fixture construction omitted. Diff uses prebuilt source/target
 documents; apply reuses a prepared patch.
 
-**SJF4J**
-
-```java
-JsonPatch patch = Patches.diff(source, target);
-JsonPatch compact = Patches.diff(source, target, DiffStrategy.MYERS);
-
-Object copied = compact.copyApply(source);
-Object result = patch.apply(source);
-```
-
 **zjsonpatch**
 
 ```java
@@ -40,6 +30,16 @@ JsonNode withoutMoves = JsonDiff.asJson(
 
 JsonNode copied = JsonPatch.apply(patch, source);
 JsonPatch.applyInPlace(patch, source);
+```
+
+**SJF4J**
+
+```java
+JsonPatch patch = Patches.diff(source, target);
+JsonPatch compact = Patches.diff(source, target, DiffStrategy.MYERS);
+
+Object copied = compact.copyApply(source);
+Object result = patch.apply(source);
 ```
 
 SJF4J examples use the current public API. The measured Full source used the
