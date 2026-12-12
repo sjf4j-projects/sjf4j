@@ -177,4 +177,55 @@ class NodeMapperCopyTest {
                 () -> NodeMapper.convertToRaw(source, NodeConfig.DEFAULT));
         assertTrue(error.getMessage().contains("$[2]"));
     }
+
+    @Test
+    void primitiveArraysRetainValuesAndAreDetached() {
+        Object[] sources = {
+                new boolean[]{true, false},
+                new byte[]{Byte.MIN_VALUE, Byte.MAX_VALUE},
+                new char[]{'A', (char) 0, Character.MAX_VALUE},
+                new short[]{Short.MIN_VALUE, Short.MAX_VALUE},
+                new int[]{Integer.MIN_VALUE, Integer.MAX_VALUE},
+                new long[]{Long.MIN_VALUE, Long.MAX_VALUE},
+                new float[]{-0.0f, Float.NaN, Float.POSITIVE_INFINITY},
+                new double[]{-0.0d, Double.NaN, Double.NEGATIVE_INFINITY},
+                new int[0]
+        };
+        for (Object source : sources) {
+            Object copied = NodeMapper.convert(source, source.getClass(), true, NodeConfig.DEFAULT);
+            assertNotSame(source, copied);
+            assertEquals(source.getClass(), copied.getClass());
+            assertTrue(Arrays.deepEquals(new Object[]{source}, new Object[]{copied}));
+            assertSame(source, NodeMapper.convert(source, source.getClass(), false, NodeConfig.DEFAULT));
+        }
+    }
+
+    @Test
+    void primitiveArraysRemainDetachedInsideNestedArraysAndContainers() {
+        int[][] source = {{1, 2}, null, {3}};
+        int[][] copied = (int[][]) NodeMapper.convert(source, int[][].class, true, NodeConfig.DEFAULT);
+        assertNotSame(source, copied);
+        assertNotSame(source[0], copied[0]);
+        assertTrue(Arrays.deepEquals(source, copied));
+        copied[0][0] = 9;
+        assertEquals(1, source[0][0]);
+
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("items", source);
+        Map<?, ?> mapCopy = (Map<?, ?>) NodeMapper.convert(map, Object.class, true, NodeConfig.DEFAULT);
+        int[][] nested = (int[][]) mapCopy.get("items");
+        assertNotSame(source, nested);
+        assertNotSame(source[2], nested[2]);
+        nested[2][0] = 8;
+        assertEquals(3, source[2][0]);
+    }
+
+    @Test
+    void deepConvertBetweenDifferentArrayTypesStillConvertsElements() {
+        int[] source = {1, -2, 3};
+        long[] converted = (long[]) NodeMapper.convert(source, long[].class, true, NodeConfig.DEFAULT);
+        assertArrayEquals(new long[]{1, -2, 3}, converted);
+        assertArrayEquals(new int[]{1, -2, 3}, source);
+    }
+
 }
