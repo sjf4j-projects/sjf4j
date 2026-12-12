@@ -8,7 +8,10 @@ import org.sjf4j.exception.RegexRejectedException;
  */
 public interface Regex {
 
-    /** Original expression supplied to the engine, before dialect translation. */
+    /**
+     * Original expression supplied to the engine, before dialect translation.
+     * A sentinel representing a failed compilation may return null.
+     */
     String expression();
 
     /**
