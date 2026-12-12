@@ -107,7 +107,9 @@ public final class PatchOperation {
 
     /**
      * Validates operation structure without inspecting or modifying a target.
-     * Required value members may contain explicit null.
+     * Required value members may contain explicit null. A move's source must not
+     * be a proper token prefix of its destination; source existence and target
+     * accessibility are checked only when applying the operation.
      */
     public void validate() {
         validatedHandler();
@@ -127,8 +129,15 @@ public final class PatchOperation {
         if (_requiresValue() && value == NodeWalker.MISSING) {
             throw new PatchException("patch operation '" + name + "' is missing value");
         }
-        if ((STD_COPY.equals(name) || STD_MOVE.equals(name)) && from == null) {
-            throw new PatchException("patch operation '" + name + "' is missing from");
+        if (STD_MOVE.equals(name) || STD_COPY.equals(name)) {
+            if (from == null) {
+                throw new PatchException("patch operation '" + name + "' is missing from");
+            }
+            if (STD_MOVE.equals(name) && from.length() < path.length()
+                    && OperationRegistry.hasTokenPrefix(from, path)) {
+                throw new PatchException("'move' operation failed: from " + from +
+                        " is a proper prefix of path " + path);
+            }
         }
         return handler;
     }
