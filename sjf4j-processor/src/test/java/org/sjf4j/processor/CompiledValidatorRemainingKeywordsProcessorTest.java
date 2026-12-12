@@ -199,11 +199,21 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     }
 
     @Test
+    void cyclicSameInstanceCoverageRequiresFallback() throws Exception {
+        String schema = "{\"$ref\":\"#/$defs/loop\","
+                + "\"$defs\":{\"loop\":{\"$ref\":\"#/$defs/loop\"}},"
+                + "\"unevaluatedProperties\":false}";
+        NavigatorTestCompiler.Result result = compile(schema, "Object");
+        assertFalse(result.success, result.diagnostics());
+        assertTrue(result.diagnostics().contains("$ref + unevaluatedProperties"), result.diagnostics());
+    }
+
+    @Test
     void combinationsRequiringEvaluationTrackingReportExactReason() throws Exception {
         for (String[] input : new String[][]{
                 {"{\"allOf\":[{\"anyOf\":[{\"properties\":{\"a\":true}}]}],\"unevaluatedProperties\":false}",
                         "allOf + unevaluatedProperties"},
-                {"{\"$ref\":\"#/$defs/A\",\"$defs\":{\"A\":true},\"unevaluatedProperties\":false}",
+                {"{\"$ref\":\"#/$defs/A\",\"$defs\":{\"A\":{\"anyOf\":[{\"properties\":{\"a\":true}}]}},\"unevaluatedProperties\":false}",
                         "$ref + unevaluatedProperties"},
                 {"{\"contains\":{\"type\":\"integer\"},\"unevaluatedItems\":false}",
                         "contains + unevaluatedItems"},

@@ -78,6 +78,32 @@ class CompiledValidatorStaticAllOfCoverageTest {
              "unevaluatedItems":{"type":"string"}}
             """;
 
+    private static final String RECURSIVE_PROPERTIES = """
+            {"properties":{"root":true},
+             "$defs":{"shared":{"properties":{"a":{"type":"integer"}}}},
+             "$ref":"#/$defs/shared",
+             "allOf":[{"allOf":[{"$ref":"#/$defs/shared"},
+                                {"properties":{"child":{"properties":{"hidden":true}}}},
+                                {"patternProperties":{"^x":{"type":"string"}}}]}],
+             "unevaluatedProperties":false}
+            """;
+    private static final String RECURSIVE_PREFIX = """
+            {"prefixItems":[{"type":"string"}],
+             "$defs":{"second":{"prefixItems":[true,{"type":"integer"}]}},
+             "$ref":"#/$defs/second",
+             "allOf":[{"allOf":[{"$ref":"#/$defs/second"},
+                                {"prefixItems":[true,true,{"type":"boolean"}]}]}],
+             "unevaluatedItems":false}
+            """;
+    private static final String REFERENCED_ALL = """
+            {"$id":"https://example.test/coverage/root.json",
+             "$defs":{"target":{"$id":"target.json","additionalProperties":{"type":"integer"}}},
+             "$ref":"target.json","unevaluatedProperties":false}
+            """;
+    private static final String REFERENCED_NONE = """
+            {"$defs":{"target":true},"$ref":"#/$defs/target","unevaluatedProperties":false}
+            """;
+
     @CompiledValidator(fallback = false)
     public interface Direct {
         @ValidJsonSchema(PROPERTIES) boolean properties(Object node);
@@ -93,6 +119,10 @@ class CompiledValidatorStaticAllOfCoverageTest {
         @ValidJsonSchema(LEGACY_PREFIX) boolean legacyPrefix(Object node);
         @ValidJsonSchema(LEGACY_ALL) boolean legacyAll(Object node);
         @ValidJsonSchema(IGNORED_ADDITIONAL) boolean ignoredAdditional(Object node);
+        @ValidJsonSchema(RECURSIVE_PROPERTIES) boolean recursiveProperties(Object node);
+        @ValidJsonSchema(RECURSIVE_PREFIX) boolean recursivePrefix(Object node);
+        @ValidJsonSchema(REFERENCED_ALL) boolean referencedAll(Object node);
+        @ValidJsonSchema(REFERENCED_NONE) boolean referencedNone(Object node);
     }
 
     @Test
@@ -176,5 +206,44 @@ class CompiledValidatorStaticAllOfCoverageTest {
         assertEquals(true, direct.legacyAll(List.of("ok", 1, 2)));
         assertEquals(true, direct.ignoredAdditional(List.of("ok", "ok")));
         assertEquals(false, direct.ignoredAdditional(List.of(1)));
+    }
+
+    @Test
+    void sameInstanceCoverageUnionsNestedAllOfAndSharedReferences() {
+        Direct direct = CompiledInstances.create(Direct.class);
+        SchemaPlan properties = JsonSchema.fromJson(RECURSIVE_PROPERTIES).formulate();
+        SchemaPlan prefix = JsonSchema.fromJson(RECURSIVE_PREFIX).formulate();
+        Map<String, Object> accepted = Map.of("root", true, "a", 1,
+                "child", Map.of("hidden", true), "x1", "ok");
+        for (Object node : Arrays.asList(null, true, List.of(), Map.of(), accepted,
+                Map.of("a", "bad"), Map.of("hidden", true), Map.of("x1", 1),
+                Map.of("a", 1, "unknown", true))) {
+            assertEquals(properties.isValid(node), direct.recursiveProperties(node), String.valueOf(node));
+        }
+        assertEquals(true, direct.recursiveProperties(accepted));
+        // A child instance's property coverage cannot escape to the parent.
+        assertEquals(false, direct.recursiveProperties(Map.of("hidden", true)));
+        for (Object node : Arrays.asList(null, true, Map.of(), List.of(), List.of("ok"),
+                List.of("ok", 1), List.of("ok", 1, true), List.of("ok", 1, true, 4),
+                List.of("ok", "bad", true), List.of("ok", 1, 3), List.of(1, 2, true))) {
+            assertEquals(prefix.isValid(node), direct.recursivePrefix(node), String.valueOf(node));
+        }
+        assertEquals(true, direct.recursivePrefix(List.of("ok", 1, true)));
+        assertEquals(false, direct.recursivePrefix(List.of("ok", 1, true, 4)));
+    }
+
+    @Test
+    void referencedFullAndEmptyCoveragePreserveAssertions() {
+        Direct direct = CompiledInstances.create(Direct.class);
+        SchemaPlan all = JsonSchema.fromJson(REFERENCED_ALL).formulate();
+        SchemaPlan none = JsonSchema.fromJson(REFERENCED_NONE).formulate();
+        for (Object node : Arrays.asList(null, true, List.of(), Map.of(),
+                Map.of("a", 1), Map.of("a", "bad"))) {
+            assertEquals(all.isValid(node), direct.referencedAll(node), String.valueOf(node));
+            assertEquals(none.isValid(node), direct.referencedNone(node), String.valueOf(node));
+        }
+        assertEquals(true, direct.referencedAll(Map.of("a", 1)));
+        assertEquals(false, direct.referencedAll(Map.of("a", "bad")));
+        assertEquals(false, direct.referencedNone(Map.of("a", 1)));
     }
 }

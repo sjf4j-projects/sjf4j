@@ -255,18 +255,17 @@ final class SchemaCompiler {
             }
             schema = applicable;
         }
-        // When every allOf branch has a statically known coverage footprint,
-        // project it into the local unevaluated* check. The original branches
-        // remain assertions, so failed branches still reject the instance.
-        StaticAllOfCoverage coverage = depth == 0 && all != null && unevaluated != null
-                ? StaticAllOfCoverage.project(semanticPlan) : null;
-        if (coverage != null && coverage.kind == StaticAllOfCoverage.Kind.DYNAMIC) coverage = null;
+        // Project successful same-instance allOf and static reference coverage
+        // into the local unevaluated* check, retaining the original assertions.
+        StaticCoverage coverage = depth == 0 && (all != null || ref != null) && unevaluated != null
+                ? StaticCoverage.project(semanticPlan) : null;
+        if (coverage != null && coverage.kind == StaticCoverage.Kind.DYNAMIC) coverage = null;
         // Only the selected root may consume a static projection. Nested
         // unevaluated checks still require runtime evaluated-location tracking.
         boolean unevaluatedObject = unevaluated != null && unevaluated.unevaluatedPropertiesPlan() != null
-                && !(coverage != null && coverage.object && coverage.kind == StaticAllOfCoverage.Kind.ALL);
+                && !(coverage != null && coverage.object && coverage.kind == StaticCoverage.Kind.ALL);
         boolean unevaluatedArray = unevaluated != null && unevaluated.unevaluatedItemsPlan() != null
-                && !(coverage != null && !coverage.object && coverage.kind == StaticAllOfCoverage.Kind.ALL);
+                && !(coverage != null && !coverage.object && coverage.kind == StaticCoverage.Kind.ALL);
         if (unevaluatedObject || unevaluatedArray) {
             String keyword = unevaluatedObject ? "unevaluatedProperties" : "unevaluatedItems";
             String interfering = null;
@@ -275,7 +274,7 @@ final class SchemaCompiler {
             else if (any != null) interfering = "anyOf";
             else if (one != null) interfering = "oneOf";
             else if (conditional != null && conditional.ifPlan() != null) interfering = "if";
-            else if (ref != null) interfering = "$ref";
+            else if (ref != null && coverage == null) interfering = "$ref";
             else if (dynamicRef != null) interfering = dynamicRef.keyword();
             else if (dependentSchemas) interfering = "dependentSchemas";
             else if (contains) interfering = "contains";
@@ -406,7 +405,7 @@ final class SchemaCompiler {
      */
     private SchemaCheck compileKeywords(SchemaResourceResolver.Snapshot snapshot,
                                         SchemaPlan semanticPlan, JsonObject schema,
-                                        StaticAllOfCoverage coverage, SchemaValue value, String uri, int depth) {
+                                        StaticCoverage coverage, SchemaValue value, String uri, int depth) {
         boolean array = false;
         boolean object = false;
         boolean unique = false;

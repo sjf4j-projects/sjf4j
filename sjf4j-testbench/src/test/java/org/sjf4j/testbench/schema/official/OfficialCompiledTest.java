@@ -52,14 +52,13 @@ public final class OfficialCompiledTest {
         if ("draft7".equals(draft)) return Collections.emptySet();
         if ("draft2019-09".equals(draft)) {
             fallback(groups, "not.json", 8);
-            fallback(groups, "recursiveRef.json", 9);
             fallback(groups, "ref.json", 13);
             // Normalized tuple and ignored additionalItems coverage (11, 12, 15) is direct.
             fallback(groups, "unevaluatedItems.json",
-                    13, 17, 19, 21, 25, 28, 30, 33, 35, 37, 45);
+                    13, 17, 19, 21, 25, 33, 35, 37, 45);
             // Group 46 combines unevaluatedItems and unevaluatedProperties.
             fallback(groups, "unevaluatedProperties.json",
-                    10, 11, 12, 14, 15, 16, 17, 19, 20, 23, 24, 25, 26, 27,
+                    10, 11, 12, 14, 15, 16, 17, 23, 24, 25, 26, 27,
                     28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42, 46);
             fallback(groups, "vocabulary.json", 0, 1);
             return Collections.unmodifiableSet(groups);
@@ -70,10 +69,10 @@ public final class OfficialCompiledTest {
             fallback(groups, "not.json", 8);
             fallback(groups, "ref.json", 13);
             fallback(groups, "unevaluatedItems.json",
-                    13, 16, 18, 20, 24, 27, 29, 32, 34, 36, 38, 39, 40, 41, 44);
+                    13, 16, 18, 20, 24, 32, 34, 36, 38, 39, 40, 41, 44);
             // Group 46 combines unevaluatedItems and unevaluatedProperties.
             fallback(groups, "unevaluatedProperties.json",
-                    10, 11, 12, 14, 15, 16, 17, 19, 20, 22, 24, 25, 26, 27,
+                    10, 11, 12, 14, 15, 16, 17, 22, 24, 25, 26, 27,
                     28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42, 46);
             fallback(groups, "vocabulary.json", 2, 3);
             // Custom metaschema vocabulary interpretation is currently runtime-only.

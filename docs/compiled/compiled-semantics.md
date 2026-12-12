@@ -766,8 +766,11 @@ and enum constraints. No synthetic sibling or isolated oneOf schema is built.
 Array and object constraints likewise lower planned evaluator parameters and
 child plans, including normalized legacy tuples and dependencies. Static
 POJO/JOJO, ExternalNode and property-codec projection remain compiler decisions.
-Static allOf coverage is derived only from the planned evaluators and passed
-as compile-time NONE/STATIC/ALL/DYNAMIC metadata rather than synthetic subschemas.
+Static cross-schema coverage is derived only from planned evaluators along
+same-instance allOf and bound static-reference edges and passed as compile-time
+NONE/STATIC/ALL/DYNAMIC metadata rather than synthetic subschemas. Active
+reference cycles and unproved dynamic coverage remain fallback; shared completed
+plans contribute once.
 Coverage describes successful branches; their assertions remain intact. Local
 additionalProperties/items boundaries are never expanded by projected coverage.
 Unproved cross-schema coverage retains whole-method fallback. Mandatory format assertions continue to fall back.
