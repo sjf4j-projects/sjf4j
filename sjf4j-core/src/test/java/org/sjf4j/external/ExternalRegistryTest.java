@@ -35,6 +35,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExternalRegistryTest {
     @Test
+    void externalKindsIdentifyOnlyExternalRepresentations() {
+        for (NodeKind kind : NodeKind.values()) {
+            assertEquals(kind.name().endsWith("_EXTERNAL"), kind.isExternal(), kind.name());
+        }
+    }
+
+    @Test
     void defaultEqualityAndHashPreserveHeterogeneousChildren() {
         TestExternalObjectNode left = new TestExternalObjectNode();
         TestExternalObjectNode right = new TestExternalObjectNode();
