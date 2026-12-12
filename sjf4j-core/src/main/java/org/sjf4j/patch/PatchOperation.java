@@ -12,7 +12,9 @@ import org.sjf4j.path.JsonPointer;
  * Single JSON Patch operation over an OBNT document.
  *
  * <p>Fields follow RFC 6902 ({@code op}, {@code path}, optional {@code from}/{@code value})
- * with a few SJF4J extensions. The constructor retains the {@code value} reference.
+ * with a few SJF4J extensions. Fields not defined for a built-in operation are
+ * ignored, regardless of whether it is constructed or bound. Custom operation names
+ * retain both optional fields. The constructor retains the relevant {@code value} reference.
  * {@code add}, {@code replace}, and {@code ensurePut} write that reference without copying it,
  * so a mutable target can alias the operation payload. Operations produced by
  * {@link Patches#diff(Object, Object)} likewise retain values from the target graph, which can
@@ -43,12 +45,13 @@ public final class PatchOperation {
 
     /**
      * Creates a patch operation with an explicitly supplied value (possibly null).
+     * Irrelevant built-in fields are discarded; custom operations retain them.
      */
     public PatchOperation(String op, JsonPointer path, Object value, JsonPointer from) {
         this.name = op;
         this.path = path;
-        this.value = value;
-        this.from = from;
+        this.value = value == NodeWalker.MISSING || value == null || !_ignoresValue(op) ? value : null;
+        this.from = from == null || _ignoresFrom(op) ? null : from;
     }
 
     // The value is a separately bound property: a creator argument would lose
@@ -62,20 +65,8 @@ public final class PatchOperation {
         }
         String name = (String) op;
         JsonPointer pointer = _pointer(path, "path");
-        JsonPointer source;
-        switch (name) {
-            case STD_ADD:
-            case STD_REMOVE:
-            case STD_REPLACE:
-            case STD_TEST:
-            case EXT_EXIST:
-            case EXT_ENSURE_PUT:
-                // RFC 6902 ignores members not defined for the operation.
-                source = null;
-                break;
-            default:
-                source = from == null ? null : _pointer(from, "from");
-        }
+        // Ignore irrelevant from before attempting pointer conversion.
+        JsonPointer source = from == null || _ignoresFrom(name) ? null : _pointer(from, "from");
         return new PatchOperation(name, pointer, NodeWalker.MISSING, source);
     }
 
@@ -97,7 +88,17 @@ public final class PatchOperation {
         if (this.value != NodeWalker.MISSING) {
             throw new PatchException("patch operation value is already assigned");
         }
-        this.value = value;
+        this.value = value == null || !_ignoresValue(name) ? value : null;
+    }
+
+    private static boolean _ignoresFrom(String op) {
+        return STD_ADD.equals(op) || STD_REMOVE.equals(op) || STD_REPLACE.equals(op)
+                || STD_TEST.equals(op) || EXT_EXIST.equals(op) || EXT_ENSURE_PUT.equals(op);
+    }
+
+    private static boolean _ignoresValue(String op) {
+        return STD_REMOVE.equals(op) || STD_COPY.equals(op)
+                || STD_MOVE.equals(op) || EXT_EXIST.equals(op);
     }
 
     private boolean _requiresValue() {
@@ -157,7 +158,11 @@ public final class PatchOperation {
     }
 
     /**
-     * Returns operation value payload.
+     * Returns the physical operation value payload, or null for an omitted optional
+     * value, explicit null, or an irrelevant built-in value. Missing required values
+     * throw rather than being silently converted to null by generic binding/copying.
+     *
+     * @throws PatchException if a required value member is missing
      */
     public Object getValue() {
         if (value == NodeWalker.MISSING) {
@@ -170,7 +175,8 @@ public final class PatchOperation {
     }
 
     /**
-     * Returns source path for move/copy operations.
+     * Returns the source path for move/copy or a custom operation, or null if
+     * absent or irrelevant to the built-in operation.
      */
     public JsonPointer getFrom() {
         return from;
