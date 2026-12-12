@@ -47,7 +47,7 @@ For Binding, start with [JVM](binding-benchmark.md#cpu-baseline-index) and [Nati
 
 ## Report retention
 
-Keep history small and curated. Commit a dated report only after explicit acceptance: the intended Full suite completed, correctness and completeness checks passed, environment and results were reviewed, and any material regression was explained or explicitly accepted. Retain reports for release milestones, new CPU baselines, or meaningful confirmed performance changes; do not archive every repeated run.
+Suite benchmark pages report measured results, methodology and limitations, not PR-by-PR optimization histories. Keep history small and curated. Commit a dated report only after explicit acceptance: the intended Full suite completed, correctness and completeness checks passed, environment and results were reviewed, and any material regression was explained or explicitly accepted. Retain reports for release milestones, new CPU baselines, or meaningful confirmed performance changes; do not archive every repeated run.
 
 Keep experimental, failed, partial and redundant runs in Actions artifacts. Record useful confirmed diagnostic conclusions briefly under Known performance characteristics with run links, rather than creating separate reports. Do not routinely commit raw JMH dumps, JIT logs or binaries. Update the baseline index only for accepted results.
 
