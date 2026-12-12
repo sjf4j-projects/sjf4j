@@ -1,7 +1,6 @@
 package org.sjf4j.processor.schema;
 
 import org.sjf4j.JsonObject;
-import org.sjf4j.schema.SchemaException;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.ObjectSchema;
@@ -121,19 +120,6 @@ final class SchemaCompiler {
         return compiled;
     }
 
-    /**
-     * Temporary structural bridge: A.4 will supply child plans directly.
-     * Boolean coverage placeholders are not actual registered subschemas.
-     */
-    SchemaCheck compileValue(SchemaResourceResolver.Snapshot snapshot,
-                             Object rawSchema, SchemaValue value, String uri, int depth) {
-        if (rawSchema instanceof Boolean || rawSchema instanceof BooleanSchema) {
-            return booleanCheck(rawSchema, uri);
-        }
-        SchemaPlan plan = resolvePlan(snapshot, uri);
-        return plan == null ? null : compileValue(snapshot, plan, value, depth);
-    }
-
     SchemaCheck compileValue(SchemaResourceResolver.Snapshot snapshot,
                              SchemaPlan plan, SchemaValue value, int depth) {
         String uri = plan.schemaUri().toString();
@@ -150,17 +136,6 @@ final class SchemaCompiler {
         } finally {
             leaveScope(entered);
         }
-    }
-
-    private SchemaPlan resolvePlan(SchemaResourceResolver.Snapshot snapshot, String uri) {
-        try {
-            SchemaPlan plan = snapshot.resolvePlan(uri);
-            if (plan != null) return plan;
-        } catch (IllegalArgumentException | SchemaException unresolved) {
-            // Structural bridge locations must refer to registered subschemas.
-        }
-        unsupported("no planned schema at " + uri);
-        return null;
     }
 
     private static SchemaCheck booleanCheck(Object schema, String uri) {
@@ -212,15 +187,13 @@ final class SchemaCompiler {
         return child;
     }
 
-    SchemaCheck compilePropertyCodec(SchemaResourceResolver.Snapshot snapshot, Object schema,
-                                     TypeMirror domain, String format, String pattern,
-                                     String schemaUri, int depth) {
+    SchemaCheck compilePropertyCodec(SchemaResourceResolver.Snapshot snapshot, SchemaPlan plan,
+                                     TypeMirror domain, String format, String pattern, int depth) {
         SchemaCodec codec = SchemaCodec.resolve(context, metadata, domain, format, pattern);
         if (codec == null) return null;
         // Preserve lexical schema scope, but compile against the selected raw shape.
-        if (schema instanceof Boolean || schema instanceof BooleanSchema) return booleanCheck(schema, schemaUri);
-        SchemaPlan plan = resolvePlan(snapshot, schemaUri);
-        if (plan == null) return null;
+        if (plan.schema() instanceof BooleanSchema)
+            return booleanCheck(plan.schema(), plan.schemaUri().toString());
         String entered = enterScope(plan);
         try {
             return compileEncoded(snapshot, plan, codec, plan.schemaUri().toString(), depth);
@@ -274,20 +247,16 @@ final class SchemaCompiler {
         // When every allOf branch has a statically known coverage footprint,
         // project it into the local unevaluated* check. The original branches
         // remain assertions, so failed branches still reject the instance.
-        boolean staticAllOfCoverage = false;
-        if (depth == 0 && all != null) {
-            JsonObject projected = StaticAllOfCoverage.project(schema);
-            if (projected != null) {
-                schema = projected;
-                staticAllOfCoverage = true;
-            }
-        }
+        StaticAllOfCoverage coverage = depth == 0 && all != null
+                ? StaticAllOfCoverage.project(schema) : null;
         // Static local coverage is safe only for the selected root schema,
         // with no applicator/reference or dependent-schema annotation exchange.
         // Child schemas are compiled normally but cannot claim their parent's
         // evaluated locations.
-        boolean unevaluatedObject = schema.containsKey("unevaluatedProperties");
-        boolean unevaluatedArray = schema.containsKey("unevaluatedItems");
+        boolean unevaluatedObject = schema.containsKey("unevaluatedProperties")
+                && !(coverage != null && coverage.object && coverage.allCovered);
+        boolean unevaluatedArray = schema.containsKey("unevaluatedItems")
+                && !(coverage != null && !coverage.object && coverage.allCovered);
         if (unevaluatedObject || unevaluatedArray) {
             String keyword = unevaluatedObject ? "unevaluatedProperties" : "unevaluatedItems";
             // Schema-form dependencies can export evaluated property names.
@@ -299,7 +268,7 @@ final class SchemaCompiler {
                     "dependentSchemas", "contains"}) {
                 if (interfering != null) break;
                 if (schema.containsKey(key) && (!"allOf".equals(key)
-                        || !(staticAllOfCoverage || isTrivialTrueAllOf(all)))) {
+                        || !(coverage != null || isTrivialTrueAllOf(all)))) {
                     interfering = key;
                     break;
                 }
@@ -333,7 +302,7 @@ final class SchemaCompiler {
         }
         if (ref == null && dynamicRef == null && one == null && conditional == null
                 && all == null && any == null && not == null) {
-            return compileKeywords(snapshot, semanticPlan, schema, value, schemaUri, depth);
+            return compileKeywords(snapshot, semanticPlan, schema, coverage, value, schemaUri, depth);
         }
         List<SchemaCheck> checks = new ArrayList<>();
         if (ref != null || dynamicRef != null) {
@@ -354,7 +323,7 @@ final class SchemaCompiler {
         }
         // Siblings are assertions on the same schema node and same Java
         // projection; do not invent another scope or schema depth for them.
-        SchemaCheck siblings = compileKeywords(snapshot, semanticPlan, schema, value, schemaUri, depth);
+        SchemaCheck siblings = compileKeywords(snapshot, semanticPlan, schema, coverage, value, schemaUri, depth);
         if (siblings == null || siblings.hasFallback()) return null;
         checks.add(siblings);
         if (one != null) {
@@ -438,9 +407,29 @@ final class SchemaCompiler {
      */
     private SchemaCheck compileKeywords(SchemaResourceResolver.Snapshot snapshot,
                                         SchemaPlan semanticPlan, JsonObject schema,
-                                        SchemaValue value, String uri, int depth) {
-        JsonObject array = new JsonObject();
-        JsonObject object = new JsonObject();
+                                        StaticAllOfCoverage coverage, SchemaValue value, String uri, int depth) {
+        boolean array = false;
+        boolean object = false;
+        boolean unique = false;
+        for (Evaluator evaluator : semanticPlan.evaluators()) {
+            if (evaluator instanceof Evaluator.ArrayEvaluator) {
+                array = true;
+                unique = ((Evaluator.ArrayEvaluator) evaluator).uniqueItems();
+            } else if (evaluator instanceof Evaluator.ItemsEvaluator || evaluator instanceof Evaluator.ContainsEvaluator) {
+                array = true;
+            } else if (evaluator instanceof Evaluator.ObjectEvaluator
+                    || evaluator instanceof Evaluator.PropertiesEvaluator
+                    || evaluator instanceof Evaluator.RequiredEvaluator
+                    || evaluator instanceof Evaluator.DependenciesEvaluator
+                    || evaluator instanceof Evaluator.DependentSchemasEvaluator
+                    || evaluator instanceof Evaluator.PropertyNamesEvaluator) {
+                object = true;
+            } else if (evaluator instanceof Evaluator.UnevaluatedEvaluator) {
+                Evaluator.UnevaluatedEvaluator u = (Evaluator.UnevaluatedEvaluator) evaluator;
+                array |= u.unevaluatedItemsPlan() != null;
+                object |= u.unevaluatedPropertiesPlan() != null;
+            }
+        }
 
         for (String keyword : schema.keySet()) {
             if (isAnnotation(keyword)) continue;
@@ -470,14 +459,12 @@ final class SchemaCompiler {
                 case "items": case "additionalItems": case "unevaluatedItems": case "prefixItems": case "uniqueItems":
                 case "minItems": case "maxItems":
                 case "contains": case "minContains": case "maxContains":
-                    array.put(keyword, schema.getNode(keyword));
                     break;
                 case "properties": case "unevaluatedProperties": case "patternProperties": case "propertyNames":
                 case "required": case "additionalProperties": case "minProperties":
                 case "maxProperties": case "dependentRequired": case "dependentSchemas":
                 case "dependencies":
-                    object.put(keyword, schema.getNode(keyword));
-                    break;
+
                 default:
                     // Never omit an unsupported keyword while compiling others.
                     if ("$dynamicRef".equals(keyword) || "$recursiveRef".equals(keyword)) {
@@ -494,7 +481,7 @@ final class SchemaCompiler {
         }
         List<SchemaCheck> checks = scalars.compile(semanticPlan, value);
         if (checks == null) return null;
-        if (checks.isEmpty() && array.isEmpty() && object.isEmpty()) {
+        if (checks.isEmpty() && !array && !object) {
             return new SchemaCheck.Pass();
         }
 
@@ -508,34 +495,34 @@ final class SchemaCompiler {
         if (checks.size() == 1 && checks.get(0).kind == SchemaCheck.Kind.REJECT) {
             return checks.get(0);
         }
-        if (!array.isEmpty()) {
-            if (value.externalAdapter != null && Boolean.TRUE.equals(array.getNode("uniqueItems"))) {
+        if (array) {
+            if (value.externalAdapter != null && unique) {
                 unsupported("uniqueItems on a local ExternalNode at " + keywordUri(uri, "uniqueItems")
                         + " requires runtime JSON equality");
                 return null;
             }
             SchemaValue arrayValue = value.externalAdapter != null || value.isArrayLike()
                     ? value : SchemaValue.dynamic();
-            SchemaCheck check = arrays.compile(snapshot, array, arrayValue, uri, depth);
+            SchemaCheck check = arrays.compile(snapshot, semanticPlan, coverage, arrayValue, depth);
             if (check == null) return null;
             checks.add(new SchemaCheck.ShapeGuard("ARRAY", arrayValue, check));
         }
-        if (!object.isEmpty() && value.externalAdapter != null) {
-            SchemaCheck check = objects.compileNested(value.type, snapshot, object, uri, depth);
+        if (object && value.externalAdapter != null) {
+            SchemaCheck check = objects.compileNested(value.type, snapshot, semanticPlan, coverage, depth);
             if (check == null) return null;
             checks.add(new SchemaCheck.ShapeGuard("OBJECT", value, check));
-        } else if (!object.isEmpty()) {
+        } else if (object) {
             // Analyze the entire object-keyword scope with a representation-
             // neutral value first. A final POJO's missing or constant property
             // must not hide a schema feature that the compiler cannot handle.
-            SchemaCheck semantic = objects.compileNested(null, snapshot, object, uri, depth);
+            SchemaCheck semantic = objects.compileNested(null, snapshot, semanticPlan, coverage, depth);
             if (semantic == null) return null;
             SchemaCheck check = semantic;
             if (value.type != null && value.shape == SchemaValue.Shape.OBJECT) {
                 // Only after schema coverage succeeds may we select faster
                 // static POJO access. If it is unsafe, retain Nodes traversal.
                 int previousExternalFallbacks = externalFallbacks;
-                SchemaCheck optimized = objects.compileNested(value.type, snapshot, object, uri, depth);
+                SchemaCheck optimized = objects.compileNested(value.type, snapshot, semanticPlan, coverage, depth);
                 if (externalFallbacks != previousExternalFallbacks) return null;
                 // A localized fallback is still a compiled semantic check.
                 // Keep it when selecting direct POJO getters; never erase
@@ -773,13 +760,6 @@ final class SchemaCompiler {
 
     static String keywordUri(String base, String keyword) {
         return base + (base.contains("#") ? "/" : "#/") + keyword;
-    }
-
-    /** The supported Draft 2020-12 always defines dependentRequired. */
-    static Boolean supportsDependentRequired(SchemaResourceResolver.Snapshot snapshot,
-                                              String schemaUri, JsonObject schema) {
-        return canCompileStandardDialect(snapshot) && !schema.containsKey("$vocabulary")
-                ? Boolean.TRUE : null;
     }
 
     /** Unknown vocabularies can change assertion semantics, so remain fallback. */

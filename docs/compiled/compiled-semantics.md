@@ -763,8 +763,12 @@ Reference targets and applicator branches are consumed directly from the
 bound Evaluators and child SchemaPlans, including dynamic scope selection.
 OneOf discriminator proofs use the same planned type, required, property
 and enum constraints. No synthetic sibling or isolated oneOf schema is built.
-Structural keyword lowering and static evaluated-coverage projection remain
-separate migration steps; whole-method fallback boundaries are retained. Mandatory format assertions continue to fall back.
+Array and object constraints likewise lower planned evaluator parameters and
+child plans, including normalized legacy tuples and dependencies. Static
+POJO/JOJO, ExternalNode and property-codec projection remain compiler decisions.
+Static allOf coverage is passed as coverage metadata rather than synthetic
+subschemas; its proof algorithm remains a separate migration step. Whole-method
+fallback boundaries are retained. Mandatory format assertions continue to fall back.
 
 Compiled unit: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.

@@ -26,6 +26,8 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.Map;
@@ -60,6 +62,16 @@ public interface Evaluator {
      * Built-In Evaluators
      * --------------------------------------------------------------
      */
+
+    /** Defensive dependency snapshot, including each mutable name array. */
+    static Map<String, String[]> copyRequired(Map<String, String[]> source) {
+        if (source == null) return Collections.emptyMap();
+        Map<String, String[]> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, String[]> entry : source.entrySet()) {
+            copy.put(entry.getKey(), entry.getValue().clone());
+        }
+        return copy;
+    }
 
     // $ref
     final class RefEvaluator implements Evaluator {
@@ -654,6 +666,9 @@ public interface Evaluator {
             }
         }
 
+        public int minProperties() { return minProperties; }
+        public int maxProperties() { return maxProperties; }
+
         /**
          * Enforces minProperties/maxProperties for objects.
          */
@@ -681,6 +696,7 @@ public interface Evaluator {
     final class PropertiesEvaluator implements Evaluator {
         final Map<String, SchemaPlan> properties;
         final Regex[] patterns;
+        final String[] patternExpressions;
         final SchemaPlan[] patternPlans;
         final SchemaPlan additionalPropertiesPlan;
         public PropertiesEvaluator(PathSegment patternPropertiesKeywordPs, URI schemaUri,
@@ -690,16 +706,19 @@ public interface Evaluator {
             this.properties = properties;
             if (patternProperties != null) {
                 this.patterns = new Regex[patternProperties.size()];
+                this.patternExpressions = new String[patternProperties.size()];
                 this.patternPlans = new SchemaPlan[patternProperties.size()];
                 int i = 0;
                 for (Map.Entry<String, SchemaPlan> entry : patternProperties.entrySet()) {
                     this.patterns[i] = SchemaUtil.compileRegex(entry.getKey(), "patternProperties",
                             new PathSegment.Name(patternPropertiesKeywordPs, entry.getKey()), schemaUri, engine);
+                    this.patternExpressions[i] = entry.getKey();
                     this.patternPlans[i] = entry.getValue();
                     i++;
                 }
             } else {
                 this.patterns = null;
+                this.patternExpressions = null;
                 this.patternPlans = null;
             }
             this.additionalPropertiesPlan = additionalPropertiesPlan;
@@ -709,6 +728,21 @@ public interface Evaluator {
         public SchemaPlan property(String name) {
             return properties == null ? null : properties.get(name);
         }
+
+        /** Independent map of named child plans. */
+        public Map<String, SchemaPlan> properties() {
+            return properties == null ? Collections.emptyMap() : new LinkedHashMap<>(properties);
+        }
+
+        /** Original expressions paired with their already planned schemas. */
+        public Map<String, SchemaPlan> patternProperties() {
+            if (patternPlans == null) return Collections.emptyMap();
+            Map<String, SchemaPlan> result = new LinkedHashMap<>();
+            for (int i = 0; i < patternPlans.length; i++) result.put(patternExpressions[i], patternPlans[i]);
+            return result;
+        }
+
+        public SchemaPlan additionalPropertiesPlan() { return additionalPropertiesPlan; }
 
         /**
          * Validates properties, patternProperties, and additionalProperties.
@@ -849,6 +883,14 @@ public interface Evaluator {
             return false;
         }
 
+        public String[] required() {
+            return required == null ? new String[0] : required.clone();
+        }
+
+        public Map<String, String[]> dependentRequired() {
+            return copyRequired(dependentRequired);
+        }
+
         /**
          * Validates required and dependentRequired keys.
          */
@@ -906,6 +948,14 @@ public interface Evaluator {
             this.dependentRequired = dependentRequired;
             this.dependentPlans = dependentPlans;
         }
+        public Map<String, String[]> dependentRequired() {
+            return copyRequired(dependentRequired);
+        }
+
+        public Map<String, SchemaPlan> dependentPlans() {
+            return dependentPlans == null ? Collections.emptyMap() : new LinkedHashMap<>(dependentPlans);
+        }
+
         /**
          * Applies array and schema forms of legacy dependencies.
          */
@@ -953,6 +1003,10 @@ public interface Evaluator {
         public DependentSchemasEvaluator(Map<String, SchemaPlan> dependentPlans) {
             this.dependentPlans = dependentPlans;
         }
+        public Map<String, SchemaPlan> dependentPlans() {
+            return new LinkedHashMap<>(dependentPlans);
+        }
+
         /**
          * Applies schemas when dependent properties are present.
          */
@@ -988,6 +1042,8 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.propertyNamesPlan = propertyNamesPlan;
         }
+        public SchemaPlan plan() { return propertyNamesPlan; }
+
         /**
          * Validates each property name against propertyNames schema.
          */
@@ -1062,6 +1118,10 @@ public interface Evaluator {
             this.uniqueItems = Boolean.TRUE.equals(uniqueItems);
         }
 
+        public int minItems() { return minItems; }
+        public int maxItems() { return maxItems; }
+        public boolean uniqueItems() { return uniqueItems; }
+
         /**
          * Enforces minItems/maxItems/uniqueItems for arrays.
          * <p>
@@ -1110,6 +1170,11 @@ public interface Evaluator {
             this.itemsPlan = itemsPlan;
             this.prefixItemsPlans = prefixItemsPlans;
         }
+        public SchemaPlan itemsPlan() { return itemsPlan; }
+        public SchemaPlan[] prefixItemsPlans() {
+            return prefixItemsPlans == null ? new SchemaPlan[0] : prefixItemsPlans.clone();
+        }
+
         /**
          * Validates prefixItems and items schemas for array elements.
          */
@@ -1176,6 +1241,7 @@ public interface Evaluator {
         final SchemaPlan containsPlan;
         final int minContains;
         final int maxContains;
+        final boolean explicitMinContains;
         /**
          * Creates evaluator for contains/minContains/maxContains.
          */
@@ -1185,6 +1251,7 @@ public interface Evaluator {
             this.maxContainsKeywordPs = maxContainsKeywordPs;
             this.schemaUri = schemaUri;
             this.containsPlan = containsPlan;
+            this.explicitMinContains = minContains != null;
             if (minContains != null) {
                 this.minContains = minContains;
                 if (minContains < 0) {
@@ -1206,6 +1273,11 @@ public interface Evaluator {
                 this.maxContains = -1;
             }
         }
+        public SchemaPlan containsPlan() { return containsPlan; }
+        public int minContains() { return minContains; }
+        public int maxContains() { return maxContains; }
+        public boolean explicitMinContains() { return explicitMinContains; }
+
         /**
          * Validates contains/minContains/maxContains for arrays.
          * <p>
@@ -1570,6 +1642,9 @@ public interface Evaluator {
             this.unevaluatedPropertiesPlan = unevaluatedPropertiesPlan;
             this.unevaluatedItemsPlan = unevaluatedItemsPlan;
         }
+        public SchemaPlan unevaluatedPropertiesPlan() { return unevaluatedPropertiesPlan; }
+        public SchemaPlan unevaluatedItemsPlan() { return unevaluatedItemsPlan; }
+
         /**
          * Validates unevaluated properties/items against fallback schemas.
          * <p>

@@ -1,8 +1,8 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.JsonObject;
-import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
+import org.sjf4j.schema.BooleanSchema;
+import org.sjf4j.schema.Evaluator;
+import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.NodeProperty;
@@ -18,9 +18,10 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.type.TypeKind;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -40,118 +41,83 @@ final class ObjectCompiler {
 
     /** Compiles a concrete nested object without changing root schema selection. */
     SchemaCheck compileNested(TypeMirror type, SchemaResourceResolver.Snapshot snapshot,
-                                           JsonObject schema, String schemaUri,
+                                           SchemaPlan plan, StaticAllOfCoverage coverage,
                                            int depth) {
         if (!useDynamicAccess(type) && context.types.nodeKind(type) != CompiledNodeKind.OBJECT_POJO)
             return null;
-        return compileResolved(type, snapshot, schema, schemaUri, depth);
+        return compileResolved(type, snapshot, plan, coverage, depth);
     }
 
     private SchemaCheck compileResolved(TypeMirror type,
-                    SchemaResourceResolver.Snapshot snapshot, JsonObject root,
-                    String rootUri, int depth) {
+                    SchemaResourceResolver.Snapshot snapshot, SchemaPlan plan,
+                    StaticAllOfCoverage coverage, int depth) {
+        String rootUri = plan.schemaUri().toString();
         boolean dynamic = useDynamicAccess(type);
         SchemaValue owner = schemaCompiler.schemaValue(type);
         TypeMirror childType = owner.externalAdapter == null ? null : owner.childType;
         SchemaValue elementValue = schemaCompiler.schemaValue(childType);
         SchemaValue dependentValue = owner.externalAdapter == null ? schemaCompiler.schemaValue(null) : owner;
-        // In an isolated schema, successful properties/patternProperties mark
-        // exactly the same keys that additionalProperties excludes. For a
-        // failing child the entire validation fails already.
-        // Co-located additionalProperties already evaluates the entire
-        // remaining property set. The adjacent unevaluatedProperties does not
-        // affect the boolean result, including boolean false/true schemas.
-        String additionalKeyword = root.containsKey("additionalProperties")
-                ? "additionalProperties" : "unevaluatedProperties";
-        boolean hasAdditional = root.containsKey(additionalKeyword);
-        // The direct POJO path only understands the public structural projection.
-        // Non-public annotated members may be visible to runtime reflection and
-        // must not silently disappear from additionalProperties/required checks.
+        Evaluator.ObjectEvaluator size = null;
+        Evaluator.RequiredEvaluator requiredEvaluator = null;
+        Evaluator.PropertiesEvaluator propertyEvaluator = null;
+        Evaluator.DependenciesEvaluator legacy = null;
+        Evaluator.DependentSchemasEvaluator dependent = null;
+        SchemaPlan propertyNames = null;
+        SchemaPlan unevaluated = null;
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.ObjectEvaluator) size = (Evaluator.ObjectEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.RequiredEvaluator) requiredEvaluator = (Evaluator.RequiredEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.PropertiesEvaluator) propertyEvaluator = (Evaluator.PropertiesEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.DependenciesEvaluator) legacy = (Evaluator.DependenciesEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.DependentSchemasEvaluator) dependent = (Evaluator.DependentSchemasEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.PropertyNamesEvaluator)
+                propertyNames = ((Evaluator.PropertyNamesEvaluator) evaluator).plan();
+            else if (evaluator instanceof Evaluator.UnevaluatedEvaluator)
+                unevaluated = ((Evaluator.UnevaluatedEvaluator) evaluator).unevaluatedPropertiesPlan();
+        }
+        Map<String, SchemaPlan> propertyMap = propertyEvaluator == null
+                ? Collections.emptyMap() : propertyEvaluator.properties();
+        Map<String, SchemaPlan> patternMap = propertyEvaluator == null
+                ? Collections.emptyMap() : propertyEvaluator.patternProperties();
+        SchemaPlan additional = propertyEvaluator == null ? null : propertyEvaluator.additionalPropertiesPlan();
+        String additionalKeyword = additional == null ? "unevaluatedProperties" : "additionalProperties";
+        Set<String> coveredNames = new LinkedHashSet<>(propertyMap.keySet());
+        Set<String> coveredPatterns = new LinkedHashSet<>(patternMap.keySet());
+        if (additional == null && unevaluated != null) {
+            if (coverage != null && coverage.object) {
+                if (coverage.allCovered) unevaluated = null;
+                else {
+                    coveredNames.addAll(coverage.names);
+                    coveredPatterns.addAll(coverage.patterns);
+                }
+            }
+            additional = unevaluated;
+        }
+        boolean rejectAdditional = additional != null && additional.schema() instanceof BooleanSchema
+                && !((BooleanSchema) additional.schema()).booleanValue();
+        // Type is an independent scalar assertion enforced by SchemaCompiler.
+        boolean typeRequired = false;
         if (!dynamic && hasHiddenNodeMembers(type)) return null;
-        // Property-name enumeration and evaluated-name coverage are dynamic
-        // traversal decisions, not runtime SchemaPlan fallbacks.
-        if (!dynamic && (root.containsKey("patternProperties")
-                || root.containsKey("propertyNames") || root.containsKey("dependentSchemas")
-                || root.containsKey("dependencies")
-                || (hasAdditional
-                    && !(root.getNode(additionalKeyword) instanceof Boolean)))) return null;
-        for (String key : root.keySet()) {
-            if (!key.equals("type") && !key.equals("properties") && !key.equals("patternProperties")
-                    && !key.equals("propertyNames") && !key.equals("required")
-                    && !key.equals("additionalProperties") && !key.equals("unevaluatedProperties") && !key.equals("minProperties")
-                    && !key.equals("maxProperties") && !key.equals("dependentRequired")
-                    && !key.equals("dependentSchemas") && !key.equals("dependencies")
-                    && !SchemaCompiler.isAnnotation(key)) return null;
+        if (!dynamic && (!coveredPatterns.isEmpty() || propertyNames != null
+                || dependent != null || legacy != null
+                || (additional != null && !(additional.schema() instanceof BooleanSchema)))) return null;
+
+        List<SchemaCheck.PatternProperty> patternChecks = new ArrayList<>();
+        for (String expression : coveredPatterns) {
+            SchemaPlan child = patternMap.get(expression);
+            SchemaCheck check = child == null ? new SchemaCheck.Pass()
+                    : schemaCompiler.compileValue(snapshot, child, elementValue, depth + 1);
+            if (check == null || check.hasFallback()) return null;
+            patternChecks.add(new SchemaCheck.PatternProperty(expression, check));
         }
-        boolean typeRequired = root.containsKey("type");
-        if (typeRequired && !"object".equals(root.getNode("type"))) return null;
-        if (!typeRequired && !root.containsKey("properties") && !root.containsKey("patternProperties")
-                && !root.containsKey("propertyNames") && !root.containsKey("required")
-                && !hasAdditional && !root.containsKey("minProperties")
-                && !root.containsKey("maxProperties") && !root.containsKey("dependentRequired")
-                && !root.containsKey("dependentSchemas") && !root.containsKey("dependencies")) return null;
-        Object raw = root.getNode("properties");
-        if (raw != null && JsonType.of(raw) != JsonType.OBJECT) return null;
-        JsonObject propertyMap = raw == null ? new JsonObject() : Nodes.toJsonObject(raw);
-        Object rawPatterns = root.getNode("patternProperties");
-        if (root.containsKey("patternProperties") && JsonType.of(rawPatterns) != JsonType.OBJECT) return null;
-        JsonObject patternMap = rawPatterns == null ? new JsonObject() : Nodes.toJsonObject(rawPatterns);
-        List<SchemaCheck.PatternProperty> patternChecks = new ArrayList<SchemaCheck.PatternProperty>();
-        for (String expression : patternMap.keySet()) {
-            SchemaCheck patternCheck = schemaCompiler.compileValue(snapshot, patternMap.getNode(expression),
-                    elementValue, childPointer(rootUri, "patternProperties", expression), depth + 1);
-            if (patternCheck == null || patternCheck.hasFallback()) return null;
-            patternChecks.add(new SchemaCheck.PatternProperty(expression, patternCheck));
-        }
-        // propertyNames validates each JSON member *name* as a string, not
-        // the value. The compiled child is independent of the instance's Java
-        // representation and of the separate type assertion.
-        SchemaCheck propertyNamesCheck = null;
-        if (root.containsKey("propertyNames")) {
-            propertyNamesCheck = schemaCompiler.compileValue(snapshot, root.getNode("propertyNames"),
-                    schemaCompiler.schemaValue(null),
-                    SchemaCompiler.keywordUri(rootUri, "propertyNames"), depth + 1);
-            if (propertyNamesCheck == null || propertyNamesCheck.hasFallback()) return null;
-        }
-        // dependentSchemas applies its child schema to the entire object when
-        // the trigger member is present, including when its value is null.
-        // Its child does not contribute to additionalProperties coverage.
-        List<SchemaCheck.DependentSchema> dependentSchemaChecks =
-                new ArrayList<SchemaCheck.DependentSchema>();
-        if (root.containsKey("dependentSchemas")) {
-            Object rawSchemaMap = root.getNode("dependentSchemas");
-            if (JsonType.of(rawSchemaMap) != JsonType.OBJECT) return null;
-            JsonObject schemaMap = Nodes.toJsonObject(rawSchemaMap);
-            for (String trigger : schemaMap.keySet()) {
-                SchemaCheck child = schemaCompiler.compileValue(snapshot, schemaMap.getNode(trigger),
-                        dependentValue,
-                        childPointer(rootUri, "dependentSchemas", trigger), depth + 1);
-                if (child == null || child.hasFallback()) return null;
-                if (child.kind != SchemaCheck.Kind.PASS) {
-                    dependentSchemaChecks.add(new SchemaCheck.DependentSchema(trigger, child));
-                }
-            }
-        }
-        // Draft-07 / 2019-09 dependencies mixes array and schema forms.
-        Object rawLegacyDependencies = root.getNode("dependencies");
-        if (root.containsKey("dependencies")) {
-            if (JsonType.of(rawLegacyDependencies) != JsonType.OBJECT) return null;
-            JsonObject entries = Nodes.toJsonObject(rawLegacyDependencies);
-            for (String trigger : entries.keySet()) {
-                Object dependency = entries.getNode(trigger);
-                JsonType shape = JsonType.of(dependency);
-                if (shape == JsonType.OBJECT || shape == JsonType.BOOLEAN) {
-                    String childUri = childPointer(rootUri, "dependencies", trigger);
-                    SchemaCheck child = schemaCompiler.compileValue(snapshot, dependency,
-                            dependentValue, childUri, depth + 1);
-                    if (child == null || child.hasFallback()) return null;
-                    if (child.kind != SchemaCheck.Kind.PASS)
-                        dependentSchemaChecks.add(new SchemaCheck.DependentSchema(trigger, child));
-                } else if (shape != JsonType.ARRAY) {
-                    return null;
-                }
-            }
-        }
+        SchemaCheck propertyNamesCheck = propertyNames == null ? null
+                : schemaCompiler.compileValue(snapshot, propertyNames, schemaCompiler.schemaValue(null), depth + 1);
+        if (propertyNames != null && (propertyNamesCheck == null || propertyNamesCheck.hasFallback())) return null;
+        List<SchemaCheck.DependentSchema> dependentSchemaChecks = new ArrayList<>();
+        if (dependent != null && !compileDependentSchemas(snapshot, dependent.dependentPlans(),
+                dependentValue, depth, dependentSchemaChecks)) return null;
+        if (legacy != null && !compileDependentSchemas(snapshot, legacy.dependentPlans(),
+                dependentValue, depth, dependentSchemaChecks)) return null;
         // JOJO is open even when its Java class is final. Only its proven
         // declared members can use the ordinary static property projection.
         boolean staticJojo = dynamic && type != null
@@ -160,97 +126,30 @@ final class ObjectCompiler {
         Map<String, Property> javaProperties = dynamic && !staticJojo ? Collections.emptyMap()
                 : context.properties.resolve(type);
 
-        Integer minProperties = root.getInt("minProperties");
-        Integer maxProperties = root.getInt("maxProperties");
-        if ((root.containsKey("minProperties") && (minProperties == null || minProperties < 0))
-                || (root.containsKey("maxProperties") && (maxProperties == null || maxProperties < 0)))
-            return null;
-        Object required = root.getNode("required");
-        if (required != null) {
-            if (JsonType.of(required) != JsonType.ARRAY) return null;
-            for (int i = 0; i < Nodes.sizeInArray(required); i++) {
-                Object name = Nodes.getInArray(required, i);
-                if (!(name instanceof String)) return null;
-                if (!dynamic && !javaProperties.containsKey(name)) {
-                    // The complete final POJO projection cannot satisfy this required key.
-                    return missingRequired(rootUri, typeRequired);
-                }
+        Integer minProperties = size == null || size.minProperties() < 0 ? null : size.minProperties();
+        Integer maxProperties = size == null || size.maxProperties() < 0 ? null : size.maxProperties();
+        String[] required = requiredEvaluator == null ? new String[0] : requiredEvaluator.required();
+        if (!dynamic) {
+            for (String name : required) {
+                if (!javaProperties.containsKey(name)) return missingObjectConstraint(rootUri, typeRequired, "required");
             }
         }
-        List<SchemaCheck.DependentRequired> dependencies = new ArrayList<SchemaCheck.DependentRequired>();
-        if (root.containsKey("dependentRequired")) {
-            Boolean supported = SchemaCompiler.supportsDependentRequired(snapshot, rootUri, root);
-            if (supported == null) return null;
-            if (supported) {
-                Object rawDependencies = root.getNode("dependentRequired");
-                if (JsonType.of(rawDependencies) != JsonType.OBJECT) return null;
-                JsonObject dependencyMap = Nodes.toJsonObject(rawDependencies);
-                for (String trigger : dependencyMap.keySet()) {
-                    Object rawNames = dependencyMap.getNode(trigger);
-                    if (JsonType.of(rawNames) != JsonType.ARRAY) return null;
-                    List<String> names = new ArrayList<String>();
-                    for (int i = 0; i < Nodes.sizeInArray(rawNames); i++) {
-                        Object name = Nodes.getInArray(rawNames, i);
-                        if (!(name instanceof String) || names.contains(name)) return null;
-                        names.add((String) name);
-                    }
-                    if (dynamic) {
-                        if (!names.isEmpty())
-                            dependencies.add(new SchemaCheck.DependentRequired(trigger, names,
-                                    SchemaCompiler.diagnostic(rootUri, "dependentRequired")));
-                    } else if (javaProperties.containsKey(trigger)) {
-                        for (String name : names) {
-                            if (!javaProperties.containsKey(name))
-                                return missingObjectConstraint(rootUri, typeRequired, "dependentRequired");
-                        }
-                    }
-                }
-            }
-        }
-        if (root.containsKey("dependencies")) {
-            JsonObject entries = Nodes.toJsonObject(rawLegacyDependencies);
-            for (String trigger : entries.keySet()) {
-                Object rawNames = entries.getNode(trigger);
-                if (JsonType.of(rawNames) != JsonType.ARRAY) continue;
-                List<String> names = new ArrayList<String>();
-                for (int i = 0; i < Nodes.sizeInArray(rawNames); i++) {
-                    Object name = Nodes.getInArray(rawNames, i);
-                    if (!(name instanceof String) || names.contains(name)) return null;
-                    names.add((String) name);
-                }
-                if (dynamic) {
-                    if (!names.isEmpty()) dependencies.add(new SchemaCheck.DependentRequired(
-                            trigger, names, SchemaCompiler.diagnostic(rootUri, "dependencies")));
-                } else if (javaProperties.containsKey(trigger)) {
-                    for (String name : names) {
-                        if (!javaProperties.containsKey(name))
-                            return missingObjectConstraint(rootUri, typeRequired, "dependencies");
-                    }
-                }
-            }
-        }
-        Object additional = root.getNode(additionalKeyword);
+        List<SchemaCheck.DependentRequired> dependencies = new ArrayList<>();
+        if (requiredEvaluator != null && !compileDependentRequired(requiredEvaluator.dependentRequired(),
+                dynamic, javaProperties, rootUri, "dependentRequired", dependencies))
+            return missingObjectConstraint(rootUri, typeRequired, "dependentRequired");
+        if (legacy != null && !compileDependentRequired(legacy.dependentRequired(),
+                dynamic, javaProperties, rootUri, "dependencies", dependencies))
+            return missingObjectConstraint(rootUri, typeRequired, "dependencies");
         SchemaCheck additionalCheck = null;
-        if (hasAdditional) {
-            if (additional instanceof Boolean) {
-                if (!dynamic && Boolean.FALSE.equals(additional)
-                        && !propertyMap.keySet().containsAll(javaProperties.keySet())) {
-                    // The static projection is complete and the uncovered name
-                    // must fail. JSON type applicability is enforced outside.
+        if (additional != null) {
+            if (additional.schema() instanceof BooleanSchema) {
+                if (!dynamic && rejectAdditional && !coveredNames.containsAll(javaProperties.keySet()))
                     return missingObjectConstraint(rootUri, typeRequired, additionalKeyword);
-                }
-            } else if (JsonType.of(additional) == JsonType.OBJECT) {
-                additionalCheck = schemaCompiler.compileValue(snapshot, additional,
-                        elementValue,
-                        SchemaCompiler.keywordUri(rootUri, additionalKeyword), depth + 1);
-                if (additionalCheck == null || additionalCheck.hasFallback()) return null;
             } else {
-                return null;
+                additionalCheck = schemaCompiler.compileValue(snapshot, additional, elementValue, depth + 1);
+                if (additionalCheck == null || additionalCheck.hasFallback()) return null;
             }
-        }
-        for (String name : propertyMap.keySet()) {
-            if (!dynamic && !javaProperties.containsKey(name) && isRequired(required, name))
-                return missingObjectConstraint(rootUri, typeRequired, "required");
         }
         if (!dynamic) {
             for (Property property : javaProperties.values()) {
@@ -261,15 +160,12 @@ final class ObjectCompiler {
             }
         }
 
-        List<SchemaCheck.Required> requiredChecks = new ArrayList<SchemaCheck.Required>();
-        if (required != null) {
-            for (int i = 0; i < Nodes.sizeInArray(required); i++) {
-                String name = (String) Nodes.getInArray(required, i);
-                Property property = dynamic ? null : javaProperties.get(name);
-                if (!dynamic && (property == null || property.read() == null))
-                    return new SchemaCheck.Reject(SchemaCompiler.diagnostic(rootUri, "required"));
-                requiredChecks.add(new SchemaCheck.Required(name));
-            }
+        List<SchemaCheck.Required> requiredChecks = new ArrayList<>();
+        for (String name : required) {
+            Property property = dynamic ? null : javaProperties.get(name);
+            if (!dynamic && (property == null || property.read() == null))
+                return new SchemaCheck.Reject(SchemaCompiler.diagnostic(rootUri, "required"));
+            requiredChecks.add(new SchemaCheck.Required(name));
         }
 
         List<SchemaCheck.PropertyCheck> properties = new ArrayList<SchemaCheck.PropertyCheck>();
@@ -278,9 +174,9 @@ final class ObjectCompiler {
                 + (!dependentSchemaChecks.isEmpty() ? 1 : 0)
                 + (additionalCheck != null ? 1 : 0)
                 + (!patternChecks.isEmpty() ? 1 : 0)
-                + (required != null ? 1 : 0)
+                + (required.length != 0 ? 1 : 0)
                 + (!dependencies.isEmpty() ? 1 : 0)
-                + (dynamic && Boolean.FALSE.equals(additional) ? 1 : 0)
+                + (dynamic && rejectAdditional ? 1 : 0)
                 + (minProperties != null || maxProperties != null ? 1 : 0);
         for (String name : propertyMap.keySet()) {
             Property property = javaProperties.get(name);
@@ -294,9 +190,9 @@ final class ObjectCompiler {
             if (!dynamic && property == null) continue;
             TypeMirror declared = property == null ? childType : property.read().type();
             PropertyAccess access = property == null ? null : property.read();
-            String uri = childPointer(rootUri, "properties", name);
+            SchemaPlan propertySchema = propertyMap.get(name);
+            String uri = propertySchema.schemaUri().toString();
             boolean explicitCodec = property != null && property.explicitCodec();
-            Object propertySchema = propertyMap.getNode(name);
             // Property-specific codecs override type defaults. Compile scalar
             // assertions against their raw encoding, not the Java domain type.
             // Structural keywords must remain on the original parent path:
@@ -313,8 +209,8 @@ final class ObjectCompiler {
             }
             SchemaCheck check = explicitCodec
                     ? schemaCompiler.compilePropertyCodec(snapshot, propertySchema, declared,
-                            property.valueFormat(), property.valuePattern(), uri, depth + 1)
-                    : schemaCompiler.compileValue(snapshot, propertySchema, value, uri, depth + 1);
+                            property.valueFormat(), property.valuePattern(), depth + 1)
+                    : schemaCompiler.compileValue(snapshot, propertySchema, value, depth + 1);
             // A fallback on just the child value loses @NodeProperty codec selection.
             if (explicitCodec && (check == null || check.hasFallback())) return null;
             if (check == null) check = new SchemaCheck.Fallback(uri);
@@ -331,25 +227,44 @@ final class ObjectCompiler {
         boolean jsonObject = dynamic && type != null && (context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JSON_OBJECT
                 || context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO);
         return new SchemaCheck.ObjectCheck(dynamic, jsonObject, typeRequired,
-                Boolean.FALSE.equals(additional), additionalCheck, patternChecks,
+                rejectAdditional, additionalCheck, patternChecks,
                 propertyNamesCheck, dependentSchemaChecks,
                 elementValue, minProperties, maxProperties, dynamic ? -1 : javaProperties.size(),
-                new ArrayList<String>(propertyMap.keySet()), requiredChecks, dependencies, properties,
+                new ArrayList<String>(coveredNames), requiredChecks, dependencies, properties,
                 typeRequired ? SchemaCompiler.diagnostic(rootUri, "type") : null,
                 minProperties == null ? null : SchemaCompiler.diagnostic(rootUri, "minProperties"),
                 maxProperties == null ? null : SchemaCompiler.diagnostic(rootUri, "maxProperties"),
-                required == null ? null : SchemaCompiler.diagnostic(rootUri, "required"),
-                Boolean.FALSE.equals(additional)
+                required.length == 0 ? null : SchemaCompiler.diagnostic(rootUri, "required"),
+                rejectAdditional
                         ? SchemaCompiler.diagnostic(rootUri, additionalKeyword) : null,
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
     }
 
-    /**
-     * Object-only keywords do not apply to null. A final POJO with a missing
-     * required property can only satisfy a type-less schema when it is null.
-     */
-    private static SchemaCheck missingRequired(String uri, boolean typeRequired) {
-        return missingObjectConstraint(uri, typeRequired, "required");
+    private boolean compileDependentSchemas(SchemaResourceResolver.Snapshot snapshot,
+                                            Map<String, SchemaPlan> plans, SchemaValue value,
+                                            int depth, List<SchemaCheck.DependentSchema> checks) {
+        for (Map.Entry<String, SchemaPlan> entry : plans.entrySet()) {
+            SchemaCheck child = schemaCompiler.compileValue(snapshot, entry.getValue(), value, depth + 1);
+            if (child == null || child.hasFallback()) return false;
+            if (child.kind != SchemaCheck.Kind.PASS)
+                checks.add(new SchemaCheck.DependentSchema(entry.getKey(), child));
+        }
+        return true;
+    }
+
+    private static boolean compileDependentRequired(Map<String, String[]> plans, boolean dynamic,
+                                                   Map<String, Property> javaProperties, String uri,
+                                                   String keyword, List<SchemaCheck.DependentRequired> checks) {
+        for (Map.Entry<String, String[]> entry : plans.entrySet()) {
+            if (dynamic) {
+                if (entry.getValue().length != 0)
+                    checks.add(new SchemaCheck.DependentRequired(entry.getKey(), Arrays.asList(entry.getValue()),
+                            SchemaCompiler.diagnostic(uri, keyword)));
+            } else if (javaProperties.containsKey(entry.getKey())) {
+                for (String name : entry.getValue()) if (!javaProperties.containsKey(name)) return false;
+            }
+        }
+        return true;
     }
 
     private static SchemaCheck missingObjectConstraint(String uri, boolean typeRequired, String keyword) {
@@ -363,43 +278,38 @@ final class ObjectCompiler {
      * applicators whose branches remain scalar-only. Object/array traversal
      * would violate the atomic @NodeValue semantics and is not permitted.
      */
-    private static boolean supportsCodecProperty(Object source) {
-        if (source instanceof Boolean) return true;
-        if (JsonType.of(source) != JsonType.OBJECT) return false;
-        JsonObject schema = Nodes.toJsonObject(source);
-        for (String key : schema.keySet()) {
-            if (SchemaCompiler.isAnnotation(key)) continue;
-            switch (key) {
-                case "type":
-                    Object rawType = schema.getNode(key);
-                    if (rawType instanceof String) {
-                        if ("object".equals(rawType) || "array".equals(rawType)) return false;
-                    } else if (JsonType.of(rawType) == JsonType.ARRAY) {
-                        for (int i = 0; i < Nodes.sizeInArray(rawType); i++) {
-                            Object item = Nodes.getInArray(rawType, i);
-                            if (!(item instanceof String) || "object".equals(item)
-                                    || "array".equals(item)) return false;
-                        }
-                    } else return false;
-                    break;
-                case "minLength": case "maxLength": case "pattern": case "format":
-                case "minimum": case "maximum": case "exclusiveMinimum":
-                case "exclusiveMaximum": case "multipleOf":
-                case "const": case "enum":
-                    break;
-                case "allOf": case "anyOf": case "oneOf":
-                    Object branches = schema.getNode(key);
-                    if (JsonType.of(branches) != JsonType.ARRAY) return false;
-                    for (int i = 0; i < Nodes.sizeInArray(branches); i++) {
-                        if (!supportsCodecProperty(Nodes.getInArray(branches, i))) return false;
-                    }
-                    break;
-                case "not": case "if": case "then": case "else":
-                    if (!supportsCodecProperty(schema.getNode(key))) return false;
-                    break;
-                default: return false;
-            }
+    private static boolean supportsCodecProperty(SchemaPlan plan) {
+        if (plan == null) return true;
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.TypeEvaluator) {
+                for (String type : ((Evaluator.TypeEvaluator) evaluator).types()) {
+                    if ("object".equals(type) || "array".equals(type)) return false;
+                }
+            } else if (evaluator instanceof Evaluator.AllOfEvaluator) {
+                if (!supportsCodecBranches(((Evaluator.AllOfEvaluator) evaluator).plans())) return false;
+            } else if (evaluator instanceof Evaluator.AnyOfEvaluator) {
+                if (!supportsCodecBranches(((Evaluator.AnyOfEvaluator) evaluator).plans())) return false;
+            } else if (evaluator instanceof Evaluator.OneOfEvaluator) {
+                if (!supportsCodecBranches(((Evaluator.OneOfEvaluator) evaluator).plans())) return false;
+            } else if (evaluator instanceof Evaluator.NotEvaluator) {
+                if (!supportsCodecProperty(((Evaluator.NotEvaluator) evaluator).plan())) return false;
+            } else if (evaluator instanceof Evaluator.IfThenElseEvaluator) {
+                Evaluator.IfThenElseEvaluator condition = (Evaluator.IfThenElseEvaluator) evaluator;
+                if (!supportsCodecProperty(condition.ifPlan()) || !supportsCodecProperty(condition.thenPlan())
+                        || !supportsCodecProperty(condition.elsePlan())) return false;
+            } else if (!(evaluator instanceof Evaluator.StringEvaluator
+                    || evaluator instanceof Evaluator.PatternEvaluator
+                    || evaluator instanceof Evaluator.FormatEvaluator
+                    || evaluator instanceof Evaluator.NumberEvaluator
+                    || evaluator instanceof Evaluator.MultipleOfEvaluator
+                    || evaluator instanceof Evaluator.ConstEvaluator
+                    || evaluator instanceof Evaluator.EnumEvaluator)) return false;
         }
+        return true;
+    }
+
+    private static boolean supportsCodecBranches(SchemaPlan[] plans) {
+        for (SchemaPlan child : plans) if (!supportsCodecProperty(child)) return false;
         return true;
     }
 
@@ -468,33 +378,4 @@ final class ObjectCompiler {
         return accessor.equals("get" + suffix) || accessor.equals("is" + suffix);
     }
 
-    private static String pointerEscape(String key) {
-        return key.replace("~", "~0").replace("/", "~1");
-    }
-
-    private static String childPointer(String base, String keyword, String name) {
-        return base + (base.contains("#") ? "/" : "#/")
-                + pointerEscape(keyword) + "/" + encodeFragmentSegment(pointerEscape(name));
-    }
-
-    /** URI-encode a JSON Pointer segment without changing its RFC 6901 escaping. */
-    private static String encodeFragmentSegment(String segment) {
-        try {
-            // URI's multi-argument constructor escapes quotes, whitespace and
-            // reserved percent signs; toASCIIString also encodes non-ASCII.
-            return new URI(null, null, "/" + segment, null)
-                    .toASCIIString().substring(1);
-        } catch (URISyntaxException ex) {
-            throw new IllegalArgumentException("Invalid schema property name", ex);
-        }
-    }
-
-    private static boolean isRequired(Object required, String key) {
-        if (required == null) return false;
-        for (int i = 0; i < Nodes.sizeInArray(required); i++) {
-            Object value = Nodes.getInArray(required, i);
-            if (key.equals(value)) return true;
-        }
-        return false;
-    }
 }
