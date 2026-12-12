@@ -6,6 +6,9 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -82,6 +85,26 @@ final class MemoryFileManager extends ForwardingJavaFileManager<StandardJavaFile
             return a.toUri().equals(b.toUri());
         }
         return super.isSameFile(a, b);
+    }
+
+    /** Exports input and generated Java sources only, without changing the in-memory compilation. */
+    void writeSources(Path directory, Map<String, String> inputSources) throws IOException {
+        Path root = directory.toAbsolutePath().normalize();
+        for (Map.Entry<String, String> entry : inputSources.entrySet()) {
+            writeSource(root, entry.getKey(), entry.getValue().getBytes(StandardCharsets.UTF_8));
+        }
+        for (Map.Entry<String, MemoryJavaFile> entry : sources.entrySet()) {
+            writeSource(root, entry.getKey(), entry.getValue().bytes());
+        }
+    }
+
+    private static void writeSource(Path root, String binaryName, byte[] bytes) throws IOException {
+        Path path = root.resolve(binaryName.replace('.', '/') + ".java").normalize();
+        if (!path.startsWith(root)) {
+            throw new IOException("invalid Java source path: " + binaryName);
+        }
+        Files.createDirectories(path.getParent());
+        Files.write(path, bytes);
     }
 
     MemoryClassLoader classLoader(ClassLoader parent) {

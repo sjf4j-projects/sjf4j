@@ -2,6 +2,10 @@ package org.sjf4j.patch;
 
 
 import org.sjf4j.NodeConfig;
+import org.sjf4j.NodeKind;
+import org.sjf4j.JsonType;
+import org.sjf4j.node.NodeMapper;
+import org.sjf4j.path.PathSegment;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.PatchException;
@@ -91,27 +95,80 @@ public class OperationRegistry {
         return _isRoot(pointer) ? target : pointer.getNode(target);
     }
 
-    private static boolean _isProperPrefix(JsonPointer prefix, JsonPointer pointer) {
-        for (JsonPointer parent = pointer.parent(); parent != null; parent = parent.parent()) {
-            if (prefix.equals(parent)) {
-                return true;
+    private static void _test(Object target, JsonPointer path, Object expected) {
+        if (_isRoot(path)) {
+            if (!NodeWalker.equals(target, expected, NodeConfig.DEFAULT)) {
+                throw new PatchException("'test' operation failed at root: expected " + expected + ", but was " + target);
+            }
+            return;
+        }
+
+        Object owner = path.length() == 2 ? target : _valueAt(target, path.parent());
+        PathSegment tail = path.tail();
+        NodeWalker.Access actual = new NodeWalker.Access();
+        if (tail instanceof PathSegment.Name) {
+            NodeWalker.tryAccessForValueRawInObject(owner, ((PathSegment.Name) tail).name,
+                    actual, NodeConfig.DEFAULT);
+        } else if (JsonType.of(owner).isObject()) {
+            // Only pointer-origin numeric/dash tokens can address object members.
+            if (_contains(target, path)) {
+                String key = tail instanceof PathSegment.Index
+                        ? Integer.toString(((PathSegment.Index) tail).index) : "-";
+                NodeWalker.tryAccessForValueRawInObject(owner, key, actual, NodeConfig.DEFAULT);
+            }
+        } else if (tail instanceof PathSegment.Index) {
+            NodeWalker.tryAccessForGetInArray(owner, ((PathSegment.Index) tail).index, actual);
+            if (actual.present) NodeMapper.toValueRaw(actual.node, null, actual, NodeConfig.DEFAULT);
+        }
+        if (!actual.present) {
+            throw new PatchException("'test' operation failed at path " + path + ": no value exists");
+        }
+        Object node = actual.node;
+        NodeKind kind = actual.kind;
+        NodeMapper.toValueRaw(expected, null, actual, NodeConfig.DEFAULT);
+        if (!NodeWalker.equals(node, kind, actual.node, actual.kind, NodeConfig.DEFAULT)) {
+            throw new PatchException("'test' operation failed at path " + path + ": expected " +
+                    expected + ", but was " + node);
+        }
+    }
+
+    // Compare decoded RFC 6901 tokens. Validated index segments have canonical
+    // nonnegative integer tokens; only mixed name/index comparisons need text.
+    private static boolean _hasTokenPrefix(JsonPointer prefix, JsonPointer path) {
+        PathSegment[] a = prefix.segments();
+        PathSegment[] b = path.segments();
+        if (a.length > b.length) return false;
+        for (int i = 1; i < a.length; i++) {
+            PathSegment left = a[i];
+            PathSegment right = b[i];
+            if (left == right) continue;
+            if (left instanceof PathSegment.Name) {
+                String name = ((PathSegment.Name) left).name;
+                if (right instanceof PathSegment.Name) {
+                    if (!name.equals(((PathSegment.Name) right).name)) return false;
+                } else if (right instanceof PathSegment.Index) {
+                    if (!name.equals(Integer.toString(((PathSegment.Index) right).index))) return false;
+                } else if (!"-".equals(name)) return false;
+            } else if (left instanceof PathSegment.Index) {
+                int index = ((PathSegment.Index) left).index;
+                if (right instanceof PathSegment.Index) {
+                    if (index != ((PathSegment.Index) right).index) return false;
+                } else if (right instanceof PathSegment.Name) {
+                    if (!Integer.toString(index).equals(((PathSegment.Name) right).name)) return false;
+                } else return false;
+            } else if (right instanceof PathSegment.Name) {
+                if (!"-".equals(((PathSegment.Name) right).name)) return false;
+            } else if (!(right instanceof PathSegment.Append)) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
 
     // Pre-register built-in patch operations.
     static {
         register(PatchOperation.STD_TEST, (target, operation) -> {
-            JsonPointer path = operation.getPath();
-            if (!_contains(target, path)) {
-                throw new PatchException("'test' operation failed at path " + path + ": no value exists");
-            }
-            Object node = _valueAt(target, path);
-            if (!NodeWalker.equals(node, operation.getValue(), NodeConfig.DEFAULT)) {
-                throw new PatchException("'test' operation failed at path " + path + ": expected " +
-                        operation.getValue() + ", but was " + node);
-            }
+            _test(target, operation.getPath(), operation.getValue());
             return target;
         });
 
@@ -157,8 +214,13 @@ public class OperationRegistry {
             if (!_contains(target, from)) {
                 throw new PatchException("'move' operation failed at from " + from + ": no value exists");
             }
-            if (from.equals(path)) return target;
-            if (_isProperPrefix(from, path)) {
+            if (_hasTokenPrefix(from, path)) {
+                if (from.length() == path.length()) {
+                    if (!_contains(target, path)) {
+                        throw new PatchException("'move' operation failed at path " + path + ": no value exists");
+                    }
+                    return target;
+                }
                 throw new PatchException("'move' operation failed: from " + from +
                         " is a proper prefix of path " + path);
             }

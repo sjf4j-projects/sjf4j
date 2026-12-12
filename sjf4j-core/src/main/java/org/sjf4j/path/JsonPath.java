@@ -1188,7 +1188,12 @@ public class JsonPath {
     public Object ensurePut(Object container, Object value) {
         Asserts.notNull(container, "container");
         Object lastContainer = _ensureContainersInPath(container);
-        return _putLast(lastContainer, segments[segments.length - 1], value, "ensurePut()", false);
+        PathSegment last = segments[segments.length - 1];
+        if (last instanceof PathSegment.Append && this instanceof JsonPointer
+                && Optionals.unwrapAll(lastContainer) instanceof Set) {
+            throw new NodeException("JSON Pointer cannot append to Set");
+        }
+        return _putLast(lastContainer, last, value, "ensurePut()", false);
     }
 
     /**
@@ -1372,6 +1377,9 @@ public class JsonPath {
             if (((PathSegment.Append) lastPs).isObjectKey(lastContainer)) {
                 NodeWalker.putInObject(lastContainer, "-", value);
             } else {
+                if (Optionals.unwrapAll(lastContainer) instanceof Set) {
+                    throw new NodeException("JSON Patch cannot append to Set");
+                }
                 NodeWalker.addInArray(lastContainer, value);
             }
         } else {
@@ -2020,6 +2028,9 @@ public class JsonPath {
                     NodeWalker.accessForPutInArray(owner, type, index, access);
                 }
             } else if (append) {
+                if (pointerPath && Optionals.unwrapAll(owner) instanceof Set) {
+                    throw new NodeException("JSON Pointer cannot append to Set");
+                }
                 NodeWalker.accessForPutInArray(owner, type, null, access);
             } else {
                 throw new NodeException("unexpected path segment '" + ps + "'");
@@ -2028,6 +2039,11 @@ public class JsonPath {
             if (Optionals.isNullOrEmpty(child)) {
                 if (!access.puttable) throw new NodeException("cannot create intermediate at '" + ps + "'");
                 child = nextObject ? NodeWalker.createObjectNode(access.type) : NodeWalker.createArrayNode(access.type);
+                if (pointerPath && (next instanceof PathSegment.Append
+                        || next instanceof PathSegment.Name && "-".equals(((PathSegment.Name) next).name))
+                        && Optionals.unwrapAll(child) instanceof Set) {
+                    throw new NodeException("JSON Pointer cannot append to Set");
+                }
                 if (append) NodeWalker.addInArray(owner, child);
                 else if (index != null) NodeWalker.putInArray(owner, index, child);
                 else NodeWalker.putInObject(owner, key, child);
