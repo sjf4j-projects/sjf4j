@@ -96,7 +96,7 @@ class PatchCopyApplyTest {
     void diffPayloadAndTargetGraphStayDetached() {
         JsonObject source = new JsonObject();
         JsonObject expected = JsonObject.of("a", JsonObject.of("x", 1));
-        JsonPatch patch = JsonPatch.diff(source, expected);
+        JsonPatch patch = Patches.diff(source, expected);
         JsonObject result = (JsonObject) patch.copyApply(source);
         assertTrue(Nodes.equals(expected, result));
         result.getJsonObject("a").put("x", 9);

@@ -247,7 +247,7 @@ JsonPatch patch = JsonPatch.fromJson("""
 Object result = patch.apply(user);  // May update in place or replace the root
 ```
 
-Use `copyApply` to isolate the target and operation payloads. `validate()` checks patch structure, not target-dependent execution. `JsonPatch.diff(source, target)` uses indexed array comparison by default; pass `Patches.ArrayDiff.MYERS` for bounded edit alignment. Keep explicit null values when serializing patches.
+Use `copyApply` to isolate the target and operation payloads. `validate()` checks patch structure, not target-dependent execution. `Patches.diff(source, target)` uses indexed array comparison by default; pass `DiffStrategy.MYERS` for bounded edit alignment. Keep explicit null values when serializing patches.
 
 Learn more → [Patching](https://sjf4j.org/docs/patching)
 

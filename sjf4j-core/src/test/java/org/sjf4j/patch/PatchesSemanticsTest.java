@@ -23,21 +23,21 @@ class PatchesSemanticsTest {
 
     @Test
     void testMergePatchCanReplaceRootWithScalar() {
-        Object result = Patches.mergePatch(JsonObject.of("a", 1), 7);
+        Object result = Patches.merge(JsonObject.of("a", 1), 7);
 
         assertEquals(7, result);
     }
 
     @Test
     void testMergePatchCanReplaceRootWithNull() {
-        Object result = Patches.mergePatch(JsonObject.of("a", 1), null);
+        Object result = Patches.merge(JsonObject.of("a", 1), null);
 
         assertNull(result);
     }
 
     @Test
     void testMergePatchCanReplaceRootWithArray() {
-        Object result = Patches.mergePatch(JsonObject.of("a", 1), JsonArray.of(1, 2, 3));
+        Object result = Patches.merge(JsonObject.of("a", 1), JsonArray.of(1, 2, 3));
 
         assertTrue(result instanceof JsonArray);
         assertEquals(3, ((JsonArray) result).size());
@@ -45,7 +45,7 @@ class PatchesSemanticsTest {
 
     @Test
     void testMergePatchTreatsNonObjectTargetAsEmptyObject() {
-        Object result = Patches.mergePatch(1, JsonObject.of("a", 1, "b", JsonObject.of("c", 2)));
+        Object result = Patches.merge(1, JsonObject.of("a", 1, "b", JsonObject.of("c", 2)));
 
         assertTrue(result instanceof JsonObject);
         JsonObject object = (JsonObject) result;
@@ -57,7 +57,7 @@ class PatchesSemanticsTest {
     void testMergePatchRemovesExplicitNullMemberEvenWhenTargetValueIsNull() {
         JsonObject target = JsonObject.of("a", null, "b", 1);
 
-        Object result = Patches.mergePatch(target, JsonObject.of("a", null));
+        Object result = Patches.merge(target, JsonObject.of("a", null));
 
         assertSame(target, result);
         assertFalse(target.containsKey("a"));
@@ -68,7 +68,7 @@ class PatchesSemanticsTest {
     void testMergePatchReplacesNonObjectMemberWithMergedObject() {
         JsonObject target = JsonObject.of("a", 1);
 
-        Object result = Patches.mergePatch(target, JsonObject.of("a", JsonObject.of("b", 2)));
+        Object result = Patches.merge(target, JsonObject.of("a", JsonObject.of("b", 2)));
 
         assertSame(target, result);
         assertEquals(2, target.getJsonObject("a").getInt("b"));
@@ -78,7 +78,7 @@ class PatchesSemanticsTest {
     void testStaticMergePatchReturnsReplacedRoot() {
         JsonObject target = JsonObject.of("a", 1);
 
-        Object result = Patches.mergePatch(target, JsonArray.of(1, 2, 3));
+        Object result = Patches.merge(target, JsonArray.of(1, 2, 3));
     
         assertTrue(result instanceof JsonArray);
         assertEquals(3, ((JsonArray) result).size());
@@ -95,21 +95,21 @@ class PatchesSemanticsTest {
                 Optional.of(JsonObject.of("old", replacement, "remove", OptionalLong.empty())),
                 "remove", Optional.of(Optional.empty())));
 
-        assertSame(wrappedTarget, Patches.mergePatch(wrappedTarget, patch));
+        assertSame(wrappedTarget, Patches.merge(wrappedTarget, patch));
         assertSame(wrappedChild, target.getNode("child"));
         assertSame(replacement, child.getNode("old"));
         assertFalse(child.containsKey("remove"));
         assertFalse(target.containsKey("remove"));
 
         Object empty = Optional.empty();
-        assertSame(empty, Patches.mergePatch(wrappedTarget, empty));
+        assertSame(empty, Patches.merge(wrappedTarget, empty));
         Object array = Optional.of(JsonArray.of(1, 2));
-        assertSame(array, Patches.mergePatch(wrappedTarget, array));
+        assertSame(array, Patches.merge(wrappedTarget, array));
     }
 
     @Test
     void mergePatchCreatesObjectForLogicallyNullTarget() {
-        Object result = Patches.mergePatch(Optional.empty(), Optional.of(JsonObject.of("x", OptionalInt.of(1))));
+        Object result = Patches.merge(Optional.empty(), Optional.of(JsonObject.of("x", OptionalInt.of(1))));
         assertTrue(result instanceof JsonObject);
         assertEquals(OptionalInt.of(1), ((JsonObject) result).getNode("x"));
     }
@@ -124,13 +124,13 @@ class PatchesSemanticsTest {
         Object source = Optional.of(child);
         Object replacement = Optional.of(OptionalLong.of(2));
         Object target = Optional.of(JsonObject.of("x", replacement));
-        JsonPatch patch = JsonPatch.diff(source, target);
+        JsonPatch patch = Patches.diff(source, target);
         assertEquals(1, patch.size());
         assertSame(source, patch.apply(source));
         assertSame(replacement, child.getNode("x"));
 
         assertEquals(0, Patches.diff(OptionalInt.empty(), OptionalLong.empty()).size());
-        JsonPatch rootPatch = JsonPatch.diff(Optional.empty(), replacement);
+        JsonPatch rootPatch = Patches.diff(Optional.empty(), replacement);
         assertSame(replacement, rootPatch.apply(Optional.empty()));
     }
 
@@ -172,7 +172,7 @@ class PatchesSemanticsTest {
         target.setCount(1);
 
         NodeException e = assertThrows(NodeException.class,
-                () -> Patches.mergePatch(target, JsonObject.of("name", null)));
+                () -> Patches.merge(target, JsonObject.of("name", null)));
 
         assertTrue(e.getMessage().contains("cannot remove field 'name'"));
         assertEquals("han", target.getName());

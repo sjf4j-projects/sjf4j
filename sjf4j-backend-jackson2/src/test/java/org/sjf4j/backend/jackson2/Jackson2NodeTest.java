@@ -338,7 +338,7 @@ class Jackson2NodeTest {
         assertEquals(1, source.get("child").get("value").intValue());
 
         ObjectNode target = object("{\"a\":1,\"b\":2}");
-        Patches.mergePatch(target, object("{\"a\":null}"));
+        Patches.merge(target, object("{\"a\":null}"));
         assertFalse(target.has("a"));
         assertEquals(2, target.get("b").intValue());
     }

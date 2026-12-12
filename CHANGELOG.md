@@ -9,10 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Added bounded Myers array alignment as an opt-in `Patches.ArrayDiff.MYERS` strategy, and `JsonPatch.validate()` plus custom `OperationHandler.validate()` for target-independent validation.
+- Added bounded Myers array alignment as an opt-in `DiffStrategy.MYERS` strategy, and `JsonPatch.validate()` plus custom `OperationHandler.validate()` for target-independent validation.
 - Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject()`; named object reads honor explicit property codecs without changing stored-value access. ValueRaw access methods retain presence and the selected logical node kind; array elements use ordinary indexed access followed by ValueRaw conversion.
 
 ### Changed
+- Consolidate patch algorithms in `Patches`: `diff(...)` now returns `JsonPatch` and replaces `JsonPatch.diff(...)`; replace `Patches.ArrayDiff` with the top-level `DiffStrategy` enum, `mergePatch(...)` to `merge(...)`, and `indexedMerge(...)` to `mergeIndexed(...)` (including the `JsonContainer` instance method). The former signatures are removed; merge and diff semantics are unchanged.
 - Align JSON Patch with RFC 6902 required members, decoded pointer tokens and JSON-facing test semantics. Keep explicit null distinct from missing required values; ignore irrelevant built-in fields consistently. Document root replacement, copy isolation and representation-specific mutation limits.
 - Runtime Schema instances share the selected codec's encoding and cached `ValueInfo.nodeKind` with ValueRaw conversion, preserving declared metadata and encoded-child reuse.
 - `NodeKind.plainOf()` and `NodeKind.of()` distinguish Character and Enum from String without changing their JSON string shape.

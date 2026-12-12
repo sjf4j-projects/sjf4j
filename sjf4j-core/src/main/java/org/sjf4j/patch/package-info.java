@@ -1,7 +1,8 @@
 /**
  * JSON Patch models plus diff and apply utilities for OBNT documents.
  *
- * <p>{@link JsonPatch} applies RFC 6902 operations in order and can replace the
+ * <p>{@link Patches#diff(Object, Object)} creates a JSON Patch document.
+ * {@link JsonPatch} applies RFC 6902 operations in order and can replace the
  * document root. Always use the returned root. {@link JsonPatch#validate()}
  * checks target-independent structure, not target mutability, member existence
  * or execution success. Application is not transactional; earlier writes may
@@ -17,9 +18,9 @@
  * adapter's physical child type. Supply an accepted native value (or explicitly
  * convert the payload) before applying a write.
  *
- * <p>{@link Patches#mergePatch(Object, Object)} implements RFC 7396, where null
+ * <p>{@link Patches#merge(Object, Object)} implements RFC 7396, where null
  * object members remove keys and arrays replace values. In contrast,
- * {@link Patches#indexedMerge(Object, Object, boolean, boolean)} merges existing
+ * {@link Patches#mergeIndexed(Object, Object, boolean, boolean)} merges existing
  * containers by key or index, never replaces the root, and uses array nulls as
  * skip/truncate instructions.
  *

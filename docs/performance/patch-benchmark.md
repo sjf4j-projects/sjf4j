@@ -2,6 +2,18 @@
 
 Compare SJF4J with zjsonpatch 0.6.4 (Jackson 2 API). This suite does not add production dependencies or measure RFC 7396 merge/Indexed Merge; those have different semantics.
 
+## Code examples
+
+```java
+JsonPatch patch = Patches.diff(source, target);
+JsonPatch compact = Patches.diff(source, target, DiffStrategy.MYERS);
+Object copied = compact.copyApply(source);
+Object result = patch.apply(source);
+```
+
+The examples use the current public API. Historical benchmark runs may use
+older method names; the measured operations and strategies are unchanged.
+
 ## Groups and fixtures
 
 | Group | Sizes (elements) | Workloads | Implementations | Cases |

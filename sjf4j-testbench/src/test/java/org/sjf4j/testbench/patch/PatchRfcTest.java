@@ -74,7 +74,7 @@ public final class PatchRfcTest {
         Object source = Sjf4j.global().fromJson(row.get("doc").toString());
         Object patch = Sjf4j.global().fromJson(row.get("patch").textValue());
         Object expected = FIXTURES.convertValue(row.get("expected"), Object.class);
-        Object actual = Patches.mergePatch(source, patch);
+        Object actual = Patches.merge(source, patch);
         assertTrue(Nodes.equals(expected, actual),
                 () -> "Expected " + row.get("expected") + ", actual " + Nodes.inspect(actual));
     }
@@ -121,7 +121,7 @@ public final class PatchRfcTest {
         List<String> files = args.length == 0 ? FILES : List.of(args[0]);
         Integer index = args.length == 2 ? Integer.valueOf(args[1]) : null;
         int passed = 0, skipped = 0, failed = 0, errors = 0;
-        System.out.println("Patch RFC suite (RFC 6902: apply + copyApply; RFC 7396: mergePatch)");
+        System.out.println("Patch RFC suite (RFC 6902: apply + copyApply; RFC 7396: merge)");
         for (String file : files) {
             JsonNode cases = readCases((MERGE_FILE.equals(file) ? "rfc7396/" : "rfc6902/") + file);
             if (index != null && (index < 0 || index >= cases.size())) {

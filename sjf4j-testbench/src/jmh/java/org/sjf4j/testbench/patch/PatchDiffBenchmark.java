@@ -9,6 +9,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.sjf4j.patch.JsonPatch;
+import org.sjf4j.patch.Patches;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -69,6 +70,6 @@ public class PatchDiffBenchmark {
 
     @Benchmark
     public JsonPatch indexed() {
-        return JsonPatch.diff(source, target);
+        return Patches.diff(source, target);
     }
 }
