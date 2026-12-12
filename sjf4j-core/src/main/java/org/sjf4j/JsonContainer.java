@@ -853,12 +853,12 @@ public abstract class JsonContainer {
 
     /**
      * Applies indexed deep merge to this container in place, following
-     * {@link Patches#indexedMerge(Object, Object, boolean, boolean)}.
+     * {@link Patches#mergeIndexed(Object, Object, boolean, boolean)}.
      * The root is never replaced. Object null is a value; array null skips an
      * index or, at the end of a patch, truncates the target array.
      */
-    public void indexedMerge(Object mergePatch, boolean overwrite, boolean deepCopy) {
-        Patches.indexedMerge(this, mergePatch, overwrite, deepCopy);
+    public void mergeIndexed(Object patch, boolean overwrite, boolean deepCopy) {
+        Patches.mergeIndexed(this, patch, overwrite, deepCopy);
     }
 
 }

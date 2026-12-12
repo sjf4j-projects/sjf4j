@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 public class MyersDiffBenchmark {
     @Benchmark
     public JsonPatch myers(PatchDiffBenchmark input) {
-        return JsonPatch.diff(input.source, input.target, Patches.ArrayDiff.MYERS);
+        return Patches.diff(input.source, input.target, Patches.DiffStrategy.MYERS);
     }
 
     /** Measure patch size outside the timed JMH workload and verify both results. */
@@ -31,8 +31,8 @@ public class MyersDiffBenchmark {
                     input.workload = workload;
                     input.size = size;
                     input.setup();
-                    JsonPatch indexed = JsonPatch.diff(input.source, input.target);
-                    JsonPatch myers = JsonPatch.diff(input.source, input.target, Patches.ArrayDiff.MYERS);
+                    JsonPatch indexed = Patches.diff(input.source, input.target);
+                    JsonPatch myers = Patches.diff(input.source, input.target, Patches.DiffStrategy.MYERS);
                     if (!Nodes.equals(input.target, indexed.copyApply(input.source))
                             || !Nodes.equals(input.target, myers.copyApply(input.source))) {
                         throw new IllegalStateException("Diff fixture failed: " + shape + "/" + workload + "/" + size);

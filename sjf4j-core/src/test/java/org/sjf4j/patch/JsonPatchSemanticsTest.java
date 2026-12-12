@@ -24,7 +24,7 @@ class JsonPatchSemanticsTest {
         JsonObject source = JsonObject.of("a", 1);
         JsonObject target = JsonObject.of("a", null);
 
-        JsonPatch patch = JsonPatch.diff(source, target);
+        JsonPatch patch = Patches.diff(source, target);
         PatchOperation op = (PatchOperation) patch.get(0, Object.class);
 
         assertEquals(1, patch.size());
@@ -34,7 +34,7 @@ class JsonPatchSemanticsTest {
         assertTrue(source.containsKey("a"));
         assertNull(source.getNode("a"));
 
-        JsonPatch reverse = JsonPatch.diff(target, JsonObject.of("a", 1));
+        JsonPatch reverse = Patches.diff(target, JsonObject.of("a", 1));
         op = (PatchOperation) reverse.get(0, Object.class);
         assertEquals(1, reverse.size());
         assertEquals(PatchOperation.STD_REPLACE, op.getOp());
@@ -47,7 +47,7 @@ class JsonPatchSemanticsTest {
         JsonObject source = new JsonObject();
         JsonObject target = JsonObject.of("a", null);
 
-        JsonPatch patch = JsonPatch.diff(source, target);
+        JsonPatch patch = Patches.diff(source, target);
         PatchOperation op = (PatchOperation) patch.get(0, Object.class);
 
         assertEquals(1, patch.size());
@@ -63,7 +63,7 @@ class JsonPatchSemanticsTest {
         JsonArray source = JsonArray.of(null, 2);
         JsonArray target = JsonArray.of(1, 2);
 
-        JsonPatch patch = JsonPatch.diff(source, target);
+        JsonPatch patch = Patches.diff(source, target);
         PatchOperation op = (PatchOperation) patch.get(0, Object.class);
 
         assertEquals(1, patch.size());
@@ -76,8 +76,8 @@ class JsonPatchSemanticsTest {
     @Test
     void testDiffRootNullTransitions() {
         JsonObject object = JsonObject.of("a", 1);
-        JsonPatch add = JsonPatch.diff(null, object);
-        JsonPatch remove = JsonPatch.diff(object, null);
+        JsonPatch add = Patches.diff(null, object);
+        JsonPatch remove = Patches.diff(object, null);
 
         assertEquals(PatchOperation.STD_ADD,
                 ((PatchOperation) add.get(0, Object.class)).getOp());
@@ -85,12 +85,12 @@ class JsonPatchSemanticsTest {
         assertEquals(PatchOperation.STD_REMOVE,
                 ((PatchOperation) remove.get(0, Object.class)).getOp());
         assertNull(remove.apply(object));
-        assertEquals(0, JsonPatch.diff(null, null).size());
+        assertEquals(0, Patches.diff(null, null).size());
     }
 
     @Test
     void testDiffAndApplyCanReplaceRootDocument() {
-        JsonPatch patch = JsonPatch.diff(1, JsonObject.of("a", 1));
+        JsonPatch patch = Patches.diff(1, JsonObject.of("a", 1));
 
         Object result = patch.apply(1);
 
@@ -101,7 +101,7 @@ class JsonPatchSemanticsTest {
     @Test
     void testDiffAndApplyCanRemoveRootDocument() {
         JsonObject source = JsonObject.of("a", 1);
-        JsonPatch patch = JsonPatch.diff(source, null);
+        JsonPatch patch = Patches.diff(source, null);
 
         Object result = patch.apply(source);
 
@@ -443,7 +443,7 @@ class JsonPatchSemanticsTest {
 
     @Test
     void testDiffUsesNodeEqualityForNumericLeaves() {
-        JsonPatch patch = JsonPatch.diff(JsonObject.of("n", 1), JsonObject.of("n", 1L));
+        JsonPatch patch = Patches.diff(JsonObject.of("n", 1), JsonObject.of("n", 1L));
 
         assertEquals(0, patch.size());
     }
@@ -451,7 +451,7 @@ class JsonPatchSemanticsTest {
     @Test
     void testJsonContainerApplyReturnsReplacedRoot() {
         JsonObject target = JsonObject.of("a", 1);
-        JsonPatch patch = JsonPatch.diff(target, 7);
+        JsonPatch patch = Patches.diff(target, 7);
 
         Object result = target.apply(patch);
 

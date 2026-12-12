@@ -88,7 +88,7 @@ public class IndexedMergeBenchmark {
     @Benchmark
     public Object merge() {
         toggle = !toggle;
-        Patches.indexedMerge(target, toggle ? first : second, overwrite, false);
+        Patches.mergeIndexed(target, toggle ? first : second, overwrite, false);
         return target;
     }
 }

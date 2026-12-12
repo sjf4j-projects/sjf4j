@@ -83,25 +83,6 @@ public class JsonPatch extends JsonArray {
     }
 
     /**
-     * Computes patch operations that transform source into target. Operation
-     * payload values may still reference the target graph.
-     */
-    public static JsonPatch diff(Object source, Object target) {
-        List<PatchOperation> ops = Patches.diff(source, target);
-        return new JsonPatch(ops);
-    }
-
-    /**
-     * Computes patch operations with the selected array matching strategy.
-     *
-     * @see Patches#diff(Object, Object, Patches.ArrayDiff)
-     */
-    public static JsonPatch diff(Object source, Object target, Patches.ArrayDiff arrayDiff) {
-        return new JsonPatch(Patches.diff(source, target, arrayDiff));
-    }
-
-
-    /**
      * Adds one patch operation.
      */
     public void add(PatchOperation operation) {

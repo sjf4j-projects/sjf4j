@@ -34,8 +34,8 @@ class PatchObntContractTest {
 
     private static void assertRoundTrip(Object source, Object expected) {
         Object original = JSON.deepCopy(source);
-        for (Patches.ArrayDiff strategy : Patches.ArrayDiff.values()) {
-            JsonPatch diff = JsonPatch.diff(source, expected, strategy);
+        for (Patches.DiffStrategy strategy : Patches.DiffStrategy.values()) {
+            JsonPatch diff = Patches.diff(source, expected, strategy);
             diff.validate();
             Object result = diff.copyApply(source);
             assertTrue(Nodes.equals(expected, result), strategy.name());
@@ -116,7 +116,7 @@ class PatchObntContractTest {
         assertThrows(PatchException.class, () -> append.apply(source));
         assertArrayEquals(new int[]{1, 2}, source);
         int[] target = {1, 2, 3};
-        JsonPatch diff = JsonPatch.diff(source, target);
+        JsonPatch diff = Patches.diff(source, target);
         assertArrayEquals(target, (int[]) diff.copyApply(source));
         assertArrayEquals(new int[]{1, 2}, source);
         assertTrue(JsonPointer.parse("").contains(target));
@@ -129,14 +129,14 @@ class PatchObntContractTest {
         ObjectNode target = (ObjectNode) JACKSON.readTree(
                 "{\"a/b\":[1.0,{\"~x\":2},null],\"0\":0.0,\"-\":false,\"new\":null}");
         ObjectNode original = source.deepCopy();
-        for (Patches.ArrayDiff strategy : Patches.ArrayDiff.values()) {
-            JsonPatch patch = JsonPatch.diff(source, target, strategy);
+        for (Patches.DiffStrategy strategy : Patches.DiffStrategy.values()) {
+            JsonPatch patch = Patches.diff(source, target, strategy);
             patch.validate();
             assertTrue(Nodes.equals(target, patch.copyApply(source)));
             assertEquals(original, source);
             assertTrue(Nodes.equals(target, patch.apply(source.deepCopy())));
             // A distinct but JSON-equivalent tree must produce no operations.
-            assertEquals(0, JsonPatch.diff(
+            assertEquals(0, Patches.diff(
                     JACKSON.readTree("{\"x\":[1,2,null]}"),
                     JACKSON.readTree("{\"x\":[1.0,2.0,null]}"), strategy).size());
         }

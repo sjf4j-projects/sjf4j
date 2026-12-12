@@ -9,6 +9,7 @@ import org.sjf4j.Sjf4j;
 import org.sjf4j.TypeReference;
 import org.sjf4j.node.NodeWalker;
 import org.sjf4j.patch.JsonPatch;
+import org.sjf4j.patch.Patches;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -103,7 +104,7 @@ public class GettingStartedExampleTest {
         // See also: `putNonNull()`, `putIfAbsent()`, `computeIfAbsent()`
 
         jo.remove("extra");
-        // See also: `removeIf()`, `forEach()`, `indexedMerge()` etc.
+        // See also: `removeIf()`, `forEach()`, `mergeIndexed()` etc.
 
         String role2 = jo.getStringByPath("$.user.role");
         // `getXxByPath()` supports JSON Path expressions
@@ -160,7 +161,7 @@ public class GettingStartedExampleTest {
     public static void diffingAndMerging() {
         List<Integer> source = new ArrayList<>(Arrays.asList(1, 2, 3));
         List<Integer> target = new ArrayList<>(Arrays.asList(1, 20, 3, 4));
-        JsonPatch patch = JsonPatch.diff(source, target);
+        JsonPatch patch = Patches.diff(source, target);
         patch.apply(source);
         assertEquals(target, source);
         // Creates a `JsonPatch` by diffing the source and target objects,

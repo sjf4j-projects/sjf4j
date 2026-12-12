@@ -41,7 +41,7 @@ public class PatchesTest {
         patch.put("c", 3);
 
         // indexed merge with overwrite, no deep copy
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         assertEquals(2, target.get("a"));
         Map<String, Object> b = (Map<String, Object>) target.get("b");
@@ -59,7 +59,7 @@ public class PatchesTest {
         patch.put("a", 2);  // should not overwrite
         patch.put("b", 3);
 
-        Patches.indexedMerge(target, patch, false, false);
+        Patches.mergeIndexed(target, patch, false, false);
 
         assertEquals(1, target.get("a"));
         assertEquals(3, target.get("b"));
@@ -70,7 +70,7 @@ public class PatchesTest {
         List<Object> target = new ArrayList<>(Arrays.asList(1, 2, 3));
         List<Object> patch = new ArrayList<>(Arrays.asList(10, 20, 30));
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         assertEquals(Arrays.asList(10, 20, 30), target);
     }
@@ -90,7 +90,7 @@ public class PatchesTest {
                 new HashMap<>(Collections.singletonMap("z", 20))
         )));
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         List<Map<String, Object>> arr = (List<Map<String, Object>>) target.get("arr");
         assertEquals(2, arr.size());
@@ -110,7 +110,7 @@ public class PatchesTest {
         patch.put("c", new ArrayList<>(Arrays.asList(10, 20)));  // replace array
         patch.put("d", 5);
 
-        Patches.mergePatch(target, patch);
+        Patches.merge(target, patch);
 
         assertFalse(target.containsKey("a"));  // deleted
         assertNull(target.get("b"));  // unchanged, null is valid target value
@@ -127,7 +127,7 @@ public class PatchesTest {
         Map<String, Object> patch = new HashMap<>();
         patch.put("obj", JsonObject.of("x", 10, "z", 3));
 
-        Patches.mergePatch(target, patch);
+        Patches.merge(target, patch);
 
         JsonObject obj = (JsonObject) target.get("obj");
         assertEquals(10, obj.getInt("x"));  // merged
@@ -140,7 +140,7 @@ public class PatchesTest {
         List<Object> target = new ArrayList<>(Arrays.asList(1, 2, 3));
         List<Object> patch = new ArrayList<>(Arrays.asList(null, 20, 30));
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         assertEquals(Arrays.asList(1, 20, 30), target);
     }
@@ -150,7 +150,7 @@ public class PatchesTest {
         List<Object> target = new ArrayList<>(Arrays.asList(9, 8, 7, 6));
         List<Object> patch = new ArrayList<>(Arrays.asList(1, 2, null));
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         assertEquals(Arrays.asList(1, 2), target);
     }
@@ -160,7 +160,7 @@ public class PatchesTest {
         List<Object> target = new ArrayList<>(Arrays.asList(9, 8, 7, 6));
         List<Object> patch = new ArrayList<>(Arrays.asList(null, 2, null));
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         assertEquals(Arrays.asList(9, 2), target);
     }
@@ -170,7 +170,7 @@ public class PatchesTest {
         List<Object> target = new ArrayList<>(Arrays.asList(9, 8, 7));
         List<Object> patch = new ArrayList<>(Collections.singletonList(null));
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         assertEquals(Collections.emptyList(), target);
     }
@@ -181,7 +181,7 @@ public class PatchesTest {
         Map<String, Object> patch = new HashMap<>();
         patch.put("arr", new ArrayList<>(Arrays.asList(1, 2, null)));
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         assertEquals(Arrays.asList(1, 2), target.get("arr"));
         assertEquals(Arrays.asList(1, 2, null), patch.get("arr"));
@@ -196,7 +196,7 @@ public class PatchesTest {
         Map<String, Object> patch = Collections.singletonMap("array", wrapped);
         Map<String, Object> target = new HashMap<>();
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         Optional<?> result = (Optional<?>) target.get("array");
         List<?> contents = (List<?>) ((Optional<?>) result.get()).get();
@@ -207,7 +207,7 @@ public class PatchesTest {
         assertEquals(Arrays.asList(child, OptionalInt.of(2), Optional.empty()), array);
 
         Map<String, Object> deepTarget = new HashMap<>();
-        Patches.indexedMerge(deepTarget, patch, true, true);
+        Patches.mergeIndexed(deepTarget, patch, true, true);
         Optional<?> deepResult = (Optional<?>) deepTarget.get("array");
         List<?> deepContents = (List<?>) ((Optional<?>) deepResult.get()).get();
         assertEquals(contents, deepContents);
@@ -215,7 +215,7 @@ public class PatchesTest {
         assertEquals(3, array.size());
 
         List<Object> arrayTarget = new ArrayList<>(Collections.singletonList(0));
-        Patches.indexedMerge(arrayTarget, Collections.singletonList(wrapped), true, false);
+        Patches.mergeIndexed(arrayTarget, Collections.singletonList(wrapped), true, false);
         Optional<?> assigned = (Optional<?>) arrayTarget.get(0);
         List<?> assignedContents = (List<?>) ((Optional<?>) assigned.get()).get();
         assertEquals(contents, assignedContents);
@@ -230,7 +230,7 @@ public class PatchesTest {
         Object wrappedTarget = Optional.of(Optional.of(target));
         List<Object> patch = Arrays.asList(OptionalInt.empty(), OptionalInt.of(8),
                 Optional.of(OptionalLong.empty()));
-        Patches.indexedMerge(wrappedTarget, Optional.of(patch), true, false);
+        Patches.mergeIndexed(wrappedTarget, Optional.of(patch), true, false);
         assertEquals(Arrays.asList(1, OptionalInt.of(8)), target);
         assertEquals(3, patch.size());
 
@@ -241,7 +241,7 @@ public class PatchesTest {
         patchObject.put("empty", OptionalInt.of(2));
         patchObject.put("present", OptionalInt.of(3));
         patchObject.put("newNull", OptionalLong.empty());
-        Patches.indexedMerge(Optional.of(targetObject), Optional.of(patchObject), false, false);
+        Patches.mergeIndexed(Optional.of(targetObject), Optional.of(patchObject), false, false);
         assertSame(patchObject.get("empty"), targetObject.get("empty"));
         assertEquals(OptionalInt.of(1), targetObject.get("present"));
         assertSame(patchObject.get("newNull"), targetObject.get("newNull"));
@@ -251,7 +251,7 @@ public class PatchesTest {
     public void indexedMergeSharesUnmodifiedWrappedArrayWhenDeepCopyIsDisabled() {
         Object wrapped = Optional.of(new ArrayList<>(Arrays.asList(OptionalInt.of(1), 2)));
         Map<String, Object> target = new HashMap<>();
-        Patches.indexedMerge(target, Collections.singletonMap("array", wrapped), true, false);
+        Patches.mergeIndexed(target, Collections.singletonMap("array", wrapped), true, false);
         assertSame(wrapped, target.get("array"));
     }
 
@@ -261,7 +261,7 @@ public class PatchesTest {
         List<Object> patch = new ArrayList<>(Arrays.asList(1, 2, null));
 
         NodeException e = assertThrows(NodeException.class,
-                () -> Patches.indexedMerge(target, patch, true, false));
+                () -> Patches.mergeIndexed(target, patch, true, false));
 
         assertTrue(e.getMessage().contains("cannot remove at index 2 from Java array"));
         assertEquals(1, target[0]);
@@ -276,8 +276,8 @@ public class PatchesTest {
         Map<String, Object> patch = new HashMap<>();
         patch.put("a", 2);
 
-        Patches.indexedMerge(null, patch, true, false);
-        Patches.indexedMerge(target, null, true, false);
+        Patches.mergeIndexed(null, patch, true, false);
+        Patches.mergeIndexed(target, null, true, false);
 
         assertEquals(1, target.get("a"));
         assertEquals(2, patch.get("a"));
@@ -297,7 +297,7 @@ public class PatchesTest {
         patch.put("nullObject", new HashMap<>(Collections.singletonMap("x", 1)));
         patch.put("nullArray", new ArrayList<>(Arrays.asList(1, 2)));
 
-        Patches.indexedMerge(target, patch, false, false);
+        Patches.mergeIndexed(target, patch, false, false);
 
         assertEquals(1, target.get("object"));
         assertEquals(2, target.get("array"));
@@ -315,7 +315,7 @@ public class PatchesTest {
         patch.put("object", new HashMap<>(Collections.singletonMap("x", 1)));
         patch.put("array", new ArrayList<>(Arrays.asList(1, 2)));
 
-        Patches.indexedMerge(target, patch, true, false);
+        Patches.mergeIndexed(target, patch, true, false);
 
         assertEquals(1, ((Map<String, Object>) target.get("object")).get("x"));
         assertEquals(Arrays.asList(1, 2), target.get("array"));
@@ -325,10 +325,10 @@ public class PatchesTest {
     public void testIndexedMergeAppendsLongerArrayPatchAndLeavesEmptyPatchUntouched() {
         List<Object> target = new ArrayList<>(Collections.singletonList(1));
 
-        Patches.indexedMerge(target, new ArrayList<>(Arrays.asList(2, 3, 4)), true, false);
+        Patches.mergeIndexed(target, new ArrayList<>(Arrays.asList(2, 3, 4)), true, false);
         assertEquals(Arrays.asList(2, 3, 4), target);
 
-        Patches.indexedMerge(target, new ArrayList<>(), true, false);
+        Patches.mergeIndexed(target, new ArrayList<>(), true, false);
         assertEquals(Arrays.asList(2, 3, 4), target);
     }
 
@@ -341,7 +341,7 @@ public class PatchesTest {
         List<Object> patch = new ArrayList<>(Arrays.asList(
                 objectPatch, objectPatch, arrayPatch, arrayPatch, 5, 6));
 
-        Patches.indexedMerge(target, patch, false, false);
+        Patches.mergeIndexed(target, patch, false, false);
 
         assertEquals(1, target.get(0));
         assertSame(objectPatch, target.get(1));
@@ -357,11 +357,11 @@ public class PatchesTest {
     void indexedMergeRootMismatchDoesNotReplaceRoot() {
         Map<String, Object> object = new HashMap<>(Collections.singletonMap("a", 1));
         List<Object> array = new ArrayList<>(Collections.singletonList(2));
-        Patches.indexedMerge(object, array, true, true);
-        Patches.indexedMerge(array, object, true, true);
-        Patches.indexedMerge(object, 3, true, true);
-        Patches.indexedMerge(3, object, true, true);
-        Patches.indexedMerge(Optional.empty(), array, true, true);
+        Patches.mergeIndexed(object, array, true, true);
+        Patches.mergeIndexed(array, object, true, true);
+        Patches.mergeIndexed(object, 3, true, true);
+        Patches.mergeIndexed(3, object, true, true);
+        Patches.mergeIndexed(Optional.empty(), array, true, true);
         assertEquals(Collections.singletonMap("a", 1), object);
         assertEquals(Collections.singletonList(2), array);
     }
@@ -372,11 +372,11 @@ public class PatchesTest {
         Map<String, Object> patch = new HashMap<>();
         patch.put("keep", null);
         patch.put("missing", null);
-        Patches.indexedMerge(target, patch, false, true);
+        Patches.mergeIndexed(target, patch, false, true);
         assertEquals(1, target.get("keep"));
         assertTrue(target.containsKey("missing"));
         assertNull(target.get("missing"));
-        Patches.indexedMerge(target, patch, true, true);
+        Patches.mergeIndexed(target, patch, true, true);
         assertTrue(target.containsKey("keep"));
         assertNull(target.get("keep"));
     }
@@ -384,19 +384,19 @@ public class PatchesTest {
     @Test
     void indexedMergeDoesNotCreateHolesBeyondArrayLength() {
         List<Object> target = new ArrayList<>(Collections.singletonList(1));
-        Patches.indexedMerge(target, Arrays.asList(2, null, null), true, false);
+        Patches.mergeIndexed(target, Arrays.asList(2, null, null), true, false);
         assertEquals(Collections.singletonList(2), target);
         assertThrows(NodeException.class, () ->
-                Patches.indexedMerge(target, Arrays.asList(3, null, 4), true, false));
+                Patches.mergeIndexed(target, Arrays.asList(3, null, 4), true, false));
         assertEquals(Collections.singletonList(3), target);
     }
 
     @Test
     void indexedMergeTruncatesEvenWithoutOverwriteAndNeverExtendsForSentinel() {
         List<Object> target = new ArrayList<>(Arrays.asList(1, 2, 3));
-        Patches.indexedMerge(target, Arrays.asList(9, null), false, true);
+        Patches.mergeIndexed(target, Arrays.asList(9, null), false, true);
         assertEquals(Collections.singletonList(1), target);
-        Patches.indexedMerge(target, Arrays.asList(9, null, null), false, true);
+        Patches.mergeIndexed(target, Arrays.asList(9, null, null), false, true);
         assertEquals(Collections.singletonList(1), target);
     }
 
@@ -408,8 +408,8 @@ public class PatchesTest {
         incoming.put("new", 2);
         List<Object> array = new ArrayList<>(Collections.singletonList(child));
         Map<String, Object> object = new HashMap<>(Collections.singletonMap("child", child));
-        Patches.indexedMerge(object, Collections.singletonMap("child", incoming), false, true);
-        Patches.indexedMerge(array, Collections.singletonList(incoming), false, true);
+        Patches.mergeIndexed(object, Collections.singletonMap("child", incoming), false, true);
+        Patches.mergeIndexed(array, Collections.singletonList(incoming), false, true);
         assertSame(child, object.get("child"));
         assertSame(child, array.get(0));
         assertEquals(1, child.get("keep"));
@@ -421,11 +421,11 @@ public class PatchesTest {
         List<Object> nested = new ArrayList<>(Arrays.asList(1, null));
         Map<String, Object> incoming = new HashMap<>(Collections.singletonMap("array", nested));
         Map<String, Object> target = new HashMap<>();
-        Patches.indexedMerge(target, Collections.singletonMap("object", incoming), true, false);
+        Patches.mergeIndexed(target, Collections.singletonMap("object", incoming), true, false);
         assertSame(incoming, target.get("object"));
         assertEquals(Arrays.asList(1, null), nested);
         Map<String, Object> copied = new HashMap<>();
-        Patches.indexedMerge(copied, Collections.singletonMap("object", incoming), true, true);
+        Patches.mergeIndexed(copied, Collections.singletonMap("object", incoming), true, true);
         Map<?, ?> copiedObject = (Map<?, ?>) copied.get("object");
         assertNotSame(incoming, copiedObject);
         assertNotSame(nested, copiedObject.get("array"));
@@ -442,8 +442,8 @@ public class PatchesTest {
         Map<String, Object> copiedTarget = new HashMap<>();
         Map<String, Object> sharedTarget = new HashMap<>();
 
-        Patches.indexedMerge(copiedTarget, patch, true, true);
-        Patches.indexedMerge(sharedTarget, patch, true, false);
+        Patches.mergeIndexed(copiedTarget, patch, true, true);
+        Patches.mergeIndexed(sharedTarget, patch, true, false);
         nested.put("x", 2);
 
         assertEquals(1, ((Map<String, Object>) copiedTarget.get("nested")).get("x"));

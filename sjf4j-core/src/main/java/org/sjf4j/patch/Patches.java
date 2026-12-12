@@ -63,9 +63,9 @@ public final class Patches {
      * Optional wrappers do not change this restriction. Fixed-size Java arrays cannot
      * be truncated and fail with {@code NodeException}.
      * If you need RFC 7396 semantics instead (array replace and object {@code null}
-     * means remove), use {@link #mergePatch(Object, Object)}.</p>
+     * means remove), use {@link #merge(Object, Object)}.</p>
      */
-    public static void indexedMerge(Object target, Object patch, boolean overwrite, boolean deepCopy) {
+    public static void mergeIndexed(Object target, Object patch, boolean overwrite, boolean deepCopy) {
         JsonType targetJt = JsonType.of(target);
         JsonType patchJt = JsonType.of(patch);
         if (targetJt.isNull() || patchJt.isNull()) return;
@@ -77,14 +77,14 @@ public final class Patches {
                 JsonType subPatchJt = JsonType.of(subPatch);
                 if (subPatchJt.isObject()) {
                     if (subTargetJt.isObject()) {
-                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
+                        mergeIndexed(subTarget, subPatch, overwrite, deepCopy);
                     } else if (overwrite || subTargetJt.isNull()) {
                         subPatch = deepCopy ? Sjf4j.global().deepCopy(subPatch) : subPatch;
                         NodeWalker.putInObject(target, key, subPatch);
                     }
                 } else if (subPatchJt.isArray()) {
                     if (subTargetJt.isArray()) {
-                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
+                        mergeIndexed(subTarget, subPatch, overwrite, deepCopy);
                     } else if (overwrite || subTargetJt.isNull()) {
                         subPatch = _normalizeArrayPatch(subPatch, deepCopy);
                         NodeWalker.putInObject(target, key, subPatch);
@@ -107,14 +107,14 @@ public final class Patches {
                 JsonType subPatchJt = JsonType.of(subPatch);
                 if (subPatchJt.isObject()) {
                     if (subTargetJt.isObject()) {
-                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
+                        mergeIndexed(subTarget, subPatch, overwrite, deepCopy);
                     } else if (overwrite || subTargetJt.isNull()) {
                         subPatch = deepCopy ? Sjf4j.global().deepCopy(subPatch) : subPatch;
                         NodeWalker.putInArray(target, i, subPatch);
                     }
                 } else if (subPatchJt.isArray()) {
                     if (subTargetJt.isArray()) {
-                        indexedMerge(subTarget, subPatch, overwrite, deepCopy);
+                        mergeIndexed(subTarget, subPatch, overwrite, deepCopy);
                     } else if (overwrite || subTargetJt.isNull()) {
                         subPatch = _normalizeArrayPatch(subPatch, deepCopy);
                         NodeWalker.putInArray(target, i, subPatch);
@@ -181,9 +181,9 @@ public final class Patches {
      * after earlier members were processed does not roll back those mutations.</p>
      *
      * <p>Use this when you need standards-compliant merge behavior instead of indexed deep merge
-     * from {@link #indexedMerge(Object, Object, boolean, boolean)}.</p>
+     * from {@link #mergeIndexed(Object, Object, boolean, boolean)}.</p>
      */
-    public static Object mergePatch(Object target, Object patch) {
+    public static Object merge(Object target, Object patch) {
         JsonType patchJt = JsonType.of(patch);
         if (!patchJt.isObject()) {
             return patch;
@@ -202,7 +202,7 @@ public final class Patches {
             JsonType subPatchJt = JsonType.of(subPatch);
             if (subPatchJt.isObject()) {
                 Object subTarget = NodeWalker.getInObject(current, key);
-                Object subMerged = mergePatch(subTarget, subPatch);
+                Object subMerged = merge(subTarget, subPatch);
                 NodeWalker.putInObject(current, key, subMerged);
             } else {
                 NodeWalker.putInObject(current, key, subPatch);
@@ -213,9 +213,9 @@ public final class Patches {
 
 
     /**
-     * Array matching strategy used by diff.
+     * Diff strategy controlling array element matching.
      */
-    public enum ArrayDiff {
+    public enum DiffStrategy {
         /** Compare corresponding indexes, then append or remove the tail. */
         INDEXED,
         /** Align equal elements using a bounded Myers edit search. */
@@ -227,16 +227,16 @@ public final class Patches {
     private static final int MYERS_MAX_COMPARISONS = 262144;
 
     /**
-     * Computes a JSON Patch operation list using indexed array comparison.
+     * Computes a JSON Patch document using indexed array comparison.
      *
-     * @see #diff(Object, Object, ArrayDiff)
+     * @see #diff(Object, Object, DiffStrategy)
      */
-    public static List<PatchOperation> diff(Object source, Object target) {
-        return diff(source, target, ArrayDiff.INDEXED);
+    public static JsonPatch diff(Object source, Object target) {
+        return diff(source, target, DiffStrategy.INDEXED);
     }
 
     /**
-     * Computes a JSON Patch operation list that transforms {@code source} into
+     * Computes a JSON Patch document that transforms {@code source} into
      * {@code target} using the selected array strategy.
      *
      * <p>Myers aligns semantically equal elements and recursively compares paired
@@ -263,11 +263,11 @@ public final class Patches {
      * mutation and accepts replacement values (e.g. POJO fields may not be
      * removable or accept a different Java representation).</p>
      */
-    public static List<PatchOperation> diff(Object source, Object target, ArrayDiff arrayDiff) {
-        Objects.requireNonNull(arrayDiff, "arrayDiff");
+    public static JsonPatch diff(Object source, Object target, DiffStrategy strategy) {
+        Objects.requireNonNull(strategy, "strategy");
         List<PatchOperation> operations = new ArrayList<>();
-        _diff(operations, null, null, 0, source, target, arrayDiff);
-        return operations;
+        _diff(operations, null, null, 0, source, target, strategy);
+        return new JsonPatch(operations);
     }
 
     // Materialize the current segment only for a traversed container or an emitted operation.
@@ -277,7 +277,7 @@ public final class Patches {
     }
 
     private static void _diff(List<PatchOperation> operations, PathSegment parent, String key, int index,
-                              Object source, Object target, ArrayDiff arrayDiff) {
+                              Object source, Object target, DiffStrategy strategy) {
         if (source == target) return;
         if (parent == null && source == null) {
             operations.add(new PatchOperation(PatchOperation.STD_ADD,
@@ -293,18 +293,18 @@ public final class Patches {
             if (sourceJt.isObject() && targetJt.isObject()) {
                 PathSegment ps = _diffSegment(parent, key, index);
                 if (sourceKind == NodeKind.OBJECT_EXTERNAL && targetKind == NodeKind.OBJECT_EXTERNAL) {
-                    _diffExternalObject(operations, ps, source, target, arrayDiff);
+                    _diffExternalObject(operations, ps, source, target, strategy);
                     return;
                 }
                 if (!((source instanceof Map || source.getClass() == JsonObject.class)
                         && (target instanceof Map || target.getClass() == JsonObject.class))
-                        && _diffCodecObject(operations, ps, source, target, arrayDiff)) {
+                        && _diffCodecObject(operations, ps, source, target, strategy)) {
                     return;
                 }
                 NodeWalker.forEachObject(source, (k, v) -> {
                     if (NodeWalker.containsInObject(target, k)) {
                         Object newTarget = NodeWalker.getInObject(target, k);
-                        _diff(operations, ps, k, -1, v, newTarget, arrayDiff);
+                        _diff(operations, ps, k, -1, v, newTarget, strategy);
                     } else {
                         operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
                                 JsonPointer.fromLast(new PathSegment.Name(ps, k)), null, null));
@@ -325,12 +325,12 @@ public final class Patches {
                 boolean fixed = Optionals.unwrapAll(source).getClass().isArray();
                 if (fixed && sourceSize != targetSize) {
                     operations.add(new PatchOperation(PatchOperation.STD_REPLACE, JsonPointer.fromLast(ps), target, null));
-                } else if (fixed || arrayDiff == ArrayDiff.INDEXED
+                } else if (fixed || strategy == DiffStrategy.INDEXED
                         || !_diffMyers(operations, ps, source, target, sourceSize, targetSize)) {
                     if (sourceKind == NodeKind.ARRAY_EXTERNAL && targetKind == NodeKind.ARRAY_EXTERNAL) {
-                        _diffExternalIndexed(operations, ps, source, target, sourceSize, targetSize, arrayDiff);
+                        _diffExternalIndexed(operations, ps, source, target, sourceSize, targetSize, strategy);
                     } else {
-                        _diffIndexed(operations, ps, source, target, sourceSize, targetSize, arrayDiff);
+                        _diffIndexed(operations, ps, source, target, sourceSize, targetSize, strategy);
                     }
                 }
             } else if (!NodeWalker.equals(source, target, NodeConfig.DEFAULT)) {
@@ -343,12 +343,12 @@ public final class Patches {
     // Both owners have already been classified as external objects. Resolve
     // each adapter once for the container rather than redispatching per member.
     private static void _diffExternalObject(List<PatchOperation> operations, PathSegment ps,
-                                            Object source, Object target, ArrayDiff arrayDiff) {
+                                            Object source, Object target, DiffStrategy strategy) {
         ExternalNode<Object, Object> left = TypeRegistry.registerTypeInfo(source.getClass()).externalNode;
         ExternalNode<Object, Object> right = TypeRegistry.registerTypeInfo(target.getClass()).externalNode;
         left.forEachObject(source, (k, v) -> {
             if (right.containsInObject(target, k)) {
-                _diff(operations, ps, k, -1, v, right.getInObject(target, k), arrayDiff);
+                _diff(operations, ps, k, -1, v, right.getInObject(target, k), strategy);
             } else {
                 operations.add(new PatchOperation(PatchOperation.STD_REMOVE,
                         JsonPointer.fromLast(new PathSegment.Name(ps, k)), null, null));
@@ -364,13 +364,13 @@ public final class Patches {
 
     private static void _diffExternalIndexed(List<PatchOperation> operations, PathSegment ps,
                                              Object source, Object target, int sourceSize, int targetSize,
-                                             ArrayDiff arrayDiff) {
+                                             DiffStrategy strategy) {
         ExternalNode<Object, Object> left = TypeRegistry.registerTypeInfo(source.getClass()).externalNode;
         ExternalNode<Object, Object> right = TypeRegistry.registerTypeInfo(target.getClass()).externalNode;
         int size = Math.min(sourceSize, targetSize);
         for (int i = 0; i < size; i++) {
             _diff(operations, ps, null, i, left.getInArray(source, i),
-                    right.getInArray(target, i), arrayDiff);
+                    right.getInArray(target, i), strategy);
         }
         if (targetSize > sourceSize) {
             JsonPointer path = JsonPointer.fromLast(new PathSegment.Append(ps));
@@ -387,7 +387,7 @@ public final class Patches {
     // Handle only explicit property codec contexts. Ordinary objects use the
     // direct recursive traversal, without capturing metadata in their callbacks.
     private static boolean _diffCodecObject(List<PatchOperation> operations, PathSegment ps,
-                                            Object source, Object target, ArrayDiff arrayDiff) {
+                                            Object source, Object target, DiffStrategy strategy) {
         PojoInfo sourcePojo = _diffPojoInfo(source);
         PojoInfo targetPojo = _diffPojoInfo(target);
         if (!_hasPropertyCodec(sourcePojo) && !_hasPropertyCodec(targetPojo)) return false;
@@ -404,7 +404,7 @@ public final class Patches {
                 PropertyInfo property = sourcePojo.getPropertyNoAlias(k);
                 ValueInfo codec = property == null ? null : property.valueInfo;
                 if (codec == null) {
-                    _diff(operations, ps, k, -1, v, newTarget, arrayDiff);
+                    _diff(operations, ps, k, -1, v, newTarget, strategy);
                 } else {
                     NodeWalker.Access left = new NodeWalker.Access();
                     NodeWalker.Access right = new NodeWalker.Access();
@@ -444,10 +444,10 @@ public final class Patches {
     }
 
     private static void _diffIndexed(List<PatchOperation> operations, PathSegment ps, Object source, Object target,
-                                     int sourceSize, int targetSize, ArrayDiff arrayDiff) {
+                                     int sourceSize, int targetSize, DiffStrategy strategy) {
         int size = Math.min(sourceSize, targetSize);
         for (int i = 0; i < size; i++) {
-            _diff(operations, ps, null, i, NodeWalker.getInArray(source, i), NodeWalker.getInArray(target, i), arrayDiff);
+            _diff(operations, ps, null, i, NodeWalker.getInArray(source, i), NodeWalker.getInArray(target, i), strategy);
         }
         if (targetSize > sourceSize) {
             PathSegment cps = new PathSegment.Append(ps);
@@ -535,7 +535,7 @@ public final class Patches {
             // is the index in the evolving document, not in the original array.
             for (int j = 0; j < paired; j++) {
                 _diff(operations, ps, null, sy + j,
-                        left[sx + j], right[sy + j], ArrayDiff.MYERS);
+                        left[sx + j], right[sy + j], DiffStrategy.MYERS);
             }
             for (int j = removed - 1; j >= paired; j--) {
                 operations.add(new PatchOperation(PatchOperation.STD_REMOVE,

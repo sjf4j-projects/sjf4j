@@ -93,22 +93,22 @@ public class PatchDiffComparisonBenchmark {
 
     @Benchmark
     public JsonPatch indexed_map() {
-        return JsonPatch.diff(source, target, Patches.ArrayDiff.INDEXED);
+        return Patches.diff(source, target, Patches.DiffStrategy.INDEXED);
     }
 
     @Benchmark
     public JsonPatch myers_map() {
-        return JsonPatch.diff(source, target, Patches.ArrayDiff.MYERS);
+        return Patches.diff(source, target, Patches.DiffStrategy.MYERS);
     }
 
     @Benchmark
     public JsonPatch indexed_tree() {
-        return JsonPatch.diff(nativeSource, nativeTarget, Patches.ArrayDiff.INDEXED);
+        return Patches.diff(nativeSource, nativeTarget, Patches.DiffStrategy.INDEXED);
     }
 
     @Benchmark
     public JsonPatch myers_tree() {
-        return JsonPatch.diff(nativeSource, nativeTarget, Patches.ArrayDiff.MYERS);
+        return Patches.diff(nativeSource, nativeTarget, Patches.DiffStrategy.MYERS);
     }
 
     @Benchmark

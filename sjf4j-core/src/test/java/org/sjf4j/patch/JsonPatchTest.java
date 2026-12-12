@@ -308,7 +308,7 @@ public class JsonPatchTest {
         target.put("a", 2);
         target.put("b", 3);
 
-        JsonPatch patch = JsonPatch.diff(source, target);
+        JsonPatch patch = Patches.diff(source, target);
         patch.apply(source);
 
         assertEquals(target, source);
@@ -319,7 +319,7 @@ public class JsonPatchTest {
         List<Integer> a = new ArrayList<>(Arrays.asList(1, 2, 3));
         List<Integer> b = Arrays.asList(1, 5, 3, 4);
 
-        JsonPatch patch = JsonPatch.diff(a, b);
+        JsonPatch patch = Patches.diff(a, b);
         System.out.println("patch=" + patch.toJson());
 
         List<Integer> c = Sjf4j.global().deepCopy(a);

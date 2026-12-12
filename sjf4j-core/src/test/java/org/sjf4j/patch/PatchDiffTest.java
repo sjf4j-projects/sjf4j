@@ -20,8 +20,8 @@ import java.util.OptionalInt;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.sjf4j.patch.Patches.ArrayDiff.INDEXED;
-import static org.sjf4j.patch.Patches.ArrayDiff.MYERS;
+import static org.sjf4j.patch.Patches.DiffStrategy.INDEXED;
+import static org.sjf4j.patch.Patches.DiffStrategy.MYERS;
 
 class PatchDiffTest {
 
@@ -33,8 +33,8 @@ class PatchDiffTest {
         return (PatchOperation) patch.getNode(index);
     }
 
-    private static void assertRoundTrip(Object source, Object target, Patches.ArrayDiff algorithm) {
-        JsonPatch patch = JsonPatch.diff(source, target, algorithm);
+    private static void assertRoundTrip(Object source, Object target, Patches.DiffStrategy algorithm) {
+        JsonPatch patch = Patches.diff(source, target, algorithm);
         assertTrue(Nodes.equals(target, patch.copyApply(source)),
                 () -> "source=" + Nodes.inspect(source) + ", target=" + Nodes.inspect(target)
                         + ", patch=" + patch.toJson());
@@ -44,15 +44,15 @@ class PatchDiffTest {
     void frontAndMiddleInsertionsAndDeletionsKeepEqualRuns() {
         List<Object> source = list(1, 2, 3, 4, 5);
         List<Object> target = list(0, 1, 2, 9, 3, 4, 5);
-        JsonPatch patch = JsonPatch.diff(source, target, MYERS);
+        JsonPatch patch = Patches.diff(source, target, MYERS);
         assertEquals(2, patch.size());
         assertEquals(PatchOperation.STD_ADD, op(patch, 0).getOp());
         assertEquals("/0", op(patch, 0).getPath().toString());
         assertEquals("/3", op(patch, 1).getPath().toString());
-        assertTrue(JsonPatch.diff(source, target).size() > patch.size());
-        assertEquals(JsonPatch.diff(source, target).toJson(), JsonPatch.diff(source, target, INDEXED).toJson());
+        assertTrue(Patches.diff(source, target).size() > patch.size());
+        assertEquals(Patches.diff(source, target).toJson(), Patches.diff(source, target, INDEXED).toJson());
         assertRoundTrip(source, target, MYERS);
-        JsonPatch reverse = JsonPatch.diff(target, source, MYERS);
+        JsonPatch reverse = Patches.diff(target, source, MYERS);
         assertEquals(2, reverse.size());
         assertEquals(PatchOperation.STD_REMOVE, op(reverse, 0).getOp());
         assertRoundTrip(target, source, MYERS);
@@ -66,7 +66,7 @@ class PatchDiffTest {
         JsonObject changed = JsonObject.of("x", replacement, "keep", 2);
         JsonArray source = JsonArray.of(0, old, 3);
         JsonArray target = JsonArray.of(0, changed, 3);
-        JsonPatch patch = JsonPatch.diff(source, target, MYERS);
+        JsonPatch patch = Patches.diff(source, target, MYERS);
         assertEquals(1, patch.size());
         assertEquals("/1/x", op(patch, 0).getPath().toString());
         assertEquals(PatchOperation.STD_REPLACE, op(patch, 0).getOp());
@@ -78,9 +78,9 @@ class PatchDiffTest {
     void equalityAnchorsUseObntNotJavaEquals() {
         Object source = Optional.of(list(OptionalInt.of(1), Optional.empty(), 3L));
         Object target = JsonArray.of(1L, null, 3.0);
-        assertTrue(JsonPatch.diff(source, target, MYERS).isEmpty());
+        assertTrue(Patches.diff(source, target, MYERS).isEmpty());
         Object value = Optional.of(JsonObject.of("x", 8));
-        JsonPatch patch = JsonPatch.diff(source, JsonArray.of(value, 1L, null, 3.0), MYERS);
+        JsonPatch patch = Patches.diff(source, JsonArray.of(value, 1L, null, 3.0), MYERS);
         assertEquals(1, patch.size());
         assertSame(value, op(patch, 0).getValue());
         assertRoundTrip(source, JsonArray.of(value, 1L, null, 3.0), MYERS);
@@ -105,8 +105,8 @@ class PatchDiffTest {
             for (int j = 0; j < n; j++) source.add(random.nextInt(5));
             for (int j = 0; j < m; j++) target.add(random.nextInt(5));
             assertRoundTrip(source, target, MYERS);
-            assertEquals(JsonPatch.diff(source, target, MYERS).toJson(),
-                    JsonPatch.diff(source, target, MYERS).toJson());
+            assertEquals(Patches.diff(source, target, MYERS).toJson(),
+                    Patches.diff(source, target, MYERS).toJson());
         }
     }
 
@@ -118,11 +118,11 @@ class PatchDiffTest {
             source.add(i);
             target.add(i + 1000);
         }
-        assertEquals(JsonPatch.diff(source, target, INDEXED).toJson(),
-                JsonPatch.diff(source, target, MYERS).toJson());
+        assertEquals(Patches.diff(source, target, INDEXED).toJson(),
+                Patches.diff(source, target, MYERS).toJson());
         assertRoundTrip(source, target, MYERS);
-        assertEquals(JsonPatch.diff(source, list(), INDEXED).toJson(),
-                JsonPatch.diff(source, list(), MYERS).toJson());
+        assertEquals(Patches.diff(source, list(), INDEXED).toJson(),
+                Patches.diff(source, list(), MYERS).toJson());
     }
 
     @Test
@@ -130,31 +130,31 @@ class PatchDiffTest {
         List<Object> source = new ArrayList<>(Collections.nCopies(32769, 1));
         List<Object> target = new ArrayList<>(source);
         target.set(100, 2);
-        JsonPatch patch = JsonPatch.diff(source, target, MYERS);
+        JsonPatch patch = Patches.diff(source, target, MYERS);
         assertEquals(1, patch.size());
-        assertEquals(JsonPatch.diff(source, target, INDEXED).toJson(), patch.toJson());
+        assertEquals(Patches.diff(source, target, INDEXED).toJson(), patch.toJson());
     }
 
     @Test
     void fixedArraysAndSetsNeverReceivePositionalInsertOrRemove() {
-        for (Patches.ArrayDiff algorithm : Patches.ArrayDiff.values()) {
+        for (Patches.DiffStrategy algorithm : Patches.DiffStrategy.values()) {
             int[] source = {1, 2, 3};
             int[] target = {2, 3, 1};
-            JsonPatch patch = JsonPatch.diff(source, target, algorithm);
+            JsonPatch patch = Patches.diff(source, target, algorithm);
             for (int i = 0; i < patch.size(); i++) {
                 assertEquals(PatchOperation.STD_REPLACE, op(patch, i).getOp());
             }
             assertArrayEquals(target, (int[]) patch.copyApply(source));
 
             Object shorter = Optional.of(new int[]{2, 3});
-            JsonPatch resize = JsonPatch.diff(Optional.of(source), shorter, algorithm);
+            JsonPatch resize = Patches.diff(Optional.of(source), shorter, algorithm);
             assertEquals(1, resize.size());
             assertEquals("", op(resize, 0).getPath().toString());
             assertSame(shorter, op(resize, 0).getValue());
 
             Object set = Optional.of(new LinkedHashSet<>(Arrays.asList(1, 2)));
-            assertTrue(JsonPatch.diff(set, list(1L, 2L), algorithm).isEmpty());
-            JsonPatch reorder = JsonPatch.diff(set, list(2, 1), algorithm);
+            assertTrue(Patches.diff(set, list(1L, 2L), algorithm).isEmpty());
+            JsonPatch reorder = Patches.diff(set, list(2, 1), algorithm);
             assertEquals(1, reorder.size());
             assertEquals(PatchOperation.STD_REPLACE, op(reorder, 0).getOp());
             assertEquals("", op(reorder, 0).getPath().toString());
@@ -163,7 +163,7 @@ class PatchDiffTest {
 
     @Test
     void ordinaryObjectDiffAndWrappedCodecObjectsKeepTheirContracts() {
-        for (Patches.ArrayDiff algorithm : Patches.ArrayDiff.values()) {
+        for (Patches.DiffStrategy algorithm : Patches.DiffStrategy.values()) {
             Map<String, Object> source = new LinkedHashMap<>();
             source.put("remove", 1);
             source.put("change", list(1, 2, 3));
@@ -176,7 +176,7 @@ class PatchDiffTest {
             first.when = Instant.ofEpochMilli(1234);
             Event second = new Event();
             second.when = Instant.ofEpochMilli(5678);
-            JsonPatch patch = JsonPatch.diff(Optional.of(first), Optional.of(second), algorithm);
+            JsonPatch patch = Patches.diff(Optional.of(first), Optional.of(second), algorithm);
             assertEquals(1, patch.size());
             assertEquals("/when", op(patch, 0).getPath().toString());
             assertSame(second.when, op(patch, 0).getValue());
@@ -196,14 +196,14 @@ class PatchDiffTest {
         source.when = Instant.ofEpochMilli(1234);
         Event target = new Event();
         target.when = Instant.ofEpochMilli(5678);
-        for (Patches.ArrayDiff algorithm : Patches.ArrayDiff.values()) {
+        for (Patches.DiffStrategy algorithm : Patches.DiffStrategy.values()) {
             Map<String, Object> equal = new LinkedHashMap<>();
             equal.put("when", 1234L);
             equal.put("count", 0L);
             assertTrue(Nodes.equals(source, equal));
-            assertTrue(JsonPatch.diff(source, equal, algorithm).isEmpty());
-            assertTrue(JsonPatch.diff(equal, source, algorithm).isEmpty());
-            JsonPatch patch = JsonPatch.diff(source, target, algorithm);
+            assertTrue(Patches.diff(source, equal, algorithm).isEmpty());
+            assertTrue(Patches.diff(equal, source, algorithm).isEmpty());
+            JsonPatch patch = Patches.diff(source, target, algorithm);
             assertEquals(1, patch.size());
             assertEquals("/when", op(patch, 0).getPath().toString());
             assertSame(target.when, op(patch, 0).getValue());
@@ -211,7 +211,7 @@ class PatchDiffTest {
 
             equal.put("when", source.when);
             assertFalse(Nodes.equals(equal, source));
-            JsonPatch cross = JsonPatch.diff(equal, source, algorithm);
+            JsonPatch cross = Patches.diff(equal, source, algorithm);
             assertEquals(1, cross.size());
             assertEquals("", op(cross, 0).getPath().toString());
             assertSame(source, op(cross, 0).getValue());
@@ -221,17 +221,17 @@ class PatchDiffTest {
 
     @Test
     void rootNullAndMissingObjectMembersRetainExistingContract() {
-        for (Patches.ArrayDiff algorithm : Patches.ArrayDiff.values()) {
-            assertEquals(PatchOperation.STD_ADD, op(JsonPatch.diff(null, Optional.empty(), algorithm), 0).getOp());
-            assertEquals(PatchOperation.STD_REMOVE, op(JsonPatch.diff(Optional.empty(), null, algorithm), 0).getOp());
+        for (Patches.DiffStrategy algorithm : Patches.DiffStrategy.values()) {
+            assertEquals(PatchOperation.STD_ADD, op(Patches.diff(null, Optional.empty(), algorithm), 0).getOp());
+            assertEquals(PatchOperation.STD_REMOVE, op(Patches.diff(Optional.empty(), null, algorithm), 0).getOp());
             JsonObject source = new JsonObject();
             JsonObject target = JsonObject.of("a/b~c", null);
-            JsonPatch patch = JsonPatch.diff(source, target, algorithm);
+            JsonPatch patch = Patches.diff(source, target, algorithm);
             assertEquals(1, patch.size());
             assertEquals("/a~1b~0c", op(patch, 0).getPath().toString());
             assertRoundTrip(source, target, algorithm);
             assertRoundTrip(target, source, algorithm);
         }
-        assertThrows(NullPointerException.class, () -> JsonPatch.diff(1, 2, null));
+        assertThrows(NullPointerException.class, () -> Patches.diff(1, 2, null));
     }
 }
