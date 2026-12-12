@@ -759,8 +759,12 @@ Scalar checks (type, const/enum, string length, pattern, format, numeric
 bounds and multipleOf) are lowered from the Registry's planned Evaluators,
 not reinterpreted from keyword JSON. SchemaPlan remains the Runtime execution
 plan and exposes a read-only evaluator view for compile-time consumers.
-The current structural/applicator compilation and whole-method fallback
-boundaries are unchanged. Mandatory format assertions continue to fall back.
+Reference targets and applicator branches are consumed directly from the
+bound Evaluators and child SchemaPlans, including dynamic scope selection.
+OneOf discriminator proofs use the same planned type, required, property
+and enum constraints. No synthetic sibling or isolated oneOf schema is built.
+Structural keyword lowering and static evaluated-coverage projection remain
+separate migration steps; whole-method fallback boundaries are retained. Mandatory format assertions continue to fall back.
 
 Compiled unit: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.

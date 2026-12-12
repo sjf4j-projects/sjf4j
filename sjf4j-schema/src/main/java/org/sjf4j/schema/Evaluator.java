@@ -80,6 +80,9 @@ public interface Evaluator {
 
         }
 
+        /** Target bound by SchemaPlanner before the plan is published. */
+        public SchemaPlan target() { return plan; }
+
         @Override
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (plan != null) {
@@ -113,6 +116,13 @@ public interface Evaluator {
             this.keywordPs = keywordPs;
             this.schemaUri = schemaUri;
             this.ref = ref;
+        }
+
+        public String keyword() { return ((PathSegment.Name) keywordPs).name; }
+
+        /** Resolves the already-bound target in an outermost-first lexical scope. */
+        public SchemaPlan target(Iterator<SchemaPlan> outerToInner) {
+            return SchemaPlan.findDynamicTarget(initialPlan, dynamicAnchorName, outerToInner);
         }
 
         @Override
@@ -698,6 +708,11 @@ public interface Evaluator {
             this.additionalPropertiesPlan = additionalPropertiesPlan;
         }
 
+        /** The planned schema for an explicitly named property, if present. */
+        public SchemaPlan property(String name) {
+            return properties == null ? null : properties.get(name);
+        }
+
         /**
          * Validates properties, patternProperties, and additionalProperties.
          * <p>
@@ -830,6 +845,13 @@ public interface Evaluator {
             this.required = required;
             this.dependentRequired = dependentRequired;
         }
+        public boolean requires(String name) {
+            if (required != null) {
+                for (String key : required) if (key.equals(name)) return true;
+            }
+            return false;
+        }
+
         /**
          * Validates required and dependentRequired keys.
          */
@@ -1274,6 +1296,10 @@ public interface Evaluator {
             this.elsePlan = elsePlan;
         }
 
+        public SchemaPlan ifPlan() { return ifPlan; }
+        public SchemaPlan thenPlan() { return thenPlan; }
+        public SchemaPlan elsePlan() { return elsePlan; }
+
         /**
          * Applies then/else depending on whether if schema matches.
          */
@@ -1322,6 +1348,10 @@ public interface Evaluator {
         public AllOfEvaluator(SchemaPlan[] allOfPlans) {
             this.allOfPlans = allOfPlans;
         }
+        public List<SchemaPlan> plans() {
+            return Collections.unmodifiableList(Arrays.asList(allOfPlans));
+        }
+
         /**
          * Requires all subschemas to match.
          * <p>
@@ -1371,6 +1401,10 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.anyOfPlans = anyOfPlans;
         }
+        public List<SchemaPlan> plans() {
+            return Collections.unmodifiableList(Arrays.asList(anyOfPlans));
+        }
+
         /**
          * Requires at least one subschema to match.
          * <p>
@@ -1433,6 +1467,10 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.oneOfPlans = oneOfPlans;
         }
+        public List<SchemaPlan> plans() {
+            return Collections.unmodifiableList(Arrays.asList(oneOfPlans));
+        }
+
         /**
          * Requires exactly one subschema to match.
          * <p>
@@ -1497,6 +1535,8 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.notPlan = notPlan;
         }
+        public SchemaPlan plan() { return notPlan; }
+
         /**
          * Fails when the subschema matches.
          */
