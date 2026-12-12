@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 
 
 /**
@@ -53,7 +54,7 @@ public final class SchemaPlanner {
         int dynamicRefStart = context.dynamicRefEvaluators.size();
         try {
             SchemaDialect dialect = _resolveDialect(schema, registry.getDefaultDialect());
-            Map<String, Boolean> vocabulary = _resolveVocabulary(schema, null, registry,
+            Map<String, Boolean> vocabulary = _resolveVocabulary(schema, null, context,
                     resourceUri, PathSegment.Root.INSTANCE);
             plan = _buildPlan(schema, resource, PathSegment.Root.INSTANCE,
                     new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary);
@@ -72,7 +73,12 @@ public final class SchemaPlanner {
 
     /** Plans an uncached resource and publishes it only after fragment resolution succeeds. */
     static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment) {
-        PlanningContext context = new PlanningContext(registry);
+        return resolve(registry, id, fragment, null);
+    }
+
+    static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment,
+                              Function<URI, JsonSchema> loader) {
+        PlanningContext context = new PlanningContext(registry, loader);
         SchemaPlan root = _resolveResource(id, context);
         SchemaPlan plan = SchemaRegistry.resolveFragmentOrThrow(root, fragment);
         if (plan == null) return null;
@@ -89,6 +95,12 @@ public final class SchemaPlanner {
         if (plan != null) return plan;
 
         SchemaResource resource = registry.findResource(id);
+        if (resource == null) {
+            context.loadResource(id);
+            plan = registry.findPlan(id);
+            if (plan != null) return plan;
+            resource = registry.findResource(id);
+        }
         if (resource == null) {
             return registry == GlobalSchemas.REGISTRY
                     ? null : GlobalSchemas.REGISTRY.resolve(id, null);
@@ -660,7 +672,7 @@ public final class SchemaPlanner {
         } else {
             ObjectSchema os = (ObjectSchema) schema;
             SchemaDialect dialect = _resolveDialect(os, inheritedDialect);
-            Map<String, Boolean> vocabulary = _resolveVocabulary(os, inheritedVocabulary, context.registry, resourceUri, ps);
+            Map<String, Boolean> vocabulary = _resolveVocabulary(os, inheritedVocabulary, context, resourceUri, ps);
 
             String id = SchemaUtil.stripFragment(os.getId());
             String ref = os.getString("$ref");
@@ -747,7 +759,7 @@ public final class SchemaPlanner {
 
     private static Map<String, Boolean> _resolveVocabulary(ObjectSchema schema,
                                                             Map<String, Boolean> inheritedVocabulary,
-                                                            SchemaRegistry registry,
+                                                            PlanningContext context,
                                                             URI resourceUri,
                                                             PathSegment ps) {
         Map<String, Boolean> vocabulary = schema.getVocabulary();
@@ -755,7 +767,9 @@ public final class SchemaPlanner {
 
         String schemaUri = schema.getString("$schema");
         if (schemaUri != null) {
+            SchemaRegistry registry = context.registry;
             String id = SchemaUtil.normalizeUriKey(URI.create(schemaUri));
+            context.loadResource(id);
             SchemaResource resource = registry.findResource(id);
             if (resource == null && registry.findPlan(id) == null) {
                 resource = GlobalSchemas.REGISTRY.findResource(id);
