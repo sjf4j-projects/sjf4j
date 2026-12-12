@@ -394,8 +394,10 @@ public final class SchemaPlanner {
         SchemaPlan containsPlan = _allowsKeyword(dialect, vocabulary, "contains")
                 ? _buildPlanByKey("contains", schema, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary)
                 : null;
-        Integer minContains = schema.getInt("minContains");
-        Integer maxContains = schema.getInt("maxContains");
+        Integer minContains = _allowsKeyword(dialect, vocabulary, "minContains")
+                ? schema.getInt("minContains") : null;
+        Integer maxContains = _allowsKeyword(dialect, vocabulary, "maxContains")
+                ? schema.getInt("maxContains") : null;
         if ((_allowsKeyword(dialect, vocabulary, "contains") || _allowsKeyword(dialect, vocabulary, "minContains")) &&
                 (containsPlan != null || minContains != null || maxContains != null)) {
             evaluators.add(new Evaluator.ContainsEvaluator(

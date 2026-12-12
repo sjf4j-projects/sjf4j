@@ -63,16 +63,6 @@ public interface Evaluator {
      * --------------------------------------------------------------
      */
 
-    /** Defensive dependency snapshot, including each mutable name array. */
-    static Map<String, String[]> copyRequired(Map<String, String[]> source) {
-        if (source == null) return Collections.emptyMap();
-        Map<String, String[]> copy = new LinkedHashMap<>();
-        for (Map.Entry<String, String[]> entry : source.entrySet()) {
-            copy.put(entry.getKey(), entry.getValue().clone());
-        }
-        return copy;
-    }
-
     // $ref
     final class RefEvaluator implements Evaluator {
         final PathSegment keywordPs;
@@ -891,6 +881,16 @@ public interface Evaluator {
             return copyRequired(dependentRequired);
         }
 
+        /** Defensive dependency snapshot, including each mutable name array. */
+        static Map<String, String[]> copyRequired(Map<String, String[]> source) {
+            if (source == null) return Collections.emptyMap();
+            Map<String, String[]> copy = new LinkedHashMap<>();
+            for (Map.Entry<String, String[]> entry : source.entrySet()) {
+                copy.put(entry.getKey(), entry.getValue().clone());
+            }
+            return copy;
+        }
+
         /**
          * Validates required and dependentRequired keys.
          */
@@ -949,7 +949,7 @@ public interface Evaluator {
             this.dependentPlans = dependentPlans;
         }
         public Map<String, String[]> dependentRequired() {
-            return copyRequired(dependentRequired);
+            return RequiredEvaluator.copyRequired(dependentRequired);
         }
 
         public Map<String, SchemaPlan> dependentPlans() {

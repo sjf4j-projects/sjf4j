@@ -81,13 +81,15 @@ final class ObjectCompiler {
                 ? Collections.emptyMap() : propertyEvaluator.patternProperties();
         SchemaPlan additional = propertyEvaluator == null ? null : propertyEvaluator.additionalPropertiesPlan();
         String additionalKeyword = additional == null ? "unevaluatedProperties" : "additionalProperties";
-        Set<String> coveredNames = new LinkedHashSet<>(propertyMap.keySet());
-        Set<String> coveredPatterns = new LinkedHashSet<>(patternMap.keySet());
+        Set<String> coveredNames = propertyMap.keySet();
+        Set<String> coveredPatterns = patternMap.keySet();
         if (additional == null && unevaluated != null) {
             if (coverage != null && coverage.object) {
                 if (coverage.allCovered) unevaluated = null;
                 else {
+                    coveredNames = new LinkedHashSet<>(coveredNames);
                     coveredNames.addAll(coverage.names);
+                    coveredPatterns = new LinkedHashSet<>(coveredPatterns);
                     coveredPatterns.addAll(coverage.patterns);
                 }
             }
@@ -95,8 +97,6 @@ final class ObjectCompiler {
         }
         boolean rejectAdditional = additional != null && additional.schema() instanceof BooleanSchema
                 && !((BooleanSchema) additional.schema()).booleanValue();
-        // Type is an independent scalar assertion enforced by SchemaCompiler.
-        boolean typeRequired = false;
         if (!dynamic && hasHiddenNodeMembers(type)) return null;
         if (!dynamic && (!coveredPatterns.isEmpty() || propertyNames != null
                 || dependent != null || legacy != null
@@ -131,21 +131,21 @@ final class ObjectCompiler {
         String[] required = requiredEvaluator == null ? new String[0] : requiredEvaluator.required();
         if (!dynamic) {
             for (String name : required) {
-                if (!javaProperties.containsKey(name)) return missingObjectConstraint(rootUri, typeRequired, "required");
+                if (!javaProperties.containsKey(name)) return missingObjectConstraint(rootUri, "required");
             }
         }
         List<SchemaCheck.DependentRequired> dependencies = new ArrayList<>();
         if (requiredEvaluator != null && !compileDependentRequired(requiredEvaluator.dependentRequired(),
                 dynamic, javaProperties, rootUri, "dependentRequired", dependencies))
-            return missingObjectConstraint(rootUri, typeRequired, "dependentRequired");
+            return missingObjectConstraint(rootUri, "dependentRequired");
         if (legacy != null && !compileDependentRequired(legacy.dependentRequired(),
                 dynamic, javaProperties, rootUri, "dependencies", dependencies))
-            return missingObjectConstraint(rootUri, typeRequired, "dependencies");
+            return missingObjectConstraint(rootUri, "dependencies");
         SchemaCheck additionalCheck = null;
         if (additional != null) {
             if (additional.schema() instanceof BooleanSchema) {
                 if (!dynamic && rejectAdditional && !coveredNames.containsAll(javaProperties.keySet()))
-                    return missingObjectConstraint(rootUri, typeRequired, additionalKeyword);
+                    return missingObjectConstraint(rootUri, additionalKeyword);
             } else {
                 additionalCheck = schemaCompiler.compileValue(snapshot, additional, elementValue, depth + 1);
                 if (additionalCheck == null || additionalCheck.hasFallback()) return null;
@@ -169,8 +169,7 @@ final class ObjectCompiler {
         }
 
         List<SchemaCheck.PropertyCheck> properties = new ArrayList<SchemaCheck.PropertyCheck>();
-        int directCount = (typeRequired && propertyMap.isEmpty() ? 1 : 0)
-                + (propertyNamesCheck != null && propertyNamesCheck.kind != SchemaCheck.Kind.PASS ? 1 : 0)
+        int directCount = (propertyNamesCheck != null && propertyNamesCheck.kind != SchemaCheck.Kind.PASS ? 1 : 0)
                 + (!dependentSchemaChecks.isEmpty() ? 1 : 0)
                 + (additionalCheck != null ? 1 : 0)
                 + (!patternChecks.isEmpty() ? 1 : 0)
@@ -226,12 +225,12 @@ final class ObjectCompiler {
         // can bypass generic Nodes dispatch while preserving dynamic keys.
         boolean jsonObject = dynamic && type != null && (context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JSON_OBJECT
                 || context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO);
-        return new SchemaCheck.ObjectCheck(dynamic, jsonObject, typeRequired,
+        return new SchemaCheck.ObjectCheck(dynamic, jsonObject, false,
                 rejectAdditional, additionalCheck, patternChecks,
                 propertyNamesCheck, dependentSchemaChecks,
                 elementValue, minProperties, maxProperties, dynamic ? -1 : javaProperties.size(),
                 new ArrayList<String>(coveredNames), requiredChecks, dependencies, properties,
-                typeRequired ? SchemaCompiler.diagnostic(rootUri, "type") : null,
+                null, // type is compiled independently
                 minProperties == null ? null : SchemaCompiler.diagnostic(rootUri, "minProperties"),
                 maxProperties == null ? null : SchemaCompiler.diagnostic(rootUri, "maxProperties"),
                 required.length == 0 ? null : SchemaCompiler.diagnostic(rootUri, "required"),
@@ -267,10 +266,11 @@ final class ObjectCompiler {
         return true;
     }
 
-    private static SchemaCheck missingObjectConstraint(String uri, boolean typeRequired, String keyword) {
-        SchemaCheck.Diagnostic diagnostic = SchemaCompiler.diagnostic(uri, keyword);
-        if (typeRequired) return new SchemaCheck.Reject(diagnostic);
-        return new SchemaCheck.TypeCheck(Collections.singletonList("null"), diagnostic);
+    private static SchemaCheck missingObjectConstraint(String uri, String keyword) {
+        // The object shape guard excludes non-objects. A complete POJO
+        // projection with a missing required key cannot satisfy the assertion.
+        return new SchemaCheck.TypeCheck(Collections.singletonList("null"),
+                SchemaCompiler.diagnostic(uri, keyword));
     }
 
     /**

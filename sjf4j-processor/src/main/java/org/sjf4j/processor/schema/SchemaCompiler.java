@@ -464,7 +464,7 @@ final class SchemaCompiler {
                 case "required": case "additionalProperties": case "minProperties":
                 case "maxProperties": case "dependentRequired": case "dependentSchemas":
                 case "dependencies":
-
+                    break;
                 default:
                     // Never omit an unsupported keyword while compiling others.
                     if ("$dynamicRef".equals(keyword) || "$recursiveRef".equals(keyword)) {
@@ -505,12 +505,14 @@ final class SchemaCompiler {
                     ? value : SchemaValue.dynamic();
             SchemaCheck check = arrays.compile(snapshot, semanticPlan, coverage, arrayValue, depth);
             if (check == null) return null;
-            checks.add(new SchemaCheck.ShapeGuard("ARRAY", arrayValue, check));
+            if (check.kind != SchemaCheck.Kind.PASS)
+                checks.add(new SchemaCheck.ShapeGuard("ARRAY", arrayValue, check));
         }
         if (object && value.externalAdapter != null) {
             SchemaCheck check = objects.compileNested(value.type, snapshot, semanticPlan, coverage, depth);
             if (check == null) return null;
-            checks.add(new SchemaCheck.ShapeGuard("OBJECT", value, check));
+            if (check.kind != SchemaCheck.Kind.PASS)
+                checks.add(new SchemaCheck.ShapeGuard("OBJECT", value, check));
         } else if (object) {
             // Analyze the entire object-keyword scope with a representation-
             // neutral value first. A final POJO's missing or constant property
@@ -531,7 +533,8 @@ final class SchemaCompiler {
                     check = optimized;
                 }
             }
-            checks.add(new SchemaCheck.ShapeGuard("OBJECT", value, check));
+            if (check.kind != SchemaCheck.Kind.PASS)
+                checks.add(new SchemaCheck.ShapeGuard("OBJECT", value, check));
         }
         if (checks.isEmpty()) return new SchemaCheck.Pass();
         return checks.size() == 1 ? checks.get(0) : new SchemaCheck.AllCheck(checks);

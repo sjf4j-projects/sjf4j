@@ -120,6 +120,11 @@ class CompiledValidatorLegacyDraftTest {
         assertTrue(compiled.ignoresNewKeywords07(List.of(1)));
         assertFalse(compiled.contains07(List.of()));
         assertTrue(compiled.contains2019(List.of()));
+        // The shared planner must ignore minContains/maxContains in Draft-07,
+        // not rely on a second dialect filter in the annotation processor.
+        assertParity("{\"$schema\":\"" + DRAFT_07
+                + "\",\"contains\":{\"type\":\"integer\"},\"minContains\":0}",
+                compiled::contains07, List.of(), List.of("x"), List.of(1), List.of(1, 2));
         assertTrue(compiled.ref07("x"));
         assertFalse(compiled.ref07(1));
         assertFalse(compiled.ref2019("x"));
