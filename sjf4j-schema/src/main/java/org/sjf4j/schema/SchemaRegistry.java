@@ -353,7 +353,8 @@ public class SchemaRegistry {
         Set<SchemaPlan> seen = Collections.newSetFromMap(new IdentityHashMap<SchemaPlan, Boolean>());
         List<SchemaPlan> plans = new ArrayList<>();
         for (SchemaPlan root : byIdPlans.values()) {
-            if (seen.add(root)) plans.add(root);
+            if (!seen.add(root)) continue;
+            plans.add(root);
             if (root.byPathPlans == null) continue;
             for (SchemaPlan plan : root.byPathPlans.values()) {
                 if (seen.add(plan)) plans.add(plan);
