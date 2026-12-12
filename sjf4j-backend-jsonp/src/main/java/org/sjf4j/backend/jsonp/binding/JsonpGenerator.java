@@ -109,7 +109,12 @@ public final class JsonpGenerator extends StreamingGenerator {
         writeNativeNumber(generator, Asserts.notNull(value, "value"));
     }
 
-    /** Shared Number dispatch on the native writer, including nullable compiled roots. */
+    /**
+     * Shared Number dispatch on the native writer, including nullable compiled roots.
+     * @param generator the native writer
+     * @param value the number to write, or null
+     * @throws IOException if writing fails
+     */
     public static void writeNativeNumber(JsonGenerator generator, Number value) throws IOException {
         if (value == null) { generator.writeNull(); return; }
         if (value instanceof Integer) generator.write(value.intValue());

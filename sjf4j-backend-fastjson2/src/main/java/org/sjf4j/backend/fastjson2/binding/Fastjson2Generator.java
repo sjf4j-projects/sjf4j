@@ -162,7 +162,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
         writeNativeLocalTime(writer, value);
     }
 
-    /** Shared native write for runtime and generated bindings. */
+    /**
+     * Shared native write for runtime and generated bindings.
+     * @param writer the native writer
+     * @param value the local time to write
+     */
     public static void writeNativeLocalTime(JSONWriter writer, LocalTime value) {
         // LocalTime.toString() omits seconds for whole-minute times,
         // whereas Fastjson2 always writes HH:mm:ss.
@@ -193,7 +197,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
         writeNativeOffsetDateTime(writer, value);
     }
 
-    /** Shared native write for runtime and generated bindings. */
+    /**
+     * Shared native write for runtime and generated bindings.
+     * @param writer the native writer
+     * @param value the offset date-time to write
+     */
     public static void writeNativeOffsetDateTime(JSONWriter writer, OffsetDateTime value) {
         if (value == null) {
             writer.writeNull();
@@ -210,7 +218,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
         writeNativeOffsetTime(writer, value);
     }
 
-    /** Shared native write for runtime and generated bindings. */
+    /**
+     * Shared native write for runtime and generated bindings.
+     * @param writer the native writer
+     * @param value the offset time to write
+     */
     public static void writeNativeOffsetTime(JSONWriter writer, OffsetTime value) {
         if (value == null) {
             writer.writeNull();
@@ -226,7 +238,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
         writeNativeZonedDateTime(writer, value);
     }
 
-    /** Shared native write for runtime and generated bindings. */
+    /**
+     * Shared native write for runtime and generated bindings.
+     * @param writer the native writer
+     * @param value the zoned date-time to write
+     */
     public static void writeNativeZonedDateTime(JSONWriter writer, ZonedDateTime value) {
         // Fastjson2's native writer omits the numeric offset of region zones
         // (e.g. Europe/Paris); only fixed-offset zones can use it losslessly.
@@ -285,7 +301,11 @@ public final class Fastjson2Generator extends StreamingGenerator {
         writeNativeNumber(writer, value);
     }
 
-    /** Shared native write for runtime and generated bindings. */
+    /**
+     * Shared native write for runtime and generated bindings.
+     * @param writer the native writer
+     * @param value the number to write
+     */
     public static void writeNativeNumber(JSONWriter writer, Number value) {
         if (value == null) { writer.writeNull(); return; }
         if (value instanceof Integer) {

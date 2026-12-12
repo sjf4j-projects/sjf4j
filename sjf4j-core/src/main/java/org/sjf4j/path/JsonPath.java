@@ -1133,9 +1133,9 @@ public class JsonPath {
      * targets upsert {@link Map}/{@link JsonObject} members, including dynamic
       * JOJO members. Ordinary POJO targets require a settable declared property.
      * Array index targets write through
-     * {@link Nodes#putInArray(Object, int, Object)}, which replaces existing
+     * {@link org.sjf4j.Nodes#putInArray(Object, int, Object)}, which replaces existing
      * elements and appends when {@code idx == size}. Append targets write
-     * through {@link Nodes#addInArray(Object, Object)}. POJO property writes
+     * through {@link org.sjf4j.Nodes#addInArray(Object, Object)}. POJO property writes
      * return {@code null} because they avoid reading the old value.
      *
      * @throws NodeException when the parent container does not exist or the last
@@ -1178,7 +1178,7 @@ public class JsonPath {
      * append segments. Missing containers are created based on inferred static
      * type. Only Java null and empty Optional slots are materialized; native JSON null
      * nodes are existing scalar nodes and cannot be traversed for writing.
-     * Intermediate array indexes use {@link Nodes#putInArray(Object, int, Object)}
+     * Intermediate array indexes use {@link org.sjf4j.Nodes#putInArray(Object, int, Object)}
      * semantics when a missing container is written back: existing indexes are
      * replaced and {@code index == size} appends for appendable arrays.
      * Once the parent container exists, the final write follows the same last-

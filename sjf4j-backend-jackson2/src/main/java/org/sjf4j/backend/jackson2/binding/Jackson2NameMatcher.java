@@ -40,7 +40,11 @@ public final class Jackson2NameMatcher extends NameMatcher {
         }
     }
 
-    /** Returns the prepared name for a known property index. */
+    /**
+     * Returns the prepared name for a known property index.
+     * @param index the property index
+     * @return the prepared name
+     */
     public SerializableString serializedName(int index) {
         return serializedNames[index];
     }

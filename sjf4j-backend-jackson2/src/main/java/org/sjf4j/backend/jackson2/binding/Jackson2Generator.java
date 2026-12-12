@@ -114,7 +114,11 @@ public final class Jackson2Generator extends StreamingGenerator {
         generator.writeString(value);
     }
 
-    /** Writes a prepared non-null string value. */
+    /**
+     * Writes a prepared non-null string value.
+     * @param value the prepared string
+     * @throws IOException if writing fails
+     */
     public void writeEncodedString(Jackson2CompiledString value) throws IOException {
         generator.writeString(value.serialized);
     }

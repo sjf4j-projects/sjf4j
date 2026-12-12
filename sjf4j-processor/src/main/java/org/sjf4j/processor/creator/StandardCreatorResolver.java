@@ -103,8 +103,8 @@ public final class StandardCreatorResolver {
     }
 
     /**
-     * Binding-specific creator selection. Explicit @NodeCreator or Jackson 2/3
-     * @JsonCreator wins over the no-args path. Unannotated argument constructors
+     * Binding-specific creator selection. Explicit {@code @NodeCreator} or Jackson 2/3
+     * {@code @JsonCreator} wins over the no-args path. Unannotated argument constructors
      * remain unsupported; mapper creator selection is unchanged.
      */
     public CreatorPlan resolveBinding(TypeMirror targetType, Consumer<String> error) {

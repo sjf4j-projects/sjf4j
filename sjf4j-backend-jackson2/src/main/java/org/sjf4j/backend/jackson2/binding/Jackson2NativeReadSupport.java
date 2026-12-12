@@ -62,55 +62,100 @@ public final class Jackson2NativeReadSupport {
         throw new IOException("expected string or null, but was " + token);
     }
 
-    /** Reads an already-selected UUID string without materializing an intermediate String. */
+    /**
+     * Reads an already-selected UUID string without materializing an intermediate String.
+     * @param parser the parser positioned on the value
+     * @return the UUID, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static UUID readUuid(JsonParser parser) throws IOException {
         if (!hasString(parser)) return null;
         return FastUuid.parseUUID(parser.getTextCharacters(), parser.getTextOffset(), parser.getTextLength());
     }
 
-    /** Reads an already-selected LocalDate string without materializing an intermediate String. */
+    /**
+     * Reads an already-selected LocalDate string without materializing an intermediate String.
+     * @param parser the parser positioned on the value
+     * @return the date, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static LocalDate readLocalDate(JsonParser parser) throws IOException {
         if (!hasString(parser)) return null;
         return FastLocalDate.parse(parser.getTextCharacters(), parser.getTextOffset(), parser.getTextLength());
     }
 
-    /** Reads an already-selected LocalTime string without materializing an intermediate String. */
+    /**
+     * Reads an already-selected LocalTime string without materializing an intermediate String.
+     * @param parser the parser positioned on the value
+     * @return the time, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static LocalTime readLocalTime(JsonParser parser) throws IOException {
         if (!hasString(parser)) return null;
         return FastLocalTime.parse(parser.getTextCharacters(), parser.getTextOffset(), parser.getTextLength());
     }
 
-    /** Reads an already-selected LocalDateTime string without materializing an intermediate String. */
+    /**
+     * Reads an already-selected LocalDateTime string without materializing an intermediate String.
+     * @param parser the parser positioned on the value
+     * @return the date-time, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static LocalDateTime readLocalDateTime(JsonParser parser) throws IOException {
         if (!hasString(parser)) return null;
         return FastLocalDateTime.parse(parser.getTextCharacters(), parser.getTextOffset(), parser.getTextLength());
     }
 
-    /** Reads an already-selected OffsetDateTime string without materializing an intermediate String. */
+    /**
+     * Reads an already-selected OffsetDateTime string without materializing an intermediate String.
+     * @param parser the parser positioned on the value
+     * @return the offset date-time, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static OffsetDateTime readOffsetDateTime(JsonParser parser) throws IOException {
         if (!hasString(parser)) return null;
         return FastOffsetDateTime.parse(parser.getTextCharacters(), parser.getTextOffset(), parser.getTextLength());
     }
 
-    /** Reads an already-selected OffsetTime string without materializing an intermediate String. */
+    /**
+     * Reads an already-selected OffsetTime string without materializing an intermediate String.
+     * @param parser the parser positioned on the value
+     * @return the offset time, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static OffsetTime readOffsetTime(JsonParser parser) throws IOException {
         if (!hasString(parser)) return null;
         return FastOffsetTime.parse(parser.getTextCharacters(), parser.getTextOffset(), parser.getTextLength());
     }
 
-    /** Reads an already-selected Instant string without materializing an intermediate String. */
+    /**
+     * Reads an already-selected Instant string without materializing an intermediate String.
+     * @param parser the parser positioned on the value
+     * @return the instant, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static Instant readInstant(JsonParser parser) throws IOException {
         if (!hasString(parser)) return null;
         return FastInstant.parse(parser.getTextCharacters(), parser.getTextOffset(), parser.getTextLength());
     }
 
-    /** Reads the ISO zoned date-time with the same format as the portable codec. */
+    /**
+     * Reads the ISO zoned date-time with the same format as the portable codec.
+     * @param parser the parser positioned on the value
+     * @return the zoned date-time, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static ZonedDateTime readZonedDateTime(JsonParser parser) throws IOException {
         String value = readString(parser);
         return value == null ? null : ZonedDateTime.parse(value);
     }
 
-    /** Reads a single UTF-16 code unit. */
+    /**
+     * Reads a single UTF-16 code unit.
+     * @param parser the parser positioned on the value
+     * @return the character
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static char readCharValue(JsonParser parser) throws IOException {
         if (!hasString(parser)) throw new BindingException("cannot read null as char");
         int length = parser.getTextLength();
@@ -120,12 +165,24 @@ public final class Jackson2NativeReadSupport {
         return parser.getTextCharacters()[parser.getTextOffset()];
     }
 
-    /** Reads a nullable Character. */
+    /**
+     * Reads a nullable Character.
+     * @param parser the parser positioned on the value
+     * @return the character, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static Character readChar(JsonParser parser) throws IOException {
         return parser.currentToken() == JsonToken.VALUE_NULL ? null : readCharValue(parser);
     }
 
-    /** Enum names, numeric ordinals and null follow the common Binding semantics. */
+    /**
+     * Enum names, numeric ordinals and null follow the common Binding semantics.
+     * @param <E> the enum type
+     * @param parser the parser positioned on the value
+     * @param type the enum class
+     * @return the enum constant, or null for JSON null
+     * @throws IOException if reading fails
+     */
     public static <E extends Enum<E>> E readEnum(JsonParser parser, Class<E> type) throws IOException {
         JsonToken token = parser.currentToken();
         if (token == JsonToken.VALUE_NULL) return null;
@@ -139,7 +196,13 @@ public final class Jackson2NativeReadSupport {
         throw new BindingException("cannot read enum '" + type.getName() + "' from token '" + token + "'");
     }
 
-    /** Reads raw OBNT from the current native token with the selected numeric precision. */
+    /**
+     * Reads raw OBNT from the current native token with the selected numeric precision.
+     * @param parser the parser positioned on the value
+     * @param exactNumbers whether to preserve exact numeric precision
+     * @return the raw value
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static Object readRaw(JsonParser parser, boolean exactNumbers) throws IOException {
         JsonToken token = parser.currentToken();
         if (token == null) throw new IOException("expected raw node, but was EOF");
@@ -156,7 +219,13 @@ public final class Jackson2NativeReadSupport {
         }
     }
 
-    /** Reads a raw object, leaving the native cursor on its closing token. */
+    /**
+     * Reads a raw object, leaving the native cursor on its closing token.
+     * @param parser the parser positioned on the value
+     * @param exactNumbers whether to preserve exact numeric precision
+     * @return the object, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static Map<String, Object> readRawObject(JsonParser parser, boolean exactNumbers) throws IOException {
         JsonToken token = parser.currentToken();
         if (token == JsonToken.VALUE_NULL) return null;
@@ -171,7 +240,13 @@ public final class Jackson2NativeReadSupport {
         return value;
     }
 
-    /** Reads a raw array, leaving the native cursor on its closing token. */
+    /**
+     * Reads a raw array, leaving the native cursor on its closing token.
+     * @param parser the parser positioned on the value
+     * @param exactNumbers whether to preserve exact numeric precision
+     * @return the array, or null for JSON null
+     * @throws IOException if the token is invalid or reading fails
+     */
     public static List<Object> readRawArray(JsonParser parser, boolean exactNumbers) throws IOException {
         JsonToken token = parser.currentToken();
         if (token == JsonToken.VALUE_NULL) return null;
