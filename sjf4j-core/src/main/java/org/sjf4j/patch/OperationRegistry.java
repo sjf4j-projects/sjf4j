@@ -55,12 +55,12 @@ public class OperationRegistry {
      *
      * @throws IllegalArgumentException if the name is empty or already registered
      */
-    public static void register(String opName, OperationHandler opHandler) {
-        Asserts.notNull(opName, "opName");
-        Asserts.notNull(opHandler, "opHandler");
-        if (opName.isEmpty()) throw new IllegalArgumentException("opName must not be empty");
-        if (OPERATION_CACHE.putIfAbsent(opName, opHandler) != null) {
-            throw new IllegalArgumentException("operation handler already registered for '" + opName + "'");
+    public static void register(String name, OperationHandler handler) {
+        Asserts.notNull(name, "name");
+        Asserts.notNull(handler, "handler");
+        if (name.isEmpty()) throw new IllegalArgumentException("name must not be empty");
+        if (OPERATION_CACHE.putIfAbsent(name, handler) != null) {
+            throw new IllegalArgumentException("operation handler already registered for '" + name + "'");
         }
     }
 
