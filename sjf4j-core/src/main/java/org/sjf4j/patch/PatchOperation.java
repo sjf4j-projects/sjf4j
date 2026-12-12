@@ -37,6 +37,9 @@ public final class PatchOperation {
     public static final String EXT_EXIST = "exist";
     public static final String EXT_ENSURE_PUT = "ensurePut";
 
+    private static final int FIELD_VALUE = 1;
+    private static final int FIELD_FROM = 2;
+
     private final String name;
     private final JsonPointer path;
     private Object value;                   // MISSING until supplied by binding
@@ -50,8 +53,14 @@ public final class PatchOperation {
     public PatchOperation(String op, JsonPointer path, Object value, JsonPointer from) {
         this.name = op;
         this.path = path;
-        this.value = value == NodeWalker.MISSING || value == null || !_ignoresValue(op) ? value : null;
-        this.from = from == null || _ignoresFrom(op) ? null : from;
+        // Resolve the fixed field policy once, only if a field may need discarding.
+        if (from != null || (value != null && value != NodeWalker.MISSING)) {
+            int fields = _fields(op);
+            if ((fields & FIELD_VALUE) == 0 && value != NodeWalker.MISSING) value = null;
+            if ((fields & FIELD_FROM) == 0) from = null;
+        }
+        this.value = value;
+        this.from = from;
     }
 
     // The value is a separately bound property: a creator argument would lose
@@ -66,7 +75,7 @@ public final class PatchOperation {
         String name = (String) op;
         JsonPointer pointer = _pointer(path, "path");
         // Ignore irrelevant from before attempting pointer conversion.
-        JsonPointer source = from == null || _ignoresFrom(name) ? null : _pointer(from, "from");
+        JsonPointer source = from == null || (_fields(name) & FIELD_FROM) == 0 ? null : _pointer(from, "from");
         return new PatchOperation(name, pointer, NodeWalker.MISSING, source);
     }
 
@@ -88,59 +97,39 @@ public final class PatchOperation {
         if (this.value != NodeWalker.MISSING) {
             throw new PatchException("patch operation value is already assigned");
         }
-        this.value = value == null || !_ignoresValue(name) ? value : null;
+        this.value = value == null || (_fields(name) & FIELD_VALUE) != 0 ? value : null;
     }
 
-    private static boolean _ignoresFrom(String op) {
-        return STD_ADD.equals(op) || STD_REMOVE.equals(op) || STD_REPLACE.equals(op)
-                || STD_TEST.equals(op) || EXT_EXIST.equals(op) || EXT_ENSURE_PUT.equals(op);
-    }
-
-    private static boolean _ignoresValue(String op) {
-        return STD_REMOVE.equals(op) || STD_COPY.equals(op)
-                || STD_MOVE.equals(op) || EXT_EXIST.equals(op);
-    }
-
-    private boolean _requiresValue() {
-        return STD_ADD.equals(name) || STD_REPLACE.equals(name)
-                || STD_TEST.equals(name) || EXT_ENSURE_PUT.equals(name);
+    // Built-in names keep their wire field policy even when a handler is replaced.
+    // Custom names retain both fields without making either mandatory.
+    private static int _fields(String op) {
+        if (op == null) return FIELD_VALUE | FIELD_FROM;
+        switch (op) {
+            case STD_ADD:
+            case STD_REPLACE:
+            case STD_TEST:
+            case EXT_ENSURE_PUT:
+                return FIELD_VALUE;
+            case STD_MOVE:
+            case STD_COPY:
+                return FIELD_FROM;
+            case STD_REMOVE:
+            case EXT_EXIST:
+                return 0;
+            default:
+                return FIELD_VALUE | FIELD_FROM;
+        }
     }
 
     /**
      * Validates operation structure without inspecting or modifying a target.
      * Required value members may contain explicit null. A move's source must not
      * be a proper token prefix of its destination; source existence and target
-     * accessibility are checked only when applying the operation.
+     * accessibility are checked only when applying the operation. Registered
+     * handlers may impose additional target-independent constraints.
      */
     public void validate() {
-        validatedHandler();
-    }
-
-    OperationRegistry.OperationHandler validatedHandler() {
-        if (name == null || name.isEmpty()) {
-            throw new PatchException("patch operation is missing op");
-        }
-        if (path == null) {
-            throw new PatchException("patch operation '" + name + "' is missing path");
-        }
-        OperationRegistry.OperationHandler handler = OperationRegistry.get(name);
-        if (handler == null) {
-            throw new PatchException("no operation handler for '" + name + "'");
-        }
-        if (_requiresValue() && value == NodeWalker.MISSING) {
-            throw new PatchException("patch operation '" + name + "' is missing value");
-        }
-        if (STD_MOVE.equals(name) || STD_COPY.equals(name)) {
-            if (from == null) {
-                throw new PatchException("patch operation '" + name + "' is missing from");
-            }
-            if (STD_MOVE.equals(name) && from.length() < path.length()
-                    && OperationRegistry.hasTokenPrefix(from, path)) {
-                throw new PatchException("'move' operation failed: from " + from +
-                        " is a proper prefix of path " + path);
-            }
-        }
-        return handler;
+        OperationRegistry.validatedHandler(this);
     }
 
     /**
@@ -166,7 +155,7 @@ public final class PatchOperation {
      */
     public Object getValue() {
         if (value == NodeWalker.MISSING) {
-            if (_requiresValue()) {
+            if (_fields(name) == FIELD_VALUE) {
                 throw new PatchException("patch operation '" + name + "' is missing value");
             }
             return null;
