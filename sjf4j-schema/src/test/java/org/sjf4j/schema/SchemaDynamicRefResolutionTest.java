@@ -8,6 +8,7 @@ import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class SchemaDynamicRefResolutionTest {
     @Test
@@ -29,6 +30,13 @@ class SchemaDynamicRefResolutionTest {
         SchemaPlan strings = registry.resolve(stringsUri);
         URI ref = URI.create(genericUri + "#item");
         SchemaPlan initial = registry.resolve(ref);
+
+        Evaluator.DynamicRefEvaluator bound = (Evaluator.DynamicRefEvaluator) generic.evaluators()[0];
+        assertEquals("$dynamicRef", bound.keyword());
+        assertSame(initial, bound.target(Collections.<SchemaPlan>emptyList().iterator()));
+        assertSame(numbers, bound.target(Arrays.asList(numbers, generic).iterator()));
+        assertSame(strings, bound.target(Arrays.asList(strings, generic).iterator()));
+        assertSame(initial, bound.target(Arrays.asList(generic, numbers).iterator()));
 
         assertEquals(initial, registry.resolveDynamicRef(ref, Collections.emptyList()));
         assertEquals(numbers, registry.resolveDynamicRef(ref, Arrays.asList(numbers, generic)));

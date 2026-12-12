@@ -39,6 +39,51 @@ class CompiledValidatorApplicatorProcessorTest {
     }
 
     @Test
+    void plannedReferencesAndAllApplicatorsShareOneSiblingScope() throws Exception {
+        String schema = "{\"$id\":\"https://example.test/root.json\","
+                + "\"$defs\":{\"target\":{\"type\":\"integer\",\"minimum\":0},"
+                + "\"nested\":{\"$id\":\"child.json\",\"$defs\":{\"limit\":{\"maximum\":9}},"
+                + "\"$ref\":\"#/$defs/limit\"}},"
+                + "\"$ref\":\"#/$defs/target\",\"minimum\":1,"
+                + "\"allOf\":[{\"$ref\":\"child.json\"}],"
+                + "\"anyOf\":[{\"const\":1},{\"const\":3},{\"const\":5}],"
+                + "\"oneOf\":[{\"minimum\":3},{\"maximum\":3}],"
+                + "\"if\":{\"const\":5},\"then\":{\"not\":{\"const\":5}},"
+                + "\"else\":{\"maximum\":8}}";
+        NavigatorTestCompiler.Result result = compile(schema, false);
+        assertTrue(result.success, result.diagnostics());
+        assertFalse(result.generatedSource("fixture/Validator_Impl.java").contains("SchemaPlan"));
+        org.sjf4j.schema.SchemaPlan runtime = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> implementation = loader.loadClass("fixture.Validator_Impl");
+            Object validator = implementation.getDeclaredConstructor().newInstance();
+            java.lang.reflect.Method valid = implementation.getMethod("valid", Integer.class);
+            for (Integer value : new Integer[]{null, -1, 0, 1, 2, 3, 5, 9, 10}) {
+                assertEquals(runtime.isValid(value), valid.invoke(validator, value), String.valueOf(value));
+            }
+            assertEquals(true, valid.invoke(validator, 1));
+            assertEquals(false, valid.invoke(validator, 3));
+            assertEquals(false, valid.invoke(validator, 5));
+        }
+    }
+
+    @Test
+    void draft7RefDiscardsSiblingApplicators() throws Exception {
+        String schema = "{\"$schema\":\"http://json-schema.org/draft-07/schema#\","
+                + "\"definitions\":{\"target\":{\"type\":\"integer\"}},"
+                + "\"$ref\":\"#/definitions/target\",\"not\":true,\"allOf\":[false]}";
+        NavigatorTestCompiler.Result result = compile(schema, false);
+        assertTrue(result.success, result.diagnostics());
+        assertFalse(result.generatedSource("fixture/Validator_Impl.java").contains("SchemaPlan"));
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> implementation = loader.loadClass("fixture.Validator_Impl");
+            Object validator = implementation.getDeclaredConstructor().newInstance();
+            assertEquals(true, implementation.getMethod("valid", Integer.class).invoke(validator, 1));
+            assertEquals(false, implementation.getMethod("valid", Integer.class).invoke(validator, (Object) null));
+        }
+    }
+
+    @Test
     void allOfRetainsConstantFalseAndFollowingAssertions() throws Exception {
         String schema = "{\"allOf\":[false,{\"type\":\"integer\",\"minimum\":1}]}";
         NavigatorTestCompiler.Result result = compile(schema, false);

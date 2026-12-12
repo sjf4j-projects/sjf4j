@@ -37,9 +37,9 @@ final class ScalarCompiler {
 
         for (Evaluator evaluator : plan.evaluators()) {
             if (evaluator instanceof Evaluator.TypeEvaluator) {
-                List<String> types = ((Evaluator.TypeEvaluator) evaluator).types();
-                if (types.isEmpty()) return null;
-                checks.add(new SchemaCheck.TypeCheck(types, diagnostic(uri, "type")));
+                String[] types = ((Evaluator.TypeEvaluator) evaluator).types();
+                if (types.length == 0) return null;
+                checks.add(new SchemaCheck.TypeCheck(Arrays.asList(types), diagnostic(uri, "type")));
             } else if (evaluator instanceof Evaluator.ConstEvaluator) {
                 Object constant = ((Evaluator.ConstEvaluator) evaluator).constValue();
                 SchemaCheck literal = literal(Collections.singletonList(constant), value, uri, "const");

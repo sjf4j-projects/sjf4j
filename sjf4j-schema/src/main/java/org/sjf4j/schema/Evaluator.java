@@ -26,10 +26,8 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -80,6 +78,9 @@ public interface Evaluator {
 
         }
 
+        /** Target bound by SchemaPlanner before the plan is published. */
+        public SchemaPlan target() { return plan; }
+
         @Override
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (plan != null) {
@@ -113,6 +114,13 @@ public interface Evaluator {
             this.keywordPs = keywordPs;
             this.schemaUri = schemaUri;
             this.ref = ref;
+        }
+
+        public String keyword() { return ((PathSegment.Name) keywordPs).name; }
+
+        /** Resolves the already-bound target in an outermost-first lexical scope. */
+        public SchemaPlan target(Iterator<SchemaPlan> outerToInner) {
+            return SchemaPlan.findDynamicTarget(initialPlan, dynamicAnchorName, outerToInner);
         }
 
         @Override
@@ -177,10 +185,9 @@ public interface Evaluator {
             }
         }
 
-        /** Normalized JSON Schema type names, independent of Java representation. */
-        public List<String> types() {
-            return type != null ? Collections.singletonList(type)
-                    : Collections.unmodifiableList(Arrays.asList(types.clone()));
+        /** Normalized JSON Schema type names in an independent array. */
+        public String[] types() {
+            return type != null ? new String[]{type} : types.clone();
         }
 
         /**
@@ -698,6 +705,11 @@ public interface Evaluator {
             this.additionalPropertiesPlan = additionalPropertiesPlan;
         }
 
+        /** The planned schema for an explicitly named property, if present. */
+        public SchemaPlan property(String name) {
+            return properties == null ? null : properties.get(name);
+        }
+
         /**
          * Validates properties, patternProperties, and additionalProperties.
          * <p>
@@ -830,6 +842,13 @@ public interface Evaluator {
             this.required = required;
             this.dependentRequired = dependentRequired;
         }
+        public boolean requires(String name) {
+            if (required != null) {
+                for (String key : required) if (key.equals(name)) return true;
+            }
+            return false;
+        }
+
         /**
          * Validates required and dependentRequired keys.
          */
@@ -1274,6 +1293,10 @@ public interface Evaluator {
             this.elsePlan = elsePlan;
         }
 
+        public SchemaPlan ifPlan() { return ifPlan; }
+        public SchemaPlan thenPlan() { return thenPlan; }
+        public SchemaPlan elsePlan() { return elsePlan; }
+
         /**
          * Applies then/else depending on whether if schema matches.
          */
@@ -1322,6 +1345,11 @@ public interface Evaluator {
         public AllOfEvaluator(SchemaPlan[] allOfPlans) {
             this.allOfPlans = allOfPlans;
         }
+        /** Returns a shallow copy of the planned branches. */
+        public SchemaPlan[] plans() {
+            return allOfPlans.clone();
+        }
+
         /**
          * Requires all subschemas to match.
          * <p>
@@ -1371,6 +1399,11 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.anyOfPlans = anyOfPlans;
         }
+        /** Returns a shallow copy of the planned branches. */
+        public SchemaPlan[] plans() {
+            return anyOfPlans.clone();
+        }
+
         /**
          * Requires at least one subschema to match.
          * <p>
@@ -1433,6 +1466,11 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.oneOfPlans = oneOfPlans;
         }
+        /** Returns a shallow copy of the planned branches. */
+        public SchemaPlan[] plans() {
+            return oneOfPlans.clone();
+        }
+
         /**
          * Requires exactly one subschema to match.
          * <p>
@@ -1497,6 +1535,8 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.notPlan = notPlan;
         }
+        public SchemaPlan plan() { return notPlan; }
+
         /**
          * Fails when the subschema matches.
          */

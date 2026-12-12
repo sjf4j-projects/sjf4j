@@ -2,6 +2,7 @@ package org.sjf4j.processor.schema;
 
 import org.sjf4j.JsonObject;
 import org.sjf4j.schema.SchemaException;
+import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.ObjectSchema;
 import org.sjf4j.schema.SchemaPlan;
@@ -18,7 +19,7 @@ import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,35 +46,20 @@ final class SchemaCompiler {
             new LinkedHashMap<String, SchemaPlan>();
     private final Set<String> specializedReferences = new HashSet<String>();
     private boolean dynamicScopeEnabled;
-    private int unresolvedScope;
     private static final int MAX_SPECIALIZED_REFERENCES = 256;
 
-    private String enterScope(SchemaResourceResolver.Snapshot snapshot, String uri) {
-        if (!dynamicScopeEnabled) return null;
-        String canonical = snapshot.canonicalLocation(uri);
-        int hash = canonical.indexOf('#');
-        String resource = hash < 0 ? canonical : canonical.substring(0, hash);
+    private String enterScope(SchemaPlan plan) {
+        if (!dynamicScopeEnabled || plan == null) return null;
+        String resource = resourceUri(plan.schemaUri().toString()).toString();
         if (scope.containsKey(resource)) return null;
-        try {
-            SchemaPlan plan = snapshot.registry.resolve(URI.create(resource));
-            if (plan != null) {
-                scope.put(resource, plan);
-                return resource;
-            }
-        } catch (RuntimeException unresolved) {
-            // A synthetic keyword projection may not be a registered resource.
-        }
-        unresolvedScope++;
-        return "";
+        // Subschemas share their resource's dynamic-anchor index.
+        scope.put(resource, plan);
+        return resource;
     }
 
     private void leaveScope(String entered) {
         if (entered == null) return;
-        if (entered.isEmpty()) {
-            unresolvedScope--;
-        } else {
-            scope.remove(entered);
-        }
+        scope.remove(entered);
     }
 
     private String scopeKey() {
@@ -116,9 +102,7 @@ final class SchemaCompiler {
         SchemaPlan selected = snapshot.resolvePlan(snapshot.selectedUri);
         if (selected == null) return null;
         if (selected.schema() instanceof BooleanSchema) {
-            return ((BooleanSchema) selected.schema()).booleanValue()
-                    ? new SchemaCheck.Pass()
-                    : new SchemaCheck.Reject(schemaDiagnostic(selected.schemaUri().toString(), "false"));
+            return booleanCheck(selected.schema(), selected.schemaUri().toString());
         }
         // A custom meta-schema can redefine vocabularies, including the
         // semantics of an otherwise empty or ref-only schema. Never emit
@@ -129,8 +113,7 @@ final class SchemaCompiler {
             return null;
         }
         dynamicScopeEnabled = snapshot.hasDynamicRef;
-        SchemaCheck compiled = compileValue(snapshot, selected.schema(), schemaValue(type),
-                selected.schemaUri().toString(), 0);
+        SchemaCheck compiled = compileValue(snapshot, selected, schemaValue(type), 0);
         if ((compiled == null || compiled.hasFallback()) && fallbackReason == null) {
             unsupported("schema at " + snapshot.selectedUri
                     + " requires runtime validation: no complete direct predicate is available");
@@ -138,16 +121,30 @@ final class SchemaCompiler {
         return compiled;
     }
 
+    /**
+     * Temporary structural bridge: A.4 will supply child plans directly.
+     * Boolean coverage placeholders are not actual registered subschemas.
+     */
     SchemaCheck compileValue(SchemaResourceResolver.Snapshot snapshot,
-                             Object rawSchema, SchemaValue value,
-                             String schemaUri, int depth) {
-        String entered = enterScope(snapshot, schemaUri);
+                             Object rawSchema, SchemaValue value, String uri, int depth) {
+        if (rawSchema instanceof Boolean || rawSchema instanceof BooleanSchema) {
+            return booleanCheck(rawSchema, uri);
+        }
+        SchemaPlan plan = resolvePlan(snapshot, uri);
+        return plan == null ? null : compileValue(snapshot, plan, value, depth);
+    }
+
+    SchemaCheck compileValue(SchemaResourceResolver.Snapshot snapshot,
+                             SchemaPlan plan, SchemaValue value, int depth) {
+        String uri = plan.schemaUri().toString();
+        if (plan.schema() instanceof BooleanSchema) return booleanCheck(plan.schema(), uri);
+        String entered = enterScope(plan);
         try {
             SchemaCheck compiled = value.shape == SchemaValue.Shape.OPTIONAL
-                    ? compileOptional(snapshot, rawSchema, value, schemaUri, depth)
-                    : compileContent(snapshot, rawSchema, value, schemaUri, depth);
+                    ? compileOptional(snapshot, plan, value, uri, depth)
+                    : compileContent(snapshot, plan, value, uri, depth);
             if (compiled == null && fallbackReason == null) {
-                unsupported(explainFailure(snapshot, rawSchema, schemaUri));
+                unsupported(explainFailure(snapshot, plan.schema(), uri));
             }
             return compiled;
         } finally {
@@ -155,11 +152,29 @@ final class SchemaCompiler {
         }
     }
 
+    private SchemaPlan resolvePlan(SchemaResourceResolver.Snapshot snapshot, String uri) {
+        try {
+            SchemaPlan plan = snapshot.resolvePlan(uri);
+            if (plan != null) return plan;
+        } catch (IllegalArgumentException | SchemaException unresolved) {
+            // Structural bridge locations must refer to registered subschemas.
+        }
+        unsupported("no planned schema at " + uri);
+        return null;
+    }
+
+    private static SchemaCheck booleanCheck(Object schema, String uri) {
+        boolean allowed = schema instanceof BooleanSchema
+                ? ((BooleanSchema) schema).booleanValue() : Boolean.TRUE.equals(schema);
+        return allowed ? new SchemaCheck.Pass()
+                : new SchemaCheck.Reject(schemaDiagnostic(uri, "false"));
+    }
+
     /**
      * Compiles a non-wrapper representation in the current schema scope.
      * A representation change does not enter a new resource or instance location.
      */
-    private SchemaCheck compileContent(SchemaResourceResolver.Snapshot snapshot, Object schema,
+    private SchemaCheck compileContent(SchemaResourceResolver.Snapshot snapshot, SchemaPlan schema,
                                        SchemaValue value, String uri, int depth) {
         SchemaCodec codec = SchemaCodec.resolve(context, metadata, value.type, null, null);
         // Preserve the specialized allocation-free UUID/URI predicates.
@@ -173,7 +188,7 @@ final class SchemaCompiler {
     }
 
     /** Compiles the same schema against nullable content, without adding schema depth. */
-    private SchemaCheck compileOptional(SchemaResourceResolver.Snapshot snapshot, Object schema,
+    private SchemaCheck compileOptional(SchemaResourceResolver.Snapshot snapshot, SchemaPlan schema,
                                         SchemaValue value, String uri, int depth) {
         List<CompiledNodeKind> wrappers = new ArrayList<>();
         List<SchemaValue> contents = new ArrayList<>();
@@ -203,15 +218,18 @@ final class SchemaCompiler {
         SchemaCodec codec = SchemaCodec.resolve(context, metadata, domain, format, pattern);
         if (codec == null) return null;
         // Preserve lexical schema scope, but compile against the selected raw shape.
-        String entered = enterScope(snapshot, schemaUri);
+        if (schema instanceof Boolean || schema instanceof BooleanSchema) return booleanCheck(schema, schemaUri);
+        SchemaPlan plan = resolvePlan(snapshot, schemaUri);
+        if (plan == null) return null;
+        String entered = enterScope(plan);
         try {
-            return compileEncoded(snapshot, schema, codec, schemaUri, depth);
+            return compileEncoded(snapshot, plan, codec, plan.schemaUri().toString(), depth);
         } finally {
             leaveScope(entered);
         }
     }
 
-    private SchemaCheck compileEncoded(SchemaResourceResolver.Snapshot snapshot, Object schema,
+    private SchemaCheck compileEncoded(SchemaResourceResolver.Snapshot snapshot, SchemaPlan schema,
                                        SchemaCodec codec, String uri, int depth) {
         SchemaCheck child = compileSchema(snapshot, schema, codec.rawValue, uri, depth);
         if (child == null || child.hasFallback()) return null;
@@ -220,29 +238,30 @@ final class SchemaCompiler {
     }
 
     private SchemaCheck compileSchema(SchemaResourceResolver.Snapshot snapshot,
-                                      Object rawSchema, SchemaValue value,
+                                      SchemaPlan semanticPlan, SchemaValue value,
                                       String schemaUri, int depth) {
-        if (rawSchema instanceof Boolean || rawSchema instanceof BooleanSchema) {
-            boolean allowed = rawSchema instanceof BooleanSchema
-                    ? ((BooleanSchema) rawSchema).booleanValue()
-                    : Boolean.TRUE.equals(rawSchema);
-            return allowed ? new SchemaCheck.Pass()
-                    : new SchemaCheck.Reject(schemaDiagnostic(schemaUri, "false"));
-        }
-        if (JsonType.of(rawSchema) != JsonType.OBJECT) return null;
-        JsonObject schema = schemaObject(rawSchema);
-        // Every non-boolean schema projection uses the original planned node,
-        // including synthetic sibling/coverage maps at that same location.
-        SchemaPlan semanticPlan;
-        try {
-            semanticPlan = snapshot.resolvePlan(schemaUri);
-        } catch (IllegalArgumentException | SchemaException unresolved) {
-            unsupported("no planned schema at " + schemaUri);
-            return null;
-        }
-        if (semanticPlan == null) return null;
-        schemaUri = semanticPlan.schemaUri().toString();
+        JsonObject schema = schemaObject(semanticPlan.schema());
         SchemaDialect dialect = semanticPlan.dialect();
+        Evaluator.RefEvaluator ref = null;
+        Evaluator.DynamicRefEvaluator dynamicRef = null;
+        Evaluator.OneOfEvaluator one = null;
+        Evaluator.IfThenElseEvaluator conditional = null;
+        SchemaPlan[] all = null;
+        Evaluator.AnyOfEvaluator any = null;
+        Evaluator.NotEvaluator not = null;
+        for (Evaluator evaluator : semanticPlan.evaluators()) {
+            if (evaluator instanceof Evaluator.RefEvaluator) ref = (Evaluator.RefEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.DynamicRefEvaluator) dynamicRef = (Evaluator.DynamicRefEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.OneOfEvaluator) one = (Evaluator.OneOfEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.IfThenElseEvaluator) conditional = (Evaluator.IfThenElseEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.AllOfEvaluator) all = ((Evaluator.AllOfEvaluator) evaluator).plans();
+            else if (evaluator instanceof Evaluator.AnyOfEvaluator) any = (Evaluator.AnyOfEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.NotEvaluator) not = (Evaluator.NotEvaluator) evaluator;
+        }
+        // Draft-07 planning has already discarded every sibling of $ref.
+        if (ref != null && dialect == SchemaDialect.DRAFT_07) {
+            return compileReference(snapshot, ref.target(), value, schemaUri, "$ref", depth);
+        }
         // Older drafts do not assign assertion semantics to newer keywords.
         // Remove only known-inapplicable keywords, never arbitrary unknown ones.
         if (dialect != SchemaDialect.DRAFT_2020_12) {
@@ -252,18 +271,11 @@ final class SchemaCompiler {
             }
             schema = applicable;
         }
-        if (dialect == SchemaDialect.DRAFT_07 && schema.containsKey("$ref")) {
-            // Draft-07 ignores every sibling assertion of $ref. Discard them
-            // before local coverage/applicator analysis, not only at emission.
-            JsonObject refOnly = new JsonObject();
-            refOnly.put("$ref", schema.getNode("$ref"));
-            schema = refOnly;
-        }
         // When every allOf branch has a statically known coverage footprint,
         // project it into the local unevaluated* check. The original branches
         // remain assertions, so failed branches still reject the instance.
         boolean staticAllOfCoverage = false;
-        if (depth == 0 && schema.containsKey("allOf")) {
+        if (depth == 0 && all != null) {
             JsonObject projected = StaticAllOfCoverage.project(schema);
             if (projected != null) {
                 schema = projected;
@@ -287,7 +299,7 @@ final class SchemaCompiler {
                     "dependentSchemas", "contains"}) {
                 if (interfering != null) break;
                 if (schema.containsKey(key) && (!"allOf".equals(key)
-                        || !(staticAllOfCoverage || isTrivialTrueAllOf(schema.getNode(key))))) {
+                        || !(staticAllOfCoverage || isTrivialTrueAllOf(all)))) {
                     interfering = key;
                     break;
                 }
@@ -311,103 +323,108 @@ final class SchemaCompiler {
                 return null;
             }
         }
-        // Adjacent references are independent assertions. Until they can be
-        // emitted together, preserve their semantics through runtime fallback.
-        boolean recursiveRef = dialect == SchemaDialect.DRAFT_2019_09
-                && schema.containsKey("$recursiveRef");
-        if ((schema.containsKey("$dynamicRef") || recursiveRef)
-                && schema.containsKey("$ref")) {
-            String dynamicKeyword = recursiveRef ? "$recursiveRef" : "$dynamicRef";
-            unsupported("$ref + " + dynamicKeyword + " at " + keywordUri(schemaUri, dynamicKeyword)
+        // Keep the current adjacent-reference fallback boundary until
+        // evaluated-location and diagnostic composition are migrated.
+        if (ref != null && dynamicRef != null) {
+            String keyword = dynamicRef.keyword();
+            unsupported("$ref + " + keyword + " at " + keywordUri(schemaUri, keyword)
                     + " requires runtime fallback: adjacent reference assertions");
             return null;
         }
-        String referenceKeyword = schema.containsKey("$dynamicRef") ? "$dynamicRef"
-                : recursiveRef ? "$recursiveRef"
-                : schema.containsKey("$ref") ? "$ref" : null;
-        if (referenceKeyword != null) {
-            RefTarget target;
-            if (!"$ref".equals(referenceKeyword)) {
-                if (!dynamicScopeEnabled || unresolvedScope != 0) {
-                    unsupported(referenceKeyword + " at " + keywordUri(schemaUri, referenceKeyword)
+        if (ref == null && dynamicRef == null && one == null && conditional == null
+                && all == null && any == null && not == null) {
+            return compileKeywords(snapshot, semanticPlan, schema, value, schemaUri, depth);
+        }
+        List<SchemaCheck> checks = new ArrayList<>();
+        if (ref != null || dynamicRef != null) {
+            SchemaCheck referenced;
+            if (ref != null) {
+                referenced = compileReference(snapshot, ref.target(), value, schemaUri, "$ref", depth);
+            } else {
+                if (!dynamicScopeEnabled) {
+                    unsupported(dynamicRef.keyword() + " at " + keywordUri(schemaUri, dynamicRef.keyword())
                             + " requires runtime fallback: incomplete compilation scope");
                     return null;
                 }
-                try {
-                    URI absolute = SchemaUtil.resolveUri(URI.create(schemaUri),
-                            URI.create(schema.getString(referenceKeyword)));
-                    SchemaPlan selected = snapshot.registry.resolveDynamicRef(
-                            absolute, new ArrayList<SchemaPlan>(scope.values()));
-                    if (selected == null) return null;
-                    target = new RefTarget(selected.schema(), selected.schemaUri().toString());
-                } catch (RuntimeException unresolved) {
-                    unsupported(referenceKeyword + " at " + keywordUri(schemaUri, referenceKeyword)
-                            + " cannot be resolved at compile time");
-                    return null;
-                }
-            } else {
-                target = resolveRef(snapshot,
-                        JsonObject.of("$ref", schema.getString("$ref")), schemaUri);
-                if (target == null) return null;
+                referenced = compileReference(snapshot, dynamicRef.target(scope.values().iterator()),
+                        value, schemaUri, dynamicRef.keyword(), depth);
             }
-            // The same referenced schema may need different predicates for
-            // different enclosing dynamic-anchor scopes.
-            String referenceKey = target.uri + "\\u0000"
-                    + (value.type == null ? "Object" : value.type.toString())
-                    + "\\u0000" + value.shape
-                    + (dynamicScopeEnabled ? "\\u0000" + scopeKey() : "");
-            SchemaCheck.ReferenceCheck reference = boundReferences.get(referenceKey);
-            SchemaCheck referenced;
-            if (reference == null) {
-                if (dynamicScopeEnabled && specializedReferences.add(referenceKey)
-                        && specializedReferences.size() > MAX_SPECIALIZED_REFERENCES) {
-                    unsupported("$dynamicRef specialization exceeds "
-                            + MAX_SPECIALIZED_REFERENCES + " distinct schema contexts");
-                    return null;
-                }
-                reference = new SchemaCheck.ReferenceCheck(target.uri,
-                        diagnostic(schemaUri, referenceKeyword));
-                boundReferences.put(referenceKey, reference);
-                try {
-                    activeReferences++;
-                    reference.target = compileValue(snapshot, target.value, value, target.uri, depth + 1);
-                } finally {
-                    activeReferences--;
-                    reference.binding = false;
-                }
-                // Keep only active references to preserve diagnostic locations.
-                boundReferences.remove(referenceKey);
-                if (reference.target == null) return null;
-                referenced = reference.recursive ? reference : reference.target;
-            } else {
-                if (reference.binding) reference.recursive = true;
-                referenced = reference;
-            }
-            if (referenced.hasFallback()) return null;
-            // Sibling assertions are applied in the referring schema scope.
-            // In Draft-07 $ref is the entire schema assertion: siblings are ignored.
-            if (schema.size() == 1 || dialect == SchemaDialect.DRAFT_07) return referenced;
-            JsonObject adjacent = new JsonObject();
-            for (String keyword : schema.keySet()) {
-                if (!referenceKeyword.equals(keyword)) adjacent.put(keyword, schema.getNode(keyword));
-            }
-            if (!adjacent.isEmpty()) {
-                SchemaCheck siblings = compileValue(snapshot, adjacent, value, schemaUri, depth + 1);
-                if (siblings == null || siblings.hasFallback()) return null;
-                return new SchemaCheck.AllCheck(Arrays.asList(referenced, siblings));
-            }
-            return referenced;
+            if (referenced == null || referenced.hasFallback()) return null;
+            checks.add(referenced);
         }
-        // No keyword, including type, selects a compilation strategy for
-        // other keywords. Applicators compile their child schemas recursively;
-        // the sibling assertions are compiled by the same keyword dispatcher.
-        if (schema.containsKey("oneOf") || schema.containsKey("allOf")
-                || schema.containsKey("anyOf") || schema.containsKey("not")
-                || schema.containsKey("if") || schema.containsKey("then")
-                || schema.containsKey("else")) {
-            return compileApplicators(snapshot, schema, value, schemaUri, depth, staticAllOfCoverage);
+        // Siblings are assertions on the same schema node and same Java
+        // projection; do not invent another scope or schema depth for them.
+        SchemaCheck siblings = compileKeywords(snapshot, semanticPlan, schema, value, schemaUri, depth);
+        if (siblings == null || siblings.hasFallback()) return null;
+        checks.add(siblings);
+        if (one != null) {
+            SchemaCheck check = oneOf.compile(snapshot, one.plans(), value, schemaUri, depth);
+            if (check == null || check.hasFallback()) return null;
+            checks.add(check);
         }
-        return compileKeywords(snapshot, semanticPlan, schema, value, schemaUri, depth);
+        if (conditional != null && conditional.ifPlan() != null
+                && (conditional.thenPlan() != null || conditional.elsePlan() != null)) {
+            SchemaCheck check = compileConditional(snapshot, conditional, value, depth);
+            if (check == null || check.hasFallback()) return null;
+            checks.add(check);
+        }
+        if (all != null && !isTrivialTrueAllOf(all)) {
+            SchemaCheck check = compileBranches(snapshot, all, SchemaCheck.Kind.ALL_OF, value, schemaUri, depth);
+            if (check == null) return null;
+            checks.add(check);
+        }
+        if (any != null) {
+            SchemaCheck check = compileBranches(snapshot, any.plans(), SchemaCheck.Kind.ANY_OF, value, schemaUri, depth);
+            if (check == null) return null;
+            checks.add(check);
+        }
+        if (not != null) {
+            SchemaCheck child = compileValue(snapshot, not.plan(), value, depth + 1);
+            if (child == null || child.hasFallback()) return null;
+            checks.add(child.kind == SchemaCheck.Kind.PASS
+                    ? new SchemaCheck.Reject(diagnostic(schemaUri, "not"))
+                    : child.kind == SchemaCheck.Kind.REJECT ? new SchemaCheck.Pass()
+                    : new SchemaCheck.ApplicatorCheck(SchemaCheck.Kind.NOT, diagnostic(schemaUri, "not"),
+                            Collections.singletonList(child)));
+        }
+        checks.removeIf(check -> check.kind == SchemaCheck.Kind.PASS);
+        if (checks.isEmpty()) return new SchemaCheck.Pass();
+        return checks.size() == 1 ? checks.get(0) : new SchemaCheck.AllCheck(checks);
+    }
+
+    private SchemaCheck compileReference(SchemaResourceResolver.Snapshot snapshot,
+                                         SchemaPlan target, SchemaValue value,
+                                         String sourceUri, String keyword, int depth) {
+        if (target == null) return null;
+        String targetUri = target.schemaUri().toString();
+        String referenceKey = targetUri + "\\u0000"
+                + (value.type == null ? "Object" : value.type.toString())
+                + "\\u0000" + value.shape
+                + (dynamicScopeEnabled ? "\\u0000" + scopeKey() : "");
+        SchemaCheck.ReferenceCheck reference = boundReferences.get(referenceKey);
+        if (reference != null) {
+            if (reference.binding) reference.recursive = true;
+            return reference;
+        }
+        if (dynamicScopeEnabled && specializedReferences.add(referenceKey)
+                && specializedReferences.size() > MAX_SPECIALIZED_REFERENCES) {
+            unsupported("$dynamicRef specialization exceeds "
+                    + MAX_SPECIALIZED_REFERENCES + " distinct schema contexts");
+            return null;
+        }
+        reference = new SchemaCheck.ReferenceCheck(targetUri, diagnostic(sourceUri, keyword));
+        boundReferences.put(referenceKey, reference);
+        try {
+            activeReferences++;
+            reference.target = compileValue(snapshot, target, value, depth + 1);
+        } finally {
+            activeReferences--;
+            reference.binding = false;
+            // Only active bindings are shared; preserve reference-site diagnostics.
+            boundReferences.remove(referenceKey);
+        }
+        if (reference.target == null || reference.target.hasFallback()) return null;
+        return reference.recursive ? reference : reference.target;
     }
 
     /**
@@ -441,6 +458,9 @@ final class SchemaCompiler {
                 continue;
             }
             switch (keyword) {
+                case "$ref": case "$dynamicRef": case "$recursiveRef":
+                case "oneOf": case "allOf": case "anyOf": case "not":
+                case "if": case "then": case "else":
                 case "type": case "const": case "enum":
                 case "minLength": case "maxLength": case "pattern": case "format":
                 case "minimum": case "maximum": case "exclusiveMinimum":
@@ -542,159 +562,60 @@ final class SchemaCompiler {
     }
 
     /** Literal true branches have no evaluated locations or assertions. */
-    private static boolean isTrivialTrueAllOf(Object raw) {
-        if (JsonType.of(raw) != JsonType.ARRAY) return false;
-        int count = Nodes.sizeInArray(raw);
-        if (count == 0) return false;
-        for (int i = 0; i < count; i++) {
-            Object branch = Nodes.getInArray(raw, i);
-            if (!Boolean.TRUE.equals(branch)
-                    && !(branch instanceof BooleanSchema
-                         && ((BooleanSchema) branch).booleanValue())) return false;
+    private static boolean isTrivialTrueAllOf(SchemaPlan[] all) {
+        if (all == null || all.length == 0) return false;
+        for (SchemaPlan branch : all) {
+            if (!(branch.schema() instanceof BooleanSchema)
+                    || !((BooleanSchema) branch.schema()).booleanValue()) return false;
         }
         return true;
     }
 
-    /**
-     * Applicator checks share a value but must not share local variables or
-     * evaluated-location state. Unsupported branches fall back as a complete
-     * schema subtree; compiling only some branches is not equivalent.
-     */
-    private SchemaCheck compileApplicators(SchemaResourceResolver.Snapshot snapshot,
-                                           JsonObject schema, SchemaValue value,
-                                           String schemaUri, int depth,
-                                           boolean staticAllOfCoverage) {
-        List<SchemaCheck> checks = new ArrayList<SchemaCheck>();
-        JsonObject siblings = new JsonObject();
-        for (String key : schema.keySet()) {
-            if (!isApplicator(key)) siblings.put(key, schema.getNode(key));
+    private SchemaCheck compileConditional(SchemaResourceResolver.Snapshot snapshot,
+                                           Evaluator.IfThenElseEvaluator conditional,
+                                           SchemaValue value, int depth) {
+        SchemaCheck condition = compileValue(snapshot, conditional.ifPlan(), value, depth + 1);
+        if (condition == null || condition.hasFallback()) return null;
+        if (condition.kind == SchemaCheck.Kind.PASS || condition.kind == SchemaCheck.Kind.REJECT) {
+            SchemaPlan selected = condition.kind == SchemaCheck.Kind.PASS
+                    ? conditional.thenPlan() : conditional.elsePlan();
+            return selected == null ? new SchemaCheck.Pass() : compileValue(snapshot, selected, value, depth + 1);
         }
-        if (!siblings.isEmpty()) {
-            boolean annotationsOnly = true;
-            for (String key : siblings.keySet()) {
-                if (!isAnnotation(key)) {
-                    annotationsOnly = false;
-                    break;
-                }
-            }
-            if (!annotationsOnly) {
-                // Neither not nor a literal-true allOf exports annotations.
-                boolean localCoverage = staticAllOfCoverage
-                        || (schema.containsKey("unevaluatedProperties")
-                        || schema.containsKey("unevaluatedItems"))
-                        && !schema.containsKey("anyOf") && !schema.containsKey("oneOf")
-                        && !schema.containsKey("if") && !schema.containsKey("then")
-                        && !schema.containsKey("else")
-                        && (!schema.containsKey("allOf")
-                            || isTrivialTrueAllOf(schema.getNode("allOf")));
-                SchemaCheck sibling = compileValue(snapshot, siblings, value, schemaUri,
-                        localCoverage ? depth : depth + 1);
-                if (sibling == null || sibling.hasFallback()) return null;
-                checks.add(sibling);
-            }
+        SchemaCheck thenCheck = null;
+        SchemaCheck elseCheck = null;
+        if (conditional.thenPlan() != null) {
+            thenCheck = compileValue(snapshot, conditional.thenPlan(), value, depth + 1);
+            if (thenCheck == null || thenCheck.hasFallback()) return null;
         }
-        if (schema.containsKey("oneOf")) {
-            JsonObject isolated = new JsonObject();
-            isolated.put("oneOf", schema.getNode("oneOf"));
-            SchemaCheck compiled = oneOf.compile(snapshot, isolated, value, schemaUri, depth);
-            if (compiled == null || compiled.hasFallback()) {
-                // Preserve the specialized subtype fast path for oneOf alone.
-                if (checks.isEmpty() && !schema.containsKey("allOf")
-                        && !schema.containsKey("anyOf") && !schema.containsKey("not")
-                        && !(schema.containsKey("if")
-                             && (schema.containsKey("then") || schema.containsKey("else")))) {
-                    return compiled;
-                }
-                return null;
-            }
-            checks.add(compiled);
+        if (conditional.elsePlan() != null) {
+            elseCheck = compileValue(snapshot, conditional.elsePlan(), value, depth + 1);
+            if (elseCheck == null || elseCheck.hasFallback()) return null;
         }
-        if (schema.containsKey("if")
-                && (schema.containsKey("then") || schema.containsKey("else"))) {
-            SchemaCheck condition = compileValue(snapshot, schema.getNode("if"), value,
-                    keywordUri(schemaUri, "if"), depth + 1);
-            if (condition == null || condition.hasFallback()) return null;
-            // Constant conditions select only one branch, even when the other
-            // branch has unsupported keywords.
-            String selected = condition.kind == SchemaCheck.Kind.PASS ? "then"
-                    : condition.kind == SchemaCheck.Kind.REJECT ? "else" : null;
-            if (selected != null) {
-                if (schema.containsKey(selected)) {
-                    SchemaCheck chosen = compileValue(snapshot, schema.getNode(selected), value,
-                            keywordUri(schemaUri, selected), depth + 1);
-                    if (chosen == null || chosen.hasFallback()) return null;
-                    checks.add(chosen);
-                }
-            } else {
-                SchemaCheck thenCheck = null;
-                SchemaCheck elseCheck = null;
-                if (schema.containsKey("then")) {
-                    thenCheck = compileValue(snapshot, schema.getNode("then"), value,
-                            keywordUri(schemaUri, "then"), depth + 1);
-                    if (thenCheck == null || thenCheck.hasFallback()) return null;
-                }
-                if (schema.containsKey("else")) {
-                    elseCheck = compileValue(snapshot, schema.getNode("else"), value,
-                            keywordUri(schemaUri, "else"), depth + 1);
-                    if (elseCheck == null || elseCheck.hasFallback()) return null;
-                }
-                checks.add(new SchemaCheck.ConditionalCheck(condition, thenCheck, elseCheck));
-            }
+        return new SchemaCheck.ConditionalCheck(condition, thenCheck, elseCheck);
+    }
+
+    private SchemaCheck compileBranches(SchemaResourceResolver.Snapshot snapshot,
+                                        SchemaPlan[] plans, SchemaCheck.Kind kind,
+                                        SchemaValue value, String uri, int depth) {
+        if (plans.length == 0) return null;
+        List<SchemaCheck> branches = new ArrayList<>(plans.length);
+        for (SchemaPlan plan : plans) {
+            SchemaCheck child = compileValue(snapshot, plan, value, depth + 1);
+            if (child == null || child.hasFallback()) return null;
+            branches.add(child);
         }
-        // Missing if means then/else have no effect. A lone if also has
-        // no validation effect and does not need to be compiled.
-        for (String keyword : new String[]{"allOf", "anyOf", "not"}) {
-            if (!schema.containsKey(keyword)) continue;
-            if ("allOf".equals(keyword) && isTrivialTrueAllOf(schema.getNode(keyword))) continue;
-            boolean negation = "not".equals(keyword);
-            Object raw = schema.getNode(keyword);
-            if (!negation && JsonType.of(raw) != JsonType.ARRAY) return null;
-            int count = negation ? 1 : Nodes.sizeInArray(raw);
-            if (count == 0) return null;
-            List<SchemaCheck> branches = new ArrayList<SchemaCheck>(count);
-            for (int i = 0; i < count; i++) {
-                String childUri = keywordUri(schemaUri, keyword)
-                        + (negation ? "" : "/" + i);
-                SchemaCheck child = compileValue(snapshot,
-                        negation ? raw : Nodes.getInArray(raw, i),
-                        value, childUri, depth + 1);
-                if (child == null || child.hasFallback()) return null;
-                branches.add(child);
-            }
-            SchemaCheck.Kind kind = negation ? SchemaCheck.Kind.NOT
-                    : "allOf".equals(keyword) ? SchemaCheck.Kind.ALL_OF
-                    : SchemaCheck.Kind.ANY_OF;
-            if (kind == SchemaCheck.Kind.NOT) {
-                SchemaCheck child = branches.get(0);
-                checks.add(child.kind == SchemaCheck.Kind.PASS
-                        ? new SchemaCheck.Reject(diagnostic(schemaUri, "not"))
-                        : child.kind == SchemaCheck.Kind.REJECT ? new SchemaCheck.Pass()
-                        : new SchemaCheck.ApplicatorCheck(kind, diagnostic(schemaUri, "not"), branches));
-            } else if (kind == SchemaCheck.Kind.ALL_OF) {
-                // Keep every assertion, including constant-false branches. The
-                // boolean emitter still short-circuits at runtime, while the
-                // diagnostic emitter must retain all failing allOf branches.
-                branches.removeIf(branch -> branch.kind == SchemaCheck.Kind.PASS);
-                checks.add(branches.isEmpty() ? new SchemaCheck.Pass()
-                        : new SchemaCheck.ApplicatorCheck(kind, diagnostic(schemaUri, keyword), branches));
-            } else {
-                boolean passes = false;
-                for (SchemaCheck branch : branches) {
-                    if (branch.kind == SchemaCheck.Kind.PASS) passes = true;
-                }
-                if (passes) checks.add(new SchemaCheck.Pass());
-                else {
-                    branches.removeIf(branch -> branch.kind == SchemaCheck.Kind.REJECT);
-                    checks.add(branches.isEmpty()
-                            ? new SchemaCheck.Reject(diagnostic(schemaUri, keyword))
-                            : new SchemaCheck.ApplicatorCheck(kind, diagnostic(schemaUri, keyword), branches));
-                }
-            }
+        if (kind == SchemaCheck.Kind.ALL_OF) {
+            // Preserve every failing branch for diagnostic emission.
+            branches.removeIf(branch -> branch.kind == SchemaCheck.Kind.PASS);
+            return branches.isEmpty() ? new SchemaCheck.Pass()
+                    : new SchemaCheck.ApplicatorCheck(kind, diagnostic(uri, "allOf"), branches);
         }
-        if (checks.isEmpty()) return new SchemaCheck.Pass();
-        checks.removeIf(check -> check.kind == SchemaCheck.Kind.PASS);
-        if (checks.isEmpty()) return new SchemaCheck.Pass();
-        return checks.size() == 1 ? checks.get(0) : new SchemaCheck.AllCheck(checks);
+        for (SchemaCheck branch : branches) {
+            if (branch.kind == SchemaCheck.Kind.PASS) return new SchemaCheck.Pass();
+        }
+        branches.removeIf(branch -> branch.kind == SchemaCheck.Kind.REJECT);
+        return branches.isEmpty() ? new SchemaCheck.Reject(diagnostic(uri, "anyOf"))
+                : new SchemaCheck.ApplicatorCheck(kind, diagnostic(uri, "anyOf"), branches);
     }
 
     /**
@@ -777,12 +698,6 @@ final class SchemaCompiler {
             }
         }
         return enclosing;
-    }
-
-    private static boolean isApplicator(String key) {
-        return "oneOf".equals(key) || "allOf".equals(key)
-                || "anyOf".equals(key) || "not".equals(key)
-                || "if".equals(key) || "then".equals(key) || "else".equals(key);
     }
 
     /**
@@ -898,26 +813,4 @@ final class SchemaCompiler {
                 : Nodes.toJsonObject(rawSchema);
     }
 
-    static RefTarget resolveRef(SchemaResourceResolver.Snapshot snapshot,
-                                JsonObject schema, String sourceUri) {
-        String literal = schema.getString("$ref");
-        if (literal == null) return null;
-        try {
-            URI absolute = SchemaUtil.resolveUri(URI.create(sourceUri), URI.create(literal));
-            SchemaPlan plan = snapshot.registry.resolve(absolute);
-            return plan == null ? null : new RefTarget(plan.schema(),
-                    plan.schemaUri().toString());
-        } catch (RuntimeException unresolved) {
-            return null;
-        }
-    }
-
-    static final class RefTarget {
-        final Object value;
-        final String uri;
-        RefTarget(Object value, String uri) {
-            this.value = value;
-            this.uri = uri;
-        }
-    }
 }

@@ -1,9 +1,8 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.JsonObject;
-import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
 import org.sjf4j.annotation.node.NodeIgnore;
+import org.sjf4j.schema.Evaluator;
+import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.OneOfMetadata;
@@ -35,30 +34,23 @@ final class OneOfCompiler {
         this.compiler = compiler;
     }
 
-    SchemaCheck compile(SchemaResourceResolver.Snapshot snapshot, JsonObject schema,
+    SchemaCheck compile(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
                         SchemaValue value, String uri, int depth) {
-        for (String key : schema.keySet()) {
-            if (!key.equals("oneOf") && !SchemaCompiler.isAnnotation(key)) return null;
-        }
-        SchemaCheck generic = compileGeneric(snapshot, schema, value, uri, depth);
+        SchemaCheck generic = compileGeneric(snapshot, candidates, value, uri, depth);
         SchemaCheck specialized = generic instanceof SchemaCheck.GenericOneOfCheck
-                ? compileSpecialized(snapshot, schema, value, uri, depth,
+                ? compileSpecialized(snapshot, candidates, value, uri, depth,
                         (SchemaCheck.GenericOneOfCheck) generic)
                 : null;
         return specialized != null ? specialized : generic;
     }
 
-    private SchemaCheck compileGeneric(SchemaResourceResolver.Snapshot snapshot, JsonObject schema,
+    private SchemaCheck compileGeneric(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
                                        SchemaValue value, String uri, int depth) {
-        Object candidates = schema.getNode("oneOf");
-        if (JsonType.of(candidates) != JsonType.ARRAY) return null;
-        int count = Nodes.sizeInArray(candidates);
+        int count = candidates.length;
         if (count < 1) return null;
         List<SchemaCheck> branches = new ArrayList<SchemaCheck>(count);
         for (int i = 0; i < count; i++) {
-            String childUri = SchemaCompiler.childUri(uri, "oneOf", i);
-            SchemaCheck branch = compiler.compileValue(snapshot,
-                    Nodes.getInArray(candidates, i), value, childUri, depth + 1);
+            SchemaCheck branch = compiler.compileValue(snapshot, candidates[i], value, depth + 1);
             // Do not compose a boolean branch with a stateful fallback. A
             // full oneOf SchemaPlan handles unsupported branches and evaluated tracking.
             if (branch == null || branch.hasFallback()) return null;
@@ -68,7 +60,7 @@ final class OneOfCompiler {
                 SchemaCompiler.diagnostic(uri, "oneOf"), branches);
     }
 
-    private SchemaCheck compileSpecialized(SchemaResourceResolver.Snapshot snapshot, JsonObject schema,
+    private SchemaCheck compileSpecialized(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
                         SchemaValue value, String uri, int depth,
                         SchemaCheck.GenericOneOfCheck generic) {
         if (value.type == null || generic == null || !context.types.isOneOfType(value.type)) return null;
@@ -83,9 +75,7 @@ final class OneOfCompiler {
         if (oneOf == null || oneOf.scope != OneOf.Scope.CURRENT
                 || oneOf.discriminatorKey.isEmpty() || !oneOf.discriminatorPath.isEmpty()) return null;
 
-        Object candidates = schema.getNode("oneOf");
-        if (JsonType.of(candidates) != JsonType.ARRAY) return null;
-        int count = Nodes.sizeInArray(candidates);
+        int count = candidates.length;
         if (count < 2) return null;
 
         String discriminator = oneOf.discriminatorKey;
@@ -96,9 +86,7 @@ final class OneOfCompiler {
         Set<String> distinctValues = new HashSet<>();
         boolean disjoint = true;
         for (int i = 0; i < count; i++) {
-            String expected = schemaDiscriminator(snapshot,
-                    Nodes.getInArray(candidates, i),
-                    SchemaCompiler.childUri(uri, "oneOf", i), discriminator);
+            String expected = schemaDiscriminator(candidates[i], discriminator);
             if (expected == null || !distinctValues.add(expected)) {
                 disjoint = false;
                 break;
@@ -123,17 +111,17 @@ final class OneOfCompiler {
             String constant = publicConstant(subtype, discriminator);
             List<SchemaCheck> branches = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
-                String childUri = SchemaCompiler.childUri(uri, "oneOf", i);
-                Object raw = Nodes.getInArray(candidates, i);
+                SchemaPlan branchPlan = candidates[i];
+                String childUri = branchPlan.schemaUri().toString();
                 // Only prune when we can prove the JSON-visible discriminator
                 // is a constant and the branch requires a different value.
                 String expected = constant == null ? null
-                        : schemaDiscriminator(snapshot, raw, childUri, discriminator);
+                        : schemaDiscriminator(branchPlan, discriminator);
                 if (expected != null && !expected.equals(constant)) {
                     branches.add(new SchemaCheck.Reject(SchemaCompiler.diagnostic(childUri, "oneOf")));
                     continue;
                 }
-                SchemaCheck check = compiler.compileValue(snapshot, raw, subtypeValue, childUri, depth + 1);
+                SchemaCheck check = compiler.compileValue(snapshot, branchPlan, subtypeValue, depth + 1);
                 // Never silently drop an uncompiled branch: that would change
                 // oneOf's exactly-one-match semantics.
                 if (check == null || check.hasFallback()) return null;
@@ -189,39 +177,45 @@ final class OneOfCompiler {
         return constant instanceof String ? (String) constant : null;
     }
 
-    private static String schemaDiscriminator(SchemaResourceResolver.Snapshot snapshot,
-                    Object raw, String uri, String discriminator) {
-        if (JsonType.of(raw) != JsonType.OBJECT) return null;
-        JsonObject object = Nodes.toJsonObject(raw);
-        if (object.containsKey("$ref")) {
-            SchemaCompiler.RefTarget target = SchemaCompiler.resolveRef(snapshot, object, uri);
-            if (target == null || JsonType.of(target.value) != JsonType.OBJECT) return null;
-            object = SchemaCompiler.schemaObject(target.value);
-        }
-        return requiredDiscriminator(object, discriminator);
-    }
-
-    private static String requiredDiscriminator(JsonObject branch, String name) {
-        if (!"object".equals(branch.getString("type"))) return null;
-        Object required = branch.getNode("required");
-        if (JsonType.of(required) != JsonType.ARRAY) return null;
-        boolean present = false;
-        for (int i = 0; i < Nodes.sizeInArray(required); i++) {
-            if (name.equals(Nodes.getInArray(required, i))) {
-                present = true;
-                break;
+    private static String schemaDiscriminator(SchemaPlan plan, String name) {
+        // A static reference is a conjunct; its target can prove a required
+        // discriminator regardless of additional sibling assertions.
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.RefEvaluator) {
+                return requiredDiscriminator(((Evaluator.RefEvaluator) evaluator).target(), name);
             }
         }
-        if (!present) return null;
-        Object properties = branch.getNode("properties");
-        if (JsonType.of(properties) != JsonType.OBJECT) return null;
-        Object field = Nodes.getInObject(properties, name);
-        if (JsonType.of(field) != JsonType.OBJECT) return null;
-        JsonObject shape = Nodes.toJsonObject(field);
-        if (!"string".equals(shape.getString("type"))) return null;
-        Object values = shape.getNode("enum");
-        if (JsonType.of(values) != JsonType.ARRAY || Nodes.sizeInArray(values) != 1) return null;
-        Object unique = Nodes.getInArray(values, 0);
-        return unique instanceof String ? (String) unique : null;
+        return requiredDiscriminator(plan, name);
+    }
+
+    private static String requiredDiscriminator(SchemaPlan plan, String name) {
+        if (plan == null || !hasType(plan, "object")) return null;
+        boolean required = false;
+        SchemaPlan property = null;
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.RequiredEvaluator) {
+                required = ((Evaluator.RequiredEvaluator) evaluator).requires(name);
+            } else if (evaluator instanceof Evaluator.PropertiesEvaluator) {
+                property = ((Evaluator.PropertiesEvaluator) evaluator).property(name);
+            }
+        }
+        if (!required || property == null || !hasType(property, "string")) return null;
+        for (Evaluator evaluator : property.evaluators()) {
+            if (evaluator instanceof Evaluator.EnumEvaluator) {
+                Object[] values = ((Evaluator.EnumEvaluator) evaluator).enumValues();
+                return values.length == 1 && values[0] instanceof String ? (String) values[0] : null;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasType(SchemaPlan plan, String type) {
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.TypeEvaluator) {
+                String[] types = ((Evaluator.TypeEvaluator) evaluator).types();
+                return types.length == 1 && type.equals(types[0]);
+            }
+        }
+        return false;
     }
 }
