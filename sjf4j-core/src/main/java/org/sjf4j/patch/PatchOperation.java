@@ -100,7 +100,7 @@ public final class PatchOperation {
         this.value = value == null || (_fields(name) & FIELD_VALUE) != 0 ? value : null;
     }
 
-    // Built-in names keep their wire field policy even when a handler is replaced.
+    // Built-in names have a fixed wire field policy.
     // Custom names retain both fields without making either mandatory.
     private static int _fields(String op) {
         if (op == null) return FIELD_VALUE | FIELD_FROM;
