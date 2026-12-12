@@ -193,11 +193,14 @@ public class FunctionRegistry {
     // Cache that result for invalid literals without a null check on the matching path.
     // RegexRejectedException is not a syntax error and must propagate.
     private static final Regex NEVER_MATCH = new Regex() {
+        // A failed compilation has no compiled expression; keep the shared sentinel.
+        @Override public String expression() { return null; }
         @Override public boolean matches(String input) { return false; }
         @Override public boolean find(String input) { return false; }
     };
 
-    /** Compiles an RFC 9535 function pattern; invalid patterns never match. */
+    /** Compiles an RFC 9535 function pattern; invalid patterns return a shared
+     * never-matching sentinel whose expression() is null. */
     public static Regex compileRegex(RegexEngine engine, String expression) {
         try {
             return engine.create(expression);

@@ -25,6 +25,7 @@ class CompiledValidatorRegexEngineTest {
             Regex delegate = RegexEngine.JDK_ENGINE.create(
                     "*custom\\s".equals(expression) ? "a" : expression, flags);
             return new Regex() {
+                @Override public String expression() { return expression; }
                 @Override
                 public boolean matches(String input) {
                     throw new AssertionError("Schema uses find");

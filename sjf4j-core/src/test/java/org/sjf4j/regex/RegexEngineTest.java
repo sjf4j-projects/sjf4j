@@ -19,6 +19,7 @@ class RegexEngineTest {
     @Test
     void jdkEngineMatchesAndFindsIndependently() {
         Regex regex = RegexEngine.JDK_ENGINE.create("[a-z]+");
+        assertEquals("[a-z]+", regex.expression());
         assertTrue(regex.matches("abc"));
         assertFalse(regex.matches("123abc456"));
         assertTrue(regex.find("123abc456"));
@@ -63,6 +64,7 @@ class RegexEngineTest {
         };
 
         Regex regex = engine.guardedBy(guard).create("abc", flags);
+        assertEquals("abc", regex.expression());
         assertEquals(Arrays.asList("guard", "compile"), calls);
         assertTrue(regex.matches("ABC"));
         assertTrue(regex.find("123ABC"));
@@ -95,6 +97,7 @@ class RegexEngineTest {
         IllegalStateException cause = new IllegalStateException("Budget exhausted");
         RegexRejectedException rejection = new RegexRejectedException("Matching limit exceeded", cause);
         RegexEngine engine = (expression, flags) -> new Regex() {
+            @Override public String expression() { return expression; }
             @Override
             public boolean matches(String input) {
                 throw rejection;

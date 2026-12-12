@@ -751,7 +751,7 @@ Unsupported filter predicate: F cached FilterExpr only with fallback=true
 (default false). The enclosing traversal remains generated. Get/put and
 unsupported traversal steps do not gain a fallback from the flag.
 Examples: dynamic filter array literal or unsupported filter path selector.
-RegexEngine selection is explicitly shared with fallback predicates and `format: regex` syntax validation. Syntax checks compile through the same engine without matching input; compile errors are format mismatches, while guard rejections and unexpected engine failures propagate. The ECMA-262 adapter uses the same existing escape whitelist for schema patterns and regex format values.
+RegexEngine selection is explicitly shared with fallback predicates and `format: regex` syntax validation. Syntax checks compile through the same engine without matching input; compile errors are format mismatches, while guard rejections and unexpected engine failures propagate. The ECMA-262 adapter uses the same existing escape whitelist for schema patterns and regex format values. `Regex.expression()` retains the original expression before dialect translation; scalar patterns and patternProperties lowering use it directly. Custom engines must implement this contract. Planned property maps retain declaration order for deterministic generation.
 
 ### CompiledValidator
 
@@ -763,8 +763,12 @@ Reference targets and applicator branches are consumed directly from the
 bound Evaluators and child SchemaPlans, including dynamic scope selection.
 OneOf discriminator proofs use the same planned type, required, property
 and enum constraints. No synthetic sibling or isolated oneOf schema is built.
-Structural keyword lowering and static evaluated-coverage projection remain
-separate migration steps; whole-method fallback boundaries are retained. Mandatory format assertions continue to fall back.
+Array and object constraints likewise lower planned evaluator parameters and
+child plans, including normalized legacy tuples and dependencies. Static
+POJO/JOJO, ExternalNode and property-codec projection remain compiler decisions.
+Static allOf coverage is passed as coverage metadata rather than synthetic
+subschemas; its proof algorithm remains a separate migration step. Whole-method
+fallback boundaries are retained. Mandatory format assertions continue to fall back.
 
 Compiled unit: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.

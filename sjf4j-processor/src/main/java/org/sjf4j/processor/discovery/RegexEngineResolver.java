@@ -39,14 +39,13 @@ public final class RegexEngineResolver {
 
     // Custom engines are unavailable to APT. Parse metadata without compiling
     // through a different engine; actual compilation occurs in generated code.
-    private static final Regex METADATA_REGEX = new Regex() {
-        @Override public boolean matches(String input) { throw new UnsupportedOperationException(); }
-        @Override public boolean find(String input) { throw new UnsupportedOperationException(); }
-    };
-
     public static RegexEngine parsingEngine(String reference) {
         if (PATH_DEFAULT.equals(reference)) return RegexEngine.DEFAULT;
         if (SCHEMA_DEFAULT.equals(reference)) return Ecma262RegexEngine.DEFAULT;
-        return (expression, flags) -> METADATA_REGEX;
+        return (expression, flags) -> new Regex() {
+            @Override public String expression() { return expression; }
+            @Override public boolean matches(String input) { throw new UnsupportedOperationException(); }
+            @Override public boolean find(String input) { throw new UnsupportedOperationException(); }
+        };
     }
 }

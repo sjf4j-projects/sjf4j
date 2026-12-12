@@ -53,6 +53,40 @@ class CompiledValidatorArchitectureTest {
     }
 
     @Test
+    void structuralChildrenKeepPlannedResourceAndPatternIdentity() throws Exception {
+        String schema = "{\"$id\":\"https://example.org/structural\",\"type\":\"object\","
+                + "\"required\":[\"a/b~ %\"],"
+                + "\"properties\":{\"a/b~ %\":{\"$id\":\"child\","
+                + "\"$defs\":{\"value\":{\"type\":\"integer\",\"minimum\":1}},"
+                + "\"prefixItems\":[{\"$ref\":\"#/$defs/value\"}],\"items\":false}},"
+                + "\"patternProperties\":{\"^x/.*$\":{\"$id\":\"pattern\",\"type\":\"string\"}},"
+                + "\"dependentRequired\":{\"x/a\":[\"a/b~ %\"]},"
+                + "\"dependentSchemas\":{\"x/a\":{\"minProperties\":2}},\"additionalProperties\":false}";
+        String validator = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
+                + "boolean valid(Object value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", validator), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(generated.contains("SchemaPlan"), generated);
+        org.sjf4j.schema.SchemaPlan runtime = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", Object.class);
+            for (Object value : new Object[]{null, Map.of(), Map.of("a/b~ %", java.util.List.of(2)),
+                    Map.of("a/b~ %", java.util.List.of(0)), Map.of("a/b~ %", java.util.List.of(1, 2)),
+                    Map.of("a/b~ %", java.util.List.of(1), "x/a", "ok"),
+                    Map.of("a/b~ %", java.util.List.of(1), "x/a", 1),
+                    Map.of("a/b~ %", java.util.List.of(1), "unknown", true)}) {
+                assertEquals(runtime.isValid(value), valid.invoke(check, value), String.valueOf(value));
+            }
+        }
+    }
+
+    @Test
     void dynamicObjectReusesAccessAndResolvedKinds() throws Exception {
         String schema = "{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{"
                 + "\"id\":{\"type\":\"string\",\"minLength\":1},"

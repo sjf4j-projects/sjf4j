@@ -1,10 +1,12 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
 import org.sjf4j.JsonType;
 import org.sjf4j.Nodes;
 import org.sjf4j.schema.BooleanSchema;
+
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * Compilation-only projection of simple allOf coverage into the local
@@ -15,9 +17,22 @@ import org.sjf4j.schema.BooleanSchema;
  * unevaluated* inside a child. It never creates runtime tracking state.
  */
 final class StaticAllOfCoverage {
-    private StaticAllOfCoverage() {}
+    final boolean object;
+    final Set<String> names;
+    final Set<String> patterns;
+    final int prefixLength;
+    final boolean allCovered;
 
-    static JsonObject project(JsonObject schema) {
+    private StaticAllOfCoverage(boolean object, Set<String> names, Set<String> patterns,
+                                int prefixLength, boolean allCovered) {
+        this.object = object;
+        this.names = names;
+        this.patterns = patterns;
+        this.prefixLength = prefixLength;
+        this.allCovered = allCovered;
+    }
+
+    static StaticAllOfCoverage project(JsonObject schema) {
         boolean object = schema.containsKey("unevaluatedProperties");
         boolean array = schema.containsKey("unevaluatedItems");
         if (object == array || !schema.containsKey("allOf")) return null;
@@ -32,8 +47,8 @@ final class StaticAllOfCoverage {
         int count = Nodes.sizeInArray(rawBranches);
         if (count == 0) return null;
 
-        JsonObject names = new JsonObject();
-        JsonObject patterns = new JsonObject();
+        Set<String> names = new LinkedHashSet<>();
+        Set<String> patterns = new LinkedHashSet<>();
         int prefixLength = 0;
         boolean allCovered = false;
         for (int i = 0; i < count; i++) {
@@ -49,8 +64,8 @@ final class StaticAllOfCoverage {
                 } else if (object && (key.equals("properties") || key.equals("patternProperties"))) {
                     Object rawMap = child.getNode(key);
                     if (JsonType.of(rawMap) != JsonType.OBJECT) return null;
-                    JsonObject selected = key.equals("properties") ? names : patterns;
-                    for (String name : Nodes.keySetInObject(rawMap)) selected.put(name, true);
+                    Set<String> selected = key.equals("properties") ? names : patterns;
+                    selected.addAll(Nodes.keySetInObject(rawMap));
                 } else if (object && key.equals("additionalProperties")) {
                     if (!Boolean.TRUE.equals(child.getNode(key))) return null;
                     allCovered = true;
@@ -67,44 +82,7 @@ final class StaticAllOfCoverage {
             }
         }
 
-        JsonObject projected = new JsonObject();
-        for (String key : schema.keySet()) {
-            if (!allCovered || !(object ? "unevaluatedProperties" : "unevaluatedItems").equals(key))
-                projected.put(key, schema.getNode(key));
-        }
-        if (allCovered) return projected;
-
-        if (object) {
-            if (!mergeNames(projected, "properties", names)
-                    || !mergeNames(projected, "patternProperties", patterns)) return null;
-        } else if (prefixLength != 0) {
-            Object rawPrefix = schema.getNode("prefixItems");
-            if (rawPrefix != null && JsonType.of(rawPrefix) != JsonType.ARRAY) return null;
-            JsonArray prefix = new JsonArray();
-            if (rawPrefix != null) {
-                for (int i = 0, n = Nodes.sizeInArray(rawPrefix); i < n; i++)
-                    prefix.add(Nodes.getInArray(rawPrefix, i));
-            }
-            while (prefix.size() < prefixLength) prefix.add(true);
-            projected.put("prefixItems", prefix);
-        }
-        return projected;
-    }
-
-    private static boolean mergeNames(JsonObject into, String keyword, JsonObject extra) {
-        if (extra.isEmpty()) return true;
-        Object original = into.getNode(keyword);
-        if (original != null && JsonType.of(original) != JsonType.OBJECT) return false;
-        JsonObject joined = new JsonObject();
-        if (original != null) {
-            for (String name : Nodes.keySetInObject(original))
-                joined.put(name, Nodes.getInObject(original, name));
-        }
-        for (String name : extra.keySet()) {
-            if (!joined.containsKey(name)) joined.put(name, true);
-        }
-        into.put(keyword, joined);
-        return true;
+        return new StaticAllOfCoverage(object, names, patterns, prefixLength, allCovered);
     }
 
     private static boolean isHarmlessAnnotation(String key) {

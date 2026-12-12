@@ -2,6 +2,8 @@ package org.sjf4j.path;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.regex.Regex;
+import org.sjf4j.regex.RegexEngine;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -10,6 +12,8 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -79,6 +83,17 @@ class FunctionRegistryRegexTest {
                 () -> FunctionRegistry.invoke("match", "a", null, new Object[0]));
         assertThrows(NodeException.class,
                 () -> FunctionRegistry.invoke("search", "a", null, new Object[]{"a", "b"}));
+    }
+
+    @Test
+    void invalidRegexRetainsSharedNeverMatchingSentinel() {
+        Regex first = FunctionRegistry.compileRegex(RegexEngine.JDK_ENGINE, "[");
+        Regex second = FunctionRegistry.compileRegex(RegexEngine.JDK_ENGINE, "(");
+        assertSame(first, second);
+        assertNull(first.expression());
+        assertFalse(first.matches(""));
+        assertFalse(first.find("abc"));
+        assertEquals("abc", FunctionRegistry.compileRegex(RegexEngine.JDK_ENGINE, "abc").expression());
     }
 
     @Test

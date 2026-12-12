@@ -29,6 +29,7 @@ class PathRegexEngineTest {
             assertEquals(Pattern.CASE_INSENSITIVE, flags);
             compilations.incrementAndGet();
             return new Regex() {
+                @Override public String expression() { return expression; }
                 @Override
                 public boolean matches(String input) {
                     fail("=~ must use find");
@@ -86,6 +87,7 @@ class PathRegexEngineTest {
     void matchingRejectionPropagatesThroughNestedPaths() {
         RegexRejectedException rejection = new RegexRejectedException("Budget exhausted");
         RegexEngine engine = (expression, flags) -> new Regex() {
+            @Override public String expression() { return expression; }
             @Override
             public boolean matches(String input) {
                 throw rejection;
@@ -116,6 +118,7 @@ class PathRegexEngineTest {
             assertEquals(0, flags);
             compilations.incrementAndGet();
             return new Regex() {
+                @Override public String expression() { return expression; }
                 @Override
                 public boolean matches(String input) {
                     matches.incrementAndGet();
@@ -289,6 +292,7 @@ class PathRegexEngineTest {
     void functionMatchingRejectionIsNotWrapped() {
         RegexRejectedException rejection = new RegexRejectedException("Budget exhausted");
         RegexEngine engine = (expression, flags) -> new Regex() {
+            @Override public String expression() { return expression; }
             @Override public boolean matches(String input) { throw rejection; }
             @Override public boolean find(String input) { throw rejection; }
         };
