@@ -134,7 +134,7 @@ public class OperationRegistry {
 
     // Compare decoded RFC 6901 tokens. Validated index segments have canonical
     // nonnegative integer tokens; only mixed name/index comparisons need text.
-    private static boolean _hasTokenPrefix(JsonPointer prefix, JsonPointer path) {
+    static boolean hasTokenPrefix(JsonPointer prefix, JsonPointer path) {
         PathSegment[] a = prefix.segments();
         PathSegment[] b = path.segments();
         if (a.length > b.length) return false;
@@ -214,15 +214,13 @@ public class OperationRegistry {
             if (!_contains(target, from)) {
                 throw new PatchException("'move' operation failed at from " + from + ": no value exists");
             }
-            if (_hasTokenPrefix(from, path)) {
-                if (from.length() == path.length()) {
-                    if (!_contains(target, path)) {
-                        throw new PatchException("'move' operation failed at path " + path + ": no value exists");
-                    }
-                    return target;
+            // Proper prefixes were rejected by structural validation. Only
+            // equal-length tokens can denote a same-location move.
+            if (from.length() == path.length() && hasTokenPrefix(from, path)) {
+                if (!_contains(target, path)) {
+                    throw new PatchException("'move' operation failed at path " + path + ": no value exists");
                 }
-                throw new PatchException("'move' operation failed: from " + from +
-                        " is a proper prefix of path " + path);
+                return target;
             }
 
             Object value = from.removeIfPresent(target);
