@@ -212,8 +212,8 @@ final class OneOfCompiler {
     private static boolean hasType(SchemaPlan plan, String type) {
         for (Evaluator evaluator : plan.evaluators()) {
             if (evaluator instanceof Evaluator.TypeEvaluator) {
-                List<String> types = ((Evaluator.TypeEvaluator) evaluator).types();
-                return types.size() == 1 && type.equals(types.get(0));
+                String[] types = ((Evaluator.TypeEvaluator) evaluator).types();
+                return types.length == 1 && type.equals(types[0]);
             }
         }
         return false;

@@ -26,10 +26,8 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -187,10 +185,9 @@ public interface Evaluator {
             }
         }
 
-        /** Normalized JSON Schema type names, independent of Java representation. */
-        public List<String> types() {
-            return type != null ? Collections.singletonList(type)
-                    : Collections.unmodifiableList(Arrays.asList(types.clone()));
+        /** Normalized JSON Schema type names in an independent array. */
+        public String[] types() {
+            return type != null ? new String[]{type} : types.clone();
         }
 
         /**

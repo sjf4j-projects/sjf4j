@@ -758,7 +758,7 @@ RegexEngine selection is explicitly shared with fallback predicates and `format:
 Scalar checks (type, const/enum, string length, pattern, format, numeric
 bounds and multipleOf) are lowered from the Registry's planned Evaluators,
 not reinterpreted from keyword JSON. SchemaPlan remains the Runtime execution
-plan and exposes a read-only evaluator view for compile-time consumers.
+plan and exposes shallow defensive evaluator arrays for compile-time consumers.
 Reference targets and applicator branches are consumed directly from the
 bound Evaluators and child SchemaPlans, including dynamic scope selection.
 OneOf discriminator proofs use the same planned type, required, property

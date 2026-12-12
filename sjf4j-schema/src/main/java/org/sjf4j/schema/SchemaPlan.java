@@ -6,7 +6,6 @@ import org.sjf4j.util.Asserts;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -232,11 +231,11 @@ public final class SchemaPlan {
 
     /**
      * Planned keyword groups in evaluation order. Intended for code generation:
-     * the list is read-only, and no evaluator is created or copied.
+     * a shallow array copy protects the sequence without copying evaluators.
      * Validation continues to use the original array directly.
      */
-    public List<Evaluator> evaluators() {
-        return Collections.unmodifiableList(Arrays.asList(evaluators));
+    public Evaluator[] evaluators() {
+        return evaluators.clone();
     }
 
     /** Original parsed BooleanSchema or ObjectSchema, without conversion. */

@@ -38,17 +38,32 @@ class ScalarPlanCompilerTest {
     }
 
     @Test
-    void exposesReadOnlyEvaluatorSequenceAndLiteralArray() {
+    void exposesDefensiveEvaluatorTypeAndLiteralArrays() {
         SchemaPlan plan = JsonSchema.fromJson("{\"type\":[\"string\",\"null\"],\"enum\":[\"a\",null]}").formulate();
-        List<Evaluator> evaluators = plan.evaluators();
-        assertThrows(UnsupportedOperationException.class, evaluators::clear);
-        Evaluator.TypeEvaluator type = (Evaluator.TypeEvaluator) evaluators.get(0);
-        assertThrows(UnsupportedOperationException.class, () -> type.types().set(0, "number"));
-        Evaluator.EnumEvaluator enumeration = (Evaluator.EnumEvaluator) evaluators.get(1);
+        Evaluator[] evaluators = plan.evaluators();
+        Evaluator.TypeEvaluator type = (Evaluator.TypeEvaluator) evaluators[0];
+        evaluators[0] = null;
+        assertSame(type, plan.evaluators()[0]);
+        String[] types = type.types();
+        types[0] = "number";
+        assertArrayEquals(new String[]{"string", "null"}, type.types());
+        Evaluator.EnumEvaluator enumeration = (Evaluator.EnumEvaluator) evaluators[1];
         Object[] copy = enumeration.enumValues();
         copy[0] = "b";
+        assertArrayEquals(new Object[]{"a", null}, enumeration.enumValues());
         assertTrue(plan.isValid("a"));
         assertFalse(plan.isValid("b"));
+    }
+
+    @Test
+    void singleTypeAlsoReturnsIndependentArray() {
+        SchemaPlan plan = JsonSchema.fromJson("{\"type\":\"string\"}").formulate();
+        Evaluator.TypeEvaluator type = (Evaluator.TypeEvaluator) plan.evaluators()[0];
+        String[] types = type.types();
+        types[0] = "number";
+        assertArrayEquals(new String[]{"string"}, type.types());
+        assertTrue(plan.isValid("a"));
+        assertFalse(plan.isValid(1));
     }
 
     @Test
