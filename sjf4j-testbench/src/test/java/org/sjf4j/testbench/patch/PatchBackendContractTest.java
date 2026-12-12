@@ -17,6 +17,7 @@ import org.sjf4j.binding.Format;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.exception.PatchException;
+import org.sjf4j.patch.DiffStrategy;
 import org.sjf4j.patch.JsonPatch;
 import org.sjf4j.patch.PatchOperation;
 import org.sjf4j.patch.Patches;
@@ -122,7 +123,7 @@ class PatchBackendContractTest {
         Object source = sjf4j.fromJson("{\"items\":[1,2,3],\"nil\":null,\"old\":true}");
         Object expected = sjf4j.fromJson("{\"items\":[0,1,3,4],\"nil\":null,\"new\":{\"x\":2}}");
         Object original = sjf4j.deepCopy(source);
-        for (Patches.DiffStrategy strategy : Patches.DiffStrategy.values()) {
+        for (DiffStrategy strategy : DiffStrategy.values()) {
             JsonPatch diff = Patches.diff(source, expected, strategy);
             JsonPatch roundTrip = sjf4j.fromJson(sjf4j.toJsonString(diff), JsonPatch.class);
             roundTrip.validate();

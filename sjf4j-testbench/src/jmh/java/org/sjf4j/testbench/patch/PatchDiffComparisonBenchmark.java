@@ -7,6 +7,7 @@ import com.flipkart.zjsonpatch.JsonDiff;
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
+import org.sjf4j.patch.DiffStrategy;
 import org.sjf4j.patch.JsonPatch;
 import org.sjf4j.patch.Patches;
 
@@ -93,22 +94,22 @@ public class PatchDiffComparisonBenchmark {
 
     @Benchmark
     public JsonPatch indexed_map() {
-        return Patches.diff(source, target, Patches.DiffStrategy.INDEXED);
+        return Patches.diff(source, target, DiffStrategy.INDEXED);
     }
 
     @Benchmark
     public JsonPatch myers_map() {
-        return Patches.diff(source, target, Patches.DiffStrategy.MYERS);
+        return Patches.diff(source, target, DiffStrategy.MYERS);
     }
 
     @Benchmark
     public JsonPatch indexed_tree() {
-        return Patches.diff(nativeSource, nativeTarget, Patches.DiffStrategy.INDEXED);
+        return Patches.diff(nativeSource, nativeTarget, DiffStrategy.INDEXED);
     }
 
     @Benchmark
     public JsonPatch myers_tree() {
-        return Patches.diff(nativeSource, nativeTarget, Patches.DiffStrategy.MYERS);
+        return Patches.diff(nativeSource, nativeTarget, DiffStrategy.MYERS);
     }
 
     @Benchmark

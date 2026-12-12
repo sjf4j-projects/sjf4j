@@ -212,16 +212,6 @@ public final class Patches {
     }
 
 
-    /**
-     * Diff strategy controlling array element matching.
-     */
-    public enum DiffStrategy {
-        /** Compare corresponding indexes, then append or remove the tail. */
-        INDEXED,
-        /** Align equal elements using a bounded Myers edit search. */
-        MYERS
-    }
-
     private static final int MYERS_MAX_DISTANCE = 64;
     private static final int MYERS_MAX_ITEMS = 65536;
     private static final int MYERS_MAX_COMPARISONS = 262144;

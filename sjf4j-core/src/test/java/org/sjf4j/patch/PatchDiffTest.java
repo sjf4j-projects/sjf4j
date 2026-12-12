@@ -20,8 +20,8 @@ import java.util.OptionalInt;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.sjf4j.patch.Patches.DiffStrategy.INDEXED;
-import static org.sjf4j.patch.Patches.DiffStrategy.MYERS;
+import static org.sjf4j.patch.DiffStrategy.INDEXED;
+import static org.sjf4j.patch.DiffStrategy.MYERS;
 
 class PatchDiffTest {
 
@@ -33,7 +33,7 @@ class PatchDiffTest {
         return (PatchOperation) patch.getNode(index);
     }
 
-    private static void assertRoundTrip(Object source, Object target, Patches.DiffStrategy algorithm) {
+    private static void assertRoundTrip(Object source, Object target, DiffStrategy algorithm) {
         JsonPatch patch = Patches.diff(source, target, algorithm);
         assertTrue(Nodes.equals(target, patch.copyApply(source)),
                 () -> "source=" + Nodes.inspect(source) + ", target=" + Nodes.inspect(target)
@@ -137,7 +137,7 @@ class PatchDiffTest {
 
     @Test
     void fixedArraysAndSetsNeverReceivePositionalInsertOrRemove() {
-        for (Patches.DiffStrategy algorithm : Patches.DiffStrategy.values()) {
+        for (DiffStrategy algorithm : DiffStrategy.values()) {
             int[] source = {1, 2, 3};
             int[] target = {2, 3, 1};
             JsonPatch patch = Patches.diff(source, target, algorithm);
@@ -163,7 +163,7 @@ class PatchDiffTest {
 
     @Test
     void ordinaryObjectDiffAndWrappedCodecObjectsKeepTheirContracts() {
-        for (Patches.DiffStrategy algorithm : Patches.DiffStrategy.values()) {
+        for (DiffStrategy algorithm : DiffStrategy.values()) {
             Map<String, Object> source = new LinkedHashMap<>();
             source.put("remove", 1);
             source.put("change", list(1, 2, 3));
@@ -196,7 +196,7 @@ class PatchDiffTest {
         source.when = Instant.ofEpochMilli(1234);
         Event target = new Event();
         target.when = Instant.ofEpochMilli(5678);
-        for (Patches.DiffStrategy algorithm : Patches.DiffStrategy.values()) {
+        for (DiffStrategy algorithm : DiffStrategy.values()) {
             Map<String, Object> equal = new LinkedHashMap<>();
             equal.put("when", 1234L);
             equal.put("count", 0L);
@@ -221,7 +221,7 @@ class PatchDiffTest {
 
     @Test
     void rootNullAndMissingObjectMembersRetainExistingContract() {
-        for (Patches.DiffStrategy algorithm : Patches.DiffStrategy.values()) {
+        for (DiffStrategy algorithm : DiffStrategy.values()) {
             assertEquals(PatchOperation.STD_ADD, op(Patches.diff(null, Optional.empty(), algorithm), 0).getOp());
             assertEquals(PatchOperation.STD_REMOVE, op(Patches.diff(Optional.empty(), null, algorithm), 0).getOp());
             JsonObject source = new JsonObject();

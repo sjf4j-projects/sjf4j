@@ -6,7 +6,7 @@ Compare SJF4J with zjsonpatch 0.6.4 (Jackson 2 API). This suite does not add pro
 
 ```java
 JsonPatch patch = Patches.diff(source, target);
-JsonPatch compact = Patches.diff(source, target, Patches.DiffStrategy.MYERS);
+JsonPatch compact = Patches.diff(source, target, DiffStrategy.MYERS);
 Object copied = compact.copyApply(source);
 Object result = patch.apply(source);
 ```

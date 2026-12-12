@@ -8,6 +8,7 @@ import org.sjf4j.JsonObject;
 import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.PatchException;
+import org.sjf4j.patch.DiffStrategy;
 import org.sjf4j.patch.JsonPatch;
 import org.sjf4j.patch.PatchOperation;
 import org.sjf4j.patch.Patches;
@@ -34,7 +35,7 @@ class PatchObntContractTest {
 
     private static void assertRoundTrip(Object source, Object expected) {
         Object original = JSON.deepCopy(source);
-        for (Patches.DiffStrategy strategy : Patches.DiffStrategy.values()) {
+        for (DiffStrategy strategy : DiffStrategy.values()) {
             JsonPatch diff = Patches.diff(source, expected, strategy);
             diff.validate();
             Object result = diff.copyApply(source);
@@ -129,7 +130,7 @@ class PatchObntContractTest {
         ObjectNode target = (ObjectNode) JACKSON.readTree(
                 "{\"a/b\":[1.0,{\"~x\":2},null],\"0\":0.0,\"-\":false,\"new\":null}");
         ObjectNode original = source.deepCopy();
-        for (Patches.DiffStrategy strategy : Patches.DiffStrategy.values()) {
+        for (DiffStrategy strategy : DiffStrategy.values()) {
             JsonPatch patch = Patches.diff(source, target, strategy);
             patch.validate();
             assertTrue(Nodes.equals(target, patch.copyApply(source)));
