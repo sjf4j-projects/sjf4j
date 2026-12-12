@@ -42,11 +42,13 @@ final class PlanningContext {
     }
 
     /** Loads only on a local miss, before reference binding or global fallback. */
-    void loadResource(String id) {
-        if (loader == null || registry.findResource(id) != null || registry.findPlan(id) != null) return;
+    boolean loadResource(String id) {
+        if (loader == null) return false;
         URI uri = URI.create(id);
         JsonSchema schema = loader.apply(uri);
-        if (schema != null) registry.index(uri, schema);
+        if (schema == null) return false;
+        registry.index(uri, schema);
+        return true;
     }
 
     SchemaPlan findPlan(String id) {
