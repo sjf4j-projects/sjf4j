@@ -3,6 +3,7 @@ package org.sjf4j.patch;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonObject;
 import org.sjf4j.Sjf4j;
+import org.sjf4j.exception.NodeException;
 import org.sjf4j.exception.PatchException;
 import org.sjf4j.path.JsonPointer;
 
@@ -91,4 +92,80 @@ class PatchValidationTest {
         patch.validate();
         assertNull(patch.apply((Object) null));
     }
+
+    @Test
+    void programmaticOperationsValidateRequiredFields() {
+        JsonPointer root = JsonPointer.parse("");
+        PatchOperation[] invalid = {
+                new PatchOperation(null, root, null, null),
+                new PatchOperation("", root, null, null),
+                new PatchOperation("add", null, 1, null),
+                new PatchOperation("validation-unregistered", root, null, null),
+                new PatchOperation("copy", root, null, null),
+                new PatchOperation("move", root, null, null)
+        };
+        for (PatchOperation operation : invalid) {
+            assertThrows(PatchException.class, operation::validate);
+            assertThrows(PatchException.class, () -> operation.apply(new JsonObject()));
+        }
+
+        PatchOperation explicitNull = new PatchOperation("add", root, null, null);
+        explicitNull.validate();
+        assertNull(explicitNull.apply(1));
+    }
+
+    @Test
+    void omittedOptionalValueCanBeReadAndApplied() {
+        JsonPatch patch = JsonPatch.fromJson("[{\"op\":\"remove\",\"path\":\"/x\"}]");
+        PatchOperation operation = (PatchOperation) patch.getNode(0);
+        assertNull(operation.getValue());
+        assertNull(operation.getFrom());
+        JsonObject source = JsonObject.of("x", 1);
+        assertSame(source, patch.apply(source));
+        assertFalse(source.containsKey("x"));
+    }
+
+    @Test
+    void assignedValueCannotBeOverwrittenThroughNodeAccess() {
+        JsonPointer valuePath = JsonPointer.parse("/value");
+        for (Object value : new Object[]{1, null}) {
+            PatchOperation operation = new PatchOperation("add", JsonPointer.parse("/x"), value, null);
+            assertThrows(NodeException.class, () -> valuePath.replace(operation, 2));
+            assertEquals(value, operation.getValue());
+        }
+        JsonPatch patch = JsonPatch.fromJson("[{\"op\":\"add\",\"path\":\"/x\",\"value\":null}]");
+        PatchOperation bound = (PatchOperation) patch.getNode(0);
+        assertThrows(NodeException.class, () -> valuePath.replace(bound, 2));
+        assertNull(bound.getValue());
+    }
+
+    @Test
+    void customOperationCanUseSourceWithoutValue() {
+        String name = "validation-custom-source";
+        OperationRegistry.register(name, (target, operation) -> {
+            assertNull(operation.getValue());
+            return operation.getFrom().getNode(target);
+        });
+        JsonPatch patch = JsonPatch.fromJson("[{\"op\":\"" + name
+                + "\",\"path\":\"\",\"from\":\"/x\"}]");
+        JsonObject source = JsonObject.of("x", 7);
+        assertEquals(7, patch.apply(source));
+        assertEquals(7, patch.copyApply(source));
+    }
+
+    @Test
+    void registryRejectsNullOperationAndPreservesHandlerCause() {
+        assertThrows(PatchException.class, () -> OperationRegistry.apply(null, null));
+        PatchOperation nonRoot = new PatchOperation("add", JsonPointer.parse("/x"), 1, null);
+        assertThrows(PatchException.class, () -> nonRoot.apply(null));
+
+        String name = "validation-custom-failure";
+        IllegalStateException failure = new IllegalStateException("handler failure");
+        OperationRegistry.register(name, (target, operation) -> { throw failure; });
+        PatchOperation operation = new PatchOperation(name, JsonPointer.parse(""), null, null);
+        PatchException thrown = assertThrows(PatchException.class, () -> operation.apply(null));
+        assertSame(failure, thrown.getCause());
+        assertTrue(thrown.getMessage().contains(name));
+    }
+
 }
