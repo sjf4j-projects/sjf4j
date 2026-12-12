@@ -755,6 +755,13 @@ RegexEngine selection is explicitly shared with fallback predicates and `format:
 
 ### CompiledValidator
 
+Scalar checks (type, const/enum, string length, pattern, format, numeric
+bounds and multipleOf) are lowered from the Registry's planned Evaluators,
+not reinterpreted from keyword JSON. SchemaPlan remains the Runtime execution
+plan and exposes a read-only evaluator view for compile-time consumers.
+The current structural/applicator compilation and whole-method fallback
+boundaries are unchanged. Mandatory format assertions continue to fall back.
+
 Compiled unit: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.
 `SchemaValue` selects Java execution projections from `CompiledNodeKind`;

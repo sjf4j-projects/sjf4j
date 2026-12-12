@@ -414,10 +414,7 @@ final class SchemaCompiler {
     private SchemaCheck compileKeywords(SchemaResourceResolver.Snapshot snapshot,
                                         JsonObject schema, SchemaValue value,
                                         String uri, int depth) {
-        JsonObject types = new JsonObject();
-        JsonObject literals = new JsonObject();
-        JsonObject strings = new JsonObject();
-        JsonObject numbers = new JsonObject();
+        boolean hasScalarKeywords = false;
         JsonObject array = new JsonObject();
         JsonObject object = new JsonObject();
 
@@ -437,18 +434,11 @@ final class SchemaCompiler {
                 continue;
             }
             switch (keyword) {
-                case "type":
-                    types.put(keyword, schema.getNode(keyword));
-                    break;
-                case "const": case "enum":
-                    literals.put(keyword, schema.getNode(keyword));
-                    break;
+                case "type": case "const": case "enum":
                 case "minLength": case "maxLength": case "pattern": case "format":
-                    strings.put(keyword, schema.getNode(keyword));
-                    break;
                 case "minimum": case "maximum": case "exclusiveMinimum":
                 case "exclusiveMaximum": case "multipleOf":
-                    numbers.put(keyword, schema.getNode(keyword));
+                    hasScalarKeywords = true;
                     break;
                 case "items": case "additionalItems": case "unevaluatedItems": case "prefixItems": case "uniqueItems":
                 case "minItems": case "maxItems":
@@ -475,8 +465,7 @@ final class SchemaCompiler {
                     return null;
             }
         }
-        if (types.isEmpty() && literals.isEmpty() && strings.isEmpty()
-                && numbers.isEmpty() && array.isEmpty() && object.isEmpty()) {
+        if (!hasScalarKeywords && array.isEmpty() && object.isEmpty()) {
             return new SchemaCheck.Pass();
         }
 
@@ -488,37 +477,18 @@ final class SchemaCompiler {
         }
 
         List<SchemaCheck> checks = new ArrayList<SchemaCheck>();
-        if (!types.isEmpty()) {
-            SchemaCheck typeCheck = compileUnionType(types, value, uri);
-            if (typeCheck == null) return null;
-            checks.add(typeCheck);
-        }
-        if (!literals.isEmpty()) {
-            if (value.externalAdapter != null && hasStructuralLiteral(literals)) {
-                unsupported("container const/enum on a local ExternalNode at " + uri
-                        + " requires runtime JSON equality");
-                return null;
+        if (hasScalarKeywords) {
+            // The raw object is still used for the not-yet-migrated structural
+            // and applicator passes. Sibling projections retain the scalar
+            // constraints of their original, canonical schema location.
+            SchemaPlan plan = snapshot.resolvePlan(uri);
+            if (plan == null) return null;
+            List<SchemaCheck> scalarChecks = scalars.compile(plan, value);
+            if (scalarChecks == null) return null;
+            if (scalarChecks.size() == 1 && scalarChecks.get(0).kind == SchemaCheck.Kind.REJECT) {
+                return scalarChecks.get(0);
             }
-            Object enumValue = literals.getNode("enum");
-            if (literals.containsKey("enum") && JsonType.of(enumValue) == JsonType.ARRAY
-                    && Nodes.sizeInArray(enumValue) == 0) {
-                return new SchemaCheck.Reject(diagnostic(uri, "enum"));
-            }
-            SchemaCheck literal = scalars.compileLiteralsOnly(literals, value, uri);
-            if (literal == null) return null;
-            checks.add(literal);
-        }
-        if (!strings.isEmpty()) {
-            SchemaValue stringValue = conditionalValue(value, "STRING");
-            SchemaCheck check = scalars.compile(strings, stringValue, "string", uri);
-            if (check == null) return null;
-            checks.add(new SchemaCheck.ShapeGuard("STRING", stringValue, check));
-        }
-        if (!numbers.isEmpty()) {
-            SchemaValue numberValue = conditionalValue(value, "NUMBER");
-            SchemaCheck check = scalars.compile(numbers, numberValue, "number", uri);
-            if (check == null) return null;
-            checks.add(new SchemaCheck.ShapeGuard("NUMBER", numberValue, check));
+            checks.addAll(scalarChecks);
         }
         if (!array.isEmpty()) {
             if (value.externalAdapter != null && Boolean.TRUE.equals(array.getNode("uniqueItems"))) {
@@ -568,48 +538,8 @@ final class SchemaCompiler {
      */
     private SchemaValue conditionalValue(SchemaValue value, String jsonType) {
         if (value.externalAdapter != null) return value;
-        boolean matching = ("STRING".equals(jsonType) && value.shape == SchemaValue.Shape.STRING)
-                || ("NUMBER".equals(jsonType) && value.shape == SchemaValue.Shape.NUMBER)
-                || ("ARRAY".equals(jsonType) && value.isArrayLike());
+        boolean matching = "ARRAY".equals(jsonType) && value.isArrayLike();
         return matching ? value : schemaValue(null);
-    }
-
-    private static boolean hasStructuralLiteral(JsonObject literals) {
-        JsonType type = JsonType.of(literals.getNode("const"));
-        if (type.isObject() || type.isArray()) return true;
-        Object enumeration = literals.getNode("enum");
-        if (JsonType.of(enumeration) == JsonType.ARRAY) {
-            for (int i = 0, size = Nodes.sizeInArray(enumeration); i < size; i++) {
-                type = JsonType.of(Nodes.getInArray(enumeration, i));
-                if (type.isObject() || type.isArray()) return true;
-            }
-        }
-        return false;
-    }
-
-    /** Compile only the type keyword; every other assertion is independent. */
-    private SchemaCheck compileUnionType(JsonObject schema, SchemaValue value, String schemaUri) {
-        if (schema.size() != 1 || !schema.containsKey("type")) return null;
-        Object raw = schema.getNode("type");
-        List<String> types = new ArrayList<String>();
-        if (raw instanceof String) {
-            types.add((String) raw);
-        } else if (JsonType.of(raw) == JsonType.ARRAY) {
-            for (int i = 0; i < Nodes.sizeInArray(raw); i++) {
-                Object item = Nodes.getInArray(raw, i);
-                if (!(item instanceof String)) return null;
-                types.add((String) item);
-            }
-        } else return null;
-        if (types.isEmpty()) return null;
-        for (String type : types) {
-            try {
-                JsonType.ofSchema(type);
-            } catch (RuntimeException invalidType) {
-                return null;
-            }
-        }
-        return new SchemaCheck.TypeCheck(types, diagnostic(schemaUri, "type"));
     }
 
     /** Array-form dependencies do not export evaluated locations. */
