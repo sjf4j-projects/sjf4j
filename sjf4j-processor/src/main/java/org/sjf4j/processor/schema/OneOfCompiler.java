@@ -34,23 +34,23 @@ final class OneOfCompiler {
         this.compiler = compiler;
     }
 
-    SchemaCheck compile(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
+    SchemaCheck compile(SchemaPlan[] candidates,
                         SchemaValue value, String uri, int depth) {
-        SchemaCheck generic = compileGeneric(snapshot, candidates, value, uri, depth);
+        SchemaCheck generic = compileGeneric(candidates, value, uri, depth);
         SchemaCheck specialized = generic instanceof SchemaCheck.GenericOneOfCheck
-                ? compileSpecialized(snapshot, candidates, value, uri, depth,
+                ? compileSpecialized(candidates, value, uri, depth,
                         (SchemaCheck.GenericOneOfCheck) generic)
                 : null;
         return specialized != null ? specialized : generic;
     }
 
-    private SchemaCheck compileGeneric(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
+    private SchemaCheck compileGeneric(SchemaPlan[] candidates,
                                        SchemaValue value, String uri, int depth) {
         int count = candidates.length;
         if (count < 1) return null;
         List<SchemaCheck> branches = new ArrayList<SchemaCheck>(count);
         for (int i = 0; i < count; i++) {
-            SchemaCheck branch = compiler.compileValue(snapshot, candidates[i], value, depth + 1);
+            SchemaCheck branch = compiler.compileValue(candidates[i], value, depth + 1);
             // Do not compose a boolean branch with a stateful fallback. A
             // full oneOf SchemaPlan handles unsupported branches and evaluated tracking.
             if (branch == null || branch.hasFallback()) return null;
@@ -60,7 +60,7 @@ final class OneOfCompiler {
                 SchemaCompiler.diagnostic(uri, "oneOf"), branches);
     }
 
-    private SchemaCheck compileSpecialized(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
+    private SchemaCheck compileSpecialized(SchemaPlan[] candidates,
                         SchemaValue value, String uri, int depth,
                         SchemaCheck.GenericOneOfCheck generic) {
         if (value.type == null || generic == null || !context.types.isOneOfType(value.type)) return null;
@@ -121,7 +121,7 @@ final class OneOfCompiler {
                     branches.add(new SchemaCheck.Reject(SchemaCompiler.diagnostic(childUri, "oneOf")));
                     continue;
                 }
-                SchemaCheck check = compiler.compileValue(snapshot, branchPlan, subtypeValue, depth + 1);
+                SchemaCheck check = compiler.compileValue(branchPlan, subtypeValue, depth + 1);
                 // Never silently drop an uncompiled branch: that would change
                 // oneOf's exactly-one-match semantics.
                 if (check == null || check.hasFallback()) return null;
