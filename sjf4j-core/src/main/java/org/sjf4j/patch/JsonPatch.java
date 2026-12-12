@@ -42,7 +42,10 @@ public class JsonPatch extends JsonArray {
 
     /**
      * Parses and validates a patch document without applying it to a target.
-     * Malformed documents fail with {@link PatchException}.
+     * Malformed documents fail with {@link PatchException}. Uses the global
+     * SJF4J runtime; for another backend, bind to JsonPatch with that runtime
+     * and call {@link #validate()} explicitly. Keep null-valued members when
+     * serializing a patch: an omitted required value is not an explicit null.
      */
     public static JsonPatch fromJson(String json) {
         try {
@@ -58,7 +61,9 @@ public class JsonPatch extends JsonArray {
     }
 
     /**
-     * Validates every operation without modifying a target.
+     * Validates every operation without inspecting or modifying a target.
+     * This does not guarantee that the addressed nodes exist, are mutable,
+     * or accept the operation's payload.
      */
     public void validate() {
         int size = size();
@@ -114,7 +119,9 @@ public class JsonPatch extends JsonArray {
      * directly written. To keep it unchanged, the target must not alias the patch
      * or a mutable representation reachable from the patch; otherwise in-place
      * operations can change the patch. Capture the return value when an operation
-     * may replace or remove the root document. A failing later operation does not
+     * may replace or remove the root document. For a literal null root in Java,
+     * call {@code apply((Object) null)} to select this overload rather than the
+     * inherited {@code apply(JsonPatch)}. A failing later operation does not
      * roll back earlier mutations.
      *
      * @return the resulting root, which may differ from {@code target} or be null

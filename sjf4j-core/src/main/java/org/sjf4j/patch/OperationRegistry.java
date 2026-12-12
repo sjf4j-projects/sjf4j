@@ -53,6 +53,7 @@ public class OperationRegistry {
     /**
      * Registers a handler globally under a new, non-empty operation name.
      *
+     * @throws NullPointerException if name or handler is null
      * @throws IllegalArgumentException if the name is empty or already registered
      */
     public static void register(String name, OperationHandler handler) {
@@ -65,7 +66,8 @@ public class OperationRegistry {
     }
 
     /**
-     * Returns true when operation handler is registered.
+     * Returns true when the operation handler is registered.
+     * @throws NullPointerException if op is null
      */
     public static boolean exists(String op) {
         return OPERATION_CACHE.containsKey(op);
@@ -74,6 +76,7 @@ public class OperationRegistry {
     /**
      * Returns the registered handler itself, or null. Use PatchOperation or
      * this registry to apply the common and built-in validation contract.
+     * @throws NullPointerException if op is null
      */
     public static OperationHandler get(String op) {
         return OPERATION_CACHE.get(op);
@@ -104,8 +107,10 @@ public class OperationRegistry {
 
     /**
      * Applies an operation and returns the possibly replaced root document.
-     * A handler failure is wrapped with the operation and its target pointer;
-     * the original failure is preserved as the cause.
+     * Structural validation runs before execution; a PatchException from validation
+     * is propagated and other runtime validation failures retain their cause in a
+     * PatchException. Execution failures are wrapped with the operation and its
+     * target pointer; the original failure is preserved as the cause.
      */
     public static Object apply(Object target, PatchOperation operation) {
         OperationHandler handler = validatedHandler(operation);
