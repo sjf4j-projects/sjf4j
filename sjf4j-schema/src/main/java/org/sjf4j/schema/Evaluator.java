@@ -1348,8 +1348,9 @@ public interface Evaluator {
         public AllOfEvaluator(SchemaPlan[] allOfPlans) {
             this.allOfPlans = allOfPlans;
         }
-        public List<SchemaPlan> plans() {
-            return Collections.unmodifiableList(Arrays.asList(allOfPlans));
+        /** Returns a shallow copy of the planned branches. */
+        public SchemaPlan[] plans() {
+            return allOfPlans.clone();
         }
 
         /**
@@ -1401,8 +1402,9 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.anyOfPlans = anyOfPlans;
         }
-        public List<SchemaPlan> plans() {
-            return Collections.unmodifiableList(Arrays.asList(anyOfPlans));
+        /** Returns a shallow copy of the planned branches. */
+        public SchemaPlan[] plans() {
+            return anyOfPlans.clone();
         }
 
         /**
@@ -1467,8 +1469,9 @@ public interface Evaluator {
             this.schemaUri = schemaUri;
             this.oneOfPlans = oneOfPlans;
         }
-        public List<SchemaPlan> plans() {
-            return Collections.unmodifiableList(Arrays.asList(oneOfPlans));
+        /** Returns a shallow copy of the planned branches. */
+        public SchemaPlan[] plans() {
+            return oneOfPlans.clone();
         }
 
         /**

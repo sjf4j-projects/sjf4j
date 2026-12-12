@@ -32,6 +32,7 @@ class SchemaDynamicRefResolutionTest {
         SchemaPlan initial = registry.resolve(ref);
 
         Evaluator.DynamicRefEvaluator bound = (Evaluator.DynamicRefEvaluator) generic.evaluators().get(0);
+        assertEquals("$dynamicRef", bound.keyword());
         assertSame(initial, bound.target(Collections.<SchemaPlan>emptyList().iterator()));
         assertSame(numbers, bound.target(Arrays.asList(numbers, generic).iterator()));
         assertSame(strings, bound.target(Arrays.asList(strings, generic).iterator()));

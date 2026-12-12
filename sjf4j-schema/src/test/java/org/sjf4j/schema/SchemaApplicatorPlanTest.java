@@ -6,7 +6,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SchemaApplicatorPlanTest {
     @Test
-    void exposesBoundReferenceAndReadOnlyChildPlans() {
+    void exposesRequiredAndPropertyProofs() {
+        SchemaPlan plan = JsonSchema.fromJson("{\"type\":\"object\",\"required\":[\"kind\"],"
+                + "\"properties\":{\"kind\":{\"enum\":[\"a\"]}}}").formulate();
+        int found = 0;
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.RequiredEvaluator) {
+                Evaluator.RequiredEvaluator required = (Evaluator.RequiredEvaluator) evaluator;
+                assertTrue(required.requires("kind"));
+                assertFalse(required.requires("missing"));
+                found++;
+            } else if (evaluator instanceof Evaluator.PropertiesEvaluator) {
+                Evaluator.PropertiesEvaluator properties = (Evaluator.PropertiesEvaluator) evaluator;
+                assertTrue(properties.property("kind").isValid("a"));
+                assertFalse(properties.property("kind").isValid("b"));
+                assertNull(properties.property("missing"));
+                found++;
+            }
+        }
+        assertEquals(2, found);
+    }
+
+    @Test
+    void exposesBoundReferenceAndDefensiveChildPlanArrays() {
         SchemaPlan plan = JsonSchema.fromJson("{\"$id\":\"https://example.test/plan\","
                 + "\"$defs\":{\"target\":{\"type\":\"integer\"}},"
                 + "\"$ref\":\"#/$defs/target\",\"allOf\":[true],\"anyOf\":[false,true],"
@@ -22,18 +44,27 @@ class SchemaApplicatorPlanTest {
                 found++;
             } else if (evaluator instanceof Evaluator.AllOfEvaluator) {
                 Evaluator.AllOfEvaluator all = (Evaluator.AllOfEvaluator) evaluator;
-                assertTrue(all.plans().get(0).isValid(null));
-                assertThrows(UnsupportedOperationException.class, () -> all.plans().clear());
+                SchemaPlan[] branches = all.plans();
+                SchemaPlan original = branches[0];
+                assertTrue(original.isValid(null));
+                branches[0] = null;
+                assertSame(original, all.plans()[0]);
                 found++;
             } else if (evaluator instanceof Evaluator.AnyOfEvaluator) {
                 Evaluator.AnyOfEvaluator any = (Evaluator.AnyOfEvaluator) evaluator;
-                assertFalse(any.plans().get(0).isValid(null));
-                assertThrows(UnsupportedOperationException.class, () -> any.plans().clear());
+                SchemaPlan[] branches = any.plans();
+                SchemaPlan original = branches[0];
+                assertFalse(original.isValid(null));
+                branches[0] = null;
+                assertSame(original, any.plans()[0]);
                 found++;
             } else if (evaluator instanceof Evaluator.OneOfEvaluator) {
                 Evaluator.OneOfEvaluator one = (Evaluator.OneOfEvaluator) evaluator;
-                assertTrue(one.plans().get(1).isValid(null));
-                assertThrows(UnsupportedOperationException.class, () -> one.plans().clear());
+                SchemaPlan[] branches = one.plans();
+                SchemaPlan original = branches[1];
+                assertTrue(original.isValid(null));
+                branches[1] = null;
+                assertSame(original, one.plans()[1]);
                 found++;
             } else if (evaluator instanceof Evaluator.IfThenElseEvaluator) {
                 Evaluator.IfThenElseEvaluator conditional = (Evaluator.IfThenElseEvaluator) evaluator;

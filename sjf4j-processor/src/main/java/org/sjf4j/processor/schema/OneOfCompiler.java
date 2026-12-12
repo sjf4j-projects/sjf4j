@@ -34,7 +34,7 @@ final class OneOfCompiler {
         this.compiler = compiler;
     }
 
-    SchemaCheck compile(SchemaResourceResolver.Snapshot snapshot, List<SchemaPlan> candidates,
+    SchemaCheck compile(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
                         SchemaValue value, String uri, int depth) {
         SchemaCheck generic = compileGeneric(snapshot, candidates, value, uri, depth);
         SchemaCheck specialized = generic instanceof SchemaCheck.GenericOneOfCheck
@@ -44,13 +44,13 @@ final class OneOfCompiler {
         return specialized != null ? specialized : generic;
     }
 
-    private SchemaCheck compileGeneric(SchemaResourceResolver.Snapshot snapshot, List<SchemaPlan> candidates,
+    private SchemaCheck compileGeneric(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
                                        SchemaValue value, String uri, int depth) {
-        int count = candidates.size();
+        int count = candidates.length;
         if (count < 1) return null;
         List<SchemaCheck> branches = new ArrayList<SchemaCheck>(count);
         for (int i = 0; i < count; i++) {
-            SchemaCheck branch = compiler.compileValue(snapshot, candidates.get(i), value, depth + 1);
+            SchemaCheck branch = compiler.compileValue(snapshot, candidates[i], value, depth + 1);
             // Do not compose a boolean branch with a stateful fallback. A
             // full oneOf SchemaPlan handles unsupported branches and evaluated tracking.
             if (branch == null || branch.hasFallback()) return null;
@@ -60,7 +60,7 @@ final class OneOfCompiler {
                 SchemaCompiler.diagnostic(uri, "oneOf"), branches);
     }
 
-    private SchemaCheck compileSpecialized(SchemaResourceResolver.Snapshot snapshot, List<SchemaPlan> candidates,
+    private SchemaCheck compileSpecialized(SchemaResourceResolver.Snapshot snapshot, SchemaPlan[] candidates,
                         SchemaValue value, String uri, int depth,
                         SchemaCheck.GenericOneOfCheck generic) {
         if (value.type == null || generic == null || !context.types.isOneOfType(value.type)) return null;
@@ -75,7 +75,7 @@ final class OneOfCompiler {
         if (oneOf == null || oneOf.scope != OneOf.Scope.CURRENT
                 || oneOf.discriminatorKey.isEmpty() || !oneOf.discriminatorPath.isEmpty()) return null;
 
-        int count = candidates.size();
+        int count = candidates.length;
         if (count < 2) return null;
 
         String discriminator = oneOf.discriminatorKey;
@@ -86,7 +86,7 @@ final class OneOfCompiler {
         Set<String> distinctValues = new HashSet<>();
         boolean disjoint = true;
         for (int i = 0; i < count; i++) {
-            String expected = schemaDiscriminator(candidates.get(i), discriminator);
+            String expected = schemaDiscriminator(candidates[i], discriminator);
             if (expected == null || !distinctValues.add(expected)) {
                 disjoint = false;
                 break;
@@ -111,7 +111,7 @@ final class OneOfCompiler {
             String constant = publicConstant(subtype, discriminator);
             List<SchemaCheck> branches = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
-                SchemaPlan branchPlan = candidates.get(i);
+                SchemaPlan branchPlan = candidates[i];
                 String childUri = branchPlan.schemaUri().toString();
                 // Only prune when we can prove the JSON-visible discriminator
                 // is a constant and the branch requires a different value.

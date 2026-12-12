@@ -246,7 +246,7 @@ final class SchemaCompiler {
         Evaluator.DynamicRefEvaluator dynamicRef = null;
         Evaluator.OneOfEvaluator one = null;
         Evaluator.IfThenElseEvaluator conditional = null;
-        Evaluator.AllOfEvaluator all = null;
+        SchemaPlan[] all = null;
         Evaluator.AnyOfEvaluator any = null;
         Evaluator.NotEvaluator not = null;
         for (Evaluator evaluator : semanticPlan.evaluators()) {
@@ -254,7 +254,7 @@ final class SchemaCompiler {
             else if (evaluator instanceof Evaluator.DynamicRefEvaluator) dynamicRef = (Evaluator.DynamicRefEvaluator) evaluator;
             else if (evaluator instanceof Evaluator.OneOfEvaluator) one = (Evaluator.OneOfEvaluator) evaluator;
             else if (evaluator instanceof Evaluator.IfThenElseEvaluator) conditional = (Evaluator.IfThenElseEvaluator) evaluator;
-            else if (evaluator instanceof Evaluator.AllOfEvaluator) all = (Evaluator.AllOfEvaluator) evaluator;
+            else if (evaluator instanceof Evaluator.AllOfEvaluator) all = ((Evaluator.AllOfEvaluator) evaluator).plans();
             else if (evaluator instanceof Evaluator.AnyOfEvaluator) any = (Evaluator.AnyOfEvaluator) evaluator;
             else if (evaluator instanceof Evaluator.NotEvaluator) not = (Evaluator.NotEvaluator) evaluator;
         }
@@ -369,7 +369,7 @@ final class SchemaCompiler {
             checks.add(check);
         }
         if (all != null && !isTrivialTrueAllOf(all)) {
-            SchemaCheck check = compileBranches(snapshot, all.plans(), SchemaCheck.Kind.ALL_OF, value, schemaUri, depth);
+            SchemaCheck check = compileBranches(snapshot, all, SchemaCheck.Kind.ALL_OF, value, schemaUri, depth);
             if (check == null) return null;
             checks.add(check);
         }
@@ -562,9 +562,9 @@ final class SchemaCompiler {
     }
 
     /** Literal true branches have no evaluated locations or assertions. */
-    private static boolean isTrivialTrueAllOf(Evaluator.AllOfEvaluator all) {
-        if (all == null || all.plans().isEmpty()) return false;
-        for (SchemaPlan branch : all.plans()) {
+    private static boolean isTrivialTrueAllOf(SchemaPlan[] all) {
+        if (all == null || all.length == 0) return false;
+        for (SchemaPlan branch : all) {
             if (!(branch.schema() instanceof BooleanSchema)
                     || !((BooleanSchema) branch.schema()).booleanValue()) return false;
         }
@@ -595,10 +595,10 @@ final class SchemaCompiler {
     }
 
     private SchemaCheck compileBranches(SchemaResourceResolver.Snapshot snapshot,
-                                        List<SchemaPlan> plans, SchemaCheck.Kind kind,
+                                        SchemaPlan[] plans, SchemaCheck.Kind kind,
                                         SchemaValue value, String uri, int depth) {
-        if (plans.isEmpty()) return null;
-        List<SchemaCheck> branches = new ArrayList<>(plans.size());
+        if (plans.length == 0) return null;
+        List<SchemaCheck> branches = new ArrayList<>(plans.length);
         for (SchemaPlan plan : plans) {
             SchemaCheck child = compileValue(snapshot, plan, value, depth + 1);
             if (child == null || child.hasFallback()) return null;
