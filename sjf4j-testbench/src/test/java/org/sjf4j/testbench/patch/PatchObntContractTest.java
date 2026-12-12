@@ -9,6 +9,7 @@ import org.sjf4j.Nodes;
 import org.sjf4j.Sjf4j;
 import org.sjf4j.exception.PatchException;
 import org.sjf4j.patch.JsonPatch;
+import org.sjf4j.patch.PatchOperation;
 import org.sjf4j.patch.Patches;
 import org.sjf4j.path.JsonPointer;
 
@@ -80,9 +81,11 @@ class PatchObntContractTest {
         JsonPatch patch = JsonPatch.fromJson("""
                 [{"op":"test","path":"/nil","value":null},
                  {"op":"copy","from":"/items/0","path":"/copy"},
-                 {"op":"move","from":"/nil","path":"/moved"},
-                 {"op":"replace","path":"/items/0/x","value":2}]
+                 {"op":"move","from":"/nil","path":"/moved"}]
                 """);
+        // External writes accept the adapter's physical child representation.
+        patch.add(new PatchOperation("replace", JsonPointer.parse("/items/0/x"),
+                JACKSON.getNodeFactory().numberNode(2), null));
         ObjectNode result = (ObjectNode) patch.copyApply(source);
         assertNotSame(source, result);
         assertFalse(result.has("nil"));
@@ -96,6 +99,14 @@ class PatchObntContractTest {
         JsonPatch missing = JsonPatch.fromJson("[{\"op\":\"test\",\"path\":\"/missing\",\"value\":null}]");
         assertThrows(PatchException.class, () -> missing.apply(source));
         assertSame(result, JsonPatch.fromJson("[{\"op\":\"exist\",\"path\":\"/moved\"}]").apply(result));
+
+        // Binding a patch from ordinary JSON produces a Java scalar, not a
+        // Jackson-native value. Mutation does not implicitly convert it.
+        JsonPatch rawReplace = JsonPatch.fromJson(
+                "[{\"op\":\"replace\",\"path\":\"/items/0/x\",\"value\":2}]");
+        rawReplace.validate();
+        assertThrows(PatchException.class, () -> rawReplace.copyApply(source));
+        assertEquals(1, source.get("items").get(0).get("x").intValue());
     }
 
     @Test
