@@ -1752,6 +1752,10 @@ public final class NodeMapper {
                 int len = Array.getLength(node);
                 Class<?> componentClass = nodeClazz.getComponentType();
                 Object target = Array.newInstance(componentClass, len);
+                if (componentClass.isPrimitive()) {
+                    System.arraycopy(node, 0, target, 0, len);
+                    return target;
+                }
                 Class<?> componentBoxed = Types.rawBox(componentClass);
                 Type componentType = Types.arrayComponentType(toType, componentClass);
                 for (int i = 0; i < len; i++) {
