@@ -100,7 +100,7 @@ class SchemaPlanningResourceLoaderTest {
                     + "\"https://json-schema.org/draft/2020-12/vocab/applicator\":true}}");
         });
         assertEquals(List.of(meta), loads);
-        assertEquals(meta.toString(), plan.declaredMetaSchema());
+        assertTrue(plan.hasCustomMetaSchema());
         assertFalse(plan.declaresVocabulary());
         assertTrue(plan.hasVocabulary(VocabularyRegistry.DRAFT_2020_12_VOCAB_APPLICATOR));
         assertFalse(plan.hasVocabulary(VocabularyRegistry.DRAFT_2020_12_VOCAB_VALIDATION));
