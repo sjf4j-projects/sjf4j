@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -101,9 +102,7 @@ final class SchemaCompiler {
         SchemaPlan selected = snapshot.resolvePlan(snapshot.selectedUri);
         if (selected == null) return null;
         if (selected.schema() instanceof BooleanSchema) {
-            return ((BooleanSchema) selected.schema()).booleanValue()
-                    ? new SchemaCheck.Pass()
-                    : new SchemaCheck.Reject(schemaDiagnostic(selected.schemaUri().toString(), "false"));
+            return booleanCheck(selected.schema(), selected.schemaUri().toString());
         }
         // A custom meta-schema can redefine vocabularies, including the
         // semantics of an otherwise empty or ref-only schema. Never emit
@@ -332,8 +331,11 @@ final class SchemaCompiler {
                     + " requires runtime fallback: adjacent reference assertions");
             return null;
         }
+        if (ref == null && dynamicRef == null && one == null && conditional == null
+                && all == null && any == null && not == null) {
+            return compileKeywords(snapshot, semanticPlan, schema, value, schemaUri, depth);
+        }
         List<SchemaCheck> checks = new ArrayList<>();
-        int localDepth = depth;
         if (ref != null || dynamicRef != null) {
             SchemaCheck referenced;
             if (ref != null) {
@@ -349,46 +351,41 @@ final class SchemaCompiler {
             }
             if (referenced == null || referenced.hasFallback()) return null;
             checks.add(referenced);
-            localDepth++;
         }
-        boolean hasApplicators = one != null || conditional != null || all != null || any != null || not != null;
-        boolean localCoverage = staticAllOfCoverage
-                || (unevaluatedObject || unevaluatedArray)
-                && any == null && one == null && conditional == null
-                && (all == null || isTrivialTrueAllOf(all));
-        int keywordDepth = hasApplicators && !localCoverage ? localDepth + 1 : localDepth;
-        SchemaCheck siblings = compileKeywords(snapshot, semanticPlan, schema, value, schemaUri, keywordDepth);
+        // Siblings are assertions on the same schema node and same Java
+        // projection; do not invent another scope or schema depth for them.
+        SchemaCheck siblings = compileKeywords(snapshot, semanticPlan, schema, value, schemaUri, depth);
         if (siblings == null || siblings.hasFallback()) return null;
         checks.add(siblings);
         if (one != null) {
-            SchemaCheck check = oneOf.compile(snapshot, one.plans(), value, schemaUri, localDepth);
+            SchemaCheck check = oneOf.compile(snapshot, one.plans(), value, schemaUri, depth);
             if (check == null || check.hasFallback()) return null;
             checks.add(check);
         }
         if (conditional != null && conditional.ifPlan() != null
                 && (conditional.thenPlan() != null || conditional.elsePlan() != null)) {
-            SchemaCheck check = compileConditional(snapshot, conditional, value, localDepth);
+            SchemaCheck check = compileConditional(snapshot, conditional, value, depth);
             if (check == null || check.hasFallback()) return null;
             checks.add(check);
         }
         if (all != null && !isTrivialTrueAllOf(all)) {
-            SchemaCheck check = compileBranches(snapshot, all.plans(), SchemaCheck.Kind.ALL_OF, value, schemaUri, localDepth);
+            SchemaCheck check = compileBranches(snapshot, all.plans(), SchemaCheck.Kind.ALL_OF, value, schemaUri, depth);
             if (check == null) return null;
             checks.add(check);
         }
         if (any != null) {
-            SchemaCheck check = compileBranches(snapshot, any.plans(), SchemaCheck.Kind.ANY_OF, value, schemaUri, localDepth);
+            SchemaCheck check = compileBranches(snapshot, any.plans(), SchemaCheck.Kind.ANY_OF, value, schemaUri, depth);
             if (check == null) return null;
             checks.add(check);
         }
         if (not != null) {
-            SchemaCheck child = compileValue(snapshot, not.plan(), value, localDepth + 1);
+            SchemaCheck child = compileValue(snapshot, not.plan(), value, depth + 1);
             if (child == null || child.hasFallback()) return null;
             checks.add(child.kind == SchemaCheck.Kind.PASS
                     ? new SchemaCheck.Reject(diagnostic(schemaUri, "not"))
                     : child.kind == SchemaCheck.Kind.REJECT ? new SchemaCheck.Pass()
                     : new SchemaCheck.ApplicatorCheck(SchemaCheck.Kind.NOT, diagnostic(schemaUri, "not"),
-                            java.util.Collections.singletonList(child)));
+                            Collections.singletonList(child)));
         }
         checks.removeIf(check -> check.kind == SchemaCheck.Kind.PASS);
         if (checks.isEmpty()) return new SchemaCheck.Pass();
