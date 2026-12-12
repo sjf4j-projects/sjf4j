@@ -199,7 +199,7 @@ class SchemaCompilerTest {
                 assertTrue(output.contains("boolean isValid("));
                 assertTrue(output.contains("void requireValid("));
                 assertEquals(validator == fallback,
-                        output.contains("new org.sjf4j.schema.SchemaRegistry("));
+                        output.contains(".ROOT.requireValid("), output);
                 assertFalse(Files.exists(directory.resolve(
                         implementation.getName().replace('.', '/') + ".class")));
             }
