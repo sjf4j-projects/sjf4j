@@ -1,14 +1,9 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.JsonObject;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.BooleanSchema;
-import org.sjf4j.schema.ObjectSchema;
 import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.schema.SchemaDialect;
-import org.sjf4j.schema.SchemaUtil;
-import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.type.CompiledNodeKind;
@@ -98,7 +93,7 @@ final class SchemaCompiler {
 
     /** Compiles a non-object root, including a root oneOf or selected JSON Pointer fragment. */
     SchemaCheck compileRoot(TypeMirror type, SchemaResourceResolver.Snapshot snapshot) {
-        SchemaPlan selected = snapshot.resolvePlan(snapshot.selectedUri);
+        SchemaPlan selected = snapshot.selectedPlan;
         if (selected == null) return null;
         if (selected.schema() instanceof BooleanSchema) {
             return booleanCheck(selected.schema(), selected.schemaUri().toString());
@@ -106,9 +101,8 @@ final class SchemaCompiler {
         // A custom meta-schema can redefine vocabularies, including the
         // semantics of an otherwise empty or ref-only schema. Never emit
         // direct predicates under an unknown dialect.
-        if (snapshot.customDialect) {
-            unsupported("custom $schema / $vocabulary at " + snapshot.selectedUri
-                    + " requires runtime vocabulary interpretation");
+        if (snapshot.vocabularyFallback != null) {
+            unsupported(snapshot.vocabularyFallback);
             return null;
         }
         dynamicScopeEnabled = snapshot.hasDynamicRef;
@@ -130,7 +124,7 @@ final class SchemaCompiler {
                     ? compileOptional(snapshot, plan, value, uri, depth)
                     : compileContent(snapshot, plan, value, uri, depth);
             if (compiled == null && fallbackReason == null) {
-                unsupported(explainFailure(snapshot, plan.schema(), uri));
+                unsupported("schema at " + uri + " cannot be fully compiled with this Java value projection");
             }
             return compiled;
         } finally {
@@ -213,7 +207,6 @@ final class SchemaCompiler {
     private SchemaCheck compileSchema(SchemaResourceResolver.Snapshot snapshot,
                                       SchemaPlan semanticPlan, SchemaValue value,
                                       String schemaUri, int depth) {
-        JsonObject schema = schemaObject(semanticPlan.schema());
         SchemaDialect dialect = semanticPlan.dialect();
         Evaluator.RefEvaluator ref = null;
         Evaluator.DynamicRefEvaluator dynamicRef = null;
@@ -241,19 +234,34 @@ final class SchemaCompiler {
                 dependentSchemas = !((Evaluator.DependentSchemasEvaluator) evaluator).dependentPlans().isEmpty();
             else if (evaluator instanceof Evaluator.ContainsEvaluator)
                 contains = ((Evaluator.ContainsEvaluator) evaluator).containsPlan() != null;
+            else if (evaluator instanceof Evaluator.ContentEvaluator) {
+                Evaluator.ContentEvaluator content = (Evaluator.ContentEvaluator) evaluator;
+                String keyword = content.contentEncoding() != null ? "contentEncoding" : "contentMediaType";
+                unsupported("Draft-07 content assertion at " + keywordUri(schemaUri, keyword)
+                        + " requires runtime evaluation");
+                return null;
+            } else if (!(evaluator instanceof Evaluator.TypeEvaluator
+                    || evaluator instanceof Evaluator.ConstEvaluator
+                    || evaluator instanceof Evaluator.EnumEvaluator
+                    || evaluator instanceof Evaluator.NumberEvaluator
+                    || evaluator instanceof Evaluator.MultipleOfEvaluator
+                    || evaluator instanceof Evaluator.StringEvaluator
+                    || evaluator instanceof Evaluator.PatternEvaluator
+                    || evaluator instanceof Evaluator.FormatEvaluator
+                    || evaluator instanceof Evaluator.ObjectEvaluator
+                    || evaluator instanceof Evaluator.PropertiesEvaluator
+                    || evaluator instanceof Evaluator.RequiredEvaluator
+                    || evaluator instanceof Evaluator.PropertyNamesEvaluator
+                    || evaluator instanceof Evaluator.ArrayEvaluator
+                    || evaluator instanceof Evaluator.ItemsEvaluator)) {
+                unsupported("unsupported evaluator " + evaluator.getClass().getName()
+                        + " at " + schemaUri + " requires runtime evaluation");
+                return null;
+            }
         }
         // Draft-07 planning has already discarded every sibling of $ref.
         if (ref != null && dialect == SchemaDialect.DRAFT_07) {
             return compileReference(snapshot, ref.target(), value, schemaUri, "$ref", depth);
-        }
-        // Older drafts do not assign assertion semantics to newer keywords.
-        // Remove only known-inapplicable keywords, never arbitrary unknown ones.
-        if (dialect != SchemaDialect.DRAFT_2020_12) {
-            JsonObject applicable = new JsonObject();
-            for (String keyword : schema.keySet()) {
-                if (dialect.supportsKeyword(keyword)) applicable.put(keyword, schema.getNode(keyword));
-            }
-            schema = applicable;
         }
         // Project successful same-instance allOf and static reference coverage
         // into the local unevaluated* check, retaining the original assertions.
@@ -300,7 +308,7 @@ final class SchemaCompiler {
         }
         if (ref == null && dynamicRef == null && one == null && conditional == null
                 && all == null && any == null && not == null) {
-            return compileKeywords(snapshot, semanticPlan, schema, coverage, value, schemaUri, depth);
+            return compileKeywords(snapshot, semanticPlan, coverage, value, schemaUri, depth);
         }
         List<SchemaCheck> checks = new ArrayList<>();
         if (ref != null || dynamicRef != null) {
@@ -321,7 +329,7 @@ final class SchemaCompiler {
         }
         // Siblings are assertions on the same schema node and same Java
         // projection; do not invent another scope or schema depth for them.
-        SchemaCheck siblings = compileKeywords(snapshot, semanticPlan, schema, coverage, value, schemaUri, depth);
+        SchemaCheck siblings = compileKeywords(snapshot, semanticPlan, coverage, value, schemaUri, depth);
         if (siblings == null || siblings.hasFallback()) return null;
         checks.add(siblings);
         if (one != null) {
@@ -404,7 +412,7 @@ final class SchemaCompiler {
      * compilers preserve that scope; they do not depend on a type assertion.
      */
     private SchemaCheck compileKeywords(SchemaResourceResolver.Snapshot snapshot,
-                                        SchemaPlan semanticPlan, JsonObject schema,
+                                        SchemaPlan semanticPlan,
                                         StaticCoverage coverage, SchemaValue value, String uri, int depth) {
         boolean array = false;
         boolean object = false;
@@ -429,65 +437,10 @@ final class SchemaCompiler {
             }
         }
 
-        for (String keyword : schema.keySet()) {
-            if (isAnnotation(keyword)) continue;
-            // In the standard Draft 2020-12 Content vocabulary these keywords
-            // are annotations, not validation assertions. Never assume that
-            // semantic role for an unverified custom dialect/vocabulary.
-            if (keyword.equals("contentEncoding") || keyword.equals("contentMediaType")
-                    || keyword.equals("contentSchema")) {
-                if (snapshot.dialect(uri) == SchemaDialect.DRAFT_07) {
-                    unsupported("Draft-07 content assertion at " + keywordUri(uri, keyword)
-                            + " requires runtime evaluation");
-                    return null;
-                }
-                if (!canCompileStandardDialect(snapshot)) return null;
-                continue;
-            }
-            switch (keyword) {
-                case "$ref": case "$dynamicRef": case "$recursiveRef":
-                case "oneOf": case "allOf": case "anyOf": case "not":
-                case "if": case "then": case "else":
-                case "type": case "const": case "enum":
-                case "minLength": case "maxLength": case "pattern": case "format":
-                case "minimum": case "maximum": case "exclusiveMinimum":
-                case "exclusiveMaximum": case "multipleOf":
-                    // Scalar semantics come exclusively from the planned node.
-                    break;
-                case "items": case "additionalItems": case "unevaluatedItems": case "prefixItems": case "uniqueItems":
-                case "minItems": case "maxItems":
-                case "contains": case "minContains": case "maxContains":
-                    break;
-                case "properties": case "unevaluatedProperties": case "patternProperties": case "propertyNames":
-                case "required": case "additionalProperties": case "minProperties":
-                case "maxProperties": case "dependentRequired": case "dependentSchemas":
-                case "dependencies":
-                    break;
-                default:
-                    // Never omit an unsupported keyword while compiling others.
-                    if ("$dynamicRef".equals(keyword) || "$recursiveRef".equals(keyword)) {
-                        unsupported(keyword + " at " + keywordUri(uri, keyword)
-                                + " requires runtime dynamic-scope resolution");
-                    } else if ("$vocabulary".equals(keyword)) {
-                        unsupported(dialectFallbackReason(snapshot, uri));
-                    } else {
-                        unsupported("unsupported keyword '" + keyword + "' at " + keywordUri(uri, keyword)
-                                + " requires runtime evaluation");
-                    }
-                    return null;
-            }
-        }
         List<SchemaCheck> checks = scalars.compile(semanticPlan, value);
         if (checks == null) return null;
         if (checks.isEmpty() && !array && !object) {
             return new SchemaCheck.Pass();
-        }
-
-        // Custom vocabularies can redefine whether a keyword is an assertion.
-        // A syntactically compilable keyword is not necessarily active.
-        if (!canCompileStandardDialect(snapshot)) {
-            unsupported(dialectFallbackReason(snapshot, uri));
-            return null;
         }
 
         if (checks.size() == 1 && checks.get(0).kind == SchemaCheck.Kind.REJECT) {
@@ -595,64 +548,6 @@ final class SchemaCompiler {
                 : new SchemaCheck.ApplicatorCheck(kind, diagnostic(uri, "anyOf"), branches);
     }
 
-    /**
-     * Explain the first unsupported schema location, not simply the root where
-     * compilation eventually returned null. Never invent a keyword pair: a
-     * single dynamic reference or unsupported dialect is also a valid reason.
-     */
-    private static String explainFailure(SchemaResourceResolver.Snapshot snapshot,
-                                         Object rawSchema, String uri) {
-        if (JsonType.of(rawSchema) != JsonType.OBJECT)
-            return "schema at " + uri + " has no supported direct representation";
-        JsonObject schema = schemaObject(rawSchema);
-        if (schema.containsKey("$dynamicRef") || schema.containsKey("$recursiveRef")) {
-            String keyword = schema.containsKey("$dynamicRef") ? "$dynamicRef" : "$recursiveRef";
-            return keyword + " at " + keywordUri(uri, keyword)
-                    + " requires runtime dynamic-scope resolution";
-        }
-        if (!canCompileStandardDialect(snapshot)) return dialectFallbackReason(snapshot, uri);
-        String[] ordered = {"unevaluatedProperties", "unevaluatedItems", "$ref", "oneOf",
-                "anyOf", "allOf", "not", "if", "then", "else", "contains",
-                "dependentSchemas", "properties", "patternProperties", "additionalProperties",
-                "prefixItems", "items", "const", "enum", "type", "format", "pattern",
-                "multipleOf", "required", "dependentRequired", "propertyNames"};
-        String first = null;
-        for (String keyword : ordered) {
-            if (!schema.containsKey(keyword)) continue;
-            if (first == null) first = keyword;
-            String enclosing = enclosingKeyword(uri);
-            if (enclosing != null && ("unevaluatedProperties".equals(keyword)
-                    || "unevaluatedItems".equals(keyword))) {
-                return enclosing + " + " + keyword
-                        + " requires runtime fallback: cross-schema evaluated-location tracking is not supported by CompiledValidator at " + keywordUri(uri, keyword);
-            }
-            if ("$ref".equals(keyword)) {
-                return "$ref at " + keywordUri(uri, keyword)
-                        + " cannot be fully resolved or directly compiled";
-            }
-        }
-        if (first != null) {
-            return "schema keyword '" + first + "' at " + keywordUri(uri, first)
-                    + " cannot be fully compiled with this schema and Java value projection";
-        }
-        return "schema at " + uri + " cannot be fully compiled with this Java value projection";
-    }
-
-    private static String dialectFallbackReason(SchemaResourceResolver.Snapshot snapshot, String uri) {
-        for (int i = 0; i < snapshot.documents.length; i++) {
-            String document = snapshot.documents[i];
-            if (document.contains("\"$vocabulary\"")) {
-                return "$vocabulary at " + snapshot.uris[i]
-                        + " requires runtime vocabulary interpretation";
-            }
-            if (document.contains("\"format-assertion\"")) {
-                return "format-assertion vocabulary at " + snapshot.uris[i]
-                        + " requires runtime dialect interpretation";
-            }
-        }
-        return "custom $schema at " + uri + " requires runtime vocabulary interpretation";
-    }
-
     /** Nearest enclosing applicator or structural keyword in a JSON Pointer. */
     private static String enclosingKeyword(String uri) {
         int hash = uri.indexOf('#');
@@ -675,21 +570,6 @@ final class SchemaCompiler {
             }
         }
         return enclosing;
-    }
-
-    /**
-     * Applies a nested resource identifier before deriving keyword locations.
-     * A changed $id starts a new schema resource, so its keyword pointer resets
-     * to that resource's root just as it does in SchemaPlanner.
-     */
-    static String effectiveSchemaUri(String schemaUri, JsonObject schema) {
-        Object rawId = schema.getNode("$id");
-        if (!(rawId instanceof String)) return schemaUri;
-        String id = SchemaUtil.stripFragment((String) rawId);
-        if (id.isEmpty()) return schemaUri;
-        URI base = resourceUri(schemaUri);
-        URI resolved = SchemaUtil.resolveUri(base, URI.create(id));
-        return resolved.equals(base) ? schemaUri : resolved.toString();
     }
 
     /**
@@ -750,37 +630,6 @@ final class SchemaCompiler {
 
     static String keywordUri(String base, String keyword) {
         return base + (base.contains("#") ? "/" : "#/") + keyword;
-    }
-
-    /** Unknown vocabularies can change assertion semantics, so remain fallback. */
-    private static boolean canCompileStandardDialect(SchemaResourceResolver.Snapshot snapshot) {
-        if (snapshot.customDialect) return false;
-        for (String source : snapshot.documents) {
-            if (source.contains("\"format-assertion\"") || source.contains("\"$vocabulary\""))
-                return false;
-        }
-        return true;
-    }
-
-    static String childUri(String base, String keyword, int index) {
-        return base + (base.contains("#") ? "/" : "#/") + keyword + "/" + index;
-    }
-
-    /** Only JSON Schema annotation / definition keywords may be skipped. */
-    static boolean isAnnotation(String key) {
-        return key.equals("$schema") || key.equals("$id") || key.equals("title")
-                || key.equals("description") || key.equals("default") || key.equals("examples")
-                || key.equals("$comment") || key.equals("deprecated") || key.equals("readOnly")
-                || key.equals("writeOnly") || key.equals("definitions") || key.equals("$defs")
-                || key.equals("$anchor") || key.equals("$dynamicAnchor")
-                || key.equals("$recursiveAnchor");
-    }
-
-    /** JOJO metadata is not part of the JSON Schema keyword object. */
-    static JsonObject schemaObject(Object rawSchema) {
-        return rawSchema instanceof ObjectSchema
-                ? new JsonObject(((ObjectSchema) rawSchema).dynamicMembers())
-                : Nodes.toJsonObject(rawSchema);
     }
 
 }
