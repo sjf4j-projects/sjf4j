@@ -184,33 +184,30 @@ class JsonPatchSemanticsTest {
 
     @Test
     void registeredHandlerControlsBothRootAndNonRootOperations() {
-        OperationRegistry.OperationHandler original = OperationRegistry.get(PatchOperation.STD_ADD);
+        String name = "semantics-custom-root";
         JsonObject replacement = JsonObject.of("fromHandler", true);
-        try {
-            OperationRegistry.register(PatchOperation.STD_ADD, (target, operation) -> replacement);
+        OperationRegistry.register(name, (target, operation) -> replacement);
 
-            assertSame(replacement, new PatchOperation(PatchOperation.STD_ADD,
-                    JsonPointer.parse(""), 1, null).apply(null));
-            JsonObject target = new JsonObject();
-            assertSame(replacement, new PatchOperation(PatchOperation.STD_ADD,
-                    JsonPointer.parse("/a"), 1, null).apply(target));
-            assertFalse(target.containsKey("a"));
+        assertSame(replacement, new PatchOperation(name,
+                JsonPointer.parse(""), 1, null).apply(null));
+        JsonObject target = new JsonObject();
+        assertSame(replacement, new PatchOperation(name,
+                JsonPointer.parse("/a"), 1, null).apply(target));
+        assertFalse(target.containsKey("a"));
 
-            JsonPatch patch = new JsonPatch();
-            patch.add(new PatchOperation(PatchOperation.STD_ADD, JsonPointer.parse(""), 1, null));
-            patch.add(new PatchOperation(PatchOperation.EXT_ENSURE_PUT,
-                    JsonPointer.parse("/next"), 2, null));
-            assertSame(replacement, patch.apply((Object) null));
-            assertEquals(2, replacement.getInt("next"));
+        JsonPatch patch = new JsonPatch();
+        patch.add(new PatchOperation(name, JsonPointer.parse(""), 1, null));
+        patch.add(new PatchOperation(PatchOperation.EXT_ENSURE_PUT,
+                JsonPointer.parse("/next"), 2, null));
+        assertSame(replacement, patch.apply((Object) null));
+        assertEquals(2, replacement.getInt("next"));
 
-            OperationRegistry.register(PatchOperation.STD_ADD, (root, operation) -> null);
-            assertNull(new PatchOperation(PatchOperation.STD_ADD,
-                    JsonPointer.parse("/a"), 1, null).apply(target));
-            assertThrows(NodeException.class, () -> new PatchOperation(PatchOperation.STD_ADD,
-                    JsonPointer.parse("/a"), 1, null).apply(null));
-        } finally {
-            OperationRegistry.register(PatchOperation.STD_ADD, original);
-        }
+        String nullName = "semantics-custom-null";
+        OperationRegistry.register(nullName, (root, operation) -> null);
+        assertNull(new PatchOperation(nullName,
+                JsonPointer.parse("/a"), 1, null).apply(target));
+        assertThrows(NodeException.class, () -> new PatchOperation(nullName,
+                JsonPointer.parse("/a"), 1, null).apply(null));
     }
 
     @Test
