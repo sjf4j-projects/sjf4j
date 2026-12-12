@@ -5,6 +5,8 @@ import org.sjf4j.util.Asserts;
 
 import java.net.URI;
 import java.util.IdentityHashMap;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
@@ -340,6 +342,24 @@ public class SchemaRegistry {
         String dynamicAnchor = fragment != null && !fragment.startsWith("/")
                 && fragment.equals(initial.dynamicAnchor) ? fragment : null;
         return SchemaPlan.findDynamicTarget(initial, dynamicAnchor, scope.iterator());
+    }
+
+    /**
+     * Snapshot of locally published plans, including their subschemas.
+     * Aliases and repeated fragment mappings are deduplicated by identity.
+     * Does not resolve or plan any additional resources.
+     */
+    public List<SchemaPlan> resolvedPlans() {
+        Set<SchemaPlan> seen = Collections.newSetFromMap(new IdentityHashMap<SchemaPlan, Boolean>());
+        List<SchemaPlan> plans = new ArrayList<>();
+        for (SchemaPlan root : byIdPlans.values()) {
+            if (seen.add(root)) plans.add(root);
+            if (root.byPathPlans == null) continue;
+            for (SchemaPlan plan : root.byPathPlans.values()) {
+                if (seen.add(plan)) plans.add(plan);
+            }
+        }
+        return plans;
     }
 
     /** Resolves a cached resource without compiling an indexed root. */
