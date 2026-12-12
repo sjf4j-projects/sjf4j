@@ -12,7 +12,10 @@
  * capabilities of the physical representation. Record components and other
  * read-only properties cannot be replaced in place; mutable descendants can be
  * edited. Fixed-size arrays cannot be resized in place, and sets do not support
- * positional edits. Backend-native trees follow their adapters' mutation contracts.
+ * positional edits. Backend-native trees follow their adapters' mutation contracts:
+ * a payload bound from ordinary JSON is not automatically converted to the
+ * adapter's physical child type. Supply an accepted native value (or explicitly
+ * convert the payload) before applying a write.
  *
  * <p>{@link Patches#mergePatch(Object, Object)} implements RFC 7396, where null
  * object members remove keys and arrays replace values. In contrast,
