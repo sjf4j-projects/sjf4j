@@ -53,11 +53,14 @@ public final class SchemaPlanner {
         int refStart = context.refEvaluators.size();
         int dynamicRefStart = context.dynamicRefEvaluators.size();
         try {
-            SchemaDialect dialect = _resolveDialect(schema, registry.getDefaultDialect());
-            Map<String, Boolean> vocabulary = _resolveVocabulary(schema, null, context,
+            String metaSchema = schema.getString("$schema");
+            Map<String, Boolean> declaredVocabulary = schema.getVocabulary();
+            SchemaDialect dialect = _resolveDialect(metaSchema, registry.getDefaultDialect());
+            Map<String, Boolean> vocabulary = _resolveVocabulary(metaSchema, declaredVocabulary, null, context,
                     resourceUri, PathSegment.Root.INSTANCE);
             plan = _buildPlan(schema, resource, PathSegment.Root.INSTANCE,
-                    new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary);
+                    new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary,
+                    metaSchema, declaredVocabulary != null);
             context.putPlan(resourceUri, plan);
 
             if (retrievalUri != null && !retrievalUri.equals(resourceUri)) {
@@ -140,7 +143,8 @@ public final class SchemaPlanner {
                                          Map<String, SchemaPlan> byDynamicAnchorPlans,
                                          Map<String, SchemaPlan> byPathPlans,
                                          PlanningContext context, SchemaDialect dialect,
-                                         Map<String, Boolean> vocabulary) {
+                                         Map<String, Boolean> vocabulary, String metaSchema,
+                                         boolean declaresVocabulary) {
         URI resourceUri = resource.canonicalUri;
 
         // $defs / definitions
@@ -179,7 +183,7 @@ public final class SchemaPlanner {
                 // end up
                 SchemaPlan plan = SchemaPlan.of(resourceUri, ps, evaluators, dynamicAnchor,
                         byAnchorPlans, byDynamicAnchorPlans, byPathPlans,
-                        schema, dialect, vocabulary, null, resource);
+                        schema, dialect, vocabulary, null, resource, metaSchema, declaresVocabulary);
                 byPathPlans.put(ps.rootedPointerExpr(), plan);
                 return plan;
             }
@@ -516,7 +520,7 @@ public final class SchemaPlanner {
         // end up
         SchemaPlan plan = SchemaPlan.of(resourceUri, ps, evaluators, dynamicAnchor,
                 byAnchorPlans, byDynamicAnchorPlans, byPathPlans,
-                schema, dialect, vocabulary, annotations, resource);
+                schema, dialect, vocabulary, annotations, resource, metaSchema, declaresVocabulary);
         if (anchor != null) _putNamedFragment(byAnchorPlans, anchor, plan, "$anchor", resourceUri, ps);
         if (dynamicAnchor != null) {
             _putNamedFragment(byAnchorPlans, dynamicAnchor, plan, "$dynamicAnchor", resourceUri, ps);
@@ -671,20 +675,26 @@ public final class SchemaPlanner {
             plan = SchemaPlan.of(resourceUri, ps, (BooleanSchema) schema);
         } else {
             ObjectSchema os = (ObjectSchema) schema;
-            SchemaDialect dialect = _resolveDialect(os, inheritedDialect);
-            Map<String, Boolean> vocabulary = _resolveVocabulary(os, inheritedVocabulary, context, resourceUri, ps);
+            String metaSchema = os.getString("$schema");
+            Map<String, Boolean> declaredVocabulary = os.getVocabulary();
+            SchemaDialect dialect = _resolveDialect(metaSchema, inheritedDialect);
+            Map<String, Boolean> vocabulary = _resolveVocabulary(metaSchema, declaredVocabulary,
+                    inheritedVocabulary, context, resourceUri, ps);
 
             String id = SchemaUtil.stripFragment(os.getId());
             String ref = os.getString("$ref");
             if ((dialect == SchemaDialect.DRAFT_07 && ref != null) || id == null || id.isEmpty()) {
-                plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
+                plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary,
+                        metaSchema, declaredVocabulary != null);
             } else {
                 URI childResourceUri = SchemaUtil.resolveUri(resourceUri, URI.create(id));
                 if (childResourceUri.equals(resourceUri)) {
-                    plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
+                    plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary,
+                        metaSchema, declaredVocabulary != null);
                 } else {
                     plan = _buildPlan(os, resource.nested(os, childResourceUri, path), PathSegment.Root.INSTANCE,
-                            new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary);
+                            new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary,
+                            metaSchema, declaredVocabulary != null);
                     context.putPlan(childResourceUri, plan);
 
                     for (Map.Entry<String, SchemaPlan> entry : plan.byPathPlans.entrySet()) {
@@ -751,21 +761,20 @@ public final class SchemaPlanner {
         return refPlan;
     }
 
-    private static SchemaDialect _resolveDialect(ObjectSchema schema, SchemaDialect inheritedDialect) {
-        SchemaDialect dialect = SchemaDialect.detect(schema.getString("$schema"));
+    private static SchemaDialect _resolveDialect(String metaSchema, SchemaDialect inheritedDialect) {
+        SchemaDialect dialect = SchemaDialect.detect(metaSchema);
         if (dialect == null) dialect = inheritedDialect;
         return dialect;
     }
 
-    private static Map<String, Boolean> _resolveVocabulary(ObjectSchema schema,
+    private static Map<String, Boolean> _resolveVocabulary(String schemaUri,
+                                                            Map<String, Boolean> vocabulary,
                                                             Map<String, Boolean> inheritedVocabulary,
                                                             PlanningContext context,
                                                             URI resourceUri,
                                                             PathSegment ps) {
-        Map<String, Boolean> vocabulary = schema.getVocabulary();
         if (vocabulary != null) return vocabulary;
 
-        String schemaUri = schema.getString("$schema");
         if (schemaUri != null) {
             SchemaRegistry registry = context.registry;
             String id = SchemaUtil.normalizeUriKey(URI.create(schemaUri));
