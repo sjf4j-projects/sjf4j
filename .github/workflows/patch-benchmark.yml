@@ -6,6 +6,8 @@ on:
       - ".github/workflows/patch-benchmark.yml"
       - "scripts/benchmark-patch.sh"
       - "scripts/analyze-patch-benchmark.py"
+      - "sjf4j-core/src/main/java/org/sjf4j/patch/Patches.java"
+      - "sjf4j-core/src/main/java/org/sjf4j/node/NodeWalker.java"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/Patch*ComparisonBenchmark.java"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/PatchDiffBenchmark.java"
       - "sjf4j-testbench/build.gradle.kts"
@@ -22,7 +24,7 @@ permissions:
   contents: read
 
 env:
-  PROFILE: ${{ inputs.profile || 'smoke' }}
+  PROFILE: ${{ inputs.profile || 'full' }}
 
 concurrency:
   group: patch-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
