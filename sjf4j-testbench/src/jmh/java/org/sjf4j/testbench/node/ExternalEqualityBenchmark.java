@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
 public class ExternalEqualityBenchmark {
-    @Param({"map", "jackson2", "jackson3"})
+    @Param({"map", "jackson2", "jackson3", "gson", "jsonp"})
     public String backend;
 
     @Param({"32", "256"})
@@ -51,6 +51,12 @@ public class ExternalEqualityBenchmark {
         switch (backend) {
             case "jackson2": return new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
             case "jackson3": return new tools.jackson.databind.ObjectMapper().readTree(json);
+            case "gson": return com.google.gson.JsonParser.parseString(json);
+            case "jsonp":
+                try (jakarta.json.JsonReader reader =
+                             jakarta.json.Json.createReader(new java.io.StringReader(json))) {
+                    return reader.readValue();
+                }
             default: return Sjf4j.global().fromJson(json);
         }
     }
