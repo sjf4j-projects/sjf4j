@@ -107,23 +107,27 @@ def main():
     else:
         lines += ["Full: Best 2 Mean of 3 fork means. Quick: single-fork diagnostic only."
                   if args.profile == "full" else "Quick: single-fork diagnostic only; not a baseline.",
-                  "Ratios are speedups (baseline ns/op divided by method ns/op); higher is better.",
+                  "Speedup ratios are reported only between methods using the same input representation; no Map/List-to-JsonNode ratio is calculated.",
                   "B/op uses JMH's reported GC metric.", ""]
         if diff:
-            lines += ["| KB | Implementation | Input | ns/op | vs zjsonpatch Default | vs zjsonpatch No Move/Copy | B/op |",
+            lines += ["| KB | Implementation | Input | ns/op | vs SJF4J Indexed (Map/List) | vs zjsonpatch Default (JsonNode) | B/op |",
                       "| ---: | --- | --- | ---: | ---: | ---: | ---: |"]
             for size in SIZES:
+                indexed = results[size, "sjf4j_indexed"][0]
                 default = results[size, "zjsonpatch"][0]
-                no_moves = results[size, "zjsonpatch_no_moves"][0]
                 for method in methods:
                     score, alloc = results[size, method]
                     label, input_model = DIFF_LABELS[method]
-                    default_ratio = default / score
-                    no_moves_ratio = no_moves / score
+                    if input_model == "Map/List":
+                        indexed_ratio = f"{indexed / score:.3f}x"
+                        default_ratio = "—"
+                    else:
+                        indexed_ratio = "—"
+                        default_ratio = f"{default / score:.3f}x"
                     alloc_text = f"{alloc:.1f}" if alloc is not None and math.isfinite(alloc) else "n/a"
-                    lines.append(f"| {size} | {label} | {input_model} | {score:.1f} | {default_ratio:.3f}x | {no_moves_ratio:.3f}x | {alloc_text} |")
+                    lines.append(f"| {size} | {label} | {input_model} | {score:.1f} | {indexed_ratio} | {default_ratio} | {alloc_text} |")
         else:
-            lines += ["| KB | Mode | Implementation | Input | ns/op | Speedup vs zjsonpatch (same mode) | B/op |",
+            lines += ["| KB | Mode | Implementation | Input | ns/op | Speedup vs zjsonpatch (JsonNode, same mode) | B/op |",
                       "| ---: | --- | --- | --- | ---: | ---: | ---: |"]
             for mode, mode_label in (("inplace", "In-place round-trip"), ("copy", "Copy apply")):
                 for size in SIZES:
@@ -133,9 +137,9 @@ def main():
                             continue
                         score, alloc = results[size, method]
                         implementation, input_model = APPLY_LABELS[method]
-                        ratio = baseline / score
+                        ratio = f"{baseline / score:.3f}x" if input_model == "JsonNode" else "—"
                         alloc_text = f"{alloc:.1f}" if alloc is not None and math.isfinite(alloc) else "n/a"
-                        lines.append(f"| {size} | {mode_label} | {implementation} | {input_model} | {score:.1f} | {ratio:.3f}x | {alloc_text} |")
+                        lines.append(f"| {size} | {mode_label} | {implementation} | {input_model} | {score:.1f} | {ratio} | {alloc_text} |")
     if diff:
         lines += ["", "## Diff output quality", "",
                   "Operation count and bytes are collected outside the timed region.",
