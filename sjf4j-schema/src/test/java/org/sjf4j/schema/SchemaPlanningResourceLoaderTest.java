@@ -101,12 +101,27 @@ class SchemaPlanningResourceLoaderTest {
         };
         SchemaPlan plan = registry.resolve(ROOT, loader);
         assertEquals(List.of(meta), loads);
-        assertTrue(plan.hasCustomMetaSchema());
-        assertFalse(plan.declaresVocabulary());
         assertTrue(plan.hasVocabulary(VocabularyRegistry.DRAFT_2020_12_VOCAB_APPLICATOR));
         assertFalse(plan.hasVocabulary(VocabularyRegistry.DRAFT_2020_12_VOCAB_VALIDATION));
         assertTrue(plan.isValid("ignored type"));
         assertFalse(plan.isValid(Map.of("x", 1)));
+    }
+
+    @Test
+    void loadsBooleanRootOnceAndReusesCachedPlan() {
+        SchemaRegistry registry = new SchemaRegistry();
+        List<URI> loads = new ArrayList<>();
+        SchemaPlan plan = registry.resolve(ROOT, uri -> {
+            loads.add(uri);
+            return BooleanSchema.FALSE;
+        });
+        assertFalse(plan.isValid(null));
+        assertEquals(List.of(ROOT), loads);
+        assertSame(plan, registry.resolve(ROOT));
+        assertSame(plan, registry.resolve(ROOT, uri -> {
+            fail("cached boolean resource requested: " + uri);
+            return null;
+        }));
     }
 
     @Test

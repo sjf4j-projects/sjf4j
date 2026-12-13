@@ -60,8 +60,7 @@ public final class SchemaPlanner {
             Map<String, Boolean> vocabulary = _resolveVocabulary(metaSchema, customMetaSchema, declaredVocabulary, null, context,
                     resourceUri, PathSegment.Root.INSTANCE);
             plan = _buildPlan(schema, resource, PathSegment.Root.INSTANCE,
-                    new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary,
-                    customMetaSchema, declaredVocabulary != null);
+                    new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary);
             context.putPlan(resourceUri, plan);
 
             if (retrievalUri != null && !retrievalUri.equals(resourceUri)) {
@@ -99,10 +98,16 @@ public final class SchemaPlanner {
         if (plan != null) return plan;
 
         SchemaResource resource = registry.findResource(id);
-        if (resource == null && context.loadResource(id)) {
-            plan = registry.findPlan(id);
-            if (plan != null) return plan;
-            resource = registry.findResource(id);
+        if (resource == null && context.loader != null) {
+            URI uri = URI.create(id);
+            JsonSchema schema = context.loader.load(uri);
+            if (schema != null) {
+                registry.index(uri, schema);
+                // Boolean schemas are indexed directly as plans.
+                plan = registry.findPlan(id);
+                if (plan != null) return plan;
+                resource = registry.findResource(id);
+            }
         }
         if (resource == null) {
             return registry == GlobalSchemas.REGISTRY
@@ -143,8 +148,7 @@ public final class SchemaPlanner {
                                          Map<String, SchemaPlan> byDynamicAnchorPlans,
                                          Map<String, SchemaPlan> byPathPlans,
                                          PlanningContext context, SchemaDialect dialect,
-                                         Map<String, Boolean> vocabulary, boolean customMetaSchema,
-                                         boolean declaresVocabulary) {
+                                         Map<String, Boolean> vocabulary) {
         URI resourceUri = resource.canonicalUri;
 
         // $defs / definitions
@@ -183,7 +187,7 @@ public final class SchemaPlanner {
                 // end up
                 SchemaPlan plan = SchemaPlan.of(resourceUri, ps, evaluators, dynamicAnchor,
                         byAnchorPlans, byDynamicAnchorPlans, byPathPlans,
-                        schema, dialect, vocabulary, null, resource, customMetaSchema, declaresVocabulary);
+                        schema, dialect, vocabulary, null, resource);
                 byPathPlans.put(ps.rootedPointerExpr(), plan);
                 return plan;
             }
@@ -520,7 +524,7 @@ public final class SchemaPlanner {
         // end up
         SchemaPlan plan = SchemaPlan.of(resourceUri, ps, evaluators, dynamicAnchor,
                 byAnchorPlans, byDynamicAnchorPlans, byPathPlans,
-                schema, dialect, vocabulary, annotations, resource, customMetaSchema, declaresVocabulary);
+                schema, dialect, vocabulary, annotations, resource);
         if (anchor != null) _putNamedFragment(byAnchorPlans, anchor, plan, "$anchor", resourceUri, ps);
         if (dynamicAnchor != null) {
             _putNamedFragment(byAnchorPlans, dynamicAnchor, plan, "$dynamicAnchor", resourceUri, ps);
@@ -686,17 +690,14 @@ public final class SchemaPlanner {
             String id = SchemaUtil.stripFragment(os.getId());
             String ref = os.getString("$ref");
             if ((dialect == SchemaDialect.DRAFT_07 && ref != null) || id == null || id.isEmpty()) {
-                plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary,
-                        customMetaSchema, declaredVocabulary != null);
+                plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
             } else {
                 URI childResourceUri = SchemaUtil.resolveUri(resourceUri, URI.create(id));
                 if (childResourceUri.equals(resourceUri)) {
-                    plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary,
-                        customMetaSchema, declaredVocabulary != null);
+                    plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
                 } else {
                     plan = _buildPlan(os, resource.nested(os, childResourceUri, path), PathSegment.Root.INSTANCE,
-                            new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary,
-                            customMetaSchema, declaredVocabulary != null);
+                            new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary);
                     context.putPlan(childResourceUri, plan);
 
                     for (Map.Entry<String, SchemaPlan> entry : plan.byPathPlans.entrySet()) {
@@ -776,7 +777,14 @@ public final class SchemaPlanner {
             String id = SchemaUtil.normalizeUriKey(URI.create(schemaUri));
             SchemaResource resource = registry.findResource(id);
             if (resource == null && registry.findPlan(id) == null) {
-                if (context.loadResource(id)) resource = registry.findResource(id);
+                if (context.loader != null) {
+                    URI uri = URI.create(id);
+                    JsonSchema schema = context.loader.load(uri);
+                    if (schema != null) {
+                        registry.index(uri, schema);
+                        resource = registry.findResource(id);
+                    }
+                }
                 if (resource == null && registry.findPlan(id) == null)
                     resource = GlobalSchemas.REGISTRY.findResource(id);
             }

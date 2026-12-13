@@ -248,12 +248,6 @@ public final class SchemaPlan {
         return dialect;
     }
 
-    /** Whether the declared meta-schema is outside the recognized standard dialects. */
-    public boolean hasCustomMetaSchema() { return customMetaSchema; }
-
-    /** Whether this node explicitly declares a vocabulary. */
-    public boolean declaresVocabulary() { return declaresVocabulary; }
-
     /** Whether the effective planned vocabulary contains the given URI. */
     public boolean hasVocabulary(String uri) {
         return vocabulary != null && vocabulary.containsKey(uri);
@@ -328,16 +322,14 @@ public final class SchemaPlan {
     final SchemaResource resource;
     final SchemaDialect dialect;
     final Map<String, Boolean> vocabulary;
-    private final boolean customMetaSchema;
-    private final boolean declaresVocabulary;
+
     SchemaPlan(URI resourceUri, PathSegment keywordPs, Evaluator[] evaluators,
                JsonSchema schema, String dynamicAnchor,
                Map<String, SchemaPlan> byAnchorPlans,
                Map<String, SchemaPlan> byDynamicAnchorPlans,
                Map<String, SchemaPlan> byPathPlans,
                SchemaDialect dialect, Map<String, Boolean> vocabulary,
-               Annotation[] annotations, SchemaResource resource,
-               boolean customMetaSchema, boolean declaresVocabulary) {
+               Annotation[] annotations, SchemaResource resource) {
         this.resourceUri = resourceUri;
         this.resource = resource;
         this.annotations = annotations;
@@ -354,24 +346,21 @@ public final class SchemaPlan {
         this.byPathPlans = byPathPlans;
         this.dialect = dialect;
         this.vocabulary = vocabulary;
-        this.customMetaSchema = customMetaSchema;
-        this.declaresVocabulary = declaresVocabulary;
     }
 
     static SchemaPlan of(URI resourceUri, PathSegment keywordPs, BooleanSchema schema) {
         return new SchemaPlan(resourceUri, keywordPs, new Evaluator[0], schema,
-                null, null, null, null, null, null, null, null, false, false);
+                null, null, null, null, null, null, null, null);
     }
 
     static SchemaPlan of(URI resourceUri, PathSegment keywordPs, List<Evaluator> evaluators, String dynamicAnchor,
                          Map<String, SchemaPlan> byAnchorPlans, Map<String, SchemaPlan> byDynamicAnchorPlans,
                          Map<String, SchemaPlan> byPathPlans,
                          ObjectSchema schema, SchemaDialect dialect, Map<String, Boolean> vocabulary,
-                         Annotation[] annotations, SchemaResource resource,
-                         boolean customMetaSchema, boolean declaresVocabulary) {
+                         Annotation[] annotations, SchemaResource resource) {
         return new SchemaPlan(resourceUri, keywordPs, evaluators.toArray(new Evaluator[0]), schema,
                 dynamicAnchor, byAnchorPlans, byDynamicAnchorPlans, byPathPlans,
-                dialect, vocabulary, annotations, resource, customMetaSchema, declaresVocabulary);
+                dialect, vocabulary, annotations, resource);
     }
 
 }

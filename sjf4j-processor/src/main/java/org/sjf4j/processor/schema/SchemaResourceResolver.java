@@ -13,6 +13,7 @@ import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.schema.SchemaUtil;
 import org.sjf4j.schema.SchemaLoader;
 import org.sjf4j.schema.JsonSchema;
+import org.sjf4j.schema.ObjectSchema;
 import org.sjf4j.schema.SchemaSupport;
 
 import javax.annotation.processing.ProcessingEnvironment;
@@ -59,10 +60,16 @@ final class SchemaResourceResolver {
             String unsupportedVocabulary = null;
             boolean dynamic = false;
             for (SchemaPlan plan : registry.resolvedPlans()) {
-                String keyword = plan.declaresVocabulary() ? "$vocabulary"
-                        : plan.hasCustomMetaSchema() ? "$schema"
-                        : plan.hasVocabulary(VocabularyRegistry.DRAFT_2020_12_VOCAB_FORMAT_ASSERTION)
-                                ? "format-assertion" : null;
+                String keyword = null;
+                if (plan.schema() instanceof ObjectSchema) {
+                    ObjectSchema schema = (ObjectSchema) plan.schema();
+                    String metaSchema = schema.getString("$schema");
+                    if (schema.getNode("$vocabulary") != null) keyword = "$vocabulary";
+                    else if (metaSchema != null && SchemaDialect.detect(metaSchema) == null) keyword = "$schema";
+                }
+                if (keyword == null && plan.hasVocabulary(VocabularyRegistry.DRAFT_2020_12_VOCAB_FORMAT_ASSERTION)) {
+                    keyword = "format-assertion";
+                }
                 if (keyword != null) {
                     String reason = keyword + " at " + plan.schemaUri()
                             + " requires runtime vocabulary interpretation";

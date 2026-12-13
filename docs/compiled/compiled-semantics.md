@@ -762,8 +762,10 @@ plan and exposes shallow defensive evaluator arrays for compile-time consumers.
 The shared Planner discovers references as it builds and binds the plan graph;
 Registry accepts a per-resolution missing-document loader. The processor owns
 only resource I/O and fallback source retention, not dialect, URI or subschema
-discovery. Published plan metadata determines custom meta-schema/vocabulary
-eligibility; annotations (including unrecognized keywords planned as annotations)
+discovery. The processor inspects published plans' original schema nodes for
+explicit meta-schema/vocabulary declarations and their effective planned
+vocabulary for format assertions; it does not walk raw schema trees.
+Annotations (including unrecognized keywords planned as annotations)
 are not assertions. Unknown active evaluator kinds fail closed. Lowering failures
 are recorded at the actual unsupported evaluator or Java projection boundary.
 Reference targets and applicator branches are consumed directly from the

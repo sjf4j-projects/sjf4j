@@ -345,9 +345,10 @@ public class SchemaRegistry {
     }
 
     /**
-     * Snapshot of locally published plans, including their subschemas.
-     * Aliases and repeated fragment mappings are deduplicated by identity.
-     * Does not resolve or plan any additional resources.
+     * Snapshot of locally published plans, including their subschemas, for
+     * code generation and plan inspection. Aliases and repeated fragment
+     * mappings are deduplicated by identity. Does not resolve or plan any
+     * additional resources; runtime validation does not use this method.
      */
     public List<SchemaPlan> resolvedPlans() {
         Set<SchemaPlan> seen = Collections.newSetFromMap(new IdentityHashMap<SchemaPlan, Boolean>());

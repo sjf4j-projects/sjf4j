@@ -16,7 +16,7 @@ import java.util.List;
 final class PlanningContext {
     final SchemaRegistry registry;
     final RegexEngine regexEngine;
-    private final SchemaLoader loader;
+    final SchemaLoader loader;
     final List<Evaluator.RefEvaluator> refEvaluators = new ArrayList<>();
     final List<Evaluator.DynamicRefEvaluator> dynamicRefEvaluators = new ArrayList<>();
 
@@ -38,16 +38,6 @@ final class PlanningContext {
         this.regexEngine = options.getRegexEngine();
         this.maxSchemas = options.getMaxSchemas();
         this.maxSchemaDepth = options.getMaxSchemaDepth();
-    }
-
-    /** Loads only on a local miss, before reference binding or global fallback. */
-    boolean loadResource(String id) {
-        if (loader == null) return false;
-        URI uri = URI.create(id);
-        JsonSchema schema = loader.load(uri);
-        if (schema == null) return false;
-        registry.index(uri, schema);
-        return true;
     }
 
     SchemaPlan findPlan(String id) {
