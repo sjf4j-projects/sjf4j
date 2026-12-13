@@ -90,6 +90,12 @@ The Diff matrix intentionally has four comparison variants:
 | zjsonpatch Default | Jackson2 JsonNode | LCS, then Move/Copy normalization |
 | zjsonpatch No Move/Copy | Jackson2 JsonNode | Same LCS; Move/Copy normalization disabled |
 
+zjsonpatch's public Diff API accepts Jackson `JsonNode` inputs; it has no
+direct `Map/List` overload. Applications starting with Java maps/lists must
+convert them to `JsonNode` first (for example, with Jackson
+`ObjectMapper.valueToTree`). The benchmark prepares both representations from
+the same logical Source/Target during setup, outside the timed region.
+
 The two zjsonpatch rows are **not two different array algorithms**. They use
 the same LCS implementation; the difference is whether the generated Remove/Add
 operations are post-processed into Move/Copy operations. SJF4J does not perform
@@ -97,11 +103,12 @@ that Move/Copy inference. We retain both zjsonpatch modes to show the cost and
 output-quality effect of that post-processing.
 
 SJF4J JsonNode Diff cases are intentionally excluded: this suite compares the
-normal Map/List path in SJF4J against zjsonpatch using its native Jackson2
-JsonNode representation. Both receive the same logical JSON Source/Target, but
-this is an end-to-end library comparison using each library's chosen data model,
-not a controlled comparison with identical in-memory node representations.
-Apply continues to include both SJF4J Map/List and JsonNode paths.
+normal Map/List path in SJF4J against zjsonpatch using the JsonNode input model
+required by its public API. This is an end-to-end library comparison using each
+library's available data model, not a controlled comparison with identical
+in-memory node representations. Conversion and document parsing are excluded
+from the timed region. Apply continues to include both SJF4J Map/List and
+JsonNode paths.
 
 Report latency and speedup against both zjsonpatch modes, allocation (B/op),
 operation count and actual serialized UTF-8 patch bytes. Operation count and
