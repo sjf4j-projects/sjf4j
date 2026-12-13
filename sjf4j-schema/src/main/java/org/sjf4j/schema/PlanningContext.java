@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
-import java.util.function.Function;
 
 /**
  * State shared by one schema planning operation, including referenced resources.
@@ -17,7 +16,7 @@ import java.util.function.Function;
 final class PlanningContext {
     final SchemaRegistry registry;
     final RegexEngine regexEngine;
-    private final Function<URI, JsonSchema> loader;
+    private final SchemaLoader loader;
     final List<Evaluator.RefEvaluator> refEvaluators = new ArrayList<>();
     final List<Evaluator.DynamicRefEvaluator> dynamicRefEvaluators = new ArrayList<>();
 
@@ -32,7 +31,7 @@ final class PlanningContext {
         this(registry, null);
     }
 
-    PlanningContext(SchemaRegistry registry, Function<URI, JsonSchema> loader) {
+    PlanningContext(SchemaRegistry registry, SchemaLoader loader) {
         this.registry = registry;
         this.loader = loader;
         PlanningOptions options = registry.getPlanningOptions();
@@ -45,7 +44,7 @@ final class PlanningContext {
     boolean loadResource(String id) {
         if (loader == null) return false;
         URI uri = URI.create(id);
-        JsonSchema schema = loader.apply(uri);
+        JsonSchema schema = loader.load(uri);
         if (schema == null) return false;
         registry.index(uri, schema);
         return true;

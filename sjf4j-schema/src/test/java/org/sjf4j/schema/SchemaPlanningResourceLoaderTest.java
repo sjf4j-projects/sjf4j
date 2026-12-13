@@ -93,12 +93,13 @@ class SchemaPlanningResourceLoaderTest {
         registry.index(ROOT, JsonSchema.fromJson(
                 "{\"$schema\":\"" + meta + "\",\"type\":\"number\",\"properties\":{\"x\":false}}"));
         List<URI> loads = new ArrayList<>();
-        SchemaPlan plan = registry.resolve(ROOT, uri -> {
+        SchemaLoader loader = uri -> {
             loads.add(uri);
             return JsonSchema.fromJson("{\"$vocabulary\":{"
                     + "\"https://json-schema.org/draft/2020-12/vocab/core\":true,"
                     + "\"https://json-schema.org/draft/2020-12/vocab/applicator\":true}}");
-        });
+        };
+        SchemaPlan plan = registry.resolve(ROOT, loader);
         assertEquals(List.of(meta), loads);
         assertTrue(plan.hasCustomMetaSchema());
         assertFalse(plan.declaresVocabulary());

@@ -12,7 +12,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 
 /**
  * Registry for schema resources and compiled plans indexed by absolute URI.
@@ -295,7 +294,7 @@ public class SchemaRegistry {
      * for unavailable resources; successful loads are indexed locally before
      * reference binding. Already indexed resources take precedence.
      */
-    public SchemaPlan resolve(URI uri, Function<URI, JsonSchema> loader) {
+    public SchemaPlan resolve(URI uri, SchemaLoader loader) {
         Asserts.notNull(uri, "uri");
         Asserts.notNull(loader, "loader");
         String id = SchemaUtil.normalizeUriKey(uri);

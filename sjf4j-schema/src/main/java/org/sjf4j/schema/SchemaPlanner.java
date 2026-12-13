@@ -14,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
 
 
 /**
@@ -82,7 +81,7 @@ public final class SchemaPlanner {
     }
 
     static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment,
-                              Function<URI, JsonSchema> loader) {
+                              SchemaLoader loader) {
         PlanningContext context = new PlanningContext(registry, loader);
         SchemaPlan root = _resolveResource(id, context);
         SchemaPlan plan = SchemaRegistry.resolveFragmentOrThrow(root, fragment);
