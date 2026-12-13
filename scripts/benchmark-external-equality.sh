@@ -70,7 +70,7 @@ cat > "$META" <<EOF
 - Quick results are diagnostic only, not a release performance baseline.
 EOF
 
-SELECTOR='^org\\.sjf4j\\.testbench\\.node\\.ExternalEqualityBenchmark\\.(equal|different|hash|unique|duplicate)$'
+SELECTOR='^org\.sjf4j\.testbench\.node\.ExternalEqualityBenchmark\.(equal|different|hash|unique|duplicate)$'
 echo "External Equality $PROFILE: 50 JMH cases"
 "$JAVA_BIN" -jar "$JAR" "$SELECTOR" -t 1 \
   -p backend=map,jackson2,jackson3,gson,jsonp -p size=32,256 \
