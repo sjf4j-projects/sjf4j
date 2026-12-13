@@ -48,8 +48,8 @@ zjsonpatch accepts Jackson2 JsonNode inputs.
 
 The public benchmark reuses the [Binding fixture generator](../../sjf4j-testbench/src/main/java/org/sjf4j/testbench/model/fabien/FabienDataGenerator.java)
 with seed 12345 and nominal 10/100 KB sizes. Actual serialized byte lengths
-and user counts are reported; the generator estimates size rather than
-guaranteeing exact byte lengths.
+are reported; the generator estimates size rather than guaranteeing exact
+byte lengths.
 
 The same deterministic Source/Target pair and explicit RFC 6902 patch are
 shared by both groups. Changes cover scalar replacement, property removal
