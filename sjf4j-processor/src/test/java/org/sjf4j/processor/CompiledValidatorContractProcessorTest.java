@@ -461,6 +461,37 @@ class CompiledValidatorContractProcessorTest {
         assertFalse(generated.contains("getMethod(\"valid\""), generated);
     }
 
+    @Test
+    void inheritedGenericFallbackUsesErasedDeclarationForAnnotationLookup() throws Exception {
+        String base = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "public interface Base<T> { "
+                + "@ValidJsonSchema(\"{\\\"type\\\":\\\"string\\\"}\") "
+                + "org.sjf4j.schema.ValidationResult validate(T value, boolean strictFormat); "
+                + "org.sjf4j.schema.ValidationResult check("
+                + "@ValidJsonSchema(\"{\\\"minLength\\\":2}\") T value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                "fixture/Base.java", base,
+                "fixture/Check.java", "package fixture; import org.sjf4j.annotation.schema.*; "
+                        + "@CompiledValidator(fallback=true) public interface Check extends Base<String> {}"),
+                CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(generated.contains("getMethod(\"validate\", java.lang.Object.class, boolean.class)"), generated);
+        assertTrue(generated.contains("getMethod(\"check\", java.lang.Object.class)"), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object validator = impl.getConstructor().newInstance();
+            org.sjf4j.schema.ValidationResult valid =
+                    (org.sjf4j.schema.ValidationResult) impl.getMethod("validate", String.class, boolean.class)
+                            .invoke(validator, "ok", false);
+            assertTrue(valid.isValid());
+            org.sjf4j.schema.ValidationResult invalid =
+                    (org.sjf4j.schema.ValidationResult) impl.getMethod("check", String.class)
+                            .invoke(validator, "x");
+            assertFalse(invalid.isValid());
+        }
+    }
+
     private static NavigatorTestCompiler.Result compile(String source) throws Exception {
         return NavigatorTestCompiler.compile(Map.of(
                 "fixture/Model.java", MODEL,

@@ -194,7 +194,7 @@ final class SchemaMethodCompiler {
 
         String methodLookup = method.getEnclosingElement().toString() + ".class.getMethod("
                 + SchemaEmitter.javaLiteral(method.getSimpleName().toString()) + ", "
-                + context.typeUtils.erasure(parameterType) + ".class"
+                + context.typeUtils.erasure(method.getParameters().get(0).asType()) + ".class"
                 + (method.getParameters().size() == 2 ? ", boolean.class" : "") + ")";
         ValidJsonSchema methodSchema = method.getAnnotation(ValidJsonSchema.class);
         if (methodSchema != null) {
