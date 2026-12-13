@@ -1,0 +1,57 @@
+name: Binding A8.2 generated source comparison (temporary)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/binding-a82-source-comparison.yml'
+      - 'sjf4j-processor/src/main/java/org/sjf4j/processor/binding/**'
+
+permissions:
+  contents: read
+
+jobs:
+  generated-sources:
+    if: github.head_ref == 'refactor/compiled-binding-execution-planning'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 82cdf162e79a9e9df3ce3a91a772e72c4730ceac
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compare actual generated implementations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          for tree in baseline candidate; do
+            (
+              cd "$tree"
+              ./gradlew :sjf4j-testbench:compileTestJava :sjf4j-testbench:compileJmhJava :sjf4j-processor:jar
+              find sjf4j-testbench/build/generated -type f -name '*_Impl.java' -print0 | sort -z | xargs -0 -r sha256sum > "../results/$tree.sha256"
+              test -s "../results/$tree.sha256"
+              find sjf4j-testbench/build/generated -type f -name '*_Impl.java' -exec grep -l 'Binder binder;' {} + > "../results/$tree.binders"
+              test -s "../results/$tree.binders"
+              find sjf4j-processor/build/libs -maxdepth 1 -name 'sjf4j-processor-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-jmh.jar' -exec stat -c '%n %s' {} \; > "../results/$tree.jars"
+            )
+          done
+          diff -u results/baseline.sha256 results/candidate.sha256 | tee results/diff.txt
+          echo "Identical generated implementations: $(wc -l < results/candidate.sha256)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Binder implementations: $(wc -l < results/candidate.binders)" | tee -a "$GITHUB_STEP_SUMMARY"
+          cat results/*.jars
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: binding-a82-source-comparison-${{ github.run_id }}
+          path: results/
+          retention-days: 30
+          if-no-files-found: warn

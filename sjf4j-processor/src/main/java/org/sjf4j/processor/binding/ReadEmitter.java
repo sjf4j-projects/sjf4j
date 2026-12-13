@@ -60,7 +60,6 @@ final class ReadEmitter {
 
     void emitMethod(JavaWriter out, BindingCompiler.CompiledMethod compiled) {
         BindingPlan plan = compiled.plan();
-        BindingValue value = compiled.value();
 
         BindingSource.beginOverride(out, plan.method());
         String input = BindingSource.parameterName(plan, 0);
