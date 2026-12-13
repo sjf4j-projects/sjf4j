@@ -100,7 +100,7 @@ public final class SchemaPlanner {
         SchemaResource resource = registry.findResource(id);
         if (resource == null && context.loader != null) {
             URI uri = URI.create(id);
-            JsonSchema schema = context.loader.load(uri);
+            JsonSchema schema = context.loader.supports(uri) ? context.loader.load(uri) : null;
             if (schema != null) {
                 registry.index(uri, schema);
                 // Boolean schemas are indexed directly as plans.
@@ -779,7 +779,7 @@ public final class SchemaPlanner {
             if (resource == null && registry.findPlan(id) == null) {
                 if (context.loader != null) {
                     URI uri = URI.create(id);
-                    JsonSchema schema = context.loader.load(uri);
+                    JsonSchema schema = context.loader.supports(uri) ? context.loader.load(uri) : null;
                     if (schema != null) {
                         registry.index(uri, schema);
                         resource = registry.findResource(id);

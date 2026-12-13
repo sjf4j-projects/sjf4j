@@ -42,6 +42,16 @@ public interface SchemaLoader {
     JsonSchema load(URI uri);
 
     /**
+     * Returns whether this loader can attempt the URI. A registry uses this
+     * to skip unsupported schemes and continue with its global resource catalog.
+     * Custom loaders support all URIs by default and may narrow this predicate.
+     */
+    default boolean supports(URI uri) {
+        Asserts.notNull(uri, "uri");
+        return true;
+    }
+
+    /**
      * Resolves a reference to its retrieval URI. Loaders with a configured
      * base directory should override this method to resolve relative refs to absolute URIs.
      * Preserve any fragment for the caller's subsequent plan selection.
@@ -129,6 +139,14 @@ public interface SchemaLoader {
 
         public URI baseUri() {
             return baseUri;
+        }
+
+        /** Local loaders support only file and classpath retrieval URIs. */
+        @Override
+        public boolean supports(URI uri) {
+            Asserts.notNull(uri, "uri");
+            String scheme = uri.getScheme();
+            return "file".equalsIgnoreCase(scheme) || "classpath".equalsIgnoreCase(scheme);
         }
 
         /** Resolves a relative reference against the configured schema directory. */

@@ -180,7 +180,24 @@ class SchemaLoaderTest {
     }
 
     @Test
-    void schemaValidatorUsesInjectedLoaderAndRegistry() {
+    void localLoaderSkipsUnsupportedSchemesDuringRegistryResolution() {
+        URI root = URI.create("memory:/schemas/root.json");
+        JsonSchema schema = JsonSchema.fromJson("{\"$schema\":\"https://json-schema.org/draft/2019-09/schema\",\"type\":\"string\"}");
+        SchemaRegistry registry = new SchemaRegistry();
+        registry.index(root, schema);
+        SchemaLoader.Local loader = new SchemaLoader.Local(SchemaLoader.DEFAULT_JSON_SCHEMA_DIR);
+
+        assertFalse(loader.supports(URI.create("https://json-schema.org/draft/2019-09/schema")));
+        assertTrue(loader.supports(URI.create("classpath:/json-schemas/draft2019-09/schema.json")));
+        SchemaPlan plan = registry.resolve(root, loader);
+        assertTrue(plan.isValid("ok"));
+        assertFalse(plan.isValid(123));
+        assertThrows(SchemaException.class,
+                () -> loader.load(URI.create("https://json-schema.org/draft/2019-09/schema")));
+    }
+
+    @Test
+    void runtimeValidatorUsesInjectedLoaderAndRegistry() {
         URI base = URI.create("memory:/schemas/");
         SchemaLoader loader = new SchemaLoader() {
             @Override
@@ -194,12 +211,31 @@ class SchemaLoaderTest {
                 return JsonSchema.fromJson(new StringReader("{\"type\":\"object\",\"properties\":{\"name\":{\"minLength\":2}}}"));
             }
         };
-        SchemaValidator validator = new SchemaValidator(loader, null, true);
+        RuntimeValidator validator = new RuntimeValidator(loader, null, true);
         assertTrue(validator.validate(new Sample("ok")).isValid(),
                 () -> validator.validate(new Sample("ok")).toString());
         assertFalse(validator.validate(new Sample("x")).isValid());
         assertNotNull(validator.load("sample.json"));
         assertEquals(base.resolve("sample.json"), validator.load("sample.json").schemaUri());
+    }
+
+    @ValidJsonSchema(value = "{\"type\":\"object\",\"properties\":{\"name\":{\"$ref\":\"common.json\"}}}")
+    public static final class InlineRefSample {
+        private final String name;
+        public InlineRefSample(String name) { this.name = name; }
+        public String getName() { return name; }
+    }
+
+    @Test
+    void runtimeValidatorResolvesInlineReferencesThroughRegistryLoader() {
+        SchemaLoader loader = uri -> {
+            assertEquals("sjf4j", uri.getScheme());
+            assertTrue(uri.getPath().endsWith("/common.json"));
+            return JsonSchema.fromJson(new StringReader("{\"type\":\"string\",\"minLength\":2}"));
+        };
+        RuntimeValidator validator = new RuntimeValidator(loader, null, true);
+        assertTrue(validator.validate(new InlineRefSample("ok")).isValid());
+        assertFalse(validator.validate(new InlineRefSample("x")).isValid());
     }
 
     @ValidJsonSchema(ref = "sample.json")

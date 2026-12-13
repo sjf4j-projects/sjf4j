@@ -14,7 +14,7 @@
  *   {@link org.sjf4j.schema.ValidationContext} execute validation without mutating the
  *   schema model.</li>
  * </ul>
- * {@link org.sjf4j.schema.SchemaValidator} is a higher-level annotation-driven facade on
+ * {@link org.sjf4j.schema.RuntimeValidator} is a higher-level annotation-driven facade on
  * top of the core model, registry, and runtime layers.
  */
 package org.sjf4j.schema;
