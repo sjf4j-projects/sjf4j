@@ -98,7 +98,7 @@ public final class Fixture {
 
     @CompiledNavigator(fallback = true)
     public interface PredicateFallback {
-        @FindByPath("$[?(count(@.items[*]) > 0)].name")
+        @FindByPath("$[?(@.name in [@.allowed])].name")
         List<String> names(List<Map<String, Object>> root);
     }
 
@@ -158,7 +158,7 @@ public final class Fixture {
         Map<String, Object> tree = Collections.<String, Object>singletonMap("child", raw);
         check(Collections.singletonList("Ada").equals(CompiledInstances.create(Descendants.class).names(tree)),
                 "compiled descendants");
-        raw.put("items", Collections.singletonList(1));
+        raw.put("allowed", "Ada");
         List<Map<String, Object>> candidates = Collections.singletonList(raw);
         List<String> selected = CompiledInstances.create(PredicateFallback.class).names(candidates);
         check(Collections.singletonList("Ada").equals(selected), "predicate-only delegation");
