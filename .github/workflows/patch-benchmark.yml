@@ -70,7 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [diff, apply]
+        group: [apply, diff]
     env:
       PATCH_SKIP_BUILD: '1'
     steps:

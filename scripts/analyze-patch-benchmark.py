@@ -9,7 +9,7 @@ from statistics import mean
 
 DIFF = ("zjsonpatch", "zjsonpatch_no_moves", "indexed_map", "myers_map", "indexed_tree", "myers_tree")
 APPLY = ("inplace_zjsonpatch", "inplace_map", "inplace_tree", "copy_zjsonpatch",
-         "copy_map", "copy_tree", "parse_copy_zjsonpatch", "parse_copy_map")
+         "copy_map", "copy_tree")
 SIZES = ("10", "100")
 
 
@@ -68,16 +68,16 @@ def main():
              f"Verified {len(results)} cases. All comparison methods in this group share one runner.",
              ""]
     fixtures = {}
-    for size, source, target, forward, round_trip in re.findall(
-            r"PATCH_FIXTURE (\d+) (\d+) (\d+) (\d+) (\d+)", args.log.read_text()):
-        value = (int(source), int(target), int(forward), int(round_trip))
+    for size, source, target, users, forward, round_trip in re.findall(
+            r"PATCH_FIXTURE (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)", args.log.read_text()):
+        value = (int(source), int(target), int(users), int(forward), int(round_trip))
         if size in fixtures and fixtures[size] != value:
             raise ValueError(f"Inconsistent fixture: {size}")
         fixtures[size] = value
     if set(fixtures) != set(SIZES):
         raise ValueError("Missing fixture metadata")
-    lines += ["| Nominal KB | Source bytes | Target bytes | Forward ops | Round-trip ops |",
-              "| ---: | ---: | ---: | ---: | ---: |"]
+    lines += ["| Nominal KB | Source bytes | Target bytes | Users | Forward ops | Round-trip ops |",
+              "| ---: | ---: | ---: | ---: | ---: | ---: |"]
     for size in SIZES:
         lines.append(f"| {size} | " + " | ".join(map(str, fixtures[size])) + " |")
     lines.append("")

@@ -46,39 +46,49 @@ zjsonpatch accepts Jackson2 JsonNode inputs.
 
 ## Suite 2 — Fabien Users
 
-The public benchmark uses the existing [Binding fixture generator](../../sjf4j-testbench/src/main/java/org/sjf4j/testbench/model/fabien/FabienDataGenerator.java)
+The public benchmark reuses the [Binding fixture generator](../../sjf4j-testbench/src/main/java/org/sjf4j/testbench/model/fabien/FabienDataGenerator.java)
 with seed 12345 and nominal 10/100 KB sizes. Actual serialized byte lengths
-are reported; the generator estimates size rather than guaranteeing it.
+and user counts are reported; the generator estimates size rather than
+guaranteeing exact byte lengths.
 
-Both Diff and Apply share one mixed, deterministic change set: update age,
-remove email, add nickname, insert/remove tags, update and copy a nested friend,
-delete and move existing users, and append a new user (seed 324).
-The expected target is independently constructed using Jackson tree edits.
-Map/List and Jackson2 JsonNode documents are independently parsed from the
-same source and target JSON outside measurement.
+The same deterministic Source/Target pair and explicit RFC 6902 patch are
+shared by both groups. Changes cover scalar replacement, property removal
+and addition, nested friend modification/copy, tag insertion/removal, user
+deletion/movement and a new user. The expected Target is independently
+constructed using Jackson tree edits. Map/List and Jackson2 JsonNode documents
+are independently parsed from the same JSON outside measurement.
 
 | Group | Sizes (KB) | Implementations / modes | Cases |
 | --- | --- | --- | ---: |
+| Apply | 10, 100 | In-place and copy: SJF4J Map, SJF4J JsonNode, zjsonpatch | 12 |
 | Diff | 10, 100 | Indexed/Map, Myers/Map, Indexed/JsonNode, Myers/JsonNode, zjsonpatch default and no move/copy | 12 |
-| Apply | 10, 100 | In-place and copy: SJF4J Map, SJF4J JsonNode, zjsonpatch; parse + copy: SJF4J Map, zjsonpatch | 16 |
-| Total | | | 28 |
+| **Total** | | | **24** |
+
+## Apply
+
+Apply uses the same explicit operations for every implementation (test, add,
+remove, replace, move, copy). In-place applies the forward patch plus inverse
+edits as one measured round trip, with repeated restoration verified during
+setup. One JMH operation means a complete round trip, not one individual
+operation. Copy applies the forward patch once and preserves the source.
+Patch parsing and document parsing are excluded from measurement.
+
+SJF4J prebuilds typed pointers; zjsonpatch interprets its native patch tree.
+Compare ratios only within the same mode and runner, not across modes or CPU
+models. Report latency, speedup versus the matching zjsonpatch mode and B/op.
+
+## Diff
 
 Diff measures patch construction, not parsing or serialization. Setup verifies
-that generated patches reproduce the target without changing the input.
-Report latency (ns/op), ratio (zjsonpatch / method), allocation (B/op),
-operation count and actual serialized UTF-8 patch bytes. The latter two
-measure output quality outside timing; serializers are not normalized.
-Default zjsonpatch may infer move/copy; disabling normalization gives a
-closer comparison, not identical algorithms. Myers is bounded and may fall
-back to Indexed; neither SJF4J strategy infers move/copy operations.
+that generated patches reproduce the target without changing either input.
+Report latency, speedup versus zjsonpatch, allocation (B/op), operation count
+and actual serialized UTF-8 patch bytes. Operation count and bytes measure
+output quality outside the timed region; serializers are not normalized.
 
-Apply uses the same explicit RFC 6902 operations for every implementation
-(test, add, remove, replace, move, copy). In-place uses the forward patch
-plus inverse edits as one measured round trip, with repeated restoration
-verified during setup. Copy applies forward only, preserving the source.
-Parse + copy includes patch JSON parsing, but not document parsing.
-SJF4J prebuilds typed pointers while zjsonpatch interprets a native patch tree.
-Compare within a mode and same runner, not across modes or CPU models.
+Default zjsonpatch may infer move/copy; disabling normalization gives a closer
+comparison, not identical algorithms. Its array comparison uses LCS, followed
+by optional move/copy normalization. SJF4J Myers is bounded and may fall back
+to Indexed; neither SJF4J strategy infers move/copy operations.
 
 ## JVM — Temurin JDK 25
 
