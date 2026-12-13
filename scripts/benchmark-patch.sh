@@ -8,7 +8,7 @@ case "$PROFILE" in
   smoke) ARGS=(-f 0 -wi 0 -i 1 -r 50ms) ;;
   quick) ARGS=(-f 1 -wi 2 -i 2 -w 200ms -r 200ms -prof gc) ;;
   full) ARGS=(-f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc) ;;
-  *) echo "Usage: $0 <smoke|quick|full> [all|array|object|apply] [output-directory]" >&2; exit 2 ;;
+  *) echo "Usage: $0 <smoke|quick|full> [all|diff|apply] [output-directory]" >&2; exit 2 ;;
 esac
 JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 VERSION="$("$JAVA_BIN" -version 2>&1 | head -n 1)"
@@ -21,19 +21,19 @@ if [[ "$GROUP" == all ]]; then
   if [[ "${PATCH_SKIP_BUILD:-0}" != 1 ]]; then
     ./gradlew :sjf4j-testbench:jmhJar
   fi
-  for group in array object apply; do
+  for group in diff apply; do
     PATCH_SKIP_BUILD=1 bash "$0" "$PROFILE" "$group" "$OUT_ROOT/$group"
   done
   exit 0
 fi
 
 case "$GROUP" in
-  array|object)
-    SELECTOR='^org\.sjf4j\.testbench\.patch\.PatchDiffComparisonBenchmark\..*$'
-    PARAMS=(-p "shape=$GROUP")
+  diff)
+    SELECTOR='^org\.sjf4j\.testbench\.patch\.FabienPatchDiffComparisonBenchmark\..*$'
+    PARAMS=()
     ;;
   apply)
-    SELECTOR='^org\.sjf4j\.testbench\.patch\.PatchApplyComparisonBenchmark\..*$'
+    SELECTOR='^org\.sjf4j\.testbench\.patch\.FabienPatchApplyComparisonBenchmark\..*$'
     PARAMS=()
     ;;
   *) echo "Unknown group: $GROUP" >&2; exit 2 ;;
@@ -48,6 +48,7 @@ RESULT="$OUT_ROOT/patch-$GROUP.json"
 LOG="$OUT_ROOT/patch-$GROUP.log"
 rm -f "$RESULT"
 {
+  echo "Suite version: 2 (Fabien Users)"
   echo "Group: $GROUP"
   echo "Profile: $PROFILE"
   echo "Git: $(git rev-parse HEAD)"

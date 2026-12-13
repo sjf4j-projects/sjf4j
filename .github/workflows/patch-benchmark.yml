@@ -8,8 +8,8 @@ on:
       - "scripts/analyze-patch-benchmark.py"
       - "sjf4j-core/src/main/java/org/sjf4j/patch/Patches.java"
       - "sjf4j-core/src/main/java/org/sjf4j/node/NodeWalker.java"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/Patch*ComparisonBenchmark.java"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/PatchDiffBenchmark.java"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/FabienPatch*.java"
+      - "sjf4j-testbench/src/main/java/org/sjf4j/testbench/model/fabien/**"
       - "sjf4j-testbench/build.gradle.kts"
   workflow_dispatch:
     inputs:
@@ -70,7 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(github.event_name == 'pull_request' && '["array","object"]' || '["array","object","apply"]') }}
+        group: [diff, apply]
     env:
       PATCH_SKIP_BUILD: '1'
     steps:
