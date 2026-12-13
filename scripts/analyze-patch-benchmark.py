@@ -68,7 +68,7 @@ def main():
              f"Verified {len(results)} cases. All comparison methods in this group share one runner.",
              ""]
     fixtures = {}
-    for size, source, target, users, forward, round_trip in re.findall(
+    for size, source, target, forward, round_trip in re.findall(
             r"PATCH_FIXTURE (\d+) (\d+) (\d+) (\d+) (\d+)", args.log.read_text()):
         value = (int(source), int(target), int(forward), int(round_trip))
         if size in fixtures and fixtures[size] != value:
