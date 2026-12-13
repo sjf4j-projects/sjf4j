@@ -66,39 +66,25 @@ public final class CodegenProcessor extends AbstractProcessor {
             return false;
         }
 
-        annotationValidator.validate(annotations, roundEnv);
+        Set<TypeElement> invalidRoots = annotationValidator.validate(annotations, roundEnv);
 
-        processInterfaces(roundEnv, CompiledNavigator.class, scope -> new NavigatorGenerator(scope).generate(scope.owner));
-        processInterfaces(roundEnv, CompiledMapper.class, this::generateMapper);
-        processInterfaces(roundEnv, CompiledJdbcMapper.class, this::generateJdbcMapper);
-        processInterfaces(roundEnv, CompiledBinder.class, scope -> new BindingGenerator(scope).generate(scope.owner));
-        processInterfaces(roundEnv, CompiledValidator.class, scope -> new SchemaGenerator(scope).generate(scope.owner));
+        processInterfaces(roundEnv, invalidRoots, CompiledNavigator.class,
+                scope -> new NavigatorGenerator(scope).generate(scope.owner));
+        processInterfaces(roundEnv, invalidRoots, CompiledMapper.class,
+                scope -> new MapperGenerator(scope).generate(scope.owner));
+        processInterfaces(roundEnv, invalidRoots, CompiledJdbcMapper.class,
+                scope -> new JdbcMapperGenerator(scope).generate(scope.owner));
+        processInterfaces(roundEnv, invalidRoots, CompiledBinder.class,
+                scope -> new BindingGenerator(scope).generate(scope.owner));
+        processInterfaces(roundEnv, invalidRoots, CompiledValidator.class,
+                scope -> new SchemaGenerator(scope).generate(scope.owner));
 
         return false;
     }
 
-    private void generateMapper(CompilationContext scope) {
-        TypeElement type = scope.owner;
-        if (type.getAnnotation(CompiledJdbcMapper.class) != null) {
-            context.error(type, "An interface cannot be annotated with both @CompiledMapper and @CompiledJdbcMapper");
-            return;
-        }
-
-        new MapperGenerator(scope).generate(type);
-    }
-
-    private void generateJdbcMapper(CompilationContext scope) {
-        TypeElement type = scope.owner;
-        /*
-         * The CompiledMapper pass reports the conflict once.
-         */
-        if (type.getAnnotation(CompiledMapper.class) != null) return;
-
-        new JdbcMapperGenerator(scope).generate(type);
-    }
-
     private <A extends Annotation> void processInterfaces(
             RoundEnvironment roundEnv,
+            Set<TypeElement> invalidRoots,
             Class<A> annotationType,
             Consumer<CompilationContext> generator) {
 
@@ -109,6 +95,7 @@ public final class CodegenProcessor extends AbstractProcessor {
                 continue;
             }
             TypeElement owner = (TypeElement) element;
+            if (invalidRoots.contains(owner)) continue;
             generator.accept(context.forInterface(owner));
         }
     }
