@@ -8,10 +8,10 @@ The current public suite is **Suite 2 — Fabien Users**: one representative,
 nested object model at nominal 10 KB and 100 KB sizes. It replaces the former
 synthetic Array/Object matrix as the default benchmark.
 
-> **Latest published numbers below are from a Quick run, not a Full baseline.**
-> Raw latency and allocation values are included so the measurements can be
-> inspected directly. Quick is diagnostic only; run Full before drawing stable
-> performance conclusions.
+> **Current published baseline: Suite 2 Full (GitHub Actions run 49136456816).**
+> The tables show raw latency, allocation, and speedup ratios. Full latency is
+> the Best 2 Mean of three independent fork means; the raw artifacts retain all
+> fork measurements for inspection.
 
 ## 1. Comparison scope — read this first
 
@@ -78,8 +78,8 @@ fixture applies a mixed set of changes: scalar replacement, property removal
 and addition, nested friend modification and copy, tag insertion and removal,
 user deletion and movement, and a new user.
 
-The actual byte lengths and explicit patch sizes recorded by the latest Quick
-run are:
+The actual byte lengths and explicit patch sizes recorded by the Full
+baseline run are:
 
 | Nominal size | Source bytes | Target bytes | Forward patch operations | Forward + inverse operations |
 | ---: | ---: | ---: | ---: | ---: |
@@ -109,7 +109,7 @@ The same explicit operation sequence is used for all three implementations.
 SJF4J Map/List uses Java Map/List; SJF4J JsonNode and zjsonpatch both use
 Jackson 2 JsonNode.
 
-### Latest Quick results — Apply
+### Full baseline results — Apply
 
 Latency is raw JMH `ns/op`; allocation is `B/op`. Speedup is
 `zjsonpatch ns/op ÷ implementation ns/op` within the same mode and size.
@@ -117,18 +117,18 @@ Values above 1.0× are faster than zjsonpatch; values below 1.0× are slower.
 
 | Size | Mode | Implementation | Input | ns/op | Speedup vs zjsonpatch | B/op |
 | ---: | --- | --- | --- | ---: | ---: | ---: |
-| 10 KB | In-place round-trip | SJF4J | Map/List | 1,393.796 | 20.011× | 1,536.049 |
-| 10 KB | In-place round-trip | SJF4J | JsonNode | 2,710.248 | 10.291× | 1,512.095 |
-| 10 KB | In-place round-trip | zjsonpatch | JsonNode | 27,891.280 | 1.000× | 73,823.122 |
-| 100 KB | In-place round-trip | SJF4J | Map/List | 1,457.538 | 18.338× | 1,536.051 |
-| 100 KB | In-place round-trip | SJF4J | JsonNode | 2,733.952 | 9.776× | 1,512.096 |
-| 100 KB | In-place round-trip | zjsonpatch | JsonNode | 26,728.277 | 1.000× | 70,413.837 |
-| 10 KB | Copy apply | SJF4J | Map/List | 11,420.651 | 1.838× | 50,720.402 |
-| 10 KB | Copy apply | SJF4J | JsonNode | 9,217.606 | 2.277× | 40,824.323 |
-| 10 KB | Copy apply | zjsonpatch | JsonNode | 20,985.813 | 1.000× | 76,072.626 |
-| 100 KB | Copy apply | SJF4J | Map/List | 102,374.824 | 0.943× | 431,627.862 |
-| 100 KB | Copy apply | SJF4J | JsonNode | 77,051.827 | 1.253× | 338,666.941 |
-| 100 KB | Copy apply | zjsonpatch | JsonNode | 96,514.410 | 1.000× | 374,036.193 |
+| 10 KB | In-place round-trip | SJF4J | Map/List | 2,109.3 | 14.687× | 1,536.0 |
+| 10 KB | In-place round-trip | SJF4J | JsonNode | 3,778.3 | 8.199× | 1,512.0 |
+| 10 KB | In-place round-trip | zjsonpatch | JsonNode | 30,978.5 | 1.000× | 73,528.2 |
+| 100 KB | In-place round-trip | SJF4J | Map/List | 2,209.9 | 13.955× | 1,536.0 |
+| 100 KB | In-place round-trip | SJF4J | JsonNode | 3,882.3 | 7.944× | 1,512.0 |
+| 100 KB | In-place round-trip | zjsonpatch | JsonNode | 30,839.6 | 1.000× | 70,296.2 |
+| 10 KB | Copy apply | SJF4J | Map/List | 13,965.2 | 1.752× | 50,720.1 |
+| 10 KB | Copy apply | SJF4J | JsonNode | 11,422.6 | 2.142× | 40,824.1 |
+| 10 KB | Copy apply | zjsonpatch | JsonNode | 24,462.6 | 1.000× | 76,008.2 |
+| 100 KB | Copy apply | SJF4J | Map/List | 110,252.5 | 0.933× | 431,624.8 |
+| 100 KB | Copy apply | SJF4J | JsonNode | 89,237.4 | 1.153× | 338,664.6 |
+| 100 KB | Copy apply | zjsonpatch | JsonNode | 102,862.2 | 1.000× | 373,814.1 |
 
 The Map/List vs zjsonpatch rows are cross-representation comparisons. For a
 same-representation Apply comparison, compare **SJF4J JsonNode** with
@@ -154,18 +154,18 @@ The speedup columns use each zjsonpatch mode as a separate baseline:
 `zjsonpatch mode ns/op ÷ implementation ns/op`. Values above 1.0× are faster
 than that baseline.
 
-### Latest Quick results — Diff
+### Full baseline results — Diff
 
 | Size | Implementation | Input | ns/op | vs zjsonpatch Default | vs zjsonpatch No Move/Copy | B/op |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 10 KB | SJF4J Indexed | Map/List | 32,686.376 | 26.105× | 8.697× | 69,049.147 |
-| 10 KB | SJF4J Myers | Map/List | 30,230.258 | 28.226× | 9.404× | 42,721.085 |
-| 10 KB | zjsonpatch Default | JsonNode | 853,287.936 | 1.000× | 0.333× | 692,056.700 |
-| 10 KB | zjsonpatch No Move/Copy | JsonNode | 284,284.526 | 3.002× | 1.000× | 571,873.952 |
-| 100 KB | SJF4J Indexed | Map/List | 328,151.504 | 3.269× | 1.309× | 699,579.550 |
-| 100 KB | SJF4J Myers | Map/List | 128,623.184 | 8.341× | 3.339× | 76,052.530 |
-| 100 KB | zjsonpatch Default | JsonNode | 1,072,801.765 | 1.000× | 0.400× | 822,275.282 |
-| 100 KB | zjsonpatch No Move/Copy | JsonNode | 429,479.344 | 2.498× | 1.000× | 316,023.280 |
+| 10 KB | SJF4J Indexed | Map/List | 26,446.8 | 12.584× | 9.034× | 69,048.2 |
+| 10 KB | SJF4J Myers | Map/List | 25,996.4 | 12.802× | 9.191× | 39,336.2 |
+| 10 KB | zjsonpatch Default | JsonNode | 332,803.9 | 1.000× | 0.718× | 681,946.4 |
+| 10 KB | zjsonpatch No Move/Copy | JsonNode | 238,928.5 | 1.393× | 1.000× | 571,793.7 |
+| 100 KB | SJF4J Indexed | Map/List | 273,457.9 | 2.054× | 1.296× | 699,569.9 |
+| 100 KB | SJF4J Myers | Map/List | 111,089.9 | 5.055× | 3.190× | 105,856.8 |
+| 100 KB | zjsonpatch Default | JsonNode | 561,546.1 | 1.000× | 0.631× | 821,388.0 |
+| 100 KB | zjsonpatch No Move/Copy | JsonNode | 354,396.6 | 1.585× | 1.000× | 315,962.5 |
 
 ### Diff output quality
 
@@ -186,10 +186,22 @@ serializer; this is not a normalized cross-library serialization format.
 
 ## 5. Measurement environment and interpretation
 
-The numeric snapshot above comes from [GitHub Actions run 49124077001](https://github.com/sjf4j-projects/sjf4j/actions/runs/49124077001)
-([Diff raw artifact](https://github.com/sjf4j-projects/sjf4j/actions/runs/49124077001/artifacts/16680660612) · [Apply raw artifact](https://github.com/sjf4j-projects/sjf4j/actions/runs/49124077001/artifacts/16680331515)).
-It ran on GitHub-hosted Ubuntu 24.04.5 with Temurin JDK 25.0.5, JMH 1.37,
-Jackson Databind 2.22.4, and zjsonpatch 0.6.4.
+The published baseline comes from [GitHub Actions run 49136456816](https://github.com/sjf4j-projects/sjf4j/actions/runs/49136456816),
+dispatched from `main` at commit `d1f743e` (the merge commit for PR #674).
+The run completed successfully with all 20 cases verified.
+
+Raw JMH results and runner diagnostics are preserved in the artifacts:
+- [Diff artifact — raw JSON, JMH log, report, runner details](https://github.com/sjf4j-projects/sjf4j/actions/runs/49136456816/artifacts/16685473175)
+- [Apply artifact — raw JSON, JMH log, report, runner details](https://github.com/sjf4j-projects/sjf4j/actions/runs/49136456816/artifacts/16686360378)
+
+Both jobs used GitHub-hosted Ubuntu 24.04, Temurin JDK 25.0.5.1, JMH 1.37,
+Jackson Databind 2.22.4, and zjsonpatch 0.6.4. The jobs ran on different
+hardware profiles:
+
+| Group | CPU | vCPU |
+| --- | --- | ---: |
+| Diff | Intel Xeon Platinum 8573C | 4 |
+| Apply | AMD EPYC 7763 | 4 |
 
 | Profile | Forks | Warmup | Measurement | GC profiler | Purpose |
 | --- | ---: | --- | --- | --- | --- |
@@ -197,17 +209,21 @@ Jackson Databind 2.22.4, and zjsonpatch 0.6.4.
 | Quick | 1 | 2 × 200 ms | 2 × 200 ms | Yes | Diagnostic only |
 | Full | 3 | 5 × 1 s | 5 × 1 s | Yes | Performance baseline |
 
-Quick results above are useful for inspecting the raw measurements and
-comparison shape, but they are **not a stable baseline**. Full uses the mean
-of the two fastest independent fork means (Best 2 Mean); allocation remains
-the untrimmed JMH GC `B/op` metric. The Suite 2 Full run is still pending.
-Do not compare Suite 2 Quick values with the former synthetic Suite 1 Full
-results.
+Full latency uses the mean of the two fastest independent fork means (Best 2
+Mean). The raw artifacts retain all three forks and all five measurement
+iterations per fork. Allocation is the untrimmed JMH GC `B/op` metric, not a
+Best 2 Mean value.
 
-Diff and Apply run as separate GitHub Actions jobs. Implementations within
-one group share a runner, so speedup ratios are meaningful within that group
-and size. Do not compare absolute Diff latency against Apply latency or
-assume the two groups ran on the same physical CPU.
+Fork-to-fork spread is generally small, but the Map/List Apply cases at 100 KB
+show more variation (about 19.7% for in-place round-trip and 14.0% for copy
+apply, measured as max-minus-min fork mean divided by the three-fork mean).
+The 100 KB copy-apply Map/List result remains slightly slower than zjsonpatch
+when using either Best 2 Mean (0.933×) or the arithmetic mean of all three
+forks (0.914×); the JsonNode result remains faster (1.153× / 1.157×).
+
+Diff and Apply run as separate GitHub Actions jobs on different CPU models.
+Speedup ratios are meaningful within each group and size; do not compare
+absolute Diff latency against Apply latency.
 
 The former synthetic Array/Object benchmark is retained as a historical
 diagnostic only: [Suite 1 Full results (2026-12-13)](patch/2026-12-13-v1.5.5-snapshot.md).
