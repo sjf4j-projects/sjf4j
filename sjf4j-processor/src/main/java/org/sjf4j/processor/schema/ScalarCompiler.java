@@ -38,7 +38,10 @@ final class ScalarCompiler {
         for (Evaluator evaluator : plan.evaluators()) {
             if (evaluator instanceof Evaluator.TypeEvaluator) {
                 String[] types = ((Evaluator.TypeEvaluator) evaluator).types();
-                if (types.length == 0) return null;
+                if (types.length == 0) {
+                    unsupported.accept("empty type at " + SchemaCompiler.keywordUri(uri, "type"));
+                    return null;
+                }
                 checks.add(new SchemaCheck.TypeCheck(Arrays.asList(types), diagnostic(uri, "type")));
             } else if (evaluator instanceof Evaluator.ConstEvaluator) {
                 Object constant = ((Evaluator.ConstEvaluator) evaluator).constValue();
@@ -129,7 +132,11 @@ final class ScalarCompiler {
                     return null;
                 }
                 values.add(item);
-            } else return null;
+            } else {
+                unsupported.accept("unsupported literal representation at "
+                        + SchemaCompiler.keywordUri(uri, keyword));
+                return null;
+            }
         }
         return new SchemaCheck.LiteralCheck(values, diagnostic(uri, keyword));
     }

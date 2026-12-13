@@ -16,6 +16,7 @@ import java.util.List;
 final class PlanningContext {
     final SchemaRegistry registry;
     final RegexEngine regexEngine;
+    final SchemaLoader loader;
     final List<Evaluator.RefEvaluator> refEvaluators = new ArrayList<>();
     final List<Evaluator.DynamicRefEvaluator> dynamicRefEvaluators = new ArrayList<>();
 
@@ -27,7 +28,12 @@ final class PlanningContext {
     private final Map<String, SchemaPlan> pendingPlans = new HashMap<>();
 
     PlanningContext(SchemaRegistry registry) {
+        this(registry, null);
+    }
+
+    PlanningContext(SchemaRegistry registry, SchemaLoader loader) {
         this.registry = registry;
+        this.loader = loader;
         PlanningOptions options = registry.getPlanningOptions();
         this.regexEngine = options.getRegexEngine();
         this.maxSchemas = options.getMaxSchemas();

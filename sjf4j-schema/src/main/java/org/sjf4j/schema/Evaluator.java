@@ -578,6 +578,9 @@ public interface Evaluator {
             this.contentMediaType = contentMediaType;
         }
 
+        public String contentEncoding() { return contentEncoding; }
+        public String contentMediaType() { return contentMediaType; }
+
         @Override
         public boolean evaluate(Instance instance, PathSegment ps, ValidationContext ctx) {
             if (instance.jsonType() != JsonType.STRING) return true;

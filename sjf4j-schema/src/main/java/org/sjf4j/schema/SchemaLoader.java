@@ -34,8 +34,10 @@ public interface SchemaLoader {
     /**
      * Returns the parsed document, or null if it is missing.
      * Any URI fragment is ignored for retrieval; fragment resolution belongs to SchemaRegistry.
-     * The returned model does not carry its retrieval URI. Use {@link #resolve(URI)}
-     * and {@link SchemaRegistry#index(URI, JsonSchema)} to index the loaded document.
+     * The returned model does not carry its retrieval URI. Pass this loader to
+     * {@link SchemaRegistry#resolve(URI, SchemaLoader)} to load missing references
+     * while planning, or use {@link SchemaRegistry#index(URI, JsonSchema)} to
+     * pre-register a document.
      */
     JsonSchema load(URI uri);
 

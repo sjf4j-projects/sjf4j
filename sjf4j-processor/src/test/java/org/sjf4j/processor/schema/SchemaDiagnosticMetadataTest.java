@@ -59,24 +59,25 @@ class SchemaDiagnosticMetadataTest {
     }
 
     @Test
-    void nestedIdStartsANewDiagnosticResourceAndResetsItsPointer() {
-        String effective = SchemaCompiler.effectiveSchemaUri(
-                "classpath:/schemas/root.json#/properties/child",
-                org.sjf4j.JsonObject.of("$id", "child.json"));
-
-        assertEquals("classpath:/schemas/child.json", effective);
-        SchemaCheck.Diagnostic diagnostic = SchemaCompiler.diagnostic(effective, "minimum");
+    void nestedIdDiagnosticUsesThePlannedLocation() {
+        org.sjf4j.schema.SchemaRegistry registry = new org.sjf4j.schema.SchemaRegistry();
+        java.net.URI root = java.net.URI.create("classpath:/schemas/root.json");
+        registry.index(root, org.sjf4j.schema.JsonSchema.fromJson(
+                "{\"properties\":{\"child\":{\"$id\":\"child.json\",\"minimum\":1}}}"));
+        org.sjf4j.schema.SchemaPlan plan = registry.resolve(java.net.URI.create(root + "#/properties/child"));
+        SchemaCheck.Diagnostic diagnostic = SchemaCompiler.diagnostic(plan.schemaUri().toString(), "minimum");
         assertEquals("classpath:/schemas/child.json", diagnostic.resourceUri);
         assertEquals("/minimum", diagnostic.keywordPointer);
     }
 
     @Test
-    void unchangedIdKeepsTheCurrentNestedPointer() {
-        String effective = SchemaCompiler.effectiveSchemaUri(
-                "classpath:/schemas/root.json#/properties/child",
-                org.sjf4j.JsonObject.of("$id", "root.json"));
-
-        assertEquals("classpath:/schemas/root.json#/properties/child", effective);
+    void unchangedIdKeepsThePlannedNestedPointer() {
+        org.sjf4j.schema.SchemaRegistry registry = new org.sjf4j.schema.SchemaRegistry();
+        java.net.URI root = java.net.URI.create("classpath:/schemas/root.json");
+        registry.index(root, org.sjf4j.schema.JsonSchema.fromJson(
+                "{\"properties\":{\"child\":{\"$id\":\"root.json\"}}}"));
+        assertEquals(root + "#/properties/child",
+                registry.resolve(java.net.URI.create(root + "#/properties/child")).schemaUri().toString());
     }
 
     @Test

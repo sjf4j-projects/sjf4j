@@ -17,7 +17,7 @@ final class ArrayCompiler {
         this.schemaCompiler = schemaCompiler;
     }
 
-    SchemaCheck compile(SchemaResourceResolver.Snapshot snapshot, SchemaPlan plan,
+    SchemaCheck compile(SchemaPlan plan,
                         StaticCoverage coverage, SchemaValue value, int depth) {
         if (!value.isArrayLike() && value.shape != SchemaValue.Shape.DYNAMIC) return null;
         String uri = plan.schemaUri().toString();
@@ -40,7 +40,7 @@ final class ArrayCompiler {
         SchemaPlan itemPlan = null;
         if (items != null) {
             for (SchemaPlan prefix : items.prefixItemsPlans())
-                prefixChecks.add(compileChild(snapshot, prefix, itemValue, depth));
+                prefixChecks.add(compileChild(prefix, itemValue, depth));
             itemPlan = items.itemsPlan();
         }
 
@@ -55,7 +55,7 @@ final class ArrayCompiler {
             }
             itemPlan = unevaluated;
         }
-        SchemaCheck itemCheck = itemPlan == null ? null : compileChild(snapshot, itemPlan, itemValue, depth);
+        SchemaCheck itemCheck = itemPlan == null ? null : compileChild(itemPlan, itemValue, depth);
 
         SchemaCheck containsCheck = null;
         int minContains = 1;
@@ -65,7 +65,7 @@ final class ArrayCompiler {
             minContains = contains.minContains();
             maxContains = contains.maxContains() < 0 ? null : contains.maxContains();
             explicitMin = contains.explicitMinContains();
-            containsCheck = compileChild(snapshot, contains.containsPlan(), itemValue, depth);
+            containsCheck = compileChild(contains.containsPlan(), itemValue, depth);
         }
         if (min == null && max == null && !unique && prefixChecks.isEmpty()
                 && itemCheck == null && containsCheck == null) return new SchemaCheck.Pass();
@@ -79,9 +79,9 @@ final class ArrayCompiler {
                 unique ? SchemaCompiler.diagnostic(uri, "uniqueItems") : null);
     }
 
-    private SchemaCheck compileChild(SchemaResourceResolver.Snapshot snapshot, SchemaPlan child,
+    private SchemaCheck compileChild(SchemaPlan child,
                                      SchemaValue value, int depth) {
-        SchemaCheck check = schemaCompiler.compileValue(snapshot, child, value, depth + 1);
+        SchemaCheck check = schemaCompiler.compileValue(child, value, depth + 1);
         return check == null ? new SchemaCheck.Fallback(child.schemaUri().toString()) : check;
     }
 }

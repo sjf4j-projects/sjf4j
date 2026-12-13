@@ -52,8 +52,12 @@ public final class SchemaPlanner {
         int refStart = context.refEvaluators.size();
         int dynamicRefStart = context.dynamicRefEvaluators.size();
         try {
-            SchemaDialect dialect = _resolveDialect(schema, registry.getDefaultDialect());
-            Map<String, Boolean> vocabulary = _resolveVocabulary(schema, null, registry,
+            String metaSchema = schema.getString("$schema");
+            Map<String, Boolean> declaredVocabulary = schema.getVocabulary();
+            SchemaDialect declaredDialect = SchemaDialect.detect(metaSchema);
+            SchemaDialect dialect = declaredDialect == null ? registry.getDefaultDialect() : declaredDialect;
+            boolean customMetaSchema = metaSchema != null && declaredDialect == null;
+            Map<String, Boolean> vocabulary = _resolveVocabulary(metaSchema, customMetaSchema, declaredVocabulary, null, context,
                     resourceUri, PathSegment.Root.INSTANCE);
             plan = _buildPlan(schema, resource, PathSegment.Root.INSTANCE,
                     new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary);
@@ -72,7 +76,12 @@ public final class SchemaPlanner {
 
     /** Plans an uncached resource and publishes it only after fragment resolution succeeds. */
     static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment) {
-        PlanningContext context = new PlanningContext(registry);
+        return resolve(registry, id, fragment, null);
+    }
+
+    static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment,
+                              SchemaLoader loader) {
+        PlanningContext context = new PlanningContext(registry, loader);
         SchemaPlan root = _resolveResource(id, context);
         SchemaPlan plan = SchemaRegistry.resolveFragmentOrThrow(root, fragment);
         if (plan == null) return null;
@@ -89,6 +98,17 @@ public final class SchemaPlanner {
         if (plan != null) return plan;
 
         SchemaResource resource = registry.findResource(id);
+        if (resource == null && context.loader != null) {
+            URI uri = URI.create(id);
+            JsonSchema schema = context.loader.load(uri);
+            if (schema != null) {
+                registry.index(uri, schema);
+                // Boolean schemas are indexed directly as plans.
+                plan = registry.findPlan(id);
+                if (plan != null) return plan;
+                resource = registry.findResource(id);
+            }
+        }
         if (resource == null) {
             return registry == GlobalSchemas.REGISTRY
                     ? null : GlobalSchemas.REGISTRY.resolve(id, null);
@@ -659,8 +679,13 @@ public final class SchemaPlanner {
             plan = SchemaPlan.of(resourceUri, ps, (BooleanSchema) schema);
         } else {
             ObjectSchema os = (ObjectSchema) schema;
-            SchemaDialect dialect = _resolveDialect(os, inheritedDialect);
-            Map<String, Boolean> vocabulary = _resolveVocabulary(os, inheritedVocabulary, context.registry, resourceUri, ps);
+            String metaSchema = os.getString("$schema");
+            Map<String, Boolean> declaredVocabulary = os.getVocabulary();
+            SchemaDialect declaredDialect = SchemaDialect.detect(metaSchema);
+            SchemaDialect dialect = declaredDialect == null ? inheritedDialect : declaredDialect;
+            boolean customMetaSchema = metaSchema != null && declaredDialect == null;
+            Map<String, Boolean> vocabulary = _resolveVocabulary(metaSchema, customMetaSchema, declaredVocabulary,
+                    inheritedVocabulary, context, resourceUri, ps);
 
             String id = SchemaUtil.stripFragment(os.getId());
             String ref = os.getString("$ref");
@@ -739,33 +764,36 @@ public final class SchemaPlanner {
         return refPlan;
     }
 
-    private static SchemaDialect _resolveDialect(ObjectSchema schema, SchemaDialect inheritedDialect) {
-        SchemaDialect dialect = SchemaDialect.detect(schema.getString("$schema"));
-        if (dialect == null) dialect = inheritedDialect;
-        return dialect;
-    }
-
-    private static Map<String, Boolean> _resolveVocabulary(ObjectSchema schema,
+    private static Map<String, Boolean> _resolveVocabulary(String schemaUri, boolean customMetaSchema,
+                                                            Map<String, Boolean> vocabulary,
                                                             Map<String, Boolean> inheritedVocabulary,
-                                                            SchemaRegistry registry,
+                                                            PlanningContext context,
                                                             URI resourceUri,
                                                             PathSegment ps) {
-        Map<String, Boolean> vocabulary = schema.getVocabulary();
         if (vocabulary != null) return vocabulary;
 
-        String schemaUri = schema.getString("$schema");
         if (schemaUri != null) {
+            SchemaRegistry registry = context.registry;
             String id = SchemaUtil.normalizeUriKey(URI.create(schemaUri));
             SchemaResource resource = registry.findResource(id);
             if (resource == null && registry.findPlan(id) == null) {
-                resource = GlobalSchemas.REGISTRY.findResource(id);
+                if (context.loader != null) {
+                    URI uri = URI.create(id);
+                    JsonSchema schema = context.loader.load(uri);
+                    if (schema != null) {
+                        registry.index(uri, schema);
+                        resource = registry.findResource(id);
+                    }
+                }
+                if (resource == null && registry.findPlan(id) == null)
+                    resource = GlobalSchemas.REGISTRY.findResource(id);
             }
             ObjectSchema metaSchema = resource != null && resource.schema instanceof ObjectSchema
                     ? (ObjectSchema) resource.schema : null;
             if (metaSchema != null) {
                 Map<String, Boolean> metaVocabulary = metaSchema.getVocabulary();
                 if (metaVocabulary != null) return metaVocabulary;
-            } else if (SchemaDialect.detect(schemaUri) == null) {
+            } else if (customMetaSchema) {
                 // A custom metaschema controls vocabulary activation. If it is
                 // unavailable, silently falling back to the inherited dialect can
                 // compile the wrong keyword set, so fail at schema compile time.

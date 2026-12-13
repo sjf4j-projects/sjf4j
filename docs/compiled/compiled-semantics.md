@@ -759,6 +759,15 @@ Scalar checks (type, const/enum, string length, pattern, format, numeric
 bounds and multipleOf) are lowered from the Registry's planned Evaluators,
 not reinterpreted from keyword JSON. SchemaPlan remains the Runtime execution
 plan and exposes shallow defensive evaluator arrays for compile-time consumers.
+The shared Planner discovers references as it builds and binds the plan graph;
+Registry accepts a per-resolution missing-document loader. The processor owns
+only resource I/O and fallback source retention, not dialect, URI or subschema
+discovery. The processor inspects published plans' original schema nodes for
+explicit meta-schema/vocabulary declarations and their effective planned
+vocabulary for format assertions; it does not walk raw schema trees.
+Annotations (including unrecognized keywords planned as annotations)
+are not assertions. Unknown active evaluator kinds fail closed. Lowering failures
+are recorded at the actual unsupported evaluator or Java projection boundary.
 Reference targets and applicator branches are consumed directly from the
 bound Evaluators and child SchemaPlans, including dynamic scope selection.
 OneOf discriminator proofs use the same planned type, required, property

@@ -248,6 +248,11 @@ public final class SchemaPlan {
         return dialect;
     }
 
+    /** Whether the effective planned vocabulary contains the given URI. */
+    public boolean hasVocabulary(String uri) {
+        return vocabulary != null && vocabulary.containsKey(uri);
+    }
+
     /** Absolute URI identifying this schema node, including its JSON Pointer. */
     public URI schemaUri() {
         if (resourceUri == null) return null;
@@ -317,6 +322,7 @@ public final class SchemaPlan {
     final SchemaResource resource;
     final SchemaDialect dialect;
     final Map<String, Boolean> vocabulary;
+
     SchemaPlan(URI resourceUri, PathSegment keywordPs, Evaluator[] evaluators,
                JsonSchema schema, String dynamicAnchor,
                Map<String, SchemaPlan> byAnchorPlans,

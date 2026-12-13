@@ -5,6 +5,8 @@ import org.sjf4j.util.Asserts;
 
 import java.net.URI;
 import java.util.IdentityHashMap;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
@@ -22,8 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * Concurrent compilation against a fixed catalog is supported; callers must
  * not mutate indexed schema models or concurrently change resource definitions.
  * Multi-resource registration is not a transaction.
- * The planner resolves local mappings before falling back to global plans;
- * it does not fetch arbitrary remote resources.
+ * The planner resolves locally indexed resources first, then uses an optional
+ * per-resolution {@link SchemaLoader} for missing documents before falling back
+ * to global plans. The registry never retains a loader or performs resource I/O.
  */
 public class SchemaRegistry {
 
@@ -287,6 +290,21 @@ public class SchemaRegistry {
     }
 
     /**
+     * Resolves a schema, loading missing document URIs through a caller-supplied
+     * loader during this planning operation only. The loader may return null
+     * for unavailable resources; successful loads are indexed locally before
+     * reference binding. Already indexed resources take precedence.
+     */
+    public SchemaPlan resolve(URI uri, SchemaLoader loader) {
+        Asserts.notNull(uri, "uri");
+        Asserts.notNull(loader, "loader");
+        String id = SchemaUtil.normalizeUriKey(uri);
+        SchemaPlan root = byIdPlans.get(id);
+        if (root != null) return resolveFragmentOrThrow(root, uri.getFragment());
+        return SchemaPlanner.resolve(this, id, uri.getFragment(), loader);
+    }
+
+    /**
      * Resolves a resource by normalized absolute URI plus optional fragment.
      * <p>
      * If no compiled plan exists yet but a root schema model is indexed for the
@@ -324,6 +342,26 @@ public class SchemaRegistry {
         String dynamicAnchor = fragment != null && !fragment.startsWith("/")
                 && fragment.equals(initial.dynamicAnchor) ? fragment : null;
         return SchemaPlan.findDynamicTarget(initial, dynamicAnchor, scope.iterator());
+    }
+
+    /**
+     * Snapshot of locally published plans, including their subschemas, for
+     * code generation and plan inspection. Aliases and repeated fragment
+     * mappings are deduplicated by identity. Does not resolve or plan any
+     * additional resources; runtime validation does not use this method.
+     */
+    public List<SchemaPlan> resolvedPlans() {
+        Set<SchemaPlan> seen = Collections.newSetFromMap(new IdentityHashMap<SchemaPlan, Boolean>());
+        List<SchemaPlan> plans = new ArrayList<>();
+        for (SchemaPlan root : byIdPlans.values()) {
+            if (!seen.add(root)) continue;
+            plans.add(root);
+            if (root.byPathPlans == null) continue;
+            for (SchemaPlan plan : root.byPathPlans.values()) {
+                if (seen.add(plan)) plans.add(plan);
+            }
+        }
+        return plans;
     }
 
     /** Resolves a cached resource without compiling an indexed root. */

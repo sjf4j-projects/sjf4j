@@ -51,7 +51,7 @@ final class SchemaFallbackEmitter {
                 String registry = "REGISTRY";
                 out.line("private static final org.sjf4j.schema.SchemaRegistry " + registry
                         + " = new org.sjf4j.schema.SchemaRegistry(org.sjf4j.schema.SchemaDialect."
-                        + plan.snapshot.registry.getDefaultDialect().name()
+                        + plan.snapshot.defaultDialect.name()
                         + ", org.sjf4j.schema.PlanningOptions.builder()"
                         + ".regexEngine(" + engine + ").build());");
                 out.line("static final org.sjf4j.schema.SchemaPlan ROOT = _load();");

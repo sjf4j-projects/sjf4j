@@ -114,7 +114,7 @@ The following are the current categories that require `fallback = true`:
 | Diagnostics | `ValidationResult` return type (aggregated errors) |
 | Evaluated locations | Nested `unevaluatedProperties` / `unevaluatedItems`, or cross-schema coverage from applicators, references, schema dependencies, and `contains` that cannot be resolved statically; both unevaluated keywords together |
 | References | Adjacent `$ref` and dynamic/recursive reference assertions; incomplete dynamic scope, unresolved dynamic targets, or more than 256 specialized dynamic-reference contexts |
-| Dialects and keywords | Custom meta-schema / vocabulary interpretation; unsupported keywords, including active Draft-07 content assertions |
+| Dialects and keywords | Custom meta-schema / vocabulary interpretation; unsupported active evaluators, including Draft-07 content assertions. Standard-dialect unknown keywords planned as annotations are not assertions. |
 | Java projection | A schema whose complete semantics cannot be emitted for the available Java projection, including unsupported property-codec structural checks |
 | Local ExternalNode | `uniqueItems: true` and object/array `const` or `enum` on a statically known external node; these need runtime deep JSON equality |
 

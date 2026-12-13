@@ -19,6 +19,39 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     }
 
     @Test
+    void literalAndAnnotationTextDoNotChangeVocabularyEligibility() throws Exception {
+        for (String schema : new String[]{
+                "{\"const\":\"$vocabulary\"}",
+                "{\"enum\":[\"format-assertion\",\"$vocabulary\"]}",
+                "{\"type\":\"integer\",\"default\":{\"$schema\":\"https://example.test/ignored\","
+                        + "\"$vocabulary\":{},\"$ref\":\"classpath:/ignored.json\"}}",
+                "{\"type\":\"integer\",\"x-annotation\":{\"$ref\":\"classpath:/ignored.json\"}}"
+        }) {
+            NavigatorTestCompiler.Result result = compile(schema, "Object");
+            assertTrue(result.success, schema + "\n" + result.diagnostics());
+            assertFalse(result.generatedSource("fixture/Validator_Impl.java").contains("SchemaPlan"));
+        }
+    }
+
+    @Test
+    void declaredVocabularyAndActiveContentStillRequireFallback() throws Exception {
+        String vocabulary = "{\"$vocabulary\":{},\"type\":\"integer\"}";
+        NavigatorTestCompiler.Result declared = compile(vocabulary, "Object");
+        assertFalse(declared.success, declared.diagnostics());
+        assertTrue(declared.diagnostics().contains("$vocabulary"), declared.diagnostics());
+
+        String draft7 = "{\"$schema\":\"http://json-schema.org/draft-07/schema#\","
+                + "\"contentEncoding\":\"base64\"}";
+        NavigatorTestCompiler.Result content = compile(draft7, "Object");
+        assertFalse(content.success, content.diagnostics());
+        assertTrue(content.diagnostics().contains("contentEncoding"), content.diagnostics());
+
+        NavigatorTestCompiler.Result annotation = compile(
+                "{\"contentEncoding\":\"base64\"}", "Object");
+        assertTrue(annotation.success, annotation.diagnostics());
+    }
+
+    @Test
     void patternCreatesOneStaticRegexAndUsesFind() throws Exception {
         NavigatorTestCompiler.Result result = compile(
                 "{\"type\":\"string\",\"pattern\":\"ab[0-9]+\"}", "String");
