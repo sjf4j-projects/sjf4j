@@ -31,6 +31,7 @@ import java.nio.file.Paths;
 import java.nio.file.NoSuchFileException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.Collections;
@@ -100,9 +101,49 @@ final class SchemaResourceResolver {
         }
     }
 
+    /** Complete identity of a binding's retrieval and planning inputs. */
+    private static final class CacheKey {
+        private final Path resourceDirectory;
+        private final String inline;
+        private final String ref;
+        private final String origin;
+        private final String externalSchemas;
+        private final String externalSchemasRef;
+
+        CacheKey(Path resourceDirectory, String inline, String ref, String origin,
+                 String externalSchemas, String externalSchemasRef) {
+            this.resourceDirectory = resourceDirectory;
+            this.inline = inline;
+            this.ref = ref;
+            this.origin = origin;
+            this.externalSchemas = externalSchemas;
+            this.externalSchemasRef = externalSchemasRef;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof CacheKey)) return false;
+            CacheKey that = (CacheKey) other;
+            return Objects.equals(resourceDirectory, that.resourceDirectory)
+                    && inline.equals(that.inline)
+                    && ref.equals(that.ref)
+                    && Objects.equals(origin, that.origin)
+                    && externalSchemas.equals(that.externalSchemas)
+                    && externalSchemasRef.equals(that.externalSchemasRef);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(resourceDirectory, inline, ref, origin, externalSchemas, externalSchemasRef);
+        }
+    }
+
     private final CompilationContext context;
     private final PlanningOptions planningOptions;
     private final SchemaDialect defaultDialect;
+    // One resolver per compiled interface; never share across regex engines or dialects.
+    private final Map<CacheKey, Snapshot> snapshots = new LinkedHashMap<>();
 
     SchemaResourceResolver(CompilationContext context, RegexEngine engine, SchemaDialect defaultDialect) {
         this.context = context;
@@ -113,6 +154,24 @@ final class SchemaResourceResolver {
     Snapshot resolve(ValidJsonSchema annotation, String ownerName, String originName,
                      Element sourceElement) {
         Path resourceDirectory = findResourceDirectory(sourceElement);
+        String inline = annotation.value();
+        String ref = annotation.ref().trim();
+        // Inline bindings have their own retrieval URI; implicit file names
+        // depend on the owner. Explicit resource bindings can share across
+        // methods and Java projections, but not across resource directories
+        // or external mappings. The selected fragment is part of ref.
+        CacheKey key = new CacheKey(resourceDirectory, inline, ref,
+                !inline.isEmpty() ? originName : ref.isEmpty() ? ownerName : null,
+                annotation.externalSchemas(), annotation.externalSchemasRef().trim());
+        Snapshot existing = snapshots.get(key);
+        if (existing != null) return existing;
+        Snapshot snapshot = resolveUncached(annotation, ownerName, originName, resourceDirectory);
+        snapshots.put(key, snapshot);
+        return snapshot;
+    }
+
+    private Snapshot resolveUncached(ValidJsonSchema annotation, String ownerName, String originName,
+                                     Path resourceDirectory) {
         String externalJson = annotation.externalSchemas();
         if (externalJson.isEmpty() && !annotation.externalSchemasRef().trim().isEmpty()) {
             URI externalRef = SchemaLoader.DEFAULT_JSON_SCHEMA_DIR.resolve(
