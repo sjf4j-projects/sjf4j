@@ -70,17 +70,33 @@ class NodeMapperExternalInteroperabilityTest {
     @Test
     void equalityAndHashAgreeAcrossExternalRepresentations() throws Exception {
         Object j2 = new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree("{\"n\":1,\"items\":[true,null,\"x\"]}");
+                .readTree("{\"n\":1,\"items\":[true,null,\"x\"],"
+                        + "\"deep\":{\"items\":[{\"n\":1,\"nil\":null},[true,\"x\"]],\"zero\":-0.0}}");
         Object j3 = new tools.jackson.databind.ObjectMapper()
-                .readTree("{\"items\":[true,null,\"x\"],\"n\":1.0}");
-        Object gson = JsonParser.parseString("{\"n\":1.00,\"items\":[true,null,\"x\"]}");
+                .readTree("{\"deep\":{\"zero\":0,\"items\":[{\"nil\":null,\"n\":1.0},[true,\"x\"]]},"
+                        + "\"items\":[true,null,\"x\"],\"n\":1.0}");
+        Object gson = JsonParser.parseString("{\"n\":1.00,\"items\":[true,null,\"x\"],"
+                + "\"deep\":{\"items\":[{\"n\":1.00,\"nil\":null},[true,\"x\"]],\"zero\":0.0}}");
         Object jsonp = Json.createObjectBuilder()
                 .add("n", new BigDecimal("1.000"))
                 .add("items", Json.createArrayBuilder().add(true).addNull().add("x"))
+                .add("deep", Json.createObjectBuilder()
+                        .add("zero", new BigDecimal("0.000"))
+                        .add("items", Json.createArrayBuilder()
+                                .add(Json.createObjectBuilder().add("nil", jakarta.json.JsonValue.NULL)
+                                        .add("n", new BigDecimal("1.00")))
+                                .add(Json.createArrayBuilder().add(true).add("x"))))
                 .build();
         Map<String, Object> raw = new java.util.LinkedHashMap<>();
         raw.put("n", 1L);
         raw.put("items", Arrays.asList(true, null, "x"));
+        Map<String, Object> deep = new java.util.LinkedHashMap<>();
+        Map<String, Object> deepObject = new java.util.LinkedHashMap<>();
+        deepObject.put("n", 1L);
+        deepObject.put("nil", null);
+        deep.put("items", Arrays.asList(deepObject, Arrays.asList(true, "x")));
+        deep.put("zero", -0.0d);
+        raw.put("deep", deep);
         Object[] values = {j2, j3, gson, jsonp, raw};
         for (Object left : values) {
             for (Object right : values) {
