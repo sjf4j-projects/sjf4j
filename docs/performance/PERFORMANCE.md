@@ -10,13 +10,21 @@ Performance comes first. Explicitly disclose changes that may regress performanc
 
 ## Benchmark workflows
 
-All seven benchmark workflows use one manual input, `profile`
+All seven baseline benchmark workflows use one manual input, `profile`
 (`smoke`, `quick`, `full`; default `smoke`). Build the shared JMH jar or
 Native Image once, then run backend/shape/group jobs in parallel on
 Ubuntu 24.04. All comparable implementations within each group share its
 runner; retain exact CPU/JDK metadata per group. No serial mode, runner
 selection, CPU model guard or affinity input is exposed in Actions.
 Local script controls remain available for controlled diagnostics.
+
+The focused [External Equality Benchmark](../../.github/workflows/external-equality-benchmark.yml)
+runs on relevant pull requests and supports Smoke/Quick only. It compares Map,
+Jackson2/3, Gson and JSON-P equality/hash workloads; its Quick results are
+diagnostic and are not eligible for release baselines. JSON-P object/array
+implementations are also Map/List, so they exercise generic container traversal;
+the JSON-P adapter handles scalar nodes rather than recursive container dispatch.
+
 Only Full results are eligible for accepted baselines; Quick and Smoke
 must not be fed to Full-only report analyzers.
 

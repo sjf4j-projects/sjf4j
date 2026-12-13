@@ -6,15 +6,18 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import org.sjf4j.JsonType;
+import org.sjf4j.NodeConfig;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
+import org.sjf4j.util.Numbers;
 import org.sjf4j.util.Types;
 
 import java.util.AbstractSet;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -35,6 +38,90 @@ public final class GsonNode implements ExternalNode<JsonElement, JsonElement> {
 
     @Override
     public JsonType jsonType(JsonElement node) {
+        return _jsonType(node);
+    }
+
+    /**
+     * Compares homogeneous Gson trees without routing each child through NodeWalker.
+     * Gson descendants are always JsonElement values, so NodeConfig cannot alter
+     * their JSON scalar or container semantics.
+     */
+    @Override
+    public boolean equals(JsonElement source, JsonElement target, NodeConfig config) {
+        return _equals(source, target);
+    }
+
+    @Override
+    public int hash(JsonElement node, NodeConfig config) {
+        return _hash(node);
+    }
+
+    private static boolean _equals(JsonElement source, JsonElement target) {
+        if (source == target) return true;
+        JsonType type = _jsonType(source);
+        if (type != _jsonType(target)) return false;
+        switch (type) {
+            case NULL:
+                return true;
+            case NUMBER:
+                return Numbers.compare(source.getAsJsonPrimitive().getAsNumber(),
+                        target.getAsJsonPrimitive().getAsNumber()) == 0;
+            case STRING:
+                return source.getAsString().equals(target.getAsString());
+            case BOOLEAN:
+                return source.getAsBoolean() == target.getAsBoolean();
+            case OBJECT:
+                JsonObject leftObject = source.getAsJsonObject();
+                JsonObject rightObject = target.getAsJsonObject();
+                if (leftObject.size() != rightObject.size()) return false;
+                for (Map.Entry<String, JsonElement> entry : leftObject.entrySet()) {
+                    JsonElement right = rightObject.get(entry.getKey());
+                    if (right == null || !_equals(entry.getValue(), right)) return false;
+                }
+                return true;
+            case ARRAY:
+                JsonArray leftArray = source.getAsJsonArray();
+                JsonArray rightArray = target.getAsJsonArray();
+                int size = leftArray.size();
+                if (size != rightArray.size()) return false;
+                for (int i = 0; i < size; i++) {
+                    if (!_equals(leftArray.get(i), rightArray.get(i))) return false;
+                }
+                return true;
+            default:
+                return Objects.equals(source, target);
+        }
+    }
+
+    private static int _hash(JsonElement node) {
+        switch (_jsonType(node)) {
+            case NULL:
+                return 0;
+            case NUMBER:
+                return Numbers.hash(node.getAsJsonPrimitive().getAsNumber());
+            case STRING:
+                return node.getAsString().hashCode();
+            case BOOLEAN:
+                return Boolean.hashCode(node.getAsBoolean());
+            case OBJECT:
+                int objectHash = 1;
+                for (Map.Entry<String, JsonElement> entry : node.getAsJsonObject().entrySet()) {
+                    objectHash += 31 * entry.getKey().hashCode() + _hash(entry.getValue());
+                }
+                return objectHash;
+            case ARRAY:
+                JsonArray array = node.getAsJsonArray();
+                int arrayHash = 1;
+                for (int i = 0, size = array.size(); i < size; i++) {
+                    arrayHash = 31 * arrayHash + _hash(array.get(i));
+                }
+                return arrayHash;
+            default:
+                return node.hashCode();
+        }
+    }
+
+    private static JsonType _jsonType(JsonElement node) {
         if (node.isJsonNull()) return JsonType.NULL;
         if (node.isJsonObject()) return JsonType.OBJECT;
         if (node.isJsonArray()) return JsonType.ARRAY;
