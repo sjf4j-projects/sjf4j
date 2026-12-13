@@ -60,7 +60,7 @@ def main():
         n, r, a, d = (v[(m, shape, inp)] for m in ("networknt", "runtime", "apt", "dynamic"))
         print(f"| {shape} | {inp} | {n/r:.2f}x | {n/a:.2f}x | {n/d:.2f}x | {a/d:.2f}x |")
     print()
-    print("| Schema | Runtime preparation (ms) | Pure planning (ms) | Dynamic compilation (ms) | Break-even calls (valid) |")
+    print("| Schema | Runtime preparation: parse + plan (ms) | Pure planning (ms) | Dynamic compilation (ms) | Break-even calls (valid) |")
     print("| --- | ---: | ---: | ---: | ---: |")
     for shape in shapes:
         f, plan, comp = (c[(m, shape)] for m in ("formulate", "formulateParsed", "compile"))
@@ -69,7 +69,7 @@ def main():
         calls = str(math.ceil(extra * 1e6 / saved)) if saved > 0 else "not reached"
         print(f"| {shape} | {f:.3f} | {plan:.3f} | {comp:.3f} | {calls} |")
     print()
-    print("Ratios >1 favor the denominator. Preparation excludes input parsing; break-even is an estimate from these timings.")
+    print("Ratios >1 favor the denominator. Runtime preparation includes JSON parsing; pure planning starts from a parsed schema. Break-even is an estimate from these timings.")
 
 
 if __name__ == "__main__":
