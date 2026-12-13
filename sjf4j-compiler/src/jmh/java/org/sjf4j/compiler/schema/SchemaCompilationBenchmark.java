@@ -19,15 +19,23 @@ public class SchemaCompilationBenchmark {
     public String shape;
 
     private String schema;
+    private JsonSchema parsed;
 
     @Setup(Level.Trial)
     public void setup() {
         schema = SchemaWorkloads.schema(shape);
+        parsed = JsonSchema.fromJson(schema);
     }
 
     @Benchmark
     public SchemaPlan formulate() {
         return JsonSchema.fromJson(schema).formulate();
+    }
+
+    /** Isolates planning from JSON parsing and javac. Each call builds a fresh plan. */
+    @Benchmark
+    public SchemaPlan formulateParsed() {
+        return parsed.formulate();
     }
 
     @Benchmark
