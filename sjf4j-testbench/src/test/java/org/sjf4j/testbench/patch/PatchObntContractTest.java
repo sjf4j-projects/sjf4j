@@ -144,6 +144,24 @@ class PatchObntContractTest {
     }
 
     @Test
+    void equalExternalRootContainersRetainObntEquality() throws Exception {
+        Object arraySource = JACKSON.readTree("[1,{\"b\":2,\"a\":[3]}]");
+        Object arrayEqual = JACKSON.readTree("[1.0,{\"a\":[3.0],\"b\":2.00}]");
+        Object arrayReordered = JACKSON.readTree("[{\"a\":[3.0],\"b\":2.00},1.0]");
+
+        Object objectSource = JACKSON.readTree("{\"n\":1,\"nested\":{\"x\":[2,3]},\"nil\":null}");
+        Object objectEqual = JACKSON.readTree("{\"nil\":null,\"nested\":{\"x\":[2.0,3.00]},\"n\":1.0}");
+        Object objectDifferent = JACKSON.readTree("{\"nil\":null,\"nested\":{\"x\":[2.0,4.00]},\"n\":1.0}");
+
+        for (DiffStrategy strategy : DiffStrategy.values()) {
+            assertTrue(Patches.diff(arraySource, arrayEqual, strategy).isEmpty(), strategy.name());
+            assertFalse(Patches.diff(arraySource, arrayReordered, strategy).isEmpty(), strategy.name());
+            assertTrue(Patches.diff(objectSource, objectEqual, strategy).isEmpty(), strategy.name());
+            assertFalse(Patches.diff(objectSource, objectDifferent, strategy).isEmpty(), strategy.name());
+        }
+    }
+
+    @Test
     void externalArrayDiffHandlesEmptyArraysAndTailRemoval() throws Exception {
         assertRoundTrip(JACKSON.readTree("[1,null,3]"), JACKSON.readTree("[]"));
         assertRoundTrip(JACKSON.readTree("[]"), JACKSON.readTree("[1,null,3]"));

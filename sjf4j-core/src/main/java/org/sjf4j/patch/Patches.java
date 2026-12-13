@@ -14,6 +14,7 @@ import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.value.ValueInfo;
 import org.sjf4j.util.Optionals;
+import org.sjf4j.util.Numbers;
 import org.sjf4j.path.JsonPointer;
 import org.sjf4j.path.PathSegment;
 
@@ -280,6 +281,15 @@ public final class Patches {
             NodeKind targetKind = NodeKind.of(target);
             JsonType sourceJt = sourceKind.isOptional() ? JsonType.of(source) : sourceKind.jsonType();
             JsonType targetJt = targetKind.isOptional() ? JsonType.of(target) : targetKind.jsonType();
+
+            // A single root-level probe avoids diffing identical external trees.
+            // Keep it root-only: nested probes would rescan unequal subtrees.
+            if (parent == null && sourceKind == targetKind && sourceKind.isExternal()
+                    && (sourceJt.isObject() || sourceJt.isArray())
+                    && NodeWalker.equals(source, sourceKind, target, targetKind, NodeConfig.DEFAULT)) {
+                return;
+            }
+
             if (sourceJt.isObject() && targetJt.isObject()) {
                 PathSegment ps = _diffSegment(parent, key, index);
                 if (sourceKind == NodeKind.OBJECT_EXTERNAL && targetKind == NodeKind.OBJECT_EXTERNAL) {
@@ -323,11 +333,32 @@ public final class Patches {
                         _diffIndexed(operations, ps, source, target, sourceSize, targetSize, strategy);
                     }
                 }
-            } else if (!NodeWalker.equals(source, target, NodeConfig.DEFAULT)) {
+            } else if (!_diffValueEquals(source, sourceKind, target, targetKind)) {
                 operations.add(new PatchOperation(PatchOperation.STD_REPLACE,
                         JsonPointer.fromLast(_diffSegment(parent, key, index)), target, null));
             }
         }
+    }
+
+    // Preserve primitive fast paths and wrapper normalization for Optional
+    // and ValueCodec values. Other values already have resolved kinds.
+    private static boolean _diffValueEquals(Object source, NodeKind sourceKind,
+                                            Object target, NodeKind targetKind) {
+        if (sourceKind == targetKind) {
+            if (sourceKind == NodeKind.VALUE_NUMBER) {
+                return Numbers.compare((Number) source, (Number) target) == 0;
+            }
+            if (sourceKind == NodeKind.VALUE_STRING || sourceKind == NodeKind.VALUE_BOOLEAN) {
+                return source.equals(target);
+            }
+            if (sourceKind.isOptional() || sourceKind.isValueCodec()) {
+                return NodeWalker.equals(source, target, NodeConfig.DEFAULT);
+            }
+        } else if (sourceKind.isOptional() || targetKind.isOptional()
+                || sourceKind.isValueCodec() || targetKind.isValueCodec()) {
+            return NodeWalker.equals(source, target, NodeConfig.DEFAULT);
+        }
+        return NodeWalker.equals(source, sourceKind, target, targetKind, NodeConfig.DEFAULT);
     }
 
     // Both owners have already been classified as external objects. Resolve

@@ -6,6 +6,8 @@ on:
       - ".github/workflows/patch-benchmark.yml"
       - "scripts/benchmark-patch.sh"
       - "scripts/analyze-patch-benchmark.py"
+      - "sjf4j-core/src/main/java/org/sjf4j/patch/Patches.java"
+      - "sjf4j-core/src/main/java/org/sjf4j/node/NodeWalker.java"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/Patch*ComparisonBenchmark.java"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/patch/PatchDiffBenchmark.java"
       - "sjf4j-testbench/build.gradle.kts"
@@ -15,18 +17,18 @@ on:
         description: Benchmark profile
         required: true
         type: choice
-        default: smoke
+        default: quick
         options: [smoke, quick, full]
 
 permissions:
   contents: read
 
 env:
-  PROFILE: ${{ inputs.profile || 'smoke' }}
+  PROFILE: ${{ inputs.profile || 'quick' }}
 
 concurrency:
-  group: patch-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
-  cancel-in-progress: false
+  group: patch-${{ github.ref }}-${{ inputs.profile || 'quick' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-jmh:
@@ -61,14 +63,14 @@ jobs:
           retention-days: 30
 
   benchmark:
-    name: ${{ inputs.profile || 'smoke' }} / ${{ matrix.group }}
+    name: ${{ inputs.profile || 'quick' }} / ${{ matrix.group }}
     needs: build-jmh
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        group: [array, object, apply]
+        group: ${{ fromJSON(github.event_name == 'pull_request' && '["array","object"]' || '["array","object","apply"]') }}
     env:
       PATCH_SKIP_BUILD: '1'
     steps:
