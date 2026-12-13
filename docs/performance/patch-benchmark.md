@@ -117,18 +117,18 @@ Values above 1.0× are faster than zjsonpatch; values below 1.0× are slower.
 
 | Size | Mode | Implementation | Input | ns/op | Speedup vs zjsonpatch | B/op |
 | ---: | --- | --- | --- | ---: | ---: | ---: |
-| 10 KB | In-place round-trip | SJF4J | Map/List | 2,224.181 | 19.814× | 1,536.078 |
-| 10 KB | In-place round-trip | SJF4J | JsonNode | 3,982.856 | 11.065× | 1,512.141 |
-| 10 KB | In-place round-trip | zjsonpatch | JsonNode | 44,070.365 | 1.000× | 74,209.985 |
-| 100 KB | In-place round-trip | SJF4J | Map/List | 2,324.668 | 20.850× | 1,536.082 |
-| 100 KB | In-place round-trip | SJF4J | JsonNode | 3,930.237 | 12.333× | 1,512.140 |
-| 100 KB | In-place round-trip | zjsonpatch | JsonNode | 48,470.122 | 1.000× | 70,909.439 |
-| 10 KB | Copy apply | SJF4J | Map/List | 18,372.245 | 2.378× | 50,720.648 |
-| 10 KB | Copy apply | SJF4J | JsonNode | 16,245.747 | 2.689× | 40,824.571 |
-| 10 KB | Copy apply | zjsonpatch | JsonNode | 43,681.396 | 1.000× | 76,534.651 |
-| 100 KB | Copy apply | SJF4J | Map/List | 158,913.443 | 0.902× | 431,629.574 |
-| 100 KB | Copy apply | SJF4J | JsonNode | 134,644.379 | 1.065× | 338,668.768 |
-| 100 KB | Copy apply | zjsonpatch | JsonNode | 143,397.844 | 1.000× | 374,373.211 |
+| 10 KB | In-place round-trip | SJF4J | Map/List | 1,393.796 | 20.011× | 1,536.049 |
+| 10 KB | In-place round-trip | SJF4J | JsonNode | 2,710.248 | 10.291× | 1,512.095 |
+| 10 KB | In-place round-trip | zjsonpatch | JsonNode | 27,891.280 | 1.000× | 73,823.122 |
+| 100 KB | In-place round-trip | SJF4J | Map/List | 1,457.538 | 18.338× | 1,536.051 |
+| 100 KB | In-place round-trip | SJF4J | JsonNode | 2,733.952 | 9.776× | 1,512.096 |
+| 100 KB | In-place round-trip | zjsonpatch | JsonNode | 26,728.277 | 1.000× | 70,413.837 |
+| 10 KB | Copy apply | SJF4J | Map/List | 11,420.651 | 1.838× | 50,720.402 |
+| 10 KB | Copy apply | SJF4J | JsonNode | 9,217.606 | 2.277× | 40,824.323 |
+| 10 KB | Copy apply | zjsonpatch | JsonNode | 20,985.813 | 1.000× | 76,072.626 |
+| 100 KB | Copy apply | SJF4J | Map/List | 102,374.824 | 0.943× | 431,627.862 |
+| 100 KB | Copy apply | SJF4J | JsonNode | 77,051.827 | 1.253× | 338,666.941 |
+| 100 KB | Copy apply | zjsonpatch | JsonNode | 96,514.410 | 1.000× | 374,036.193 |
 
 The Map/List vs zjsonpatch rows are cross-representation comparisons. For a
 same-representation Apply comparison, compare **SJF4J JsonNode** with
@@ -158,14 +158,14 @@ than that baseline.
 
 | Size | Implementation | Input | ns/op | vs zjsonpatch Default | vs zjsonpatch No Move/Copy | B/op |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 10 KB | SJF4J Indexed | Map/List | 27,275.618 | 16.987× | 9.011× | 69,048.958 |
-| 10 KB | SJF4J Myers | Map/List | 24,978.408 | 18.550× | 9.840× | 42,720.877 |
-| 10 KB | zjsonpatch Default | JsonNode | 463,338.313 | 1.000× | 0.530× | 683,439.285 |
-| 10 KB | zjsonpatch No Move/Copy | JsonNode | 245,790.752 | 1.885× | 1.000× | 571,872.858 |
-| 100 KB | SJF4J Indexed | Map/List | 283,251.495 | 2.467× | 1.253× | 699,577.978 |
-| 100 KB | SJF4J Myers | Map/List | 107,616.650 | 6.492× | 3.299× | 76,051.828 |
-| 100 KB | zjsonpatch Default | JsonNode | 698,691.641 | 1.000× | 0.508× | 821,617.436 |
-| 100 KB | zjsonpatch No Move/Copy | JsonNode | 354,977.015 | 1.968× | 1.000× | 316,020.628 |
+| 10 KB | SJF4J Indexed | Map/List | 32,686.376 | 26.105× | 8.697× | 69,049.147 |
+| 10 KB | SJF4J Myers | Map/List | 30,230.258 | 28.226× | 9.404× | 42,721.085 |
+| 10 KB | zjsonpatch Default | JsonNode | 853,287.936 | 1.000× | 0.333× | 692,056.700 |
+| 10 KB | zjsonpatch No Move/Copy | JsonNode | 284,284.526 | 3.002× | 1.000× | 571,873.952 |
+| 100 KB | SJF4J Indexed | Map/List | 328,151.504 | 3.269× | 1.309× | 699,579.550 |
+| 100 KB | SJF4J Myers | Map/List | 128,623.184 | 8.341× | 3.339× | 76,052.530 |
+| 100 KB | zjsonpatch Default | JsonNode | 1,072,801.765 | 1.000× | 0.400× | 822,275.282 |
+| 100 KB | zjsonpatch No Move/Copy | JsonNode | 429,479.344 | 2.498× | 1.000× | 316,023.280 |
 
 ### Diff output quality
 
@@ -186,8 +186,9 @@ serializer; this is not a normalized cross-library serialization format.
 
 ## 5. Measurement environment and interpretation
 
-The latest published numbers are from [GitHub Actions run 49115346174](https://github.com/sjf4j-projects/sjf4j/actions/runs/49115346174),
-on GitHub-hosted Ubuntu 24.04.5 with Temurin JDK 25.0.5, JMH 1.37,
+The numeric snapshot above comes from [GitHub Actions run 49124077001](https://github.com/sjf4j-projects/sjf4j/actions/runs/49124077001)
+([Diff raw artifact](https://github.com/sjf4j-projects/sjf4j/actions/runs/49124077001/artifacts/16680660612) · [Apply raw artifact](https://github.com/sjf4j-projects/sjf4j/actions/runs/49124077001/artifacts/16680331515)).
+It ran on GitHub-hosted Ubuntu 24.04.5 with Temurin JDK 25.0.5, JMH 1.37,
 Jackson Databind 2.22.4, and zjsonpatch 0.6.4.
 
 | Profile | Forks | Warmup | Measurement | GC profiler | Purpose |
