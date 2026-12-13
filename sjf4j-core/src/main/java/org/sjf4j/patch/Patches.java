@@ -14,6 +14,7 @@ import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.value.ValueInfo;
 import org.sjf4j.util.Optionals;
+import org.sjf4j.util.Numbers;
 import org.sjf4j.path.JsonPointer;
 import org.sjf4j.path.PathSegment;
 
@@ -339,15 +340,22 @@ public final class Patches {
         }
     }
 
-    // Preserve the cheaper primitive fast paths and wrapper normalization for
-    // Optional and ValueCodec values. Other values already have resolved kinds.
+    // Preserve primitive fast paths and wrapper normalization for Optional
+    // and ValueCodec values. Other values already have resolved kinds.
     private static boolean _diffValueEquals(Object source, NodeKind sourceKind,
                                             Object target, NodeKind targetKind) {
-        if (sourceKind.isOptional() || targetKind.isOptional()
-                || sourceKind.isValueCodec() || targetKind.isValueCodec()
-                || (source instanceof Number && target instanceof Number)
-                || (source instanceof String && target instanceof String)
-                || (source instanceof Boolean && target instanceof Boolean)) {
+        if (sourceKind == targetKind) {
+            if (sourceKind == NodeKind.VALUE_NUMBER) {
+                return Numbers.compare((Number) source, (Number) target) == 0;
+            }
+            if (sourceKind == NodeKind.VALUE_STRING || sourceKind == NodeKind.VALUE_BOOLEAN) {
+                return source.equals(target);
+            }
+            if (sourceKind.isOptional() || sourceKind.isValueCodec()) {
+                return NodeWalker.equals(source, target, NodeConfig.DEFAULT);
+            }
+        } else if (sourceKind.isOptional() || targetKind.isOptional()
+                || sourceKind.isValueCodec() || targetKind.isValueCodec()) {
             return NodeWalker.equals(source, target, NodeConfig.DEFAULT);
         }
         return NodeWalker.equals(source, sourceKind, target, targetKind, NodeConfig.DEFAULT);
