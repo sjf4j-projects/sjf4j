@@ -39,7 +39,7 @@ final class BindingHelperEmitter {
 
         if (value.direction() == BindingPlan.Direction.READ_FROM) {
             emitReadHelper(value, generated);
-        } else if (writes.requiresWriteHelper(value)) {
+        } else if (value.writeHelper()) {
             emitWriteHelper(value, generated);
         }
     }

@@ -149,16 +149,16 @@ final class WriteEmitter {
 
         switch (plan.writeOutput()) {
             case STRING:
-                emitStringMethod(out, compiled.value(), source, names);
+                emitStringMethod(out, compiled, source, names);
                 break;
 
             case BYTES:
-                emitBytesMethod(out, compiled.value(), source, names);
+                emitBytesMethod(out, compiled, source, names);
                 break;
 
             case WRITER:
             case OUTPUT_STREAM:
-                emitStreamMethod(out, compiled.value(), source,
+                emitStreamMethod(out, compiled, source,
                         BindingSource.parameterName(plan, 1), names);
                 break;
 
@@ -169,7 +169,7 @@ final class WriteEmitter {
         BindingSource.endOverride(out, plan);
     }
 
-    private void emitStringMethod(JavaWriter out, BindingValue value, String source,
+    private void emitStringMethod(JavaWriter out, BindingCompiler.CompiledMethod compiled, String source,
                                   NameAllocator names) {
         String output = names.newName("output");
         String generator = names.newName("generator");
@@ -179,7 +179,7 @@ final class WriteEmitter {
         out.beginBlock("try");
         out.beginBlock("try (" + backend.generatorType() + " " + generator
                 + " = this.binder.createGenerator(" + output + "))");
-        emitWriteBody(out, value, source, generator, names);
+        emitWriteBody(out, compiled, source, generator, names);
         out.endBlock();
         out.line("return " + output + ".toString();");
         out.endBlock();
@@ -188,7 +188,7 @@ final class WriteEmitter {
         out.endBlock();
     }
 
-    private void emitBytesMethod(JavaWriter out, BindingValue value, String source,
+    private void emitBytesMethod(JavaWriter out, BindingCompiler.CompiledMethod compiled, String source,
                                  NameAllocator names) {
         String output = names.newName("output");
         String generator = names.newName("generator");
@@ -203,7 +203,7 @@ final class WriteEmitter {
         out.beginBlock("try");
         out.beginBlock("try (" + backend.generatorType() + " " + generator
                 + " = this.binder.createGenerator(" + output + "))");
-        emitWriteBody(out, value, source, generator, names);
+        emitWriteBody(out, compiled, source, generator, names);
         out.endBlock();
         if (chars) {
             out.line("return " + output
@@ -217,31 +217,31 @@ final class WriteEmitter {
         out.endBlock();
     }
 
-    private void emitStreamMethod(JavaWriter out, BindingValue value, String source,
+    private void emitStreamMethod(JavaWriter out, BindingCompiler.CompiledMethod compiled, String source,
                                   String output, NameAllocator names) {
         String generator = names.newName("generator");
 
         out.beginBlock("try (" + backend.generatorType() + " " + generator
                 + " = this.binder.createGenerator(" + output + "))");
-        emitWriteBody(out, value, source, generator, names);
+        emitWriteBody(out, compiled, source, generator, names);
         out.endBlock();
     }
 
-    private void emitWriteBody(JavaWriter out, BindingValue value, String source,
+    private void emitWriteBody(JavaWriter out, BindingCompiler.CompiledMethod compiled, String source,
                                String generator, NameAllocator names) {
+        BindingValue value = compiled.value();
         ops.start(out, generator);
 
         // A root codec owns its raw representation; its raw writer applies
         // the configured null policy. Other streaming-only roots retain the
         // existing whole-root fallback rules.
-        if (!ops.directOutput() && !value.isCodec()
-                && (!includeNulls || !requiresWriteHelper(value))) {
+        if (compiled.writeRuntimeRoot()) {
             writeRuntimeValue(out, generator, source);
         } else {
             String nativeGenerator = null;
             String item = "item";
             if (ops.nativeOutput() && (value.helperRequired()
-                    ? requiresWriteHelper(value) && StructuralWriteEmitter.needsNativeGenerator(value)
+                    ? value.writeHelper() && StructuralWriteEmitter.needsNativeGenerator(value)
                     : StructuralWriteEmitter.needsNativeValue(value, ops, false))) {
                 nativeGenerator = names.newName("nativeGenerator");
                 ops.emitNativeGenerator(out, generator, nativeGenerator);
@@ -353,7 +353,7 @@ final class WriteEmitter {
             return;
         }
         if (value.helperRequired()) {
-            if (!requiresWriteHelper(value)) {
+            if (!value.writeHelper()) {
                 writeRuntimeValue(out, generator, expression);
                 return;
             }
@@ -537,62 +537,5 @@ final class WriteEmitter {
                 : JavaWriter.stringLiteral(property.constantString());
     }
 
-    /** Preserves logical-wrapper helper eligibility and whole-root fallback. */
-    boolean requiresWriteHelper(BindingValue value) {
-        return ops.directOutput() || fullyConcreteGraph(value, new HashSet<>())
-                || containsAdaptedValue(value, new HashSet<>());
-    }
 
-    /** Logical wrappers may need helpers for adapted descendants. */
-    private boolean containsAdaptedValue(BindingValue value, Set<BindingValue> visited) {
-        if (!visited.add(value)) return false;
-        switch (value.kind()) {
-            case OPTIONAL:
-            case VALUE_CODEC:
-            case ONE_OF:
-            case JOJO:
-            case JSON_OBJECT:
-            case JSON_ARRAY:
-                return true;
-            case POJO:
-                for (BindingProperty property : value.properties()) {
-                    if (containsAdaptedValue(property.value(), visited)) return true;
-                }
-                return false;
-            case LIST:
-            case SET:
-                return containsAdaptedValue(value.elementValue(), visited);
-            case MAP:
-                return containsAdaptedValue(value.mapValue(), visited);
-            default:
-                return false;
-        }
-    }
-
-    private boolean fullyConcreteGraph(BindingValue value, Set<BindingValue> visited) {
-        if (!visited.add(value)) return true;
-        switch (value.kind()) {
-            case RUNTIME:
-            case ONE_OF:
-            case NUMBER:
-            case VALUE_CODEC:
-            case JOJO:
-            case JSON_OBJECT:
-            case JSON_ARRAY:
-                return false;
-            case POJO:
-                for (BindingProperty p : value.properties()) {
-                    if (!fullyConcreteGraph(p.value(), visited)) return false;
-                }
-                return true;
-            case OPTIONAL:
-            case LIST:
-            case SET:
-                return fullyConcreteGraph(value.elementValue(), visited);
-            case MAP:
-                return fullyConcreteGraph(value.mapValue(), visited);
-            default:
-                return true;
-        }
-    }
 }

@@ -73,6 +73,8 @@ final class BindingValue {
     private List<String> ignoredNames = Collections.emptyList();
     private boolean readDynamic;
     private boolean writeDynamic;
+    private boolean nativeRead;
+    private boolean writeHelper;
 
     BindingValue(BindingPlan.Direction direction, TypeMirror type, Kind kind,
                  boolean primitive) {
@@ -80,6 +82,50 @@ final class BindingValue {
         this.type = Asserts.notNull(type, "type");
         this.kind = Asserts.notNull(kind, "kind");
         this.primitive = primitive;
+    }
+
+    void nativeRead(boolean enabled) {
+        nativeRead = enabled;
+    }
+
+    boolean nativeRead() {
+        return nativeRead;
+    }
+
+    void writeHelper(boolean enabled) {
+        writeHelper = enabled;
+    }
+
+    boolean writeHelper() {
+        return writeHelper;
+    }
+
+    /** Nullable raw readers preserve JSON null and existing ValueInfo decoding. */
+    Scalar codecRawScalar() {
+        if (codecRawType == null) return null;
+        switch (codecRawType.toString()) {
+            case "java.lang.String": return Scalar.STRING;
+            case "java.lang.Boolean": return Scalar.BOOLEAN;
+            case "java.lang.Integer": return Scalar.INT;
+            case "java.lang.Long": return Scalar.LONG;
+            case "java.lang.Double": return Scalar.DOUBLE;
+            case "java.lang.Float": return Scalar.FLOAT;
+            case "java.lang.Short": return Scalar.SHORT;
+            case "java.lang.Byte": return Scalar.BYTE;
+            case "java.math.BigInteger": return Scalar.BIG_INTEGER;
+            case "java.math.BigDecimal": return Scalar.BIG_DECIMAL;
+            case "java.lang.Number": return Scalar.NUMBER;
+            default: return null;
+        }
+    }
+
+    Kind codecRawContainer(javax.lang.model.util.Types types) {
+        if (codecRawType == null) return null;
+        switch (types.erasure(codecRawType).toString()) {
+            case "java.util.Map": return BindingValue.Kind.RAW_MAP;
+            case "java.util.List": return BindingValue.Kind.RAW_LIST;
+            default: return null;
+        }
     }
 
     BindingPlan.Direction direction() {

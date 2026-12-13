@@ -626,6 +626,10 @@ mapping strategy rather than inferring support from Binder's annotation model.
 Compiled unit: value read/write. Backend/format, includeNulls and exactNumbers
 are selected by the annotation, not inferred from an injected backend binder.
 Read and write use ordinary typed plans, not two general JSON engines.
+After recursive graphs are complete, BindingCompiler selects native read eligibility,
+codec guard members, write helper eligibility and the streaming-only whole-root
+write delegation boundary. Emitters render those decisions; backend cursor/output
+selection and runtime feature guards remain realization details.
 
 Known incompatible declared node kind, unsafe Map key or container generic,
 inaccessible selected public-binding member, invalid Creator, or invalid
