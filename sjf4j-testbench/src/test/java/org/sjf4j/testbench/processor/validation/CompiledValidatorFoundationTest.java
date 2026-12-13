@@ -18,7 +18,7 @@ class CompiledValidatorFoundationTest {
         Employee shortName = new Employee("A", 3);
         Employee badLevel = new Employee("Alice", -1);
 
-        assertTrue(validator.isValid(good), () -> "compiled=" + validator.validate(good) + " runtime=" + new org.sjf4j.schema.SchemaValidator().validate(good));
+        assertTrue(validator.isValid(good), () -> "compiled=" + validator.validate(good) + " runtime=" + new org.sjf4j.schema.RuntimeValidator().validate(good));
         assertFalse(validator.isValid(shortName));
         assertFalse(validator.isValid(badLevel));
         assertFalse(validator.isValid(null));

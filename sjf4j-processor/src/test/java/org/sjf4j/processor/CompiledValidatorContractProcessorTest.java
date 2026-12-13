@@ -322,6 +322,8 @@ class CompiledValidatorContractProcessorTest {
         // defining loader rather than SchemaLoader's parent loader.
         assertTrue(generated.contains(".class.getClassLoader()"), generated);
         assertTrue(generated.contains("SchemaLoader.Local("), generated);
+        assertTrue(generated.contains("REGISTRY.resolve(") && generated.contains(", loader)"), generated);
+        assertFalse(generated.contains("loader.load("), generated);
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> model = loader.loadClass("fixture.Model");
             Class<?> impl = loader.loadClass("fixture.Check_Impl");

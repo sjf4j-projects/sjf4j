@@ -2,7 +2,7 @@ package org.sjf4j.testbench.schema;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
-import org.sjf4j.schema.SchemaValidator;
+import org.sjf4j.schema.RuntimeValidator;
 import org.sjf4j.schema.ValidationResult;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,7 +28,7 @@ public class ValidJsonSchemaTest {
 
     @Test
     public void testInlineSchemaOnPojo() {
-        SchemaValidator validator = new SchemaValidator();
+        RuntimeValidator validator = new RuntimeValidator();
         Order ok = new Order();
         ok.id = 2;
         ValidationResult result = validator.validate(ok);

@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Unlike {@link SchemaPlan#validate(Object)}, this facade uses fail-fast
  * validation and strict format assertions by default.
  */
-public final class SchemaValidator {
+public final class RuntimeValidator {
     private static final String SCHEMA_FILE_SUFFIX_2 = ".json";
 
     private final SchemaLoader loader;
@@ -34,7 +34,7 @@ public final class SchemaValidator {
     private final Map<Class<?>, List<SchemaPlan>> pojoHierarchyPlansCache = new ConcurrentHashMap<>();
 
     /** Creates a validator using the default local schema directory and strict format checking. */
-    public SchemaValidator() {
+    public RuntimeValidator() {
         this(new SchemaLoader.Local(SchemaLoader.DEFAULT_JSON_SCHEMA_DIR), null, true);
     }
 
@@ -43,7 +43,7 @@ public final class SchemaValidator {
      * The loader owns URI resolution and its base directory. An explicit registry
      * is used directly for loading and registering referenced schemas.
      */
-    public SchemaValidator(SchemaLoader loader, SchemaRegistry registry, boolean strictFormat) {
+    public RuntimeValidator(SchemaLoader loader, SchemaRegistry registry, boolean strictFormat) {
         this.loader = Asserts.notNull(loader, "loader");
         this.registry = registry == null ? new SchemaRegistry() : registry;
         this.strictFormat = strictFormat;
@@ -98,14 +98,15 @@ public final class SchemaValidator {
     /**
      * Preloads and compiles schemas by references resolved by the loader.
      * <p>
-     * References are resolved by the configured loader. Returns {@code null}
-     * when no schema can be loaded from the resolved location. An unsupported
-     * URI scheme or invalid schema raises {@link SchemaException}.
+     * The registry checks indexed resources, asks the configured loader when it
+     * supports the resolved URI, then checks global schemas. Returns {@code null}
+     * when none resolves the reference. Loader failures and invalid schemas raise
+     * {@link SchemaException}.
      */
     public SchemaPlan load(String ref) {
         Asserts.notNull(ref, "ref");
         URI refUri = loader.resolve(URI.create(ref));
-        return _registerByRef(refUri);
+        return registry.resolve(refUri, loader);
     }
 
 
@@ -172,14 +173,16 @@ public final class SchemaValidator {
         if (!inline.isEmpty()) {
             JsonSchema schema = JsonSchema.fromJson(inline);
             if (schema instanceof BooleanSchema) return schema.formulate(scoped);
-            return SchemaPlanner.buildPlan(new SchemaResource(URI.create("sjf4j:/" + clazz.getName() + "/"), schema), scoped);
+            URI retrievalUri = URI.create("sjf4j:/" + clazz.getName() + "/");
+            scoped.index(retrievalUri, schema);
+            return scoped.resolve(retrievalUri, loader);
         }
 
         // From ref
         String ref = anno.ref().trim();
         if (!ref.isEmpty()) {
             URI refUri = loader.resolve(URI.create(ref));
-            SchemaPlan plan = _registerByRef(refUri, scoped);
+            SchemaPlan plan = scoped.resolve(refUri, loader);
             if (plan == null) throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_LOAD,
                     "schema referenced by @ValidJsonSchema.ref on '" + clazz.getName() + "' was not found",
                     PathSegment.Root.INSTANCE, refUri));
@@ -188,12 +191,12 @@ public final class SchemaValidator {
 
         // From convention
         URI simpleNameUri = loader.resolve(URI.create(clazz.getSimpleName() + SCHEMA_FILE_SUFFIX_2));
-        SchemaPlan plan = _registerByRef(simpleNameUri, scoped);
+        SchemaPlan plan = scoped.resolve(simpleNameUri, loader);
         if (plan != null) return plan;
 
         String snakeName = Strings.toSnakeCase(clazz.getSimpleName());
         URI snakeNameUri = loader.resolve(URI.create(snakeName + SCHEMA_FILE_SUFFIX_2));
-        plan = _registerByRef(snakeNameUri, scoped);
+        plan = scoped.resolve(snakeNameUri, loader);
         if (plan != null) return plan;
 
         throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_LOAD,
@@ -201,22 +204,6 @@ public final class SchemaValidator {
                         "'; expected annotation value/ref or file at '" + simpleNameUri +
                         "' or '" + snakeNameUri + "'",
                 PathSegment.Root.INSTANCE, loader.resolve(URI.create(""))));
-    }
-
-
-    private SchemaPlan _registerByRef(URI uri) {
-        return _registerByRef(uri, registry);
-    }
-
-    private SchemaPlan _registerByRef(URI uri, SchemaRegistry scoped) {
-        SchemaPlan plan = uri.isAbsolute() ? scoped.resolve(uri) : null;
-        if (plan != null) return plan;
-
-        URI document = SchemaUtil.documentUri(uri);
-        JsonSchema schema = loader.load(document);
-        if (schema == null) return null;
-        SchemaPlan compiled = scoped.register(document, schema);
-        return uri.getRawFragment() == null ? compiled : scoped.resolve(uri);
     }
 
 

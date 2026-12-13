@@ -65,7 +65,7 @@ class ExternalSchemasAnnotationTest {
         assertTrue(oldPlan.isValid(new PrecompiledBaseBean(123)));
         assertFalse(oldPlan.isValid(new PrecompiledBaseBean("ok")));
 
-        SchemaValidator validator = new SchemaValidator(
+        RuntimeValidator validator = new RuntimeValidator(
                 new SchemaLoader.Local(SchemaLoader.DEFAULT_JSON_SCHEMA_DIR), catalog, true);
         assertTrue(validator.validate(new PrecompiledBaseBean("ok")).isValid());
         assertFalse(validator.validate(new PrecompiledBaseBean(123)).isValid());
@@ -88,7 +88,7 @@ class ExternalSchemasAnnotationTest {
 
     @Test
     void sameRetrievalUriIsScopedPerAnnotatedBinding() {
-        SchemaValidator validator = new SchemaValidator();
+        RuntimeValidator validator = new RuntimeValidator();
         assertTrue(validator.validate(new StringBean("hello")).isValid());
         assertFalse(validator.validate(new StringBean(123)).isValid());
         assertTrue(validator.validate(new IntegerBean(123)).isValid());
@@ -99,7 +99,7 @@ class ExternalSchemasAnnotationTest {
 
     @Test
     void readsExternalSchemasRefAndPrefersInlineMapping() {
-        SchemaValidator validator = new SchemaValidator();
+        RuntimeValidator validator = new RuntimeValidator();
         assertTrue(validator.validate(new FileBean(123)).isValid());
         assertFalse(validator.validate(new FileBean("hello")).isValid());
         assertTrue(validator.validate(new PriorityBean("hello")).isValid());

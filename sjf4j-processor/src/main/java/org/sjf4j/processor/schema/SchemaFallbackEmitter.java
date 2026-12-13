@@ -59,7 +59,8 @@ final class SchemaFallbackEmitter {
                 out.beginBlock("try");
                 boolean externalMappings = !plan.annotation.externalSchemas().isEmpty()
                         || !plan.annotation.externalSchemasRef().isEmpty();
-                boolean needsLoader = externalMappings;
+                boolean needsLoader = plan.annotation.externalSchemas().isEmpty()
+                        && !plan.annotation.externalSchemasRef().isEmpty();
                 for (int i = 0; i < plan.snapshot.uris.length && !needsLoader; i++) {
                     if (!plan.snapshot.externalUris.contains(plan.snapshot.uris[i])
                             && (i != 0 || plan.annotation.value().isEmpty())) needsLoader = true;
@@ -71,24 +72,24 @@ final class SchemaFallbackEmitter {
                 }
                 // Restore this binding's scoped external retrieval URI mappings.
                 if (externalMappings) {
-                    out.line("loader.loadExternalSchemas("
-                            + plan.annotationExpression + ".externalSchemas(), "
-                            + plan.annotationExpression + ".externalSchemasRef()).forEach(" + registry + "::index);");
-                }
-                for (int i = 0; i < plan.snapshot.uris.length; i++) {
-                    // External mappings are already indexed; never fetch their logical HTTP URIs.
-                    if (plan.snapshot.externalUris.contains(plan.snapshot.uris[i])) continue;
-                    String uri = "java.net.URI.create(" + SchemaEmitter.javaLiteral(plan.snapshot.uris[i]) + ")";
-                    if (i == 0 && !plan.annotation.value().isEmpty()) {
-                        out.line(registry + ".index(" + uri
-                                + ", org.sjf4j.schema.JsonSchema.fromJson("
-                                + plan.annotationExpression + ".value()));");
+                    if (!plan.annotation.externalSchemas().isEmpty()) {
+                        out.line("org.sjf4j.schema.SchemaLoader.parseExternalSchemas("
+                                + plan.annotationExpression + ".externalSchemas()).forEach(" + registry + "::index);");
                     } else {
-                        out.line(registry + ".index(" + uri + ", loader.load(" + uri + "));");
+                        out.line("loader.loadExternalSchemas(\"\", "
+                                + plan.annotationExpression + ".externalSchemasRef()).forEach(" + registry + "::index);");
                     }
                 }
-                out.line("return " + registry + ".resolve(java.net.URI.create("
-                        + SchemaEmitter.javaLiteral(plan.snapshot.selectedUri) + "));");
+                if (!plan.annotation.value().isEmpty()) {
+                    String uri = "java.net.URI.create(" + SchemaEmitter.javaLiteral(plan.snapshot.uris[0]) + ")";
+                    out.line(registry + ".index(" + uri
+                            + ", org.sjf4j.schema.JsonSchema.fromJson("
+                            + plan.annotationExpression + ".value()));");
+                }
+                String selected = "java.net.URI.create("
+                        + SchemaEmitter.javaLiteral(plan.snapshot.selectedUri) + ")";
+                out.line("return " + registry + ".resolve(" + selected
+                        + (needsLoader ? ", loader" : "") + ");");
                 out.endBlock();
                 out.beginBlock("catch (Exception e)");
                 out.line("throw new ExceptionInInitializerError(e);");
