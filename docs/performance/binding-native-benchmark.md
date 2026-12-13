@@ -20,21 +20,21 @@ Latest accepted Full report per backend and exact CPU (Native Image). Follow [Pe
 
 The [parallel confirmation](binding/2026-11-11-v1.5.1-snapshot-native-43045839302.md) used EPYC 7763 and EPYC 9V45, but the retained report does not identify each backend's CPU. Do not use it as a CPU-specific baseline without verifying the original metadata. Add independent entries for new CPU models after reviewing valid Full results.
 
+The CPU index retains accepted historical entries; the latest published exploratory Full results are shown below.
+
 ## Comparison dependency versions
 
-**SJF4J version:** `v1.5.1-SNAPSHOT`. Native Image benchmark dependencies:
+**Current result version:** `v1.5.5-SNAPSHOT` (2026-12-13). Native Image benchmark dependencies:
 
 | Backend | Benchmark dependency versions |
 | --- | --- |
-| Jackson2 | Jackson Databind `2.22.3` |
-| Jackson3 | Jackson Databind `3.2.3` |
+| Jackson2 | Jackson Databind `2.22.4` |
+| Jackson3 | Jackson Databind `3.1.8` |
 | Fastjson2 | `2.0.66` |
 | Gson | `2.13.1` |
 
 JMH is `1.37`. Versions above come from `sjf4j-testbench/build.gradle.kts` at
-the [primary serial benchmark commit](https://github.com/sjf4j-projects/sjf4j/commit/1e1d90d3a01cc46072c4a188e1ed1b9760755f0d).
-The [parallel confirmation commit](https://github.com/sjf4j-projects/sjf4j/commit/05fc26b5f3e4500973caf95eb7af6a7a2ab50fb3)
-declares the same versions.
+the [current benchmark commit](https://github.com/sjf4j-projects/sjf4j/commit/82cdf162e79a9e9df3ce3a91a772e72c4730ceac).
 
 ## Code examples
 
@@ -106,96 +106,60 @@ adapters used by the benchmark.
 
 ## GraalVM Community 25.5.5.0.3
 
-### Results — v1.5.1-SNAPSHOT (2026-11-11)
+### Results — v1.5.5-SNAPSHOT (2026-12-13)
 
-**Primary Native Image Full:** [serial run #43035710364](https://github.com/sjf4j-projects/sjf4j/actions/runs/43035710364)
-at commit `1e1d90d3a01cc46072c4a188e1ed1b9760755f0d`. All **288 exact cases**
-completed in **three independent native processes each (864 measurements)**,
-on a single GitHub Actions runner with **AMD EPYC 7763**. Profile: GraalVM
-Community 25.5.5.0.3, Native Image `-O2` without PGO, one thread,
-5 × 1s warmup and 5 × 1s measurement. Values are in **µs/op (lower is better)**.
+**Native Image Full:** [run #49089886289](https://github.com/sjf4j-projects/sjf4j/actions/runs/49089886289) at commit `82cdf162e79a9e9df3ce3a91a772e72c4730ceac`.
+All **288 exact cases × three independent native processes (864 measurements)** completed. One shared GraalVM Community 25.5.5.0.3+1.1 Native Image (`-O2`, no PGO); four parallel backend runners, Ubuntu 24.04 Linux x86_64. One thread, 5 × 1s warmup and 5 × 1s measurement, seed 12345.
 
-For each exact backend / implementation / operation / model / shape / size,
-select the **two lowest process scores** of the three JMH JSON files and take
-their arithmetic mean (**Best 2 Run Mean**). The speedup `Native / Compiled`
-is calculated from **unrounded** mean latencies; values below 1× mean
-Compiled is slower. `Native` here denotes direct third-party library Binding.
+**Runner CPUs:** Jackson2: Intel Xeon 6975P-C; Jackson3: Intel Xeon Platinum 8573C; Fastjson2: AMD EPYC 9V74; Gson: AMD EPYC 9V45. Shared hosted-runner results are exploratory; metadata marks baseline eligible: no. Do not compare absolute latency across runners or attribute ratio changes to SJF4J without a controlled test. Dependency versions changed since the previous snapshot.
+
+For each exact case, average the two lowest of three independent process scores (**Best 2 Run Mean**). Latencies are in **µs/op** (lower is better). Native / Compiled compares direct third-party binding with generated binding within a backend; above 1× favors Compiled. No native allocation metric is claimed.
 
 #### 100KB POJO measurements
 
-**Latency (µs/op, lower is better).** Serial Full **Best 2 Run Mean**;
-`Native / Compiled` is calculated from unrounded scores.
-
 | Operation / Model / Shape | Backend | Native | Runtime | Compiled | Native / Compiled |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Read / Users / POJO | Jackson2 | 649.338 | 2,652.008 | 481.058 | 1.35× |
-| Read / Users / POJO | Jackson3 | 2,793.639 | 2,589.966 | 438.529 | 6.37× |
-| Read / Users / POJO | Fastjson2 | 822.225 | 2,214.061 | 149.591 | 5.50× |
-| Read / Users / POJO | Gson | 618.298 | 2,691.207 | 537.766 | 1.15× |
-| Read / Clients / POJO | Jackson2 | 1,944.627 | 2,289.963 | 572.212 | 3.40× |
-| Read / Clients / POJO | Jackson3 | 4,280.246 | 2,246.084 | 524.021 | 8.17× |
-| Read / Clients / POJO | Fastjson2 | 711.462 | 1,832.880 | 210.829 | 3.37× |
-| Read / Clients / POJO | Gson | 1,837.837 | 2,506.728 | 718.641 | 2.56× |
-| Write / Users / POJO | Jackson2 | 574.911 | 1,731.837 | 458.815 | 1.25× |
-| Write / Users / POJO | Jackson3 | 1,715.943 | 1,750.203 | 470.719 | 3.65× |
-| Write / Users / POJO | Fastjson2 | 309.519 | 1,464.494 | 152.915 | 2.02× |
-| Write / Users / POJO | Gson | 1,299.802 | 2,300.490 | 965.934 | 1.35× |
-| Write / Clients / POJO | Jackson2 | 839.368 | 1,757.619 | 602.469 | 1.39× |
-| Write / Clients / POJO | Jackson3 | 1,989.092 | 1,771.007 | 610.242 | 3.26× |
-| Write / Clients / POJO | Fastjson2 | 271.970 | 1,273.153 | 138.999 | 1.96× |
-| Write / Clients / POJO | Gson | 1,432.923 | 2,311.289 | 1,091.939 | 1.31× |
+| Read / Users / POJO | Jackson2 | 385.779 | 1,658.987 | 285.287 | 1.35× |
+| Read / Users / POJO | Jackson3 | 2,546.792 | 2,372.601 | 390.694 | 6.52× |
+| Read / Users / POJO | Fastjson2 | 626.674 | 1,787.460 | 108.962 | 5.75× |
+| Read / Users / POJO | Gson | 331.679 | 1,540.638 | 286.846 | 1.16× |
+| Read / Clients / POJO | Jackson2 | 1,121.695 | 1,419.566 | 340.361 | 3.30× |
+| Read / Clients / POJO | Jackson3 | 3,831.141 | 2,038.160 | 469.696 | 8.16× |
+| Read / Clients / POJO | Fastjson2 | 537.914 | 1,480.137 | 152.000 | 3.54× |
+| Read / Clients / POJO | Gson | 999.775 | 1,390.230 | 388.069 | 2.58× |
+| Write / Users / POJO | Jackson2 | 360.089 | 1,140.981 | 306.655 | 1.17× |
+| Write / Users / POJO | Jackson3 | 1,534.261 | 1,574.278 | 385.270 | 3.98× |
+| Write / Users / POJO | Fastjson2 | 241.241 | 1,189.640 | 124.453 | 1.94× |
+| Write / Users / POJO | Gson | 790.108 | 1,262.293 | 537.014 | 1.47× |
+| Write / Clients / POJO | Jackson2 | 551.221 | 1,152.624 | 403.000 | 1.37× |
+| Write / Clients / POJO | Jackson3 | 1,803.067 | 1,605.548 | 518.635 | 3.48× |
+| Write / Clients / POJO | Fastjson2 | 204.103 | 1,046.878 | 108.045 | 1.89× |
+| Write / Clients / POJO | Gson | 831.529 | 1,282.760 | 582.199 | 1.43× |
 
 #### 100KB Map measurements
 
-**Latency (µs/op, lower is better).** Same serial Full **Best 2 Run Mean**
-and column format as POJO. All 1/10/100KB POJO and Map measurements are
-in the [complete serial report](binding/2026-11-11-v1.5.1-snapshot-native-43035710364.md).
-
 | Operation / Model / Shape | Backend | Native | Runtime | Compiled | Native / Compiled |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Read / Users / Map | Jackson2 | 564.459 | 566.532 | 564.847 | 1.00× |
-| Read / Users / Map | Jackson3 | 564.772 | 551.281 | 549.925 | 1.03× |
-| Read / Users / Map | Fastjson2 | 277.030 | 252.515 | 250.341 | 1.11× |
-| Read / Users / Map | Gson | 616.906 | 593.915 | 592.958 | 1.04× |
-| Read / Clients / Map | Jackson2 | 568.381 | 572.199 | 568.475 | 1.00× |
-| Read / Clients / Map | Jackson3 | 539.941 | 525.578 | 527.394 | 1.02× |
-| Read / Clients / Map | Fastjson2 | 323.243 | 303.357 | 303.096 | 1.07× |
-| Read / Clients / Map | Gson | 856.038 | 748.508 | 743.959 | 1.15× |
-| Write / Users / Map | Jackson2 | 618.955 | 584.580 | 590.460 | 1.05× |
-| Write / Users / Map | Jackson3 | 614.174 | 588.996 | 584.239 | 1.05× |
-| Write / Users / Map | Fastjson2 | 344.150 | 347.369 | 345.895 | 0.99× |
-| Write / Users / Map | Gson | 1,453.316 | 1,065.418 | 1,067.398 | 1.36× |
-| Write / Clients / Map | Jackson2 | 588.997 | 555.384 | 556.309 | 1.06× |
-| Write / Clients / Map | Jackson3 | 587.194 | 557.641 | 558.606 | 1.05× |
-| Write / Clients / Map | Fastjson2 | 300.834 | 305.948 | 307.961 | 0.98× |
-| Write / Clients / Map | Gson | 1,365.903 | 1,004.108 | 996.970 | 1.37× |
+| Read / Users / Map | Jackson2 | 353.338 | 350.949 | 351.282 | 1.01× |
+| Read / Users / Map | Jackson3 | 484.051 | 441.264 | 442.073 | 1.09× |
+| Read / Users / Map | Fastjson2 | 194.900 | 191.687 | 191.593 | 1.02× |
+| Read / Users / Map | Gson | 317.859 | 309.233 | 301.436 | 1.05× |
+| Read / Clients / Map | Jackson2 | 369.330 | 369.856 | 367.841 | 1.00× |
+| Read / Clients / Map | Jackson3 | 502.004 | 445.313 | 442.967 | 1.13× |
+| Read / Clients / Map | Fastjson2 | 216.346 | 221.245 | 220.336 | 0.98× |
+| Read / Clients / Map | Gson | 461.835 | 405.068 | 407.844 | 1.13× |
+| Write / Users / Map | Jackson2 | 401.244 | 381.268 | 381.984 | 1.05× |
+| Write / Users / Map | Jackson3 | 515.447 | 486.413 | 487.337 | 1.06× |
+| Write / Users / Map | Fastjson2 | 252.112 | 258.576 | 257.809 | 0.98× |
+| Write / Users / Map | Gson | 866.737 | 581.111 | 572.271 | 1.51× |
+| Write / Clients / Map | Jackson2 | 378.772 | 361.924 | 362.194 | 1.05× |
+| Write / Clients / Map | Jackson3 | 495.728 | 465.186 | 464.849 | 1.07× |
+| Write / Clients / Map | Fastjson2 | 221.893 | 227.111 | 227.034 | 0.98× |
+| Write / Clients / Map | Gson | 796.314 | 548.303 | 548.634 | 1.45× |
 
-#### Full runs and reproducibility
+**[Complete 1/10/100KB report](binding/2026-12-13-v1.5.5-snapshot-native-49089886289.md)** · **[Combined JMH artifact](https://github.com/sjf4j-projects/sjf4j/actions/runs/49089886289/artifacts/16667901258)**.
 
-| Run | Mode | Results | Runner CPU | End-to-end |
-| --- | --- | --- | --- | ---: |
-| [#43035710364](https://github.com/sjf4j-projects/sjf4j/actions/runs/43035710364) | **Serial (primary)** | 288 cases × 3 | AMD EPYC 7763 for all backends | ~151 min |
-| [#43045839302](https://github.com/sjf4j-projects/sjf4j/actions/runs/43045839302) | Parallel (confirmation) | 288 cases × 3 | EPYC 7763 / EPYC 9V45 across backend jobs | ~42 min |
-
-Both runs completed all cases. They support the consistency of **within-backend**
-Native / Compiled comparisons, but **do not** establish an apples-to-apples
-cross-run comparison of absolute latencies on different CPU models.
-The GitHub-hosted results remain **exploratory**, not controlled release
-baselines. The Native Image JMH VM-support warning is also a methodological
-limitation; this benchmark does not claim native allocation measurements.
-
-**Complete historical results:** [serial Full details](binding/2026-11-11-v1.5.1-snapshot-native-43035710364.md)
-(**primary**) and [parallel Full details](binding/2026-11-11-v1.5.1-snapshot-native-43045839302.md)
-(**confirmation**). Each contains all **96 aggregated workload combinations**
-(Read/Write × Users/Clients × POJO/Map × 1/10/100KB × four backends), including
-Native, Runtime, Compiled and Native / Compiled, using the same table layout
-as the JVM report.
-
-**Original artifacts:** [serial Full JMH results](https://github.com/sjf4j-projects/sjf4j/actions/runs/43035710364/artifacts/13873357604)
-and [parallel Full combined results](https://github.com/sjf4j-projects/sjf4j/actions/runs/43045839302/artifacts/13868789457).
-Both contain three independent process measurements per case; GitHub-hosted
-artifacts are retention-limited. The linked Markdown snapshots retain the
-aggregated results after artifacts expire.
+Historical CPU-specific reports: [2026-11-11 serial](binding/2026-11-11-v1.5.1-snapshot-native-43035710364.md) and [2026-11-11 parallel](binding/2026-11-11-v1.5.1-snapshot-native-43045839302.md). These remain available for same-CPU comparisons. The new parallel Full took about 44 minutes; this is workflow wall-clock time, not application startup or a binding speedup.
 
 The Native Image JMH matrix uses a single executable for all four backends:
 
