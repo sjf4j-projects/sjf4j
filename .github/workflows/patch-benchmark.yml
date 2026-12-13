@@ -24,11 +24,11 @@ permissions:
   contents: read
 
 env:
-  PROFILE: ${{ inputs.profile || 'full' }}
+  PROFILE: ${{ inputs.profile || 'quick' }}
 
 concurrency:
   group: patch-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-jmh:
@@ -63,14 +63,14 @@ jobs:
           retention-days: 30
 
   benchmark:
-    name: ${{ inputs.profile || 'smoke' }} / ${{ matrix.group }}
+    name: ${{ inputs.profile || 'quick' }} / ${{ matrix.group }}
     needs: build-jmh
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        group: [array, object, apply]
+        group: ${{ fromJSON(github.event_name == 'pull_request' && '["array","object"]' || '["array","object","apply"]') }}
     env:
       PATCH_SKIP_BUILD: '1'
     steps:
