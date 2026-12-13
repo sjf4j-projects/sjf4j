@@ -46,11 +46,11 @@ def main():
     v = load(directory / "validation.json", set(itertools.product(methods, shapes, inputs)),
              ("shape", "input"), "ns/op", profile)
     c = load(directory / "compilation.json",
-             set(itertools.product(("formulate", "compile"), shapes)), ("shape",), "ms/op", profile)
+             set(itertools.product(("formulate", "formulateParsed", "compile"), shapes)), ("shape",), "ms/op", profile)
     print(f"# Dynamic Schema — {profile}")
     print()
     if profile == "smoke":
-        print("All 16 validation and 4 compilation cases completed. Smoke timings are not a performance result.")
+        print("All 16 validation and 6 compilation cases completed. Smoke timings are not a performance result.")
         return
     print("Best 2 Mean (3 forks)." if profile == "full" else "Diagnostic JMH mean (1 fork).")
     print()
@@ -60,14 +60,14 @@ def main():
         n, r, a, d = (v[(m, shape, inp)] for m in ("networknt", "runtime", "apt", "dynamic"))
         print(f"| {shape} | {inp} | {n/r:.2f}x | {n/a:.2f}x | {n/d:.2f}x | {a/d:.2f}x |")
     print()
-    print("| Schema | Runtime preparation (ms) | Dynamic compilation (ms) | Break-even calls (valid) |")
-    print("| --- | ---: | ---: | ---: |")
+    print("| Schema | Runtime preparation (ms) | Pure planning (ms) | Dynamic compilation (ms) | Break-even calls (valid) |")
+    print("| --- | ---: | ---: | ---: | ---: |")
     for shape in shapes:
-        f, comp = (c[(m, shape)] for m in ("formulate", "compile"))
+        f, plan, comp = (c[(m, shape)] for m in ("formulate", "formulateParsed", "compile"))
         saved = v[("runtime", shape, "valid")] - v[("dynamic", shape, "valid")]
         extra = max(0.0, comp - f)
         calls = str(math.ceil(extra * 1e6 / saved)) if saved > 0 else "not reached"
-        print(f"| {shape} | {f:.3f} | {comp:.3f} | {calls} |")
+        print(f"| {shape} | {f:.3f} | {plan:.3f} | {comp:.3f} | {calls} |")
     print()
     print("Ratios >1 favor the denominator. Preparation excludes input parsing; break-even is an estimate from these timings.")
 
