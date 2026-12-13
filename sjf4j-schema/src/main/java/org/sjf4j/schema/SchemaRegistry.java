@@ -24,8 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * Concurrent compilation against a fixed catalog is supported; callers must
  * not mutate indexed schema models or concurrently change resource definitions.
  * Multi-resource registration is not a transaction.
- * The planner resolves local mappings before falling back to global plans;
- * it does not fetch arbitrary remote resources.
+ * The planner resolves locally indexed resources first, then uses an optional
+ * per-resolution {@link SchemaLoader} for missing documents before falling back
+ * to global plans. The registry never retains a loader or performs resource I/O.
  */
 public class SchemaRegistry {
 
