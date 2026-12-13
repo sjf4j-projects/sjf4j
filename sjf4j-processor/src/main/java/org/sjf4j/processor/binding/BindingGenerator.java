@@ -74,6 +74,8 @@ public final class BindingGenerator {
 
         if (!generated.isValid()) return;
 
+        compiler.planExecution(compiled, includeNulls);
+
         BindingEmitter emitter = new BindingEmitter(context, backend, bindingNames, includeNulls, exactNumbers);
 
         for (BindingCompiler.CompiledMethod method : compiled) {

@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,6 +53,7 @@ final class BindingCompiler {
     private final BindingNames names;
     private final CompiledMetadata metadata;
     private final WriteOperations writes;
+    private final ReadOperations nativeOperations;
     private final StandardCreatorResolver creators;
 
     private final TypeMirror stringType;
@@ -68,6 +70,7 @@ final class BindingCompiler {
         this.names = names;
         this.metadata = metadata;
         this.writes = backend.writeOperations();
+        this.nativeOperations = backend.readOperations().nativeOperations();
         this.creators = new StandardCreatorResolver(context);
 
         this.stringType = requiredType("java.lang.String");
@@ -80,6 +83,163 @@ final class BindingCompiler {
         return value == null
                 ? null
                 : new CompiledMethod(plan, value);
+    }
+
+    /** Resolve execution boundaries after recursive value graphs are complete. */
+    void planExecution(List<CompiledMethod> methods, boolean includeNulls) {
+        Set<BindingValue> seen = Collections.newSetFromMap(new IdentityHashMap<BindingValue, Boolean>());
+        for (CompiledMethod method : methods) planValueExecution(method.value(), seen);
+        for (BindingValue helper : helpers) planValueExecution(helper, seen);
+        for (CompiledMethod method : methods) {
+            BindingValue value = method.value();
+            if (method.plan().direction() == BindingPlan.Direction.READ_FROM) {
+                if (value.nativeRead()) {
+                    collectNativeCodecs(value, Collections.newSetFromMap(
+                            new IdentityHashMap<BindingValue, Boolean>()), method.nativeCodecs);
+                }
+            } else {
+                // Buffered native output has its own explicit runtime feature guard.
+                method.writeRuntimeRoot = !writes.bufferedOutput() && !writes.directOutput()
+                        && !value.isCodec() && (!includeNulls || !value.writeHelper());
+            }
+        }
+    }
+
+    private void planValueExecution(BindingValue value, Set<BindingValue> seen) {
+        if (value == null || !seen.add(value)) return;
+        if (value.direction() == BindingPlan.Direction.READ_FROM) {
+            value.nativeRead(supportsNative(value));
+        } else {
+            value.writeHelper(requiresWriteHelper(value));
+        }
+        for (BindingProperty property : value.properties()) planValueExecution(property.value(), seen);
+        planValueExecution(value.elementValue(), seen);
+        planValueExecution(value.mapValue(), seen);
+        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) planValueExecution(subtype.compiled, seen);
+    }
+
+    /** The emitter renders the selected codec guards without rediscovering the graph. */
+    private void collectNativeCodecs(BindingValue value, Set<BindingValue> seen, List<BindingValue> codecs) {
+        if (value == null || !seen.add(value)) return;
+        if (value.kind() == BindingValue.Kind.VALUE_CODEC) codecs.add(value);
+        for (BindingProperty property : value.properties()) collectNativeCodecs(property.value(), seen, codecs);
+        collectNativeCodecs(value.elementValue(), seen, codecs);
+        collectNativeCodecs(value.mapValue(), seen, codecs);
+        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) collectNativeCodecs(subtype.compiled, seen, codecs);
+    }
+
+    /** Native cursor ownership must be supported by the entire recursive plan. */
+    private boolean supportsNative(BindingValue value) {
+        if (nativeOperations == null) return false;
+        Set<BindingValue> visiting = Collections.newSetFromMap(new IdentityHashMap<BindingValue, Boolean>());
+        return supportsNative(value, visiting);
+    }
+
+    private boolean supportsNative(BindingValue value, Set<BindingValue> visiting) {
+        if (value == null) return false;
+        // A recursive reference has already been checked on this traversal path.
+        if (!visiting.add(value)) return true;
+        try {
+            if (value.scalar() != null) return true;
+            switch (value.kind()) {
+                case OPTIONAL:
+                case LIST:
+                case ARRAY:
+                case SET:
+                case EXTERNAL:
+                    return supportsNative(value.elementValue(), visiting);
+                case MAP:
+                    return supportsNative(value.mapValue(), visiting);
+                case JSON_OBJECT:
+                case JSON_ARRAY:
+                case RAW_MAP:
+                case RAW_LIST:
+                case ENUM:
+                    return true;
+                case RUNTIME:
+                    return context.types.isObject(value.type());
+                case VALUE_CODEC:
+                    return nativeOperations.nativeCodecConstant(value) != null
+                            || value.codecRawScalar() != null || value.codecRawContainer(context.typeUtils) != null;
+                case ONE_OF:
+                    if (!value.oneOfByJsonType() && value.oneOfKey() == null) return false;
+                    for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
+                        if (!supportsNative(subtype.compiled, visiting)) return false;
+                    }
+                    return true;
+                case JOJO:
+                    // Declared JOJO properties use the ordinary POJO plan.
+                case POJO:
+                    if (value.creator() == null) return false;
+                    for (BindingProperty property : value.properties()) {
+                        if (!supportsNative(property.value(), visiting)) return false;
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        } finally {
+            visiting.remove(value);
+        }
+    }
+
+    /** Preserves logical-wrapper helper eligibility and whole-root fallback. */
+    private boolean requiresWriteHelper(BindingValue value) {
+        return writes.directOutput() || fullyConcreteGraph(value, new HashSet<>())
+                || containsAdaptedValue(value, new HashSet<>());
+    }
+
+    /** Logical wrappers may need helpers for adapted descendants. */
+    private boolean containsAdaptedValue(BindingValue value, Set<BindingValue> visited) {
+        if (!visited.add(value)) return false;
+        switch (value.kind()) {
+            case OPTIONAL:
+            case VALUE_CODEC:
+            case ONE_OF:
+            case JOJO:
+            case JSON_OBJECT:
+            case JSON_ARRAY:
+                return true;
+            case POJO:
+                for (BindingProperty property : value.properties()) {
+                    if (containsAdaptedValue(property.value(), visited)) return true;
+                }
+                return false;
+            case LIST:
+            case SET:
+                return containsAdaptedValue(value.elementValue(), visited);
+            case MAP:
+                return containsAdaptedValue(value.mapValue(), visited);
+            default:
+                return false;
+        }
+    }
+
+    private boolean fullyConcreteGraph(BindingValue value, Set<BindingValue> visited) {
+        if (!visited.add(value)) return true;
+        switch (value.kind()) {
+            case RUNTIME:
+            case ONE_OF:
+            case NUMBER:
+            case VALUE_CODEC:
+            case JOJO:
+            case JSON_OBJECT:
+            case JSON_ARRAY:
+                return false;
+            case POJO:
+                for (BindingProperty p : value.properties()) {
+                    if (!fullyConcreteGraph(p.value(), visited)) return false;
+                }
+                return true;
+            case OPTIONAL:
+            case LIST:
+            case SET:
+                return fullyConcreteGraph(value.elementValue(), visited);
+            case MAP:
+                return fullyConcreteGraph(value.mapValue(), visited);
+            default:
+                return true;
+        }
     }
 
     Collection<BindingValue> helpers() {
@@ -1172,6 +1332,8 @@ final class BindingCompiler {
 
         private final BindingPlan plan;
         private final BindingValue value;
+        private final List<BindingValue> nativeCodecs = new ArrayList<>();
+        private boolean writeRuntimeRoot;
 
         CompiledMethod(BindingPlan plan, BindingValue value) {
             this.plan = plan;
@@ -1184,6 +1346,14 @@ final class BindingCompiler {
 
         BindingValue value() {
             return value;
+        }
+
+        List<BindingValue> nativeCodecs() {
+            return nativeCodecs;
+        }
+
+        boolean writeRuntimeRoot() {
+            return writeRuntimeRoot;
         }
     }
 }

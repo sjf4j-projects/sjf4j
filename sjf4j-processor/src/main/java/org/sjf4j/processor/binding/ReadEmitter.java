@@ -69,24 +69,26 @@ final class ReadEmitter {
 
         out.beginBlock("try (" + parserType + " " + parser
                 + " = this.binder.createParser(" + input + "))");
-        emitReadBody(out, plan, value, parser, names);
+        emitReadBody(out, compiled, parser, names);
         out.endBlock();
 
         BindingSource.endOverride(out, plan);
     }
 
-    private void emitReadBody(JavaWriter out, BindingPlan plan, BindingValue value,
+    private void emitReadBody(JavaWriter out, BindingCompiler.CompiledMethod compiled,
                               String parser, NameAllocator names) {
+        BindingPlan plan = compiled.plan();
+        BindingValue value = compiled.value();
         String result = names.newName("result");
 
         operations.emitDocumentStart(out, parser);
 
         ReadOperations cursor = nativeCursor(plan);
-        boolean nativeRead = supportsNative(value);
+        boolean nativeRead = value.nativeRead();
         String expression;
         if (nativeRead && (value.helperRequired() || value.kind() == BindingValue.Kind.ONE_OF)) {
             expression = nativeHelperName(value, cursor) + "(" + cursor.nativeParser(parser) + ")";
-            String guard = nativeCodecGuard(value);
+            String guard = nativeCodecGuard(compiled.nativeCodecs());
             if (!guard.isEmpty()) {
                 // Select the whole cursor before consuming any value. An overridden
                 // codec or additional format must keep its normal streaming semantics.
@@ -95,7 +97,7 @@ final class ReadEmitter {
         } else if (nativeRead) {
             // Scalars and raw OBNT roots also own their native cursor. Select
             // before consuming any token so custom codecs retain portable behavior.
-            String guard = nativeCodecGuard(value);
+            String guard = nativeCodecGuard(compiled.nativeCodecs());
             String nativeParser = names.newName("nativeParser");
             if (!guard.isEmpty()) {
                 out.line(plan.valueType() + " " + result + ";");
@@ -135,72 +137,10 @@ final class ReadEmitter {
         return nativeOperations;
     }
 
-    /** Native cursor ownership must be supported by the entire recursive plan. */
-    private boolean supportsNative(BindingValue value) {
-        if (nativeOperations == null) return false;
-        Set<BindingValue> visiting = Collections.newSetFromMap(new IdentityHashMap<BindingValue, Boolean>());
-        return supportsNative(value, visiting);
-    }
-
-    private boolean supportsNative(BindingValue value, Set<BindingValue> visiting) {
-        if (value == null) return false;
-        // A recursive reference has already been checked on this traversal path.
-        if (!visiting.add(value)) return true;
-        try {
-            if (value.scalar() != null) return true;
-            switch (value.kind()) {
-                case OPTIONAL:
-                case LIST:
-                case ARRAY:
-                case SET:
-                case EXTERNAL:
-                    return supportsNative(value.elementValue(), visiting);
-                case MAP:
-                    return supportsNative(value.mapValue(), visiting);
-                case JSON_OBJECT:
-                case JSON_ARRAY:
-                case RAW_MAP:
-                case RAW_LIST:
-                case ENUM:
-                    return true;
-                case RUNTIME:
-                    return context.types.isObject(value.type());
-                case VALUE_CODEC:
-                    return nativeOperations.nativeCodecConstant(value) != null
-                            || codecRawScalar(value) != null || codecRawContainer(value) != null;
-                case ONE_OF:
-                    if (!value.oneOfByJsonType() && value.oneOfKey() == null) return false;
-                    for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
-                        if (!supportsNative(subtype.compiled, visiting)) return false;
-                    }
-                    return true;
-                case JOJO:
-                    // Declared JOJO properties use the ordinary POJO plan.
-                case POJO:
-                    if (value.creator() == null) return false;
-                    for (BindingProperty property : value.properties()) {
-                        if (!supportsNative(property.value(), visiting)) return false;
-                    }
-                    return true;
-                default:
-                    return false;
-            }
-        } finally {
-            visiting.remove(value);
-        }
-    }
-
     /** Select native reads before consuming input; streaming and alternate shapes retain fallback. */
-    private String nativeCodecGuard(BindingValue value) {
+    private String nativeCodecGuard(List<BindingValue> codecs) {
         java.util.LinkedHashSet<String> conditions = new java.util.LinkedHashSet<>();
-        collectNativeCodecGuards(value, Collections.newSetFromMap(
-                new IdentityHashMap<BindingValue, Boolean>()), conditions);
-        return String.join(" && ", conditions);
-    }
-
-    private void collectNativeCodecGuards(BindingValue value, Set<BindingValue> seen, Set<String> conditions) {
-        if (value == null || !seen.add(value)) return;
-        if (value.kind() == BindingValue.Kind.VALUE_CODEC) {
+        for (BindingValue value : codecs) {
             String constant = nativeOperations.nativeCodecConstant(value);
             String info = "this." + names.field(value, "valueInfo",
                     BindingNames.lowerType(value.type()) + "ValueInfo");
@@ -217,14 +157,7 @@ final class ReadEmitter {
             }
             conditions.add("(" + info + ".runtimeClazz == null || " + info + ".runtimeClazz == " + info + ".valueClazz)");
         }
-        for (BindingProperty property : value.properties()) {
-            collectNativeCodecGuards(property.value(), seen, conditions);
-        }
-        collectNativeCodecGuards(value.elementValue(), seen, conditions);
-        collectNativeCodecGuards(value.mapValue(), seen, conditions);
-        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
-            collectNativeCodecGuards(subtype.compiled, seen, conditions);
-        }
+        return String.join(" && ", conditions);
     }
 
     private String nativeHelperName(BindingValue value, ReadOperations cursor) {
@@ -255,7 +188,7 @@ final class ReadEmitter {
         String matcher = matcherFieldName(value);
         generated.addHelper(matcher, out -> operations.emitMatcherField(out, matcher,
                 operations.matcherType(), propertyNames, aliases));
-        if (supportsNative(value) && nativeOperations.hasSeparateNativeMatcher()) {
+        if (value.nativeRead() && nativeOperations.hasSeparateNativeMatcher()) {
             String nativeMatcher = nativeMatcherFieldName(value);
             // A compatible child may be reachable only through a portable parent.
             // Retain the native matcher only when a retained helper references it.
@@ -351,7 +284,7 @@ final class ReadEmitter {
 
     void registerHelpers(GeneratedClass generated, BindingValue value) {
         generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value, operations));
-        if (supportsNative(value)) {
+        if (value.nativeRead()) {
             generated.addHelper(nativeHelperName(value, nativeOperations), out -> emitHelper(out, value, nativeOperations));
             if (nativeCharacterOperations != null) {
                 generated.addHelper(nativeHelperName(value, nativeCharacterOperations),
@@ -368,7 +301,7 @@ final class ReadEmitter {
 
     void registerOneOfHelpers(GeneratedClass generated, BindingValue value) {
         registerOneOfHelpers(generated, value, operations);
-        if (supportsNative(value)) {
+        if (value.nativeRead()) {
             registerOneOfHelpers(generated, value, nativeOperations);
             if (nativeCharacterOperations != null) {
                 registerOneOfHelpers(generated, value, nativeCharacterOperations);
@@ -947,7 +880,7 @@ final class ReadEmitter {
     void prepareHelperNames(BindingValue value) {
         if (hasPackedFallback(value)) {
             fallbackMethod(value);
-            if (supportsNative(value)) nativeFallbackMethod(value);
+            if (value.nativeRead()) nativeFallbackMethod(value);
         }
     }
 
@@ -1104,34 +1037,6 @@ final class ReadEmitter {
         operations.emitLogicalObjectStart(out, "return null;");
     }
 
-    /** Nullable raw readers preserve JSON null and existing ValueInfo decoding. */
-    private Scalar codecRawScalar(BindingValue value) {
-        if (value.codecRawType() == null) return null;
-        switch (value.codecRawType().toString()) {
-            case "java.lang.String": return Scalar.STRING;
-            case "java.lang.Boolean": return Scalar.BOOLEAN;
-            case "java.lang.Integer": return Scalar.INT;
-            case "java.lang.Long": return Scalar.LONG;
-            case "java.lang.Double": return Scalar.DOUBLE;
-            case "java.lang.Float": return Scalar.FLOAT;
-            case "java.lang.Short": return Scalar.SHORT;
-            case "java.lang.Byte": return Scalar.BYTE;
-            case "java.math.BigInteger": return Scalar.BIG_INTEGER;
-            case "java.math.BigDecimal": return Scalar.BIG_DECIMAL;
-            case "java.lang.Number": return Scalar.NUMBER;
-            default: return null;
-        }
-    }
-
-    private BindingValue.Kind codecRawContainer(BindingValue value) {
-        if (value.codecRawType() == null) return null;
-        switch (context.typeUtils.erasure(value.codecRawType()).toString()) {
-            case "java.util.Map": return BindingValue.Kind.RAW_MAP;
-            case "java.util.List": return BindingValue.Kind.RAW_LIST;
-            default: return null;
-        }
-    }
-
     private String readExpression(BindingValue value, String parser) {
         return readExpression(value, parser, operations);
     }
@@ -1152,10 +1057,10 @@ final class ReadEmitter {
             switch (value.kind()) {
                 case VALUE_CODEC:
                     if (cursor.nativeCodecConstant(value) != null) return cursor.nativeCodecRead(value, parser);
-                    Scalar rawScalar = codecRawScalar(value);
+                    Scalar rawScalar = value.codecRawScalar();
                     String raw = rawScalar != null
                             ? cursor.scalarRead(parser, rawScalar, false, exactNumbers)
-                            : cursor.nativeRawRead(parser, codecRawContainer(value), exactNumbers);
+                            : cursor.nativeRawRead(parser, value.codecRawContainer(context.typeUtils), exactNumbers);
                     String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
                     return "(" + value.type() + ") " + info + ".rawToValue(" + raw + ")";
                 case RAW_MAP: return rawReadExpression(value, parser, true, cursor);
@@ -1167,7 +1072,7 @@ final class ReadEmitter {
 
         switch (value.kind()) {
             case VALUE_CODEC:
-                Scalar rawScalar = codecRawScalar(value);
+                Scalar rawScalar = value.codecRawScalar();
                 String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
                 String runtimeRead = STREAMING_IO + ".readValueCodec(" + parser + ", "
                         + info + ", " + readConfig() + ")";
