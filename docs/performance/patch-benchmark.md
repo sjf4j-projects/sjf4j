@@ -111,28 +111,31 @@ Jackson 2 JsonNode.
 
 ### Full baseline results — Apply
 
-Latency is raw JMH `ns/op`; allocation is `B/op`. Speedup is
-`zjsonpatch ns/op ÷ implementation ns/op` within the same mode and size.
-Values above 1.0× are faster than zjsonpatch; values below 1.0× are slower.
+Latency is raw JMH `ns/op`; allocation is `B/op`. The three input
+paths are shown together in one table. Speedup is reported only for the
+like-for-like **SJF4J JsonNode vs zjsonpatch JsonNode** comparison, within the
+same mode and size. Map/List rows show `—`: zjsonpatch has no Map/List API,
+so a cross-representation speedup would be misleading.
 
 | Size | Mode | Implementation | Input | ns/op | Speedup vs zjsonpatch | B/op |
 | ---: | --- | --- | --- | ---: | ---: | ---: |
-| 10 KB | In-place round-trip | SJF4J | Map/List | 2,109.3 | 14.687× | 1,536.0 |
+| 10 KB | In-place round-trip | SJF4J | Map/List | 2,109.3 | — | 1,536.0 |
 | 10 KB | In-place round-trip | SJF4J | JsonNode | 3,778.3 | 8.199× | 1,512.0 |
 | 10 KB | In-place round-trip | zjsonpatch | JsonNode | 30,978.5 | 1.000× | 73,528.2 |
-| 100 KB | In-place round-trip | SJF4J | Map/List | 2,209.9 | 13.955× | 1,536.0 |
+| 100 KB | In-place round-trip | SJF4J | Map/List | 2,209.9 | — | 1,536.0 |
 | 100 KB | In-place round-trip | SJF4J | JsonNode | 3,882.3 | 7.944× | 1,512.0 |
 | 100 KB | In-place round-trip | zjsonpatch | JsonNode | 30,839.6 | 1.000× | 70,296.2 |
-| 10 KB | Copy apply | SJF4J | Map/List | 13,965.2 | 1.752× | 50,720.1 |
+| 10 KB | Copy apply | SJF4J | Map/List | 13,965.2 | — | 50,720.1 |
 | 10 KB | Copy apply | SJF4J | JsonNode | 11,422.6 | 2.142× | 40,824.1 |
 | 10 KB | Copy apply | zjsonpatch | JsonNode | 24,462.6 | 1.000× | 76,008.2 |
-| 100 KB | Copy apply | SJF4J | Map/List | 110,252.5 | 0.933× | 431,624.8 |
+| 100 KB | Copy apply | SJF4J | Map/List | 110,252.5 | — | 431,624.8 |
 | 100 KB | Copy apply | SJF4J | JsonNode | 89,237.4 | 1.153× | 338,664.6 |
 | 100 KB | Copy apply | zjsonpatch | JsonNode | 102,862.2 | 1.000× | 373,814.1 |
 
-The Map/List vs zjsonpatch rows are cross-representation comparisons. For a
-same-representation Apply comparison, compare **SJF4J JsonNode** with
-**zjsonpatch JsonNode**.
+All three paths remain together in this table so their raw latency and
+allocation can be inspected side by side. Only the two JsonNode rows support a
+cross-library speedup ratio. The Map/List measurements are reported as raw
+results, without a speedup claim against zjsonpatch.
 
 ## 4. Diff
 
@@ -150,22 +153,27 @@ The four variants have these semantics:
 - **zjsonpatch No Move/Copy:** the same zjsonpatch LCS-based comparison, with
   Move/Copy normalization disabled.
 
-The speedup columns use each zjsonpatch mode as a separate baseline:
-`zjsonpatch mode ns/op ÷ implementation ns/op`. Values above 1.0× are faster
-than that baseline.
+Both SJF4J algorithms use Map/List, and both zjsonpatch modes use JsonNode.
+The table reports speedups only within each matching representation:
+- `vs SJF4J Indexed (Map/List)`: Myers relative to Indexed.
+- `vs zjsonpatch Default (JsonNode)`: No Move/Copy relative to Default.
+
+A dash means the comparison would cross the Map/List / JsonNode boundary and
+is intentionally not calculated. These ratios compare variants within each
+implementation's own data model; they are not cross-library speedup claims.
 
 ### Full baseline results — Diff
 
-| Size | Implementation | Input | ns/op | vs zjsonpatch Default | vs zjsonpatch No Move/Copy | B/op |
+| Size | Implementation | Input | ns/op | vs SJF4J Indexed (Map/List) | vs zjsonpatch Default (JsonNode) | B/op |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 10 KB | SJF4J Indexed | Map/List | 26,446.8 | 12.584× | 9.034× | 69,048.2 |
-| 10 KB | SJF4J Myers | Map/List | 25,996.4 | 12.802× | 9.191× | 39,336.2 |
-| 10 KB | zjsonpatch Default | JsonNode | 332,803.9 | 1.000× | 0.718× | 681,946.4 |
-| 10 KB | zjsonpatch No Move/Copy | JsonNode | 238,928.5 | 1.393× | 1.000× | 571,793.7 |
-| 100 KB | SJF4J Indexed | Map/List | 273,457.9 | 2.054× | 1.296× | 699,569.9 |
-| 100 KB | SJF4J Myers | Map/List | 111,089.9 | 5.055× | 3.190× | 105,856.8 |
-| 100 KB | zjsonpatch Default | JsonNode | 561,546.1 | 1.000× | 0.631× | 821,388.0 |
-| 100 KB | zjsonpatch No Move/Copy | JsonNode | 354,396.6 | 1.585× | 1.000× | 315,962.5 |
+| 10 KB | SJF4J Indexed | Map/List | 26,446.8 | 1.000× | — | 69,048.2 |
+| 10 KB | SJF4J Myers | Map/List | 25,996.4 | 1.017× | — | 39,336.2 |
+| 10 KB | zjsonpatch Default | JsonNode | 332,803.9 | — | 1.000× | 681,946.4 |
+| 10 KB | zjsonpatch No Move/Copy | JsonNode | 238,928.5 | — | 1.393× | 571,793.7 |
+| 100 KB | SJF4J Indexed | Map/List | 273,457.9 | 1.000× | — | 699,569.9 |
+| 100 KB | SJF4J Myers | Map/List | 111,089.9 | 2.462× | — | 105,856.8 |
+| 100 KB | zjsonpatch Default | JsonNode | 561,546.1 | — | 1.000× | 821,388.0 |
+| 100 KB | zjsonpatch No Move/Copy | JsonNode | 354,396.6 | — | 1.585× | 315,962.5 |
 
 ### Diff output quality
 
