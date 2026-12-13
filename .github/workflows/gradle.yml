@@ -33,36 +33,6 @@ jobs:
       - name: Build, test and compile JMH
         run: ./gradlew build :sjf4j-testbench:jmhJar
 
-      - name: Detect external equality changes
-        if: github.event_name == 'pull_request'
-        id: external_equality_changes
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            external_equality:
-              - '.github/workflows/gradle.yml'
-              - 'scripts/benchmark-external-equality.sh'
-              - 'sjf4j-core/src/main/java/org/sjf4j/external/ExternalNode.java'
-              - 'sjf4j-backend-gson/src/main/java/org/sjf4j/backend/gson/external/GsonNode.java'
-              - 'sjf4j-backend-jsonp/src/main/java/org/sjf4j/backend/jsonp/external/JsonpNode.java'
-              - 'sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/node/ExternalEqualityBenchmark.java'
-              - 'sjf4j-testbench/build.gradle.kts'
-
-      - name: External equality Quick benchmark
-        if: steps.external_equality_changes.outputs.external_equality == 'true'
-        env:
-          EXTERNAL_EQUALITY_SKIP_BUILD: '1'
-        run: bash scripts/benchmark-external-equality.sh quick
-
-      - name: Upload external equality benchmark
-        if: always() && steps.external_equality_changes.outputs.external_equality == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: external-equality-quick-${{ github.run_id }}
-          path: build/performance/external-equality/quick/
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: Binding correctness smoke
         run: bash scripts/ci-binding-smoke.sh
 
