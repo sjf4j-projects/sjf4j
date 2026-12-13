@@ -12,6 +12,21 @@ APPLY = ("inplace_zjsonpatch", "inplace_map", "inplace_tree", "copy_zjsonpatch",
          "copy_map", "copy_tree")
 SIZES = ("10", "100")
 
+DIFF_LABELS = {
+    "sjf4j_indexed": ("SJF4J Indexed", "Map/List"),
+    "sjf4j_myers": ("SJF4J Myers", "Map/List"),
+    "zjsonpatch": ("zjsonpatch Default", "JsonNode"),
+    "zjsonpatch_no_moves": ("zjsonpatch No Move/Copy", "JsonNode"),
+}
+APPLY_LABELS = {
+    "inplace_map": ("SJF4J", "Map/List"),
+    "inplace_tree": ("SJF4J", "JsonNode"),
+    "inplace_zjsonpatch": ("zjsonpatch", "JsonNode"),
+    "copy_map": ("SJF4J", "Map/List"),
+    "copy_tree": ("SJF4J", "JsonNode"),
+    "copy_zjsonpatch": ("zjsonpatch", "JsonNode"),
+}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -67,6 +82,12 @@ def main():
     lines = [f"# Patch {args.profile} — Fabien Users / {args.group}", "",
              f"Verified {len(results)} cases. All comparison methods in this group share one runner.",
              ""]
+    if diff:
+        lines += ["Input models differ by design: SJF4J uses Java Map/List; zjsonpatch uses Jackson2 JsonNode.",
+                  "Both represent the same logical documents; parsing and representation setup are outside measurement.", ""]
+    else:
+        lines += ["Input models: SJF4J Map/List, SJF4J Jackson2 JsonNode, and zjsonpatch Jackson2 JsonNode.",
+                  "Map/List and JsonNode are independently parsed from the same JSON bytes; no cross-model conversion is timed.", ""]
     fixtures = {}
     for size, source, target, forward, round_trip in re.findall(
             r"PATCH_FIXTURE (\d+) (\d+) (\d+) (\d+) (\d+)", args.log.read_text()):
@@ -89,37 +110,43 @@ def main():
                   "Ratios are speedups (baseline ns/op divided by method ns/op); higher is better.",
                   "B/op uses JMH's reported GC metric.", ""]
         if diff:
-            lines += ["| KB | Method | ns/op | vs zjsonpatch Default | vs zjsonpatch No Move/Copy | B/op |",
-                      "| ---: | --- | ---: | ---: | ---: | ---: |"]
+            lines += ["| KB | Implementation | Input | ns/op | vs zjsonpatch Default | vs zjsonpatch No Move/Copy | B/op |",
+                      "| ---: | --- | --- | ---: | ---: | ---: | ---: |"]
             for size in SIZES:
                 default = results[size, "zjsonpatch"][0]
                 no_moves = results[size, "zjsonpatch_no_moves"][0]
                 for method in methods:
                     score, alloc = results[size, method]
+                    label, input_model = DIFF_LABELS[method]
                     default_ratio = default / score
                     no_moves_ratio = no_moves / score
                     alloc_text = f"{alloc:.1f}" if alloc is not None and math.isfinite(alloc) else "n/a"
-                    lines.append(f"| {size} | {method} | {score:.1f} | {default_ratio:.3f}x | {no_moves_ratio:.3f}x | {alloc_text} |")
+                    lines.append(f"| {size} | {label} | {input_model} | {score:.1f} | {default_ratio:.3f}x | {no_moves_ratio:.3f}x | {alloc_text} |")
         else:
-            lines += ["| KB | Method | ns/op | Ratio | B/op |",
-                      "| ---: | --- | ---: | ---: | ---: |"]
-            for size in SIZES:
-                for method in methods:
-                    key = (size, method)
-                    base = method.rsplit("_", 1)[0] + "_zjsonpatch"
-                    score, alloc = results[key]
-                    ratio = results[size, base][0] / score
-                    alloc_text = f"{alloc:.1f}" if alloc is not None and math.isfinite(alloc) else "n/a"
-                    lines.append(f"| {size} | {method} | {score:.1f} | {ratio:.3f}x | {alloc_text} |")
+            lines += ["| KB | Mode | Implementation | Input | ns/op | Speedup vs zjsonpatch (same mode) | B/op |",
+                      "| ---: | --- | --- | --- | ---: | ---: | ---: |"]
+            for mode, mode_label in (("inplace", "In-place round-trip"), ("copy", "Copy apply")):
+                for size in SIZES:
+                    baseline = results[size, mode + "_zjsonpatch"][0]
+                    for method in methods:
+                        if not method.startswith(mode + "_"):
+                            continue
+                        score, alloc = results[size, method]
+                        implementation, input_model = APPLY_LABELS[method]
+                        ratio = baseline / score
+                        alloc_text = f"{alloc:.1f}" if alloc is not None and math.isfinite(alloc) else "n/a"
+                        lines.append(f"| {size} | {mode_label} | {implementation} | {input_model} | {score:.1f} | {ratio:.3f}x | {alloc_text} |")
     if diff:
         lines += ["", "## Diff output quality", "",
-                  "Bytes are actual library output serialization, not a normalized wire format.",
-                  "", "| KB | Method | Operations | UTF-8 bytes |",
-                  "| ---: | --- | ---: | ---: |"]
+                  "Operation count and bytes are collected outside the timed region.",
+                  "Byte counts use each implementation's serializer; they are not a normalized wire format.",
+                  "", "| KB | Implementation | Input | Operations | UTF-8 bytes |",
+                  "| ---: | --- | --- | ---: | ---: |"]
         for size in SIZES:
             for method in methods:
                 ops, nbytes = quality[size, method]
-                lines.append(f"| {size} | {method} | {ops} | {nbytes} |")
+                label, input_model = DIFF_LABELS[method]
+                lines.append(f"| {size} | {label} | {input_model} | {ops} | {nbytes} |")
     args.output.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Patch {args.profile}/{args.group}: verified {len(results)} cases.")
 
