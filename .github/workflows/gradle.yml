@@ -34,6 +34,7 @@ jobs:
         run: ./gradlew build :sjf4j-testbench:jmhJar
 
       - name: Detect external equality changes
+        if: github.event_name == 'pull_request'
         id: external_equality_changes
         uses: dorny/paths-filter@v3
         with:
