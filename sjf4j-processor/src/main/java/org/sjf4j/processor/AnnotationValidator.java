@@ -30,8 +30,11 @@ import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import java.lang.annotation.Annotation;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Checks method shape and annotation placement shared by compiled SJF4J
@@ -67,18 +70,45 @@ final class AnnotationValidator {
         return SUPPORTED_ANNOTATIONS;
     }
 
-    void validate(
+    Set<TypeElement> validate(
             Set<? extends TypeElement> annotations,
             RoundEnvironment roundEnv) {
 
+        Map<TypeElement, Set<String>> rootAnnotations = new LinkedHashMap<>();
         for (TypeElement annotation : annotations) {
             String annotationName = annotation.getQualifiedName().toString();
-            if (ROOT_ANNOTATIONS.contains(annotationName)) continue;
+            if (ROOT_ANNOTATIONS.contains(annotationName)) {
+                for (Element element : roundEnv.getElementsAnnotatedWith(annotation)) {
+                    if (element.getKind() != ElementKind.INTERFACE) continue;
+                    TypeElement owner = (TypeElement) element;
+                    rootAnnotations.computeIfAbsent(owner, key -> new TreeSet<>())
+                            .add(annotation.getSimpleName().toString());
+                }
+                continue;
+            }
 
             for (Element element : roundEnv.getElementsAnnotatedWith(annotation)) {
                 validate(annotationName, annotation.getSimpleName().toString(), element);
             }
         }
+
+        Set<TypeElement> invalidRoots = new LinkedHashSet<>();
+        for (Map.Entry<TypeElement, Set<String>> entry : rootAnnotations.entrySet()) {
+            Set<String> names = entry.getValue();
+            if (names.size() < 2) continue;
+
+            StringBuilder message = new StringBuilder(
+                    "An interface cannot declare multiple Compiled root annotations: ");
+            boolean first = true;
+            for (String name : names) {
+                if (!first) message.append(", ");
+                message.append('@').append(name);
+                first = false;
+            }
+            context.error(entry.getKey(), message.toString());
+            invalidRoots.add(entry.getKey());
+        }
+        return invalidRoots;
     }
 
     private void validate(
