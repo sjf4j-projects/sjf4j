@@ -17,7 +17,7 @@ on:
         description: Benchmark profile
         required: true
         type: choice
-        default: smoke
+        default: quick
         options: [smoke, quick, full]
 
 permissions:
@@ -27,7 +27,7 @@ env:
   PROFILE: ${{ inputs.profile || 'quick' }}
 
 concurrency:
-  group: patch-${{ github.ref }}-${{ inputs.profile || 'smoke' }}
+  group: patch-${{ github.ref }}-${{ inputs.profile || 'quick' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
