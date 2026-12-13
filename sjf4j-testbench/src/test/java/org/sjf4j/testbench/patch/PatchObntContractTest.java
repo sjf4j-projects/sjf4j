@@ -144,6 +144,17 @@ class PatchObntContractTest {
     }
 
     @Test
+    void equalExternalRootArraysRetainObntEquality() throws Exception {
+        Object source = JACKSON.readTree("[1,{\"b\":2,\"a\":[3]}]");
+        Object equal = JACKSON.readTree("[1.0,{\"a\":[3.0],\"b\":2.00}]");
+        Object reordered = JACKSON.readTree("[{\"a\":[3.0],\"b\":2.00},1.0]");
+        for (DiffStrategy strategy : DiffStrategy.values()) {
+            assertTrue(Patches.diff(source, equal, strategy).isEmpty(), strategy.name());
+            assertFalse(Patches.diff(source, reordered, strategy).isEmpty(), strategy.name());
+        }
+    }
+
+    @Test
     void externalArrayDiffHandlesEmptyArraysAndTailRemoval() throws Exception {
         assertRoundTrip(JACKSON.readTree("[1,null,3]"), JACKSON.readTree("[]"));
         assertRoundTrip(JACKSON.readTree("[]"), JACKSON.readTree("[1,null,3]"));
