@@ -118,7 +118,7 @@ For each exact case, average the two lowest of three independent process scores 
 #### 100KB POJO measurements
 
 | Operation / Model / Shape | Backend | Native | Runtime | Compiled | Native / Compiled |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| --- | --- | ---: | ---: | ---: | ---: |
 | Read / Users / POJO | Jackson2 | 385.779 | 1,658.987 | 285.287 | 1.35× |
 | Read / Users / POJO | Jackson3 | 2,546.792 | 2,372.601 | 390.694 | 6.52× |
 | Read / Users / POJO | Fastjson2 | 626.674 | 1,787.460 | 108.962 | 5.75× |
@@ -139,7 +139,7 @@ For each exact case, average the two lowest of three independent process scores 
 #### 100KB Map measurements
 
 | Operation / Model / Shape | Backend | Native | Runtime | Compiled | Native / Compiled |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| --- | --- | ---: | ---: | ---: | ---: |
 | Read / Users / Map | Jackson2 | 353.338 | 350.949 | 351.282 | 1.01× |
 | Read / Users / Map | Jackson3 | 484.051 | 441.264 | 442.073 | 1.09× |
 | Read / Users / Map | Fastjson2 | 194.900 | 191.687 | 191.593 | 1.02× |
