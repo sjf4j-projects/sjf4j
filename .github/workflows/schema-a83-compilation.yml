@@ -1,0 +1,84 @@
+name: Schema A8.3 compilation A/B (temporary)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/schema-a83-compilation.yml'
+      - 'sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaResourceResolver.java'
+
+permissions:
+  contents: read
+
+jobs:
+  compilation:
+    if: github.head_ref == 'perf/compiled-schema-planning-reuse'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build identical fixtures before timing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          { lscpu; java -version 2>&1; } > results/runner.txt
+          for file in SchemaCompilationBenchmark.java SchemaWorkloads.java; do
+            path="sjf4j-compiler/src/jmh/java/org/sjf4j/compiler/schema/$file"
+            cmp "baseline/$path" "candidate/$path"
+          done
+          for tree in baseline candidate; do
+            git -C "$tree" rev-parse HEAD >> results/runner.txt
+            (cd "$tree" && ./gradlew :sjf4j-compiler:jmhJar :sjf4j-processor:jar)
+          done
+      - name: Same-runner Full compilation A/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tree in baseline candidate; do
+            jar=$(find "$tree/sjf4j-compiler/build/libs" -maxdepth 1 -name '*-jmh.jar' -print -quit)
+            test -n "$jar"
+            java -jar "$jar" '.*SchemaCompilationBenchmark.compile$' -f 3 -wi 5 -i 5 -t 1 -prof gc -foe true -rf json -rff "results/$tree.json" 2>&1 | tee "results/$tree.log"
+            find "$tree/sjf4j-processor/build/libs" -maxdepth 1 -name 'sjf4j-processor-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-jmh.jar' -exec stat -c '%n %s' {} \; >> results/jars.txt
+          done
+          python3 - <<'PY' | tee results/comparison.md
+          import json, statistics
+          def load(name):
+              rows = json.load(open('results/'+name+'.json'))
+              assert len(rows) == 2
+              result = {}
+              for row in rows:
+                  m = row['primaryMetric']
+                  raw = m['rawData']
+                  assert len(raw) == 3 and all(len(f) == 5 for f in raw)
+                  score = statistics.mean(sorted(statistics.mean(f) for f in raw)[:2])
+                  result[row['params']['shape']] = score, m['scoreConfidence'], row['secondaryMetrics']['gc.alloc.rate.norm']['score']
+              return result
+          a, b = load('baseline'), load('candidate')
+          assert a.keys() == b.keys()
+          print('| Shape | A ms/op | B ms/op | A/B | A B/op | B B/op |')
+          print('|---|---:|---:|---:|---:|---:|')
+          for shape in sorted(a):
+              x, y = a[shape], b[shape]
+              print(f'| {shape} | {x[0]:.3f} | {y[0]:.3f} | {x[0]/y[0]:.3f}x | {x[2]:.0f} | {y[2]:.0f} |')
+          print('Raw confidence intervals are retained in JMH JSON; Best 2 Mean is diagnostic.')
+          PY
+          cat results/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schema-a83-compilation-${{ github.run_id }}
+          path: results/
+          retention-days: 30
+          if-no-files-found: error

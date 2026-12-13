@@ -29,6 +29,8 @@ import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.nio.file.NoSuchFileException;
+import java.util.Arrays;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -103,6 +105,8 @@ final class SchemaResourceResolver {
     private final CompilationContext context;
     private final PlanningOptions planningOptions;
     private final SchemaDialect defaultDialect;
+    // One resolver per compiled interface; never share across regex engines or dialects.
+    private final Map<List<Object>, Snapshot> snapshots = new LinkedHashMap<>();
 
     SchemaResourceResolver(CompilationContext context, RegexEngine engine, SchemaDialect defaultDialect) {
         this.context = context;
@@ -113,6 +117,24 @@ final class SchemaResourceResolver {
     Snapshot resolve(ValidJsonSchema annotation, String ownerName, String originName,
                      Element sourceElement) {
         Path resourceDirectory = findResourceDirectory(sourceElement);
+        String inline = annotation.value();
+        String ref = annotation.ref().trim();
+        // Inline bindings have their own retrieval URI; implicit file names
+        // depend on the owner. Explicit resource bindings can share across
+        // methods and Java projections, but not across resource directories
+        // or external mappings. The selected fragment is part of ref.
+        List<Object> key = Arrays.asList(resourceDirectory, inline, ref,
+                !inline.isEmpty() ? originName : ref.isEmpty() ? ownerName : null,
+                annotation.externalSchemas(), annotation.externalSchemasRef().trim());
+        Snapshot existing = snapshots.get(key);
+        if (existing != null) return existing;
+        Snapshot snapshot = resolveUncached(annotation, ownerName, originName, resourceDirectory);
+        snapshots.put(key, snapshot);
+        return snapshot;
+    }
+
+    private Snapshot resolveUncached(ValidJsonSchema annotation, String ownerName, String originName,
+                                     Path resourceDirectory) {
         String externalJson = annotation.externalSchemas();
         if (externalJson.isEmpty() && !annotation.externalSchemasRef().trim().isEmpty()) {
             URI externalRef = SchemaLoader.DEFAULT_JSON_SCHEMA_DIR.resolve(
