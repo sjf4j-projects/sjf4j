@@ -332,11 +332,25 @@ public final class Patches {
                         _diffIndexed(operations, ps, source, target, sourceSize, targetSize, strategy);
                     }
                 }
-            } else if (!NodeWalker.equals(source, target, NodeConfig.DEFAULT)) {
+            } else if (!_diffValueEquals(source, sourceKind, target, targetKind)) {
                 operations.add(new PatchOperation(PatchOperation.STD_REPLACE,
                         JsonPointer.fromLast(_diffSegment(parent, key, index)), target, null));
             }
         }
+    }
+
+    // Preserve the cheaper primitive fast paths and wrapper normalization for
+    // Optional and ValueCodec values. Other values already have resolved kinds.
+    private static boolean _diffValueEquals(Object source, NodeKind sourceKind,
+                                            Object target, NodeKind targetKind) {
+        if (sourceKind.isOptional() || targetKind.isOptional()
+                || sourceKind.isValueCodec() || targetKind.isValueCodec()
+                || (source instanceof Number && target instanceof Number)
+                || (source instanceof String && target instanceof String)
+                || (source instanceof Boolean && target instanceof Boolean)) {
+            return NodeWalker.equals(source, target, NodeConfig.DEFAULT);
+        }
+        return NodeWalker.equals(source, sourceKind, target, targetKind, NodeConfig.DEFAULT);
     }
 
     // Both owners have already been classified as external objects. Resolve
