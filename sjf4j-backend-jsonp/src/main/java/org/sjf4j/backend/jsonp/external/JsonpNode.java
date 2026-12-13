@@ -9,12 +9,10 @@ import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import org.sjf4j.JsonType;
-import org.sjf4j.NodeConfig;
 import org.sjf4j.exception.NodeException;
 import org.sjf4j.external.ExternalNode;
 import org.sjf4j.util.IdxConsumer;
 import org.sjf4j.util.IdxPredicate;
-import org.sjf4j.util.Numbers;
 import org.sjf4j.util.Types;
 
 import java.math.BigDecimal;
@@ -80,88 +78,6 @@ public final class JsonpNode implements ExternalNode<JsonValue, JsonValue> {
         if (JsonString.class.isAssignableFrom(type)) return JsonType.STRING;
         if (JsonNumber.class.isAssignableFrom(type)) return JsonType.NUMBER;
         return JsonType.UNKNOWN;
-    }
-
-    /**
-     * Compares homogeneous JSON-P trees without routing each child through NodeWalker.
-     * JSON-P descendants are always JsonValue instances, so NodeConfig cannot alter
-     * their JSON scalar or container semantics.
-     */
-    @Override
-    public boolean equals(JsonValue source, JsonValue target, NodeConfig config) {
-        return _equals(source, target);
-    }
-
-    @Override
-    public int hash(JsonValue node, NodeConfig config) {
-        return _hash(node);
-    }
-
-    private static boolean _equals(JsonValue source, JsonValue target) {
-        if (source == target) return true;
-        JsonValue.ValueType type = _value(source).getValueType();
-        if (type != _value(target).getValueType()) return false;
-        switch (type) {
-            case NULL:
-            case TRUE:
-            case FALSE:
-                return true;
-            case STRING:
-                return ((JsonString) source).getString().equals(((JsonString) target).getString());
-            case NUMBER:
-                return Numbers.compare(((JsonNumber) source).bigDecimalValue(),
-                        ((JsonNumber) target).bigDecimalValue()) == 0;
-            case OBJECT:
-                JsonObject leftObject = (JsonObject) source;
-                JsonObject rightObject = (JsonObject) target;
-                if (leftObject.size() != rightObject.size()) return false;
-                for (Map.Entry<String, JsonValue> entry : leftObject.entrySet()) {
-                    JsonValue right = rightObject.get(entry.getKey());
-                    if (right == null || !_equals(entry.getValue(), right)) return false;
-                }
-                return true;
-            case ARRAY:
-                JsonArray leftArray = (JsonArray) source;
-                JsonArray rightArray = (JsonArray) target;
-                int size = leftArray.size();
-                if (size != rightArray.size()) return false;
-                for (int i = 0; i < size; i++) {
-                    if (!_equals(leftArray.get(i), rightArray.get(i))) return false;
-                }
-                return true;
-            default:
-                return source.equals(target);
-        }
-    }
-
-    private static int _hash(JsonValue node) {
-        switch (_value(node).getValueType()) {
-            case NULL:
-                return 0;
-            case TRUE:
-                return Boolean.hashCode(true);
-            case FALSE:
-                return Boolean.hashCode(false);
-            case STRING:
-                return ((JsonString) node).getString().hashCode();
-            case NUMBER:
-                return Numbers.hash(((JsonNumber) node).bigDecimalValue());
-            case OBJECT:
-                int objectHash = 1;
-                for (Map.Entry<String, JsonValue> entry : ((JsonObject) node).entrySet()) {
-                    objectHash += 31 * entry.getKey().hashCode() + _hash(entry.getValue());
-                }
-                return objectHash;
-            case ARRAY:
-                JsonArray array = (JsonArray) node;
-                int arrayHash = 1;
-                for (int i = 0, size = array.size(); i < size; i++) {
-                    arrayHash = 31 * arrayHash + _hash(array.get(i));
-                }
-                return arrayHash;
-            default:
-                return node.hashCode();
-        }
     }
 
     @Override
