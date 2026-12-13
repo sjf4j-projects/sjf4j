@@ -38,7 +38,9 @@ class NodeMapperExternalInteroperabilityTest {
                 {"null", "null"}, {"1", "1.0"}, {"-0.0", "0"},
                 {"true", "true"}, {"\"x\"", "\"x\""},
                 {"[1,null]", "[1.0,null]"},
-                {"{\"a\":1,\"b\":null}", "{\"b\":null,\"a\":1.0}"}
+                {"{\"a\":1,\"b\":null}", "{\"b\":null,\"a\":1.0}"},
+                {"{\"flag\":false,\"deep\":{\"items\":[{\"n\":1,\"nil\":null},[true,\"x\"]],\"zero\":-0.0}}",
+                        "{\"deep\":{\"zero\":0,\"items\":[{\"nil\":null,\"n\":1.00},[true,\"x\"]]},\"flag\":false}"}
         };
         for (String[] pair : equivalent) {
             N left = read.apply(pair[0]);
@@ -53,7 +55,9 @@ class NodeMapperExternalInteroperabilityTest {
                 {"1", "true"}, {"1", "2"}, {"true", "false"}, {"\"x\"", "\"y\""},
                 {"[1]", "[]"}, {"[1,2]", "[2,1]"},
                 {"{\"a\":1}", "{}"}, {"{\"a\":null}", "{\"b\":null}"},
-                {"{\"a\":1}", "{\"a\":2}"}
+                {"{\"a\":1}", "{\"a\":2}"},
+                {"{\"deep\":{\"items\":[{\"n\":1},[true,\"x\"]]}}",
+                        "{\"deep\":{\"items\":[[true,\"x\"],{\"n\":1}]}}"}
         };
         for (String[] pair : unequal) {
             N left = read.apply(pair[0]);
