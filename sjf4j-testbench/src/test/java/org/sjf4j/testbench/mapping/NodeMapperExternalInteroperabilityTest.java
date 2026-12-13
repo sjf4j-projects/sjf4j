@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class NodeMapperExternalInteroperabilityTest {
     @Test
-    void nativeAdapterEqualityAndHashContracts() {
+    void externalAdapterEqualityAndHashContracts() {
         verifyAdapter(new GsonNode(), JsonParser::parseString);
         verifyAdapter(new JsonpNode(), text -> {
             try (jakarta.json.JsonReader reader = Json.createReader(new StringReader(text))) {
