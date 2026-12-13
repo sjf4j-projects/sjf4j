@@ -918,7 +918,7 @@ Current overrides to the semantic matrix:
 | Local ExternalNode read | Jackson2/3 and Fastjson2: native scalar and structural traversal with the statically selected adapter when the child plan is eligible; otherwise portable traversal |
 | Known ValueCodec read | Jackson2/3 and Fastjson2: native raw scalar/Map/List with compatible initialized codec metadata; specialized built-in instructions where identity guards pass; otherwise normal read fallback |
 | Java array write | Native JSON backends direct; Simple/Snake delegate |
-| Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see WriteEmitter graph checks |
+| Simple/Snake streaming writer | F root with includeNulls=false (non-codec root), or graph not fully concrete and without adapted descendants; see BindingCompiler execution planning |
 | Fastjson2 write | F whole write if native writer features disallow raw-name fast path |
 
 JSON AUTO selection occurs at compile time: Jackson3, Jackson2, Gson,
@@ -975,9 +975,11 @@ The following is required direction, not machinery already implemented:
   maintained claims as the only verification.
 
 The current implementation has source-generation assertions and execution
-tests, plus the Validator official fallback allowlist, but no uniform
-cross-API plan report or matrix CI gate. Until those exist, review must
-check actual generated code and explicitly disclose unverified cases.
+tests, the Validator official fallback allowlist, and a representative packaged
+cross-API D/Y/F/E fixture gate in normal Java CI. It verifies actual generated
+source, diagnostics and execution in an isolated Runtime classpath. An exhaustive
+plan-based report and complete matrix gate are not implemented; review must
+still check actual generated code and explicitly disclose unverified cases.
 Completeness means every in-scope operation has a deliberate, inspectable
 mode and defined composition boundary, not that every cell becomes D.
 

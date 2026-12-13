@@ -29,6 +29,30 @@ OneOf, nearest-POJO PARENT delegation, member-level Mapper and JDBC polymorphic
 boundaries, and Runtime-only codec registration. The non-Binding boundary probes are supplemented by the Runtime-only
 ExternalNode and ignored-property Validator cases.
 
+## Packaged execution contract gate
+
+The normal Java CI runs [ci-compiled-contract.sh](../../scripts/ci-compiled-contract.sh)
+after the build. It compiles a small shared fixture with the actual core,
+schema and processor JARs and runs the generated implementations in a fresh
+JVM with only core, schema and fixture classes/resources (Simple backend).
+No processor, Dynamic Compiler or third-party JSON backend is on the runtime
+classpath. Both direct reference validation and whole-method fallback load
+and validate a root schema with a relative external reference.
+
+Each representative positive case checks an execution outcome and specific
+generated-source evidence for D, Y or F, with separate interfaces to avoid
+confusing evidence from neighboring methods. Negative cases must fail with
+the expected diagnostics and no implementation files. CI prints an
+API/row/mode/boundary report; any mismatch fails the build. In particular the
+Navigator checks distinguish compiled typed filters, generated descendant
+traversal and explicit predicate-only fallback. The existing processor
+and testbench suites remain authoritative for specialized boundaries,
+backend realization and the official Validator fallback allowlist.
+
+This is a representative fixture gate, not an exhaustive matrix or an
+opt-in report from every operation plan. It intentionally adds no
+production reporting framework or runtime instrumentation.
+
 ## Coverage index
 
 P = processor generated-code / diagnostic tests (some also execute the generated
@@ -77,8 +101,8 @@ The baseline does not alter production code, introduce a new test framework,
 or enforce a machine-readable matrix. The non-Binding final review focuses on concrete semantic boundaries and
 existing generated-code assertions, not exhaustive permutation tests. The new
 probes require CI confirmation. Binding final review adds Creator naming and OneOf streaming codec
-boundary probes; future plan-based reports and CI enforcement remain
-separate work.
+boundary probes; the packaged execution contract gate checks representative mode changes in CI.
+An exhaustive plan-based report remains separate work.
 
 [models]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/SemanticsModels.java
 [baseline]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java

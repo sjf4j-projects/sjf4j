@@ -36,6 +36,9 @@ jobs:
       - name: Binding correctness smoke
         run: bash scripts/ci-binding-smoke.sh
 
+      - name: Compiled execution contract and Runtime JAR isolation
+        run: bash scripts/ci-compiled-contract.sh
+
       - name: Upload coverage
         if: ${{ always() && hashFiles('sjf4j-testbench/build/reports/jacoco/test/jacocoTestReport.xml') != '' && env.CODECOV_TOKEN != '' }}
         uses: codecov/codecov-action@v5
