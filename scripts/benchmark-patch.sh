@@ -21,7 +21,7 @@ if [[ "$GROUP" == all ]]; then
   if [[ "${PATCH_SKIP_BUILD:-0}" != 1 ]]; then
     ./gradlew :sjf4j-testbench:jmhJar
   fi
-  for group in apply diff; do
+  for group in diff apply; do
     PATCH_SKIP_BUILD=1 bash "$0" "$PROFILE" "$group" "$OUT_ROOT/$group"
   done
   exit 0

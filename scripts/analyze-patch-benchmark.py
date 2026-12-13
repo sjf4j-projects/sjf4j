@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from statistics import mean
 
-DIFF = ("zjsonpatch", "zjsonpatch_no_moves", "indexed_map", "myers_map", "indexed_tree", "myers_tree")
+DIFF = ("sjf4j_indexed", "sjf4j_myers", "zjsonpatch", "zjsonpatch_no_moves")
 APPLY = ("inplace_zjsonpatch", "inplace_map", "inplace_tree", "copy_zjsonpatch",
          "copy_map", "copy_tree")
 SIZES = ("10", "100")
@@ -86,17 +86,31 @@ def main():
     else:
         lines += ["Full: Best 2 Mean of 3 fork means. Quick: single-fork diagnostic only."
                   if args.profile == "full" else "Quick: single-fork diagnostic only; not a baseline.",
-                  "Ratio = zjsonpatch / method (higher is better). B/op uses JMH's reported GC metric.",
-                  "", "| KB | Method | ns/op | Ratio | B/op |",
-                  "| ---: | --- | ---: | ---: | ---: |"]
-        for size in SIZES:
-            for method in methods:
-                key = (size, method)
-                base = "zjsonpatch" if diff else method.rsplit("_", 1)[0] + "_zjsonpatch"
-                score, alloc = results[key]
-                ratio = results[size, base][0] / score
-                alloc_text = f"{alloc:.1f}" if alloc is not None and math.isfinite(alloc) else "n/a"
-                lines.append(f"| {size} | {method} | {score:.1f} | {ratio:.3f}x | {alloc_text} |")
+                  "Ratios are speedups (baseline ns/op divided by method ns/op); higher is better.",
+                  "B/op uses JMH's reported GC metric.", ""]
+        if diff:
+            lines += ["| KB | Method | ns/op | vs zjsonpatch Default | vs zjsonpatch No Move/Copy | B/op |",
+                      "| ---: | --- | ---: | ---: | ---: | ---: |"]
+            for size in SIZES:
+                default = results[size, "zjsonpatch"][0]
+                no_moves = results[size, "zjsonpatch_no_moves"][0]
+                for method in methods:
+                    score, alloc = results[size, method]
+                    default_ratio = default / score
+                    no_moves_ratio = no_moves / score
+                    alloc_text = f"{alloc:.1f}" if alloc is not None and math.isfinite(alloc) else "n/a"
+                    lines.append(f"| {size} | {method} | {score:.1f} | {default_ratio:.3f}x | {no_moves_ratio:.3f}x | {alloc_text} |")
+        else:
+            lines += ["| KB | Method | ns/op | Ratio | B/op |",
+                      "| ---: | --- | ---: | ---: | ---: |"]
+            for size in SIZES:
+                for method in methods:
+                    key = (size, method)
+                    base = method.rsplit("_", 1)[0] + "_zjsonpatch"
+                    score, alloc = results[key]
+                    ratio = results[size, base][0] / score
+                    alloc_text = f"{alloc:.1f}" if alloc is not None and math.isfinite(alloc) else "n/a"
+                    lines.append(f"| {size} | {method} | {score:.1f} | {ratio:.3f}x | {alloc_text} |")
     if diff:
         lines += ["", "## Diff output quality", "",
                   "Bytes are actual library output serialization, not a normalized wire format.",

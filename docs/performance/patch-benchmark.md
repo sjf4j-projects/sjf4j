@@ -61,8 +61,8 @@ are independently parsed from the same JSON outside measurement.
 | Group | Sizes (KB) | Implementations / modes | Cases |
 | --- | --- | --- | ---: |
 | Apply | 10, 100 | In-place and copy: SJF4J Map, SJF4J JsonNode, zjsonpatch | 12 |
-| Diff | 10, 100 | Indexed/Map, Myers/Map, Indexed/JsonNode, Myers/JsonNode, zjsonpatch default and no move/copy | 12 |
-| **Total** | | | **24** |
+| Diff | 10, 100 | SJF4J Indexed, SJF4J Myers, zjsonpatch Default, zjsonpatch No Move/Copy | 8 |
+| **Total** | | | **20** |
 
 ## Apply
 
@@ -81,14 +81,32 @@ models. Report latency, speedup versus the matching zjsonpatch mode and B/op.
 
 Diff measures patch construction, not parsing or serialization. Setup verifies
 that generated patches reproduce the target without changing either input.
-Report latency, speedup versus zjsonpatch, allocation (B/op), operation count
-and actual serialized UTF-8 patch bytes. Operation count and bytes measure
-output quality outside the timed region; serializers are not normalized.
+The Diff matrix intentionally has four comparison variants:
 
-Default zjsonpatch may infer move/copy; disabling normalization gives a closer
-comparison, not identical algorithms. Its array comparison uses LCS, followed
-by optional move/copy normalization. SJF4J Myers is bounded and may fall back
-to Indexed; neither SJF4J strategy infers move/copy operations.
+| Variant | Input representation | Array comparison / post-processing |
+| --- | --- | --- |
+| SJF4J Indexed | Java Map/List | Indexed comparison |
+| SJF4J Myers | Java Map/List | Bounded Myers; may fall back to Indexed |
+| zjsonpatch Default | Jackson2 JsonNode | LCS, then Move/Copy normalization |
+| zjsonpatch No Move/Copy | Jackson2 JsonNode | Same LCS; Move/Copy normalization disabled |
+
+The two zjsonpatch rows are **not two different array algorithms**. They use
+the same LCS implementation; the difference is whether the generated Remove/Add
+operations are post-processed into Move/Copy operations. SJF4J does not perform
+that Move/Copy inference. We retain both zjsonpatch modes to show the cost and
+output-quality effect of that post-processing.
+
+SJF4J JsonNode Diff cases are intentionally excluded: this suite compares the
+normal Map/List path in SJF4J against zjsonpatch using its native Jackson2
+JsonNode representation. Both receive the same logical JSON Source/Target, but
+this is an end-to-end library comparison using each library's chosen data model,
+not a controlled comparison with identical in-memory node representations.
+Apply continues to include both SJF4J Map/List and JsonNode paths.
+
+Report latency and speedup against both zjsonpatch modes, allocation (B/op),
+operation count and actual serialized UTF-8 patch bytes. Operation count and
+bytes measure output quality outside the timed region; serializers are not
+normalized.
 
 ## JVM — Temurin JDK 25
 

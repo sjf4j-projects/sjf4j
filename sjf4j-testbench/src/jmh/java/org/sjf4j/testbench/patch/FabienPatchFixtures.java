@@ -86,8 +86,8 @@ final class FabienPatchFixtures {
         target = JSON.readValue(output, Map.class);
         forwardJson = JSON.writeValueAsString(forward);
         roundTripJson = JSON.writeValueAsString(forward.deepCopy().addAll(inverse));
-        System.out.printf("PATCH_FIXTURE %d %d %d %d %d %d%n",
-                sizeKb, input.length, output.length, users.size(), forward.size(), forward.size() + inverse.size());
+        System.out.printf("PATCH_FIXTURE %d %d %d %d %d%n",
+                sizeKb, input.length, output.length, forward.size(), forward.size() + inverse.size());
     }
 
     private static ObjectNode op(String kind, String path, JsonNode value, String from) {

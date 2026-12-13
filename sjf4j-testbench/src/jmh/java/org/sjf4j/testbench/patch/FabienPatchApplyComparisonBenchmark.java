@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Identical explicit operations; prebuilt patches for in-place and copy execution. */
+/** Identical operations; prebuilt patches for execution and separate parse + copy cases. */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -56,6 +56,8 @@ public class FabienPatchApplyComparisonBenchmark {
         verify(expected, copy_map());
         verify(nativeExpected, copy_tree());
         verify(nativeExpected, copy_zjsonpatch());
+        verify(expected, parse_copy_map());
+        verify(nativeExpected, parse_copy_zjsonpatch());
         // Check the forward-only in-place result as well as repeated restoration.
         verify(expected, forward.apply(SJF4J.deepCopy(source)));
         verify(nativeExpected, nativeForward.apply(nativeSource.deepCopy()));
@@ -112,4 +114,15 @@ public class FabienPatchApplyComparisonBenchmark {
         return com.flipkart.zjsonpatch.JsonPatch.apply(zForward, nativeSource);
     }
 
+    @Benchmark
+    public Object parse_copy_map() {
+        JsonPatch patch = SJF4J.fromJson(forwardJson, JsonPatch.class);
+        patch.validate();
+        return patch.copyApply(source);
+    }
+
+    @Benchmark
+    public JsonNode parse_copy_zjsonpatch() throws Exception {
+        return com.flipkart.zjsonpatch.JsonPatch.apply(JACKSON.readTree(forwardJson), nativeSource);
+    }
 }
