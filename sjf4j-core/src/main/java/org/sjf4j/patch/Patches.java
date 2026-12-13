@@ -280,6 +280,15 @@ public final class Patches {
             NodeKind targetKind = NodeKind.of(target);
             JsonType sourceJt = sourceKind.isOptional() ? JsonType.of(source) : sourceKind.jsonType();
             JsonType targetJt = targetKind.isOptional() ? JsonType.of(target) : targetKind.jsonType();
+
+            // A single root-level probe avoids diffing identical external trees.
+            // Keep it root-only: nested probes would rescan unequal subtrees.
+            if (parent == null && sourceKind == targetKind && sourceKind.isExternal()
+                    && (sourceJt.isObject() || sourceJt.isArray())
+                    && NodeWalker.equals(source, sourceKind, target, targetKind, NodeConfig.DEFAULT)) {
+                return;
+            }
+
             if (sourceJt.isObject() && targetJt.isObject()) {
                 PathSegment ps = _diffSegment(parent, key, index);
                 if (sourceKind == NodeKind.OBJECT_EXTERNAL && targetKind == NodeKind.OBJECT_EXTERNAL) {
