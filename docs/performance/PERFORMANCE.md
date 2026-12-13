@@ -21,7 +21,9 @@ Local script controls remain available for controlled diagnostics.
 The focused [External Equality Benchmark](../../.github/workflows/external-equality-benchmark.yml)
 runs on relevant pull requests and supports Smoke/Quick only. It compares Map,
 Jackson2/3, Gson and JSON-P equality/hash workloads; its Quick results are
-diagnostic and are not eligible for release baselines.
+diagnostic and are not eligible for release baselines. JSON-P object/array
+implementations are also Map/List, so they exercise generic container traversal;
+the JSON-P adapter handles scalar nodes rather than recursive container dispatch.
 
 Only Full results are eligible for accepted baselines; Quick and Smoke
 must not be fed to Full-only report analyzers.
