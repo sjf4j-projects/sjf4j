@@ -1,4 +1,4 @@
-package org.sjf4j.processor.type.streaming;
+package org.sjf4j.processor.streaming;
 
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;

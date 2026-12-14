@@ -4,8 +4,8 @@ import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.Scalar;
-import org.sjf4j.processor.type.streaming.PortableReadEmitter;
-import org.sjf4j.processor.type.streaming.TypeReadSupport;
+import org.sjf4j.processor.streaming.PortableReadEmitter;
+import org.sjf4j.processor.streaming.TypeReadSupport;
 import org.sjf4j.processor.binding.jackson.JacksonNativeReadOperations;
 
 import org.sjf4j.JsonType;

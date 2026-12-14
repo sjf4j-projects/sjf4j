@@ -2,7 +2,7 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeNames;
-import org.sjf4j.processor.type.streaming.StreamingMetadataEmitter;
+import org.sjf4j.processor.streaming.StreamingMetadataEmitter;
 
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
