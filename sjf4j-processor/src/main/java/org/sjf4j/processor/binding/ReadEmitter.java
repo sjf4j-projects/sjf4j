@@ -26,7 +26,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
-/** Emits direct concrete-parser binding code. */
+/** Coordinates Native Binding reads and delegates Portable type-plan emission. */
 final class ReadEmitter {
 
     private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
