@@ -2,6 +2,7 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeNames;
+import org.sjf4j.processor.type.OneOfEmitter;
 
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -59,25 +60,12 @@ final class BindingHelperEmitter {
                     TypeNames.fieldType(value.type()) + "_ONE_OF_INFO");
             generated.addField(out -> out.line(
                     "private static final org.sjf4j.meta.OneOfInfo " + info
-                            + " = " + oneOfInfoSource(context, value) + ";"));
+                            + " = " + OneOfEmitter.infoSource(context, value) + ";"));
             return;
         }
 
         reads.registerDiscriminatorMatcher(generated, value);
         reads.registerOneOfHelpers(generated, value);
-    }
-
-    static String oneOfInfoSource(CompilationContext context, TypePlan value) {
-        return value.oneOfCreatorIndex() >= 0
-                ? "org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
-                        + value.oneOfOwner() + ".class).creatorInfo.argOneOfInfos["
-                        + value.oneOfCreatorIndex() + "]"
-                : value.oneOfOwner() == null
-                ? "org.sjf4j.meta.TypeRegistry.registerTypeInfo("
-                        + context.typeUtils.erasure(value.type()) + ".class).oneOfInfo"
-                : "org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
-                        + value.oneOfOwner() + ".class).propertyLookup.get("
-                        + JavaWriter.stringLiteral(value.oneOfProperty()) + ").oneOfInfo";
     }
 
     private void emitOneOfWriteMetadata(TypePlan value, GeneratedClass generated) {
