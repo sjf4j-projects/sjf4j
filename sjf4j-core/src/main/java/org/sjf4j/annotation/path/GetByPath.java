@@ -22,8 +22,10 @@ import java.lang.annotation.Target;
  * {@link java.io.InputStream} (including subtypes) selects serialized input
  * navigation automatically. String and byte[] require
  * {@link org.sjf4j.annotation.Input} to select that mode. Serialized input
- * navigation is under development and currently rejected until streaming path
- * emission is available.</p>
+ * navigation supports non-root Name and nonnegative Index paths with scalar
+ * results. Other target types and multi-target selectors are not yet supported.
+ * The parser consumes the document, skipping unselected subtrees; a missing or
+ * inapplicable path returns null (or throws for a primitive result).</p>
  *
  * <p>Missing object/array parents return {@code null} for reference return
  * types. Primitive return types cannot represent missing values, so generated

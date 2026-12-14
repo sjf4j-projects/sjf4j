@@ -8,6 +8,13 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.io.Reader;
+import java.io.StringReader;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,6 +23,8 @@ import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InputNavigatorProcessorTest {
@@ -23,20 +32,99 @@ class InputNavigatorProcessorTest {
     Path dir;
 
     @Test
-    void allInputTypesReachStreamingCompiler() throws Exception {
-        String messages = compile("SIMPLE",
+    void allInputTypesExecuteStreamingPaths() throws Exception {
+        compile("SIMPLE",
                 "@GetByPath(\"$.users[0].name\") String text(@Input String json);\n" +
-                "@GetByPath(\"$.users[0]\") Object bytes(@Input byte[] json);\n" +
+                "@GetByPath(\"$.users[1].name\") String bytes(@Input byte[] json);\n" +
                 "@GetByPath(\"$.name\") String reader(java.io.Reader json);\n" +
                 "@GetByPath(\"$.name\") String stream(java.io.InputStream json);\n" +
                 "@GetByPath(\"$.name\") String stringReader(java.io.StringReader json);\n" +
                 "@GetByPath(\"$.name\") String byteStream(java.io.ByteArrayInputStream json);\n" +
                 "@GetByPath(\"$.name\") String annotatedReader(@Input java.io.Reader json);\n" +
                 "@GetByPath(\"$.name\") String annotatedStream(@Input java.io.InputStream json);\n" +
-                "@GetByPath(\"$.name\") String node(java.util.Map<String, String> root);", false);
-        String boundary = "Streaming input path emission is not supported yet";
-        assertEquals(8, messages.split(boundary, -1).length - 1, messages);
-        assertFalse(Files.exists(dir.resolve("testcase/Paths_Impl.class")));
+                "@GetByPath(\"$.name\") String node(java.util.Map<String, String> root);", true);
+        try (URLClassLoader loader = loader()) {
+            Object nav = implementation(loader);
+            String json = "{\"skip\":[{},1],\"users\":[{\"name\":\"A\"},{\"name\":\"B\"}],\"tail\":true}";
+            assertEquals("A", call(nav, "text", String.class, json));
+            assertEquals("B", call(nav, "bytes", byte[].class, json.getBytes(StandardCharsets.UTF_8)));
+            String name = "{\"name\":\"C\"}";
+            byte[] bytes = name.getBytes(StandardCharsets.UTF_8);
+            assertEquals("C", call(nav, "reader", Reader.class, new StringReader(name)));
+            assertEquals("C", call(nav, "stream", InputStream.class, new ByteArrayInputStream(bytes)));
+            assertEquals("C", call(nav, "stringReader", StringReader.class, new StringReader(name)));
+            assertEquals("C", call(nav, "byteStream", ByteArrayInputStream.class, new ByteArrayInputStream(bytes)));
+            assertEquals("C", call(nav, "annotatedReader", Reader.class, new StringReader(name)));
+            assertEquals("C", call(nav, "annotatedStream", InputStream.class, new ByteArrayInputStream(bytes)));
+            assertEquals("D", call(nav, "node", java.util.Map.class, Collections.singletonMap("name", "D")));
+        }
+        String generated = new String(Files.readAllBytes(dir.resolve("testcase/Paths_Impl.java")), StandardCharsets.UTF_8);
+        assertTrue(generated.contains(".skip()"), generated);
+        assertTrue(generated.contains(".nextElement()"), generated);
+        assertFalse(generated.contains(".readRaw("), generated);
+        assertFalse(generated.contains("JsonPath.parse"), generated);
+    }
+
+    @Test
+    void missingPathsAndDocumentLifecycle() throws Exception {
+        compile("JACKSON2",
+                "@GetByPath(\"$.a[1].n\") Integer get(@Input String json);\n" +
+                "@GetByPath(\"$[0]\") int first(@Input String json);\n" +
+                "@GetByPath(\"$.n\") boolean flag(@Input String json);\n" +
+                "@GetByPath(\"$.n\") long number(@Input String json);\n" +
+                "@GetByPath(\"$.a[1].n\") Integer reader(java.io.Reader parser);", true);
+        try (URLClassLoader loader = loader()) {
+            Object nav = implementation(loader);
+            assertEquals(7, call(nav, "get", String.class, "{\"a\":[0,{\"n\":7},9]}"));
+            for (String json : Arrays.asList("null", "[]", "{}", "{\"a\":null}",
+                    "{\"a\":[0]}", "{\"a\":[0,{}]}", "{\"a\":[0,{\"n\":null}]}",
+                    "{\"a\":[0,{\"n\":7}],\"a\":[]}")) {
+                assertNull(call(nav, "get", String.class, json), json);
+            }
+            assertEquals(8, call(nav, "get", String.class,
+                    "{\"a\":[0,{\"n\":7}],\"a\":[0,{\"n\":8}]}"));
+            assertEquals(3, call(nav, "first", String.class, "[3,4]"));
+            assertEquals(false, call(nav, "flag", String.class, "{\"n\":true,\"n\":false}"));
+            assertEquals(0L, call(nav, "number", String.class, "{\"n\":0}"));
+            InvocationTargetException absent = assertThrows(InvocationTargetException.class,
+                    () -> call(nav, "number", String.class, "{\"n\":1,\"n\":null}"));
+            assertTrue(absent.getCause() instanceof org.sjf4j.exception.BindingException);
+            for (String json : Arrays.asList("[]", "[null]", "[3,]", "[3] {}")) {
+                InvocationTargetException error = assertThrows(InvocationTargetException.class,
+                        () -> call(nav, "first", String.class, json));
+                assertTrue(error.getCause() instanceof org.sjf4j.exception.BindingException, json);
+            }
+            final boolean[] closed = {false};
+            StringReader reader = new StringReader("{\"a\":[0,{\"n\":9}]}") {
+                @Override public void close() { closed[0] = true; super.close(); }
+            };
+            assertEquals(9, call(nav, "reader", Reader.class, reader));
+            assertFalse(closed[0]);
+            reader.close();
+        }
+        String generated = new String(Files.readAllBytes(dir.resolve("testcase/Paths_Impl.java")), StandardCharsets.UTF_8);
+        assertTrue(generated.contains(".readIntValue()"), generated);
+        assertTrue(generated.contains(".readBooleanValue()"), generated);
+        assertTrue(generated.contains(".readLongValue()"), generated);
+    }
+
+    @Test
+    void rejectsStructuredTargetUntilD3() throws Exception {
+        String messages = compile("SIMPLE",
+                "@GetByPath(\"$.a\") java.util.List<String> get(@Input String json);", false);
+        assertTrue(messages.contains("Streaming input target must be a scalar"), messages);
+    }
+
+    private URLClassLoader loader() throws Exception {
+        return new URLClassLoader(new URL[]{dir.toUri().toURL()}, getClass().getClassLoader());
+    }
+
+    private Object implementation(URLClassLoader loader) throws Exception {
+        return Class.forName("testcase.Paths_Impl", true, loader).getConstructor().newInstance();
+    }
+
+    private Object call(Object nav, String method, Class<?> inputType, Object input) throws Exception {
+        return nav.getClass().getMethod(method, inputType).invoke(nav, input);
     }
 
     @Test
