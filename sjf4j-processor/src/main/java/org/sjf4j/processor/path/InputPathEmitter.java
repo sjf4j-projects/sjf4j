@@ -1,17 +1,29 @@
 package org.sjf4j.processor.path;
 
 import org.sjf4j.path.PathSegment;
+import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.MethodSignature;
 import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.streaming.PortableReadEmitter;
+import org.sjf4j.processor.type.TypeNames;
+import org.sjf4j.processor.type.TypePlan;
 
 import javax.lang.model.type.TypeKind;
 
 /** Emits direct logical streaming traversal; no runtime path or tree is created. */
 final class InputPathEmitter {
+    private final PortableReadEmitter reads;
     private String binder;
+
+    InputPathEmitter(CompilationContext context, TypeNames names) {
+        this.reads = new PortableReadEmitter(context, names, false);
+    }
+
+    void emitHelper(TypePlan value, GeneratedClass generated) {
+        reads.register(generated, value);
+    }
 
     void emit(InputPathPlan plan, GeneratedClass generated) {
         if (binder == null) {
@@ -70,8 +82,7 @@ final class InputPathEmitter {
                 out.line(present + " = !" + parser + ".readIfNull();");
                 out.beginBlock("if (" + present + ")");
             }
-            out.line(result + " = " + PortableReadEmitter.scalarRead(
-                    parser, plan.value.scalar(), present != null, false) + ";");
+            out.line(result + " = " + reads.readExpression(plan.value, parser) + ";");
             if (present != null) out.endBlock();
             return;
         }

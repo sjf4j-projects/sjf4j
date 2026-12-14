@@ -712,19 +712,27 @@ byte[] require the shared `@Input` parameter annotation to disambiguate from
 ordinary nodes. Explicit `@Input` is also accepted for Reader and InputStream.
 `InputPathCompiler` produces an independent `InputPathPlan`, and
 `InputPathEmitter` generates direct Portable StreamingParser calls. Backend
-(default AUTO) is resolved for JSON only for input methods; node-only interfaces
-never resolve it. D2 supports single-target Name/nonnegative Index paths and
-scalar return types using the shared TypeCompiler and PortableReadEmitter.
+(default AUTO) and format (default JSON) are resolved together only for input
+methods; node-only interfaces never resolve them. JSON and YAML (SnakeYAML
+event parser) use the same Portable path emission. Name/nonnegative Index
+paths bind the selected subtree using the shared TypeCompiler and
+PortableReadEmitter, including their recursive helpers and metadata.
+The Binder R matrix applies to terminal reads (including Scalar, POJO/JOJO,
+Creator, collections/maps/arrays, Optional, ValueCodec, OneOf and external
+nodes); runtime/raw boundaries are restricted to the selected subtree, never
+the whole input. Optional targets distinguish a missing path (Java null) from
+selected JSON null (empty Optional), preserving the node Get absence contract.
 Unselected subtrees are skipped, not materialized. The parser consumes the
 entire document, calls end(), and closes without owning the caller's input.
 Missing or inapplicable traversal returns null; missing/null primitive results
 fail. Repeated matching object names replace the previous result (a later
 missing descendant clears it); malformed or incompatible selected values may
 fail immediately. Writes, Find, negative indexes, dynamic selectors, JSON
-Pointer, root-only paths and non-scalar targets are compile-time errors.
-There is no tree fallback, runtime path interpretation or Native navigator.
-The node representation and modifier support matrices are unchanged. D3
-extends terminal type support; D4 extends selectors.
+Pointer and root-only paths are compile-time errors. Unsupported terminal
+types follow the shared TypeCompiler diagnostics.
+There is no whole-tree fallback, runtime path interpretation or Native navigator.
+The node representation and modifier support matrices are unchanged. D4
+extends selectors.
 
 Compiled unit: typed path access and find traversal. Get/put support
 Name/Index/Param; find additionally supports wildcard, union, slice,

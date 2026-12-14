@@ -1,8 +1,13 @@
 package org.sjf4j.processor.path;
 
 import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.processor.type.TypeNames;
+import org.sjf4j.processor.type.TypePlan;
+
+import java.util.Collection;
 
 /**
  * Resolves access semantics for analyzed Navigator plans before any generated
@@ -13,10 +18,14 @@ final class NavigatorCompiler {
     private final FindCompiler find;
     private final InputPathCompiler input;
 
-    NavigatorCompiler(CompilationContext context, String engine, Backend backend) {
+    NavigatorCompiler(CompilationContext context, String engine, Format format, Backend backend, TypeNames names) {
         this.path = new PathCompiler(context);
         this.find = new FindCompiler(context, engine);
-        this.input = new InputPathCompiler(context, backend);
+        this.input = new InputPathCompiler(context, format, backend, names);
+    }
+
+    Collection<TypePlan> inputHelpers() {
+        return input.helpers();
     }
 
     CompiledMethod compile(NavigatorPlan plan, GeneratedClass generated) {

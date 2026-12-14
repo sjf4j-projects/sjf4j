@@ -1,11 +1,14 @@
 package org.sjf4j.processor.path;
 
 import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.discovery.RegexEngineResolver;
 import org.sjf4j.processor.method.ResolvedMethod;
+import org.sjf4j.processor.type.TypeNames;
+import org.sjf4j.processor.type.TypePlan;
 
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
@@ -50,8 +53,10 @@ public final class NavigatorGenerator {
         CompiledNavigator annotation = type.getAnnotation(CompiledNavigator.class);
         boolean allowFallback = annotation != null && annotation.fallback();
         Backend backend = annotation == null ? Backend.AUTO : annotation.backend();
-        NavigatorCompiler compiler = new NavigatorCompiler(context, engine, backend);
-        NavigatorEmitter emitter = new NavigatorEmitter(context, engine);
+        Format format = annotation == null ? Format.JSON : annotation.format();
+        TypeNames names = new TypeNames(generated.names());
+        NavigatorCompiler compiler = new NavigatorCompiler(context, engine, format, backend, names);
+        NavigatorEmitter emitter = new NavigatorEmitter(context, engine, names);
 
         // Analyze the complete interface before compiling any node accesses.
         List<NavigatorPlan> plans = new java.util.ArrayList<>(methods.size());
@@ -73,6 +78,9 @@ public final class NavigatorGenerator {
             emitter.emit(method, generated);
         }
 
+        for (TypePlan helper : compiler.inputHelpers()) {
+            emitter.emitInputHelper(helper, generated);
+        }
         generated.write();
     }
 
