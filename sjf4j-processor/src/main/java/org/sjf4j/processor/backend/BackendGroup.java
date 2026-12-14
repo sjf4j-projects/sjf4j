@@ -11,16 +11,16 @@ final class BackendGroup {
 
     private final List<BackendDescriptor> backends;
 
-    BackendGroup(List<BackendSpec> backends) {
-        this.backends = Collections.unmodifiableList(new ArrayList<BackendSpec>(backends));
+    BackendGroup(List<BackendDescriptor> backends) {
+        this.backends = Collections.unmodifiableList(new ArrayList<BackendDescriptor>(backends));
     }
 
-    List<BackendSpec> backends() {
+    List<BackendDescriptor> backends() {
         return backends;
     }
 
-    BackendSpec find(Backend backend) {
-        for (BackendSpec spec : backends) {
+    BackendDescriptor find(Backend backend) {
+        for (BackendDescriptor spec : backends) {
             if (spec.backend() == backend) return spec;
         }
         return null;
