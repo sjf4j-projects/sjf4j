@@ -149,12 +149,17 @@ Object ratios are 1.009–1.185x, Array ratios 0.991–1.180x
 | Object delete | 2.527x | 341/1 | 23634/61 |
 
 Myers allocates 85–93% less in these four cases. Disjoint arrays/objects
-remain slower (Indexed/Myers 0.106–0.462x across sizes) and allocate
-more; the bounded search cost is accepted for the explicitly selected
-algorithm. Keep Indexed as default and retain the current per-array
-Myers budgets/fallback. Core jar +4073 B (+0.87%). These are diagnostic
-results, not accepted Full baselines. Keep `PatchDiffBenchmark` and
-`MyersDiffBenchmark` for reproduction; remove temporary A/B workflow.
+remain slower (Indexed/Myers 0.106–0.462x across sizes) in the bounded-search
+cases. Retain the current per-array budgets and Indexed fallback to cap that
+cost. The subsequent 100 KB Fabien Users benchmark showed Myers 2.462x
+relative to Indexed on the edit-heavy workload, with 133 rather than 4,417
+operations. Myers is now the default for `Patches.diff(source, target)`;
+explicit `DiffStrategy.INDEXED` remains available for positional comparison.
+This changes the default policy, not the Myers budgets. See
+[patch-benchmark.md](patch-benchmark.md) for the detailed comparison.
+Core jar +4073 B (+0.87%). These are diagnostic results, not accepted Full
+baselines. Keep `PatchDiffBenchmark` and `MyersDiffBenchmark` for
+reproduction; remove temporary A/B workflow.
 
 ### Compiled ExternalNode native reads — PR #644
 
