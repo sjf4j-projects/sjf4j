@@ -7,7 +7,6 @@ import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.NameMatcher;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
-import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.util.Asserts;
 
 import java.io.IOException;
@@ -51,13 +50,8 @@ public final class Fastjson2Parser extends StreamingParser {
     }
 
     @Override
-    protected NameMatcher createNameMatcher(PropertyInfo[] settableProperties) {
-        return new Fastjson2NameMatcher(settableProperties);
-    }
-
-    @Override
-    protected NameMatcher createNameMatcher(String[] names) {
-        return new Fastjson2NameMatcher(names);
+    public NameMatcher createNameMatcher(String[] names, String[][] aliases) {
+        return new Fastjson2NameMatcher(names, aliases);
     }
 
     /**

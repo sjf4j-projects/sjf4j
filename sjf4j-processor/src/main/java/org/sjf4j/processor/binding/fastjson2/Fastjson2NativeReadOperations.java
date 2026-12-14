@@ -1,4 +1,5 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.binding.fastjson2;
+
 
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.Scalar;
@@ -6,17 +7,17 @@ import org.sjf4j.processor.type.Scalar;
 import org.sjf4j.processor.code.JavaWriter;
 
 /** Native JSONReader ownership for complete statically supported read graphs. */
-final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
+public final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     private static final String SUPPORT = "org.sjf4j.backend.fastjson2.binding.Fastjson2NativeReadSupport";
 
     @Override
-    boolean nativeOnly() {
+    protected boolean nativeOnly() {
         return true;
     }
 
 
     @Override
-    String nativeCodecRead(TypePlan value, String parser) {
+    protected String nativeCodecRead(TypePlan value, String parser) {
         String method;
         switch (nativeCodecConstant(value)) {
             case "UUID_CODEC": method = "readUUID"; break;
@@ -33,7 +34,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    String nativeRawRead(String parser, TypePlan.Kind kind, boolean exactNumbers) {
+    protected String nativeRawRead(String parser, TypePlan.Kind kind, boolean exactNumbers) {
         switch (kind) {
             case RAW_MAP: return SUPPORT + ".readRawObject(" + parser + ")";
             case RAW_LIST: return SUPPORT + ".readRawArray(" + parser + ")";
@@ -43,7 +44,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    void emitNativeMapLoopStart(JavaWriter out, String name) {
+    protected void emitNativeMapLoopStart(JavaWriter out, String name) {
         out.beginBlock("while (!parser.nextIfObjectEnd())");
         out.line("String " + name + " = parser.readFieldName();");
         out.beginBlock("if (" + name + " == null)");
@@ -52,24 +53,24 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    String nativeParserType() {
+    protected String nativeParserType() {
         return "com.alibaba.fastjson2.JSONReader";
     }
 
     @Override
-    String nativeParser(String wrapper) {
+    protected String nativeParser(String wrapper) {
         return wrapper + ".nativeParser()";
     }
 
     @Override
-    void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
+    protected void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
         if (!insideObject) emitStart(out, "nextIfObjectStart", "OBJECT_START", onNull);
         // The shared packed-name emitter refers to nativeParser.
         out.line(nativeParserType() + " nativeParser = parser;");
     }
 
     @Override
-    void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
+    protected void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
         if (!insideArray) emitStart(out, "nextIfArrayStart", "ARRAY_START", onNull);
     }
 
@@ -84,13 +85,13 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    void emitArrayLoopStart(JavaWriter out) {
+    protected void emitArrayLoopStart(JavaWriter out) {
         out.beginBlock("while (!parser.nextIfArrayEnd())");
         out.line(SUPPORT + ".requireArrayElement(parser);");
     }
 
     @Override
-    void emitArrayLoopStart(JavaWriter out, TypePlan element) {
+    protected void emitArrayLoopStart(JavaWriter out, TypePlan element) {
         if (element.scalar() == Scalar.STRING) {
             // A quoted string is already a valid value start. Keep the full
             // boundary check on the null, coercion and malformed-input paths.
@@ -115,12 +116,12 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
+    protected String arrayElementReadExpression(Scalar scalar, boolean primitive, String normalRead) {
         return normalRead;
     }
 
     @Override
-    void emitPeekType(JavaWriter out) {
+    protected void emitPeekType(JavaWriter out) {
         out.line("org.sjf4j.JsonType jsonType;");
         out.beginBlock("switch (parser.current())");
         out.line("case '{': jsonType = org.sjf4j.JsonType.OBJECT; break;");
@@ -134,24 +135,24 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    void emitNullCheck(JavaWriter out, String onNull) {
+    protected void emitNullCheck(JavaWriter out, String onNull) {
         out.beginBlock("if (" + SUPPORT + ".readIfNull(parser))");
         out.line(onNull);
         out.endBlock();
     }
 
     @Override
-    void emitSkip(JavaWriter out, String parser) {
+    protected void emitSkip(JavaWriter out, String parser) {
         out.line(SUPPORT + ".skip(" + parser + ");");
     }
 
     @Override
-    String currentName(String parser) {
+    public String currentName(String parser) {
         return parser + ".getFieldName()";
     }
 
     @Override
-    void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
+    protected void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
         emitPackedObjectLoopStart(out);
         String packed = packedNameMatch(key, endianField);
         if (packed != null) {
@@ -168,17 +169,17 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    void emitPackedFallbackMatch(JavaWriter out, String matcher) {
+    protected void emitPackedFallbackMatch(JavaWriter out, String matcher) {
         out.line("int nameIndex = " + matcher + ".matchName(parser);");
     }
 
     @Override
-    void emitUnexpectedName(JavaWriter out) {
+    protected void emitUnexpectedName(JavaWriter out) {
         out.line("throw new java.io.IOException(\"Unexpected property matcher result \" + nameIndex);");
     }
 
     @Override
-    String nativeCursorScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
+    protected String nativeCursorScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         switch (scalar) {
             case STRING: return parser + ".readString()";
             case CHARACTER:

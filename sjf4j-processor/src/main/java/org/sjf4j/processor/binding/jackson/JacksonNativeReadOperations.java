@@ -1,4 +1,6 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.binding.jackson;
+
+import org.sjf4j.processor.binding.NativeReadOperations;
 
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.Scalar;
@@ -7,7 +9,7 @@ import org.sjf4j.JsonType;
 import org.sjf4j.processor.code.JavaWriter;
 
 /** Cursor operations for generated helpers that own a native Jackson parser. */
-final class JacksonNativeReadOperations extends ReadOperations {
+public final class JacksonNativeReadOperations extends NativeReadOperations {
 
     private static final String MATCHER = "tools.jackson.core.sym.PropertyNameMatcher";
     private final boolean jackson2;
@@ -20,7 +22,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
         this(jackson2, false);
     }
 
-    JacksonNativeReadOperations(boolean jackson2, boolean characterInput) {
+    public JacksonNativeReadOperations(boolean jackson2, boolean characterInput) {
         this.jackson2 = jackson2;
         this.characterInput = characterInput;
         tokenType = jackson2 ? "com.fasterxml.jackson.core.JsonToken" : "tools.jackson.core.JsonToken";
@@ -30,32 +32,32 @@ final class JacksonNativeReadOperations extends ReadOperations {
     }
 
     @Override
-    boolean nativeOnly() {
+    protected boolean nativeOnly() {
         return true;
     }
 
     @Override
-    boolean nativeContainers() {
+    protected boolean nativeContainers() {
         return true;
     }
 
     @Override
-    boolean usesNameMatcher() {
+    public boolean usesNameMatcher() {
         return true;
     }
 
     @Override
-    boolean usesExpectedNameMatch() {
+    public boolean usesExpectedNameMatch() {
         return jackson2;
     }
 
-    @Override boolean nativeEnums() { return true; }
+    @Override protected boolean nativeEnums() { return true; }
 
-    @Override String nativeEnumRead(TypePlan value, String parser) {
+    @Override protected String nativeEnumRead(TypePlan value, String parser) {
         return supportType + ".readEnum(" + parser + ", " + value.type() + ".class)";
     }
 
-    @Override String nativeCodecRead(TypePlan value, String parser) {
+    @Override protected String nativeCodecRead(TypePlan value, String parser) {
         String method;
         switch (nativeCodecConstant(value)) {
             case "UUID_CODEC": method = "readUuid"; break;
@@ -71,7 +73,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return supportType + "." + method + "(" + parser + ")";
     }
 
-    @Override String nativeRawRead(String parser, TypePlan.Kind kind, boolean exactNumbers) {
+    @Override protected String nativeRawRead(String parser, TypePlan.Kind kind, boolean exactNumbers) {
         String method;
         switch (kind) {
             case RAW_MAP: method = "readRawObject"; break;
@@ -82,7 +84,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return supportType + "." + method + "(" + parser + ", " + exactNumbers + ")";
     }
 
-    @Override void emitNativeMapLoopStart(JavaWriter out, String name) {
+    @Override protected void emitNativeMapLoopStart(JavaWriter out, String name) {
         out.beginBlock("while (true)");
         out.line("String " + name + " = parser." + (jackson2 ? "nextFieldName" : "nextName") + "();");
         out.beginBlock("if (" + name + " == null)");
@@ -92,25 +94,25 @@ final class JacksonNativeReadOperations extends ReadOperations {
         out.line("parser.nextToken();");
     }
 
-    @Override void emitNativeRootValueStart(JavaWriter out, String parser) {
+    @Override protected void emitNativeRootValueStart(JavaWriter out, String parser) {
         out.beginBlock("if (" + parser + ".nextToken() == null)");
         out.line("throw new java.io.IOException(\"Expected root value\");");
         out.endBlock();
     }
 
     @Override
-    void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
+    protected void emitObjectStart(JavaWriter out, boolean insideObject, String onNull) {
         if (!insideObject) emitContainerStart(out, JsonType.OBJECT, onNull);
     }
 
     @Override
-    void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
+    protected void emitArrayStart(JavaWriter out, boolean insideArray, String onNull) {
         if (!insideArray) emitContainerStart(out, JsonType.ARRAY, onNull);
     }
 
     /** Establishes the current native value before the consumer's null branch. */
     @Override
-    void emitNullCheck(JavaWriter out, String onNull) {
+    protected void emitNullCheck(JavaWriter out, String onNull) {
         emitPendingToken(out);
         out.beginBlock("if (token == null || token == " + tokenType + ".END_OBJECT || token == " + tokenType + ".END_ARRAY)");
         out.line("throw new java.io.IOException(\"Expected value but was \" + token);");
@@ -128,7 +130,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
     }
 
     @Override
-    void emitPeekType(JavaWriter out) {
+    protected void emitPeekType(JavaWriter out) {
         out.line("org.sjf4j.JsonType jsonType;");
         out.beginBlock("");
         emitPendingToken(out);
@@ -164,7 +166,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     /** Starts a native array loop and rejects unexpected EOF. */
     @Override
-    void emitArrayLoopStart(JavaWriter out) {
+    protected void emitArrayLoopStart(JavaWriter out) {
         out.line(tokenType + " elementToken;");
         out.beginBlock("while ((elementToken = parser.nextToken()) != " + tokenType + ".END_ARRAY)");
         out.beginBlock("if (elementToken == null)");
@@ -174,30 +176,30 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     /** Concrete parser type for a fully native helper. */
     @Override
-    String nativeParserType() {
+    protected String nativeParserType() {
         return jackson2 ? "com.fasterxml.jackson.core.JsonParser" : "tools.jackson.core.JsonParser";
     }
 
     @Override
-    String nativeParser(String wrapper) {
+    protected String nativeParser(String wrapper) {
         return wrapper + ".nativeParser()";
     }
 
     @Override
-    boolean hasSeparateNativeMatcher() {
+    protected boolean hasSeparateNativeMatcher() {
         return !jackson2;
     }
 
     /** Jackson 3 caches its distinct native matcher; Jackson 2 uses the prepared matcher directly. */
     @Override
-    void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
+    protected void emitNativeMatcherField(JavaWriter out, String field, String logicalMatcher) {
         out.line("private static final " + MATCHER + " "
                 + field + " = " + logicalMatcher + ".nativeMatcher();");
     }
 
     /** Begins a native name loop with a pending value, including alias resolution and unknown-name skip. */
     @Override
-    void emitMatchedNameLoopStart(JavaWriter out, String logicalMatcher, String nativeMatcher,
+    protected void emitMatchedNameLoopStart(JavaWriter out, String logicalMatcher, String nativeMatcher,
                                          Runnable unknownName) {
         if (jackson2) {
             emitJackson2NameLoop(out, nativeMatcher, unknownName);
@@ -244,7 +246,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     /** Probe the prepared discriminator on every member; a failed probe already advanced. */
     @Override
-    void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
+    protected void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key, String endianField) {
         if (!jackson2) {
             emitJackson3DiscriminatorLoop(out, matcher);
             return;
@@ -318,19 +320,19 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     /** Skips the current native value, including its descendants. */
     @Override
-    void emitSkip(JavaWriter out, String parser) {
+    protected void emitSkip(JavaWriter out, String parser) {
         out.line(parser + ".skipChildren();");
     }
 
     /** Emits the unexpected matcher result branch. */
     @Override
-    void emitUnexpectedName(JavaWriter out) {
+    protected void emitUnexpectedName(JavaWriter out) {
         out.line("throw new java.io.IOException(\"Unexpected property matcher result \" + nameIndex);");
     }
 
     /** Returns the native scalar expression for the current token. */
     @Override
-    String nativeCursorScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
+    protected String nativeCursorScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         String nullCheck = parser + ".currentToken() == " + tokenType + ".VALUE_NULL";
         switch (scalar) {
             case STRING:

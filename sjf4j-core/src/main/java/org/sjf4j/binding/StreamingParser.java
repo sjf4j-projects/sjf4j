@@ -4,7 +4,6 @@ import org.sjf4j.JsonType;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.exception.BindingException;
-import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.value.FastUuid;
 import org.sjf4j.value.FastOffsetDateTime;
 import org.sjf4j.value.FastInstant;
@@ -76,13 +75,17 @@ public abstract class StreamingParser implements Closeable {
         this.backend = backend;
     }
 
-    protected NameMatcher createNameMatcher(PropertyInfo[] settableProperties) {
-        return new NameMatcher(settableProperties);
-    }
-
-    /** Prepares a matcher for creator parameters and declared properties. */
-    protected NameMatcher createNameMatcher(String[] names) {
-        return new NameMatcher(names);
+    /**
+     * Prepares a reusable matcher for property names and aliases.
+     * The matcher is independent of this parser's input and may be reused
+     * with other parsers of the same backend. Create it outside the hot loop.
+     *
+     * @param names primary member names
+     * @param aliases optional index-aligned aliases, or null
+     * @return a matcher compatible with this parser
+     */
+    public NameMatcher createNameMatcher(String[] names, String[][] aliases) {
+        return new NameMatcher(names, aliases);
     }
 
     /** Prepares one document, leaving its root value pending. */

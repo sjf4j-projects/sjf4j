@@ -77,8 +77,10 @@ The baseline does not alter production code, introduce a new test framework,
 or enforce a machine-readable matrix. The non-Binding final review focuses on concrete semantic boundaries and
 existing generated-code assertions, not exhaustive permutation tests. The new
 probes require CI confirmation. Binding final review adds Creator naming and OneOf streaming codec
-boundary probes; future plan-based reports and CI enforcement remain
-separate work.
+boundary probes. Portable Read extraction uses a single StreamingParser emission path; source assertions require shared StreamingParser matcher creation and name matching, and reject direct backend-specific matcher construction and native cursor acquisition in explicit PORTABLE reads. It is covered by the existing Binder
+conformance, Optional, ExternalNode, OneOf complex-prefix, Native Binding and
+Fastjson2 Native suites; it does not change the semantic matrix. Future
+plan-based reports and CI enforcement remain separate work.
 
 [models]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/SemanticsModels.java
 [baseline]: ../../sjf4j-processor/src/test/java/org/sjf4j/processor/CompiledSemanticsTest.java

@@ -22,7 +22,7 @@ final class BindingCompiler {
     private final CompilationContext context;
     private final TypeCompiler types;
     private final WriteOperations writes;
-    private final ReadOperations nativeOperations;
+    private final NativeReadOperations nativeOperations;
     private final Set<TypePlan> nativeReads = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<TypePlan> writeHelpers = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -30,7 +30,7 @@ final class BindingCompiler {
                     CompiledMetadata metadata, BindingBackendPlan backend) {
         this.context = context;
         this.writes = backend.writeOperations();
-        this.nativeOperations = backend.readOperations().nativeOperations();
+        this.nativeOperations = backend.readOperations() == null ? null : backend.readOperations().nativeOperations();
         this.types = new TypeCompiler(context, names, metadata, writes.directOutput(), writes.bufferedOutput());
     }
 
