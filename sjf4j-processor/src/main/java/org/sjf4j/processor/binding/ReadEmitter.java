@@ -4,6 +4,7 @@ import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.Scalar;
+import org.sjf4j.processor.type.PortableReadEmitter;
 
 import org.sjf4j.JsonType;
 
@@ -957,11 +958,11 @@ final class ReadEmitter {
         }
         out.endBlock();
         out.line("case STRING: return " + cast + adapter + ".createValueNode("
-                + cursor.scalarRead("parser", Scalar.STRING, false, exactNumbers) + ");");
+                + scalarRead("parser", Scalar.STRING, false, cursor) + ");");
         out.line("case NUMBER: return " + cast + adapter + ".createValueNode("
-                + cursor.scalarRead("parser", Scalar.NUMBER, false, exactNumbers) + ");");
+                + scalarRead("parser", Scalar.NUMBER, false, cursor) + ");");
         out.line("case BOOLEAN: return " + cast + adapter + ".createValueNode("
-                + cursor.scalarRead("parser", Scalar.BOOLEAN, true, exactNumbers) + ");");
+                + scalarRead("parser", Scalar.BOOLEAN, true, cursor) + ");");
         out.beginBlock("case OBJECT:");
         if (cursor.nativeOnly()) cursor.emitObjectStart(out, false, "return null;");
         else cursor.emitKnownContainerStart(out, JsonType.OBJECT);
@@ -1043,6 +1044,12 @@ final class ReadEmitter {
         operations.emitLogicalObjectStart(out, "return null;");
     }
 
+    private String scalarRead(String parser, Scalar scalar, boolean primitive, ReadOperations cursor) {
+        return cursor.nativeOnly()
+                ? cursor.nativeCursorScalarRead(parser, scalar, primitive, exactNumbers)
+                : PortableReadEmitter.scalarRead(parser, scalar, primitive, exactNumbers);
+    }
+
     private String readExpression(TypePlan value, String parser) {
         return readExpression(value, parser, operations);
     }
@@ -1054,7 +1061,7 @@ final class ReadEmitter {
         }
 
         Scalar scalar = value.scalar();
-        if (scalar != null) return cursor.scalarRead(parser, scalar, value.primitive(), exactNumbers);
+        if (scalar != null) return scalarRead(parser, scalar, value.primitive(), cursor);
         if (cursor.nativeOnly()) {
             if (value.kind() == TypePlan.Kind.ENUM && cursor.nativeEnums()) {
                 String expression = cursor.nativeEnumRead(value, parser);
@@ -1065,7 +1072,7 @@ final class ReadEmitter {
                     if (cursor.nativeCodecConstant(value) != null) return cursor.nativeCodecRead(value, parser);
                     Scalar rawScalar = value.codecRawScalar();
                     String raw = rawScalar != null
-                            ? cursor.scalarRead(parser, rawScalar, false, exactNumbers)
+                            ? cursor.nativeCursorScalarRead(parser, rawScalar, false, exactNumbers)
                             : cursor.nativeRawRead(parser, value.codecRawContainer(context.typeUtils), exactNumbers);
                     String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
                     return "(" + value.type() + ") " + info + ".rawToValue(" + raw + ")";
@@ -1089,7 +1096,7 @@ final class ReadEmitter {
                     String rawClass = value.codecRawType().toString();
                     scalarRead = "(" + info + ".rawClazz == "
                             + rawClass + ".class ? " + info
-                            + ".rawToValue(" + operations.scalarRead(parser, rawScalar, false, exactNumbers) + ") : "
+                            + ".rawToValue(" + PortableReadEmitter.scalarRead(parser, rawScalar, false, exactNumbers) + ") : "
                             + runtimeRead + ")";
                 }
                 // The selected codec owns its streaming path. Preserve the
@@ -1111,8 +1118,7 @@ final class ReadEmitter {
 
             case ENUM:
                 if (enums != null) return enums.readExpression(value, parser);
-                return "(" + value.type() + ") " + STREAMING_IO + ".readEnum(" + parser + ", "
-                        + value.type() + ".class, " + readConfig() + ")";
+                return PortableReadEmitter.enumRead(parser, value.type().toString(), exactNumbers);
 
             case ONE_OF:
                 if (value.oneOfKey() != null || value.oneOfByJsonType()) return names.primaryHelper(value) + "(" + parser + ")";

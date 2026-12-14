@@ -330,7 +330,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     /** Returns the native scalar expression for the current token. */
     @Override
-    String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
+    String nativeCursorScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         String nullCheck = parser + ".currentToken() == " + tokenType + ".VALUE_NULL";
         switch (scalar) {
             case STRING:

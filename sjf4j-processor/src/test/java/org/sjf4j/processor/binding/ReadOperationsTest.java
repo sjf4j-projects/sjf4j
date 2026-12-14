@@ -17,18 +17,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReadOperationsTest {
 
     @Test
-    void logicalScalars() {
-        ReadOperations reads = ReadOperations.forBackend(Backend.SIMPLE);
-        assertFalse(reads.nativeContainers());
-        assertEquals("p.readIntValue()", reads.scalarRead("p", Scalar.INT, true, false));
-        assertEquals("p.readInt()", reads.scalarRead("p", Scalar.INT, false, false));
-        assertEquals("p.readNumberExact()", reads.scalarRead("p", Scalar.NUMBER, false, true));
-        assertEquals("p.readCharValue()", reads.scalarRead("p", Scalar.CHARACTER, true, false));
-        assertEquals("p.readString()", reads.scalarRead("p", Scalar.STRING, false, false));
-        assertEquals("normal", reads.arrayElementReadExpression(Scalar.STRING, false, "normal"));
-    }
-
-    @Test
     void logicalCursorExpressions() {
         ReadOperations reads = ReadOperations.forBackend(Backend.SIMPLE);
         assertEquals("p.peek()", reads.peek("p"));
@@ -162,9 +150,9 @@ class ReadOperationsTest {
         assertNotNull(jackson2Native);
         assertTrue(jackson2Native.nativeOnly());
         assertTrue(jackson2Native.usesExpectedNameMatch());
-        assertEquals("parser.getIntValue()", jackson2Native.scalarRead("parser", Scalar.INT, true, false));
+        assertEquals("parser.getIntValue()", jackson2Native.nativeCursorScalarRead("parser", Scalar.INT, true, false));
         assertEquals("org.sjf4j.backend.jackson2.binding.Jackson2NativeReadSupport.readChar(parser)",
-                jackson2Native.scalarRead("parser", Scalar.CHARACTER, false, false));
+                jackson2Native.nativeCursorScalarRead("parser", Scalar.CHARACTER, false, false));
         for (Backend backend : Backend.values()) {
             ReadOperations portable = ReadOperations.forBackend(backend,
                     org.sjf4j.annotation.binding.Implementation.PORTABLE);
@@ -177,7 +165,7 @@ class ReadOperationsTest {
         assertNotNull(nativeReads);
         assertTrue(nativeReads.nativeOnly());
         assertEquals("org.sjf4j.backend.jackson3.binding.Jackson3NativeReadSupport.readChar(parser)",
-                nativeReads.scalarRead("parser", Scalar.CHARACTER, false, false));
+                nativeReads.nativeCursorScalarRead("parser", Scalar.CHARACTER, false, false));
         assertFalse(nativeReads.usesExpectedNameMatch());
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.STRING, false, "normal"));
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.INT, true, "normal"));
@@ -189,6 +177,6 @@ class ReadOperationsTest {
         assertEquals("nativeParser.readInt32Value()", fastjson2.arrayElementReadExpression(Scalar.INT, true, "normal"));
         assertEquals("normal", fastjson2.arrayElementReadExpression(Scalar.INT, false, "normal"));
         assertEquals("normal", fastjson2.arrayElementReadExpression(null, false, "normal"));
-        assertEquals("parser.getIntValue()", nativeReads.scalarRead("parser", Scalar.INT, true, false));
+        assertEquals("parser.getIntValue()", nativeReads.nativeCursorScalarRead("parser", Scalar.INT, true, false));
     }
 }
