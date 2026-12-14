@@ -10,13 +10,17 @@ import java.lang.annotation.Target;
  * interface implementation.
  *
  * <p>
- * The first method parameter is the root object. Additional parameters may be
+ * For node navigation the first method parameter is the root object. Additional parameters may be
  * referenced from the path as {@code {name}} placeholders: {@code String}
  * parameters address object keys and {@code int} parameters address array/list
  * indexes. The method return type must be assignable from the resolved path
  * value type. When the resolved value type is {@code Object}, generated code
  * may use strict {@code Nodes.toXxx}, {@code Nodes.to(..., Class)}, or a cached
  * {@code TypeReference} conversion to satisfy the declared return type.</p>
+ *
+ * <p>A parameter annotated with {@link org.sjf4j.annotation.Input} selects
+ * serialized input navigation. That compilation mode is under development and
+ * currently rejected until streaming path emission is available.</p>
  *
  * <p>Missing object/array parents return {@code null} for reference return
  * types. Primitive return types cannot represent missing values, so generated

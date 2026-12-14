@@ -1,5 +1,6 @@
 package org.sjf4j.processor.path;
 
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -46,12 +47,11 @@ public final class NavigatorGenerator {
         GeneratedClass generated = GeneratedClass.forInterface(context, type);
         String engine = RegexEngineResolver.resolve(context, type, RegexEngineResolver.PATH_DEFAULT);
         if (engine == null) return;
-        NavigatorCompiler compiler = new NavigatorCompiler(context, engine);
-        NavigatorEmitter emitter = new NavigatorEmitter(context, engine);
-
-
         CompiledNavigator annotation = type.getAnnotation(CompiledNavigator.class);
         boolean allowFallback = annotation != null && annotation.fallback();
+        Backend backend = annotation == null ? Backend.AUTO : annotation.backend();
+        NavigatorCompiler compiler = new NavigatorCompiler(context, engine, backend);
+        NavigatorEmitter emitter = new NavigatorEmitter(context, engine);
 
         // Analyze the complete interface before compiling any node accesses.
         List<NavigatorPlan> plans = new java.util.ArrayList<>(methods.size());

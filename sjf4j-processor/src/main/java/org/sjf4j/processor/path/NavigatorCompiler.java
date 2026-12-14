@@ -1,5 +1,6 @@
 package org.sjf4j.processor.path;
 
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 
@@ -10,10 +11,12 @@ import org.sjf4j.processor.code.GeneratedClass;
 final class NavigatorCompiler {
     private final PathCompiler path;
     private final FindCompiler find;
+    private final InputPathCompiler input;
 
-    NavigatorCompiler(CompilationContext context, String engine) {
+    NavigatorCompiler(CompilationContext context, String engine, Backend backend) {
         this.path = new PathCompiler(context);
         this.find = new FindCompiler(context, engine);
+        this.input = new InputPathCompiler(context, backend);
     }
 
     CompiledMethod compile(NavigatorPlan plan, GeneratedClass generated) {
@@ -25,6 +28,10 @@ final class NavigatorCompiler {
             case FIND:
                 return CompiledMethod.find(find.compile(plan.method, generated,
                         plan.expression, plan.allowFallback));
+            case INPUT_GET:
+            case INPUT_FIND:
+                input.compile(plan, generated);
+                return null;
             default:
                 throw new AssertionError(plan.kind);
         }
