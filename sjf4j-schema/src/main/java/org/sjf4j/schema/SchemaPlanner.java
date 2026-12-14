@@ -780,14 +780,14 @@ public final class SchemaPlanner {
 
     /**
      * Optional compatibility for explicit JSON Pointers into non-schema keywords.
-     * Only a miss reaches this method. Neither published fragment indexes nor
-     * validation-time evaluators are modified.
+     * Only a miss reaches this method. Nested misses are deliberately unsupported:
+     * references from the fallback target must resolve through the normal indexes.
+     * Neither published fragment indexes nor validation-time evaluators are modified.
      */
     private static SchemaPlan _resolveUnindexedFragment(SchemaPlan root, String fragment,
                                                         PlanningContext context) {
-        if (fragment == null || !fragment.startsWith("/") || root.resource == null) return null;
-        SchemaPlan existing = context.findUnindexedPlan(root, fragment);
-        if (existing != null) return existing;
+        if (context.resolvingUnindexedFragment || fragment == null
+                || !fragment.startsWith("/") || root.resource == null) return null;
 
         // The longest recognized ancestor supplies the effective dialect,
         // vocabulary and resource base, including embedded resource boundaries.
@@ -798,7 +798,6 @@ public final class SchemaPlanner {
             if (slash <= 0) break;
             prefix = prefix.substring(0, slash);
             SchemaPlan candidate = root.findFragment(prefix);
-            if (candidate == null) candidate = context.findUnindexedPlan(root, prefix);
             if (candidate == null) continue;
             ancestor = candidate;
             break;
@@ -831,15 +830,14 @@ public final class SchemaPlanner {
         int refStart = context.refEvaluators.size();
         int dynamicRefStart = context.dynamicRefEvaluators.size();
         context.enter();
+        context.resolvingUnindexedFragment = true;
         try {
             SchemaPlan plan = _buildNodePlan(node, root.resource, pointer.tail(),
                     anchors, dynamicAnchors, paths, context, ancestor.dialect, ancestor.vocabulary);
-            // Publish only to this operation before binding: a self-reference
-            // or mutual reference must see the very same target plan.
-            context.rememberUnindexedPlans(root, paths);
             _bindDeferredRefs(context, refStart, dynamicRefStart);
             return plan;
         } finally {
+            context.resolvingUnindexedFragment = false;
             context.clearRefs(refStart, dynamicRefStart);
             context.leave();
         }

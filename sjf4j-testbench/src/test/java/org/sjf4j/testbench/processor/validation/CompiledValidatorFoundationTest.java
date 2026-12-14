@@ -302,7 +302,7 @@ class CompiledValidatorFoundationTest {
     @CompiledValidator(fallback = false)
     public interface UnindexedPointerValidator {
         @ValidJsonSchema("{\"$ref\":\"#/unknown~1keyword\",\"unknown/keyword\":"
-                + "{\"$ref\":\"#/examples/0\"},\"examples\":[{\"type\":\"string\",\"minLength\":4}]}")
+                + "{\"$ref\":\"#/$defs/text\"},\"$defs\":{\"text\":{\"type\":\"string\",\"minLength\":4}}}")
         boolean valid(String value);
     }
 

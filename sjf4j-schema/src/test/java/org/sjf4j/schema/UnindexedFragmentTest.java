@@ -13,11 +13,16 @@ class UnindexedFragmentTest {
     void explicitPointersIntoUnknownKeywordsAndExamples() {
         SchemaPlan plan = JsonSchema.fromJson(
                 "{\"properties\":{\"bar\":{\"$ref\":\"#/properties/foo/unknown~1keyword\"},"
-                        + "\"foo\":{\"unknown/keyword\":{\"$ref\":\"#/examples/0\"}}},"
-                        + "\"examples\":[{\"type\":\"integer\"}]}").formulate();
+                        + "\"foo\":{\"unknown/keyword\":{\"$ref\":\"#/$defs/int\"}}},"
+                        + "\"$defs\":{\"int\":{\"type\":\"integer\"}}}").formulate();
         assertTrue(plan.isValid(Map.of("bar", 1)));
         assertFalse(plan.isValid(Map.of("bar", "1")));
         assertNull(plan.findFragment("/properties/foo/unknown~1keyword"));
+
+        SchemaPlan example = JsonSchema.fromJson(
+                "{\"$ref\":\"#/examples/0\",\"examples\":[{\"type\":\"integer\"}]}").formulate();
+        assertTrue(example.isValid(1));
+        assertFalse(example.isValid("1"));
     }
 
     @Test
@@ -30,12 +35,36 @@ class UnindexedFragmentTest {
     }
 
     @Test
-    void recursiveUnindexedTargetsAreBoundBeforeValidation() {
-        SchemaPlan plan = JsonSchema.fromJson(
-                "{\"$ref\":\"#/unknown\",\"unknown\":{\"type\":\"object\","
-                        + "\"properties\":{\"child\":{\"$ref\":\"#/unknown\"}}}}").formulate();
-        assertTrue(plan.isValid(Map.of("child", Map.of("child", Map.of()))));
-        assertFalse(plan.isValid(Map.of("child", 1)));
+    void nestedFallbackAndUnindexedAnchorsAreUnsupported() {
+        for (String ref : new String[]{"#/unknown", "#/other", "#node"}) {
+            JsonSchema schema = JsonSchema.fromJson(
+                    "{\"$ref\":\"#/unknown\",\"unknown\":{\"$anchor\":\"node\",\"type\":\"object\","
+                            + "\"properties\":{\"child\":{\"$ref\":\"" + ref + "\"}}},"
+                            + "\"other\":{\"type\":\"integer\"}}");
+            SchemaException error = assertThrows(SchemaException.class, schema::formulate);
+            assertTrue(error.getMessage().contains("cannot resolve schema fragment"));
+        }
+    }
+
+    @Test
+    void siblingMissesAreIndependentOfReferenceOrder() {
+        for (String first : new String[]{"#/unknown", "#/unknown/child"}) {
+            String second = first.equals("#/unknown") ? "#/unknown/child" : "#/unknown";
+            SchemaPlan plan = JsonSchema.fromJson(
+                    "{\"allOf\":[{\"$ref\":\"" + first + "\"},{\"$ref\":\"" + second + "\"}],"
+                            + "\"$defs\":{\"int\":{\"type\":\"integer\"}},"
+                            + "\"unknown\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\","
+                            + "\"child\":{\"$ref\":\"#/$defs/int\",\"type\":\"boolean\"}}}").formulate();
+            // The unindexed parent is not a recognized schema ancestor,
+            // regardless of whether a sibling ref has already selected it.
+            assertFalse(plan.isValid(1));
+            assertFalse(plan.isValid(true));
+        }
+        SchemaPlan repeated = JsonSchema.fromJson(
+                "{\"allOf\":[{\"$ref\":\"#/unknown\"},{\"$ref\":\"#/unknown\"}],"
+                        + "\"unknown\":{\"type\":\"integer\"}}").formulate();
+        assertTrue(repeated.isValid(1));
+        assertFalse(repeated.isValid("1"));
     }
 
     @Test
