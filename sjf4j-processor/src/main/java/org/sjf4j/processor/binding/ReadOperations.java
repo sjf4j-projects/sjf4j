@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.Scalar;
+
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.Implementation;
@@ -44,18 +47,18 @@ class ReadOperations {
     }
 
     /** Identity for a specialized built-in read; null selects the ordinary raw codec path when eligible. */
-    String nativeCodecConstant(BindingValue value) { return nativeOnly() ? value.standardStringCodec() : null; }
+    String nativeCodecConstant(TypePlan value) { return nativeOnly() ? value.standardStringCodec() : null; }
 
-    String nativeCodecRead(BindingValue value, String parser) {
+    String nativeCodecRead(TypePlan value, String parser) {
         throw new UnsupportedOperationException("No native codec read");
     }
 
-    String nativeRawRead(String parser, BindingValue.Kind kind, boolean exactNumbers) {
+    String nativeRawRead(String parser, TypePlan.Kind kind, boolean exactNumbers) {
         throw new UnsupportedOperationException("No native raw read");
     }
 
     /** Native enum expression; null selects the backend's generated enum helper. */
-    String nativeEnumRead(BindingValue value, String parser) { return null; }
+    String nativeEnumRead(TypePlan value, String parser) { return null; }
 
     /** Jackson positions a physical token before a scalar/raw root read. */
     void emitNativeRootValueStart(JavaWriter out, String parser) {}
@@ -144,7 +147,7 @@ class ReadOperations {
     }
 
     /** Allows a cursor to avoid redundant checks when the child owns its boundary. */
-    void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+    void emitArrayLoopStart(JavaWriter out, TypePlan element) {
         emitArrayLoopStart(out);
     }
 

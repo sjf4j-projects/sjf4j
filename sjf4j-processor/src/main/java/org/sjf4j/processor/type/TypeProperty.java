@@ -1,4 +1,4 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.type;
 
 import org.sjf4j.processor.property.PropertyAccess;
 import org.sjf4j.util.Asserts;
@@ -6,18 +6,18 @@ import org.sjf4j.util.Asserts;
 /**
  * One compiled POJO property for a read or write binding.
  */
-final class BindingProperty {
+public final class TypeProperty {
 
     private final String name;
     private final String[] aliases;
     private final PropertyAccess access;
     private final String constantString;
-    private final BindingValue value;
+    private final TypePlan value;
     private final int creatorIndex;
     private final int creatorCount;
     private final int pendingIndex;
 
-    BindingProperty(String name, String[] aliases, PropertyAccess access, BindingValue value) {
+    TypeProperty(String name, String[] aliases, PropertyAccess access, TypePlan value) {
         this.name = Asserts.notNull(name, "name");
         this.aliases = Asserts.notNull(aliases, "aliases");
         this.access = Asserts.notNull(access, "access");
@@ -28,7 +28,7 @@ final class BindingProperty {
         this.pendingIndex = -1;
     }
 
-    BindingProperty(String name, String[] aliases, BindingValue value,
+    TypeProperty(String name, String[] aliases, TypePlan value,
                     int creatorIndex, int creatorCount) {
         this.name = Asserts.notNull(name, "name");
         this.aliases = Asserts.notNull(aliases, "aliases");
@@ -41,8 +41,8 @@ final class BindingProperty {
     }
 
     /** A settable property that must wait until the creator returns. */
-    BindingProperty(String name, String[] aliases, PropertyAccess access,
-                    BindingValue value, int pendingIndex) {
+    TypeProperty(String name, String[] aliases, PropertyAccess access,
+                    TypePlan value, int pendingIndex) {
         this.name = Asserts.notNull(name, "name");
         this.aliases = Asserts.notNull(aliases, "aliases");
         this.access = Asserts.notNull(access, "access");
@@ -54,7 +54,7 @@ final class BindingProperty {
     }
 
     /** Inaccessible compile-time String constant on a mapped OneOf subtype. */
-    BindingProperty(String name, String constantString, BindingValue value) {
+    TypeProperty(String name, String constantString, TypePlan value) {
         this.name = Asserts.notNull(name, "name");
         this.aliases = new String[0];
         this.access = null;
@@ -65,35 +65,35 @@ final class BindingProperty {
         this.pendingIndex = -1;
     }
 
-    String constantString() {
+    public String constantString() {
         return constantString;
     }
 
-    int pendingIndex() {
+    public int pendingIndex() {
         return pendingIndex;
     }
 
-    String name() {
+    public String name() {
         return name;
     }
 
-    String[] aliases() {
+    public String[] aliases() {
         return aliases;
     }
 
-    int creatorIndex() {
+    public int creatorIndex() {
         return creatorIndex;
     }
 
-    int creatorCount() {
+    public int creatorCount() {
         return creatorCount;
     }
 
-    PropertyAccess access() {
+    public PropertyAccess access() {
         return access;
     }
 
-    BindingValue value() {
+    public TypePlan value() {
         return value;
     }
 }

@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeNames;
+
 import org.sjf4j.processor.backend.BackendDescriptor;
 import org.sjf4j.processor.backend.BackendResolutionException;
 import org.sjf4j.processor.backend.BackendResolver;
@@ -73,7 +76,7 @@ public final class BindingGenerator {
 
         backend.configureBinder(generated, exactNumbers);
 
-        BindingNames bindingNames = new BindingNames(generated.names());
+        TypeNames bindingNames = new TypeNames(generated.names());
         BindingCompiler compiler = new BindingCompiler(
                 context, bindingNames, context.metadata, backend);
         List<BindingCompiler.CompiledMethod> compiled =
@@ -91,13 +94,13 @@ public final class BindingGenerator {
 
         compiler.planExecution(compiled, includeNulls);
 
-        BindingEmitter emitter = new BindingEmitter(context, backend, bindingNames, includeNulls, exactNumbers);
+        BindingEmitter emitter = new BindingEmitter(context, backend, bindingNames, compiler, includeNulls, exactNumbers);
 
         for (BindingCompiler.CompiledMethod method : compiled) {
             emitter.emitMethod(method, generated);
         }
 
-        for (BindingValue helper : compiler.helpers()) {
+        for (TypePlan helper : compiler.helpers()) {
             emitter.emitHelper(helper, generated);
         }
 

@@ -1,5 +1,7 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.Scalar;
+
 import org.sjf4j.processor.code.JavaWriter;
 
 /** Fastjson2 native output instructions for a UTF-8 or UTF-16 writer. */

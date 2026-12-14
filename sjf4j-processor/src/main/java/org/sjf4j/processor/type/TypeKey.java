@@ -1,17 +1,17 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.type;
 
 import java.util.Objects;
 
-/** Cache identity within a single compiled binder interface. */
-final class BindingKey {
+/** Cache identity within a single type compilation. */
+final class TypeKey {
 
-    private final BindingPlan.Direction direction;
+    private final TypePlan.Direction direction;
     private final String type;
     private final String format;
     private final String pattern;
     private final boolean inlineOneOf;
 
-    BindingKey(BindingPlan.Direction direction, String type, String format,
+    TypeKey(TypePlan.Direction direction, String type, String format,
                String pattern, boolean inlineOneOf) {
         this.direction = direction;
         this.type = type;
@@ -23,8 +23,8 @@ final class BindingKey {
     @Override
     public boolean equals(Object other) {
         if (this == other) return true;
-        if (!(other instanceof BindingKey)) return false;
-        BindingKey key = (BindingKey) other;
+        if (!(other instanceof TypeKey)) return false;
+        TypeKey key = (TypeKey) other;
         return direction == key.direction && inlineOneOf == key.inlineOneOf
                 && type.equals(key.type)
                 && Objects.equals(format, key.format)

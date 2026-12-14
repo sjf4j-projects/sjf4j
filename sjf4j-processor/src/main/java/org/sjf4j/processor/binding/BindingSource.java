@@ -1,5 +1,7 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+
 import org.sjf4j.processor.code.MethodSignature;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
@@ -38,7 +40,7 @@ final class BindingSource {
         out.endBlock();
 
         out.beginBlock("catch (Exception " + failure + ")");
-        if (plan.direction() == BindingPlan.Direction.READ_FROM) {
+        if (plan.direction() == TypePlan.Direction.READ_FROM) {
             out.line("throw new org.sjf4j.exception.BindingException("
                     + JavaWriter.stringLiteral("failed to read node as '" + diagnosticTypeName(plan.valueType()) + "'")
                     + ", " + failure + ");");

@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.Scalar;
+
 import org.sjf4j.JsonType;
 import org.sjf4j.processor.code.JavaWriter;
 
@@ -48,11 +51,11 @@ final class JacksonNativeReadOperations extends ReadOperations {
 
     @Override boolean nativeEnums() { return true; }
 
-    @Override String nativeEnumRead(BindingValue value, String parser) {
+    @Override String nativeEnumRead(TypePlan value, String parser) {
         return supportType + ".readEnum(" + parser + ", " + value.type() + ".class)";
     }
 
-    @Override String nativeCodecRead(BindingValue value, String parser) {
+    @Override String nativeCodecRead(TypePlan value, String parser) {
         String method;
         switch (nativeCodecConstant(value)) {
             case "UUID_CODEC": method = "readUuid"; break;
@@ -68,7 +71,7 @@ final class JacksonNativeReadOperations extends ReadOperations {
         return supportType + "." + method + "(" + parser + ")";
     }
 
-    @Override String nativeRawRead(String parser, BindingValue.Kind kind, boolean exactNumbers) {
+    @Override String nativeRawRead(String parser, TypePlan.Kind kind, boolean exactNumbers) {
         String method;
         switch (kind) {
             case RAW_MAP: method = "readRawObject"; break;

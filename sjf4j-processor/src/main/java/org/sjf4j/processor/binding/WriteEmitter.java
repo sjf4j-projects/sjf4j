@@ -1,5 +1,10 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeProperty;
+import org.sjf4j.processor.type.TypeNames;
+import org.sjf4j.processor.type.Scalar;
+
 import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameHints;
@@ -19,49 +24,51 @@ final class WriteEmitter {
 
     private final BindingBackendPlan backend;
     private final WriteOperations ops;
-    private final BindingNames names;
+    private final TypeNames names;
+    private final BindingCompiler compiler;
     private final boolean includeNulls;
     private boolean byteOutput;
     private boolean characterOutput;
 
-    private final Map<String, BindingValue> enumFields = new LinkedHashMap<>();
+    private final Map<String, TypePlan> enumFields = new LinkedHashMap<>();
 
-    WriteEmitter(BindingBackendPlan backend, BindingNames names, boolean includeNulls) {
+    WriteEmitter(BindingBackendPlan backend, TypeNames names, BindingCompiler compiler, boolean includeNulls) {
         this.backend = backend;
         this.ops = backend.writeOperations();
         this.names = names;
+        this.compiler = compiler;
         this.includeNulls = includeNulls;
     }
 
-    void registerEnums(BindingValue root) {
+    void registerEnums(TypePlan root) {
         if (!ops.encodedEnums()) return;
-        Set<BindingValue> seen = Collections.newSetFromMap(
+        Set<TypePlan> seen = Collections.newSetFromMap(
                 new IdentityHashMap<>());
         registerEnums(root, seen);
     }
 
-    private void registerEnums(BindingValue value, Set<BindingValue> seen) {
+    private void registerEnums(TypePlan value, Set<TypePlan> seen) {
         if (value == null || !seen.add(value)
-                || value.direction() != BindingPlan.Direction.WRITE_TO) return;
-        if (value.kind() == BindingValue.Kind.ENUM) {
+                || value.direction() != TypePlan.Direction.WRITE_TO) return;
+        if (value.kind() == TypePlan.Kind.ENUM) {
             String type = value.type().toString();
             if (!enumFields.containsKey(type)) enumFields.put(type, value);
         }
-        for (BindingProperty property : value.properties()) registerEnums(property.value(), seen);
+        for (TypeProperty property : value.properties()) registerEnums(property.value(), seen);
         registerEnums(value.elementValue(), seen);
         registerEnums(value.mapValue(), seen);
-        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) registerEnums(subtype.compiled, seen);
+        for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) registerEnums(subtype.compiled, seen);
     }
 
-    private String enumField(BindingValue value, WriteOperations cursor) {
+    private String enumField(TypePlan value, WriteOperations cursor) {
         if (!cursor.encodedEnums()) return null;
         if (!enumFields.containsKey(value.type().toString()))
             throw new IllegalStateException("Unregistered Enum: " + value.type());
         String mode = cursor.modeSuffix();
         return mode.isEmpty()
-                ? names.enumField(value.type(), "encoded", BindingNames.fieldType(value.type()) + "_ENUM")
+                ? names.enumField(value.type(), "encoded", TypeNames.fieldType(value.type()) + "_ENUM")
                 : names.enumField(value.type(), "encoded:" + mode,
-                        BindingNames.fieldType(value.type()) + "_ENUM_" + BindingNames.upperSnake(mode));
+                        TypeNames.fieldType(value.type()) + "_ENUM_" + TypeNames.upperSnake(mode));
     }
 
     boolean includeNulls() {
@@ -80,7 +87,7 @@ final class WriteEmitter {
     boolean hasEnumFields() { return !enumFields.isEmpty(); }
 
     void registerEnumFields(GeneratedClass generated) {
-        for (BindingValue value : enumFields.values()) {
+        for (TypePlan value : enumFields.values()) {
             if (ops.bufferedOutput()) {
                 if (byteOutput) registerEnumField(generated, value, ops.forOutput(true));
                 if (characterOutput) registerEnumField(generated, value, ops.forOutput(false));
@@ -90,11 +97,11 @@ final class WriteEmitter {
         }
     }
 
-    private void registerEnumField(GeneratedClass generated, BindingValue value, WriteOperations cursor) {
+    private void registerEnumField(GeneratedClass generated, TypePlan value, WriteOperations cursor) {
         String mode = cursor.modeSuffix();
         String field = enumField(value, cursor);
         String init = names.enumHelper(value.type(), mode.isEmpty() ? "writeInit" : "init:" + mode,
-                "init" + BindingNames.simpleType(value.type()) + mode + "Enum");
+                "init" + TypeNames.simpleType(value.type()) + mode + "Enum");
         generated.addHelper(field, out -> cursor.emitEnumField(out, value.type().toString(), field, init));
     }
 
@@ -110,24 +117,24 @@ final class WriteEmitter {
         return ops.usesCompiledNames();
     }
 
-    void prepareCompiledNames(BindingValue value) {
+    void prepareCompiledNames(TypePlan value) {
         int index = 0;
-        for (BindingProperty property : value.properties()) {
-            String hint = BindingNames.fieldType(value.type()) + "_" + BindingNames.upperSnake(property.name());
+        for (TypeProperty property : value.properties()) {
+            String hint = TypeNames.fieldType(value.type()) + "_" + TypeNames.upperSnake(property.name());
             int position = index++;
             names.field(value, "prepared:" + position, hint);
         }
     }
 
-    void registerCompiledNames(GeneratedClass generated, BindingValue value) {
+    void registerCompiledNames(GeneratedClass generated, TypePlan value) {
         int index = 0;
-        for (BindingProperty property : value.properties()) {
+        for (TypeProperty property : value.properties()) {
             String field = compiledNameField(value, index++);
             generated.addHelper(field, out -> ops.emitCompiledName(out, field, property.name()));
         }
     }
 
-    String compiledNameField(BindingValue value, int index) {
+    String compiledNameField(TypePlan value, int index) {
         return names.preparedName(value, index);
     }
 
@@ -229,7 +236,7 @@ final class WriteEmitter {
 
     private void emitWriteBody(JavaWriter out, BindingCompiler.CompiledMethod compiled, String source,
                                String generator, NameAllocator names) {
-        BindingValue value = compiled.value();
+        TypePlan value = compiled.value();
         ops.start(out, generator);
 
         // A root codec owns its raw representation; its raw writer applies
@@ -241,7 +248,7 @@ final class WriteEmitter {
             String nativeGenerator = null;
             String item = "item";
             if (ops.nativeOutput() && (value.helperRequired()
-                    ? value.writeHelper() && StructuralWriteEmitter.needsNativeGenerator(value)
+                    ? compiler.writeHelper(value) && StructuralWriteEmitter.needsNativeGenerator(value)
                     : StructuralWriteEmitter.needsNativeValue(value, ops, false))) {
                 nativeGenerator = names.newName("nativeGenerator");
                 ops.emitNativeGenerator(out, generator, nativeGenerator);
@@ -254,7 +261,7 @@ final class WriteEmitter {
     }
 
     /** Buffer-backed native outputs publish only after successful serialization. */
-    private void emitBufferedMethod(JavaWriter out, BindingValue value, String source, String target,
+    private void emitBufferedMethod(JavaWriter out, TypePlan value, String source, String target,
                                     BindingPlan.WriteOutput output, NameAllocator locals) {
         boolean utf8 = output == BindingPlan.WriteOutput.BYTES
                 || output == BindingPlan.WriteOutput.OUTPUT_STREAM;
@@ -295,7 +302,7 @@ final class WriteEmitter {
         }
     }
 
-    void registerHelpers(GeneratedClass generated, BindingValue value) {
+    void registerHelpers(GeneratedClass generated, TypePlan value) {
         if (ops.bufferedOutput()) {
             if (byteOutput) registerHelper(generated, value, ops.forOutput(true));
             if (characterOutput) registerHelper(generated, value, ops.forOutput(false));
@@ -304,29 +311,29 @@ final class WriteEmitter {
         }
     }
 
-    private void registerHelper(GeneratedClass generated, BindingValue value, WriteOperations cursor) {
+    private void registerHelper(GeneratedClass generated, TypePlan value, WriteOperations cursor) {
         generated.addHelper(helperName(value, cursor), out -> emitHelper(out, value, cursor));
     }
 
-    private String helperName(BindingValue value, WriteOperations cursor) {
+    private String helperName(TypePlan value, WriteOperations cursor) {
         String mode = cursor.modeSuffix();
         return mode.isEmpty() ? names.primaryHelper(value)
                 : names.helper(value, "write:" + mode, "write" + NameHints.type(value.type()) + mode);
     }
 
-    private void emitHelper(JavaWriter out, BindingValue value, WriteOperations cursor) {
+    private void emitHelper(JavaWriter out, TypePlan value, WriteOperations cursor) {
         String generatorType = cursor.bufferedOutput() ? cursor.bufferedGeneratorType() : backend.generatorType();
         boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value);
         out.beginBlock("private void " + helperName(value, cursor) + "(" + generatorType + " generator, "
                 + (nativeHelper ? cursor.nativeGeneratorType() + " nativeGenerator, " : "")
                 + value.type() + " value) throws java.io.IOException");
-        if (value.kind() == BindingValue.Kind.OPTIONAL) {
+        if (value.kind() == TypePlan.Kind.OPTIONAL) {
             emitOptional(out, value, cursor);
             out.endBlock();
             return;
         }
-        if (!cursor.nativeOutput() && !cursor.directOutput() && value.kind() != BindingValue.Kind.JSON_OBJECT
-                && value.kind() != BindingValue.Kind.JSON_ARRAY) {
+        if (!cursor.nativeOutput() && !cursor.directOutput() && value.kind() != TypePlan.Kind.JSON_OBJECT
+                && value.kind() != TypePlan.Kind.JSON_ARRAY) {
             out.beginBlock("if (value == null)");
             cursor.writeNull(out);
             out.line("return;");
@@ -336,24 +343,24 @@ final class WriteEmitter {
         out.endBlock();
     }
 
-    void writeValue(JavaWriter out, BindingValue value, String expression, WriteOperations cursor) {
+    void writeValue(JavaWriter out, TypePlan value, String expression, WriteOperations cursor) {
         emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, false);
     }
 
-    void writeNonNullValue(JavaWriter out, BindingValue value, String expression, WriteOperations cursor) {
+    void writeNonNullValue(JavaWriter out, TypePlan value, String expression, WriteOperations cursor) {
         // Direct structural writers can use the proven non-null value.
         emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, cursor.directOutput());
     }
 
     /** Shared leaf and helper dispatch. All decisions are made during annotation processing. */
-    private void emitValue(JavaWriter out, BindingValue value, String expression, String generator,
+    private void emitValue(JavaWriter out, TypePlan value, String expression, String generator,
                            String nativeGenerator, String item, WriteOperations cursor, boolean knownNonNull) {
-        if (value.kind() == BindingValue.Kind.OPTIONAL) {
+        if (value.kind() == TypePlan.Kind.OPTIONAL) {
             emitHelperCall(out, value, expression, generator, nativeGenerator, cursor);
             return;
         }
         if (value.helperRequired()) {
-            if (!value.writeHelper()) {
+            if (!compiler.writeHelper(value)) {
                 writeRuntimeValue(out, generator, expression);
                 return;
             }
@@ -383,7 +390,7 @@ final class WriteEmitter {
         }
 
         Scalar scalar = value.scalar();
-        boolean enumeration = value.kind() == BindingValue.Kind.ENUM;
+        boolean enumeration = value.kind() == TypePlan.Kind.ENUM;
         if (scalar == null && !enumeration) throw new AssertionError("Unsupported write kind " + value.kind());
         if (!enumeration && (!cursor.directOutput() || knownNonNull || value.primitive() || scalar == Scalar.NUMBER)) {
             cursor.writeScalar(out, generator, nativeGenerator, scalar, value.primitive(), expression);
@@ -419,7 +426,7 @@ final class WriteEmitter {
         out.endBlock();
     }
 
-    private void emitHelperCall(JavaWriter out, BindingValue value, String expression, String generator,
+    private void emitHelperCall(JavaWriter out, TypePlan value, String expression, String generator,
                                 String nativeGenerator, WriteOperations cursor) {
         boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value);
         out.line(helperName(value, cursor) + "(" + generator + ", "
@@ -427,7 +434,7 @@ final class WriteEmitter {
     }
 
     /** Writes one wrapper layer, preserving null at roots and array positions. */
-    private void emitOptional(JavaWriter out, BindingValue value, WriteOperations cursor) {
+    private void emitOptional(JavaWriter out, TypePlan value, WriteOperations cursor) {
         out.beginBlock("if (!" + OptionalEmitter.isPresent(value.optionalKind(), "value", false) + ")");
         cursor.writeNull(out);
         out.line("return;");
@@ -437,16 +444,16 @@ final class WriteEmitter {
     }
 
     /** Omit an entire member if any declared wrapper layer is empty. */
-    void writeOptionalMember(JavaWriter out, BindingValue value, String expression,
+    void writeOptionalMember(JavaWriter out, TypePlan value, String expression,
                              WriteOperations cursor, NameAllocator locals, Runnable writeName) {
         String local = locals.newName("optional");
         out.line(value.type() + " " + local + " = " + expression + ";");
         out.beginBlock("if (" + OptionalEmitter.isPresent(value.optionalKind(), local, false) + ")");
-        BindingValue child = value.elementValue();
+        TypePlan child = value.elementValue();
         String content = OptionalEmitter.get(value.optionalKind(), local);
-        if (child.kind() == BindingValue.Kind.OPTIONAL) {
+        if (child.kind() == TypePlan.Kind.OPTIONAL) {
             writeOptionalMember(out, child, content, cursor, locals, writeName);
-        } else if (child.kind() == BindingValue.Kind.RUNTIME) {
+        } else if (child.kind() == TypePlan.Kind.RUNTIME) {
             // A raw/Object content may itself contain an undeclared Optional.
             String item = locals.newName("content");
             out.line(child.type() + " " + item + " = " + content + ";");
@@ -477,13 +484,13 @@ final class WriteEmitter {
         }
     }
 
-    boolean needsStringHelper(BindingValue value) {
+    boolean needsStringHelper(TypePlan value) {
         return ops.directOutput()
-                && value.direction() == BindingPlan.Direction.WRITE_TO
+                && value.direction() == TypePlan.Direction.WRITE_TO
                 && containsString(value, new HashSet<>());
     }
 
-    private boolean containsString(BindingValue value, Set<BindingValue> visited) {
+    private boolean containsString(TypePlan value, Set<TypePlan> visited) {
         if (!visited.add(value)) return false;
         switch (value.kind()) {
             case STRING:
@@ -493,13 +500,13 @@ final class WriteEmitter {
                 return ops.supportsStringMember() && value.codecRawType() != null
                         && "java.lang.String".equals(value.codecRawType().toString());
             case ONE_OF:
-                for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
+                for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
                     if (subtype.compiled != null && containsString(subtype.compiled, visited)) return true;
                 }
                 return false;
             case POJO:
             case JOJO:
-                for (BindingProperty property : value.properties()) {
+                for (TypeProperty property : value.properties()) {
                     if (containsString(property.value(), visited)) return true;
                 }
                 return false;
@@ -531,7 +538,7 @@ final class WriteEmitter {
         ops.emitStringMemberHelper(out, helper, includeNulls);
     }
 
-    static String propertyExpression(BindingProperty property, String owner) {
+    static String propertyExpression(TypeProperty property, String owner) {
         return property.constantString() == null
                 ? NodeReadEmitter.property(property.access(), owner)
                 : JavaWriter.stringLiteral(property.constantString());

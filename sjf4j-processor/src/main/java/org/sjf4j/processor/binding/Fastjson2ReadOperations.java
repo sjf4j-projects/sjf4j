@@ -1,5 +1,7 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.Scalar;
+
 import org.sjf4j.processor.code.JavaWriter;
 
 import java.util.ArrayList;
