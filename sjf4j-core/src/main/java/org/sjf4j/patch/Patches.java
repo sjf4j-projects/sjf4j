@@ -218,23 +218,25 @@ public final class Patches {
     private static final int MYERS_MAX_COMPARISONS = 262144;
 
     /**
-     * Computes a JSON Patch document using indexed array comparison.
+     * Computes a JSON Patch document using bounded Myers array alignment by default.
+     * Myers falls back to indexed comparison when its per-array search budget is exceeded.
      *
      * @see #diff(Object, Object, DiffStrategy)
      */
     public static JsonPatch diff(Object source, Object target) {
-        return diff(source, target, DiffStrategy.INDEXED);
+        return diff(source, target, DiffStrategy.MYERS);
     }
 
     /**
      * Computes a JSON Patch document that transforms {@code source} into
      * {@code target} using the selected array strategy.
      *
-     * <p>Myers aligns semantically equal elements and recursively compares paired
-     * elements in unmatched runs before emitting inserts/removals. It is not a
-     * globally minimal JSON Patch, and never infers move or copy. The search
-     * falls back to indexed comparison when a single array pair exceeds 65536
-     * total elements, edit distance 64, or 262144 equality comparisons.</p>
+     * <p>{@link DiffStrategy#MYERS} aligns semantically equal elements and recursively
+     * compares paired elements in unmatched runs before emitting inserts/removals.
+     * It is not a globally minimal JSON Patch. Neither strategy infers move or copy.
+     * The no-strategy overload {@link #diff(Object, Object)} uses Myers by default.
+     * Its search falls back to indexed comparison when a single array pair exceeds
+     * 65536 total elements, edit distance 64, or 262144 equality comparisons.</p>
      *
      * <p>Equality follows OBNT semantics, including Optional, numeric values and
      * property-specific codecs. Java null at the root retains the existing
