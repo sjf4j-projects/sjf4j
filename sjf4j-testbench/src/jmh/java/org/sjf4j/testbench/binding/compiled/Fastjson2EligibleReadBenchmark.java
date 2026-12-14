@@ -3,7 +3,7 @@ package org.sjf4j.testbench.binding.compiled;
 import com.alibaba.fastjson2.JSON;
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.CompiledBinder;
 import org.sjf4j.annotation.binding.Implementation;
 import org.sjf4j.annotation.binding.Read;

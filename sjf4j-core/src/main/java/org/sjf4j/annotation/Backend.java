@@ -1,7 +1,7 @@
-package org.sjf4j.annotation.binding;
+package org.sjf4j.annotation;
 
 /**
- * Backend baked into a generated {@link CompiledBinder} implementation.
+ * Identifies an SJF4J backend adapter.
  *
  * <p>{@link #AUTO} is resolved by the annotation processor from the backends
  * visible on the current compilation classpath. Backend compatibility is

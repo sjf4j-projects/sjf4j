@@ -1,5 +1,9 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.backend.BackendDescriptor;
+import org.sjf4j.processor.backend.BackendResolutionException;
+import org.sjf4j.processor.backend.BackendResolver;
+
 import org.sjf4j.annotation.binding.CompiledBinder;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -34,12 +38,23 @@ public final class BindingGenerator {
         }
 
         GeneratedClass generated = GeneratedClass.forInterface(context, type);
-        BackendSpec backend = backendResolver.resolve(type, generated);
-
-        if (backend == null || !generated.isValid()) return;
-
         CompiledBinder annotation = type.getAnnotation(CompiledBinder.class);
-        backend = backend.forImplementation(annotation.implementation());
+        if (annotation == null) {
+            context.error(type, "Missing @CompiledBinder annotation");
+            generated.invalidate();
+            return;
+        }
+
+        BackendDescriptor descriptor;
+        try {
+            descriptor = backendResolver.resolve(annotation.format(), annotation.backend());
+        } catch (BackendResolutionException e) {
+            context.error(type, e.getMessage());
+            generated.invalidate();
+            return;
+        }
+        BindingBackendPlan backend = BindingBackendPlan.forImplementation(
+                descriptor, annotation.implementation());
         boolean includeNulls = annotation.includeNulls();
         boolean exactNumbers = annotation.exactNumbers();
 

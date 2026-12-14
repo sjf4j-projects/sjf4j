@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
@@ -21,7 +22,7 @@ class CompiledJacksonCreatorTest {
                 Map<String, String> sources = new LinkedHashMap<>();
                 sources.put("fixture/Bean.java", beanSource(factory));
                 sources.put("fixture/Binder.java", "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend." + backend + ")\n"
                         + "public interface Binder {\n"
                         + " @Read Bean read(String json) throws java.io.IOException;\n"
@@ -68,7 +69,7 @@ class CompiledJacksonCreatorTest {
                 + " @NodeCreator public static Bean create() { return new Bean(\"default\"); }\n"
                 + "}\n");
         sources.put("fixture/Binder.java", "package fixture;\n"
-                + "import org.sjf4j.annotation.binding.*;\n"
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder {\n"
                 + " @Read Bean read(String json) throws java.io.IOException;\n"
                 + "}\n");

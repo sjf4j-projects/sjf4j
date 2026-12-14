@@ -1,4 +1,6 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
@@ -50,14 +52,14 @@ class CompiledExactNumbersAnnotationTest {
                     "package fixture; import org.sjf4j.annotation.binding.Read;"
                     + "public interface Base { @Read Number inherited(String json); }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import java.util.*; import java.io.*; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import java.util.*; import java.io.*; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + annotation + ",exactNumbers=true) public interface Binder extends Base {"
                     + " @Read Model read(String json);"
                     + " @Read Model bytes(byte[] json); @Read Model stream(InputStream json);"
                     + " @Read Model reader(Reader json); @Read Object any(String json);"
                     + " @Read Map<String,Object> map(String json); @Read List<Object> list(String json); }");
             sources.put("fixture/DefaultBinder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + annotation + ") public interface DefaultBinder extends Binder {}");
 
             NavigatorTestCompiler.Result compiled =
@@ -155,12 +157,12 @@ class CompiledExactNumbersAnnotationTest {
                     "package fixture; public class Dog implements Animal { public String kind;"
                     + " public Number n; public Object raw; }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + format
                     + ",exactNumbers=true) public interface Binder extends Codecs {"
                     + " @Read Wrapped codec(String json); @Read Animal animal(String json); }");
             sources.put("fixture/DefaultBinder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + format
                     + ") public interface DefaultBinder extends Binder {}");
             NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);

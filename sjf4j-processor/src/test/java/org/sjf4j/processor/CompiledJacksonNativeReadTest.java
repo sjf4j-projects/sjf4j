@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,7 +27,7 @@ class CompiledJacksonNativeReadTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                 package fixture;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.*;
                 @CompiledBinder(backend=Backend.JACKSON3) public interface Binder {
                     @Read Parent read(byte[] json);
@@ -40,7 +41,7 @@ class CompiledJacksonNativeReadTest {
                 """,
                 "fixture/NativeBinder.java", """
                 package fixture;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 @CompiledBinder(backend=Backend.JACKSON3) public interface NativeBinder extends Binder {
                     @Read Child readChild(byte[] json);
                 }
@@ -73,7 +74,7 @@ class CompiledJacksonNativeReadTest {
                 package fixture;
                 import java.util.*;
                 import java.io.*;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.NodeProperty;
                 @CompiledBinder(backend=Backend.%s) public interface Binder {
                     @Read Bean string(String json);

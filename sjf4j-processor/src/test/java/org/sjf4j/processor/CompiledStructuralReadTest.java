@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,7 @@ class CompiledStructuralReadTest {
                     + " public int rank;\n"
                     + "}\n");
             sources.put("fixture/Binder.java", "package fixture;\n"
-                    + "import org.sjf4j.annotation.binding.*;\n"
+                    + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                     + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder {\n"
                     + " @Read java.util.List<Bean> read(String json) throws java.io.IOException;\n"
                     + " @Read java.util.List<Bean> read(byte[] json) throws java.io.IOException;\n"

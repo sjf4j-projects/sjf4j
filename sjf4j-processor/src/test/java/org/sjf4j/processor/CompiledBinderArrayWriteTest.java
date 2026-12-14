@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ class CompiledBinderArrayWriteTest {
             sources.put("fixture/Client.java",
                     "package fixture; public class Client { public String name; }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder { "
                             + "@Write void writeModel(ArrayModel value, java.io.OutputStream out) throws java.io.IOException; "
                             + "@Write String writeNames(String[] value) throws java.io.IOException; "
@@ -123,7 +124,7 @@ class CompiledBinderArrayWriteTest {
     void unknownObjectArrayElementsStillUseRuntimeDispatch() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                         + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binder { "
                         + "@Write String write(Object[] values) throws java.io.IOException; }");
         NavigatorTestCompiler.Result result =

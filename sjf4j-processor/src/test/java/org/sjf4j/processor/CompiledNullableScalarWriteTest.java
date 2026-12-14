@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,13 +36,13 @@ class CompiledNullableScalarWriteTest {
                     + " public enum Tone { ON, OFF }"
                     + "}",
                     "fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + ")"
                     + " public interface Binder {"
                     + " @Write String write(Model value) throws java.io.IOException;"
                     + "}",
                     "fixture/OmitBinder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + ",includeNulls=false)"
                     + " public interface OmitBinder extends Binder {}"
             ), CodegenProcessor.class);

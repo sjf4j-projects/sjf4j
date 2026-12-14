@@ -900,7 +900,7 @@ constraints. Unknown rows are audit work, not feature work. X07/X18 have explici
 ## 6. Binder backend realization (separate axis)
 
 The semantic matrix is independent of native parser/generator choices.
-`BackendSpec` provides the shared read/write strategies and binder initialization.
+`BackendDescriptor` provides backend adapter metadata independently of Compiled features. `BindingBackendPlan` selects Binding-specific Native/Portable read/write strategies and binder initialization.
 Binding planning queries operation capabilities (native output, buffered
 output, optimized name matching) rather than concrete backend identities.
 Both OneOf dispatch forms are common compiled semantics, independent of the backend; only the cursor instructions differ.
@@ -987,7 +987,7 @@ mode and defined composition boundary, not that every cell becomes D.
 | --- | --- |
 | Shared model | [CompilationContext][context], [TypeSystem][types], [CompiledMetadata][metadata], [PropertyResolver][properties], [NodeAccessResolver][access] |
 | Binding | [BindingCompiler][binding], [ReadEmitter][read], [BindingHelperEmitter][bindinghelper], [WriteEmitter][write] |
-| Backend realization | [BackendCatalog][backends], [ReadOperations][readops], [WriteOperations][writeops] |
+| Backend resolution and Binding realization | [BackendResolver][backendresolver], [BackendCatalog][backends], [BackendDescriptor][backenddescriptor], [BindingBackendPlan][bindingbackendplan], [ReadOperations][readops], [WriteOperations][writeops] |
 | Mapping | [ConverterResolver][converter], [ConversionCompiler][conversion], [ConversionEmitter][conversionemitter], [MappingCompiler][mapping] |
 | JDBC | [JdbcCompiler][jdbc], [JdbcEmitter][jdbcemitter] |
 | Navigating | [NavigatorMethodAnalyzer][navanalyzer], [PathCompiler][pathcompiler], [FindCompiler][find], [FilterCompiler][filter], [FindEmitter][findemitter] |
@@ -1004,7 +1004,10 @@ mode and defined composition boundary, not that every cell becomes D.
 [write]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/WriteEmitter.java
 [readops]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/ReadOperations.java
 [writeops]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/WriteOperations.java
-[backends]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BackendCatalog.java
+[backendresolver]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/backend/BackendResolver.java
+[backenddescriptor]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/backend/BackendDescriptor.java
+[bindingbackendplan]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingBackendPlan.java
+[backends]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/backend/BackendCatalog.java
 [converter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConverterResolver.java
 [conversion]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConversionCompiler.java
 [conversionemitter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/mapping/ConversionEmitter.java

@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class CompiledValueCodecDiscoveryTest {
                     + " public List<UUID> ids; "
                     + "}");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "import java.io.IOException; "
                     + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder { "
                     + " @Read Bean read(String json) throws IOException; "
@@ -90,7 +91,7 @@ class CompiledValueCodecDiscoveryTest {
                 + " new ValueCodec.SimpleValueCodec<>(Money.class, String.class, "
                 + " x -> x.value, Money::new); }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import java.io.IOException; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends AppCodecs { "
                 + " @Read Money read(String json) throws IOException; "
@@ -129,7 +130,7 @@ class CompiledValueCodecDiscoveryTest {
                 + "return new ValueCodec.SimpleValueCodec<>(Money.class, String.class, "
                 + "x -> x.value, raw -> new Money()); } }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends AppCodecs {}");
 
         NavigatorTestCompiler.Result compiled =
@@ -140,7 +141,7 @@ class CompiledValueCodecDiscoveryTest {
     @Test
     void classpathCodecRequiresInheritanceButNotRuntimeRegistration() throws Exception {
         String base = "package fixture; "
-                + "import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
                 + "import java.io.IOException; ";
         String body = "public interface Binder { "
@@ -181,7 +182,7 @@ class CompiledValueCodecDiscoveryTest {
                 + "@NodeProperty(valueFormat=\"alpha\") "
                 + "public Instant when; }",
                 "fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "import java.io.IOException; "
                 + "import org.sjf4j.processor.ClasspathRegistries; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends ClasspathRegistries.First, ClasspathRegistries.Second { "
@@ -199,7 +200,7 @@ class CompiledValueCodecDiscoveryTest {
                 "package fixture; public final class Money { "
                 + "public final long amount; public Money(long amount) { this.amount = amount; } }");
         sources.put("fixture/TextBinder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import org.sjf4j.value.ValueCodec; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface TextBinder { "
                 + "ValueCodec<Money,String> MONEY = new ValueCodec.SimpleValueCodec<>("
@@ -208,7 +209,7 @@ class CompiledValueCodecDiscoveryTest {
                 + "@Read Money read(String json); @Write String write(Money value); "
                 + "@Write String dynamic(Object value); }");
         sources.put("fixture/NumberBinder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import org.sjf4j.value.ValueCodec; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface NumberBinder { "
                 + "ValueCodec<Money,Long> MONEY = new ValueCodec.SimpleValueCodec<>("
@@ -259,7 +260,7 @@ class CompiledValueCodecDiscoveryTest {
     void localFormatsSelectByInputShape() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
                 + "@Read java.time.Instant read(String json); "
                 + "@Write String write(java.time.Instant value); }");

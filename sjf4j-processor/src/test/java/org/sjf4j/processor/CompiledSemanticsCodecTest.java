@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.processor.code.JavaWriter;
@@ -32,7 +33,7 @@ class CompiledSemanticsCodecTest {
         sources.put("fixture/View.java",
                 "package fixture; public final class View { public String token; }");
         sources.put("fixture/Binding.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                         + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binding extends Codecs { "
                         + "@Read Item read(String json); @Read Token token(String json); @Write String write(Item value); }");
         sources.put("fixture/Paths.java",

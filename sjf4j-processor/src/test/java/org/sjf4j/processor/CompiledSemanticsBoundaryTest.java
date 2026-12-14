@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
@@ -26,7 +27,7 @@ class CompiledSemanticsBoundaryTest {
                 + "@NodeIgnore public String getPassword() { return \"secret\"; } "
                 + "@NodeIgnore public void setPassword(String value) {} }");
         sources.put("fixture/Target.java", "package fixture; public class Target { public String visible, secret, temporary, password; }");
-        sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+        sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binder { "
                 + "@Read Bean read(String json); @Write String write(Bean value); }");
         sources.put("fixture/Mapper.java", "package fixture; import org.sjf4j.annotation.mapping.*; "
@@ -66,7 +67,7 @@ class CompiledSemanticsBoundaryTest {
         sources.put("fixture/Jajo.java",
                 "package fixture; public final class Jajo extends org.sjf4j.JsonArray {}");
         for (String method : new String[]{"@Read Jajo read(String json);", "@Write String write(Jajo value);"}) {
-            sources.put("fixture/Binding.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+            sources.put("fixture/Binding.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binding { " + method + " }");
             NavigatorTestCompiler.Result rejected = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
             assertFalse(rejected.success, rejected.diagnostics());
@@ -105,7 +106,7 @@ class CompiledSemanticsBoundaryTest {
                 + "public class Envelope { public int before; "
                 + "@OneOf(cases={@OneOfCase(type=Token.class),@OneOfCase(type=Boolean.class)}) public Object choice; "
                 + "public int after; }");
-        sources.put("fixture/Binding.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+        sources.put("fixture/Binding.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binding extends Codecs { "
                 + "@Read Envelope read(String json); }");
         NavigatorTestCompiler.Result result = compile(sources);
@@ -144,7 +145,7 @@ class CompiledSemanticsBoundaryTest {
                 + "public Object child; }");
         sources.put("fixture/Root.java", "package fixture; import org.sjf4j.processor.SemanticsModels.KeyChoice; "
                 + "public class Root { public int before; public Parent parent; public KeyChoice choice; public int after; }");
-        sources.put("fixture/Binding.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+        sources.put("fixture/Binding.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binding { @Read Root read(String json); }");
         NavigatorTestCompiler.Result result = compile(sources);
         String generated = result.generatedSource("fixture/Binding_Impl.java");
@@ -211,7 +212,7 @@ class CompiledSemanticsBoundaryTest {
         sources.put("fixture/RuntimeCodecs.java", "package fixture; import org.sjf4j.value.ValueCodec; "
                 + "public interface RuntimeCodecs { ValueCodec<Token,String> TOKEN = new ValueCodec.SimpleValueCodec<>("
                 + "Token.class,String.class,t -> \"runtime:\"+t.text,s -> { Token t = new Token(); t.text=s; return t; }); }");
-        sources.put("fixture/Binding.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+        sources.put("fixture/Binding.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binding { "
                 + "@Read Token read(String json); @Write String typed(Token value); @Write String dynamic(Object value); }");
         sources.put("fixture/Paths.java", "package fixture; import org.sjf4j.annotation.path.*; "

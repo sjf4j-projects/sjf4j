@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +18,7 @@ class CompiledStreamingListWriteTest {
     void writesListsAndSetsWithEnhancedFor() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
                 + " @Write String list(java.util.List<String> value) throws java.io.IOException; "
                 + " @Write String linked(java.util.LinkedList<String> value) throws java.io.IOException; "

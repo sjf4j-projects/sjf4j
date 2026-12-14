@@ -1,4 +1,6 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -77,7 +79,7 @@ class CompiledBinderExternalReadTest {
                         + "public void addInArray(TextTree node,Object value) { ((List<String>)node.raw).add((String)value); } }; "
                         + "}");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                         + "@CompiledBinder(exactNumbers=true,backend=Backend." + backend
                         + ",implementation=Implementation." + implementation
                         + (yaml ? ",format=Format.YAML" : "") + ") "

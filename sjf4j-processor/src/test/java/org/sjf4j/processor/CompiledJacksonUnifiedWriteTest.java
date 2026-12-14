@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -48,14 +49,14 @@ class CompiledJacksonUnifiedWriteTest {
                     + " groups.put(\"items\", Arrays.asList(\"a\", null, \"b\")); }"
                     + "}");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(backend=Backend." + backend + ") "
                     + "public interface Binder { "
                     + " @Write String write(Model value) throws java.io.IOException; "
                     + " @Write String writeList(java.util.List<String> value) throws java.io.IOException; "
                     + "}");
             sources.put("fixture/OmitBinder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + ",includeNulls=false) public interface OmitBinder extends Binder {}");
 
             NavigatorTestCompiler.Result compiled =

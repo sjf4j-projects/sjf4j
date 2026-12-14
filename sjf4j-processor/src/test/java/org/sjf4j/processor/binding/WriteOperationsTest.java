@@ -1,7 +1,7 @@
 package org.sjf4j.processor.binding;
 
 import org.junit.jupiter.api.Test;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.processor.code.JavaWriter;
 
 import java.io.IOException;

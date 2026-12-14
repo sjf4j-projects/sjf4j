@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.exception.BindingException;
@@ -30,7 +31,7 @@ class CompiledFastjson2NativeReadTest {
                 import java.util.*;
                 import java.io.*;
                 import java.math.*;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.NodeProperty;
                 @CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {
                     @Read Bean string(String json);
@@ -77,7 +78,7 @@ class CompiledFastjson2NativeReadTest {
                 """,
                 "fixture/Portable.java", """
                 package fixture;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 @CompiledBinder(backend=Backend.FASTJSON2, implementation=Implementation.PORTABLE)
                 public interface Portable {
                     @Read Binder.Bean string(String json);
@@ -206,7 +207,7 @@ class CompiledFastjson2NativeReadTest {
                 "fixture/Alternative.java", """
                 package fixture;
                 import java.util.UUID;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.NodeValue;
                 import org.sjf4j.value.ValueCodec;
                 @CompiledBinder(backend=Backend.FASTJSON2)

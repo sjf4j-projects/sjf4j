@@ -1,0 +1,74 @@
+package org.sjf4j.processor.binding;
+
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.binding.Implementation;
+import org.sjf4j.processor.backend.BackendDescriptor;
+import org.sjf4j.processor.code.GeneratedClass;
+
+/**
+ * Binding-specific realization of shared backend metadata.
+ *
+ * <p>This is where Native/Portable read and write strategies are selected.
+ * BackendDescriptor itself remains independent of Compiled Binding.</p>
+ */
+final class BindingBackendPlan {
+
+    private final BackendDescriptor descriptor;
+    private final ReadOperations readOperations;
+    private final WriteOperations writeOperations;
+    private final String parserType;
+    private final String generatorType;
+
+    private BindingBackendPlan(BackendDescriptor descriptor, Implementation implementation) {
+        if (descriptor == null) throw new NullPointerException("descriptor");
+        if (implementation == null) throw new NullPointerException("implementation");
+
+        this.descriptor = descriptor;
+        this.readOperations = ReadOperations.forBackend(descriptor.backend(), implementation);
+        this.writeOperations = WriteOperations.forBackend(descriptor.backend(), implementation);
+        this.parserType = implementation == Implementation.PORTABLE
+                ? "org.sjf4j.binding.StreamingParser" : descriptor.parserType();
+        this.generatorType = implementation == Implementation.PORTABLE
+                ? "org.sjf4j.binding.StreamingGenerator" : descriptor.generatorType();
+    }
+
+    static BindingBackendPlan forImplementation(BackendDescriptor descriptor,
+                                                Implementation implementation) {
+        return new BindingBackendPlan(descriptor, implementation);
+    }
+
+    Backend backend() {
+        return descriptor.backend();
+    }
+
+    String binderType() {
+        return descriptor.binderType();
+    }
+
+    String parserType() {
+        return parserType;
+    }
+
+    String generatorType() {
+        return generatorType;
+    }
+
+    ReadOperations readOperations() {
+        return readOperations;
+    }
+
+    WriteOperations writeOperations() {
+        return writeOperations;
+    }
+
+    /** Fastjson2 fixes the native numeric policy once, at construction. */
+    void configureBinder(GeneratedClass generated, boolean exactNumbers) {
+        boolean fastjson2 = backend() == Backend.FASTJSON2;
+        generated.enableBackendBinder(binderType(),
+                fastjson2 && exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "");
+        generated.addField(out -> out.line("private final " + binderType() + " binder;"));
+        String policy = fastjson2 ? ".forCompiledRead(" + exactNumbers + ")" : "";
+        generated.addConstructorInitializer(out -> out.line("this.binder = "
+                + "org.sjf4j.util.Asserts.notNull(backendBinder, \"backendBinder\")" + policy + ";"));
+    }
+}

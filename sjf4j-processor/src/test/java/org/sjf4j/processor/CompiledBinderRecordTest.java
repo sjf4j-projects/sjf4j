@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
@@ -29,7 +30,7 @@ class CompiledBinderRecordTest {
                             + "public record Event(@NodeProperty(aliases={\"legacy_name\"}) String name, "
                             + "long id, Detail detail, java.util.List<Detail> items) {}");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + ") "
                             + "public interface Binder { "
                             + "@Read Event read(String source) throws java.io.IOException; "
@@ -104,7 +105,7 @@ class CompiledBinderRecordTest {
             Map<String, String> sources = new LinkedHashMap<>();
             sources.put("fixture/Wide.java", record.toString());
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + ") "
                             + "public interface Binder { "
                             + "@Read Wide read(String source) throws java.io.IOException; }");
@@ -132,7 +133,7 @@ class CompiledBinderRecordTest {
                             + "public record Epoch(@NodeProperty(valueFormat=\"epochMillis\") Instant at, "
                             + "long value) {}");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + ") "
                             + "public interface Binder { "
                             + "@Read Epoch read(String source) throws java.io.IOException; }");

@@ -1,7 +1,7 @@
-package org.sjf4j.annotation.binding;
+package org.sjf4j.annotation;
 
 /**
- * Structured data format used by a {@link CompiledBinder}.
+ * Structured data format handled by compiled operations.
  */
 public enum Format {
     /** JSON binding through a selected JSON backend. */

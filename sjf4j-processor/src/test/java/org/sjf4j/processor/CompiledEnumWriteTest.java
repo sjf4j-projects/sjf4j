@@ -1,4 +1,6 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,7 +37,7 @@ class CompiledEnumWriteTest {
                     + "map.put(\"empty\", null); map.put(\"second\", State.SECOND); "
                     + "map.put(\"unicode\", State.中文); } }");
             sources.put("fixture/Binder.java", "package fixture; "
-                    + "import org.sjf4j.annotation.binding.*; "
+                    + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(backend=Backend." + backend
                     + (backend.equals("SNAKE") ? ", format=Format.YAML" : "")
                     + ") public interface Binder { "
@@ -111,7 +113,7 @@ class CompiledEnumWriteTest {
                 case "Stream": method = "@Write void write(Model value, java.io.OutputStream output);"; break;
                 default: throw new AssertionError(name);
             }
-            sources.put("fixture/" + name + ".java", "package fixture; import org.sjf4j.annotation.binding.*; "
+            sources.put("fixture/" + name + ".java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(backend=Backend.FASTJSON2) public interface " + name + " { " + method + " }");
         }
         NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);

@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ class CompiledStructuralWriteTest {
         ObjectMapper json = new ObjectMapper();
         for (String backend : new String[]{"JACKSON2", "JACKSON3", "FASTJSON2", "GSON", "JSONP", "SIMPLE"}) {
             Map<String, String> sources = new LinkedHashMap<>();
-            sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+            sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder { "
                     + "@Write String chars(java.util.List<Character> value) throws java.io.IOException; "
                     + "@Write byte[] charsBytes(java.util.List<Character> value) throws java.io.IOException; "

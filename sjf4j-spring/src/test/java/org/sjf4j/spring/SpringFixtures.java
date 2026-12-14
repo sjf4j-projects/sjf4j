@@ -1,6 +1,6 @@
 package org.sjf4j.spring;
 
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.CompiledBinder;
 import org.sjf4j.annotation.binding.Read;
 import org.sjf4j.annotation.mapping.CompiledMapper;

@@ -1,6 +1,6 @@
 package org.sjf4j.processor.binding;
 
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 
 /** Jackson portable cursor with prepared names and optional fully native reads. */
 final class JacksonReadOperations extends ReadOperations {

@@ -1,6 +1,6 @@
 package org.sjf4j.binding.simple;
 
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.Binder;
 import org.sjf4j.binding.StreamingGenerator;
 import org.sjf4j.exception.BindingException;

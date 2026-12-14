@@ -8,7 +8,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 
 import static org.junit.jupiter.api.Assertions.*;
 

@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
@@ -45,7 +46,7 @@ class CompiledBinderNodeCreatorTest {
                             + "{ return new FactoryBean(id); } "
                             + "public long getId() { return id; } }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + ") "
                             + "public interface Binder { "
                             + "@Read Person person(String json) throws java.io.IOException; "
@@ -117,7 +118,7 @@ class CompiledBinderNodeCreatorTest {
                             + "public record Alternate(String name, int count) { "
                             + "@NodeCreator public Alternate(String name) { this(name, 42); } }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder { "
                             + "@Read PackageBean bean(String json) throws java.io.IOException; "
                             + "@Read Normalized normalized(String json) throws java.io.IOException; "
@@ -151,7 +152,7 @@ class CompiledBinderNodeCreatorTest {
                         + "@NodeCreator public Duplicate(String value) {} "
                         + "@NodeCreator public static Duplicate of(String value) { return new Duplicate(value); } }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                         + "@CompiledBinder(backend=Backend.SIMPLE) interface Binder { "
                         + "@Read Duplicate read(String json) throws java.io.IOException; }");
         NavigatorTestCompiler.Result compiled =

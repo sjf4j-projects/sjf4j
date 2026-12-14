@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 import java.util.Map;
@@ -11,7 +12,7 @@ class CompiledBindingMetadataReachabilityTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java", """
                     package fixture;
-                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                     @CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {
                         @Read String read(String json);
                         @Write byte[] writeBytes(First value);

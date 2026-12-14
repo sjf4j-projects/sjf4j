@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,7 @@ class CompiledBinderPropertyStrategyTest {
                 + "@NodeObject(propertyStrategy=PropertyStrategy." + strategy + ")\n"
                 + "public class Bean {\n" + model + "\n}\n");
         sources.put("fixture/Binder.java", "package fixture;\n"
-                + "import org.sjf4j.annotation.binding.*;\n"
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder {\n"
                 + ("READ".equals(direction)
                     ? "  @Read Bean bind(String input);\n"
@@ -161,7 +162,7 @@ class CompiledBinderPropertyStrategyTest {
                         + " @NodeObject(propertyStrategy=PropertyStrategy.FIELD_ONLY)"
                         + " public class Bean extends Parent {}");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*;"
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                         + " @CompiledBinder(backend=Backend.SIMPLE) public interface Binder {"
                         + " @Read Bean read(String json);"
                         + " @Write String write(Bean value);"

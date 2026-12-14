@@ -1,7 +1,7 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.Implementation;
 
 /** Binding-only logical and backend-specialized write code generation strategies. */

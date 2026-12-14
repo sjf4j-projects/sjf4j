@@ -1,8 +1,8 @@
 package org.sjf4j.testbench.binding.fabien;
 
 import org.sjf4j.CompiledInstances;
-import org.sjf4j.annotation.binding.Backend;
-import org.sjf4j.annotation.binding.Format;
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 import org.sjf4j.annotation.binding.CompiledBinder;
 import org.sjf4j.annotation.binding.Read;
 import org.sjf4j.annotation.binding.Write;

@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,7 @@ class CompiledTemporalStreamingTest {
                             + "}");
             sources.put("fixture/Binder.java",
                     "package fixture; import java.time.*;"
-                            + "import org.sjf4j.annotation.binding.*;"
+                            + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                             + "@CompiledBinder(backend=Backend." + backend + ")"
                             + "public interface Binder {"
                             + " @Read Bean readString(String json) throws java.io.IOException;"

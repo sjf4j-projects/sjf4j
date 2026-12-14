@@ -1,4 +1,5 @@
 package org.sjf4j.processor;
+import org.sjf4j.annotation.Backend;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,7 @@ class CompiledBinderNamingTest {
                 sources.put("fixture/Bean.java",
                         "package fixture; public class Bean { public String name; }");
                 sources.put("fixture/Binder.java",
-                        "package fixture; import org.sjf4j.annotation.binding.*; "
+                        "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                                 + "@CompiledBinder(backend=Backend." + backend + ",includeNulls=" + include + ") "
                                 + "public interface Binder { @Write String write(Bean value) throws java.io.IOException; }");
                 NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
@@ -45,7 +46,7 @@ class CompiledBinderNamingTest {
                 sources.put("fixture/Child.java",
                         "package fixture; public class Child { public String name; }");
                 sources.put("fixture/Binder.java",
-                        "package fixture; import org.sjf4j.annotation.binding.*; "
+                        "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                         + "@CompiledBinder(backend=Backend." + backend + ",includeNulls=" + include + ") "
                         + "public interface Binder { @Write String write(Bean value) throws java.io.IOException; }");
                 NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
@@ -86,7 +87,7 @@ class CompiledBinderNamingTest {
                             + " default void _writeStringMemberIncludeNulls() {}"
                             + " }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                             + " @CompiledBinder(backend=Backend." + backend + ")"
                             + " public interface Binder extends Base {"
                             + " @Read Bean read(String source) throws java.io.IOException;"
@@ -145,7 +146,7 @@ class CompiledBinderNamingTest {
                     + "@NodeProperty(\"first_name\") String second) { "
                     + "this.parser=parser; this.value=value; this.first=first; this.second=second; } }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder { "
                     + "@Read Bean read(String parser) throws java.io.IOException; "
                     + "@Write String write(Bean nativeGenerator) throws java.io.IOException; }");
@@ -172,7 +173,7 @@ class CompiledBinderNamingTest {
     void creatorLocalsAvoidNativeAndOneOfReplayNames(String backend, String implementation) throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of("fixture/Binder.java", """
                 package fixture;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.*;
                 import org.sjf4j.value.ValueCodec;
                 import java.util.*;
@@ -235,7 +236,7 @@ class CompiledBinderNamingTest {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Child.java", "package fixture; public class Child { public String name; }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.JACKSON3) public interface Binder { "
                 + "default void _readChild() {} default void _readChildNative() {} "
                 + "@Read Child read(byte[] source) throws java.io.IOException; "
