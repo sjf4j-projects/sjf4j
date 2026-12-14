@@ -220,6 +220,10 @@ final class ReadEmitter {
         return operations.packedNames();
     }
 
+    private boolean usesWrapperNative() {
+        return operations.nativeContainers() || operations.packedNames();
+    }
+
     String packedNameGuardField() {
         return names.sharedField(operations.packedNameGuardHint());
     }
@@ -292,7 +296,11 @@ final class ReadEmitter {
     }
 
     void registerHelpers(GeneratedClass generated, TypePlan value) {
-        portable.registerHelper(generated, value);
+        if (usesWrapperNative()) {
+            generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value, operations));
+        } else {
+            portable.registerHelper(generated, value);
+        }
         if (compiler.nativeRead(value)) {
             generated.addHelper(nativeHelperName(value, nativeOperations), out -> emitHelper(out, value, nativeOperations));
             if (nativeCharacterOperations != null) {
@@ -309,7 +317,11 @@ final class ReadEmitter {
     }
 
     void registerOneOfHelpers(GeneratedClass generated, TypePlan value) {
-        portable.registerOneOfHelpers(generated, value);
+        if (usesWrapperNative()) {
+            registerOneOfHelpers(generated, value, operations);
+        } else {
+            portable.registerOneOfHelpers(generated, value);
+        }
         if (compiler.nativeRead(value)) {
             registerOneOfHelpers(generated, value, nativeOperations);
             if (nativeCharacterOperations != null) {
@@ -935,37 +947,96 @@ final class ReadEmitter {
     }
 
     private String readExpression(TypePlan value, String parser) {
-        return portable.readExpression(value, parser);
+        return usesWrapperNative()
+                ? readExpression(value, parser, operations)
+                : portable.readExpression(value, parser);
     }
 
     private String readExpression(TypePlan value, String parser, ReadOperations cursor) {
-        if (!cursor.nativeOnly()) throw new IllegalArgumentException("Native read requires a native cursor");
-        if (value.helperRequired() || value.kind() == TypePlan.Kind.ONE_OF) {
-            return nativeHelperName(value, cursor) + "(" + parser + ")";
+        if (value.helperRequired() || (cursor.nativeOnly() && value.kind() == TypePlan.Kind.ONE_OF)) {
+            String helper = cursor.nativeOnly() ? nativeHelperName(value, cursor) : names.primaryHelper(value);
+            return helper + "(" + parser + ")";
         }
+
         Scalar scalar = value.scalar();
-        if (scalar != null) return cursor.nativeCursorScalarRead(parser, scalar, value.primitive(), exactNumbers);
-        if (value.kind() == TypePlan.Kind.ENUM && cursor.nativeEnums()) {
-            String expression = cursor.nativeEnumRead(value, parser);
-            return expression == null ? enums.readExpression(value, parser) : expression;
+        if (scalar != null) return scalarRead(parser, scalar, value.primitive(), cursor);
+        if (cursor.nativeOnly()) {
+            if (value.kind() == TypePlan.Kind.ENUM && cursor.nativeEnums()) {
+                String expression = cursor.nativeEnumRead(value, parser);
+                return expression == null ? enums.readExpression(value, parser) : expression;
+            }
+            switch (value.kind()) {
+                case VALUE_CODEC:
+                    if (cursor.nativeCodecConstant(value) != null) return cursor.nativeCodecRead(value, parser);
+                    Scalar rawScalar = value.codecRawScalar();
+                    String raw = rawScalar != null
+                            ? cursor.nativeCursorScalarRead(parser, rawScalar, false, exactNumbers)
+                            : cursor.nativeRawRead(parser, value.codecRawContainer(context.typeUtils), exactNumbers);
+                    String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
+                    return "(" + value.type() + ") " + info + ".rawToValue(" + raw + ")";
+                case RAW_MAP: return rawReadExpression(value, parser, true, cursor);
+                case RAW_LIST: return rawReadExpression(value, parser, false, cursor);
+                case RUNTIME: return cursor.nativeRawRead(parser, value.kind(), exactNumbers);
+                default: throw new AssertionError("Unsupported native read kind " + value.kind());
+            }
         }
+
         switch (value.kind()) {
             case VALUE_CODEC:
-                if (cursor.nativeCodecConstant(value) != null) return cursor.nativeCodecRead(value, parser);
                 Scalar rawScalar = value.codecRawScalar();
-                String raw = rawScalar != null
-                        ? cursor.nativeCursorScalarRead(parser, rawScalar, false, exactNumbers)
-                        : cursor.nativeRawRead(parser, value.codecRawContainer(context.typeUtils), exactNumbers);
                 String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
-                return "(" + value.type() + ") " + info + ".rawToValue(" + raw + ")";
+                String runtimeRead = STREAMING_IO + ".readValueCodec(" + parser + ", "
+                        + info + ", " + readConfig() + ")";
+                String scalarRead;
+                if (rawScalar == null) {
+                    scalarRead = runtimeRead;
+                } else {
+                    String rawClass = value.codecRawType().toString();
+                    scalarRead = "(" + info + ".rawClazz == "
+                            + rawClass + ".class ? " + info
+                            + ".rawToValue(" + PortableReadEmitter.scalarRead(parser, rawScalar, false, exactNumbers) + ") : "
+                            + runtimeRead + ")";
+                }
+                // The selected codec owns its streaming path. Preserve the
+                // existing typed-raw fast path for ordinary ValueCodecs.
+                scalarRead = "(" + info + ".streamParser != null ? "
+                        + "(" + operations.readIfNull(parser) + " ? null : "
+                        + info + ".streamParser.read(" + parser + ")) : "
+                        + scalarRead + ")";
+                boolean autoRead = value.valueFormat() == null && value.valuePattern() == null;
+                if (autoRead) {
+                    String set = names.field(value, "valueSet", TypeNames.lowerType(value.type()) + "ValueSet");
+                    String selected = STREAMING_IO + ".readValueSet(" + parser + ", "
+                            + value.type() + ".class, " + value.type() + ".class, "
+                            + set + ", " + readConfig() + ")";
+                    return "(" + value.type() + ") (" + set + ".multiples ? "
+                            + selected + " : " + scalarRead + ")";
+                }
+                return "(" + value.type() + ") " + scalarRead;
+
+            case ENUM:
+                if (enums != null) return enums.readExpression(value, parser);
+                return PortableReadEmitter.enumRead(parser, value.type().toString(), exactNumbers);
+
+            case ONE_OF:
+                if (value.oneOfKey() != null || value.oneOfByJsonType()) return names.primaryHelper(value) + "(" + parser + ")";
+                return (context.types.isObject(value.type()) ? "" : "(" + value.type() + ") ")
+                        + "org.sjf4j.binding.OneOfIO.readOneOf(" + parser + ", "
+                        + names.field(value, "oneOfInfo", TypeNames.fieldType(value.type()) + "_ONE_OF_INFO") + ", " + readConfig() + ")";
+
             case RAW_MAP:
                 return rawReadExpression(value, parser, true, cursor);
+
             case RAW_LIST:
                 return rawReadExpression(value, parser, false, cursor);
+
             case RUNTIME:
-                return cursor.nativeRawRead(parser, value.kind(), exactNumbers);
+                if (context.types.isObject(value.type())) return operations.readRaw(parser, readConfig());
+                return "(" + value.type() + ") " + STREAMING_IO + ".readNode(" + parser + ", "
+                        + context.typeUtils.erasure(value.type()) + ".class, " + readConfig() + ")";
+
             default:
-                throw new AssertionError("Unsupported native read kind " + value.kind());
+                throw new AssertionError("Unsupported read kind " + value.kind());
         }
     }
 
