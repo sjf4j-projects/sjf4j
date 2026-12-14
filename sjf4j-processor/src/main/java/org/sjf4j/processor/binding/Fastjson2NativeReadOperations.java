@@ -146,7 +146,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    String currentName(String parser) {
+    public String currentName(String parser) {
         return parser + ".getFieldName()";
     }
 
