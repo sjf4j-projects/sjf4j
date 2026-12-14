@@ -108,6 +108,20 @@ class CompiledBinderConformanceTest {
     }
 
     @Test
+    void portableReadUsesOnlyCommonStreamingParser() throws Exception {
+        for (String backend : JSON_BACKENDS) {
+            NavigatorTestCompiler.Result result = compile(backend, false, true);
+            assertTrue(result.success, backend + ": " + result.diagnostics());
+            String generated = result.generatedSource("fixture/Binder_Impl.java");
+            assertTrue(generated.contains("StreamingParser parser"), generated);
+            assertTrue(generated.contains("parser.nextName()"), generated);
+            assertFalse(generated.contains("parser.nextNameMatch("), generated);
+            assertFalse(generated.contains(".nativeParser()"), generated);
+            assertFalse(generated.contains("_NAME_MATCHER"), generated);
+        }
+    }
+
+    @Test
     void portableAcrossBackends() throws Exception {
         for (String backend : JSON_BACKENDS) verifyBackend(backend, false, true);
         verifyBackend("SNAKE", true, true);

@@ -1,4 +1,6 @@
-package org.sjf4j.processor.type;
+package org.sjf4j.processor.type.streaming;
+
+import org.sjf4j.processor.type.Scalar;
 
 import org.junit.jupiter.api.Test;
 

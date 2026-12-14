@@ -1,4 +1,10 @@
-package org.sjf4j.processor.type;
+package org.sjf4j.processor.type.streaming;
+
+import org.sjf4j.processor.type.CompiledNodeKind;
+import org.sjf4j.processor.type.Scalar;
+import org.sjf4j.processor.type.TypeNames;
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeProperty;
 
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeWriteEmitter;
@@ -23,16 +29,13 @@ public final class PortableReadEmitter {
     private final CompilationContext context;
     private final TypeNames names;
     private final boolean exactNumbers;
-    private final String parserType;
-    private final PortableReadCursor cursor;
+    private static final String PARSER_TYPE = "org.sjf4j.binding.StreamingParser";
 
     public PortableReadEmitter(CompilationContext context, TypeNames names,
-                               boolean exactNumbers, String parserType, PortableReadCursor cursor) {
+                               boolean exactNumbers) {
         this.context = context;
         this.names = names;
         this.exactNumbers = exactNumbers;
-        this.parserType = parserType;
-        this.cursor = cursor;
     }
 
     public void registerHelper(GeneratedClass generated, TypePlan value) {
@@ -52,10 +55,6 @@ public final class PortableReadEmitter {
                     out -> emitOneOfSubtypeContent(out, value,
                             value.oneOfSubtypes().get(index).compiled, index));
         }
-    }
-
-    public String matcherFieldName(TypePlan value) {
-        return names.field(value, "matcher", TypeNames.fieldType(value.type()) + "_NAME_MATCHER");
     }
 
     public String readExpression(TypePlan value, String parser) {
@@ -193,7 +192,7 @@ public final class PortableReadEmitter {
 
     private void emitHelper(JavaWriter out, TypePlan value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(" + parserType + " parser) throws java.io.IOException");
+                + "(" + PARSER_TYPE + " parser) throws java.io.IOException");
         switch (value.kind()) {
             case OPTIONAL:
                 emitOptional(out, value);
@@ -235,7 +234,7 @@ public final class PortableReadEmitter {
 
     private void emitOneOfJsonTypeRead(JavaWriter out, TypePlan value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(" + parserType + " parser) throws java.io.IOException");
+                + "(" + PARSER_TYPE + " parser) throws java.io.IOException");
         out.line("org.sjf4j.JsonType jsonType = parser.peek();");
         out.beginBlock("switch (jsonType)");
         out.line("case NULL:");
@@ -266,7 +265,7 @@ public final class PortableReadEmitter {
 
     private void emitOneOfReadHelper(JavaWriter out, TypePlan value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(" + parserType + " parser) throws java.io.IOException");
+                + "(" + PARSER_TYPE + " parser) throws java.io.IOException");
         if (value.oneOfFallbackNull()) {
             out.line("org.sjf4j.JsonType jsonType = parser.peek();");
             out.beginBlock("if (jsonType != org.sjf4j.JsonType.OBJECT)");
@@ -281,10 +280,9 @@ public final class PortableReadEmitter {
         out.line("String[] prefixNames = null;");
         out.line("Object[] prefixValues = null;");
         out.line("int prefixSize = 0;");
-        cursor.emitDiscriminatorLoopStart(out,
-                cursor.usesNameMatcher() ? discriminatorMatcherFieldName(value) : null,
-                value.oneOfKey());
-        out.beginBlock("if (nameIndex == 0)");
+        out.line("String name;");
+        out.beginBlock("while ((name = parser.nextName()) != null)");
+        out.beginBlock("if (" + JavaWriter.stringLiteral(value.oneOfKey()) + ".equals(name))");
         out.line("Object discriminator = parser.readRaw(" + readConfig() + ");");
         out.beginBlock("if (discriminator != null)");
         out.beginBlock("switch (String.valueOf(discriminator))");
@@ -325,8 +323,7 @@ public final class PortableReadEmitter {
         out.line("prefixNames = java.util.Arrays.copyOf(prefixNames, prefixSize << 1);");
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
-        out.line("prefixNames[prefixSize] = "
-                + (cursor.usesNameMatcher() ? cursor.currentName("parser") : "name") + ";");
+        out.line("prefixNames[prefixSize] = name;");
         out.line("prefixValues[prefixSize++] = parser.readRaw(" + readConfig() + ");");
         out.endBlock();
         if (value.oneOfFallbackNull()) {
@@ -339,11 +336,6 @@ public final class PortableReadEmitter {
         out.endBlock();
     }
 
-    private String discriminatorMatcherFieldName(TypePlan value) {
-        return names.field(value, "discriminator",
-                TypeNames.fieldType(value.type()) + "_DISCRIMINATOR_MATCHER");
-    }
-
     private String oneOfContentName(TypePlan value, int index) {
         return names.helper(value, "subtypeContent:" + index,
                 "read" + TypeNames.simpleType(value.oneOfSubtypes().get(index).type) + "Content");
@@ -352,7 +344,7 @@ public final class PortableReadEmitter {
     private void emitOneOfSubtypeContent(JavaWriter out, TypePlan owner,
                                          TypePlan subtype, int index) {
         out.beginBlock("private " + subtype.type() + " " + oneOfContentName(owner, index)
-                + "(" + parserType + " parser, String[] prefixNames, "
+                + "(" + PARSER_TYPE + " parser, String[] prefixNames, "
                 + "Object[] prefixValues, int prefixSize, Object discriminator) throws java.io.IOException");
         emitPojo(out, subtype, true, owner.oneOfKey());
         out.endBlock();
@@ -429,7 +421,7 @@ public final class PortableReadEmitter {
         out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
                 java.util.Collections.emptyList(), false) + ";");
         if (consumedDiscriminator != null) emitOneOfPrefixReplay(out, value);
-        emitObjectProperties(out, value, consumedDiscriminator, false);
+        emitObjectProperties(out, value, consumedDiscriminator);
         out.line("return value;");
     }
 
@@ -481,7 +473,7 @@ public final class PortableReadEmitter {
             emitOneOfPrefixReplay(out, value);
         }
 
-        emitObjectProperties(out, value, consumedDiscriminator, true);
+        emitObjectProperties(out, value, consumedDiscriminator);
         String creation = CreatorEmitter.expression(value.creator(), java.util.Arrays.asList(argumentNames), false);
         if (pendingCount == 0) {
             out.line("return " + creation + ";");
@@ -498,43 +490,10 @@ public final class PortableReadEmitter {
     }
 
     private void emitObjectProperties(JavaWriter out, TypePlan value,
-                                      String consumedDiscriminator, boolean creator) {
-        if (cursor.usesNameMatcher() && !value.properties().isEmpty()) {
-            cursor.emitMatchedNameLoopStart(out, matcherFieldName(value), () -> {
-                emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
-                emitUnknownObjectProperty(out, value, cursor.currentName("parser"));
-            });
-            emitMatchedPojoProperty(out, value, true, consumedDiscriminator);
-        } else {
-            out.line("String name;");
-            out.beginBlock("while ((name = parser.nextName()) != null)");
-            emitStringPojoProperty(out, value, consumedDiscriminator);
-        }
-        out.endBlock();
-    }
-
-    private void emitMatchedPojoProperty(JavaWriter out, TypePlan value,
-                                         boolean updateExpected, String consumedDiscriminator) {
-        out.beginBlock("switch (nameIndex)");
-        int index = 0;
-        for (TypeProperty property : value.properties()) {
-            int propertyIndex = index++;
-            out.line("case " + propertyIndex + ":");
-            out.indent();
-            if (updateExpected && cursor.usesExpectedNameMatch()) {
-                out.line("expectedNameIndex = " + (propertyIndex + 1) + ";");
-            }
-            emitPropertyReadExpression(out, property, "value",
-                    readExpression(property.value(), "parser"));
-            out.line("break;");
-            out.dedent();
-        }
-        out.line("default:");
-        out.indent();
-        emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
-        emitUnknownObjectProperty(out, value, cursor.currentName("parser"));
-        out.line("break;");
-        out.dedent();
+                                      String consumedDiscriminator) {
+        out.line("String name;");
+        out.beginBlock("while ((name = parser.nextName()) != null)");
+        emitStringPojoProperty(out, value, consumedDiscriminator);
         out.endBlock();
     }
 

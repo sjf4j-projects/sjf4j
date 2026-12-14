@@ -2,7 +2,6 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.Scalar;
-import org.sjf4j.processor.type.PortableReadCursor;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
@@ -16,7 +15,7 @@ import java.util.function.IntConsumer;
  * Binding backend selection and Native cursor capabilities. Portable type-plan
  * emission lives in the shared processor.type layer.
  */
-class ReadOperations implements PortableReadCursor {
+class ReadOperations {
 
     /** Selects the cursor strategy at compile time. */
     static ReadOperations forBackend(Backend backend) {
@@ -27,7 +26,8 @@ class ReadOperations implements PortableReadCursor {
         switch (backend) {
             case JACKSON2:
             case JACKSON3:
-                return new JacksonReadOperations(backend, implementation == Implementation.NATIVE_FIRST);
+                return implementation == Implementation.NATIVE_FIRST
+                        ? new JacksonReadOperations(backend, true) : new ReadOperations();
             case FASTJSON2:
                 return implementation == Implementation.NATIVE_FIRST
                         ? new Fastjson2ReadOperations() : new ReadOperations();
@@ -98,13 +98,11 @@ class ReadOperations implements PortableReadCursor {
     }
 
     /** Whether this cursor uses compiled property-name matching. */
-    @Override
     public boolean usesNameMatcher() {
         return false;
     }
 
     /** Whether matching maintains the next expected property index. */
-    @Override
     public boolean usesExpectedNameMatch() {
         return usesNameMatcher();
     }
@@ -214,7 +212,6 @@ class ReadOperations implements PortableReadCursor {
     }
 
     /** Returns the current object name. */
-    @Override
     public String currentName(String parser) {
         return parser + ".currentName()";
     }
@@ -230,11 +227,6 @@ class ReadOperations implements PortableReadCursor {
         return "parser.nextNameMatch(" + matcher + (expected == null ? "" : ", " + expected) + ")";
     }
 
-    @Override
-    public void emitMatchedNameLoopStart(JavaWriter out, String matcher, Runnable unknownName) {
-        emitMatchedNameLoopStart(out, matcher, null, unknownName);
-    }
-
     /** Starts a matched object loop on the selected cursor. */
     void emitMatchedNameLoopStart(JavaWriter out, String matcher, String nativeMatcher,
                                          Runnable unknownName) {
@@ -243,11 +235,6 @@ class ReadOperations implements PortableReadCursor {
         if (expected) out.line("int expectedNameIndex = 0;");
         String match = logicalNameMatch(matcher, expected ? "expectedNameIndex" : null);
         out.beginBlock("while ((nameIndex = " + match + ") != " + nameEnd() + ")");
-    }
-
-    @Override
-    public void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key) {
-        emitDiscriminatorLoopStart(out, matcher, key, null);
     }
 
     /** Matches a single discriminator; a miss leaves the actual member pending for prefix replay. */

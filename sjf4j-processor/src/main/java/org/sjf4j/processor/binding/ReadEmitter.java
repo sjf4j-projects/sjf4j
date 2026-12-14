@@ -4,7 +4,7 @@ import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.Scalar;
-import org.sjf4j.processor.type.PortableReadEmitter;
+import org.sjf4j.processor.type.streaming.PortableReadEmitter;
 
 import org.sjf4j.JsonType;
 
@@ -51,7 +51,7 @@ final class ReadEmitter {
         this.exactNumbers = exactNumbers;
         this.operations = backend.readOperations();
         this.nativeOperations = operations.nativeOperations();
-        this.portable = new PortableReadEmitter(context, names, exactNumbers, parserType, operations);
+        this.portable = new PortableReadEmitter(context, names, exactNumbers);
         this.nativeCharacterOperations = nativeOperations != null
                 && backend.backend() == org.sjf4j.annotation.Backend.JACKSON3
                 ? new JacksonNativeReadOperations(false, true) : null;
@@ -221,7 +221,7 @@ final class ReadEmitter {
     }
 
     private boolean usesWrapperNative() {
-        return operations.nativeContainers() || operations.packedNames();
+        return operations.usesNameMatcher() || operations.nativeContainers() || operations.packedNames();
     }
 
     String packedNameGuardField() {
