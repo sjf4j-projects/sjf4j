@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.streaming.PortableWriteEmitter;
+import org.sjf4j.processor.streaming.StreamingMetadataEmitter;
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 import org.sjf4j.processor.type.TypeNames;
@@ -24,6 +27,7 @@ final class WriteEmitter {
 
     private final BindingBackendPlan backend;
     private final WriteOperations ops;
+    private final PortableWriteEmitter portable;
     private final TypeNames names;
     private final BindingCompiler compiler;
     private final boolean includeNulls;
@@ -32,9 +36,11 @@ final class WriteEmitter {
 
     private final Map<String, TypePlan> enumFields = new LinkedHashMap<>();
 
-    WriteEmitter(BindingBackendPlan backend, TypeNames names, BindingCompiler compiler, boolean includeNulls) {
+    WriteEmitter(CompilationContext context, BindingBackendPlan backend, TypeNames names, BindingCompiler compiler, boolean includeNulls) {
         this.backend = backend;
         this.ops = backend.writeOperations();
+        this.portable = ops instanceof PortableWriteOperations
+                ? new PortableWriteEmitter(context, names, backend.backend(), includeNulls) : null;
         this.names = names;
         this.compiler = compiler;
         this.includeNulls = includeNulls;
@@ -118,20 +124,17 @@ final class WriteEmitter {
     }
 
     void prepareCompiledNames(TypePlan value) {
-        int index = 0;
-        for (TypeProperty property : value.properties()) {
-            String hint = TypeNames.fieldType(value.type()) + "_" + TypeNames.upperSnake(property.name());
-            int position = index++;
-            names.field(value, "prepared:" + position, hint);
-        }
+        StreamingMetadataEmitter.prepareCompiledNames(names, value);
     }
 
     void registerCompiledNames(GeneratedClass generated, TypePlan value) {
-        int index = 0;
-        for (TypeProperty property : value.properties()) {
-            String field = compiledNameField(value, index++);
-            generated.addHelper(field, out -> ops.emitCompiledName(out, field, property.name()));
-        }
+        StreamingMetadataEmitter.registerCompiledNames(generated, names, value, ops.compiledNameType());
+    }
+
+    boolean registerPortable(GeneratedClass generated, TypePlan value) {
+        if (portable == null) return false;
+        portable.register(generated, value);
+        return true;
     }
 
     String compiledNameField(TypePlan value, int index) {
@@ -244,6 +247,8 @@ final class WriteEmitter {
         // existing whole-root fallback rules.
         if (compiled.writeRuntimeRoot()) {
             writeRuntimeValue(out, generator, source);
+        } else if (portable != null) {
+            portable.writeValue(out, value, source, generator, names.newName("item"), false);
         } else {
             String nativeGenerator = null;
             String item = "item";
@@ -523,6 +528,10 @@ final class WriteEmitter {
     }
 
     void registerStringHelpers(GeneratedClass generated) {
+        if (portable != null) {
+            portable.registerStringHelper(generated);
+            return;
+        }
         generated.addHelper(stringHelper(), this::emitStringHelper);
         if (ops.supportsStringMember()) {
             String helper = stringMemberHelper();

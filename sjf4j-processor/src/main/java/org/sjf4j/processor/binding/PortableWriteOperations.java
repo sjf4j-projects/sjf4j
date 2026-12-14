@@ -1,6 +1,7 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.type.Scalar;
+import org.sjf4j.processor.streaming.StreamingMetadataEmitter;
 
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.processor.code.JavaWriter;
@@ -9,23 +10,8 @@ import org.sjf4j.processor.code.JavaWriter;
 final class PortableWriteOperations extends WriteOperations {
 
     PortableWriteOperations(Backend backend) {
-        super(compiledNameType(backend), backend == Backend.SIMPLE
+        super(StreamingMetadataEmitter.compiledNameType(backend), backend == Backend.SIMPLE
                 || backend == Backend.GSON || backend == Backend.JSONP);
-    }
-
-    // The public writeName(CompiledName) contract expects metadata prepared
-    // for the selected backend, even when no native instructions are emitted.
-    private static String compiledNameType(Backend backend) {
-        switch (backend) {
-            case JACKSON2:
-                return "org.sjf4j.backend.jackson2.binding.Jackson2CompiledName";
-            case JACKSON3:
-                return "org.sjf4j.backend.jackson3.binding.Jackson3CompiledName";
-            case FASTJSON2:
-                return "org.sjf4j.backend.fastjson2.binding.Fastjson2CompiledName";
-            default:
-                return "org.sjf4j.binding.CompiledName";
-        }
     }
 
     @Override

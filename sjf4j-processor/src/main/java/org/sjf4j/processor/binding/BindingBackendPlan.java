@@ -28,7 +28,7 @@ final class BindingBackendPlan {
         this.writeOperations = WriteOperations.forBackend(descriptor.backend(), implementation);
         this.parserType = implementation == Implementation.PORTABLE
                 ? "org.sjf4j.binding.StreamingParser" : descriptor.parserType();
-        this.generatorType = implementation == Implementation.PORTABLE
+        this.generatorType = writeOperations instanceof PortableWriteOperations
                 ? "org.sjf4j.binding.StreamingGenerator" : descriptor.generatorType();
     }
 

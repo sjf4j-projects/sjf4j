@@ -246,7 +246,7 @@ instructions; Gson uses Portable writes in both implementation modes. Backends w
 acquire the writer once and pass it through the structural helpers. Built-in
 codec shortcuts require identity guards; custom codecs and dynamic values
 retain semantic streaming fallback.
-`StructuralWriteEmitter` owns traversal and null inclusion; `WriteEmitter`
+`PortableWriteEmitter` owns Portable traversal and null inclusion; `StructuralWriteEmitter` retains Binding-specific traversal. `WriteEmitter`
 owns value dispatch, recursive helpers, codec selection and runtime fallback.
 `@CompiledBinder(implementation = Implementation.NATIVE_FIRST)` (default)
 selects backend-specialized generation where supported. `Implementation.PORTABLE`
@@ -900,6 +900,8 @@ constraints. Unknown rows are audit work, not feature work. X07/X18 have explici
 ## 6. Binder backend realization (separate axis)
 
 `PortableReadEmitter` in `processor.streaming` owns recursive `Implementation.PORTABLE` reads: scalar/enum, POJO/JOJO/Creator, arrays/collections/maps, Optional, ExternalNode, codecs, raw/runtime values and OneOf. It consumes the shared `TypePlan` and emits only the common `StreamingParser` contract, including prepared `NameMatcher` dispatch for declared properties, and ordinary `nextName()` for dynamic maps and keyed OneOf discriminator scans. A keyed OneOf must retain every preceding member name for prefix replay, so matching then materializing those names is unnecessary. Both Runtime and Portable use the single `StreamingParser.createNameMatcher(names, aliases)` factory; Runtime extracts declared names/aliases only on a cache miss, and creator/discriminator matchers pass null aliases when their names are already flattened. Portable matchers are created through this factory and cached once per generated instance and plan, with a local reference per traversal. `StreamingMetadataEmitter` registers codec and Runtime OneOf metadata, and `TypeReadSupport` shares Creator construction and buffered OneOf replay with Native reads. Binding retains Native cursor selection and backend realization. Jackson `NATIVE_FIRST` retains prepared-name wrapper reads, and Fastjson2 retains wrapper-native container/packed-name reads; these are Native optimizations, not distinct Portable implementations. The semantic matrix is independent of native parser/generator choices.
+`PortableWriteEmitter` in `processor.streaming` owns recursive Portable writes through `StreamingGenerator`, including scalar/enum, POJO/JOJO, arrays/collections/maps, Optional, selected codecs, OneOf and Runtime value delegation. It also serves Gson in `NATIVE_FIRST`. Prepared `CompiledName` fields and codec/OneOf metadata are shared streaming metadata, not Native-only capabilities. Native write output strategies and Simple/Snake `NATIVE_FIRST` fallback boundaries are unchanged.
+
 `BackendDescriptor` provides backend adapter metadata independently of Compiled features. `BindingBackendPlan` selects Binding-specific Native/Portable read/write strategies and binder initialization.
 Binding planning queries operation capabilities (native output, buffered
 output, optimized name matching) rather than concrete backend identities.
@@ -987,7 +989,7 @@ mode and defined composition boundary, not that every cell becomes D.
 | --- | --- |
 | Shared model | [CompilationContext][context], [TypeSystem][types], [CompiledMetadata][metadata], [PropertyResolver][properties], [NodeAccessResolver][access] |
 | Shared type plans | [TypeCompiler][typecompiler], [TypePlan][typeplan], [OneOfEmitter][oneof-emitter] |
-| Shared streaming emission | [PortableReadEmitter][portable-read], [StreamingMetadataEmitter][streaming-metadata], [TypeReadSupport][type-read-support] |
+| Shared streaming emission | [PortableReadEmitter][portable-read], [PortableWriteEmitter][portable-write], [StreamingMetadataEmitter][streaming-metadata], [TypeReadSupport][type-read-support] |
 | Binding | [BindingCompiler][binding], [ReadEmitter][read], [BindingHelperEmitter][bindinghelper], [WriteEmitter][write] |
 | Backend resolution and Binding realization | [BackendResolver][backendresolver], [BackendCatalog][backends], [BackendDescriptor][backenddescriptor], [BindingBackendPlan][bindingbackendplan], [ReadOperations][readops], [WriteOperations][writeops] |
 | Mapping | [ConverterResolver][converter], [ConversionCompiler][conversion], [ConversionEmitter][conversionemitter], [MappingCompiler][mapping] |
@@ -1003,6 +1005,7 @@ mode and defined composition boundary, not that every cell becomes D.
 [typecompiler]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/type/TypeCompiler.java
 [typeplan]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/type/TypePlan.java
 [portable-read]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/PortableReadEmitter.java
+[portable-write]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/PortableWriteEmitter.java
 [streaming-metadata]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/StreamingMetadataEmitter.java
 [type-read-support]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/TypeReadSupport.java
 [oneof-emitter]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/type/OneOfEmitter.java

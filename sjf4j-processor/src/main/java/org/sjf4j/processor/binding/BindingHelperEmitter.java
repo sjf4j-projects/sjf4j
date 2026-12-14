@@ -16,25 +16,24 @@ final class BindingHelperEmitter {
     private final StreamingMetadataEmitter metadata;
     private final ReadEmitter reads;
     private final WriteEmitter writes;
-    private final TypeNames names;
     private final BindingCompiler compiler;
 
     BindingHelperEmitter(CompilationContext context, ReadEmitter reads, WriteEmitter writes, TypeNames names, BindingCompiler compiler) {
         this.metadata = new StreamingMetadataEmitter(context, names);
         this.reads = reads;
         this.writes = writes;
-        this.names = names;
         this.compiler = compiler;
     }
 
     void emit(TypePlan value, GeneratedClass generated) {
         if (value.direction() == TypePlan.Direction.READ_FROM && reads.registerPortable(generated, value)) return;
+        if (value.direction() == TypePlan.Direction.WRITE_TO && writes.registerPortable(generated, value)) return;
         if (value.kind() == TypePlan.Kind.ONE_OF) {
             if (value.direction() == TypePlan.Direction.READ_FROM) {
                 emitOneOfRead(value, generated);
                 return;
             }
-            emitOneOfWriteMetadata(value, generated);
+            metadata.emitOneOfWriteMetadata(value, generated);
         }
         if (value.isCodec()) {
             metadata.emitCodecMetadata(value, generated);
@@ -61,19 +60,6 @@ final class BindingHelperEmitter {
 
         reads.registerDiscriminatorMatcher(generated, value);
         reads.registerOneOfHelpers(generated, value);
-    }
-
-    private void emitOneOfWriteMetadata(TypePlan value, GeneratedClass generated) {
-        for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
-            TypePlan.OneOfSubtype subtype = value.oneOfSubtypes().get(i);
-            if (!subtype.cachedPojo) continue;
-            String name = names.field(value, "subtypePojo:" + i,
-                    TypeNames.fieldType(subtype.type) + "_POJO_INFO");
-            generated.addField(out -> out.line(
-                    "private static final org.sjf4j.meta.PojoInfo " + name
-                            + " = org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
-                            + subtype.type + ".class);"));
-        }
     }
 
     private void emitReadHelper(TypePlan value, GeneratedClass generated) {

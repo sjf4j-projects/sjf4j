@@ -1,6 +1,7 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.streaming.StreamingMetadataEmitter;
 import org.sjf4j.processor.type.Scalar;
 
 import org.sjf4j.processor.code.JavaWriter;
@@ -90,10 +91,10 @@ class WriteOperations {
     boolean explicitArraySeparators() { return true; }
     boolean supportsStringMember() { return false; }
 
+    String compiledNameType() { return compiledNameType; }
+
     void emitCompiledName(JavaWriter out, String field, String name) {
-        if (!usesCompiledNames()) throw new UnsupportedOperationException("No compiled names");
-        out.line("private static final " + compiledNameType + " " + field + " = new "
-                + compiledNameType + "(" + JavaWriter.stringLiteral(name) + ");");
+        StreamingMetadataEmitter.emitCompiledName(out, field, name, compiledNameType);
     }
 
     /** Buffered native output capabilities (used by Fastjson2). */
@@ -212,21 +213,7 @@ class WriteOperations {
 
     /** Typed raw conversion fast path; null means use the generic raw writer. */
     String codecRawMethod(String raw, boolean nativeWriter) {
-        if (nativeWriter) return null;
-        switch (raw) {
-            case "java.lang.String": return "writeStringValue";
-            case "java.lang.Boolean": return "writeBooleanValue";
-            case "java.lang.Byte": return "writeByteValue";
-            case "java.lang.Short": return "writeShortValue";
-            case "java.lang.Integer": return "writeIntValue";
-            case "java.lang.Long": return "writeLongValue";
-            case "java.lang.Float": return "writeFloatValue";
-            case "java.lang.Double": return "writeDoubleValue";
-            case "java.math.BigInteger": return "writeBigIntegerValue";
-            case "java.math.BigDecimal": return "writeBigDecimalValue";
-            case "java.lang.Number": return "writeNumberValue";
-            default: return null;
-        }
+        return nativeWriter ? null : org.sjf4j.processor.streaming.PortableWriteEmitter.codecRawMethod(raw);
     }
 
     boolean nativeCodecWriter() { return false; }
@@ -242,17 +229,7 @@ class WriteOperations {
 
 
     String codecRawArgument(String raw) {
-        String value = "((" + raw + ") rawValue)";
-        switch (raw) {
-            case "java.lang.Byte": return value + ".byteValue()";
-            case "java.lang.Short": return value + ".shortValue()";
-            case "java.lang.Integer": return value + ".intValue()";
-            case "java.lang.Long": return value + ".longValue()";
-            case "java.lang.Float": return value + ".floatValue()";
-            case "java.lang.Double": return value + ".doubleValue()";
-            case "java.lang.Boolean": return value + ".booleanValue()";
-            default: return value;
-        }
+        return org.sjf4j.processor.streaming.PortableWriteEmitter.codecRawArgument(raw);
     }
 
     final void writeCodecRaw(JavaWriter out, String generator, String nativeWriter, String raw) {
