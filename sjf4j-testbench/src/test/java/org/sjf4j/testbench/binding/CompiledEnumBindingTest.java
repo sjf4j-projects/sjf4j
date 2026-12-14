@@ -3,7 +3,7 @@ package org.sjf4j.testbench.binding;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.exception.BindingException;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.CompiledBinder;
 import org.sjf4j.annotation.binding.Read;
 import org.sjf4j.annotation.binding.Write;

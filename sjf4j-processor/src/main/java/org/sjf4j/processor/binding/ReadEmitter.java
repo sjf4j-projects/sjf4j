@@ -34,7 +34,7 @@ final class ReadEmitter {
     private final EnumReadEmitter enums;
     private final ReadOperations operations;
 
-    ReadEmitter(CompilationContext context, BackendSpec backend, BindingNames names,
+    ReadEmitter(CompilationContext context, BindingBackendPlan backend, BindingNames names,
                 boolean exactNumbers) {
         this.context = context;
         this.parserType = backend.parserType();
@@ -43,7 +43,7 @@ final class ReadEmitter {
         this.operations = backend.readOperations();
         this.nativeOperations = operations.nativeOperations();
         this.nativeCharacterOperations = nativeOperations != null
-                && backend.backend() == org.sjf4j.annotation.binding.Backend.JACKSON3
+                && backend.backend() == org.sjf4j.annotation.Backend.JACKSON3
                 ? new JacksonNativeReadOperations(false, true) : null;
         this.enums = operations.nativeEnums() ? new EnumReadEmitter(names, operations) : null;
     }

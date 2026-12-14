@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.NodeConfig;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.CompiledBinder;
 import org.sjf4j.annotation.binding.Write;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;

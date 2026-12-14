@@ -1,7 +1,7 @@
 package org.sjf4j.backend.jsonp.binding;
 
 import jakarta.json.stream.JsonGenerator;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.StreamingGenerator;
 import org.sjf4j.util.Asserts;
 

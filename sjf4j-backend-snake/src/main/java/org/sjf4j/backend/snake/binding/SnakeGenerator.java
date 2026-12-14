@@ -1,6 +1,6 @@
 package org.sjf4j.backend.snake.binding;
 
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.StreamingGenerator;
 import org.sjf4j.util.Asserts;
 import org.yaml.snakeyaml.DumperOptions;

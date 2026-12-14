@@ -1,7 +1,7 @@
 package org.sjf4j.backend.jackson3.binding;
 
 import tools.jackson.core.JsonGenerator;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.CompiledName;
 import org.sjf4j.binding.StreamingGenerator;
 import org.sjf4j.util.Asserts;

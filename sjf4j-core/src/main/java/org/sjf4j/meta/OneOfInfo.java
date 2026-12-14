@@ -3,7 +3,7 @@ package org.sjf4j.meta;
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.annotation.node.OneOfCase;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.BackendCache;
 import org.sjf4j.path.JsonPath;
 

@@ -12,7 +12,7 @@ final class BindingEmitter {
     private boolean stringHelperEmitted;
     private boolean byteOrderFieldEmitted;
 
-    BindingEmitter(CompilationContext context, BackendSpec backend, BindingNames names,
+    BindingEmitter(CompilationContext context, BindingBackendPlan backend, BindingNames names,
                    boolean includeNulls, boolean exactNumbers) {
         this.reads = new ReadEmitter(context, backend, names, exactNumbers);
         this.writes = new WriteEmitter(backend, names, includeNulls);

@@ -17,7 +17,7 @@ class CodeGenerationIntegrationTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.Backend;\n"
+                        + "import org.sjf4j.annotation.Backend;\n"
                         + "import org.sjf4j.annotation.binding.CompiledBinder;\n"
                         + "import org.sjf4j.annotation.binding.Read;\n"
                         + "@CompiledBinder(backend = Backend.SIMPLE) public interface Binder {\n"
@@ -38,7 +38,7 @@ class CodeGenerationIntegrationTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.Backend;\n"
+                        + "import org.sjf4j.annotation.Backend;\n"
                         + "import org.sjf4j.annotation.binding.CompiledBinder;\n"
                         + "import org.sjf4j.annotation.binding.Read;\n"
                         + "@CompiledBinder(backend = Backend.FASTJSON2) public interface Binder {\n"
@@ -58,7 +58,7 @@ class CodeGenerationIntegrationTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.Backend;\n"
+                        + "import org.sjf4j.annotation.Backend;\n"
                         + "import org.sjf4j.annotation.binding.CompiledBinder;\n"
                         + "import org.sjf4j.annotation.binding.Read;\n"
                         + "@CompiledBinder(backend = Backend.GSON) public interface Binder {\n"
@@ -79,7 +79,7 @@ class CodeGenerationIntegrationTest {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.Backend;\n"
+                        + "import org.sjf4j.annotation.Backend;\n"
                         + "import org.sjf4j.annotation.binding.CompiledBinder;\n"
                         + "import org.sjf4j.annotation.binding.Read;\n"
                         + "@CompiledBinder(backend = Backend.JACKSON2) public interface Binder {\n"

@@ -1,7 +1,7 @@
 package org.sjf4j.binding;
 
 import org.sjf4j.NodeConfig;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.meta.PojoInfo;
 import org.sjf4j.meta.PropertyInfo;

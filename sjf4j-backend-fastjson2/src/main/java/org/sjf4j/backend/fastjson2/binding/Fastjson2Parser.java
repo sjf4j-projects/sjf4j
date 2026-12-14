@@ -3,7 +3,7 @@ package org.sjf4j.backend.fastjson2.binding;
 import com.alibaba.fastjson2.JSONReader;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.JsonType;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.binding.NameMatcher;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;

@@ -17,7 +17,7 @@ import java.util.Set;
 /** Emits direct concrete-generator binding code. */
 final class WriteEmitter {
 
-    private final BackendSpec backend;
+    private final BindingBackendPlan backend;
     private final WriteOperations ops;
     private final BindingNames names;
     private final boolean includeNulls;
@@ -26,7 +26,7 @@ final class WriteEmitter {
 
     private final Map<String, BindingValue> enumFields = new LinkedHashMap<>();
 
-    WriteEmitter(BackendSpec backend, BindingNames names, boolean includeNulls) {
+    WriteEmitter(BindingBackendPlan backend, BindingNames names, boolean includeNulls) {
         this.backend = backend;
         this.ops = backend.writeOperations();
         this.names = names;

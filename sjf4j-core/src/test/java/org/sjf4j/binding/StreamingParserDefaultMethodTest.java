@@ -2,7 +2,7 @@ package org.sjf4j.binding;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonType;
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 
 import java.io.IOException;
 import java.math.BigDecimal;

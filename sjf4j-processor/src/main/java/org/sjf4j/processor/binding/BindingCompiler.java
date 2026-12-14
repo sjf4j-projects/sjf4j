@@ -65,7 +65,7 @@ final class BindingCompiler {
     private final Set<String> inlineOneOfSubtypes = new HashSet<>();
 
     BindingCompiler(CompilationContext context, BindingNames names,
-                    CompiledMetadata metadata, BackendSpec backend) {
+                    CompiledMetadata metadata, BindingBackendPlan backend) {
         this.context = context;
         this.names = names;
         this.metadata = metadata;

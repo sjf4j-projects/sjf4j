@@ -1,12 +1,12 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.backend;
 
-import org.sjf4j.annotation.binding.Backend;
-import org.sjf4j.annotation.binding.Format;
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 
 import java.util.Arrays;
 import java.util.Collections;
 
-/** Built-in compile-time backend catalog. */
+/** Built-in backend catalog shared by Compiled features. */
 final class BackendCatalog {
 
     private static final BackendGroup JSON = new BackendGroup(Arrays.asList(
@@ -61,7 +61,7 @@ final class BackendCatalog {
         }
     }
 
-    private static BackendSpec spec(Backend backend, String binderType,
+    private static BackendDescriptor spec(Backend backend, String binderType,
                                     String parserType, String generatorType, String libraryMarkerType) {
         return new BackendSpec(backend, binderType, parserType, generatorType, libraryMarkerType);
     }

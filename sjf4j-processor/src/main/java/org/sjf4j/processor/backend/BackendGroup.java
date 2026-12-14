@@ -1,6 +1,6 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.backend;
 
-import org.sjf4j.annotation.binding.Backend;
+import org.sjf4j.annotation.Backend;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -9,7 +9,7 @@ import java.util.List;
 /** Ordered backend candidates for one format. */
 final class BackendGroup {
 
-    private final List<BackendSpec> backends;
+    private final List<BackendDescriptor> backends;
 
     BackendGroup(List<BackendSpec> backends) {
         this.backends = Collections.unmodifiableList(new ArrayList<BackendSpec>(backends));
