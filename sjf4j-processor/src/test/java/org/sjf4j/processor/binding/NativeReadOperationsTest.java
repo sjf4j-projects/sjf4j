@@ -14,11 +14,11 @@ import org.sjf4j.annotation.Backend;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class ReadOperationsTest {
+class NativeReadOperationsTest {
 
     @Test
     void logicalCursorExpressions() {
-        ReadOperations reads = ReadOperations.forBackend(Backend.SIMPLE);
+        NativeReadOperations reads = NativeReadOperations.forBackend(Backend.JACKSON2);
         assertEquals("p.peek()", reads.peek("p"));
         assertEquals("p.readIfNull()", reads.readIfNull("p"));
         assertEquals("p.nextName()", reads.nextName("p"));
@@ -34,12 +34,12 @@ class ReadOperationsTest {
 
     @Test
     void callerOwnsNullBranch() throws IOException {
-        for (Backend backend : Arrays.asList(Backend.SIMPLE, Backend.JACKSON2, Backend.JACKSON3, Backend.FASTJSON2)) {
+        for (Backend backend : Arrays.asList(Backend.JACKSON2, Backend.JACKSON3, Backend.FASTJSON2)) {
             StringWriter source = new StringWriter();
             try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
                 out.beginBlock("class Generated");
                 out.beginBlock("void read()");
-                ReadOperations.forBackend(backend).emitObjectStart(out, false, "return;");
+                NativeReadOperations.forBackend(backend).emitObjectStart(out, false, "return;");
                 out.endBlock();
                 out.endBlock();
             }
@@ -50,7 +50,7 @@ class ReadOperationsTest {
 
     @Test
     void packedNamesKeepOrderAndFallback() throws IOException {
-        ReadOperations reads = ReadOperations.forBackend(Backend.FASTJSON2);
+        NativeReadOperations reads = NativeReadOperations.forBackend(Backend.FASTJSON2);
         StringWriter source = new StringWriter();
         List<Integer> matched = new ArrayList<>();
         try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
@@ -78,7 +78,7 @@ class ReadOperationsTest {
 
     @Test
     void nativeJackson3MatcherAndNull() throws IOException {
-        ReadOperations nativeReads = ReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
+        NativeReadOperations nativeReads = NativeReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
         StringWriter source = new StringWriter();
         try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
             out.beginBlock("class Generated");
@@ -98,27 +98,9 @@ class ReadOperationsTest {
     }
 
     @Test
-    void portableDiscriminatorUsesOrdinaryMemberNames() throws IOException {
-        ReadOperations reads = ReadOperations.forBackend(Backend.SIMPLE);
-        StringWriter source = new StringWriter();
-        try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
-            out.beginBlock("class Generated");
-            out.beginBlock("void read()");
-            reads.emitDiscriminatorLoopStart(out, null, "kind", null);
-            out.line("consume(name);");
-            out.endBlock();
-            out.endBlock();
-            out.endBlock();
-        }
-        assertTrue(source.toString().contains("parser.nextName()"), source.toString());
-        assertTrue(source.toString().contains("\"kind\".equals(name)"), source.toString());
-        assertFalse(source.toString().contains("parser.currentName()"), source.toString());
-    }
-
-    @Test
     void discriminatorLoopsUseSelectedCursor() throws IOException {
         for (Backend backend : Arrays.asList(Backend.JACKSON2, Backend.JACKSON3, Backend.FASTJSON2)) {
-            ReadOperations reads = ReadOperations.forBackend(backend);
+            NativeReadOperations reads = NativeReadOperations.forBackend(backend);
             StringWriter source = new StringWriter();
             try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
                 out.beginBlock("class Generated");
@@ -144,9 +126,9 @@ class ReadOperationsTest {
 
     @Test
     void nativeFastPaths() {
-        ReadOperations jackson = ReadOperations.forBackend(Backend.JACKSON2);
+        NativeReadOperations jackson = NativeReadOperations.forBackend(Backend.JACKSON2);
         assertFalse(jackson.nativeContainers());
-        ReadOperations jackson2Native = jackson.nativeOperations();
+        NativeReadOperations jackson2Native = jackson.nativeOperations();
         assertNotNull(jackson2Native);
         assertTrue(jackson2Native.nativeOnly());
         assertTrue(jackson2Native.usesExpectedNameMatch());
@@ -154,14 +136,11 @@ class ReadOperationsTest {
         assertEquals("org.sjf4j.backend.jackson2.binding.Jackson2NativeReadSupport.readChar(parser)",
                 jackson2Native.nativeCursorScalarRead("parser", Scalar.CHARACTER, false, false));
         for (Backend backend : Backend.values()) {
-            ReadOperations portable = ReadOperations.forBackend(backend,
+            NativeReadOperations portable = NativeReadOperations.forBackend(backend,
                     org.sjf4j.annotation.binding.Implementation.PORTABLE);
-            assertNull(portable.nativeOperations(), backend.name());
-            assertFalse(portable.nativeContainers(), backend.name());
-            assertFalse(portable.packedNames(), backend.name());
-            assertFalse(portable.nativeEnums(), backend.name());
+            assertNull(portable, backend.name());
         }
-        ReadOperations nativeReads = ReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
+        NativeReadOperations nativeReads = NativeReadOperations.forBackend(Backend.JACKSON3).nativeOperations();
         assertNotNull(nativeReads);
         assertTrue(nativeReads.nativeOnly());
         assertEquals("org.sjf4j.backend.jackson3.binding.Jackson3NativeReadSupport.readChar(parser)",
@@ -170,7 +149,7 @@ class ReadOperationsTest {
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.STRING, false, "normal"));
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.INT, true, "normal"));
         assertEquals("parser.nextNameMatch(matcher, expectedNameIndex)", jackson.logicalNameMatch("matcher", "expectedNameIndex"));
-        ReadOperations fastjson2 = ReadOperations.forBackend(Backend.FASTJSON2);
+        NativeReadOperations fastjson2 = NativeReadOperations.forBackend(Backend.FASTJSON2);
         assertTrue(fastjson2.nativeContainers());
         assertTrue(fastjson2.packedNames());
         assertTrue(fastjson2.nativeEnums());

@@ -14,7 +14,7 @@ import org.sjf4j.processor.code.GeneratedClass;
 final class BindingBackendPlan {
 
     private final BackendDescriptor descriptor;
-    private final ReadOperations readOperations;
+    private final NativeReadOperations readOperations;
     private final WriteOperations writeOperations;
     private final String parserType;
     private final String generatorType;
@@ -24,7 +24,7 @@ final class BindingBackendPlan {
         if (implementation == null) throw new NullPointerException("implementation");
 
         this.descriptor = descriptor;
-        this.readOperations = ReadOperations.forBackend(descriptor.backend(), implementation);
+        this.readOperations = NativeReadOperations.forBackend(descriptor.backend(), implementation);
         this.writeOperations = WriteOperations.forBackend(descriptor.backend(), implementation);
         this.parserType = implementation == Implementation.PORTABLE
                 ? "org.sjf4j.binding.StreamingParser" : descriptor.parserType();
@@ -53,7 +53,7 @@ final class BindingBackendPlan {
         return generatorType;
     }
 
-    ReadOperations readOperations() {
+    NativeReadOperations readOperations() {
         return readOperations;
     }
 

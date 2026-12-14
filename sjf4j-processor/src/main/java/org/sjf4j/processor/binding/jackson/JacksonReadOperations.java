@@ -1,21 +1,21 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.binding.jackson;
+
+import org.sjf4j.processor.binding.NativeReadOperations;
 
 import org.sjf4j.annotation.Backend;
 
 /** Jackson portable cursor with prepared names and optional fully native reads. */
-final class JacksonReadOperations extends ReadOperations {
+public final class JacksonReadOperations extends NativeReadOperations {
 
     private final boolean jackson2;
-    private final boolean nativeFirst;
 
-    JacksonReadOperations(Backend backend, boolean nativeFirst) {
+    public JacksonReadOperations(Backend backend) {
         jackson2 = backend == Backend.JACKSON2;
-        this.nativeFirst = nativeFirst;
     }
 
     @Override
-    ReadOperations nativeOperations() {
-        return nativeFirst ? new JacksonNativeReadOperations(jackson2) : null;
+    protected NativeReadOperations nativeOperations() {
+        return new JacksonNativeReadOperations(jackson2);
     }
 
     @Override
@@ -24,7 +24,7 @@ final class JacksonReadOperations extends ReadOperations {
     }
 
     @Override
-    String matcherType() {
+    protected String matcherType() {
         return jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2NameMatcher"
                 : "org.sjf4j.backend.jackson3.binding.Jackson3NameMatcher";
     }

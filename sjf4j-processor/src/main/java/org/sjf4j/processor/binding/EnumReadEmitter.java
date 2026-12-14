@@ -18,10 +18,10 @@ import java.util.Set;
 final class EnumReadEmitter {
 
     private final TypeNames names;
-    private final ReadOperations operations;
+    private final NativeReadOperations operations;
     private final Map<String, TypeMirror> enums = new LinkedHashMap<>();
 
-    EnumReadEmitter(TypeNames names, ReadOperations operations) {
+    EnumReadEmitter(TypeNames names, NativeReadOperations operations) {
         this.names = names;
         this.operations = operations;
     }

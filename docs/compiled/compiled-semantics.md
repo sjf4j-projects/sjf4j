@@ -185,12 +185,12 @@ The shared streaming contract is the runtime `StreamingParser` and
 Compiled input Navigator and Validator should emit logical API calls directly;
 extract small shared generation utilities only when actual reuse warrants it.
 
-The package-private `binding.ReadOperations` and `binding.WriteOperations`
-are implementation details of Compiled Binder. They reuse structural
+`binding.NativeReadOperations` and `binding.WriteOperations`
+are implementation details of Compiled Binder. Native read instructions reside in `binding.jackson` and `binding.fastjson2`; Portable reads do not instantiate Native strategies. They reuse structural
 generation across logical and backend-specific strategies without exposing
 Binding metadata or native cursor requirements to other compiled modules.
 
-`ReadOperations` handles Binding's name matching, container traversal and
+`NativeReadOperations` handles Binding's name matching, container traversal and
 scalar/enum instruction generation. `ReadEmitter` owns construction,
 property assignment, OneOf, codec selection and recursive helper planning.
 A native cursor read strategy is selected when the recursive read plan is
