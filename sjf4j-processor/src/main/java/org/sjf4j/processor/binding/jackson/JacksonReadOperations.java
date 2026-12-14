@@ -4,7 +4,7 @@ import org.sjf4j.processor.binding.NativeReadOperations;
 
 import org.sjf4j.annotation.Backend;
 
-/** Jackson portable cursor with prepared names and optional fully native reads. */
+/** Jackson NATIVE_FIRST wrapper with prepared names and owned native reads. */
 public final class JacksonReadOperations extends NativeReadOperations {
 
     private final boolean jackson2;

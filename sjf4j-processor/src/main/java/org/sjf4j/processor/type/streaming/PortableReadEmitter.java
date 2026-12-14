@@ -25,24 +25,43 @@ import javax.lang.model.type.TypeMirror;
 public final class PortableReadEmitter {
 
     private static final String STREAMING_IO = "org.sjf4j.binding.StreamingIO";
+    private static final String PARSER_TYPE = "org.sjf4j.binding.StreamingParser";
 
     private final CompilationContext context;
     private final TypeNames names;
     private final boolean exactNumbers;
-    private static final String PARSER_TYPE = "org.sjf4j.binding.StreamingParser";
+    private final TypeReadSupport support;
+    private final StreamingMetadataEmitter metadata;
 
     public PortableReadEmitter(CompilationContext context, TypeNames names,
                                boolean exactNumbers) {
         this.context = context;
         this.names = names;
         this.exactNumbers = exactNumbers;
+        this.support = new TypeReadSupport(context, names, exactNumbers);
+        this.metadata = new StreamingMetadataEmitter(context, names);
     }
 
-    public void registerHelper(GeneratedClass generated, TypePlan value) {
+    /** Register one planned type, including all metadata required by its Portable read. */
+    public void register(GeneratedClass generated, TypePlan value) {
+        if (value.isCodec()) {
+            metadata.emitCodecMetadata(value, generated);
+        } else if (value.kind() == TypePlan.Kind.ONE_OF) {
+            if (value.oneOfByJsonType() || value.oneOfKey() != null) {
+                registerOneOfHelpers(generated, value);
+            } else {
+                metadata.emitOneOfReadMetadata(value, generated);
+            }
+        } else if (value.helperRequired()) {
+            registerHelper(generated, value);
+        }
+    }
+
+    private void registerHelper(GeneratedClass generated, TypePlan value) {
         generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value));
     }
 
-    public void registerOneOfHelpers(GeneratedClass generated, TypePlan value) {
+    private void registerOneOfHelpers(GeneratedClass generated, TypePlan value) {
         String helper = names.primaryHelper(value);
         if (value.oneOfByJsonType()) {
             generated.addHelper(helper, out -> emitOneOfJsonTypeRead(out, value));
@@ -117,76 +136,6 @@ public final class PortableReadEmitter {
 
             default:
                 throw new AssertionError("Unsupported Portable read kind " + value.kind());
-        }
-    }
-
-    /** Shared property assignment used by both Portable and Native POJO readers. */
-    public void emitPropertyReadExpression(JavaWriter out, TypeProperty property,
-                                           String owner, String expression) {
-        int index = property.creatorIndex();
-        if (index < 0) {
-            int pending = property.pendingIndex();
-            if (pending >= 0) {
-                out.line(names.creatorLocal(property) + " = " + expression + ";");
-                out.line(names.pendingFlag(property) + " = true;");
-            } else {
-                out.line(NodeWriteEmitter.property(property.access(), owner, expression) + ";");
-            }
-            return;
-        }
-        boolean wide = property.creatorCount() > 64;
-        String flag = wide ? "seen[" + index + "]" : "seen";
-        String condition = wide ? flag : "(seen & (1L << " + index + ")) != 0L";
-        out.beginBlock("if (" + condition + ")");
-        out.line("throw new org.sjf4j.exception.BindingException("
-                + JavaWriter.stringLiteral("duplicate creator argument assignment for '" + property.name() + "'")
-                + ");");
-        out.endBlock();
-        out.line(wide ? flag + " = true;" : "seen |= (1L << " + index + ");");
-        out.line(names.creatorLocal(property) + " = " + expression + ";");
-    }
-
-    public void emitOneOfPrefixReplay(JavaWriter out, TypePlan subtype) {
-        out.beginBlock("for (int prefixIndex = 0; prefixIndex < prefixSize; prefixIndex++)");
-        out.line("Object prefixRaw = prefixValues[prefixIndex];");
-        out.beginBlock("switch (prefixNames[prefixIndex])");
-        for (TypeProperty property : subtype.properties()) {
-            out.line("case " + JavaWriter.stringLiteral(property.name()) + ":");
-            for (String alias : property.aliases()) {
-                out.line("case " + JavaWriter.stringLiteral(alias) + ":");
-            }
-            out.indent();
-            out.beginBlock("");
-            emitPropertyReadExpression(out, property, "value",
-                    readOneOfPrefixValue(out, property.value(), "prefixRaw"));
-            out.endBlock();
-            out.line("break;");
-            out.dedent();
-        }
-        out.line("default:");
-        out.indent();
-        out.line("break;");
-        out.dedent();
-        out.endBlock();
-        out.endBlock();
-    }
-
-    public void emitDuplicateOneOfCheck(JavaWriter out, String discriminator, String name) {
-        if (discriminator == null) return;
-        out.beginBlock("if (" + JavaWriter.stringLiteral(discriminator) + ".equals(" + name + "))");
-        out.line("throw new org.sjf4j.exception.BindingException("
-                + JavaWriter.stringLiteral("duplicate oneOf discriminator key '" + discriminator + "'")
-                + ");");
-        out.endBlock();
-    }
-
-    public static String primitiveDefault(TypePlan value) {
-        switch (value.kind()) {
-            case BOOLEAN: return "false";
-            case LONG: return "0L";
-            case FLOAT: return "0f";
-            case DOUBLE: return "0d";
-            default: return "0";
         }
     }
 
@@ -350,67 +299,6 @@ public final class PortableReadEmitter {
         out.endBlock();
     }
 
-    private String readOneOfPrefixValue(JavaWriter out, TypePlan value, String raw) {
-        String numeric = "org.sjf4j.util.Numbers.";
-        String decoded = null;
-        switch (value.kind()) {
-            case STRING: return "(String) " + raw;
-            case BOOLEAN: return "(Boolean) " + raw;
-            case NUMBER: return "(Number) " + raw;
-            case BYTE: decoded = numeric + "toByte((Number) " + raw + ")"; break;
-            case SHORT: decoded = numeric + "toShort((Number) " + raw + ")"; break;
-            case INT: decoded = numeric + "toInt((Number) " + raw + ")"; break;
-            case LONG: decoded = numeric + "toLong((Number) " + raw + ")"; break;
-            case FLOAT: decoded = numeric + "toFloat((Number) " + raw + ")"; break;
-            case DOUBLE: decoded = numeric + "toDouble((Number) " + raw + ")"; break;
-            case BIG_INTEGER: decoded = numeric + "toBigInteger((Number) " + raw + ")"; break;
-            case BIG_DECIMAL: decoded = numeric + "toBigDecimal((Number) " + raw + ")"; break;
-            case VALUE_CODEC:
-                String codec = names.field(value, "valueInfo",
-                        TypeNames.lowerType(value.type()) + "ValueInfo");
-                if (value.valueFormat() == null && value.valuePattern() == null
-                        && context.metadata.stableCodecRawType(value.type(), null) == null) {
-                    String set = names.field(value, "valueSet",
-                            TypeNames.lowerType(value.type()) + "ValueSet");
-                    out.line("org.sjf4j.value.ValueInfo prefixCodec = " + raw + " != null && "
-                            + set + ".multiples ? " + set
-                            + ".selectForRead(org.sjf4j.JsonType.of(" + raw + "), null) : " + codec + ";");
-                    codec = "prefixCodec";
-                }
-                return "(" + value.type() + ") " + codec + ".rawToValue("
-                        + raw + " instanceof Number && Number.class.isAssignableFrom(" + codec + ".rawClazz)"
-                        + " ? " + numeric + "to((Number) " + raw + ", " + codec + ".rawClazz)"
-                        + " : " + raw + ")";
-            case ONE_OF:
-                if (value.oneOfOwner() != null) {
-                    return "(" + raw + " == null ? null : (" + value.type()
-                            + ") org.sjf4j.binding.OneOfIO.convertRawOneOf("
-                            + raw + ", " + OneOfEmitter.infoSource(context, value)
-                            + ", " + readConfig() + "))";
-                }
-                break;
-            case RUNTIME:
-                if (context.types.isObject(value.type())) return raw;
-                break;
-            default:
-                break;
-        }
-        if (decoded != null) {
-            return value.primitive() ? decoded : "(" + raw + " == null ? null : " + decoded + ")";
-        }
-        TypeMirror erased = context.typeUtils.erasure(value.type());
-        if (context.typeUtils.isSameType(value.type(), erased)) {
-            return "(" + value.type() + ") org.sjf4j.node.NodeMapper.convert("
-                    + raw + ", " + erased + ".class, false, " + readConfig() + ")";
-        }
-        out.line("@SuppressWarnings(\"unchecked\")");
-        out.line(value.type() + " prefixValue = (" + value.type()
-                + ") org.sjf4j.node.NodeMapper.convert(" + raw
-                + ", new org.sjf4j.TypeReference<" + value.type() + ">() {}.getType(), false, "
-                + readConfig() + ");");
-        return "prefixValue";
-    }
-
     private void emitPojo(JavaWriter out, TypePlan value, boolean insideObject,
                           String consumedDiscriminator) {
         if (!value.noArgsCreator()) {
@@ -420,7 +308,7 @@ public final class PortableReadEmitter {
         if (!insideObject) emitObjectStart(out);
         out.line(value.type() + " value = " + CreatorEmitter.expression(value.creator(),
                 java.util.Collections.emptyList(), false) + ";");
-        if (consumedDiscriminator != null) emitOneOfPrefixReplay(out, value);
+        if (consumedDiscriminator != null) support.emitOneOfPrefixReplay(out, value);
         emitObjectProperties(out, value, consumedDiscriminator);
         out.line("return value;");
     }
@@ -428,65 +316,9 @@ public final class PortableReadEmitter {
     private void emitCreator(JavaWriter out, TypePlan value, boolean insideObject,
                              String consumedDiscriminator) {
         if (!insideObject) emitObjectStart(out);
-        names.prepareCreatorLocals(value);
-        int argCount = value.creator().parameterTypes().size();
-        String[] argumentNames = new String[argCount];
-        int pendingCount = 0;
-        for (TypeProperty property : value.properties()) {
-            if (property.creatorIndex() >= 0) {
-                String local = names.creatorLocal(property);
-                argumentNames[property.creatorIndex()] = local;
-                out.line(property.value().type() + " " + local + " = "
-                        + (property.value().primitive() ? primitiveDefault(property.value()) : "null") + ";");
-            } else if (property.pendingIndex() >= 0) {
-                pendingCount++;
-                out.line(property.value().type() + " " + names.creatorLocal(property) + " = "
-                        + (property.value().primitive() ? primitiveDefault(property.value()) : "null") + ";");
-                out.line("boolean " + names.pendingFlag(property) + " = false;");
-            }
-        }
-        if (argCount != 0) {
-            out.line(argCount <= 64 ? "long seen = 0L;"
-                    : "boolean[] seen = new boolean[" + argCount + "];");
-        }
-        if (consumedDiscriminator != null) {
-            for (TypeProperty property : value.properties()) {
-                int index = property.creatorIndex();
-                if (index < 0) continue;
-                boolean matches = consumedDiscriminator.equals(property.name());
-                if (!matches) {
-                    for (String alias : property.aliases()) {
-                        if (consumedDiscriminator.equals(alias)) {
-                            matches = true;
-                            break;
-                        }
-                    }
-                }
-                if (!matches) continue;
-                if (property.value().kind() != TypePlan.Kind.STRING) {
-                    throw new AssertionError("Compiled discriminator creator argument must be String");
-                }
-                out.line(names.creatorLocal(property) + " = String.valueOf(discriminator);");
-                out.line(argCount <= 64 ? "seen |= (1L << " + index + ");"
-                        : "seen[" + index + "] = true;");
-            }
-            emitOneOfPrefixReplay(out, value);
-        }
-
+        String[] argumentNames = support.emitCreatorLocals(out, value, consumedDiscriminator);
         emitObjectProperties(out, value, consumedDiscriminator);
-        String creation = CreatorEmitter.expression(value.creator(), java.util.Arrays.asList(argumentNames), false);
-        if (pendingCount == 0) {
-            out.line("return " + creation + ";");
-            return;
-        }
-        out.line(value.type() + " value = " + creation + ";");
-        for (TypeProperty property : value.properties()) {
-            if (property.pendingIndex() < 0) continue;
-            out.beginBlock("if (" + names.pendingFlag(property) + ")");
-            out.line(NodeWriteEmitter.property(property.access(), "value", names.creatorLocal(property)) + ";");
-            out.endBlock();
-        }
-        out.line("return value;");
+        support.emitCreatorResult(out, value, argumentNames);
     }
 
     private void emitObjectProperties(JavaWriter out, TypePlan value,
@@ -503,14 +335,14 @@ public final class PortableReadEmitter {
         for (TypeProperty property : value.properties()) {
             out.line("case " + JavaWriter.stringLiteral(property.name()) + ":");
             out.indent();
-            emitPropertyReadExpression(out, property, "value",
+            support.emitPropertyReadExpression(out, property, "value",
                     readExpression(property.value(), "parser"));
             out.line("break;");
             out.dedent();
             for (String alias : property.aliases()) {
                 out.line("case " + JavaWriter.stringLiteral(alias) + ":");
                 out.indent();
-                emitPropertyReadExpression(out, property, "value",
+                support.emitPropertyReadExpression(out, property, "value",
                         readExpression(property.value(), "parser"));
                 out.line("break;");
                 out.dedent();
@@ -518,7 +350,7 @@ public final class PortableReadEmitter {
         }
         out.line("default:");
         out.indent();
-        emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
+        support.emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
         emitUnknownObjectProperty(out, value, "name");
         out.line("break;");
         out.dedent();

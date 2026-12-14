@@ -5,11 +5,11 @@ import org.sjf4j.processor.type.TypeProperty;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.Scalar;
 import org.sjf4j.processor.type.streaming.PortableReadEmitter;
+import org.sjf4j.processor.type.streaming.TypeReadSupport;
 import org.sjf4j.processor.binding.jackson.JacksonNativeReadOperations;
 
 import org.sjf4j.JsonType;
 
-import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
@@ -23,9 +23,7 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Set;
 
 /** Coordinates Native Binding reads and delegates Portable type-plan emission. */
 final class ReadEmitter {
@@ -42,6 +40,7 @@ final class ReadEmitter {
     private final EnumReadEmitter enums;
     private final NativeReadOperations operations;
     private final PortableReadEmitter portable;
+    private final TypeReadSupport support;
 
     ReadEmitter(CompilationContext context, BindingBackendPlan backend, TypeNames names,
                 BindingCompiler compiler, boolean exactNumbers) {
@@ -53,6 +52,7 @@ final class ReadEmitter {
         this.operations = backend.readOperations();
         this.nativeOperations = operations == null ? null : operations.nativeOperations();
         this.portable = new PortableReadEmitter(context, names, exactNumbers);
+        this.support = new TypeReadSupport(context, names, exactNumbers);
         this.nativeCharacterOperations = nativeOperations != null
                 && backend.backend() == org.sjf4j.annotation.Backend.JACKSON3
                 ? new JacksonNativeReadOperations(false, true) : null;
@@ -296,12 +296,15 @@ final class ReadEmitter {
         out.line("return value;");
     }
 
+    /** Portable helper registration includes its codec/OneOf metadata. */
+    boolean registerPortable(GeneratedClass generated, TypePlan value) {
+        if (usesWrapperNative()) return false;
+        portable.register(generated, value);
+        return true;
+    }
+
     void registerHelpers(GeneratedClass generated, TypePlan value) {
-        if (usesWrapperNative()) {
-            generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value, operations));
-        } else {
-            portable.registerHelper(generated, value);
-        }
+        generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value, operations));
         if (compiler.nativeRead(value)) {
             generated.addHelper(nativeHelperName(value, nativeOperations), out -> emitHelper(out, value, nativeOperations));
             if (nativeCharacterOperations != null) {
@@ -318,11 +321,7 @@ final class ReadEmitter {
     }
 
     void registerOneOfHelpers(GeneratedClass generated, TypePlan value) {
-        if (usesWrapperNative()) {
-            registerOneOfHelpers(generated, value, operations);
-        } else {
-            portable.registerOneOfHelpers(generated, value);
-        }
+        registerOneOfHelpers(generated, value, operations);
         if (compiler.nativeRead(value)) {
             registerOneOfHelpers(generated, value, nativeOperations);
             if (nativeCharacterOperations != null) {
@@ -483,7 +482,7 @@ final class ReadEmitter {
 
     /** Reuse normal property assignment and Creator duplicate checks for buffered fields. */
     private void emitOneOfPrefixReplay(JavaWriter out, TypePlan subtype) {
-        portable.emitOneOfPrefixReplay(out, subtype);
+        support.emitOneOfPrefixReplay(out, subtype);
     }
 
 
@@ -522,67 +521,9 @@ final class ReadEmitter {
             emitObjectStart(out);
         }
 
-        names.prepareCreatorLocals(value);
-        int argCount = value.creator().parameterTypes().size();
-        String[] argumentNames = new String[argCount];
-        int pendingCount = 0;
-        for (TypeProperty property : value.properties()) {
-            if (property.creatorIndex() >= 0) {
-                String local = names.creatorLocal(property);
-                argumentNames[property.creatorIndex()] = local;
-                out.line(property.value().type() + " " + local + " = "
-                        + (property.value().primitive() ? PortableReadEmitter.primitiveDefault(property.value()) : "null") + ";");
-            } else if (property.pendingIndex() >= 0) {
-                pendingCount++;
-                out.line(property.value().type() + " " + names.creatorLocal(property) + " = "
-                        + (property.value().primitive() ? PortableReadEmitter.primitiveDefault(property.value()) : "null") + ";");
-                out.line("boolean " + names.pendingFlag(property) + " = false;");
-            }
-        }
-        if (argCount != 0) {
-            out.line(argCount <= 64 ? "long seen = 0L;"
-                    : "boolean[] seen = new boolean[" + argCount + "];");
-        }
-        if (consumedDiscriminator != null) {
-            // The dispatcher consumed this String property. Initialize its
-            // creator argument and duplicate-detection bit directly.
-            for (TypeProperty property : value.properties()) {
-                int index = property.creatorIndex();
-                if (index < 0) continue;
-                boolean matches = consumedDiscriminator.equals(property.name());
-                if (!matches) {
-                    for (String alias : property.aliases()) {
-                        if (consumedDiscriminator.equals(alias)) {
-                            matches = true;
-                            break;
-                        }
-                    }
-                }
-                if (!matches) continue;
-                if (property.value().kind() != TypePlan.Kind.STRING) throw new AssertionError("Compiled discriminator creator argument must be String");
-                out.line(names.creatorLocal(property) + " = String.valueOf(discriminator);");
-                out.line(argCount <= 64 ? "seen |= (1L << " + index + ");"
-                        : "seen[" + index + "] = true;");
-            }
-            emitOneOfPrefixReplay(out, value);
-        }
-
+        String[] argumentNames = support.emitCreatorLocals(out, value, consumedDiscriminator);
         emitObjectProperties(out, value, cursor, consumedDiscriminator, true);
-
-        String creation = CreatorEmitter.expression(value.creator(), java.util.Arrays.asList(argumentNames), false);
-        if (pendingCount == 0) {
-            out.line("return " + creation + ";");
-            return;
-        }
-
-        out.line(value.type() + " value = " + creation + ";");
-        for (TypeProperty property : value.properties()) {
-            if (property.pendingIndex() < 0) continue;
-            out.beginBlock("if (" + names.pendingFlag(property) + ")");
-            out.line(NodeWriteEmitter.property(property.access(), "value", names.creatorLocal(property)) + ";");
-            out.endBlock();
-        }
-        out.line("return value;");
+        support.emitCreatorResult(out, value, argumentNames);
     }
 
     /** Shared object member traversal for POJO, JOJO, and creator plans. */
@@ -768,7 +709,7 @@ final class ReadEmitter {
     }
 
     private void emitDuplicateOneOfCheck(JavaWriter out, String discriminator, String name) {
-        portable.emitDuplicateOneOfCheck(out, discriminator, name);
+        support.emitDuplicateOneOfCheck(out, discriminator, name);
     }
 
     /** Only JOJO unknown members are dynamic; read-only declared names remain ignored. */
@@ -819,7 +760,7 @@ final class ReadEmitter {
     /** Reuses the normal POJO assignment semantics for backend-native reads. */
     private void emitPropertyReadExpression(JavaWriter out, TypeProperty property,
                                     String owner, String expression) {
-        portable.emitPropertyReadExpression(out, property, owner, expression);
+        support.emitPropertyReadExpression(out, property, owner, expression);
     }
 
     /** JSON null always represents an empty outer wrapper, including nested Optionals. */

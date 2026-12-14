@@ -29,6 +29,7 @@ final class BindingHelperEmitter {
     }
 
     void emit(TypePlan value, GeneratedClass generated) {
+        if (value.direction() == TypePlan.Direction.READ_FROM && reads.registerPortable(generated, value)) return;
         if (value.kind() == TypePlan.Kind.ONE_OF) {
             if (value.direction() == TypePlan.Direction.READ_FROM) {
                 emitOneOfRead(value, generated);
