@@ -62,7 +62,8 @@ final class BackendCatalog {
     }
 
     private static BackendDescriptor descriptor(Backend backend, String binderType,
-                                    String parserType, String generatorType, String libraryMarkerType) {
+                                                   String parserType, String generatorType,
+                                                   String libraryMarkerType) {
         return new BackendDescriptor(backend, binderType, parserType, generatorType, libraryMarkerType);
     }
 }

@@ -1,7 +1,5 @@
 package org.sjf4j.annotation;
 
-import org.sjf4j.annotation.binding.CompiledBinder;
-
 /**
  * Identifies an SJF4J backend adapter.
  *

@@ -20,8 +20,8 @@ final class BackendGroup {
     }
 
     BackendDescriptor find(Backend backend) {
-        for (BackendDescriptor spec : backends) {
-            if (spec.backend() == backend) return spec;
+        for (BackendDescriptor descriptor : backends) {
+            if (descriptor.backend() == backend) return descriptor;
         }
         return null;
     }
