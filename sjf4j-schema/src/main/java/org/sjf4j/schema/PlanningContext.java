@@ -6,6 +6,7 @@ import org.sjf4j.regex.RegexEngine;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.List;
 
@@ -26,6 +27,20 @@ final class PlanningContext {
     private int depth;
 
     private final Map<String, SchemaPlan> pendingPlans = new HashMap<>();
+    // Allocated only on an explicit pointer miss. Never published in the registry.
+    private Map<SchemaPlan, Map<String, SchemaPlan>> unindexedPlans;
+
+    SchemaPlan findUnindexedPlan(SchemaPlan root, String fragment) {
+        if (unindexedPlans == null) return null;
+        Map<String, SchemaPlan> plans = unindexedPlans.get(root);
+        return plans == null ? null : plans.get(fragment);
+    }
+
+    void rememberUnindexedPlans(SchemaPlan root, Map<String, SchemaPlan> plans) {
+        if (unindexedPlans == null) unindexedPlans = new IdentityHashMap<>();
+        Map<String, SchemaPlan> indexed = unindexedPlans.computeIfAbsent(root, k -> new HashMap<>());
+        plans.forEach(indexed::putIfAbsent);
+    }
 
     PlanningContext(SchemaRegistry registry) {
         this(registry, null);

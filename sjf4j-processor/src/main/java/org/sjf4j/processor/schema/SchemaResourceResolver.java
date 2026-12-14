@@ -60,7 +60,7 @@ final class SchemaResourceResolver {
             this.defaultDialect = registry.getDefaultDialect();
             String unsupportedVocabulary = null;
             boolean dynamic = false;
-            for (SchemaPlan plan : registry.resolvedPlans()) {
+            for (SchemaPlan plan : registry.resolvedPlans(selectedPlan)) {
                 String keyword = null;
                 if (plan.schema() instanceof ObjectSchema) {
                     ObjectSchema schema = (ObjectSchema) plan.schema();

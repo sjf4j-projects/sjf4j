@@ -291,6 +291,21 @@ class CompiledValidatorFoundationTest {
 
     public record Payload(String value) {}
 
+    @Test
+    void unindexedPointerUsesDirectCompiledValidation() {
+        UnindexedPointerValidator validator = CompiledInstances.create(UnindexedPointerValidator.class);
+        assertTrue(validator.valid("abcd"));
+        assertFalse(validator.valid("ab"));
+        assertFalse(validator.valid(null));
+    }
+
+    @CompiledValidator(fallback = false)
+    public interface UnindexedPointerValidator {
+        @ValidJsonSchema("{\"$ref\":\"#/unknown~1keyword\",\"unknown/keyword\":"
+                + "{\"$ref\":\"#/examples/0\"},\"examples\":[{\"type\":\"string\",\"minLength\":4}]}")
+        boolean valid(String value);
+    }
+
     @CompiledValidator(fallback=true)
     public interface PersonValidator {
         boolean isValid(Employee employee);

@@ -30,7 +30,8 @@ public interface JsonSchema {
      * Compilation resolves references, anchors, and keyword evaluators against
      * the provided registry's immutable planning policy and resource context.
      * References reuse completed plans from the registry and compile other
-     * indexed resources only when needed. References may target only recognized subschemas.
+     * indexed resources only when needed. Explicit JSON Pointer misses may also
+     * plan unindexed object or boolean schema nodes during reference binding.
      * No new plans are registered in the supplied registry. Global references
      * may trigger lazy compilation in the shared global registry. Passing {@code null} means "compile with an
      * empty external registry context".
