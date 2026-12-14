@@ -40,12 +40,12 @@ final class JacksonNativeReadOperations extends ReadOperations {
     }
 
     @Override
-    boolean usesNameMatcher() {
+    public boolean usesNameMatcher() {
         return true;
     }
 
     @Override
-    boolean usesExpectedNameMatch() {
+    public boolean usesExpectedNameMatch() {
         return jackson2;
     }
 
