@@ -1,0 +1,135 @@
+name: C3 Write Quick A/B (temporary)
+
+# PR-only diagnostic; remove before merging C3.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/c3-write-ab.yml'
+      - 'sjf4j-processor/**'
+      - 'sjf4j-testbench/src/jmh/**'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.number == 686
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, fastjson2, gson, simple]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      BASELINE: 0092e20aa33b1619f54ab095d4c32390798af86b
+      CANDIDATE: ${{ github.event.pull_request.head.sha }}
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Record environment and build both revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ab-results
+          {
+            echo "Baseline: $BASELINE"
+            echo "Candidate: $CANDIDATE"
+            echo "Backend: $BACKEND"
+            lscpu
+            java -version 2>&1
+          } > ab-results/environment.txt
+          git worktree add --detach "$RUNNER_TEMP/c3-base" "$BASELINE"
+          # Run exactly the same diagnostic source against both processor revisions.
+          bench=sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/fabien/PortableWriteBenchmark.java
+          cp "$bench" "$RUNNER_TEMP/c3-base/$bench"
+          (cd "$RUNNER_TEMP/c3-base" && ./gradlew :sjf4j-testbench:jmhJar)
+          ./gradlew :sjf4j-testbench:jmhJar
+      - name: Run same-runner Quick A/B
+        shell: bash
+        run: |
+          set -euo pipefail
+          for revision in baseline candidate; do
+            if [ "$revision" = baseline ]; then
+              worktree="$RUNNER_TEMP/c3-base"
+            else
+              worktree="$GITHUB_WORKSPACE"
+            fi
+            jar=$(find "$worktree/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print -quit)
+            test -n "$jar"
+            find "$worktree/sjf4j-core/build/libs" "$worktree/sjf4j-processor/build/libs" \
+              -name '*.jar' -printf '%s %p\n' > "ab-results/$revision-jars.txt"
+            java -jar "$jar" '.*PortableWriteBenchmark\.write$' \
+              -p backend="$BACKEND" -p implementation=runtime,compiled,portable -p sizeKb=10,100 \
+              -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
+              -rf json -rff "ab-results/$revision-pojo.json" \
+              2>&1 | tee "ab-results/$revision-pojo.log"
+            java -jar "$jar" '.*CompiledObntCodecBenchmark\.(codec|jojo)_write_(compiled|runtime)$' \
+              -p backend="$BACKEND" -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
+              -rf json -rff "ab-results/$revision-codec.json" \
+              2>&1 | tee "ab-results/$revision-codec.log"
+            if [ "$BACKEND" = jackson2 ] || [ "$BACKEND" = fastjson2 ]; then
+              java -jar "$jar" '.*OptionalWriteBenchmark\.write$' \
+                -p backend="$BACKEND" -p content=plain,optional -p implementation=runtime,compiled \
+                -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
+                -rf json -rff "ab-results/$revision-optional.json" \
+                2>&1 | tee "ab-results/$revision-optional.log"
+            fi
+          done
+      - name: Summarize ratios
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          print("| Workload | Implementation | Base runtime/score | Head runtime/score | Relative change | Base B/op | Head B/op |")
+          print("|---|---|---:|---:|---:|---:|---:|")
+          for workload in ("pojo", "codec", "optional"):
+              def load(rev):
+                  path = Path(f"ab-results/{rev}-{workload}.json")
+                  if not path.exists():
+                      return {}
+                  rows = {}
+                  for row in json.loads(path.read_text()):
+                      params = dict(row["params"])
+                      params.pop("backend", None)
+                      method = row["benchmark"].split(".")[-1]
+                      if workload == "codec":
+                          method, impl = method.rsplit("_", 1)
+                      else:
+                          impl = params.pop("implementation")
+                      rows[(method, tuple(sorted(params.items())), impl)] = row
+                  return rows
+              base, head = load("baseline"), load("candidate")
+              if not base and workload == "optional":
+                  continue
+              if not base or base.keys() != head.keys():
+                  raise SystemExit(f"Missing or mismatched cases for {workload}")
+              for (method, case, impl), a in sorted(base.items()):
+                  if impl == "runtime":
+                      continue
+                  b = head[(method, case, impl)]
+                  key = (method, case, "runtime")
+                  ar = base[key]["primaryMetric"]["score"] / a["primaryMetric"]["score"]
+                  br = head[key]["primaryMetric"]["score"] / b["primaryMetric"]["score"]
+                  def alloc(row):
+                      return row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+                  label = "/".join([workload, method] + [v for k, v in case])
+                  print(f"| {label} | {impl} | {ar:.3f}x | {br:.3f}x | {(br/ar-1)*100:+.2f}% | {alloc(a):.1f} | {alloc(b):.1f} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c3-write-ab-${{ matrix.backend }}
+          path: ab-results/
+          if-no-files-found: warn
+          retention-days: 14
