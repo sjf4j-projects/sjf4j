@@ -1,6 +1,5 @@
 package org.sjf4j.processor.type;
 
-import org.sjf4j.JsonType;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -96,6 +95,9 @@ public final class PortableReadEmitter {
                 return enumRead(parser, value.type().toString());
 
             case ONE_OF:
+                if (value.oneOfKey() != null || value.oneOfByJsonType()) {
+                    return names.primaryHelper(value) + "(" + parser + ")";
+                }
                 return (context.types.isObject(value.type()) ? "" : "(" + value.type() + ") ")
                         + "org.sjf4j.binding.OneOfIO.readOneOf(" + parser + ", "
                         + names.field(value, "oneOfInfo",
