@@ -1,4 +1,4 @@
-name: C3 Write Quick A/B (temporary)
+name: C3 Write Extended A/B (temporary)
 
 # PR-only diagnostic; remove before merging C3.
 on:
@@ -18,9 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [jackson2, fastjson2, gson, simple]
+        backend: [jackson2, jackson3, fastjson2, gson, simple]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       BASELINE: 0092e20aa33b1619f54ab095d4c32390798af86b
       CANDIDATE: ${{ github.event.pull_request.head.sha }}
@@ -53,7 +53,7 @@ jobs:
           cp "$bench" "$RUNNER_TEMP/c3-base/$bench"
           (cd "$RUNNER_TEMP/c3-base" && ./gradlew :sjf4j-testbench:jmhJar)
           ./gradlew :sjf4j-testbench:jmhJar
-      - name: Run same-runner Quick A/B
+      - name: Run same-runner Extended A/B
         shell: bash
         run: |
           set -euo pipefail
@@ -65,21 +65,25 @@ jobs:
             fi
             jar=$(find "$worktree/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print -quit)
             test -n "$jar"
+            mkdir -p "ab-results/$revision-generated"
+            while IFS= read -r -d '' source; do
+              cp "$source" "ab-results/$revision-generated/"
+            done < <(find "$worktree/sjf4j-testbench/build" -type f \( -name '*PortableWriteBenchmark*Impl.java' -o -name '*FabienBindings*Impl.java' \) -print0)
             find "$worktree/sjf4j-core/build/libs" "$worktree/sjf4j-processor/build/libs" \
               -name '*.jar' -printf '%s %p\n' > "ab-results/$revision-jars.txt"
             java -jar "$jar" '.*PortableWriteBenchmark\.write$' \
-              -p backend="$BACKEND" -p implementation=runtime,compiled,portable -p sizeKb=10,100 \
-              -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
+              -p backend="$BACKEND" -p implementation=runtime,compiled,portable -p sizeKb=1,10,100 \
+              -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc \
               -rf json -rff "ab-results/$revision-pojo.json" \
               2>&1 | tee "ab-results/$revision-pojo.log"
             java -jar "$jar" '.*CompiledObntCodecBenchmark\.(codec|jojo)_write_(compiled|runtime)$' \
-              -p backend="$BACKEND" -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
+              -p backend="$BACKEND" -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc \
               -rf json -rff "ab-results/$revision-codec.json" \
               2>&1 | tee "ab-results/$revision-codec.log"
-            if [ "$BACKEND" = jackson2 ] || [ "$BACKEND" = fastjson2 ]; then
+            if [ "$BACKEND" = jackson2 ] || [ "$BACKEND" = jackson3 ] || [ "$BACKEND" = fastjson2 ]; then
               java -jar "$jar" '.*OptionalWriteBenchmark\.write$' \
                 -p backend="$BACKEND" -p content=plain,optional -p implementation=runtime,compiled \
-                -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
+                -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc \
                 -rf json -rff "ab-results/$revision-optional.json" \
                 2>&1 | tee "ab-results/$revision-optional.log"
             fi
@@ -91,9 +95,9 @@ jobs:
           import json
           from pathlib import Path
 
-          print("| Workload | Implementation | Base runtime/score | Head runtime/score | Relative change | Base B/op | Head B/op |")
-          print("|---|---|---:|---:|---:|---:|---:|")
-          for workload in ("pojo", "codec", "optional"):
+          print("| Workload | Implementation | Base runtime/score | Head runtime/score | Relative change | Base/head latency speedup | Base B/op | Head B/op |")
+          print("|---|---|---:|---:|---:|---:|---:|---:|")
+          for workload in ("codec", "optional", "pojo"):
               def load(rev):
                   path = Path(f"ab-results/{rev}-{workload}.json")
                   if not path.exists():
@@ -124,7 +128,19 @@ jobs:
                   def alloc(row):
                       return row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
                   label = "/".join([workload, method] + [v for k, v in case])
-                  print(f"| {label} | {impl} | {ar:.3f}x | {br:.3f}x | {(br/ar-1)*100:+.2f}% | {alloc(a):.1f} | {alloc(b):.1f} |")
+                  print(f"| {label} | {impl} | {ar:.3f}x | {br:.3f}x | {(br/ar-1)*100:+.2f}% | {a['primaryMetric']['score']/b['primaryMetric']['score']:.3f}x | {alloc(a):.1f} | {alloc(b):.1f} |")
+              if workload == "pojo":
+                  print()
+                  print("| Size | Base portable/compiled | Head portable/compiled |")
+                  print("|---|---:|---:|")
+                  for method, case, impl in sorted(base):
+                      if impl != "compiled":
+                          continue
+                      key = (method, case, "portable")
+                      ar = base[key]["primaryMetric"]["score"] / base[(method, case, impl)]["primaryMetric"]["score"]
+                      br = head[key]["primaryMetric"]["score"] / head[(method, case, impl)]["primaryMetric"]["score"]
+                      print(f"| {dict(case)['sizeKb']} KB | {ar:.3f}x | {br:.3f}x |")
+                  print()
           PY
       - uses: actions/upload-artifact@v4
         if: always()
