@@ -345,20 +345,9 @@ class ReadOperations {
         throw new UnsupportedOperationException("No native enum helper");
     }
 
-    /** Returns the portable scalar read expression for a concrete parser. */
-    String scalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
-        String suffix = scalar.suffix;
-        switch (scalar) {
-            case NUMBER:
-                if (exactNumbers) suffix += "Exact";
-                break;
-            case STRING:
-            case BIG_INTEGER:
-            case BIG_DECIMAL:
-                break;
-            default:
-                if (primitive) suffix += "Value";
-        }
-        return parser + ".read" + suffix + "()";
+    /** Returns a backend-specific scalar read expression for a native parser. */
+    String nativeScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
+        throw new UnsupportedOperationException("No native scalar read");
     }
+
 }
