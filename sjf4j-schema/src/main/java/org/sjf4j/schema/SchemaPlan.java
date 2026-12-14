@@ -18,7 +18,7 @@ import java.util.Map;
  * anchors, dynamic anchors, and JSON Pointer fragments. A nested schema with
  * its own {@code $id} compiles into a different resource and therefore gets a
  * different set of fragment maps. Fragment maps are populated during planning;
- * only recognized subschemas can be resolved, and published maps are not modified.
+ * recognized subschemas are indexed, and published maps are not modified.
  * Call {@link #validate(Object)} to collect validation errors, {@link #isValid(Object)}
  * for a fail-fast boolean, or {@link #requireValid(Object)} to throw on failure.
  */

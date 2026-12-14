@@ -766,7 +766,15 @@ plan and exposes shallow defensive evaluator arrays for compile-time consumers.
 The shared Planner discovers references as it builds and binds the plan graph;
 Registry accepts a per-resolution missing-document loader. The processor owns
 only resource I/O and fallback source retention, not dialect, URI or subschema
-discovery. The processor inspects published plans' original schema nodes for
+discovery. On explicit JSON Pointer misses the shared Planner may plan an
+unindexed object or boolean target without modifying published fragment maps.
+The ordinary pending and published plan indexes also accept explicit pointer
+keys, so the same binding lifecycle and cycle handling apply. Context comes
+from the original recognized schema ancestors of a locally planned resource;
+cross-resource pointer fallback, global-only fallback, new resource IDs and
+newly discovered named anchors are unsupported.
+This is a planning-only compatibility path, not a generated validation fallback.
+The processor inspects published plans' original schema nodes for
 explicit meta-schema/vocabulary declarations and their effective planned
 vocabulary for format assertions; it does not walk raw schema trees.
 Annotations (including unrecognized keywords planned as annotations)

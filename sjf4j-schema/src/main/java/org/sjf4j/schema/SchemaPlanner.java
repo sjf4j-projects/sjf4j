@@ -5,6 +5,8 @@ import org.sjf4j.node.NodeWalker;
 import org.sjf4j.node.NodeMapper;
 import org.sjf4j.JsonType;
 import org.sjf4j.path.PathSegment;
+import org.sjf4j.path.JsonPointer;
+import org.sjf4j.exception.NodeException;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -36,8 +38,6 @@ public final class SchemaPlanner {
     }
 
     private static SchemaPlan _buildPlan(SchemaResource resource, PlanningContext context) {
-        ObjectSchema schema = (ObjectSchema) resource.schema;
-        SchemaRegistry registry = context.registry;
         URI retrievalUri = resource.retrievalUri;
         URI resourceUri = resource.canonicalUri;
         if (retrievalUri == null && (resourceUri == null || !resourceUri.isAbsolute())) {
@@ -45,26 +45,37 @@ public final class SchemaPlanner {
             resourceUri = SchemaUtil.resolveUri(base, resourceUri);
             resource = resource.withCanonicalUri(resourceUri);
         }
-        SchemaPlan plan = context.findPlan(SchemaUtil.normalizeUriKey(resourceUri));
-        if (plan != null) return plan;
+        String key = SchemaUtil.normalizeUriKey(resourceUri);
+        SchemaPlan plan = context.findPlan(key);
+        return plan != null ? plan : _buildAndBind(resource.schema, resource, PathSegment.Root.INSTANCE,
+                null, key, context);
+    }
 
+    /** Constructs and binds a resource or an explicitly selected pointer target. */
+    private static SchemaPlan _buildAndBind(Object node, SchemaResource resource, PathSegment ps,
+                                            SchemaPlan ancestor, String key, PlanningContext context) {
         context.enter();
         int refStart = context.refEvaluators.size();
         int dynamicRefStart = context.dynamicRefEvaluators.size();
         try {
-            String metaSchema = schema.getString("$schema");
-            Map<String, Boolean> declaredVocabulary = schema.getVocabulary();
-            SchemaDialect declaredDialect = SchemaDialect.detect(metaSchema);
-            SchemaDialect dialect = declaredDialect == null ? registry.getDefaultDialect() : declaredDialect;
-            boolean customMetaSchema = metaSchema != null && declaredDialect == null;
-            Map<String, Boolean> vocabulary = _resolveVocabulary(metaSchema, customMetaSchema, declaredVocabulary, null, context,
-                    resourceUri, PathSegment.Root.INSTANCE);
-            plan = _buildPlan(schema, resource, PathSegment.Root.INSTANCE,
-                    new HashMap<>(), new HashMap<>(), new HashMap<>(), context, dialect, vocabulary);
-            context.putPlan(resourceUri, plan);
-
-            if (retrievalUri != null && !retrievalUri.equals(resourceUri)) {
-                context.putPlan(retrievalUri, plan);
+            boolean root = ancestor == null;
+            Map<String, SchemaPlan> paths = new HashMap<>();
+            SchemaPlan plan = _buildNodePlan(node, resource, ps,
+                    root ? new HashMap<>() : new HashMap<>(ancestor.byAnchorPlans),
+                    root ? new HashMap<>() : new HashMap<>(ancestor.byDynamicAnchorPlans),
+                    paths, context, root ? context.registry.getDefaultDialect() : ancestor.dialect,
+                    root ? null : ancestor.vocabulary);
+            if (root) {
+                context.putPlan(resource.canonicalUri, plan);
+                if (resource.retrievalUri != null && !resource.retrievalUri.equals(resource.canonicalUri)) {
+                    context.putPlan(resource.retrievalUri, plan);
+                }
+            } else {
+                // Unindexed pointers cannot introduce new resources.
+                for (SchemaPlan child : paths.values()) {
+                    if (child.resource != null && child.resource != resource) return null;
+                }
+                context.putPlan(key, plan);
             }
             _bindDeferredRefs(context, refStart, dynamicRefStart);
             return plan;
@@ -75,19 +86,21 @@ public final class SchemaPlanner {
     }
 
     /** Plans an uncached resource and publishes it only after fragment resolution succeeds. */
-    static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment) {
-        return resolve(registry, id, fragment, null);
-    }
-
     static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment,
                               SchemaLoader loader) {
         PlanningContext context = new PlanningContext(registry, loader);
         SchemaPlan root = _resolveResource(id, context);
-        SchemaPlan plan = SchemaRegistry.resolveFragmentOrThrow(root, fragment);
-        if (plan == null) return null;
+        if (root == null) return null;
+        SchemaPlan plan = _resolveFragment(root, fragment, context);
+        if (plan == null) {
+            throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
+                    "cannot resolve schema fragment '#" + fragment + "'",
+                    PathSegment.Root.INSTANCE, root.resourceUri));
+        }
         context.register();
         SchemaPlan published = registry.findPlan(id);
-        return published != null ? SchemaRegistry.resolveFragmentOrThrow(published, fragment) : plan;
+        SchemaPlan indexed = registry.findFragment(published, fragment);
+        return indexed == null ? plan : indexed;
     }
 
     private static SchemaPlan _resolveResource(String id, PlanningContext context) {
@@ -687,7 +700,8 @@ public final class SchemaPlanner {
             Map<String, Boolean> vocabulary = _resolveVocabulary(metaSchema, customMetaSchema, declaredVocabulary,
                     inheritedVocabulary, context, resourceUri, ps);
 
-            String id = SchemaUtil.stripFragment(os.getId());
+            // A resource root already has its resolved canonical URI.
+            String id = ps == PathSegment.Root.INSTANCE ? null : SchemaUtil.stripFragment(os.getId());
             String ref = os.getString("$ref");
             if ((dialect == SchemaDialect.DRAFT_07 && ref != null) || id == null || id.isEmpty()) {
                 plan = _buildPlan(os, resource, ps, byAnchorPlans, byDynamicAnchorPlans, byPathPlans, context, dialect, vocabulary);
@@ -754,7 +768,7 @@ public final class SchemaPlanner {
                     keywordPs, schemaUri));
         }
         String fragment = refUri.getFragment();
-        SchemaPlan refPlan = resourcePlan.findFragment(fragment);
+        SchemaPlan refPlan = _resolveFragment(resourcePlan, fragment, context);
         if (refPlan == null) {
             throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
                     "cannot resolve schema fragment '#" + fragment + "' in resource '" + resource
@@ -762,6 +776,53 @@ public final class SchemaPlanner {
                     keywordPs, schemaUri));
         }
         return refPlan;
+    }
+
+    private static SchemaPlan _resolveFragment(SchemaPlan root, String fragment, PlanningContext context) {
+        SchemaPlan plan = root.findFragment(fragment);
+        return plan != null ? plan : _resolveUnindexedFragment(root, fragment, context);
+    }
+
+    /**
+     * Optional compatibility for explicit JSON Pointers into non-schema keywords.
+     * Only a miss reaches this method. Use the ordinary pending/published
+     * plan indexes, with a full pointer key rather than a resource key.
+     */
+    private static SchemaPlan _resolveUnindexedFragment(SchemaPlan root, String fragment,
+                                                        PlanningContext context) {
+        if (fragment == null || !fragment.startsWith("/") || root.resource == null) return null;
+        String id = SchemaUtil.normalizeUriKey(root.resourceUri);
+        // Do not cache a global resource's fragment in a registry which may
+        // subsequently index a local resource at the same URI.
+        if (context.findPlan(id) != root && context.registry.findPlan(id) != root) return null;
+        String key = SchemaUtil.fragmentKey(id, fragment);
+        SchemaPlan cached = context.findPlan(key);
+        if (cached == null) cached = context.registry.findPlan(key);
+        if (cached != null) return cached;
+
+        // Inherit the nearest recognized schema, without crossing resource boundaries.
+        SchemaPlan ancestor = root;
+        for (int slash = fragment.lastIndexOf('/'); slash > 0; slash = fragment.lastIndexOf('/', slash - 1)) {
+            SchemaPlan candidate = root.findFragment(fragment.substring(0, slash));
+            if (candidate == null) continue;
+            ancestor = candidate;
+            break;
+        }
+        if (ancestor.resource != root.resource) return null;
+
+        JsonPointer pointer;
+        Object node;
+        try {
+            pointer = JsonPointer.parse(fragment);
+            node = pointer.getNode(root.resource.schema);
+        } catch (NodeException e) {
+            return null;
+        }
+        if (node == null) return null;
+        JsonType type = JsonType.of(node);
+        if (!(node instanceof JsonSchema) && !type.isObject() && !type.isBoolean()) return null;
+
+        return _buildAndBind(node, root.resource, pointer.tail(), ancestor, key, context);
     }
 
     private static Map<String, Boolean> _resolveVocabulary(String schemaUri, boolean customMetaSchema,

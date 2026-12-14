@@ -289,12 +289,16 @@ public final class SchemaUtil {
         return normalizeUriKey(URI.create(uri));
     }
 
+    /** Internal key for an explicitly selected unindexed pointer (decoded fragment). */
+    static String fragmentKey(String resourceKey, String fragment) {
+        return resourceKey + "#" + fragment;
+    }
+
     /**
      * Normalizes registry keys for schema resources.
      * <p>
-     * Fragments are stripped because fragment lookup is handled inside a
-     * compiled resource. File URIs are rebuilt component-wise so equivalent
-     * local resource URIs map to one key consistently.
+     * Fragments are stripped from resource keys. File URIs are rebuilt
+     * component-wise so equivalent local resource URIs map to one key.
      */
     public static String normalizeUriKey(URI uri) {
         Asserts.notNull(uri, "uri");
