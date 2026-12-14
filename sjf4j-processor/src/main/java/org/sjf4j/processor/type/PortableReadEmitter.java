@@ -92,7 +92,7 @@ public final class PortableReadEmitter {
                 return "(" + value.type() + ") " + codecRead;
 
             case ENUM:
-                return enumRead(parser, value.type().toString());
+                return enumRead(parser, value.type().toString(), exactNumbers);
 
             case ONE_OF:
                 if (value.oneOfKey() != null || value.oneOfByJsonType()) {
