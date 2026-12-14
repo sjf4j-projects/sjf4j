@@ -124,6 +124,8 @@ public final class PortableWriteEmitter {
                 emitArray(out, value);
                 break;
             case LIST:
+                emitList(out, value);
+                break;
             case SET:
                 emitIterable(out, value);
                 break;
@@ -303,14 +305,33 @@ public final class PortableWriteEmitter {
         call(out, "generator", "endArray", "");
     }
 
+    private void emitList(JavaWriter out, TypePlan value) {
+        call(out, "generator", "beginArray", "");
+        out.beginBlock("if (value instanceof java.util.RandomAccess)");
+        out.beginBlock("for (int i = 0, n = value.size(); i < n; i++)");
+        beforeSeparator(out, "Array", "i");
+        out.line(value.elementValue().type() + " element = value.get(i);");
+        writeValue(out, value.elementValue(), "element", false);
+        out.endBlock();
+        out.endBlock(" else {");
+        out.indent();
+        emitIterableElements(out, value);
+        out.endBlock();
+        call(out, "generator", "endArray", "");
+    }
+
     private void emitIterable(JavaWriter out, TypePlan value) {
         call(out, "generator", "beginArray", "");
+        emitIterableElements(out, value);
+        call(out, "generator", "endArray", "");
+    }
+
+    private void emitIterableElements(JavaWriter out, TypePlan value) {
         out.line("int elementCount = 0;");
         out.beginBlock("for (" + value.elementValue().type() + " element : value)");
         beforeSeparator(out, "Array", "elementCount++");
         writeValue(out, value.elementValue(), "element", false);
         out.endBlock();
-        call(out, "generator", "endArray", "");
     }
 
     private void emitMap(JavaWriter out, TypePlan value) {

@@ -108,6 +108,69 @@ class CompiledBinderConformanceTest {
     }
 
     @Test
+    void portableListTraversalUsesRandomAccessOnlyForIndexedLists() throws Exception {
+        for (String backend : JSON_BACKENDS) {
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
+                    "fixture/Binder.java", """
+                    package fixture;
+                    import java.util.*;
+                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.Backend;
+                    @CompiledBinder(backend=Backend.%s, implementation=Implementation.PORTABLE,
+                            includeNulls=false)
+                    public interface Binder {
+                        @Write String strings(List<String> value);
+                        @Write byte[] beans(List<Bean> value);
+                        @Write String set(Set<String> value);
+                        class Bean { public String name; }
+                    }
+                    """.formatted(backend)), CodegenProcessor.class);
+            assertTrue(result.success, backend + ": " + result.diagnostics());
+            String generated = result.generatedSource("fixture/Binder_Impl.java");
+            assertTrue(generated.contains("instanceof RandomAccess")
+                    || generated.contains("instanceof java.util.RandomAccess"), generated);
+            assertTrue(generated.contains("value.get(i)"), generated);
+            try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                Class<?> type = loader.loadClass("fixture.Binder_Impl");
+                Object binder = type.getConstructor().newInstance();
+                java.lang.reflect.Method strings = type.getMethod("strings", java.util.List.class);
+                java.lang.reflect.Method beans = type.getMethod("beans", java.util.List.class);
+                Class<?> beanType = loader.loadClass("fixture.Binder$Bean");
+                Object bean = beanType.getConstructor().newInstance();
+                beanType.getField("name").set(bean, "x");
+
+                // Fail if the wrong traversal path is selected.
+                java.util.List<String> indexed = new java.util.ArrayList<>(java.util.Arrays.asList("a", null, "b")) {
+                    @Override public java.util.Iterator<String> iterator() {
+                        throw new AssertionError("RandomAccess list must use indexed traversal");
+                    }
+                };
+                java.util.List<String> linked = new java.util.LinkedList<>(java.util.Arrays.asList("a", null, "b")) {
+                    @Override public String get(int index) {
+                        throw new AssertionError("Sequential list must use iterator traversal");
+                    }
+                };
+                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                for (java.util.List<String> list : java.util.Arrays.asList(indexed, linked)) {
+                    assertEquals(mapper.readTree("[\"a\",null,\"b\"]"),
+                            mapper.readTree((String) strings.invoke(binder, list)), backend);
+                }
+                assertEquals("[]", strings.invoke(binder, java.util.Collections.emptyList()), backend);
+                assertEquals("null", strings.invoke(binder, new Object[]{null}), backend);
+                java.util.List<Object> items = java.util.Arrays.asList(bean, null, bean);
+                for (java.util.List<Object> list : java.util.Arrays.asList(
+                        new java.util.ArrayList<>(items), new java.util.LinkedList<>(items))) {
+                    assertEquals(mapper.readTree("[{\"name\":\"x\"},null,{\"name\":\"x\"}]"),
+                            mapper.readTree((byte[]) beans.invoke(binder, list)), backend);
+                }
+                assertEquals(mapper.readTree("[\"a\",null,\"b\"]"),
+                        mapper.readTree((String) type.getMethod("set", java.util.Set.class).invoke(
+                                binder, new java.util.LinkedHashSet<>(java.util.Arrays.asList("a", null, "b")))), backend);
+            }
+        }
+    }
+
+    @Test
     void portableReadUsesOnlyCommonStreamingParser() throws Exception {
         for (String backend : JSON_BACKENDS) {
             NavigatorTestCompiler.Result result = compile(backend, false, true);
