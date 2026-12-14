@@ -7,7 +7,6 @@ import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 
 import org.sjf4j.processor.CompilationContext;
-import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.OptionalEmitter;

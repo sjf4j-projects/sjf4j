@@ -6,7 +6,6 @@ import org.sjf4j.processor.streaming.StreamingMetadataEmitter;
 
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
-import org.sjf4j.processor.code.JavaWriter;
 
 /**
  * Registers generated binder helper methods and their compile-time metadata.
