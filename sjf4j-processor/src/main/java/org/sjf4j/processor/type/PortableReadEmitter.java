@@ -352,7 +352,7 @@ public final class PortableReadEmitter {
     private void emitOneOfSubtypeContent(JavaWriter out, TypePlan owner,
                                          TypePlan subtype, int index) {
         out.beginBlock("private " + subtype.type() + " " + oneOfContentName(owner, index)
-                + (" + parserType + " parser, String[] prefixNames, "
+                + "(" + parserType + " parser, String[] prefixNames, "
                 + "Object[] prefixValues, int prefixSize, Object discriminator) throws java.io.IOException");
         emitPojo(out, subtype, true, owner.oneOfKey());
         out.endBlock();
