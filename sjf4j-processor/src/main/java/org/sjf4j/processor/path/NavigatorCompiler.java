@@ -30,8 +30,7 @@ final class NavigatorCompiler {
                         plan.expression, plan.allowFallback));
             case INPUT_GET:
             case INPUT_FIND:
-                input.compile(plan, generated);
-                return null;
+                return CompiledMethod.input(input.compile(plan, generated));
             default:
                 throw new AssertionError(plan.kind);
         }
@@ -40,18 +39,24 @@ final class NavigatorCompiler {
     static final class CompiledMethod {
         final PathPlan path;
         final FindPlan find;
+        final InputPathPlan input;
 
-        private CompiledMethod(PathPlan path, FindPlan find) {
+        private CompiledMethod(PathPlan path, FindPlan find, InputPathPlan input) {
             this.path = path;
             this.find = find;
+            this.input = input;
         }
 
         static CompiledMethod path(PathPlan plan) {
-            return plan == null ? null : new CompiledMethod(plan, null);
+            return plan == null ? null : new CompiledMethod(plan, null, null);
         }
 
         static CompiledMethod find(FindPlan plan) {
-            return plan == null ? null : new CompiledMethod(null, plan);
+            return plan == null ? null : new CompiledMethod(null, plan, null);
+        }
+
+        static CompiledMethod input(InputPathPlan plan) {
+            return plan == null ? null : new CompiledMethod(null, null, plan);
         }
     }
 }

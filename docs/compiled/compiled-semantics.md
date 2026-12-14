@@ -706,21 +706,25 @@ See [CompiledJdbcMapper][jdbcannotation].
 
 ### CompiledNavigator
 
-Serialized input navigation (D1): a Reader or InputStream first parameter
+Serialized input navigation: a Reader or InputStream first parameter
 (including subtypes) selects streaming navigation automatically; String and
 byte[] require the shared `@Input` parameter annotation to disambiguate from
 ordinary nodes. Explicit `@Input` is also accepted for Reader and InputStream.
-These methods select an independent `InputPathCompiler` branch rather than
-`PathCompiler` or `FindCompiler`. The navigator's `backend` (default AUTO) is resolved for JSON
-only when compiling a supported input path. Node-only interfaces never resolve
-a streaming backend. The input contract accepts String, byte[], Reader and
-InputStream, with exactly one parameter and a non-void result. Writes, Find,
-negative indexes, dynamic selectors, JSON Pointer and root-only paths are
-rejected at compile time. Name/nonnegative Index paths reach the D1 compilation
-boundary but also fail explicitly until streaming emission is implemented in D2;
-there is no generated throwing stub, tree fallback or Native navigator.
-The representation and modifier support matrices for node
-navigation are unchanged; serialized input has no executable support in D1.
+`InputPathCompiler` produces an independent `InputPathPlan`, and
+`InputPathEmitter` generates direct Portable StreamingParser calls. Backend
+(default AUTO) is resolved for JSON only for input methods; node-only interfaces
+never resolve it. D2 supports single-target Name/nonnegative Index paths and
+scalar return types using the shared TypeCompiler and PortableReadEmitter.
+Unselected subtrees are skipped, not materialized. The parser consumes the
+entire document, calls end(), and closes without owning the caller's input.
+Missing or inapplicable traversal returns null; missing/null primitive results
+fail. Repeated matching object names replace the previous result (a later
+missing descendant clears it); malformed or incompatible selected values may
+fail immediately. Writes, Find, negative indexes, dynamic selectors, JSON
+Pointer, root-only paths and non-scalar targets are compile-time errors.
+There is no tree fallback, runtime path interpretation or Native navigator.
+The node representation and modifier support matrices are unchanged. D3
+extends terminal type support; D4 extends selectors.
 
 Compiled unit: typed path access and find traversal. Get/put support
 Name/Index/Param; find additionally supports wildcard, union, slice,
