@@ -595,7 +595,7 @@ public final class PortableReadEmitter {
         out.line("return " + OptionalEmitter.empty(kind) + ";");
         out.endBlock();
         String expression = readExpression(child, "parser");
-        out.line("return " + OptionalEmitter.wrap(expression == null ? kind : kind, expression,
+        out.line("return " + OptionalEmitter.wrap(kind, expression,
                 kind != CompiledNodeKind.OPTIONAL) + ";");
     }
 
