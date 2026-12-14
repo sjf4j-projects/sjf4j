@@ -13,9 +13,8 @@ import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
- * Binding-only read code generation strategies. Portable wrapper and native cursor
- * strategies share structural traversal in ReadEmitter; this is not a public
- * streaming abstraction for other compiled consumers.
+ * Binding backend selection and Native cursor capabilities. Portable type-plan
+ * emission lives in the shared processor.type layer.
  */
 class ReadOperations implements PortableReadCursor {
 
