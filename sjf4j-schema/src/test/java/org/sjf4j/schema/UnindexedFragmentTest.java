@@ -88,7 +88,7 @@ class UnindexedFragmentTest {
     }
 
     @Test
-    void nestedResourceSuppliesBaseAndDialect() {
+    void fallbackStaysWithinTheAddressedResource() {
         URI uri = URI.create("https://example.test/root.json");
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(uri, JsonSchema.fromJson(
@@ -97,10 +97,41 @@ class UnindexedFragmentTest {
                         + "\"unknown\":{\"$ref\":\"other.json\",\"type\":\"boolean\"}}}}"));
         registry.index(URI.create("https://example.test/nested/other.json"),
                 JsonSchema.fromJson("{\"type\":\"integer\"}"));
-        SchemaPlan selected = registry.resolve(URI.create(uri + "#/$defs/part/unknown"));
+        registry.resolve(uri); // Publish the recognized embedded resource first.
+        assertThrows(SchemaException.class,
+                () -> registry.resolve(URI.create(uri + "#/$defs/part/unknown")));
+        SchemaPlan selected = registry.resolve(URI.create("https://example.test/nested/part.json#/unknown"));
         assertTrue(selected.isValid(1)); // Draft-07 ignores siblings of $ref.
         assertFalse(selected.isValid(true));
         assertEquals(URI.create("https://example.test/nested/part.json#/unknown"), selected.schemaUri());
+    }
+
+    @Test
+    void inheritsDialectFromRecognizedAncestorInSameResource() {
+        SchemaPlan plan = JsonSchema.fromJson(
+                "{\"$ref\":\"#/$defs/part/unknown\",\"$defs\":{"
+                        + "\"int\":{\"type\":\"integer\"},\"part\":{"
+                        + "\"$schema\":\"http://json-schema.org/draft-07/schema#\","
+                        + "\"unknown\":{\"$ref\":\"#/$defs/int\",\"type\":\"boolean\"}}}}").formulate();
+        assertTrue(plan.isValid(1));
+        assertFalse(plan.isValid(true));
+    }
+
+    @Test
+    void fallbackCannotIntroduceNewResources() {
+        for (String target : new String[]{
+                "{\"$id\":\"child.json\",\"type\":\"integer\"}",
+                "{\"properties\":{\"child\":{\"$id\":\"child.json\",\"type\":\"integer\"}}}"}) {
+            SchemaRegistry registry = new SchemaRegistry();
+            URI rootUri = URI.create("https://example.test/root.json");
+            registry.index(rootUri, JsonSchema.fromJson("{\"unknown\":" + target + "}"));
+            SchemaPlan root = registry.resolve(rootUri);
+            assertThrows(SchemaException.class,
+                    () -> registry.resolve(URI.create(rootUri + "#/unknown")));
+            assertNull(registry.resolve(URI.create("https://example.test/child.json")));
+            assertNull(root.findFragment("/unknown"));
+            assertSame(root, registry.resolve(rootUri));
+        }
     }
 
     @Test

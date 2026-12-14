@@ -77,10 +77,6 @@ public final class SchemaPlanner {
     }
 
     /** Plans an uncached resource and publishes it only after fragment resolution succeeds. */
-    static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment) {
-        return resolve(registry, id, fragment, null);
-    }
-
     static SchemaPlan resolve(SchemaRegistry registry, String id, String fragment,
                               SchemaLoader loader) {
         PlanningContext context = new PlanningContext(registry, loader);
@@ -789,26 +785,15 @@ public final class SchemaPlanner {
         if (context.resolvingUnindexedFragment || fragment == null
                 || !fragment.startsWith("/") || root.resource == null) return null;
 
-        // The longest recognized ancestor supplies the effective dialect,
-        // vocabulary and resource base, including embedded resource boundaries.
+        // Inherit the nearest recognized schema, without crossing resource boundaries.
         SchemaPlan ancestor = root;
-        String prefix = fragment;
-        while (true) {
-            int slash = prefix.lastIndexOf('/');
-            if (slash <= 0) break;
-            prefix = prefix.substring(0, slash);
-            SchemaPlan candidate = root.findFragment(prefix);
+        for (int slash = fragment.lastIndexOf('/'); slash > 0; slash = fragment.lastIndexOf('/', slash - 1)) {
+            SchemaPlan candidate = root.findFragment(fragment.substring(0, slash));
             if (candidate == null) continue;
             ancestor = candidate;
             break;
         }
-        if (ancestor.resource == null) return null;
-        if (ancestor.resource != root.resource) {
-            SchemaPlan nested = _resolveResource(SchemaUtil.normalizeUriKey(ancestor.resourceUri), context);
-            if (nested == null) return null;
-            String localFragment = ancestor.keywordPs.rootedPointerExpr() + fragment.substring(prefix.length());
-            return _resolveFragment(nested, localFragment, context);
-        }
+        if (ancestor.resource != root.resource) return null;
 
         JsonPointer pointer;
         Object node;
@@ -825,15 +810,18 @@ public final class SchemaPlanner {
         // Use private fragment maps. A plan can be compiled against an already
         // published resource without mutating its existing indexes or evaluators.
         Map<String, SchemaPlan> paths = new HashMap<>();
-        Map<String, SchemaPlan> anchors = new HashMap<>(root.byAnchorPlans);
-        Map<String, SchemaPlan> dynamicAnchors = new HashMap<>(root.byDynamicAnchorPlans);
         int refStart = context.refEvaluators.size();
         int dynamicRefStart = context.dynamicRefEvaluators.size();
         context.enter();
         context.resolvingUnindexedFragment = true;
         try {
             SchemaPlan plan = _buildNodePlan(node, root.resource, pointer.tail(),
-                    anchors, dynamicAnchors, paths, context, ancestor.dialect, ancestor.vocabulary);
+                    new HashMap<>(root.byAnchorPlans), new HashMap<>(root.byDynamicAnchorPlans),
+                    paths, context, ancestor.dialect, ancestor.vocabulary);
+            // Reject new resources before binding or publishing any plans.
+            for (SchemaPlan child : paths.values()) {
+                if (child.resource != null && child.resource != root.resource) return null;
+            }
             _bindDeferredRefs(context, refStart, dynamicRefStart);
             return plan;
         } finally {

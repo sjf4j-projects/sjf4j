@@ -286,7 +286,7 @@ public class SchemaRegistry {
      */
     public SchemaPlan resolve(URI uri) {
         Asserts.notNull(uri, "uri");
-        return _resolve(SchemaUtil.normalizeUriKey(uri), uri.getFragment());
+        return _resolve(SchemaUtil.normalizeUriKey(uri), uri.getFragment(), null);
     }
 
     /**
@@ -298,14 +298,7 @@ public class SchemaRegistry {
     public SchemaPlan resolve(URI uri, SchemaLoader loader) {
         Asserts.notNull(uri, "uri");
         Asserts.notNull(loader, "loader");
-        String id = SchemaUtil.normalizeUriKey(uri);
-        SchemaPlan root = byIdPlans.get(id);
-        String fragment = uri.getFragment();
-        if (root != null) {
-            SchemaPlan plan = root.findFragment(fragment);
-            if (plan != null) return plan;
-        }
-        return SchemaPlanner.resolve(this, id, fragment, loader);
+        return _resolve(SchemaUtil.normalizeUriKey(uri), uri.getFragment(), loader);
     }
 
     /**
@@ -318,16 +311,16 @@ public class SchemaRegistry {
      */
     public SchemaPlan resolve(String id, String fragment) {
         Asserts.notNull(id, "id");
-        return _resolve(SchemaUtil.normalizeUriKey(id), fragment);
+        return _resolve(SchemaUtil.normalizeUriKey(id), fragment, null);
     }
 
-    private SchemaPlan _resolve(String id, String fragment) {
+    private SchemaPlan _resolve(String id, String fragment, SchemaLoader loader) {
         SchemaPlan root = byIdPlans.get(id);
         if (root != null) {
             SchemaPlan plan = root.findFragment(fragment);
             if (plan != null) return plan;
         }
-        return SchemaPlanner.resolve(this, id, fragment);
+        return SchemaPlanner.resolve(this, id, fragment, loader);
     }
 
     /**

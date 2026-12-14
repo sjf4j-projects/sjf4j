@@ -32,8 +32,8 @@ public interface JsonSchema {
      * References reuse completed plans from the registry and compile other
      * indexed resources only when needed. Explicit JSON Pointer misses may also
      * plan unindexed object or boolean schema nodes during reference binding.
-     * References from these targets must resolve through the normal resource
-     * and fragment indexes; nested pointer fallback is not supported.
+     * Fallback is limited to the current resource and cannot introduce new
+     * resources. References from these targets must use the normal indexes.
      * No new plans are registered in the supplied registry. Global references
      * may trigger lazy compilation in the shared global registry. Passing {@code null} means "compile with an
      * empty external registry context".
