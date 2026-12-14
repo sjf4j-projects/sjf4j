@@ -1,5 +1,9 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeProperty;
+import org.sjf4j.processor.type.TypeNames;
+
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 
@@ -13,36 +17,36 @@ import java.util.Set;
 /** Discovers enum types and registers their specialized streaming read helpers. */
 final class EnumReadEmitter {
 
-    private final BindingNames names;
+    private final TypeNames names;
     private final ReadOperations operations;
     private final Map<String, TypeMirror> enums = new LinkedHashMap<>();
 
-    EnumReadEmitter(BindingNames names, ReadOperations operations) {
+    EnumReadEmitter(TypeNames names, ReadOperations operations) {
         this.names = names;
         this.operations = operations;
     }
 
-    void register(BindingValue root) {
-        Set<BindingValue> seen = Collections.newSetFromMap(
-                new IdentityHashMap<BindingValue, Boolean>());
+    void register(TypePlan root) {
+        Set<TypePlan> seen = Collections.newSetFromMap(
+                new IdentityHashMap<TypePlan, Boolean>());
         register(root, seen);
     }
 
-    private void register(BindingValue value, Set<BindingValue> seen) {
+    private void register(TypePlan value, Set<TypePlan> seen) {
         if (value == null || !seen.add(value)
-                || value.direction() != BindingPlan.Direction.READ_FROM) return;
-        if (value.kind() == BindingValue.Kind.ENUM) {
+                || value.direction() != TypePlan.Direction.READ_FROM) return;
+        if (value.kind() == TypePlan.Kind.ENUM) {
             String type = value.type().toString();
             if (!enums.containsKey(type)) {
                 enums.put(type, value.type());
             }
         }
-        for (BindingProperty property : value.properties()) {
+        for (TypeProperty property : value.properties()) {
             register(property.value(), seen);
         }
         register(value.elementValue(), seen);
         register(value.mapValue(), seen);
-        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
+        for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
             register(subtype.compiled, seen);
         }
     }
@@ -51,9 +55,9 @@ final class EnumReadEmitter {
         return !enums.isEmpty();
     }
 
-    String readExpression(BindingValue value, String parser) {
+    String readExpression(TypePlan value, String parser) {
         String field = enums.containsKey(value.type().toString())
-                ? names.enumHelper(value.type(), "read", "read" + BindingNames.simpleType(value.type()) + "Enum")
+                ? names.enumHelper(value.type(), "read", "read" + TypeNames.simpleType(value.type()) + "Enum")
                 : null;
         if (field == null) {
             throw new IllegalStateException("Unregistered compiled Enum: " + value.type());
@@ -64,7 +68,7 @@ final class EnumReadEmitter {
     void registerFields(GeneratedClass generated) {
         for (TypeMirror type : enums.values()) {
             String rawType = type.toString();
-            String base = BindingNames.fieldType(type);
+            String base = TypeNames.fieldType(type);
             String ordinals = names.enumField(type, "ordinals", base + "_ORDINALS");
             generated.addHelper(ordinals, out -> operations.emitEnumFields(out, rawType, ordinals));
         }
@@ -72,14 +76,14 @@ final class EnumReadEmitter {
 
     void registerHelpers(GeneratedClass generated) {
         for (TypeMirror enumType : enums.values()) {
-            String method = names.enumHelper(enumType, "read", "read" + BindingNames.simpleType(enumType) + "Enum");
+            String method = names.enumHelper(enumType, "read", "read" + TypeNames.simpleType(enumType) + "Enum");
             generated.addHelper(method, out -> emitHelper(out, enumType, method));
         }
     }
 
     private void emitHelper(JavaWriter out, TypeMirror enumType, String method) {
         String type = enumType.toString();
-        String name = BindingNames.fieldType(enumType);
+        String name = TypeNames.fieldType(enumType);
         String ordinals = names.enumField(enumType, "ordinals", name + "_ORDINALS");
         operations.emitEnumHelper(out, type, method, ordinals);
     }

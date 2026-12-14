@@ -1,18 +1,22 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.type;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.processor.creator.CreatorPlan;
-import org.sjf4j.processor.type.CompiledNodeKind;
 
 import javax.lang.model.type.TypeMirror;
 import java.util.Collections;
 import java.util.List;
 
-/** Recursively compiled binding semantics for one Java value type. */
-final class BindingValue {
+/** Recursive type plan for streaming reads and writes, independent of backend execution. */
+public final class TypePlan {
 
-    enum Kind {
+    public enum Direction {
+        READ_FROM,
+        WRITE_TO
+    }
+
+    public enum Kind {
         STRING,
         CHARACTER,
         BOOLEAN,
@@ -49,7 +53,7 @@ final class BindingValue {
         RUNTIME
     }
 
-    private final BindingPlan.Direction direction;
+    private final TypePlan.Direction direction;
     private final TypeMirror type;
     private final Kind kind;
     private final boolean primitive;
@@ -62,21 +66,19 @@ final class BindingValue {
     private boolean oneOfFallbackNull;
     private List<OneOfSubtype> oneOfSubtypes = Collections.emptyList();
     private CreatorPlan creator;
-    private List<BindingProperty> properties = Collections.emptyList();
-    private BindingValue elementValue;
+    private List<TypeProperty> properties = Collections.emptyList();
+    private TypePlan elementValue;
     private CompiledNodeKind optionalKind;
     private String externalAdapter;
-    private BindingValue mapValue;
+    private TypePlan mapValue;
     private String valueFormat;
     private String valuePattern;
     private TypeMirror codecRawType;
     private List<String> ignoredNames = Collections.emptyList();
     private boolean readDynamic;
     private boolean writeDynamic;
-    private boolean nativeRead;
-    private boolean writeHelper;
 
-    BindingValue(BindingPlan.Direction direction, TypeMirror type, Kind kind,
+    TypePlan(TypePlan.Direction direction, TypeMirror type, Kind kind,
                  boolean primitive) {
         this.direction = Asserts.notNull(direction, "direction");
         this.type = Asserts.notNull(type, "type");
@@ -84,24 +86,8 @@ final class BindingValue {
         this.primitive = primitive;
     }
 
-    void nativeRead(boolean enabled) {
-        nativeRead = enabled;
-    }
-
-    boolean nativeRead() {
-        return nativeRead;
-    }
-
-    void writeHelper(boolean enabled) {
-        writeHelper = enabled;
-    }
-
-    boolean writeHelper() {
-        return writeHelper;
-    }
-
     /** Nullable raw readers preserve JSON null and existing ValueInfo decoding. */
-    Scalar codecRawScalar() {
+    public Scalar codecRawScalar() {
         if (codecRawType == null) return null;
         switch (codecRawType.toString()) {
             case "java.lang.String": return Scalar.STRING;
@@ -119,29 +105,29 @@ final class BindingValue {
         }
     }
 
-    Kind codecRawContainer(javax.lang.model.util.Types types) {
+    public Kind codecRawContainer(javax.lang.model.util.Types types) {
         if (codecRawType == null) return null;
         switch (types.erasure(codecRawType).toString()) {
-            case "java.util.Map": return BindingValue.Kind.RAW_MAP;
-            case "java.util.List": return BindingValue.Kind.RAW_LIST;
+            case "java.util.Map": return TypePlan.Kind.RAW_MAP;
+            case "java.util.List": return TypePlan.Kind.RAW_LIST;
             default: return null;
         }
     }
 
-    BindingPlan.Direction direction() {
+    public TypePlan.Direction direction() {
         return direction;
     }
 
-    TypeMirror type() {
+    public TypeMirror type() {
         return type;
     }
 
-    Kind kind() {
+    public Kind kind() {
         return kind;
     }
 
     /** Returns the shared scalar operation for this binding kind, if any. */
-    Scalar scalar() {
+    public Scalar scalar() {
         switch (kind) {
             case STRING: return Scalar.STRING;
             case CHARACTER: return Scalar.CHARACTER;
@@ -159,12 +145,12 @@ final class BindingValue {
         }
     }
 
-    boolean primitive() {
+    public boolean primitive() {
         return primitive;
     }
 
-    boolean helperRequired() {
-        return (kind == Kind.ONE_OF && direction == BindingPlan.Direction.WRITE_TO)
+    public boolean helperRequired() {
+        return (kind == Kind.ONE_OF && direction == TypePlan.Direction.WRITE_TO)
                 || kind == Kind.POJO
                 || kind == Kind.JOJO
                 || kind == Kind.JSON_OBJECT
@@ -177,11 +163,11 @@ final class BindingValue {
                 || kind == Kind.OPTIONAL;
     }
 
-    boolean noArgsCreator() {
+    public boolean noArgsCreator() {
         return creator != null && creator.kind() == CreatorPlan.Kind.NO_ARGS;
     }
 
-    CreatorPlan creator() {
+    public CreatorPlan creator() {
         return creator;
     }
 
@@ -199,15 +185,15 @@ final class BindingValue {
         this.oneOfCreatorIndex = index;
     }
 
-    int oneOfCreatorIndex() {
+    public int oneOfCreatorIndex() {
         return oneOfCreatorIndex;
     }
 
-    String oneOfOwner() {
+    public String oneOfOwner() {
         return oneOfOwner;
     }
 
-    String oneOfProperty() {
+    public String oneOfProperty() {
         return oneOfProperty;
     }
 
@@ -216,7 +202,7 @@ final class BindingValue {
         this.oneOfFallbackNull = fallbackNull;
     }
 
-    String oneOfKey() {
+    public String oneOfKey() {
         return oneOfKey;
     }
 
@@ -225,34 +211,34 @@ final class BindingValue {
         oneOfFallbackNull = fallbackNull;
     }
 
-    boolean oneOfByJsonType() {
+    public boolean oneOfByJsonType() {
         return oneOfByJsonType;
     }
 
-    boolean oneOfFallbackNull() {
+    public boolean oneOfFallbackNull() {
         return oneOfFallbackNull;
     }
 
-    static final class OneOfSubtype {
-        final TypeMirror type;
-        final BindingValue compiled;
-        final boolean cachedPojo;
-        final String[] when;
-        final JsonType jsonType;
+    public static final class OneOfSubtype {
+        public final TypeMirror type;
+        public final TypePlan compiled;
+        public final boolean cachedPojo;
+        public final String[] when;
+        public final JsonType jsonType;
 
-        OneOfSubtype(TypeMirror type, BindingValue compiled, boolean cachedPojo) {
+        OneOfSubtype(TypeMirror type, TypePlan compiled, boolean cachedPojo) {
             this(type, compiled, cachedPojo, new String[0]);
         }
 
-        OneOfSubtype(TypeMirror type, BindingValue compiled, boolean cachedPojo, String[] when) {
+        OneOfSubtype(TypeMirror type, TypePlan compiled, boolean cachedPojo, String[] when) {
             this(type, compiled, cachedPojo, when, null);
         }
 
-        OneOfSubtype(TypeMirror type, BindingValue compiled, JsonType jsonType) {
+        OneOfSubtype(TypeMirror type, TypePlan compiled, JsonType jsonType) {
             this(type, compiled, false, new String[0], jsonType);
         }
 
-        private OneOfSubtype(TypeMirror type, BindingValue compiled, boolean cachedPojo,
+        private OneOfSubtype(TypeMirror type, TypePlan compiled, boolean cachedPojo,
                              String[] when, JsonType jsonType) {
             this.type = type;
             this.compiled = compiled;
@@ -266,19 +252,19 @@ final class BindingValue {
         this.oneOfSubtypes = Collections.unmodifiableList(subtypes);
     }
 
-    List<OneOfSubtype> oneOfSubtypes() {
+    public List<OneOfSubtype> oneOfSubtypes() {
         return oneOfSubtypes;
     }
 
-    List<BindingProperty> properties() {
+    public List<TypeProperty> properties() {
         return properties;
     }
 
-    void properties(List<BindingProperty> properties) {
+    void properties(List<TypeProperty> properties) {
         this.properties = Collections.unmodifiableList(properties);
     }
 
-    boolean isCodec() {
+    public boolean isCodec() {
         return kind == Kind.VALUE_CODEC;
     }
 
@@ -287,7 +273,7 @@ final class BindingValue {
         this.valuePattern = pattern;
     }
 
-    String standardStringCodec() {
+    public String standardStringCodec() {
         if (valuePattern() != null) return null;
         String format = valueFormat();
         if ("java.util.UUID".equals(type().toString())) {
@@ -306,11 +292,11 @@ final class BindingValue {
         }
     }
 
-    String valueFormat() {
+    public String valueFormat() {
         return valueFormat;
     }
 
-    String valuePattern() {
+    public String valuePattern() {
         return valuePattern;
     }
 
@@ -318,11 +304,11 @@ final class BindingValue {
         this.codecRawType = type;
     }
 
-    TypeMirror codecRawType() {
+    public TypeMirror codecRawType() {
         return codecRawType;
     }
 
-    List<String> ignoredNames() {
+    public List<String> ignoredNames() {
         return ignoredNames;
     }
 
@@ -330,11 +316,11 @@ final class BindingValue {
         this.ignoredNames = Collections.unmodifiableList(names);
     }
 
-    boolean readDynamic() {
+    public boolean readDynamic() {
         return readDynamic;
     }
 
-    boolean writeDynamic() {
+    public boolean writeDynamic() {
         return writeDynamic;
     }
 
@@ -343,7 +329,7 @@ final class BindingValue {
         this.writeDynamic = write;
     }
 
-    String externalAdapter() {
+    public String externalAdapter() {
         return externalAdapter;
     }
 
@@ -351,7 +337,7 @@ final class BindingValue {
         this.externalAdapter = reference;
     }
 
-    CompiledNodeKind optionalKind() {
+    public CompiledNodeKind optionalKind() {
         return optionalKind;
     }
 
@@ -360,19 +346,19 @@ final class BindingValue {
         this.optionalKind = kind;
     }
 
-    BindingValue elementValue() {
+    public TypePlan elementValue() {
         return elementValue;
     }
 
-    void elementValue(BindingValue elementValue) {
+    void elementValue(TypePlan elementValue) {
         this.elementValue = elementValue;
     }
 
-    BindingValue mapValue() {
+    public TypePlan mapValue() {
         return mapValue;
     }
 
-    void mapValue(BindingValue mapValue) {
+    void mapValue(TypePlan mapValue) {
         this.mapValue = mapValue;
     }
 }

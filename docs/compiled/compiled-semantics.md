@@ -626,7 +626,7 @@ mapping strategy rather than inferring support from Binder's annotation model.
 Compiled unit: value read/write. Backend/format, includeNulls and exactNumbers
 are selected by the annotation, not inferred from an injected backend binder.
 Read and write use ordinary typed plans, not two general JSON engines.
-After recursive graphs are complete, BindingCompiler selects native read eligibility,
+`TypeCompiler` constructs recursive `TypePlan` graphs for streaming reads and writes using the shared `TypeSystem`. `TypeNames` assigns helper names during compilation. Write capabilities are supplied as compile-time options; no backend operation object enters the type package. After recursive graphs are complete, `BindingCompiler` selects native read eligibility,
 codec guard members, write helper eligibility and the streaming-only whole-root
 write delegation boundary. Emitters render those decisions; backend cursor/output
 selection and runtime feature guards remain realization details.
@@ -986,6 +986,7 @@ mode and defined composition boundary, not that every cell becomes D.
 | Area | Implementation |
 | --- | --- |
 | Shared model | [CompilationContext][context], [TypeSystem][types], [CompiledMetadata][metadata], [PropertyResolver][properties], [NodeAccessResolver][access] |
+| Streaming type plans | [TypeCompiler][typecompiler], [TypePlan][typeplan] |
 | Binding | [BindingCompiler][binding], [ReadEmitter][read], [BindingHelperEmitter][bindinghelper], [WriteEmitter][write] |
 | Backend resolution and Binding realization | [BackendResolver][backendresolver], [BackendCatalog][backends], [BackendDescriptor][backenddescriptor], [BindingBackendPlan][bindingbackendplan], [ReadOperations][readops], [WriteOperations][writeops] |
 | Mapping | [ConverterResolver][converter], [ConversionCompiler][conversion], [ConversionEmitter][conversionemitter], [MappingCompiler][mapping] |
@@ -998,6 +999,8 @@ mode and defined composition boundary, not that every cell becomes D.
 [metadata]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/discovery/CompiledMetadata.java
 [properties]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/property/PropertyResolver.java
 [access]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/access/NodeAccessResolver.java
+[typecompiler]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/type/TypeCompiler.java
+[typeplan]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/type/TypePlan.java
 [binding]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingCompiler.java
 [read]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/ReadEmitter.java
 [bindinghelper]: ../../sjf4j-processor/src/main/java/org/sjf4j/processor/binding/BindingHelperEmitter.java

@@ -1,4 +1,4 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.type;
 
 import org.sjf4j.processor.code.NameAllocator;
 
@@ -13,38 +13,38 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Names of generated binder members, assigned once and reused by all backend emitters.
+ * Names of generated streaming helpers and metadata, assigned once per generated class.
  *
  * <p>Semantic roles are private to the compiler and never become Java
  * identifiers. The shared GeneratedNames allocator guarantees collisions are
  * resolved consistently even for similarly named types and properties.</p>
  */
-final class BindingNames {
+public final class TypeNames {
 
     private final GeneratedNames generated;
-    private final Map<BindingValue, Map<String, String>> values = new IdentityHashMap<>();
+    private final Map<TypePlan, Map<String, String>> values = new IdentityHashMap<>();
     private final Map<String, String> enums = new LinkedHashMap<>();
     private final Map<String, String> shared = new HashMap<>();
-    private final Map<BindingProperty, String> creatorLocals = new IdentityHashMap<>();
-    private final Map<BindingProperty, String> pendingFlags = new IdentityHashMap<>();
+    private final Map<TypeProperty, String> creatorLocals = new IdentityHashMap<>();
+    private final Map<TypeProperty, String> pendingFlags = new IdentityHashMap<>();
 
-    BindingNames(GeneratedNames generated) {
+    public TypeNames(GeneratedNames generated) {
         this.generated = generated;
     }
 
-    void primaryHelper(BindingValue value, String suggestion) {
+    public void primaryHelper(TypePlan value, String suggestion) {
         helper(value, "primary", suggestion);
     }
 
-    String primaryHelper(BindingValue value) {
+    public String primaryHelper(TypePlan value) {
         return require(value, "helper:primary");
     }
 
-    String preparedName(BindingValue value, int index) {
+    public String preparedName(TypePlan value, int index) {
         return require(value, "field:prepared:" + index);
     }
 
-    private String require(BindingValue value, String role) {
+    private String require(TypePlan value, String role) {
         Map<String, String> owned = values.get(value);
         String allocated = owned == null ? null : owned.get(role);
         if (allocated == null) {
@@ -53,15 +53,15 @@ final class BindingNames {
         return allocated;
     }
 
-    String field(BindingValue value, String role, String suggestion) {
+    public String field(TypePlan value, String role, String suggestion) {
         return name(value, "field:" + role, suggestion, false);
     }
 
-    String helper(BindingValue value, String role, String suggestion) {
+    public String helper(TypePlan value, String role, String suggestion) {
         return name(value, "helper:" + role, suggestion, true);
     }
 
-    private String name(BindingValue value, String role, String suggestion, boolean method) {
+    private String name(TypePlan value, String role, String suggestion, boolean method) {
         Map<String, String> owned = values.get(value);
         if (owned == null) {
             owned = new LinkedHashMap<>();
@@ -75,11 +75,11 @@ final class BindingNames {
         return allocated;
     }
 
-    String enumField(TypeMirror type, String role, String suggestion) {
+    public String enumField(TypeMirror type, String role, String suggestion) {
         return enumName(type, "field:" + role, suggestion, false);
     }
 
-    String enumHelper(TypeMirror type, String role, String suggestion) {
+    public String enumHelper(TypeMirror type, String role, String suggestion) {
         return enumName(type, "helper:" + role, suggestion, true);
     }
 
@@ -93,7 +93,7 @@ final class BindingNames {
         return allocated;
     }
 
-    String sharedField(String suggestion) {
+    public String sharedField(String suggestion) {
         String key = "field:" + suggestion;
         String allocated = shared.get(key);
         if (allocated == null) {
@@ -103,7 +103,7 @@ final class BindingNames {
         return allocated;
     }
 
-    String sharedHelper(String suggestion) {
+    public String sharedHelper(String suggestion) {
         String allocated = shared.get(suggestion);
         if (allocated == null) {
             allocated = generated.helperMethod(suggestion);
@@ -112,7 +112,7 @@ final class BindingNames {
         return allocated;
     }
 
-    NameAllocator propertyLocals(String... reserved) {
+    public NameAllocator propertyLocals(String... reserved) {
         // These package roots can occur in generated static expressions.
         return generated.memberSafeHelperLocals(reserved)
                 .reserve("java").reserve("javax").reserve("org").reserve("com")
@@ -120,48 +120,48 @@ final class BindingNames {
     }
 
     /** Allocate all creator locals before emitting any assignment. */
-    void prepareCreatorLocals(BindingValue value) {
+    public void prepareCreatorLocals(TypePlan value) {
         NameAllocator locals = propertyLocals("parser", "nativeParser", "value", "seen",
                 "name", "nameIndex", "expectedNameIndex", "prefixNames", "prefixValues",
                 "prefixSize", "prefixIndex", "prefixRaw", "prefixValue", "prefixCodec",
                 "token", "nameToken", "discriminator", "unknownName", "dynamic");
-        for (BindingProperty property : value.properties()) {
+        for (TypeProperty property : value.properties()) {
             if (property.creatorIndex() < 0 && property.pendingIndex() < 0) continue;
             String hint = NameHints.lowerCamel(property.name());
             creatorLocals.put(property, locals.newName(hint));
         }
-        for (BindingProperty property : value.properties()) {
+        for (TypeProperty property : value.properties()) {
             if (property.pendingIndex() >= 0) {
                 pendingFlags.put(property, locals.newName(NameHints.lowerCamel(property.name()) + "Present"));
             }
         }
     }
 
-    String creatorLocal(BindingProperty property) {
+    public String creatorLocal(TypeProperty property) {
         String name = creatorLocals.get(property);
         if (name == null) throw new IllegalStateException("creator local not allocated: " + property.name());
         return name;
     }
 
-    String pendingFlag(BindingProperty property) {
+    public String pendingFlag(TypeProperty property) {
         String name = pendingFlags.get(property);
         if (name == null) throw new IllegalStateException("pending flag not allocated: " + property.name());
         return name;
     }
 
-    static String simpleType(TypeMirror type) {
+    public static String simpleType(TypeMirror type) {
         return NameHints.simpleType(type);
     }
 
-    static String fieldType(TypeMirror type) {
+    public static String fieldType(TypeMirror type) {
         return NameHints.upperSnake(simpleType(type));
     }
 
-    static String upperSnake(String text) {
+    public static String upperSnake(String text) {
         return NameHints.upperSnake(text);
     }
 
-    static String lowerType(TypeMirror type) {
+    public static String lowerType(TypeMirror type) {
         return NameHints.lowerCamel(simpleType(type));
     }
 }

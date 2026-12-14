@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeNames;
+
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 
@@ -12,25 +15,25 @@ final class BindingEmitter {
     private boolean stringHelperEmitted;
     private boolean byteOrderFieldEmitted;
 
-    BindingEmitter(CompilationContext context, BindingBackendPlan backend, BindingNames names,
-                   boolean includeNulls, boolean exactNumbers) {
-        this.reads = new ReadEmitter(context, backend, names, exactNumbers);
-        this.writes = new WriteEmitter(backend, names, includeNulls);
-        this.helpers = new BindingHelperEmitter(context, reads, writes, names);
+    BindingEmitter(CompilationContext context, BindingBackendPlan backend, TypeNames names,
+                   BindingCompiler compiler, boolean includeNulls, boolean exactNumbers) {
+        this.reads = new ReadEmitter(context, backend, names, compiler, exactNumbers);
+        this.writes = new WriteEmitter(backend, names, compiler, includeNulls);
+        this.helpers = new BindingHelperEmitter(context, reads, writes, names, compiler);
     }
 
     void emitMethod(BindingCompiler.CompiledMethod method, GeneratedClass generated) {
         if (reads.packedNames() && !byteOrderFieldEmitted
-                && method.plan().direction() == BindingPlan.Direction.READ_FROM) {
+                && method.plan().direction() == TypePlan.Direction.READ_FROM) {
             String endianField = reads.packedNameGuardField();
             generated.addHelper(endianField, out -> reads.emitPackedNameGuard(out, endianField));
             byteOrderFieldEmitted = true;
         }
 
-        if (method.plan().direction() == BindingPlan.Direction.READ_FROM) {
+        if (method.plan().direction() == TypePlan.Direction.READ_FROM) {
             reads.registerEnums(method.value());
         }
-        if (method.plan().direction() == BindingPlan.Direction.WRITE_TO) {
+        if (method.plan().direction() == TypePlan.Direction.WRITE_TO) {
             writes.registerEnums(method.value());
             writes.registerWriteOutput(method.plan().writeOutput());
             if (!stringHelperEmitted && writes.needsStringHelper(method.value())) {
@@ -41,7 +44,7 @@ final class BindingEmitter {
         }
 
         generated.addMethod(out -> {
-            if (method.plan().direction() == BindingPlan.Direction.READ_FROM) {
+            if (method.plan().direction() == TypePlan.Direction.READ_FROM) {
                 reads.emitMethod(out, method);
             } else {
                 writes.emitMethod(out, method);
@@ -49,7 +52,7 @@ final class BindingEmitter {
         });
     }
 
-    void emitHelper(BindingValue value, GeneratedClass generated) {
+    void emitHelper(TypePlan value, GeneratedClass generated) {
         reads.registerEnums(value);
         writes.registerEnums(value);
         helpers.emit(value, generated);

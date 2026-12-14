@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeNames;
+
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
@@ -14,18 +17,20 @@ final class BindingHelperEmitter {
     private final CompilationContext context;
     private final ReadEmitter reads;
     private final WriteEmitter writes;
-    private final BindingNames names;
+    private final TypeNames names;
+    private final BindingCompiler compiler;
 
-    BindingHelperEmitter(CompilationContext context, ReadEmitter reads, WriteEmitter writes, BindingNames names) {
+    BindingHelperEmitter(CompilationContext context, ReadEmitter reads, WriteEmitter writes, TypeNames names, BindingCompiler compiler) {
         this.context = context;
         this.reads = reads;
         this.writes = writes;
         this.names = names;
+        this.compiler = compiler;
     }
 
-    void emit(BindingValue value, GeneratedClass generated) {
-        if (value.kind() == BindingValue.Kind.ONE_OF) {
-            if (value.direction() == BindingPlan.Direction.READ_FROM) {
+    void emit(TypePlan value, GeneratedClass generated) {
+        if (value.kind() == TypePlan.Kind.ONE_OF) {
+            if (value.direction() == TypePlan.Direction.READ_FROM) {
                 emitOneOfRead(value, generated);
                 return;
             }
@@ -37,21 +42,21 @@ final class BindingHelperEmitter {
         }
         if (!value.helperRequired()) return;
 
-        if (value.direction() == BindingPlan.Direction.READ_FROM) {
+        if (value.direction() == TypePlan.Direction.READ_FROM) {
             emitReadHelper(value, generated);
-        } else if (value.writeHelper()) {
+        } else if (compiler.writeHelper(value)) {
             emitWriteHelper(value, generated);
         }
     }
 
-    private void emitOneOfRead(BindingValue value, GeneratedClass generated) {
+    private void emitOneOfRead(TypePlan value, GeneratedClass generated) {
         if (value.oneOfByJsonType()) {
             reads.registerOneOfHelpers(generated, value);
             return;
         }
         if (value.oneOfKey() == null) {
             String info = names.field(value, "oneOfInfo",
-                    BindingNames.fieldType(value.type()) + "_ONE_OF_INFO");
+                    TypeNames.fieldType(value.type()) + "_ONE_OF_INFO");
             generated.addField(out -> out.line(
                     "private static final org.sjf4j.meta.OneOfInfo " + info
                             + " = " + oneOfInfoSource(context, value) + ";"));
@@ -62,7 +67,7 @@ final class BindingHelperEmitter {
         reads.registerOneOfHelpers(generated, value);
     }
 
-    static String oneOfInfoSource(CompilationContext context, BindingValue value) {
+    static String oneOfInfoSource(CompilationContext context, TypePlan value) {
         return value.oneOfCreatorIndex() >= 0
                 ? "org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
                         + value.oneOfOwner() + ".class).creatorInfo.argOneOfInfos["
@@ -75,12 +80,12 @@ final class BindingHelperEmitter {
                         + JavaWriter.stringLiteral(value.oneOfProperty()) + ").oneOfInfo";
     }
 
-    private void emitOneOfWriteMetadata(BindingValue value, GeneratedClass generated) {
+    private void emitOneOfWriteMetadata(TypePlan value, GeneratedClass generated) {
         for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
-            BindingValue.OneOfSubtype subtype = value.oneOfSubtypes().get(i);
+            TypePlan.OneOfSubtype subtype = value.oneOfSubtypes().get(i);
             if (!subtype.cachedPojo) continue;
             String name = names.field(value, "subtypePojo:" + i,
-                    BindingNames.fieldType(subtype.type) + "_POJO_INFO");
+                    TypeNames.fieldType(subtype.type) + "_POJO_INFO");
             generated.addField(out -> out.line(
                     "private static final org.sjf4j.meta.PojoInfo " + name
                             + " = org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
@@ -88,7 +93,7 @@ final class BindingHelperEmitter {
         }
     }
 
-    private void emitCodecMetadata(BindingValue value, GeneratedClass generated) {
+    private void emitCodecMetadata(TypePlan value, GeneratedClass generated) {
         ValueCodecMetadata selected = context.metadata.valueCodec(value.type(),
                 value.valuePattern() == null ? value.valueFormat() : null);
         if (selected != null) {
@@ -103,26 +108,26 @@ final class BindingHelperEmitter {
         // Explicit runtime-only formats retain runtime metadata resolution.
         // Unconstrained reads select a Codec according to the incoming JSON type.
         // Explicit valueFormat and valuePattern remain strict.
-        boolean autoRead = value.direction() == BindingPlan.Direction.READ_FROM
+        boolean autoRead = value.direction() == TypePlan.Direction.READ_FROM
                 && value.valueFormat() == null && value.valuePattern() == null;
         if (autoRead) {
             String set = names.field(value, "valueSet",
-                    BindingNames.lowerType(value.type()) + "ValueSet");
+                    TypeNames.lowerType(value.type()) + "ValueSet");
             generated.addField(out -> out.line("private final org.sjf4j.value.ValueSet " + set + ";"));
             generated.addConstructorInitializer(out -> out.line(
                     "this." + set + " = org.sjf4j.meta.TypeRegistry.registerTypeInfo("
                             + value.type() + ".class).valueSet;"));
         }
         String info = names.field(value, "valueInfo",
-                BindingNames.lowerType(value.type()) + "ValueInfo");
+                TypeNames.lowerType(value.type()) + "ValueInfo");
         generated.addField(out -> out.line(
                 "private final org.sjf4j.value.ValueInfo " + info + ";"));
         if (autoRead) {
             generated.addConstructorInitializer(out -> out.line(
                     "this." + info + " = this."
-                            + names.field(value, "valueSet", BindingNames.lowerType(value.type()) + "ValueSet")
+                            + names.field(value, "valueSet", TypeNames.lowerType(value.type()) + "ValueSet")
                             + ".selectForRead(this."
-                            + names.field(value, "valueSet", BindingNames.lowerType(value.type()) + "ValueSet")
+                            + names.field(value, "valueSet", TypeNames.lowerType(value.type()) + "ValueSet")
                             + ".defaultInfo.rawJsonType, "
                             + "null);"));
         } else {
@@ -140,14 +145,14 @@ final class BindingHelperEmitter {
         }
     }
 
-    private void emitAnnotatedCodecMetadata(BindingValue value, GeneratedClass generated) {
-        String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
+    private void emitAnnotatedCodecMetadata(TypePlan value, GeneratedClass generated) {
+        String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
         generated.addField(out -> out.line("private final org.sjf4j.value.ValueInfo " + info + ";"));
         generated.addConstructorInitializer(out -> out.line("this." + info
                 + " = org.sjf4j.value.ValueRegistry.analyzeByAnnotation("
                 + context.typeUtils.erasure(value.type()) + ".class);"));
-        if (value.direction() == BindingPlan.Direction.READ_FROM && value.valueFormat() == null) {
-            String set = names.field(value, "valueSet", BindingNames.lowerType(value.type()) + "ValueSet");
+        if (value.direction() == TypePlan.Direction.READ_FROM && value.valueFormat() == null) {
+            String set = names.field(value, "valueSet", TypeNames.lowerType(value.type()) + "ValueSet");
             generated.addField(out -> out.line("private final org.sjf4j.value.ValueSet " + set + ";"));
             generated.addConstructorInitializer(out -> out.line("this." + set
                     + " = new org.sjf4j.value.ValueSet(this." + info + ");"));
@@ -156,14 +161,14 @@ final class BindingHelperEmitter {
 
     /** Keep the existing streaming execution path, but initialize its metadata
      * from the selected interface fields rather than TypeRegistry. */
-    private void emitDeclaredCodecMetadata(BindingValue value, ValueCodecMetadata selected,
+    private void emitDeclaredCodecMetadata(TypePlan value, ValueCodecMetadata selected,
                                            GeneratedClass generated) {
-        String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
+        String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
         generated.addField(out -> out.line("private final org.sjf4j.value.ValueInfo " + info + ";"));
-        boolean autoRead = value.direction() == BindingPlan.Direction.READ_FROM
+        boolean autoRead = value.direction() == TypePlan.Direction.READ_FROM
                 && value.valueFormat() == null && value.valuePattern() == null;
         if (autoRead) {
-            String set = names.field(value, "valueSet", BindingNames.lowerType(value.type()) + "ValueSet");
+            String set = names.field(value, "valueSet", TypeNames.lowerType(value.type()) + "ValueSet");
             generated.addField(out -> out.line("private final org.sjf4j.value.ValueSet " + set + ";"));
             String expression = "new org.sjf4j.value.ValueSet(" + codecInfo(value, selected, null) + ")";
             for (ValueCodecMetadata codec : context.metadata.valueCodecs(value.type())) {
@@ -181,7 +186,7 @@ final class BindingHelperEmitter {
         }
     }
 
-    private String codecInfo(BindingValue value, ValueCodecMetadata codec, String pattern) {
+    private String codecInfo(TypePlan value, ValueCodecMetadata codec, String pattern) {
         String expression = "org.sjf4j.value.ValueInfo.ofCodec(" + JavaWriter.stringLiteral(codec.format)
                 + ", " + codec.valueType + ".class, " + codec.rawType + ".class, "
                 + codec.reference() + ")";
@@ -194,17 +199,17 @@ final class BindingHelperEmitter {
         return expression;
     }
 
-    private void emitReadHelper(BindingValue value, GeneratedClass generated) {
+    private void emitReadHelper(TypePlan value, GeneratedClass generated) {
         reads.registerNameMatcherFields(generated, value);
         // Reserve the packed-name fallback helper before source emission.
         reads.prepareHelperNames(value);
         reads.registerHelpers(generated, value);
     }
 
-    private void emitWriteHelper(BindingValue value, GeneratedClass generated) {
+    private void emitWriteHelper(TypePlan value, GeneratedClass generated) {
         // The streaming-only backend may delegate a whole dynamic graph to Runtime.
-        if ((value.kind() == BindingValue.Kind.POJO
-                || value.kind() == BindingValue.Kind.JOJO) && writes.usesCompiledNames()) {
+        if ((value.kind() == TypePlan.Kind.POJO
+                || value.kind() == TypePlan.Kind.JOJO) && writes.usesCompiledNames()) {
             writes.prepareCompiledNames(value);
             writes.registerCompiledNames(generated, value);
         }

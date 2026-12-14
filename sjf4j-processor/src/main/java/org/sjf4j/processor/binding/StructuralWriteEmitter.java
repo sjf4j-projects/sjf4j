@@ -1,5 +1,9 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeProperty;
+import org.sjf4j.processor.type.TypeNames;
+
 import org.sjf4j.processor.code.NameAllocator;
 
 import org.sjf4j.processor.code.NameHints;
@@ -20,25 +24,25 @@ final class StructuralWriteEmitter {
 
     private final WriteEmitter values;
     private final WriteOperations ops;
-    private final BindingNames names;
+    private final TypeNames names;
 
-    StructuralWriteEmitter(WriteEmitter values, WriteOperations ops, BindingNames names) {
+    StructuralWriteEmitter(WriteEmitter values, WriteOperations ops, TypeNames names) {
         this.values = values;
         this.ops = ops;
         this.names = names;
     }
 
     /** Whether a direct value write needs the backend's native generator. */
-    static boolean needsNativeValue(BindingValue value, WriteOperations ops, boolean knownNonNull) {
+    static boolean needsNativeValue(TypePlan value, WriteOperations ops, boolean knownNonNull) {
         if (value.helperRequired()) return false;
         if (value.isCodec()) {
             return CodecWriteEmitter.needsNativeWriter(value, ops, knownNonNull);
         }
-        return nonNullScalar(value) || (value.kind() == BindingValue.Kind.NUMBER && ops.nativeNumber());
+        return nonNullScalar(value) || (value.kind() == TypePlan.Kind.NUMBER && ops.nativeNumber());
     }
 
     /** Structural containers emit native tokens; delegation-only helpers do not. */
-    static boolean needsNativeGenerator(BindingValue value) {
+    static boolean needsNativeGenerator(TypePlan value) {
         switch (value.kind()) {
             case JSON_OBJECT:
             case JSON_ARRAY:
@@ -57,7 +61,7 @@ final class StructuralWriteEmitter {
         }
     }
 
-    void emitHelperBody(JavaWriter out, BindingValue value) {
+    void emitHelperBody(JavaWriter out, TypePlan value) {
         switch (value.kind()) {
             case JSON_OBJECT:
             case JSON_ARRAY:
@@ -87,19 +91,19 @@ final class StructuralWriteEmitter {
         }
     }
 
-    private void emitPojo(JavaWriter out, BindingValue value) {
+    private void emitPojo(JavaWriter out, TypePlan value) {
         NameAllocator locals = names.propertyLocals("generator", "nativeGenerator", "value",
                 "memberCount", "entry", "dynamicValue", "item", "element", "codecValue",
                 "rawValue", "encoded");
         ops.beginObject(out);
         if (ops.explicitObjectSeparators() && !values.includeNulls()) out.line("int memberCount = 0;");
         int index = 0;
-        for (BindingProperty property : value.properties()) {
-            BindingValue child = property.value();
-            boolean stringMember = child.kind() == BindingValue.Kind.STRING
+        for (TypeProperty property : value.properties()) {
+            TypePlan child = property.value();
+            boolean stringMember = child.kind() == TypePlan.Kind.STRING
                     && ops.supportsStringMember();
             String expr = WriteEmitter.propertyExpression(property, "value");
-            if (child.kind() == BindingValue.Kind.OPTIONAL) {
+            if (child.kind() == TypePlan.Kind.OPTIONAL) {
                 int position = index++;
                 if (values.includeNulls()) {
                     emitPropertyName(out, value, position);
@@ -163,7 +167,7 @@ final class StructuralWriteEmitter {
             index++;
         }
 
-        if (value.kind() == BindingValue.Kind.JOJO && value.writeDynamic()) {
+        if (value.kind() == TypePlan.Kind.JOJO && value.writeDynamic()) {
             if (ops.explicitObjectSeparators() && values.includeNulls()) {
                 out.line("int memberCount = " + index + ";");
             }
@@ -182,7 +186,7 @@ final class StructuralWriteEmitter {
         ops.endObject(out);
     }
 
-    private void emitPropertyName(JavaWriter out, BindingValue owner, int index) {
+    private void emitPropertyName(JavaWriter out, TypePlan owner, int index) {
         if (ops.explicitObjectSeparators()) beforeProperty(out, index);
         ops.writeName(out, owner.properties().get(index).name(),
                 ops.usesCompiledNames() ? values.compiledNameField(owner, index) : null);
@@ -194,7 +198,7 @@ final class StructuralWriteEmitter {
     }
 
     /** Nullable scalar values are handled at the property boundary once. */
-    private static boolean nonNullScalar(BindingValue value) {
+    private static boolean nonNullScalar(TypePlan value) {
         switch (value.kind()) {
             case STRING:
             case ENUM:
@@ -215,7 +219,7 @@ final class StructuralWriteEmitter {
     }
 
     /** Java arrays use statically resolved element writes, without runtime dispatch. */
-    private void emitArray(JavaWriter out, BindingValue value) {
+    private void emitArray(JavaWriter out, TypePlan value) {
         ops.beginArray(out);
         out.beginBlock("for (int i = 0; i < value.length; i++)");
         if (ops.explicitArraySeparators()) ops.beforeArrayElement(out, "i");
@@ -225,7 +229,7 @@ final class StructuralWriteEmitter {
     }
 
     /** Random-access and sequential lists use the same element emission. */
-    private void emitList(JavaWriter out, BindingValue value) {
+    private void emitList(JavaWriter out, TypePlan value) {
         if (!ops.indexedListTraversal()) {
             emitIterable(out, value);
             return;
@@ -254,7 +258,7 @@ final class StructuralWriteEmitter {
         ops.endArray(out);
     }
 
-    private void emitIterable(JavaWriter out, BindingValue value) {
+    private void emitIterable(JavaWriter out, TypePlan value) {
         ops.beginArray(out);
         if (ops.explicitArraySeparators()) out.line("int elementCount = 0;");
         out.beginBlock("for (" + value.elementValue().type() + " element : value)");
@@ -266,15 +270,15 @@ final class StructuralWriteEmitter {
         ops.endArray(out);
     }
 
-    private void emitMap(JavaWriter out, BindingValue value) {
+    private void emitMap(JavaWriter out, TypePlan value) {
         ops.beginObject(out);
         if (ops.explicitObjectSeparators()) out.line("int memberCount = 0;");
         out.beginBlock("for (java.util.Map.Entry<?, ?> entry : value.entrySet())");
         out.line("Object mapValue = entry.getValue();");
-        BindingValue child = value.mapValue();
+        TypePlan child = value.mapValue();
         String mapExpression = "java.lang.Object".equals(child.type().toString())
                 ? "mapValue" : "((" + child.type() + ") mapValue)";
-        if (!values.includeNulls() && child.kind() == BindingValue.Kind.OPTIONAL) {
+        if (!values.includeNulls() && child.kind() == TypePlan.Kind.OPTIONAL) {
             NameAllocator locals = names.propertyLocals("generator", "nativeGenerator", "value",
                     "entry", "mapValue", "memberCount", "item", "codecValue", "rawValue", "encoded");
             values.writeOptionalMember(out, child, mapExpression, ops, locals, () -> emitMapName(out));
@@ -293,7 +297,7 @@ final class StructuralWriteEmitter {
     }
 
     /** An Object declaration can hold a native Optional at execution time. */
-    private static String memberPresent(BindingValue value, String expression) {
+    private static String memberPresent(TypePlan value, String expression) {
         return "java.lang.Object".equals(value.type().toString())
                 ? dynamicMemberPresent(expression) : expression + " != null";
     }
@@ -307,9 +311,9 @@ final class StructuralWriteEmitter {
         ops.writeName(out, "(String) entry.getKey()");
     }
 
-    private void emitOneOf(JavaWriter out, BindingValue value) {
+    private void emitOneOf(JavaWriter out, TypePlan value) {
         boolean knownSubtype = false;
-        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
+        for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
             if (subtype.compiled != null || subtype.cachedPojo) {
                 knownSubtype = true;
                 break;
@@ -317,9 +321,9 @@ final class StructuralWriteEmitter {
         }
         if (knownSubtype) out.line("Class<?> actualClass = value.getClass();");
         int index = 0;
-        for (BindingValue.OneOfSubtype subtype : value.oneOfSubtypes()) {
+        for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
             String metadata = names.field(value, "subtypePojo:" + index++,
-                    BindingNames.fieldType(subtype.type) + "_POJO_INFO");
+                    TypeNames.fieldType(subtype.type) + "_POJO_INFO");
             if (subtype.compiled == null && !subtype.cachedPojo) continue;
             String type = subtype.type.toString();
             out.beginBlock("if (actualClass == " + type + ".class)");

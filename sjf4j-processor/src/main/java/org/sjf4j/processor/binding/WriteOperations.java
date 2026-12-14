@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.Scalar;
+
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.Implementation;
@@ -231,7 +234,7 @@ class WriteOperations {
     boolean nativeNumber() { return false; }
 
     /** Only the selected built-in codec may bypass its general streaming callback. */
-    String nativeCodecConstant(BindingValue value) { return nativeCodecWriter() ? value.standardStringCodec() : null; }
+    String nativeCodecConstant(TypePlan value) { return nativeCodecWriter() ? value.standardStringCodec() : null; }
 
     void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
         throw new UnsupportedOperationException("No native codec");

@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.Scalar;
+
 import org.sjf4j.processor.code.JavaWriter;
 
 /** Native JSONReader ownership for complete statically supported read graphs. */
@@ -13,7 +16,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
 
 
     @Override
-    String nativeCodecRead(BindingValue value, String parser) {
+    String nativeCodecRead(TypePlan value, String parser) {
         String method;
         switch (nativeCodecConstant(value)) {
             case "UUID_CODEC": method = "readUUID"; break;
@@ -30,7 +33,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    String nativeRawRead(String parser, BindingValue.Kind kind, boolean exactNumbers) {
+    String nativeRawRead(String parser, TypePlan.Kind kind, boolean exactNumbers) {
         switch (kind) {
             case RAW_MAP: return SUPPORT + ".readRawObject(" + parser + ")";
             case RAW_LIST: return SUPPORT + ".readRawArray(" + parser + ")";
@@ -87,7 +90,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    void emitArrayLoopStart(JavaWriter out, BindingValue element) {
+    void emitArrayLoopStart(JavaWriter out, TypePlan element) {
         if (element.scalar() == Scalar.STRING) {
             // A quoted string is already a valid value start. Keep the full
             // boundary check on the null, coercion and malformed-input paths.

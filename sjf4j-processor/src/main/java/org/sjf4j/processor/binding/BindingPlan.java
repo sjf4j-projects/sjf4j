@@ -1,5 +1,7 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+
 import org.sjf4j.processor.method.ResolvedMethod;
 import org.sjf4j.util.Asserts;
 
@@ -7,11 +9,6 @@ import javax.lang.model.type.TypeMirror;
 
 /** An analyzed @CompiledBinder operation before recursive value compilation. */
 final class BindingPlan {
-
-    enum Direction {
-        READ_FROM,
-        WRITE_TO
-    }
 
     enum WriteOutput {
         STRING,
@@ -21,11 +18,11 @@ final class BindingPlan {
     }
 
     private final ResolvedMethod method;
-    private final Direction direction;
+    private final TypePlan.Direction direction;
     private final TypeMirror valueType;
     private final WriteOutput writeOutput;
 
-    private BindingPlan(ResolvedMethod method, Direction direction, TypeMirror valueType,
+    private BindingPlan(ResolvedMethod method, TypePlan.Direction direction, TypeMirror valueType,
                         WriteOutput writeOutput) {
         this.method = Asserts.notNull(method, "method");
         this.direction = Asserts.notNull(direction, "direction");
@@ -34,11 +31,11 @@ final class BindingPlan {
     }
 
     static BindingPlan readFrom(ResolvedMethod method, TypeMirror valueType) {
-        return new BindingPlan(method, Direction.READ_FROM, valueType, null);
+        return new BindingPlan(method, TypePlan.Direction.READ_FROM, valueType, null);
     }
 
     static BindingPlan writeTo(ResolvedMethod method, TypeMirror valueType, WriteOutput output) {
-        return new BindingPlan(method, Direction.WRITE_TO, valueType,
+        return new BindingPlan(method, TypePlan.Direction.WRITE_TO, valueType,
                 Asserts.notNull(output, "output"));
     }
 
@@ -46,7 +43,7 @@ final class BindingPlan {
         return method;
     }
 
-    Direction direction() {
+    TypePlan.Direction direction() {
         return direction;
     }
 

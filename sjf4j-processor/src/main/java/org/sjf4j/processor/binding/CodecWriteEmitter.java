@@ -1,5 +1,8 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeNames;
+
 import org.sjf4j.processor.code.JavaWriter;
 
 /** Generates a selected-Codec streaming path with raw-type-specialized fallback. */
@@ -7,13 +10,13 @@ final class CodecWriteEmitter {
 
     private CodecWriteEmitter() {}
 
-    static boolean needsNativeWriter(BindingValue value, WriteOperations ops, boolean knownNonNull) {
+    static boolean needsNativeWriter(TypePlan value, WriteOperations ops, boolean knownNonNull) {
         return ops.nativeCodecWriter() && (!knownNonNull || ops.nativeCodecConstant(value) != null || (value.codecRawType() != null
                 && ops.codecRawMethod(value.codecRawType().toString(), true) != null));
     }
 
-    static void emit(JavaWriter out, BindingValue value, String expression,
-                     String generator, String nativeWriter, WriteOperations ops, BindingNames names,
+    static void emit(JavaWriter out, TypePlan value, String expression,
+                     String generator, String nativeWriter, WriteOperations ops, TypeNames names,
                      String runtimeConfig, boolean knownNonNull) {
         out.beginBlock("");
         out.line(value.type() + " codecValue = " + expression + ";");
@@ -25,7 +28,7 @@ final class CodecWriteEmitter {
             out.indent();
         }
 
-        String info = names.field(value, "valueInfo", BindingNames.lowerType(value.type()) + "ValueInfo");
+        String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
         String constant = nativeWriter == null ? null : ops.nativeCodecConstant(value);
         if (constant != null) {
             out.beginBlock("if (" + info + ".codec == (Object) org.sjf4j.value.ValueCodec." + constant + ")");
