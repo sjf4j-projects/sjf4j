@@ -15,7 +15,8 @@ final class BindingBackendPlan {
 
     private final BackendDescriptor descriptor;
     private final NativeReadOperations readOperations;
-    private final WriteOperations writeOperations;
+    private final NativeWriteOperations writeOperations;
+    private final boolean directWrite;
     private final String parserType;
     private final String generatorType;
 
@@ -25,10 +26,12 @@ final class BindingBackendPlan {
 
         this.descriptor = descriptor;
         this.readOperations = NativeReadOperations.forBackend(descriptor.backend(), implementation);
-        this.writeOperations = WriteOperations.forBackend(descriptor.backend(), implementation);
+        this.writeOperations = NativeWriteOperations.forBackend(descriptor.backend(), implementation);
         this.parserType = implementation == Implementation.PORTABLE
                 ? "org.sjf4j.binding.StreamingParser" : descriptor.parserType();
-        this.generatorType = implementation == Implementation.PORTABLE
+        this.directWrite = writeOperations != null || implementation == Implementation.PORTABLE
+                || descriptor.backend() == Backend.GSON;
+        this.generatorType = writeOperations == null && directWrite
                 ? "org.sjf4j.binding.StreamingGenerator" : descriptor.generatorType();
     }
 
@@ -57,7 +60,17 @@ final class BindingBackendPlan {
         return readOperations;
     }
 
-    WriteOperations writeOperations() {
+    boolean directWrite() { return directWrite; }
+
+    boolean bufferedWrite() { return writeOperations != null && writeOperations.bufferedOutput(); }
+
+    boolean characterBuffer() {
+        if (writeOperations != null) return writeOperations.characterBuffer();
+        Backend backend = backend();
+        return backend == Backend.SIMPLE || backend == Backend.GSON || backend == Backend.JSONP;
+    }
+
+    NativeWriteOperations writeOperations() {
         return writeOperations;
     }
 

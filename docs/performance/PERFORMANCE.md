@@ -75,6 +75,35 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Compiled streaming writes — PR #686
+
+[Extended C3 A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/49285124180),
+[Jackson scale diagnostics](https://github.com/sjf4j-projects/sjf4j/actions/runs/49292564659),
+[P1 String member A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/49302452110)
+and [P2 List A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/49312317020)
+are JDK 25 same-runner diagnostics, not accepted Full baselines. Raw latency,
+allocation, forks and environment are retained in Actions artifacts. The original
+Fabien Users 10/100 KB fixtures have different object composition; fixed-composition
+scaling and C1-only controls show that composition and JIT optimization both matter.
+Removing final output copies does not remove the scale effect. The precise C2
+mechanism is unresolved.
+
+P1 (`ea4f6232` → `84aa0abc`) compacts Native String-member emission and fuses
+Portable String-member emission into a shared helper. For the original 100 KB
+Users fixture, Runtime/Portable changes from 0.722x to 1.044x (Jackson2),
+0.750x to 1.027x (Jackson3), and 1.100x to 1.217x (Fastjson2).
+Jackson Native latency is essentially unchanged on the original fixture.
+P2 (`84aa0abc` → `d690f252`) aligns List traversal with Runtime and Native:
+indexed for RandomAccess, iterator otherwise. Small cases mostly benefit;
+large cases are mixed. Jackson2 Portable 100 KB drops from 1.040x to 0.936x
+(relative to Runtime, -9.97%); one of three candidate forks is about 146 us/op
+versus 113–114 us/op in the other two, compared with 114–116 us/op in the
+baseline. Fastjson2 Portable 100 KB drops from 1.226x to 1.171x (-4.52%).
+These regressions are accepted for traversal consistency and low implementation
+cost; the exact JIT cause is not established. Allocation is effectively unchanged.
+Retain `PortableWriteBenchmark`, P1 and P2; remove temporary diagnostics.
+Reassess Jackson Native writes separately across workloads before removing them.
+
 ### Patch operation validation and dispatch — PR #650
 
 [Final same-runner Quick A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/48924477507):

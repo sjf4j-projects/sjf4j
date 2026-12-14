@@ -1,5 +1,6 @@
 package org.sjf4j.processor.streaming;
 
+import org.sjf4j.annotation.Backend;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
@@ -9,7 +10,7 @@ import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 import org.sjf4j.processor.type.OneOfEmitter;
 
-/** Registers reusable name matchers, codecs and runtime OneOf metadata for streaming type helpers. */
+/** Registers reusable prepared names, name matchers, codecs and OneOf metadata for streaming type helpers. */
 public final class StreamingMetadataEmitter {
     private final CompilationContext context;
     private final TypeNames names;
@@ -17,6 +18,56 @@ public final class StreamingMetadataEmitter {
     public StreamingMetadataEmitter(CompilationContext context, TypeNames names) {
         this.context = context;
         this.names = names;
+    }
+
+    public static String compiledNameType(Backend backend) {
+        switch (backend) {
+            case JACKSON2:
+                return "org.sjf4j.backend.jackson2.binding.Jackson2CompiledName";
+            case JACKSON3:
+                return "org.sjf4j.backend.jackson3.binding.Jackson3CompiledName";
+            case FASTJSON2:
+                return "org.sjf4j.backend.fastjson2.binding.Fastjson2CompiledName";
+            default:
+                return "org.sjf4j.binding.CompiledName";
+        }
+    }
+
+    /** Allocate prepared write names once per declared member. */
+    public static void prepareCompiledNames(TypeNames names, TypePlan value) {
+        int index = 0;
+        for (TypeProperty property : value.properties()) {
+            String hint = TypeNames.fieldType(value.type()) + "_" + TypeNames.upperSnake(property.name());
+            names.field(value, "prepared:" + index++, hint);
+        }
+    }
+
+    public static void registerCompiledNames(GeneratedClass generated, TypeNames names,
+                                             TypePlan value, String nameType) {
+        int index = 0;
+        for (TypeProperty property : value.properties()) {
+            String field = names.preparedName(value, index++);
+            generated.addHelper(field, out -> emitCompiledName(out, field, property.name(), nameType));
+        }
+    }
+
+    public static void emitCompiledName(JavaWriter out, String field, String name, String nameType) {
+        if (nameType == null) throw new UnsupportedOperationException("No compiled names");
+        out.line("private static final " + nameType + " " + field + " = new "
+                + nameType + "(" + JavaWriter.stringLiteral(name) + ");");
+    }
+
+    public void emitOneOfWriteMetadata(TypePlan value, GeneratedClass generated) {
+        for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
+            TypePlan.OneOfSubtype subtype = value.oneOfSubtypes().get(i);
+            if (!subtype.cachedPojo) continue;
+            String name = names.field(value, "subtypePojo:" + i,
+                    TypeNames.fieldType(subtype.type) + "_POJO_INFO");
+            generated.addField(out -> out.line(
+                    "private static final org.sjf4j.meta.PojoInfo " + name
+                            + " = org.sjf4j.meta.TypeRegistry.requireRegisteredPojoInfo("
+                            + subtype.type + ".class);"));
+        }
     }
 
     /** Prepared name metadata for known members. Dynamic maps do not need a matcher. */

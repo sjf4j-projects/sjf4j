@@ -1,11 +1,14 @@
 package org.sjf4j.processor.binding;
 
+import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.streaming.PortableWriteEmitter;
+import org.sjf4j.processor.streaming.StreamingMetadataEmitter;
+import org.sjf4j.processor.streaming.TypeWriteSupport;
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.Scalar;
 
-import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameHints;
 import org.sjf4j.processor.code.OptionalEmitter;
@@ -19,11 +22,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Emits direct concrete-generator binding code. */
+/** Coordinates Binding output lifecycle, Portable delegation and Native emission. */
 final class WriteEmitter {
 
     private final BindingBackendPlan backend;
-    private final WriteOperations ops;
+    private final NativeWriteOperations ops;
+    private final PortableWriteEmitter portable;
     private final TypeNames names;
     private final BindingCompiler compiler;
     private final boolean includeNulls;
@@ -32,16 +36,19 @@ final class WriteEmitter {
 
     private final Map<String, TypePlan> enumFields = new LinkedHashMap<>();
 
-    WriteEmitter(BindingBackendPlan backend, TypeNames names, BindingCompiler compiler, boolean includeNulls) {
+    WriteEmitter(CompilationContext context, BindingBackendPlan backend, TypeNames names, BindingCompiler compiler, boolean includeNulls) {
         this.backend = backend;
         this.ops = backend.writeOperations();
+        this.portable = ops == null
+                ? new PortableWriteEmitter(context, names, backend.backend(), includeNulls,
+                        backend.directWrite(), compiler::writeHelper, backend.generatorType()) : null;
         this.names = names;
         this.compiler = compiler;
         this.includeNulls = includeNulls;
     }
 
     void registerEnums(TypePlan root) {
-        if (!ops.encodedEnums()) return;
+        if (ops == null || !ops.encodedEnums()) return;
         Set<TypePlan> seen = Collections.newSetFromMap(
                 new IdentityHashMap<>());
         registerEnums(root, seen);
@@ -60,7 +67,7 @@ final class WriteEmitter {
         for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) registerEnums(subtype.compiled, seen);
     }
 
-    private String enumField(TypePlan value, WriteOperations cursor) {
+    private String enumField(TypePlan value, NativeWriteOperations cursor) {
         if (!cursor.encodedEnums()) return null;
         if (!enumFields.containsKey(value.type().toString()))
             throw new IllegalStateException("Unregistered Enum: " + value.type());
@@ -76,12 +83,12 @@ final class WriteEmitter {
     }
 
     String runtimeConfig() {
-        return includeNulls ? "org.sjf4j.NodeConfig.DEFAULT" : "org.sjf4j.NodeConfig.OMIT_NULLS";
+        return TypeWriteSupport.runtimeConfig(includeNulls);
     }
 
     /** Delegates a value to Runtime Binding with this operation's null policy. */
     void writeRuntimeValue(JavaWriter out, String generator, String expression) {
-        out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", " + expression + ", " + runtimeConfig() + ");");
+        TypeWriteSupport.writeRuntimeValue(out, generator, expression, runtimeConfig());
     }
 
     boolean hasEnumFields() { return !enumFields.isEmpty(); }
@@ -97,7 +104,7 @@ final class WriteEmitter {
         }
     }
 
-    private void registerEnumField(GeneratedClass generated, TypePlan value, WriteOperations cursor) {
+    private void registerEnumField(GeneratedClass generated, TypePlan value, NativeWriteOperations cursor) {
         String mode = cursor.modeSuffix();
         String field = enumField(value, cursor);
         String init = names.enumHelper(value.type(), mode.isEmpty() ? "writeInit" : "init:" + mode,
@@ -118,20 +125,17 @@ final class WriteEmitter {
     }
 
     void prepareCompiledNames(TypePlan value) {
-        int index = 0;
-        for (TypeProperty property : value.properties()) {
-            String hint = TypeNames.fieldType(value.type()) + "_" + TypeNames.upperSnake(property.name());
-            int position = index++;
-            names.field(value, "prepared:" + position, hint);
-        }
+        StreamingMetadataEmitter.prepareCompiledNames(names, value);
     }
 
     void registerCompiledNames(GeneratedClass generated, TypePlan value) {
-        int index = 0;
-        for (TypeProperty property : value.properties()) {
-            String field = compiledNameField(value, index++);
-            generated.addHelper(field, out -> ops.emitCompiledName(out, field, property.name()));
-        }
+        StreamingMetadataEmitter.registerCompiledNames(generated, names, value, ops.compiledNameType());
+    }
+
+    boolean registerPortable(GeneratedClass generated, TypePlan value) {
+        if (portable == null) return false;
+        portable.register(generated, value);
+        return true;
     }
 
     String compiledNameField(TypePlan value, int index) {
@@ -145,7 +149,7 @@ final class WriteEmitter {
 
         NameAllocator names = NameAllocator.forMethod(plan.method().declaration());
 
-        if (ops.bufferedOutput()) {
+        if (backend.bufferedWrite()) {
             String target = plan.writeOutput() == BindingPlan.WriteOutput.WRITER
                     || plan.writeOutput() == BindingPlan.WriteOutput.OUTPUT_STREAM
                     ? BindingSource.parameterName(plan, 1) : null;
@@ -202,7 +206,7 @@ final class WriteEmitter {
 
         // Streaming character backends are faster when they produce UTF-8
         // from the finished String instead of using OutputStreamWriter.
-        boolean chars = ops.characterBuffer();
+        boolean chars = backend.characterBuffer();
 
         String sinkType = chars ? "org.sjf4j.binding.PooledStringWriter"
                 : "org.sjf4j.binding.PooledByteArrayOutputStream";
@@ -237,13 +241,16 @@ final class WriteEmitter {
     private void emitWriteBody(JavaWriter out, BindingCompiler.CompiledMethod compiled, String source,
                                String generator, NameAllocator names) {
         TypePlan value = compiled.value();
-        ops.start(out, generator);
+        out.line(generator + ".start();");
 
         // A root codec owns its raw representation; its raw writer applies
         // the configured null policy. Other streaming-only roots retain the
         // existing whole-root fallback rules.
         if (compiled.writeRuntimeRoot()) {
             writeRuntimeValue(out, generator, source);
+        } else if (portable != null) {
+            portable.writeValue(out, value, source, generator,
+                    backend.directWrite() ? names.newName("item") : "item", false);
         } else {
             String nativeGenerator = null;
             String item = "item";
@@ -253,11 +260,11 @@ final class WriteEmitter {
                 nativeGenerator = names.newName("nativeGenerator");
                 ops.emitNativeGenerator(out, generator, nativeGenerator);
             }
-            if (ops.directOutput()) item = names.newName("item");
+            item = names.newName("item");
             emitValue(out, value, source, generator, nativeGenerator, item, ops, false);
         }
 
-        ops.end(out, generator);
+        out.line(generator + ".end();");
     }
 
     /** Buffer-backed native outputs publish only after successful serialization. */
@@ -265,7 +272,7 @@ final class WriteEmitter {
                                     BindingPlan.WriteOutput output, NameAllocator locals) {
         boolean utf8 = output == BindingPlan.WriteOutput.BYTES
                 || output == BindingPlan.WriteOutput.OUTPUT_STREAM;
-        WriteOperations cursor = ops.forOutput(utf8);
+        NativeWriteOperations cursor = ops.forOutput(utf8);
         String generator = locals.newName("generator");
         String nativeGenerator = locals.newName("nativeGenerator");
         out.beginBlock("try (" + cursor.bufferedGeneratorType() + " "
@@ -284,7 +291,7 @@ final class WriteEmitter {
         out.endBlock();
     }
 
-    private void emitBufferedResult(JavaWriter out, WriteOperations cursor, String generator,
+    private void emitBufferedResult(JavaWriter out, NativeWriteOperations cursor, String generator,
                                     String nativeGenerator, String target,
                                     BindingPlan.WriteOutput output, boolean fallback) {
         switch (output) {
@@ -311,17 +318,17 @@ final class WriteEmitter {
         }
     }
 
-    private void registerHelper(GeneratedClass generated, TypePlan value, WriteOperations cursor) {
+    private void registerHelper(GeneratedClass generated, TypePlan value, NativeWriteOperations cursor) {
         generated.addHelper(helperName(value, cursor), out -> emitHelper(out, value, cursor));
     }
 
-    private String helperName(TypePlan value, WriteOperations cursor) {
+    private String helperName(TypePlan value, NativeWriteOperations cursor) {
         String mode = cursor.modeSuffix();
         return mode.isEmpty() ? names.primaryHelper(value)
                 : names.helper(value, "write:" + mode, "write" + NameHints.type(value.type()) + mode);
     }
 
-    private void emitHelper(JavaWriter out, TypePlan value, WriteOperations cursor) {
+    private void emitHelper(JavaWriter out, TypePlan value, NativeWriteOperations cursor) {
         String generatorType = cursor.bufferedOutput() ? cursor.bufferedGeneratorType() : backend.generatorType();
         boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value);
         out.beginBlock("private void " + helperName(value, cursor) + "(" + generatorType + " generator, "
@@ -332,29 +339,22 @@ final class WriteEmitter {
             out.endBlock();
             return;
         }
-        if (!cursor.nativeOutput() && !cursor.directOutput() && value.kind() != TypePlan.Kind.JSON_OBJECT
-                && value.kind() != TypePlan.Kind.JSON_ARRAY) {
-            out.beginBlock("if (value == null)");
-            cursor.writeNull(out);
-            out.line("return;");
-            out.endBlock();
-        }
         new StructuralWriteEmitter(this, cursor, names).emitHelperBody(out, value);
         out.endBlock();
     }
 
-    void writeValue(JavaWriter out, TypePlan value, String expression, WriteOperations cursor) {
+    void writeValue(JavaWriter out, TypePlan value, String expression, NativeWriteOperations cursor) {
         emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, false);
     }
 
-    void writeNonNullValue(JavaWriter out, TypePlan value, String expression, WriteOperations cursor) {
+    void writeNonNullValue(JavaWriter out, TypePlan value, String expression, NativeWriteOperations cursor) {
         // Direct structural writers can use the proven non-null value.
-        emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, cursor.directOutput());
+        emitValue(out, value, expression, "generator", "nativeGenerator", "item", cursor, true);
     }
 
     /** Shared leaf and helper dispatch. All decisions are made during annotation processing. */
     private void emitValue(JavaWriter out, TypePlan value, String expression, String generator,
-                           String nativeGenerator, String item, WriteOperations cursor, boolean knownNonNull) {
+                           String nativeGenerator, String item, NativeWriteOperations cursor, boolean knownNonNull) {
         if (value.kind() == TypePlan.Kind.OPTIONAL) {
             emitHelperCall(out, value, expression, generator, nativeGenerator, cursor);
             return;
@@ -364,7 +364,7 @@ final class WriteEmitter {
                 writeRuntimeValue(out, generator, expression);
                 return;
             }
-            boolean guard = cursor.directOutput() && !knownNonNull;
+            boolean guard = !knownNonNull;
             if (guard) {
                 out.beginBlock("if (" + expression + " == null)");
                 cursor.writeHelperNull(out, generator, nativeGenerator);
@@ -392,7 +392,7 @@ final class WriteEmitter {
         Scalar scalar = value.scalar();
         boolean enumeration = value.kind() == TypePlan.Kind.ENUM;
         if (scalar == null && !enumeration) throw new AssertionError("Unsupported write kind " + value.kind());
-        if (!enumeration && (!cursor.directOutput() || knownNonNull || value.primitive() || scalar == Scalar.NUMBER)) {
+        if (!enumeration && (knownNonNull || value.primitive() || scalar == Scalar.NUMBER)) {
             cursor.writeScalar(out, generator, nativeGenerator, scalar, value.primitive(), expression);
             return;
         }
@@ -427,14 +427,14 @@ final class WriteEmitter {
     }
 
     private void emitHelperCall(JavaWriter out, TypePlan value, String expression, String generator,
-                                String nativeGenerator, WriteOperations cursor) {
+                                String nativeGenerator, NativeWriteOperations cursor) {
         boolean nativeHelper = cursor.nativeOutput() && StructuralWriteEmitter.needsNativeGenerator(value);
         out.line(helperName(value, cursor) + "(" + generator + ", "
                 + (nativeHelper ? nativeGenerator + ", " : "") + expression + ");");
     }
 
     /** Writes one wrapper layer, preserving null at roots and array positions. */
-    private void emitOptional(JavaWriter out, TypePlan value, WriteOperations cursor) {
+    private void emitOptional(JavaWriter out, TypePlan value, NativeWriteOperations cursor) {
         out.beginBlock("if (!" + OptionalEmitter.isPresent(value.optionalKind(), "value", false) + ")");
         cursor.writeNull(out);
         out.line("return;");
@@ -445,27 +445,9 @@ final class WriteEmitter {
 
     /** Omit an entire member if any declared wrapper layer is empty. */
     void writeOptionalMember(JavaWriter out, TypePlan value, String expression,
-                             WriteOperations cursor, NameAllocator locals, Runnable writeName) {
-        String local = locals.newName("optional");
-        out.line(value.type() + " " + local + " = " + expression + ";");
-        out.beginBlock("if (" + OptionalEmitter.isPresent(value.optionalKind(), local, false) + ")");
-        TypePlan child = value.elementValue();
-        String content = OptionalEmitter.get(value.optionalKind(), local);
-        if (child.kind() == TypePlan.Kind.OPTIONAL) {
-            writeOptionalMember(out, child, content, cursor, locals, writeName);
-        } else if (child.kind() == TypePlan.Kind.RUNTIME) {
-            // A raw/Object content may itself contain an undeclared Optional.
-            String item = locals.newName("content");
-            out.line(child.type() + " " + item + " = " + content + ";");
-            out.beginBlock("if (!org.sjf4j.util.Optionals.isNullOrEmpty(" + item + "))");
-            writeName.run();
-            emitValue(out, child, item, "generator", "nativeGenerator", "item", cursor, true);
-            out.endBlock();
-        } else {
-            writeName.run();
-            emitValue(out, child, content, "generator", "nativeGenerator", "item", cursor, true);
-        }
-        out.endBlock();
+                             NativeWriteOperations cursor, NameAllocator locals, Runnable writeName) {
+        TypeWriteSupport.writeOptionalMember(out, value, expression, locals, writeName,
+                (child, content) -> emitValue(out, child, content, "generator", "nativeGenerator", "item", cursor, true));
     }
 
     String stringHelper() {
@@ -479,13 +461,13 @@ final class WriteEmitter {
 
     void prepareStringHelpers() {
         stringHelper();
-        if (ops.supportsStringMember()) {
+        if (ops != null && ops.supportsStringMember()) {
             stringMemberHelper();
         }
     }
 
     boolean needsStringHelper(TypePlan value) {
-        return ops.directOutput()
+        return backend.directWrite()
                 && value.direction() == TypePlan.Direction.WRITE_TO
                 && containsString(value, new HashSet<>());
     }
@@ -497,7 +479,7 @@ final class WriteEmitter {
                 return true;
             case VALUE_CODEC:
                 // Preserve helper eligibility for String codecs with prepared-name writers.
-                return ops.supportsStringMember() && value.codecRawType() != null
+                return ops != null && ops.supportsStringMember() && value.codecRawType() != null
                         && "java.lang.String".equals(value.codecRawType().toString());
             case ONE_OF:
                 for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
@@ -523,6 +505,10 @@ final class WriteEmitter {
     }
 
     void registerStringHelpers(GeneratedClass generated) {
+        if (portable != null) {
+            portable.registerStringHelper(generated);
+            return;
+        }
         generated.addHelper(stringHelper(), this::emitStringHelper);
         if (ops.supportsStringMember()) {
             String helper = stringMemberHelper();
@@ -537,12 +523,5 @@ final class WriteEmitter {
     private void emitStringMemberHelper(JavaWriter out, String helper) {
         ops.emitStringMemberHelper(out, helper, includeNulls);
     }
-
-    static String propertyExpression(TypeProperty property, String owner) {
-        return property.constantString() == null
-                ? NodeReadEmitter.property(property.access(), owner)
-                : JavaWriter.stringLiteral(property.constantString());
-    }
-
 
 }

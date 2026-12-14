@@ -1,6 +1,7 @@
 package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.streaming.TypeWriteSupport;
 import org.sjf4j.processor.type.TypeNames;
 
 import org.sjf4j.processor.code.JavaWriter;
@@ -10,13 +11,13 @@ final class CodecWriteEmitter {
 
     private CodecWriteEmitter() {}
 
-    static boolean needsNativeWriter(TypePlan value, WriteOperations ops, boolean knownNonNull) {
+    static boolean needsNativeWriter(TypePlan value, NativeWriteOperations ops, boolean knownNonNull) {
         return ops.nativeCodecWriter() && (!knownNonNull || ops.nativeCodecConstant(value) != null || (value.codecRawType() != null
                 && ops.codecRawMethod(value.codecRawType().toString(), true) != null));
     }
 
     static void emit(JavaWriter out, TypePlan value, String expression,
-                     String generator, String nativeWriter, WriteOperations ops, TypeNames names,
+                     String generator, String nativeWriter, NativeWriteOperations ops, TypeNames names,
                      String runtimeConfig, boolean knownNonNull) {
         out.beginBlock("");
         out.line(value.type() + " codecValue = " + expression + ";");
@@ -43,26 +44,8 @@ final class CodecWriteEmitter {
         out.indent();
         String method = value.codecRawType() == null ? null
                 : ops.codecRawMethod(value.codecRawType().toString(), nativeWriter != null);
-        if (method == null) {
-            ops.writeRaw(out, generator, info + ".valueToRaw(codecValue)", runtimeConfig);
-        } else {
-            out.line("Object rawValue = " + info + ".valueToRaw(codecValue);");
-            out.beginBlock("if (" + info + ".rawClazz == "
-                    + value.codecRawType() + ".class)");
-            out.beginBlock("if (rawValue == null)");
-            if (nativeWriter == null) ops.writeLogicalNull(out, generator);
-            else ops.writeNull(out, nativeWriter);
-            out.endBlock(" else {");
-            out.indent();
-            ops.writeCodecRaw(out, generator, nativeWriter, value.codecRawType().toString());
-            out.endBlock();
-            out.endBlock(" else {");
-            out.indent();
-            // A different registered codec may use a different raw type.
-            // Do not force the compiler's selected shape.
-            ops.writeRaw(out, generator, "rawValue", runtimeConfig);
-            out.endBlock();
-        }
+        String target = nativeWriter == null ? generator : nativeWriter;
+        TypeWriteSupport.emitCodecRaw(out, value, info, generator, target, method, runtimeConfig);
         out.endBlock();
         if (!knownNonNull) out.endBlock();
         out.endBlock();

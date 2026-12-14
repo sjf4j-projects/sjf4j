@@ -6,19 +6,19 @@ import org.sjf4j.processor.code.JavaWriter;
 
 /** JSON-P native output instructions. */
 final class JsonpWriteOperations extends NativeWriteOperations {
-    JsonpWriteOperations() { super(null); }
-    @Override boolean characterBuffer() { return true; }
-    @Override String nativeGeneratorType() {
+    JsonpWriteOperations() { super(null, true); }
+    @Override protected boolean characterBuffer() { return true; }
+    @Override protected String nativeGeneratorType() {
         return "jakarta.json.stream.JsonGenerator";
     }
-    @Override void beginObject(JavaWriter out) { call(out, "nativeGenerator", "writeStartObject", ""); }
-    @Override void endObject(JavaWriter out) { call(out, "nativeGenerator", "writeEnd", ""); }
-    @Override void beginArray(JavaWriter out) { call(out, "nativeGenerator", "writeStartArray", ""); }
-    @Override void endArray(JavaWriter out) { call(out, "nativeGenerator", "writeEnd", ""); }
-    @Override void writeNull(JavaWriter out, String generator) { call(out, generator, "writeNull", ""); }
-    @Override void writeName(JavaWriter out, String expression) { call(out, "nativeGenerator", "writeKey", expression); }
+    @Override protected void beginObject(JavaWriter out) { call(out, "nativeGenerator", "writeStartObject", ""); }
+    @Override protected void endObject(JavaWriter out) { call(out, "nativeGenerator", "writeEnd", ""); }
+    @Override protected void beginArray(JavaWriter out) { call(out, "nativeGenerator", "writeStartArray", ""); }
+    @Override protected void endArray(JavaWriter out) { call(out, "nativeGenerator", "writeEnd", ""); }
+    @Override protected void writeNull(JavaWriter out, String generator) { call(out, generator, "writeNull", ""); }
+    @Override protected void writeName(JavaWriter out, String expression) { call(out, "nativeGenerator", "writeKey", expression); }
 
-    @Override void writeScalar(JavaWriter out, String generator, String nativeGenerator,
+    @Override protected void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                                       Scalar scalar, boolean primitive, String expression) {
         String arg = expression;
         switch (scalar) {
@@ -41,20 +41,20 @@ final class JsonpWriteOperations extends NativeWriteOperations {
         call(out, nativeGenerator, "write", arg);
     }
 
-    @Override boolean nativeNumber() { return true; }
-    @Override boolean nativeCodecWriter() { return true; }
+    @Override protected boolean nativeNumber() { return true; }
+    @Override protected boolean nativeCodecWriter() { return true; }
 
-    @Override void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
+    @Override protected void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
         call(out, nativeWriter, "write", "UUID_CODEC".equals(constant)
                 ? "org.sjf4j.value.FastUuid.toString(" + expression + ")" : expression + ".toString()");
     }
 
-    @Override String codecRawMethod(String raw, boolean nativeWriter) {
+    @Override protected String codecRawMethod(String raw, boolean nativeWriter) {
         if (!nativeWriter) return super.codecRawMethod(raw, false);
         return super.codecRawMethod(raw, false) == null ? null : "write";
     }
 
-    @Override void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
+    @Override protected void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
         call(out, nativeGenerator, "write", expression + ".name()");
     }
 }

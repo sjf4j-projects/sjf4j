@@ -69,7 +69,7 @@ class CompiledGsonJsonpUnifiedWriteTest {
 
             String generated = compiled.generatedSource("fixture/Binder_Impl.java");
             boolean jsonp = backend.equals("JSONP");
-            assertEquals(jsonp, generated.contains("instanceof RandomAccess"), backend);
+            assertTrue(generated.contains("instanceof RandomAccess"), backend);
             assertEquals(jsonp, generated.contains("_writeString(nativeGenerator,"), backend);
             assertEquals(jsonp, generated.contains("generator.nativeGenerator()"), backend);
             if (jsonp) assertTrue(generated.contains("_writeAnimalList(generator, nativeGenerator, animals);"), backend);

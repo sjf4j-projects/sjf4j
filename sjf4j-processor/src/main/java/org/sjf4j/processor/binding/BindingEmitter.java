@@ -18,7 +18,7 @@ final class BindingEmitter {
     BindingEmitter(CompilationContext context, BindingBackendPlan backend, TypeNames names,
                    BindingCompiler compiler, boolean includeNulls, boolean exactNumbers) {
         this.reads = new ReadEmitter(context, backend, names, compiler, exactNumbers);
-        this.writes = new WriteEmitter(backend, names, compiler, includeNulls);
+        this.writes = new WriteEmitter(context, backend, names, compiler, includeNulls);
         this.helpers = new BindingHelperEmitter(context, reads, writes, names, compiler);
     }
 
