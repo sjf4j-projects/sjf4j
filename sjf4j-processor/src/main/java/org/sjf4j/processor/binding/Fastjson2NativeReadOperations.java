@@ -178,7 +178,7 @@ final class Fastjson2NativeReadOperations extends Fastjson2ReadOperations {
     }
 
     @Override
-    String nativeScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
+    String nativeCursorScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         switch (scalar) {
             case STRING: return parser + ".readString()";
             case CHARACTER:

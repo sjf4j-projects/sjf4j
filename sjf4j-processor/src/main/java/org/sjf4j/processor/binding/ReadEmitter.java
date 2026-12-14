@@ -1046,7 +1046,7 @@ final class ReadEmitter {
 
     private String scalarRead(String parser, Scalar scalar, boolean primitive, ReadOperations cursor) {
         return cursor.nativeOnly()
-                ? cursor.nativeScalarRead(parser, scalar, primitive, exactNumbers)
+                ? cursor.nativeCursorScalarRead(parser, scalar, primitive, exactNumbers)
                 : PortableReadEmitter.scalarRead(parser, scalar, primitive, exactNumbers);
     }
 
@@ -1072,7 +1072,7 @@ final class ReadEmitter {
                     if (cursor.nativeCodecConstant(value) != null) return cursor.nativeCodecRead(value, parser);
                     Scalar rawScalar = value.codecRawScalar();
                     String raw = rawScalar != null
-                            ? cursor.nativeScalarRead(parser, rawScalar, false, exactNumbers)
+                            ? cursor.nativeCursorScalarRead(parser, rawScalar, false, exactNumbers)
                             : cursor.nativeRawRead(parser, value.codecRawContainer(context.typeUtils), exactNumbers);
                     String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
                     return "(" + value.type() + ") " + info + ".rawToValue(" + raw + ")";

@@ -150,9 +150,9 @@ class ReadOperationsTest {
         assertNotNull(jackson2Native);
         assertTrue(jackson2Native.nativeOnly());
         assertTrue(jackson2Native.usesExpectedNameMatch());
-        assertEquals("parser.getIntValue()", jackson2Native.nativeScalarRead("parser", Scalar.INT, true, false));
+        assertEquals("parser.getIntValue()", jackson2Native.nativeCursorScalarRead("parser", Scalar.INT, true, false));
         assertEquals("org.sjf4j.backend.jackson2.binding.Jackson2NativeReadSupport.readChar(parser)",
-                jackson2Native.nativeScalarRead("parser", Scalar.CHARACTER, false, false));
+                jackson2Native.nativeCursorScalarRead("parser", Scalar.CHARACTER, false, false));
         for (Backend backend : Backend.values()) {
             ReadOperations portable = ReadOperations.forBackend(backend,
                     org.sjf4j.annotation.binding.Implementation.PORTABLE);
@@ -165,7 +165,7 @@ class ReadOperationsTest {
         assertNotNull(nativeReads);
         assertTrue(nativeReads.nativeOnly());
         assertEquals("org.sjf4j.backend.jackson3.binding.Jackson3NativeReadSupport.readChar(parser)",
-                nativeReads.nativeScalarRead("parser", Scalar.CHARACTER, false, false));
+                nativeReads.nativeCursorScalarRead("parser", Scalar.CHARACTER, false, false));
         assertFalse(nativeReads.usesExpectedNameMatch());
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.STRING, false, "normal"));
         assertEquals("normal", jackson.arrayElementReadExpression(Scalar.INT, true, "normal"));
@@ -177,6 +177,6 @@ class ReadOperationsTest {
         assertEquals("nativeParser.readInt32Value()", fastjson2.arrayElementReadExpression(Scalar.INT, true, "normal"));
         assertEquals("normal", fastjson2.arrayElementReadExpression(Scalar.INT, false, "normal"));
         assertEquals("normal", fastjson2.arrayElementReadExpression(null, false, "normal"));
-        assertEquals("parser.getIntValue()", nativeReads.nativeScalarRead("parser", Scalar.INT, true, false));
+        assertEquals("parser.getIntValue()", nativeReads.nativeCursorScalarRead("parser", Scalar.INT, true, false));
     }
 }

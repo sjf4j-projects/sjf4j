@@ -346,7 +346,7 @@ class ReadOperations {
     }
 
     /** Returns a backend-specific scalar read expression for a native parser. */
-    String nativeScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
+    String nativeCursorScalarRead(String parser, Scalar scalar, boolean primitive, boolean exactNumbers) {
         throw new UnsupportedOperationException("No native scalar read");
     }
 
