@@ -9,9 +9,12 @@ import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.code.NameHints;
 
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.streaming.TypeWriteSupport;
+
+import static org.sjf4j.processor.streaming.TypeWriteSupport.*;
 
 /**
- * Shared compile-time traversal templates for structural nodes.
+ * Native compile-time traversal templates for structural nodes.
  *
  * These callbacks run only during annotation processing. Generated helpers
  * still call the selected backend's native API directly; there is no runtime
@@ -23,17 +26,17 @@ import org.sjf4j.processor.code.JavaWriter;
 final class StructuralWriteEmitter {
 
     private final WriteEmitter values;
-    private final WriteOperations ops;
+    private final NativeWriteOperations ops;
     private final TypeNames names;
 
-    StructuralWriteEmitter(WriteEmitter values, WriteOperations ops, TypeNames names) {
+    StructuralWriteEmitter(WriteEmitter values, NativeWriteOperations ops, TypeNames names) {
         this.values = values;
         this.ops = ops;
         this.names = names;
     }
 
     /** Whether a direct value write needs the backend's native generator. */
-    static boolean needsNativeValue(TypePlan value, WriteOperations ops, boolean knownNonNull) {
+    static boolean needsNativeValue(TypePlan value, NativeWriteOperations ops, boolean knownNonNull) {
         if (value.helperRequired()) return false;
         if (value.isCodec()) {
             return CodecWriteEmitter.needsNativeWriter(value, ops, knownNonNull);
@@ -101,7 +104,7 @@ final class StructuralWriteEmitter {
             TypePlan child = property.value();
             boolean stringMember = child.kind() == TypePlan.Kind.STRING
                     && ops.supportsStringMember();
-            String expr = WriteEmitter.propertyExpression(property, "value");
+            String expr = TypeWriteSupport.propertyExpression(property, "value");
             if (child.kind() == TypePlan.Kind.OPTIONAL) {
                 int position = index++;
                 if (values.includeNulls()) {
@@ -172,27 +175,6 @@ final class StructuralWriteEmitter {
     private void emitPropertyName(JavaWriter out, TypePlan owner, int index) {
         ops.writeName(out, owner.properties().get(index).name(),
                 ops.usesCompiledNames() ? values.compiledNameField(owner, index) : null);
-    }
-
-    /** Nullable scalar values are handled at the property boundary once. */
-    private static boolean nonNullScalar(TypePlan value) {
-        switch (value.kind()) {
-            case STRING:
-            case ENUM:
-            case CHARACTER:
-            case BOOLEAN:
-            case BYTE:
-            case SHORT:
-            case INT:
-            case LONG:
-            case FLOAT:
-            case DOUBLE:
-            case BIG_INTEGER:
-            case BIG_DECIMAL:
-                return true;
-            default:
-                return false;
-        }
     }
 
     /** Java arrays use statically resolved element writes, without runtime dispatch. */
@@ -268,47 +250,12 @@ final class StructuralWriteEmitter {
         ops.endObject(out);
     }
 
-    /** An Object declaration can hold a native Optional at execution time. */
-    private static String memberPresent(TypePlan value, String expression) {
-        return "java.lang.Object".equals(value.type().toString())
-                ? dynamicMemberPresent(expression) : expression + " != null";
-    }
-
-    private static String dynamicMemberPresent(String expression) {
-        return "!org.sjf4j.util.Optionals.isNullOrEmpty(" + expression + ")";
-    }
-
     private void emitMapName(JavaWriter out) {
         ops.writeName(out, "(String) entry.getKey()");
     }
 
     private void emitOneOf(JavaWriter out, TypePlan value) {
-        boolean knownSubtype = false;
-        for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
-            if (subtype.compiled != null || subtype.cachedPojo) {
-                knownSubtype = true;
-                break;
-            }
-        }
-        if (knownSubtype) out.line("Class<?> actualClass = value.getClass();");
-        int index = 0;
-        for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
-            String metadata = names.field(value, "subtypePojo:" + index++,
-                    TypeNames.fieldType(subtype.type) + "_POJO_INFO");
-            if (subtype.compiled == null && !subtype.cachedPojo) continue;
-            String type = subtype.type.toString();
-            out.beginBlock("if (actualClass == " + type + ".class)");
-            if (subtype.cachedPojo) {
-                out.line("org.sjf4j.binding.StreamingIO.writePojo(generator, value, "
-                        + metadata + ", " + values.runtimeConfig() + ");");
-            } else {
-                values.writeNonNullValue(out, subtype.compiled, "((" + type + ") value)", ops);
-            }
-            out.line("return;");
-            out.endBlock();
-        }
-
-        // Preserve runtime handling for unknown or inaccessible subtypes.
-        values.writeRuntimeValue(out, "generator", "value");
+        TypeWriteSupport.emitOneOf(out, value, names, values.runtimeConfig(),
+                (child, expression) -> values.writeNonNullValue(out, child, expression, ops));
     }
 }

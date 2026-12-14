@@ -2,7 +2,6 @@ package org.sjf4j.processor.streaming;
 
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.processor.CompilationContext;
-import org.sjf4j.processor.access.NodeReadEmitter;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.code.NameAllocator;
@@ -14,6 +13,8 @@ import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 
 import java.util.function.Predicate;
+
+import static org.sjf4j.processor.streaming.TypeWriteSupport.*;
 
 /** Emits recursive writes through the common StreamingGenerator contract. */
 public final class PortableWriteEmitter {
@@ -65,11 +66,11 @@ public final class PortableWriteEmitter {
     }
 
     private String runtimeConfig() {
-        return includeNulls ? "org.sjf4j.NodeConfig.DEFAULT" : "org.sjf4j.NodeConfig.OMIT_NULLS";
+        return TypeWriteSupport.runtimeConfig(includeNulls);
     }
 
     private void writeRuntimeValue(JavaWriter out, String generator, String expression) {
-        out.line("org.sjf4j.binding.StreamingIO.writeNode(" + generator + ", " + expression + ", " + runtimeConfig() + ");");
+        TypeWriteSupport.writeRuntimeValue(out, generator, expression, runtimeConfig());
     }
 
     private void emitHelper(JavaWriter out, TypePlan value) {
@@ -91,7 +92,8 @@ public final class PortableWriteEmitter {
                 writeRuntimeValue(out, "generator", "value");
                 break;
             case ONE_OF:
-                emitOneOf(out, value);
+                TypeWriteSupport.emitOneOf(out, value, names, runtimeConfig(),
+                        (child, expression) -> writeValue(out, child, expression, directOutput));
                 break;
             case POJO:
             case JOJO:
@@ -198,25 +200,8 @@ public final class PortableWriteEmitter {
 
     private void writeOptionalMember(JavaWriter out, TypePlan value, String expression,
                                      NameAllocator locals, Runnable writeName) {
-        String local = locals.newName("optional");
-        out.line(value.type() + " " + local + " = " + expression + ";");
-        out.beginBlock("if (" + OptionalEmitter.isPresent(value.optionalKind(), local, false) + ")");
-        TypePlan child = value.elementValue();
-        String content = OptionalEmitter.get(value.optionalKind(), local);
-        if (child.kind() == TypePlan.Kind.OPTIONAL) {
-            writeOptionalMember(out, child, content, locals, writeName);
-        } else if (child.kind() == TypePlan.Kind.RUNTIME) {
-            String item = locals.newName("content");
-            out.line(child.type() + " " + item + " = " + content + ";");
-            out.beginBlock("if (" + dynamicMemberPresent(item) + ")");
-            writeName.run();
-            writeValue(out, child, item, true);
-            out.endBlock();
-        } else {
-            writeName.run();
-            writeValue(out, child, content, true);
-        }
-        out.endBlock();
+        TypeWriteSupport.writeOptionalMember(out, value, expression, locals, writeName,
+                (child, content) -> writeValue(out, child, content, true));
     }
 
     private void emitPojo(JavaWriter out, TypePlan value) {
@@ -228,9 +213,7 @@ public final class PortableWriteEmitter {
         int index = 0;
         for (TypeProperty property : value.properties()) {
             TypePlan child = property.value();
-            String expr = property.constantString() == null
-                    ? NodeReadEmitter.property(property.access(), "value")
-                    : JavaWriter.stringLiteral(property.constantString());
+            String expr = propertyExpression(property, "value");
             int position = index++;
             if (child.kind() == TypePlan.Kind.OPTIONAL && !includeNulls) {
                 writeOptionalMember(out, child, expr, locals, () -> emitPropertyName(out, value, position));
@@ -282,11 +265,6 @@ public final class PortableWriteEmitter {
         out.endBlock();
     }
 
-    private static boolean nonNullScalar(TypePlan value) {
-        return value.kind() == TypePlan.Kind.ENUM
-                || (value.scalar() != null && value.scalar() != Scalar.NUMBER);
-    }
-
     private void emitArray(JavaWriter out, TypePlan value) {
         call(out, "generator", "beginArray", "");
         out.beginBlock("for (int i = 0; i < value.length; i++)");
@@ -333,45 +311,6 @@ public final class PortableWriteEmitter {
         call(out, "generator", "writeName", "(String) entry.getKey()");
     }
 
-    private static String memberPresent(TypePlan value, String expression) {
-        return "java.lang.Object".equals(value.type().toString())
-                ? dynamicMemberPresent(expression) : expression + " != null";
-    }
-
-    private static String dynamicMemberPresent(String expression) {
-        return "!org.sjf4j.util.Optionals.isNullOrEmpty(" + expression + ")";
-    }
-
-    private void emitOneOf(JavaWriter out, TypePlan value) {
-        boolean knownSubtype = false;
-        for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
-            if (subtype.compiled != null || subtype.cachedPojo) {
-                knownSubtype = true;
-                break;
-            }
-        }
-        if (knownSubtype) out.line("Class<?> actualClass = value.getClass();");
-        int index = 0;
-        for (TypePlan.OneOfSubtype subtype : value.oneOfSubtypes()) {
-            String metadata = names.field(value, "subtypePojo:" + index++,
-                    TypeNames.fieldType(subtype.type) + "_POJO_INFO");
-            if (subtype.compiled == null && !subtype.cachedPojo) continue;
-            String type = subtype.type.toString();
-            out.beginBlock("if (actualClass == " + type + ".class)");
-            if (subtype.cachedPojo) {
-                out.line("org.sjf4j.binding.StreamingIO.writePojo(generator, value, "
-                        + metadata + ", " + runtimeConfig() + ");");
-            } else {
-                writeValue(out, subtype.compiled, "((" + type + ") value)", directOutput);
-            }
-            out.line("return;");
-            out.endBlock();
-        }
-
-        // Preserve runtime handling for unknown or inaccessible subtypes.
-        writeRuntimeValue(out, "generator", "value");
-    }
-
     private void emitCodec(JavaWriter out, TypePlan value, String expression,
                            String generator, boolean knownNonNull) {
         out.beginBlock("");
@@ -389,56 +328,10 @@ public final class PortableWriteEmitter {
         out.endBlock(" else {");
         out.indent();
         String method = value.codecRawType() == null ? null : codecRawMethod(value.codecRawType().toString());
-        if (method == null) {
-            call(out, generator, "writeRaw", info + ".valueToRaw(codecValue), " + runtimeConfig());
-        } else {
-            out.line("Object rawValue = " + info + ".valueToRaw(codecValue);");
-            out.beginBlock("if (" + info + ".rawClazz == " + value.codecRawType() + ".class)");
-            out.beginBlock("if (rawValue == null)");
-            call(out, generator, "writeNull", "");
-            out.endBlock(" else {");
-            out.indent();
-            call(out, generator, method, codecRawArgument(value.codecRawType().toString()));
-            out.endBlock();
-            out.endBlock(" else {");
-            out.indent();
-            call(out, generator, "writeRaw", "rawValue, " + runtimeConfig());
-            out.endBlock();
-        }
+        TypeWriteSupport.emitCodecRaw(out, value, info, generator, generator, method, runtimeConfig());
         out.endBlock();
         if (!knownNonNull) out.endBlock();
         out.endBlock();
-    }
-
-    public static String codecRawMethod(String raw) {
-        switch (raw) {
-            case "java.lang.String": return "writeStringValue";
-            case "java.lang.Boolean": return "writeBooleanValue";
-            case "java.lang.Byte": return "writeByteValue";
-            case "java.lang.Short": return "writeShortValue";
-            case "java.lang.Integer": return "writeIntValue";
-            case "java.lang.Long": return "writeLongValue";
-            case "java.lang.Float": return "writeFloatValue";
-            case "java.lang.Double": return "writeDoubleValue";
-            case "java.math.BigInteger": return "writeBigIntegerValue";
-            case "java.math.BigDecimal": return "writeBigDecimalValue";
-            case "java.lang.Number": return "writeNumberValue";
-            default: return null;
-        }
-    }
-
-    public static String codecRawArgument(String raw) {
-        String value = "((" + raw + ") rawValue)";
-        switch (raw) {
-            case "java.lang.Byte": return value + ".byteValue()";
-            case "java.lang.Short": return value + ".shortValue()";
-            case "java.lang.Integer": return value + ".intValue()";
-            case "java.lang.Long": return value + ".longValue()";
-            case "java.lang.Float": return value + ".floatValue()";
-            case "java.lang.Double": return value + ".doubleValue()";
-            case "java.lang.Boolean": return value + ".booleanValue()";
-            default: return value;
-        }
     }
 
     private static void call(JavaWriter out, String generator, String method, String arguments) {

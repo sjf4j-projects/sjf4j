@@ -28,9 +28,9 @@ class PortableWriteEmitterTest {
                 StreamingMetadataEmitter.compiledNameType(Backend.FASTJSON2));
         assertEquals("org.sjf4j.binding.CompiledName",
                 StreamingMetadataEmitter.compiledNameType(Backend.GSON));
-        assertEquals("writeIntValue", PortableWriteEmitter.codecRawMethod("java.lang.Integer"));
+        assertEquals("writeIntValue", TypeWriteSupport.codecRawMethod("java.lang.Integer"));
         assertEquals("((java.lang.Integer) rawValue).intValue()",
-                PortableWriteEmitter.codecRawArgument("java.lang.Integer"));
-        assertNull(PortableWriteEmitter.codecRawMethod("java.util.Map"));
+                TypeWriteSupport.codecRawArgument("java.lang.Integer"));
+        assertNull(TypeWriteSupport.codecRawMethod("java.util.Map"));
     }
 }

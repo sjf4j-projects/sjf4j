@@ -1,18 +1,20 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.binding.jackson;
+
+import org.sjf4j.processor.binding.NativeWriteOperations;
 
 import org.sjf4j.processor.type.Scalar;
 
 import org.sjf4j.processor.code.JavaWriter;
 
 /** Jackson native output through the concrete backend generator, with prepared names and strings. */
-final class JacksonWriteOperations extends WriteOperations {
+public final class JacksonWriteOperations extends NativeWriteOperations {
     private final String generatorType;
     private final String nameType;
     private final String stringType;
 
-    JacksonWriteOperations(boolean jackson2) {
+    public JacksonWriteOperations(boolean jackson2) {
         super(jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2CompiledName"
-                : "org.sjf4j.backend.jackson3.binding.Jackson3CompiledName");
+                : "org.sjf4j.backend.jackson3.binding.Jackson3CompiledName", false);
         String prefix = jackson2 ? "org.sjf4j.backend.jackson2.binding.Jackson2"
                 : "org.sjf4j.backend.jackson3.binding.Jackson3";
         generatorType = prefix + "Generator";
@@ -20,11 +22,11 @@ final class JacksonWriteOperations extends WriteOperations {
         stringType = prefix + "CompiledString";
     }
 
-    @Override boolean explicitArraySeparators() { return false; }
-    @Override boolean supportsStringMember() { return true; }
-    @Override boolean encodedEnums() { return true; }
+    @Override protected boolean explicitArraySeparators() { return false; }
+    @Override protected boolean supportsStringMember() { return true; }
+    @Override protected boolean encodedEnums() { return true; }
 
-    @Override void writeScalar(JavaWriter out, String generator, String nativeGenerator,
+    @Override protected void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                                       Scalar scalar, boolean primitive, String expression) {
         switch (scalar) {
             case STRING: call(out, generator, "writeString", expression); return;
@@ -35,23 +37,23 @@ final class JacksonWriteOperations extends WriteOperations {
         }
     }
 
-    @Override boolean nullableCharacter() { return true; }
-    @Override void writeNullableCharacter(JavaWriter out, String generator, String expression) {
+    @Override protected boolean nullableCharacter() { return true; }
+    @Override protected void writeNullableCharacter(JavaWriter out, String generator, String expression) {
         call(out, generator, "writeChar", expression);
     }
 
-    @Override void writeStringMember(JavaWriter out, String helper, String field, String expression) {
+    @Override protected void writeStringMember(JavaWriter out, String helper, String field, String expression) {
         out.line(helper + "(generator, " + field + ", " + expression + ");");
     }
 
-    @Override void emitStringHelper(JavaWriter out, String helper) {
+    @Override protected void emitStringHelper(JavaWriter out, String helper) {
         out.beginBlock("private static void " + helper + "(" + generatorType
                 + " generator, String value) throws java.io.IOException");
         call(out, "generator", "writeString", "value");
         out.endBlock();
     }
 
-    @Override void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
+    @Override protected void emitStringMemberHelper(JavaWriter out, String helper, boolean includeNulls) {
         out.beginBlock("private static void " + helper + "(" + generatorType
                 + " generator, " + nameType + " name, String value) throws java.io.IOException");
         if (!includeNulls) out.beginBlock("if (value != null)");
@@ -61,11 +63,11 @@ final class JacksonWriteOperations extends WriteOperations {
         out.endBlock();
     }
 
-    @Override void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
+    @Override protected void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
         call(out, generator, "writeEncodedString", field + "[" + expression + ".ordinal()]");
     }
 
-    @Override void emitEnumField(JavaWriter out, String type, String field, String init) {
+    @Override protected void emitEnumField(JavaWriter out, String type, String field, String init) {
         out.line("private static final " + stringType + "[] " + field + " = " + init + "();");
         out.beginBlock("private static " + stringType + "[] " + init + "()");
         out.line(type + "[] constants = " + type + ".values();");
@@ -77,7 +79,7 @@ final class JacksonWriteOperations extends WriteOperations {
         out.endBlock();
     }
 
-    @Override String codecRawMethod(String raw, boolean nativeWriter) {
+    @Override protected String codecRawMethod(String raw, boolean nativeWriter) {
         if (nativeWriter) return null;
         switch (raw) {
             case "java.lang.String": return "writeString";

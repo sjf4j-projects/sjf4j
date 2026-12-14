@@ -1,47 +1,49 @@
-package org.sjf4j.processor.binding;
+package org.sjf4j.processor.binding.fastjson2;
+
+import org.sjf4j.processor.binding.NativeWriteOperations;
 
 import org.sjf4j.processor.type.Scalar;
 
 import org.sjf4j.processor.code.JavaWriter;
 
 /** Fastjson2 native output instructions for a UTF-8 or UTF-16 writer. */
-final class Fastjson2WriteOperations extends NativeWriteOperations {
+public final class Fastjson2WriteOperations extends NativeWriteOperations {
     private final boolean utf8;
-    Fastjson2WriteOperations(boolean utf8) {
-        super("org.sjf4j.backend.fastjson2.binding.Fastjson2CompiledName");
+    public Fastjson2WriteOperations(boolean utf8) {
+        super("org.sjf4j.backend.fastjson2.binding.Fastjson2CompiledName", true);
         this.utf8 = utf8;
     }
-    @Override boolean bufferedOutput() { return true; }
-    @Override boolean encodedEnums() { return true; }
-    @Override String modeSuffix() { return utf8 ? "Utf8" : "Utf16"; }
-    @Override WriteOperations forOutput(boolean utf8) {
+    @Override protected boolean bufferedOutput() { return true; }
+    @Override protected boolean encodedEnums() { return true; }
+    @Override protected String modeSuffix() { return utf8 ? "Utf8" : "Utf16"; }
+    @Override protected NativeWriteOperations forOutput(boolean utf8) {
         return this.utf8 == utf8 ? this : new Fastjson2WriteOperations(utf8);
     }
-    @Override void writeHelperNull(JavaWriter out, String generator, String nativeGenerator) {
+    @Override protected void writeHelperNull(JavaWriter out, String generator, String nativeGenerator) {
         writeNull(out, nativeGenerator);
     }
-    @Override String bufferedResult(String generator) {
+    @Override protected String bufferedResult(String generator) {
         return generator + (utf8 ? ".toBytes()" : ".toString()");
     }
 
-    @Override String nativeGeneratorType() { return "com.alibaba.fastjson2.JSONWriter"; }
-    @Override void beginObject(JavaWriter out) { call(out, "nativeGenerator", "startObject", ""); }
-    @Override void endObject(JavaWriter out) { call(out, "nativeGenerator", "endObject", ""); }
-    @Override void beginArray(JavaWriter out) { call(out, "nativeGenerator", "startArray", ""); }
-    @Override void endArray(JavaWriter out) { call(out, "nativeGenerator", "endArray", ""); }
-    @Override boolean explicitArraySeparators() { return true; }
-    @Override void beforeArrayElement(JavaWriter out, String ordinal) {
+    @Override protected String nativeGeneratorType() { return "com.alibaba.fastjson2.JSONWriter"; }
+    @Override protected void beginObject(JavaWriter out) { call(out, "nativeGenerator", "startObject", ""); }
+    @Override protected void endObject(JavaWriter out) { call(out, "nativeGenerator", "endObject", ""); }
+    @Override protected void beginArray(JavaWriter out) { call(out, "nativeGenerator", "startArray", ""); }
+    @Override protected void endArray(JavaWriter out) { call(out, "nativeGenerator", "endArray", ""); }
+    @Override protected boolean explicitArraySeparators() { return true; }
+    @Override protected void beforeArrayElement(JavaWriter out, String ordinal) {
         out.beginBlock("if (" + ordinal + " != 0)");
         call(out, "nativeGenerator", "writeComma", "");
         out.endBlock();
     }
-    @Override void writeName(JavaWriter out, String expression) {
+    @Override protected void writeName(JavaWriter out, String expression) {
         call(out, "nativeGenerator", "writeName", expression);
         call(out, "nativeGenerator", "writeColon", "");
     }
 
     /** Native name APIs already insert object separators. */
-    @Override void writeName(JavaWriter out, String name, String field) {
+    @Override protected void writeName(JavaWriter out, String name, String field) {
         if (fixedRawName(name)) {
             int length = name.length();
             String args = field + ".rawName0";
@@ -63,7 +65,7 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         return true;
     }
 
-    @Override void writeScalar(JavaWriter out, String generator, String nativeGenerator,
+    @Override protected void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                                       Scalar scalar, boolean primitive, String expression) {
         if (scalar == Scalar.NUMBER) {
             call(out, "org.sjf4j.backend.fastjson2.binding.Fastjson2Generator", "writeNativeNumber", nativeGenerator + ", " + expression);
@@ -92,7 +94,7 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         call(out, nativeGenerator, method, expression + (primitive ? "" : suffix));
     }
 
-    @Override void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
+    @Override protected void writeEnum(JavaWriter out, String generator, String nativeGenerator, String expression, String field) {
         String encoded = field + "[" + expression + ".ordinal()]";
         if (utf8) call(out, nativeGenerator, "writeRaw", encoded);
         else {
@@ -101,7 +103,7 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         }
     }
 
-    @Override void emitEnumField(JavaWriter out, String type, String field, String init) {
+    @Override protected void emitEnumField(JavaWriter out, String type, String field, String init) {
         String elementType = utf8 ? "byte" : "char";
         out.line("private static final " + elementType + "[][] " + field
                 + " = " + init + "();");
@@ -120,11 +122,11 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         out.endBlock();
     }
 
-    @Override boolean nativeNumber() { return true; }
-    @Override boolean nativeCodecWriter() { return true; }
+    @Override protected boolean nativeNumber() { return true; }
+    @Override protected boolean nativeCodecWriter() { return true; }
 
 
-    @Override void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
+    @Override protected void writeNativeCodec(JavaWriter out, String nativeWriter, String constant, String expression) {
         String method;
         switch (constant) {
             case "UUID_CODEC": method = "writeUUID"; break;
@@ -147,7 +149,7 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         }
     }
 
-    @Override String codecRawMethod(String raw, boolean nativeWriter) {
+    @Override protected String codecRawMethod(String raw, boolean nativeWriter) {
         if (!nativeWriter) return super.codecRawMethod(raw, false);
         switch (raw) {
             case "java.lang.String": return "writeString";
@@ -164,20 +166,20 @@ final class Fastjson2WriteOperations extends NativeWriteOperations {
         }
     }
 
-    @Override String bufferedGeneratorType() {
+    @Override protected String bufferedGeneratorType() {
         return "org.sjf4j.backend.fastjson2.binding.Fastjson2Generator";
     }
 
-    @Override String createBufferedGenerator() {
+    @Override protected String createBufferedGenerator() {
         return utf8 ? "createGeneratorUtf8()" : "createGenerator()";
     }
 
-    @Override String supportsEncodedNames(String nativeGenerator) {
+    @Override protected String supportsEncodedNames(String nativeGenerator) {
         return "org.sjf4j.backend.fastjson2.binding.Fastjson2Binder."
                 + (utf8 ? "supportsRawUtf8Names(" : "supportsRawUtf16Names(") + nativeGenerator + ")";
     }
 
-    @Override void flushBufferedOutput(JavaWriter out, String nativeGenerator, String target) {
+    @Override protected void flushBufferedOutput(JavaWriter out, String nativeGenerator, String target) {
         call(out, nativeGenerator, "flushTo", target);
     }
 }

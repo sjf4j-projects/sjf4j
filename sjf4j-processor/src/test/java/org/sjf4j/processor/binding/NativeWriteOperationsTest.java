@@ -11,7 +11,7 @@ import java.io.StringWriter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class WriteOperationsTest {
+class NativeWriteOperationsTest {
 
     @Test
     void nativeNamesAndScalarsKeepConcreteCalls() throws IOException {
@@ -19,11 +19,11 @@ class WriteOperationsTest {
         try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
             out.beginBlock("class Generated");
             out.beginBlock("void write()");
-            WriteOperations j2 = WriteOperations.forBackend(Backend.JACKSON2);
-            WriteOperations j3 = WriteOperations.forBackend(Backend.JACKSON3);
-            WriteOperations f8 = WriteOperations.fastjson2(true);
-            WriteOperations f16 = WriteOperations.fastjson2(false);
-            WriteOperations jsonp = WriteOperations.forBackend(Backend.JSONP);
+            NativeWriteOperations j2 = NativeWriteOperations.forBackend(Backend.JACKSON2);
+            NativeWriteOperations j3 = NativeWriteOperations.forBackend(Backend.JACKSON3);
+            NativeWriteOperations f8 = NativeWriteOperations.fastjson2(true);
+            NativeWriteOperations f16 = NativeWriteOperations.fastjson2(false);
+            NativeWriteOperations jsonp = NativeWriteOperations.forBackend(Backend.JSONP);
             j2.writeName(out, "id", "ID");
             j3.writeName(out, "id", "ID");
             j3.writeStringMember(out, "writeMember", "ID", "value");
@@ -47,15 +47,15 @@ class WriteOperationsTest {
         assertTrue(code.contains("nativeGenerator.writeComma();"));
         assertTrue(code.contains("nativeGenerator.writeInt32(value.intValue());"));
         assertTrue(code.contains("nativeGenerator.write((double) (value));"));
-        assertTrue(WriteOperations.fastjson2(true).explicitArraySeparators());
+        assertTrue(NativeWriteOperations.fastjson2(true).explicitArraySeparators());
     }
 
     @Test
     void onlyNativeBackendsSelectWriteOperations() {
         for (Backend backend : Backend.values()) {
-            assertNull(WriteOperations.forBackend(backend,
+            assertNull(NativeWriteOperations.forBackend(backend,
                     org.sjf4j.annotation.binding.Implementation.PORTABLE), backend.name());
-            WriteOperations ops = WriteOperations.forBackend(backend);
+            NativeWriteOperations ops = NativeWriteOperations.forBackend(backend);
             boolean specialized = backend == Backend.JACKSON2 || backend == Backend.JACKSON3
                     || backend == Backend.FASTJSON2 || backend == Backend.JSONP;
             if (!specialized) {
@@ -71,8 +71,8 @@ class WriteOperationsTest {
 
     @Test
     void codecRawKeepsNativeAndWrapperPaths() {
-        WriteOperations jackson = WriteOperations.forBackend(Backend.JACKSON3);
-        WriteOperations fastjson = WriteOperations.fastjson2(true);
+        NativeWriteOperations jackson = NativeWriteOperations.forBackend(Backend.JACKSON3);
+        NativeWriteOperations fastjson = NativeWriteOperations.fastjson2(true);
         assertNull(jackson.codecRawMethod("java.lang.Byte", true));
         assertFalse(jackson.nativeCodecWriter());
         assertEquals("writeByteValue", jackson.codecRawMethod("java.lang.Byte", false));
@@ -81,6 +81,6 @@ class WriteOperationsTest {
         assertEquals("((java.lang.Byte) rawValue).byteValue()", fastjson.codecRawArgument("java.lang.Byte"));
         assertEquals("writeByteValue", fastjson.codecRawMethod("java.lang.Byte", false));
         assertNull(fastjson.codecRawMethod("java.lang.Number", true));
-        assertTrue(WriteOperations.forBackend(Backend.JSONP).nativeCodecWriter());
+        assertTrue(NativeWriteOperations.forBackend(Backend.JSONP).nativeCodecWriter());
     }
 }
