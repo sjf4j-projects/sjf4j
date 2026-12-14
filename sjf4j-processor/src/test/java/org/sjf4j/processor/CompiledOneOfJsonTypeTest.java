@@ -43,7 +43,7 @@ class CompiledOneOfJsonTypeTest {
                             + "@OneOf(cases={@OneOfCase(type=String.class),@OneOfCase(type=Model.Bean.class)})"
                             + "Object value) { this.value=value; } }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + (yaml ? ",format=Format.YAML" : "") + ") "
                             + "public interface Binder { @Read Model read(String json); @Read Choice choice(String json); "
                             + "@Read java.util.List<Choice> list(String json); @Read Creator creator(String json); }");

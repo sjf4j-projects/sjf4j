@@ -70,7 +70,7 @@ class CompiledOneOfWriteTest {
                     + "@OneOfCase(type=Integer.class)}) public Object shape;\n"
                     + "}\n");
             sources.put("fixture/Binder.java", "package fixture;\n"
-                    + "import org.sjf4j.annotation.binding.*;\n"
+                    + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                     + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder {\n"
                     + " @Write String write(Envelope value) throws java.io.IOException;\n"
                     + " @Write byte[] writeBytes(Envelope value) throws java.io.IOException;\n"

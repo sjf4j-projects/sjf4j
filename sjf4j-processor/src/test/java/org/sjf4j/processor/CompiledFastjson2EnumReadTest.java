@@ -29,7 +29,7 @@ class CompiledFastjson2EnumReadTest {
                 + "public Map<String,Choice> map; "
                 + "public Model() {} }");
         sources.put("fixture/Binder.java", "package fixture; "
-                + "import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder { "
                 + "@Read Choice readEnum(String json) throws java.io.IOException; "
                 + "@Read Choice readEnumBytes(byte[] json) throws java.io.IOException; "

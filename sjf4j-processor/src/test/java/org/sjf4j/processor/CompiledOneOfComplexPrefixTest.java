@@ -45,7 +45,7 @@ class CompiledOneOfComplexPrefixTest {
                         + "@NodeProperty(\"shape\") @OneOf(cases=@OneOfCase(type=Bean.class)) Object shape) "
                         + "{ this.values=values; this.shape=shape; } } }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                         + "@CompiledBinder(backend=Backend." + backend + ",implementation=Implementation." + implementation
                         + ("SNAKE".equals(backend) ? ",format=Format.YAML" : "") + ") public interface Binder { "
                         + "@Read Variant read(String json); @Read Variant readBytes(byte[] json); }");
@@ -117,7 +117,7 @@ class CompiledOneOfComplexPrefixTest {
                 "fixture/Alternative.java", """
                 package fixture;
                 import java.util.UUID;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.*;
                 import org.sjf4j.value.ValueCodec;
                 @CompiledBinder(backend=Backend.%s)
@@ -169,7 +169,7 @@ class CompiledOneOfComplexPrefixTest {
     void streamingCodecUsesRawPrefixAndStreamingSuffix(String backend, String implementation) throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of("fixture/CodecOrder.java", """
                 package fixture;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.*;
                 import org.sjf4j.value.ValueCodec;
                 @CompiledBinder(backend=Backend.%s, implementation=Implementation.%s%s)

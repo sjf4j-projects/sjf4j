@@ -27,7 +27,7 @@ class CompiledBinderOptionalReadTest {
                     package fixture;
                     import java.util.*;
                     import java.io.*;
-                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                     @CompiledBinder(%s,exactNumbers=true) public interface Binder {
                         @Read Optional<Bean> bean(String input);
                         @Read Optional<Bean> bean(byte[] input);
@@ -179,7 +179,7 @@ class CompiledBinderOptionalReadTest {
                 "fixture/Binder.java", """
                 package fixture;
                 import java.util.*;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.*;
                 @CompiledBinder(backend=Backend.SIMPLE) public interface Binder {
                     %s
@@ -196,7 +196,7 @@ class CompiledBinderOptionalReadTest {
                 "fixture/Binder.java", """
                 package fixture;
                 import java.util.*;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import com.fasterxml.jackson.databind.JsonNode;
                 @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
                     @Read Optional<JsonNode> read(String input);

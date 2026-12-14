@@ -42,7 +42,7 @@ class CompiledSemanticsTest {
     void N02_N10_N13_B01_B07_X15_sharedModelAcrossCompiledApis() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("fixture/Binding.java", IMPORT_MODELS
-                + "import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binding { "
                 + "@Read Row readRow(String json); @Read Envelope read(String json); "
                 + "@Write String write(Row value); @Write String writeDynamic(Object value); }");

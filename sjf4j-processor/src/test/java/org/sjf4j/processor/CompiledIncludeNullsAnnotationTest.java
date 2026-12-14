@@ -47,7 +47,7 @@ class CompiledIncludeNullsAnnotationTest {
                     + " @Write String inherited(Object value);"
                     + "}");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + format + ",includeNulls=false)"
                     + "public interface Binder extends Base {"
                     + " @Write String write(Model value);"
@@ -55,7 +55,7 @@ class CompiledIncludeNullsAnnotationTest {
                     + " @Write String writeAny(Object value);"
                     + "}");
             sources.put("fixture/DefaultBinder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + format + ")"
                     + "public interface DefaultBinder extends Binder {}");
 
@@ -164,14 +164,14 @@ class CompiledIncludeNullsAnnotationTest {
                     + "raw -> new Token());"
                     + "}");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + format
                     + ",includeNulls=false)"
                     + "public interface Binder extends Codecs {"
                     + " @Write String write(Token token);"
                     + "}");
             sources.put("fixture/IncludeBinder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + format + ")"
                     + "public interface IncludeBinder extends Binder {}");
             NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);

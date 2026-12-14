@@ -47,7 +47,7 @@ class CompiledBinderObntTest {
                             + "}\n");
             sources.put("fixture/Binder.java",
                     "package fixture;\n"
-                            + "import org.sjf4j.annotation.binding.*;\n"
+                            + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                             + "import org.sjf4j.JsonObject;\n"
                             + "import org.sjf4j.JsonArray;\n"
                             + "@CompiledBinder(backend=Backend." + backend + ")\n"
@@ -142,7 +142,7 @@ class CompiledBinderObntTest {
                         + "}\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.SNAKE, format=Format.YAML)\n"
                         + "public interface Binder {\n"
                         + "  @Read Tree read(String yaml) throws java.io.IOException;\n"

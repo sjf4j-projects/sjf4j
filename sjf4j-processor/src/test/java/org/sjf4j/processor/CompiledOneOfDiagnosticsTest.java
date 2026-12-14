@@ -24,7 +24,7 @@ class CompiledOneOfDiagnosticsTest {
                         + "public static class Cat { public int lives; } "
                         + extra + " }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                         + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder { "
                         + (write ? "@Write String write(Model value);" : "@Read Model read(String json);")
                         + " }");
@@ -96,7 +96,7 @@ class CompiledOneOfDiagnosticsTest {
                         + "@NodeCreator public Model(@NodeProperty(\"value\") "
                         + "@OneOf(cases=@OneOfCase(type=Integer.class)) Object value) { this.value=value; } }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                         + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
                         + "@Read Model read(String json); }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
@@ -220,7 +220,7 @@ class CompiledOneOfDiagnosticsTest {
                 + "public class Bean { private java.time.Instant when; "
                 + "@NodeProperty(valueFormat=\"epochMillis\") public java.time.Instant getWhen() { return when; } "
                 + "@NodeProperty(valueFormat=\"\") public void setWhen(java.time.Instant v) { when=v; } }");
-        sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+        sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { @Read Bean read(String json); }");
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
         assertFalse(result.success, result.diagnostics());

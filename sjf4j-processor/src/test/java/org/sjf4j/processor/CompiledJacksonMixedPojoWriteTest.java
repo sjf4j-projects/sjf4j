@@ -40,7 +40,7 @@ class CompiledJacksonMixedPojoWriteTest {
                             + "\"123e4567-e89b-12d3-a456-426614174000\"); "
                             + "}");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + ") "
                             + "public interface Binder { "
                             + "@Write String write(CountingModel value) throws java.io.IOException; "

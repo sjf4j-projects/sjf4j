@@ -41,7 +41,7 @@ class CompiledBinderConformanceTest {
                         + "}\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend." + backend
                         + (yaml ? ", format=Format.YAML" : "")
                         + (portable ? ", implementation=Implementation.PORTABLE" : "") + ")\n"
@@ -65,7 +65,7 @@ class CompiledBinderConformanceTest {
                     "fixture/Binder.java", """
                     package fixture;
                     import java.util.*;
-                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                     @CompiledBinder(backend=Backend.%s, implementation=Implementation.PORTABLE,
                             includeNulls=false)
                     public interface Binder {
@@ -317,7 +317,7 @@ class CompiledBinderConformanceTest {
                         + "}\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {\n"
                         + " @Read Bean read(String json) throws java.io.IOException;\n"
                         + " @Read Bean readBytes(byte[] json) throws java.io.IOException;\n"
@@ -378,7 +378,7 @@ class CompiledBinderConformanceTest {
                         + "}\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {\n"
                         + " @Read Bean read(String source) throws java.io.IOException;\n"
                         + " @Read Bean readBytes(byte[] source) throws java.io.IOException;\n"
@@ -450,7 +450,7 @@ class CompiledBinderConformanceTest {
                         + " public static class Mixed { public Bean bean; public java.util.Map<String, Object> extra; }"
                         + "}");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*;"
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                         + "@CompiledBinder(backend=Backend.JACKSON3) public interface Binder {"
                         + " @Read Bean bean(byte[] json);"
                         + " @Read Bean bean(String json);"
@@ -492,7 +492,7 @@ class CompiledBinderConformanceTest {
                         + " public static class Child { public int id; }"
                         + "}");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*;"
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                         + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {"
                         + " @Read java.util.List<String> list(byte[] json);"
                         + " @Read java.util.List<Bean> beans(byte[] json);"
@@ -528,7 +528,7 @@ class CompiledBinderConformanceTest {
         sources.put("fixture/Bean.java", bean.toString());
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {\n"
                         + " @Read Bean read(String json) throws java.io.IOException;\n"
                         + " @Read Bean readBytes(byte[] json) throws java.io.IOException;\n"
@@ -582,7 +582,7 @@ class CompiledBinderConformanceTest {
                         + "}\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder {\n"
                         + " @Read Bean read(String s) throws java.io.IOException;\n"
                         + "}\n");
@@ -604,7 +604,7 @@ class CompiledBinderConformanceTest {
                         + "}\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder {\n"
                         + " @Read Bean read(String s) throws java.io.IOException;\n"
                         + "}\n");
@@ -627,7 +627,7 @@ class CompiledBinderConformanceTest {
                 "package fixture; public class Sub extends Bean { public int age; }\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder {\n"
                         + " @Read Bean read(String s) throws java.io.IOException;\n"
                         + "}\n");
@@ -673,7 +673,7 @@ class CompiledBinderConformanceTest {
                 sources.put("fixture/Dog.java", "package fixture; public class Dog implements Animal {}\n");
                 sources.put("fixture/Binder.java",
                         "package fixture;\n"
-                                + "import org.sjf4j.annotation.binding.*;\n"
+                                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                                 + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder {\n"
                                 + " @Read Bean read(String s) throws java.io.IOException;\n"
                                 + "}\n");
@@ -703,7 +703,7 @@ class CompiledBinderConformanceTest {
         sources.put("fixture/Animal.java", "package fixture; public interface Animal {}\n");
         sources.put("fixture/Dog.java", "package fixture; public class Dog implements Animal {}\n");
         sources.put("fixture/Binder.java", "package fixture;\n"
-                + "import org.sjf4j.annotation.binding.*;\n"
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                 + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binder {\n"
                 + " @Read Bean read(String s) throws java.io.IOException;\n"
                 + "}\n");
@@ -722,7 +722,7 @@ class CompiledBinderConformanceTest {
                             + "public enum Choice { FIRST, SECOND, THIRD }\n");
             sources.put("fixture/Binder.java",
                     "package fixture;\n"
-                            + "import org.sjf4j.annotation.binding.*;\n"
+                            + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                             + "@CompiledBinder(backend=Backend." + backend + ")\n"
                             + "public interface Binder {\n"
                             + " @Read Choice read(String source) throws java.io.IOException;\n"
@@ -755,7 +755,7 @@ class CompiledBinderConformanceTest {
                             + "}\n");
             sources.put("fixture/Binder.java",
                     "package fixture;\n"
-                            + "import org.sjf4j.annotation.binding.*;\n"
+                            + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                             + "@CompiledBinder(backend=Backend." + backend + ")\n"
                             + "public interface Binder {\n"
                             + " @Read Bean read(String source) throws java.io.IOException;\n"
@@ -800,7 +800,7 @@ class CompiledBinderConformanceTest {
                         + "}\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {\n"
                         + " @Write String write(Bean value) throws java.io.IOException;\n"
                         + " @Write byte[] writeBytes(Bean value) throws java.io.IOException;\n"
@@ -843,7 +843,7 @@ class CompiledBinderConformanceTest {
                         + "public class Node { public String name; public Node child; }\n");
         sources.put("fixture/Binder.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {\n"
                         + " @Write String write(Node value) throws java.io.IOException;\n"
                         + " @Write byte[] writeBytes(Node value) throws java.io.IOException;\n"
@@ -882,13 +882,13 @@ class CompiledBinderConformanceTest {
                         + "}\n");
         sources.put("fixture/StringOnly.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.FASTJSON2) public interface StringOnly {\n"
                         + " @Write String write(Sample value) throws java.io.IOException;\n"
                         + "}\n");
         sources.put("fixture/BytesOnly.java",
                 "package fixture;\n"
-                        + "import org.sjf4j.annotation.binding.*;\n"
+                        + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                         + "@CompiledBinder(backend=Backend.FASTJSON2) public interface BytesOnly {\n"
                         + " @Write byte[] write(Sample value) throws java.io.IOException;\n"
                         + "}\n");

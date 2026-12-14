@@ -25,13 +25,13 @@ class CompiledStreamingWritePlanTest {
                     + "public String name; public int count; public java.util.List<String> items; }");
             sources.put("fixture/Model.java", "package fixture; public class Model extends org.sjf4j.JsonObject { "
                     + "public String name; }");
-            sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+            sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "import java.util.*; @CompiledBinder(" + options + ") public interface Binder { "
                     + "@Write String bean(Bean value); @Write String list(List<Bean> value); "
                     + "@Write String set(Set<Bean> value); @Write String map(Map<String,Bean> value); "
                     + "@Write String model(Model value); @Read Model readModel(String input); "
                     + "@Read Map<String,Object> readMap(String input); @Read List<Object> readList(String input); }");
-            sources.put("fixture/Omit.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+            sources.put("fixture/Omit.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(" + options + ",includeNulls=false) public interface Omit extends Binder {}");
             NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
             assertTrue(result.success, backend + ": " + result.diagnostics());

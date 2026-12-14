@@ -28,7 +28,7 @@ class CompiledBinderCastWarningsTest {
                             + " public String name; public int number;"
                             + " }");
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*;"
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                             + " @CompiledBinder(backend=Backend." + backend
                             + ("SNAKE".equals(backend)
                             ? ", format=Format.YAML" : "") + ")"

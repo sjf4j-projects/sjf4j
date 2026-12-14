@@ -21,7 +21,7 @@ class CompiledNativeWritePlanTest {
             Map<String, String> sources = new LinkedHashMap<>();
             sources.put("fixture/Bean.java", "package fixture; public class Bean {"
                     + " public java.util.UUID id; public String label; }");
-            sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*;"
+            sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "import org.sjf4j.JsonObject; import java.util.Map;"
                     + "@CompiledBinder(backend=Backend." + backend + ",includeNulls=false) public interface Binder {"
                     + " @Write String writeObject(JsonObject value);"
@@ -32,7 +32,7 @@ class CompiledNativeWritePlanTest {
                     + " @Write String writeMap(Map<String,Integer> value);"
                     + " @Write String writeObjects(Map<String,Bean> value);"
                     + " }");
-            sources.put("fixture/IncludeBinder.java", "package fixture; import org.sjf4j.annotation.binding.*;"
+            sources.put("fixture/IncludeBinder.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;"
                     + "@CompiledBinder(backend=Backend." + backend + ") public interface IncludeBinder extends Binder {}");
             NavigatorTestCompiler.Result compiled =
                     NavigatorTestCompiler.compile(sources, CodegenProcessor.class);

@@ -45,7 +45,7 @@ class CompiledNodeConfigInjectionTest {
                 + "@CompiledMapper(importing={Mapper.class}) public interface Outer { "
                 + "Target map(Source source); }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import java.io.IOException; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends Codecs { "
                 + "@Read Token read(String json) throws IOException; "
@@ -149,7 +149,7 @@ class CompiledNodeConfigInjectionTest {
                     + "public String street = \"Main\"; public int zip = 12345; }",
                     "fixture/Binder.java",
                     "package fixture; import java.io.IOException; "
-                    + "import org.sjf4j.annotation.binding.*; "
+                    + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(backend=Backend." + backend + ") "
                     + "public interface Binder { "
                     + "@Read Bean read(String json) throws IOException; "

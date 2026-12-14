@@ -38,7 +38,7 @@ class CompiledFastjson2MixedWriterTest {
                             + "}\n");
             sources.put("fixture/Binder.java",
                     "package fixture;\n"
-                            + "import org.sjf4j.annotation.binding.*;\n"
+                            + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                             + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder {\n"
                             + " @Write void write(Clients value, java.io.OutputStream out) throws java.io.IOException;\n"
                             + (streamOnly ? "" : " @Write String writeString(Clients value) throws java.io.IOException;\n")

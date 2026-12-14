@@ -38,7 +38,7 @@ class CompiledBinderOptionalWriteTest {
                     package fixture;
                     import java.util.*;
                     import java.io.*;
-                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                     @CompiledBinder(%s) public interface Binder {
                         @Write String write(Model value);
                         @Write byte[] bytes(Model value);
@@ -102,7 +102,7 @@ class CompiledBinderOptionalWriteTest {
                     """.formatted(options),
                     "fixture/Omit.java", """
                     package fixture;
-                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                     @CompiledBinder(%s,includeNulls=false) public interface Omit extends Binder {}
                     """.formatted(options)), CodegenProcessor.class);
             assertTrue(result.success, backend + ": " + result.diagnostics());
@@ -353,7 +353,7 @@ class CompiledBinderOptionalWriteTest {
                     package fixture;
                     import java.util.*;
                     import java.time.Instant;
-                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                     import org.sjf4j.annotation.node.*;
                     @CompiledBinder(%s) public interface Binder {
                         @Read Optional<UUID> uuid(String input);
@@ -437,7 +437,7 @@ class CompiledBinderOptionalWriteTest {
                 package fixture;
                 import java.util.*;
                 import com.fasterxml.jackson.databind.JsonNode;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 @CompiledBinder(backend=Backend.JACKSON2) public interface Binder {
                     @Write String write(Optional<JsonNode> value);
                 }

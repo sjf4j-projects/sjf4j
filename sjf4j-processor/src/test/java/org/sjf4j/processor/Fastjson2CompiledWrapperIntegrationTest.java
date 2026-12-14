@@ -43,7 +43,7 @@ class Fastjson2CompiledWrapperIntegrationTest {
                 + "public BadValue bad = new BadValue(\"value\"); }",
                 "fixture/Binder.java",
                 "package fixture; import java.io.*; "
-                + "import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder extends Codecs { "
                 + "@Write void getterToWriter(FailingGetter value, Writer output) throws IOException; "
                 + "@Write void getterToStream(FailingGetter value, OutputStream output) throws IOException; "
@@ -117,7 +117,7 @@ class Fastjson2CompiledWrapperIntegrationTest {
                 + "public void setWhen(Instant v) { when = v; } }",
                 "fixture/Binder.java",
                 "package fixture; import java.io.*; "
-                + "import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.FASTJSON2) public interface Binder { "
                 + "@Read Bean read(String json) throws IOException; "
                 + "@Write String write(Bean bean) throws IOException; "

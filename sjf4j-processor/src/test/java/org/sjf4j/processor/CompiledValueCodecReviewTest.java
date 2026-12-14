@@ -21,7 +21,7 @@ class CompiledValueCodecReviewTest {
                 + "@NodeProperty(valueFormat=\"misspelled\") "
                 + "public Instant when; }",
                 "fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import java.io.IOException; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
                 + "@Read Bean read(String json) throws IOException; }"
@@ -49,7 +49,7 @@ class CompiledValueCodecReviewTest {
                 + "new ValueCodec.SimpleValueCodec<>(Parent.class, String.class, "
                 + "x -> x.text, Parent::new); }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import java.io.IOException; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends Codecs { "
                 + "@Write String write(Child value) throws IOException; }");
@@ -83,7 +83,7 @@ class CompiledValueCodecReviewTest {
                 + "new ValueCodec.SimpleValueCodec<>(JsonElement.class, "
                 + "String.class, Object::toString, value -> JsonNull.INSTANCE); }",
                 "fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import java.io.IOException; "
                 + "import com.google.gson.JsonElement; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends Codecs { "
@@ -123,7 +123,7 @@ class CompiledValueCodecReviewTest {
                 + "@NodeValue(format=\"second\",defaultCodec=true) "
                 + "public static final ValueCodec<Tag,Long> SECOND = new TagCodec(\"default\"); }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder extends FirstCodecs, DefaultCodecs { "
                 + "@Read Tag read(String json) throws java.io.IOException; }");
 
@@ -157,7 +157,7 @@ class CompiledValueCodecReviewTest {
                 + "@RawToValue public Child(String text) { super(text); } "
                 + "@ValueToRaw public String raw() { return text; } }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import org.sjf4j.value.ValueCodec; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
                 + "ValueCodec<Parent,String> PARENT = new ValueCodec.SimpleValueCodec<>("
@@ -185,7 +185,7 @@ class CompiledValueCodecReviewTest {
                 "package fixture; public final class Money { public final long value; "
                 + "public Money(long value) { this.value = value; } }");
         sources.put("fixture/Binder.java",
-                "package fixture; import org.sjf4j.annotation.binding.*; "
+                "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "import org.sjf4j.value.ValueCodec; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
                 + "ValueCodec<Money,Long> MONEY = new ValueCodec.SimpleValueCodec<>("

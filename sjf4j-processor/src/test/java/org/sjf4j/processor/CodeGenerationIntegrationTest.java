@@ -108,7 +108,7 @@ class CodeGenerationIntegrationTest {
                             + "}\n",
                     "fixture/Binder.java",
                     "package fixture;\n"
-                            + "import org.sjf4j.annotation.binding.*;\n"
+                            + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;\n"
                             + "@CompiledBinder(backend = Backend." + backend + ") public interface Binder {\n"
                             + "  @Read Bean read(String input) throws java.io.IOException;\n"
                             + "  @Write String write(Bean bean) throws java.io.IOException;\n"

@@ -18,7 +18,7 @@ class CompiledGsonJsonpRootScalarTest {
         for (String backend : new String[]{"GSON", "JSONP"}) {
             Map<String, String> sources = new LinkedHashMap<>();
             sources.put("fixture/Choice.java", "package fixture; public enum Choice { ALPHA, BETA }");
-            sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; "
+            sources.put("fixture/Binder.java", "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                     + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder { "
                     + "@Write String writeString(String value) throws java.io.IOException; "
                     + "@Write String writeInt(int nativeGenerator) throws java.io.IOException; "

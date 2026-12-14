@@ -41,7 +41,7 @@ class CompiledNativeBindingTest {
                     """,
                 "fixture/Binder.java", """
                     package fixture;
-                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                     @CompiledBinder(backend=Backend.%s) public interface Binder {
                         @Read Model read(byte[] json);
                         @Write byte[] write(Model value);
@@ -49,7 +49,7 @@ class CompiledNativeBindingTest {
                     """.formatted(backend),
                 "fixture/Portable.java", """
                     package fixture;
-                    import org.sjf4j.annotation.binding.*;
+                    import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                     @CompiledBinder(backend=Backend.%s, implementation=Implementation.PORTABLE)
                     public interface Portable extends Binder {}
                     """.formatted(backend)), CodegenProcessor.class);

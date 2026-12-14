@@ -98,7 +98,7 @@ class CompiledConstructionValidationTest {
 
     @Test
     void binderRejectsCreatorOutsideHelperThrowsBoundary() throws Exception {
-        String prefix = "package fixture; import org.sjf4j.annotation.binding.*; "
+        String prefix = "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.SIMPLE) public interface Binder { "
                 + "@Read Target read(String json); "
                 + "class Target { public String name; public Target() throws ";

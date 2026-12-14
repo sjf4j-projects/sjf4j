@@ -19,7 +19,7 @@ class CompiledWriteRoutingBoundaryTest {
         }) {
             Map<String, String> sources = new LinkedHashMap<>();
             sources.put("fixture/Binder.java",
-                    "package fixture; import org.sjf4j.annotation.binding.*; "
+                    "package fixture; import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                             + "@CompiledBinder(backend=Backend." + backend + ") "
                             + "public interface Binder { "
                             + " @Write String writeString(String value) throws java.io.IOException; "

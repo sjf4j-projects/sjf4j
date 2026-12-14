@@ -27,7 +27,7 @@ class CompiledBackendInjectionTest {
                 "package fixture; public class Bean { public String text = \"<tag>\"; }",
                 "fixture/Binder.java",
                 "package fixture; import java.io.IOException; "
-                + "import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend." + backend + ") public interface Binder { "
                 + "@Write String write(Bean value) throws IOException; }"
         ), CodegenProcessor.class);
@@ -114,7 +114,7 @@ class CompiledBackendInjectionTest {
                 + "public String empty; public Instant when = Instant.ofEpochMilli(1234); }",
                 "fixture/Binder.java",
                 "package fixture; import java.io.IOException; "
-                + "import org.sjf4j.annotation.binding.*; "
+                + "import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format; "
                 + "@CompiledBinder(backend=Backend.JACKSON2) public interface Binder { "
                 + "@Write String write(Bean bean) throws IOException; "
                 + "@Read Bean read(String json) throws IOException; }"

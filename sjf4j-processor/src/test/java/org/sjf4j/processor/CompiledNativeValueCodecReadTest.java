@@ -21,7 +21,7 @@ class CompiledNativeValueCodecReadTest {
     void ordinaryCodecsKeepRawTypesAndCursorBoundaries(String backend, String implementation) throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of("fixture/Binder.java", """
                 package fixture;
-                import org.sjf4j.annotation.binding.*;
+                import org.sjf4j.annotation.binding.*; import org.sjf4j.annotation.Backend; import org.sjf4j.annotation.Format;
                 import org.sjf4j.annotation.node.*;
                 import org.sjf4j.value.ValueCodec;
                 import java.util.*;
