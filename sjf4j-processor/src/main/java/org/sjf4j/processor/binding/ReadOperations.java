@@ -2,6 +2,7 @@ package org.sjf4j.processor.binding;
 
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.Scalar;
+import org.sjf4j.processor.type.PortableReadCursor;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.annotation.Backend;
@@ -16,7 +17,7 @@ import java.util.function.IntConsumer;
  * strategies share structural traversal in ReadEmitter; this is not a public
  * streaming abstraction for other compiled consumers.
  */
-class ReadOperations {
+class ReadOperations implements PortableReadCursor {
 
     /** Selects the cursor strategy at compile time. */
     static ReadOperations forBackend(Backend backend) {
@@ -98,12 +99,14 @@ class ReadOperations {
     }
 
     /** Whether this cursor uses compiled property-name matching. */
-    boolean usesNameMatcher() {
+    @Override
+    public boolean usesNameMatcher() {
         return false;
     }
 
     /** Whether matching maintains the next expected property index. */
-    boolean usesExpectedNameMatch() {
+    @Override
+    public boolean usesExpectedNameMatch() {
         return usesNameMatcher();
     }
 
@@ -212,7 +215,8 @@ class ReadOperations {
     }
 
     /** Returns the current object name. */
-    String currentName(String parser) {
+    @Override
+    public String currentName(String parser) {
         return parser + ".currentName()";
     }
 
@@ -227,6 +231,11 @@ class ReadOperations {
         return "parser.nextNameMatch(" + matcher + (expected == null ? "" : ", " + expected) + ")";
     }
 
+    @Override
+    public void emitMatchedNameLoopStart(JavaWriter out, String matcher, Runnable unknownName) {
+        emitMatchedNameLoopStart(out, matcher, null, unknownName);
+    }
+
     /** Starts a matched object loop on the selected cursor. */
     void emitMatchedNameLoopStart(JavaWriter out, String matcher, String nativeMatcher,
                                          Runnable unknownName) {
@@ -235,6 +244,11 @@ class ReadOperations {
         if (expected) out.line("int expectedNameIndex = 0;");
         String match = logicalNameMatch(matcher, expected ? "expectedNameIndex" : null);
         out.beginBlock("while ((nameIndex = " + match + ") != " + nameEnd() + ")");
+    }
+
+    @Override
+    public void emitDiscriminatorLoopStart(JavaWriter out, String matcher, String key) {
+        emitDiscriminatorLoopStart(out, matcher, key, null);
     }
 
     /** Matches a single discriminator; a miss leaves the actual member pending for prefix replay. */
