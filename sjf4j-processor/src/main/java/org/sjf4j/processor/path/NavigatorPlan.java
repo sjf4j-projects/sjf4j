@@ -11,7 +11,7 @@ import java.util.Map;
  * The plan is independent of the Java source emitter.
  */
 final class NavigatorPlan {
-    enum Kind { GET, PUT, FIND }
+    enum Kind { GET, PUT, FIND, INPUT_GET, INPUT_FIND }
 
     final Kind kind;
     final ExecutableElement method;
@@ -36,6 +36,11 @@ final class NavigatorPlan {
 
     static NavigatorPlan put(Put put) {
         return new NavigatorPlan(Kind.PUT, put.method, null, false, null, put);
+    }
+
+    static NavigatorPlan input(ExecutableElement method, Kind operation, String expression) {
+        return new NavigatorPlan(operation == Kind.GET ? Kind.INPUT_GET : Kind.INPUT_FIND,
+                method, expression, false, null, null);
     }
 
     static NavigatorPlan find(ExecutableElement method, String expression, boolean fallback) {
