@@ -23,13 +23,15 @@ public final class PortableReadEmitter {
     private final CompilationContext context;
     private final TypeNames names;
     private final boolean exactNumbers;
+    private final String parserType;
     private final PortableReadCursor cursor;
 
     public PortableReadEmitter(CompilationContext context, TypeNames names,
-                               boolean exactNumbers, PortableReadCursor cursor) {
+                               boolean exactNumbers, String parserType, PortableReadCursor cursor) {
         this.context = context;
         this.names = names;
         this.exactNumbers = exactNumbers;
+        this.parserType = parserType;
         this.cursor = cursor;
     }
 
@@ -191,7 +193,7 @@ public final class PortableReadEmitter {
 
     private void emitHelper(JavaWriter out, TypePlan value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(org.sjf4j.binding.StreamingParser parser) throws java.io.IOException");
+                + "(" + parserType + " parser) throws java.io.IOException");
         switch (value.kind()) {
             case OPTIONAL:
                 emitOptional(out, value);
@@ -233,7 +235,7 @@ public final class PortableReadEmitter {
 
     private void emitOneOfJsonTypeRead(JavaWriter out, TypePlan value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(org.sjf4j.binding.StreamingParser parser) throws java.io.IOException");
+                + "(" + parserType + " parser) throws java.io.IOException");
         out.line("org.sjf4j.JsonType jsonType = parser.peek();");
         out.beginBlock("switch (jsonType)");
         out.line("case NULL:");
@@ -264,7 +266,7 @@ public final class PortableReadEmitter {
 
     private void emitOneOfReadHelper(JavaWriter out, TypePlan value) {
         out.beginBlock("private " + value.type() + " " + names.primaryHelper(value)
-                + "(org.sjf4j.binding.StreamingParser parser) throws java.io.IOException");
+                + "(" + parserType + " parser) throws java.io.IOException");
         if (value.oneOfFallbackNull()) {
             out.line("org.sjf4j.JsonType jsonType = parser.peek();");
             out.beginBlock("if (jsonType != org.sjf4j.JsonType.OBJECT)");
@@ -350,7 +352,7 @@ public final class PortableReadEmitter {
     private void emitOneOfSubtypeContent(JavaWriter out, TypePlan owner,
                                          TypePlan subtype, int index) {
         out.beginBlock("private " + subtype.type() + " " + oneOfContentName(owner, index)
-                + "(org.sjf4j.binding.StreamingParser parser, String[] prefixNames, "
+                + (" + parserType + " parser, String[] prefixNames, "
                 + "Object[] prefixValues, int prefixSize, Object discriminator) throws java.io.IOException");
         emitPojo(out, subtype, true, owner.oneOfKey());
         out.endBlock();
