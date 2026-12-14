@@ -110,6 +110,11 @@ public final class Jackson2Parser extends StreamingParser {
         return new Jackson2NameMatcher(names);
     }
 
+    @Override
+    public NameMatcher createNameMatcher(String[] names, String[][] aliases) {
+        return new Jackson2NameMatcher(names, aliases);
+    }
+
     /* --------------------------------------------------------------
      * Conditional consumption
      * -------------------------------------------------------------- */

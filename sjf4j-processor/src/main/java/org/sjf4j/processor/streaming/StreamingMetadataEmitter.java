@@ -6,9 +6,10 @@ import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.discovery.ValueCodecMetadata;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.TypePlan;
+import org.sjf4j.processor.type.TypeProperty;
 import org.sjf4j.processor.type.OneOfEmitter;
 
-/** Registers codec and runtime OneOf metadata for streaming type helpers. */
+/** Registers reusable name matchers, codecs and runtime OneOf metadata for streaming type helpers. */
 public final class StreamingMetadataEmitter {
     private final CompilationContext context;
     private final TypeNames names;
@@ -16,6 +17,74 @@ public final class StreamingMetadataEmitter {
     public StreamingMetadataEmitter(CompilationContext context, TypeNames names) {
         this.context = context;
         this.names = names;
+    }
+
+    /** Prepared name metadata for known members. Dynamic maps do not need a matcher. */
+    public void registerObjectMatcher(GeneratedClass generated, TypePlan value) {
+        if (value.properties().isEmpty()) return;
+        StringBuilder namesSource = new StringBuilder("new String[]{");
+        StringBuilder aliasesSource = new StringBuilder("new String[][]{");
+        boolean hasAliases = false;
+        for (TypeProperty property : value.properties()) {
+            if (namesSource.length() > "new String[]{".length()) {
+                namesSource.append(", ");
+                aliasesSource.append(", ");
+            }
+            namesSource.append(JavaWriter.stringLiteral(property.name()));
+            aliasesSource.append('{');
+            String[] aliases = property.aliases();
+            if (aliases.length != 0) hasAliases = true;
+            for (int i = 0; i < aliases.length; i++) {
+                if (i != 0) aliasesSource.append(", ");
+                aliasesSource.append(JavaWriter.stringLiteral(aliases[i]));
+            }
+            aliasesSource.append('}');
+        }
+        namesSource.append('}');
+        aliasesSource.append('}');
+        registerMatcher(generated, value, false, namesSource.toString(),
+                hasAliases ? aliasesSource.toString() : "null");
+    }
+
+    public void registerDiscriminatorMatcher(GeneratedClass generated, TypePlan value) {
+        registerMatcher(generated, value, true,
+                "new String[]{" + JavaWriter.stringLiteral(value.oneOfKey()) + "}", "null");
+    }
+
+    private String matcherField(TypePlan value, boolean discriminator) {
+        return names.field(value, discriminator ? "portableDiscriminator" : "portableMatcher",
+                TypeNames.fieldType(value.type()) + (discriminator ? "_DISCRIMINATOR_MATCHER" : "_NAME_MATCHER"));
+    }
+
+    private String matcherInit(TypePlan value, boolean discriminator) {
+        return names.helper(value, discriminator ? "initPortableDiscriminator" : "initPortableMatcher",
+                "init" + TypeNames.simpleType(value.type())
+                        + (discriminator ? "DiscriminatorMatcher" : "NameMatcher"));
+    }
+
+    private void registerMatcher(GeneratedClass generated, TypePlan value, boolean discriminator,
+                                 String namesSource, String aliasesSource) {
+        String field = matcherField(value, discriminator);
+        String init = matcherInit(value, discriminator);
+        String type = "org.sjf4j.binding.NameMatcher";
+        generated.addHelper(field, out -> out.line("private volatile " + type + " " + field + ";"));
+        generated.addHelper(init, out -> {
+            out.beginBlock("private synchronized " + type + " " + init
+                    + "(org.sjf4j.binding.StreamingParser parser)");
+            out.beginBlock("if (this." + field + " == null)");
+            out.line("this." + field + " = parser.createNameMatcher(" + namesSource + ", " + aliasesSource + ");");
+            out.endBlock();
+            out.line("return this." + field + ";");
+            out.endBlock();
+        });
+    }
+
+    /** Load once before traversal; only first use enters the synchronized initializer. */
+    public void emitMatcherLocal(JavaWriter out, TypePlan value, boolean discriminator) {
+        out.line("org.sjf4j.binding.NameMatcher nameMatcher = this." + matcherField(value, discriminator) + ";");
+        out.beginBlock("if (nameMatcher == null)");
+        out.line("nameMatcher = " + matcherInit(value, discriminator) + "(parser);");
+        out.endBlock();
     }
 
     public void emitOneOfReadMetadata(TypePlan value, GeneratedClass generated) {

@@ -85,6 +85,19 @@ public abstract class StreamingParser implements Closeable {
         return new NameMatcher(names);
     }
 
+    /**
+     * Prepares a reusable matcher for compiled property names and aliases.
+     * The matcher is independent of this parser's input and may be reused
+     * with other parsers of the same backend. Create it outside the hot loop.
+     *
+     * @param names primary member names
+     * @param aliases optional index-aligned aliases, or null
+     * @return a matcher compatible with this parser
+     */
+    public NameMatcher createNameMatcher(String[] names, String[][] aliases) {
+        return new NameMatcher(names, aliases);
+    }
+
     /** Prepares one document, leaving its root value pending. */
     public void start() throws IOException {
     }

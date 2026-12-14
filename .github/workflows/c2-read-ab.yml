@@ -6,6 +6,9 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - '.github/workflows/c2-read-ab.yml'
+      - 'sjf4j-processor/**'
+      - 'sjf4j-core/src/main/java/org/sjf4j/binding/StreamingParser.java'
+      - 'sjf4j-backend-*/src/main/java/**/binding/*Parser.java'
 
 permissions:
   contents: read

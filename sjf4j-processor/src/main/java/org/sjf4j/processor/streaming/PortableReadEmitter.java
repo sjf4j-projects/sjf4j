@@ -53,6 +53,9 @@ public final class PortableReadEmitter {
                 metadata.emitOneOfReadMetadata(value, generated);
             }
         } else if (value.helperRequired()) {
+            if (value.kind() == TypePlan.Kind.POJO || value.kind() == TypePlan.Kind.JOJO) {
+                metadata.registerObjectMatcher(generated, value);
+            }
             registerHelper(generated, value);
         }
     }
@@ -67,6 +70,7 @@ public final class PortableReadEmitter {
             generated.addHelper(helper, out -> emitOneOfJsonTypeRead(out, value));
             return;
         }
+        metadata.registerDiscriminatorMatcher(generated, value);
         generated.addHelper(helper, out -> emitOneOfReadHelper(out, value));
         for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
             int index = i;
@@ -229,9 +233,10 @@ public final class PortableReadEmitter {
         out.line("String[] prefixNames = null;");
         out.line("Object[] prefixValues = null;");
         out.line("int prefixSize = 0;");
-        out.line("String name;");
-        out.beginBlock("while ((name = parser.nextName()) != null)");
-        out.beginBlock("if (" + JavaWriter.stringLiteral(value.oneOfKey()) + ".equals(name))");
+        metadata.emitMatcherLocal(out, value, true);
+        out.line("int nameIndex;");
+        out.beginBlock("while ((nameIndex = parser.nextNameMatch(nameMatcher, 0)) != org.sjf4j.binding.NameMatcher.OBJECT_END)");
+        out.beginBlock("if (nameIndex == 0)");
         out.line("Object discriminator = parser.readRaw(" + readConfig() + ");");
         out.beginBlock("if (discriminator != null)");
         out.beginBlock("switch (String.valueOf(discriminator))");
@@ -272,7 +277,7 @@ public final class PortableReadEmitter {
         out.line("prefixNames = java.util.Arrays.copyOf(prefixNames, prefixSize << 1);");
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
-        out.line("prefixNames[prefixSize] = name;");
+        out.line("prefixNames[prefixSize] = parser.currentName();");
         out.line("prefixValues[prefixSize++] = parser.readRaw(" + readConfig() + ");");
         out.endBlock();
         if (value.oneOfFallbackNull()) {
@@ -323,37 +328,37 @@ public final class PortableReadEmitter {
 
     private void emitObjectProperties(JavaWriter out, TypePlan value,
                                       String consumedDiscriminator) {
-        out.line("String name;");
-        out.beginBlock("while ((name = parser.nextName()) != null)");
-        emitStringPojoProperty(out, value, consumedDiscriminator);
-        out.endBlock();
-    }
+        if (value.properties().isEmpty()) {
+            out.line("String name;");
+            out.beginBlock("while ((name = parser.nextName()) != null)");
+            support.emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
+            emitUnknownObjectProperty(out, value, "name");
+            out.endBlock();
+            return;
+        }
 
-    private void emitStringPojoProperty(JavaWriter out, TypePlan value,
-                                        String consumedDiscriminator) {
-        out.beginBlock("switch (name)");
+        metadata.emitMatcherLocal(out, value, false);
+        out.line("int nameIndex;");
+        out.line("int expectedNameIndex = 0;");
+        out.beginBlock("while ((nameIndex = parser.nextNameMatch(nameMatcher, expectedNameIndex)) != org.sjf4j.binding.NameMatcher.OBJECT_END)");
+        out.beginBlock("switch (nameIndex)");
+        int index = 0;
         for (TypeProperty property : value.properties()) {
-            out.line("case " + JavaWriter.stringLiteral(property.name()) + ":");
+            out.line("case " + index++ + ":");
             out.indent();
+            out.line("expectedNameIndex = " + index + ";");
             support.emitPropertyReadExpression(out, property, "value",
                     readExpression(property.value(), "parser"));
             out.line("break;");
             out.dedent();
-            for (String alias : property.aliases()) {
-                out.line("case " + JavaWriter.stringLiteral(alias) + ":");
-                out.indent();
-                support.emitPropertyReadExpression(out, property, "value",
-                        readExpression(property.value(), "parser"));
-                out.line("break;");
-                out.dedent();
-            }
         }
         out.line("default:");
         out.indent();
-        support.emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
-        emitUnknownObjectProperty(out, value, "name");
+        support.emitDuplicateOneOfCheck(out, consumedDiscriminator, "parser.currentName()");
+        emitUnknownObjectProperty(out, value, "parser.currentName()");
         out.line("break;");
         out.dedent();
+        out.endBlock();
         out.endBlock();
     }
 

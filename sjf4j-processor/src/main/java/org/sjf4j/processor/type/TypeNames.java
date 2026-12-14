@@ -122,7 +122,7 @@ public final class TypeNames {
     /** Allocate all creator locals before emitting any assignment. */
     public void prepareCreatorLocals(TypePlan value) {
         NameAllocator locals = propertyLocals("parser", "nativeParser", "value", "seen",
-                "name", "nameIndex", "expectedNameIndex", "prefixNames", "prefixValues",
+                "name", "nameIndex", "expectedNameIndex", "nameMatcher", "prefixNames", "prefixValues",
                 "prefixSize", "prefixIndex", "prefixRaw", "prefixValue", "prefixCodec",
                 "token", "nameToken", "discriminator", "unknownName", "dynamic");
         for (TypeProperty property : value.properties()) {

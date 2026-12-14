@@ -115,9 +115,30 @@ class CompiledBinderConformanceTest {
             String generated = result.generatedSource("fixture/Binder_Impl.java");
             assertTrue(generated.contains("StreamingParser parser"), generated);
             assertTrue(generated.contains("parser.nextName()"), generated);
-            assertFalse(generated.contains("parser.nextNameMatch("), generated);
+            assertTrue(generated.contains("parser.nextNameMatch(nameMatcher, expectedNameIndex)"), generated);
+            assertTrue(generated.contains("parser.createNameMatcher("), generated);
             assertFalse(generated.contains(".nativeParser()"), generated);
-            assertFalse(generated.contains("_NAME_MATCHER"), generated);
+            assertTrue(generated.contains("volatile NameMatcher BEAN_NAME_MATCHER"), generated);
+            assertFalse(generated.contains("new Jackson2NameMatcher("), generated);
+            assertFalse(generated.contains("new Jackson3NameMatcher("), generated);
+            assertFalse(generated.contains("new Fastjson2NameMatcher("), generated);
+            try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                Class<?> type = loader.loadClass("fixture.Binder_Impl");
+                Object binder = type.getConstructor().newInstance();
+                java.lang.reflect.Field field = type.getDeclaredField("BEAN_NAME_MATCHER");
+                field.setAccessible(true);
+                assertNull(field.get(binder), backend);
+                Object first = type.getMethod("read", String.class).invoke(binder,
+                        "{\"oldName\":\"alias\",\"count\":1}");
+                Object matcher = field.get(binder);
+                assertNotNull(matcher, backend);
+                assertEquals("alias", first.getClass().getField("name").get(first));
+                Object second = type.getMethod("read", String.class).invoke(binder,
+                        "{\"count\":2,\"legacyName\":\"again\"}");
+                assertSame(matcher, field.get(binder), backend);
+                assertEquals("again", second.getClass().getField("name").get(second));
+                assertEquals(2, second.getClass().getField("count").getInt(second));
+            }
         }
     }
 

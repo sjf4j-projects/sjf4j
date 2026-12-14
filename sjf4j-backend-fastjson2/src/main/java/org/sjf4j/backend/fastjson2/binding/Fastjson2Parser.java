@@ -60,6 +60,11 @@ public final class Fastjson2Parser extends StreamingParser {
         return new Fastjson2NameMatcher(names);
     }
 
+    @Override
+    public NameMatcher createNameMatcher(String[] names, String[][] aliases) {
+        return new Fastjson2NameMatcher(names, aliases);
+    }
+
     /**
      * Reads the next value as the raw SJF4J object graph.
      *
