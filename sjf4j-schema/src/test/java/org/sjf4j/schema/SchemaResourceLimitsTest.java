@@ -131,12 +131,13 @@ class SchemaResourceLimitsTest {
     }
 
     @Test
-    void referencesToUnknownKeywordValuesAreRejected() {
+    void referencesToUnknownKeywordValuesSharePlanningLimits() {
         for (String keyword : new String[]{"$ref", "$dynamicRef"}) {
             JsonSchema schema = JsonSchema.fromJson("{\"" + keyword + "\":\"#/custom\","
                     + "\"custom\":{\"not\":false}}");
-            SchemaException failure = assertThrows(SchemaException.class, schema::formulate);
-            assertTrue(failure.getMessage().contains("cannot resolve schema fragment '#/custom'"));
+            assertThrows(SchemaException.class, () -> schema.formulate(registry(2, 0)));
+            assertThrows(SchemaException.class, () -> schema.formulate(registry(0, 2)));
+            assertTrue(schema.formulate(registry(3, 3)).isValid(1));
         }
         JsonSchema known = JsonSchema.fromJson("{\"$ref\":\"#/$defs/target\","
                 + "\"$defs\":{\"target\":{\"not\":false}}}");
@@ -163,26 +164,33 @@ class SchemaResourceLimitsTest {
     }
 
     @Test
-    void registryRejectsUnknownFragmentsBeforeAndAfterPublication() {
+    void registryResolvesExplicitUnknownPointersWithoutPublishingFragments() {
         SchemaRegistry registry = new SchemaRegistry();
         URI root = URI.create("https://example.test/root");
         URI fragment = URI.create(root + "#/custom");
         URI child = URI.create("https://example.test/child");
         registry.index(root, JsonSchema.fromJson(
-                "{\"custom\":{\"$id\":\"https://example.test/child\",\"$anchor\":\"hidden\","
-                        + "\"type\":\"integer\"},\"$defs\":{\"known\":{\"type\":\"string\"}}}"));
-        SchemaException first = assertThrows(SchemaException.class, () -> registry.resolve(fragment));
-        assertTrue(first.getMessage().contains("cannot resolve schema fragment '#/custom'"));
-        assertNull(registry.findBuiltPlan(root));
-
+                "{\"custom\":{\"type\":\"integer\"},"
+                        + "\"hidden\":{\"$id\":\"https://example.test/child\",\"$anchor\":\"hidden\"},"
+                        + "\"$defs\":{\"known\":{\"type\":\"string\"}}}"));
+        SchemaPlan first = registry.resolve(fragment);
+        assertTrue(first.isValid(1));
+        assertFalse(first.isValid("text"));
         SchemaPlan plan = registry.resolve(root);
-        assertThrows(SchemaException.class, () -> registry.resolve(fragment));
+        assertNotSame(first, registry.resolve(fragment));
         assertNull(registry.findBuiltPlan(fragment));
         assertThrows(SchemaException.class, () -> registry.resolve(URI.create(root + "#hidden")));
         assertNull(registry.resolve(child));
         assertFalse(plan.byPathPlans.containsKey("/custom"));
         assertSame(plan, registry.resolve(root));
         assertTrue(registry.resolve(URI.create(root + "#/$defs/known")).isValid("text"));
+
+        // A failed explicit pointer lookup must still discard an unpublished root.
+        URI missing = URI.create("https://example.test/missing");
+        registry.index(missing, JsonSchema.fromJson("{\"custom\":42}"));
+        assertThrows(SchemaException.class,
+                () -> registry.resolve(URI.create(missing + "#/custom")));
+        assertNull(registry.findBuiltPlan(missing));
     }
 
     @Test
