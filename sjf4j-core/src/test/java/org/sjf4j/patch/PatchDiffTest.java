@@ -49,8 +49,8 @@ class PatchDiffTest {
         assertEquals(PatchOperation.STD_ADD, op(patch, 0).getOp());
         assertEquals("/0", op(patch, 0).getPath().toString());
         assertEquals("/3", op(patch, 1).getPath().toString());
-        assertTrue(Patches.diff(source, target).size() > patch.size());
-        assertEquals(Patches.diff(source, target).toJson(), Patches.diff(source, target, INDEXED).toJson());
+        assertEquals(patch.toJson(), Patches.diff(source, target).toJson());
+        assertTrue(Patches.diff(source, target, INDEXED).size() > patch.size());
         assertRoundTrip(source, target, MYERS);
         JsonPatch reverse = Patches.diff(target, source, MYERS);
         assertEquals(2, reverse.size());

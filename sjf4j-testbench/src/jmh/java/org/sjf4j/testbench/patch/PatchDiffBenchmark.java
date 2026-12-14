@@ -8,6 +8,7 @@ import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
+import org.sjf4j.patch.DiffStrategy;
 import org.sjf4j.patch.JsonPatch;
 import org.sjf4j.patch.Patches;
 
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/** Identical fixtures for the pre-change indexed baseline and both candidate strategies. */
+/** Shared fixtures for the Indexed and Myers diff benchmarks. */
 @State(Scope.Thread)
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -70,6 +71,6 @@ public class PatchDiffBenchmark {
 
     @Benchmark
     public JsonPatch indexed() {
-        return Patches.diff(source, target);
+        return Patches.diff(source, target, DiffStrategy.INDEXED);
     }
 }

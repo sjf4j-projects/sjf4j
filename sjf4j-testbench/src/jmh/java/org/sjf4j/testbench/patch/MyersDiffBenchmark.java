@@ -32,7 +32,7 @@ public class MyersDiffBenchmark {
                     input.workload = workload;
                     input.size = size;
                     input.setup();
-                    JsonPatch indexed = Patches.diff(input.source, input.target);
+                    JsonPatch indexed = Patches.diff(input.source, input.target, DiffStrategy.INDEXED);
                     JsonPatch myers = Patches.diff(input.source, input.target, DiffStrategy.MYERS);
                     if (!Nodes.equals(input.target, indexed.copyApply(input.source))
                             || !Nodes.equals(input.target, myers.copyApply(input.source))) {

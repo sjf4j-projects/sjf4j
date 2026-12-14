@@ -38,7 +38,7 @@ before measurement; no Map/List-to-JsonNode conversion is timed.
 | --- | --- | --- |
 | Apply — SJF4J | Apply a prebuilt forward and inverse patch in place | Map/List or Jackson2 JsonNode |
 | Apply — zjsonpatch | Apply the same operation sequence in place | Jackson2 JsonNode |
-| Diff — SJF4J | Generate an RFC 6902 patch using Indexed or Myers | Map/List |
+| Diff — SJF4J | Generate an RFC 6902 patch using bounded Myers by default (with Indexed fallback), or explicit Indexed comparison | Map/List |
 | Diff — zjsonpatch | Generate an RFC 6902 patch using LCS, with or without Move/Copy normalization | Jackson2 JsonNode |
 
 Apply has a same-representation comparison (SJF4J JsonNode vs zjsonpatch).
@@ -72,9 +72,11 @@ Here `noMoves` is prepared using
 **SJF4J**
 
 ```java
-// Diff — Map/List input
+// Diff — bounded Myers by default, with Indexed fallback
+JsonPatch myers = Patches.diff(source, target);
+
+// Diff — explicit positional comparison
 JsonPatch indexed = Patches.diff(source, target, DiffStrategy.INDEXED);
-JsonPatch myers = Patches.diff(source, target, DiffStrategy.MYERS);
 
 // Apply — Map/List or Jackson2 JsonNode input
 roundTrip.apply(source);
