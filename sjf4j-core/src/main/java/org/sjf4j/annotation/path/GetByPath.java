@@ -18,9 +18,12 @@ import java.lang.annotation.Target;
  * may use strict {@code Nodes.toXxx}, {@code Nodes.to(..., Class)}, or a cached
  * {@code TypeReference} conversion to satisfy the declared return type.</p>
  *
- * <p>A parameter annotated with {@link org.sjf4j.annotation.Input} selects
- * serialized input navigation. That compilation mode is under development and
- * currently rejected until streaming path emission is available.</p>
+ * <p>A first parameter of type {@link java.io.Reader} or
+ * {@link java.io.InputStream} (including subtypes) selects serialized input
+ * navigation automatically. String and byte[] require
+ * {@link org.sjf4j.annotation.Input} to select that mode. Serialized input
+ * navigation is under development and currently rejected until streaming path
+ * emission is available.</p>
  *
  * <p>Missing object/array parents return {@code null} for reference return
  * types. Primitive return types cannot represent missing values, so generated

@@ -27,7 +27,7 @@ final class InputPathCompiler {
 
     void compile(NavigatorPlan plan, GeneratedClass generated) {
         if (plan.kind == NavigatorPlan.Kind.INPUT_FIND) {
-            error(plan, generated, "@Input @FindByPath is not supported yet");
+            error(plan, generated, "Streaming input @FindByPath is not supported yet");
             return;
         }
 
@@ -41,18 +41,18 @@ final class InputPathCompiler {
         PathSegment[] segments = path.segments();
         if (!plan.expression.trim().startsWith("$") || segments.length < 2 ||
                 !(segments[0] instanceof PathSegment.Root)) {
-            error(plan, generated, "@Input requires a non-root JSONPath starting with '$'");
+            error(plan, generated, "Streaming input requires a non-root JSONPath starting with '$'");
             return;
         }
         for (int i = 1; i < segments.length; i++) {
             PathSegment segment = segments[i];
             if (segment instanceof PathSegment.Index) {
                 if (((PathSegment.Index) segment).index < 0) {
-                    error(plan, generated, "@Input does not support negative array indexes");
+                    error(plan, generated, "Streaming input does not support negative array indexes");
                     return;
                 }
             } else if (!(segment instanceof PathSegment.Name)) {
-                error(plan, generated, "@Input supports only Name and nonnegative Index paths");
+                error(plan, generated, "Streaming input supports only Name and nonnegative Index paths");
                 return;
             }
         }
@@ -67,7 +67,7 @@ final class InputPathCompiler {
         }
 
         // Do not generate a throwing method or silently fall back to a full tree.
-        error(plan, generated, "@Input streaming path emission is not supported yet");
+        error(plan, generated, "Streaming input path emission is not supported yet");
     }
 
     private void error(NavigatorPlan plan, GeneratedClass generated, String message) {

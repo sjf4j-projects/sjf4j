@@ -7,7 +7,8 @@ import java.lang.annotation.Target;
 
 /**
  * Marks a serialized document input rather than an already materialized node.
- * Compiled input navigation accepts String, byte[], Reader and InputStream.
+ * Required for String and byte[] in compiled input navigation; optional for
+ * Reader and InputStream (including their subtypes).
  */
 @Target(ElementType.PARAMETER)
 @Retention(RetentionPolicy.SOURCE)

@@ -47,7 +47,7 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.SOURCE)
 public @interface CompiledNavigator {
-    /** JSON backend for serialized {@link org.sjf4j.annotation.Input} methods only. */
+    /** JSON backend for serialized input navigation only, not node navigation. */
     Backend backend() default Backend.AUTO;
 
     /** Allows unsupported @FindByPath predicates to use a cached runtime FilterExpr. */

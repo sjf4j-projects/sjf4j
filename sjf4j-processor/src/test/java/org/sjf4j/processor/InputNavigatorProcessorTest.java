@@ -27,11 +27,15 @@ class InputNavigatorProcessorTest {
         String messages = compile("SIMPLE",
                 "@GetByPath(\"$.users[0].name\") String text(@Input String json);\n" +
                 "@GetByPath(\"$.users[0]\") Object bytes(@Input byte[] json);\n" +
-                "@GetByPath(\"$.name\") String reader(@Input java.io.Reader json);\n" +
-                "@GetByPath(\"$.name\") String stream(@Input java.io.InputStream json);\n" +
+                "@GetByPath(\"$.name\") String reader(java.io.Reader json);\n" +
+                "@GetByPath(\"$.name\") String stream(java.io.InputStream json);\n" +
+                "@GetByPath(\"$.name\") String stringReader(java.io.StringReader json);\n" +
+                "@GetByPath(\"$.name\") String byteStream(java.io.ByteArrayInputStream json);\n" +
+                "@GetByPath(\"$.name\") String annotatedReader(@Input java.io.Reader json);\n" +
+                "@GetByPath(\"$.name\") String annotatedStream(@Input java.io.InputStream json);\n" +
                 "@GetByPath(\"$.name\") String node(java.util.Map<String, String> root);", false);
-        String boundary = "@Input streaming path emission is not supported yet";
-        assertEquals(4, messages.split(boundary, -1).length - 1, messages);
+        String boundary = "Streaming input path emission is not supported yet";
+        assertEquals(8, messages.split(boundary, -1).length - 1, messages);
         assertFalse(Files.exists(dir.resolve("testcase/Paths_Impl.class")));
     }
 
@@ -43,19 +47,21 @@ class InputNavigatorProcessorTest {
                 "@GetByPath(\"$.name\") String twice(@Input String a, @Input String b);\n" +
                 "@GetByPath(\"$.name\") void missingReturn(@Input String json);\n" +
                 "@PutByPath(\"$.name\") String put(@Input String json, String value);\n" +
+                "@PutByPath(\"$.name\") String putReader(java.io.Reader json, String value);\n" +
+                "@GetByPath(\"$.name\") String extraStream(java.io.InputStream json, int index);\n" +
                 "@FindByPath(\"$.users[*]\") java.util.List<String> find(@Input String json);\n" +
                 "@GetByPath(\"$.users[-1]\") String negative(@Input String json);\n" +
                 "@GetByPath(\"$.users[*]\") String wildcard(@Input String json);\n" +
                 "@GetByPath(\"/users/0\") String pointer(@Input String json);", false);
         for (String expected : Arrays.asList(
                 "@Input must be String, byte[], InputStream, or Reader",
-                "@Input method must have exactly one input parameter",
-                "@Input method must return the path value",
-                "@Input is read-only",
-                "@Input @FindByPath is not supported yet",
-                "@Input does not support negative array indexes",
-                "@Input supports only Name and nonnegative Index paths",
-                "@Input requires a non-root JSONPath")) {
+                "Streaming input method must have exactly one input parameter",
+                "Streaming input method must return the path value",
+                "Streaming input is read-only",
+                "Streaming input @FindByPath is not supported yet",
+                "Streaming input does not support negative array indexes",
+                "Streaming input supports only Name and nonnegative Index paths",
+                "Streaming input requires a non-root JSONPath")) {
             assertTrue(messages.contains(expected), messages);
         }
     }
@@ -63,13 +69,15 @@ class InputNavigatorProcessorTest {
     @Test
     void rejectsNonJsonBackendForInputOnly() throws Exception {
         String messages = compile("SNAKE",
-                "@GetByPath(\"$.name\") String get(@Input String json);", false);
+                "@GetByPath(\"$.name\") String get(java.io.Reader json);", false);
         assertTrue(messages.contains("Backend SNAKE does not support format JSON"), messages);
     }
 
     @Test
     void nodeOnlyDoesNotResolveBackend() throws Exception {
-        compile("SNAKE", "@GetByPath(\"$.name\") String get(java.util.Map<String, String> root);", true);
+        compile("SNAKE",
+                "@GetByPath(\"$.name\") String get(java.util.Map<String, String> root);\n" +
+                "@GetByPath(\"$[0]\") byte first(byte[] root);", true);
         assertTrue(Files.exists(dir.resolve("testcase/Paths_Impl.class")));
     }
 

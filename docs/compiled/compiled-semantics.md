@@ -706,9 +706,12 @@ See [CompiledJdbcMapper][jdbcannotation].
 
 ### CompiledNavigator
 
-Serialized input navigation (D1): the shared `@Input` parameter annotation
-selects an independent `InputPathCompiler` branch rather than `PathCompiler` or
-`FindCompiler`. The navigator's `backend` (default AUTO) is resolved for JSON
+Serialized input navigation (D1): a Reader or InputStream first parameter
+(including subtypes) selects streaming navigation automatically; String and
+byte[] require the shared `@Input` parameter annotation to disambiguate from
+ordinary nodes. Explicit `@Input` is also accepted for Reader and InputStream.
+These methods select an independent `InputPathCompiler` branch rather than
+`PathCompiler` or `FindCompiler`. The navigator's `backend` (default AUTO) is resolved for JSON
 only when compiling a supported input path. Node-only interfaces never resolve
 a streaming backend. The input contract accepts String, byte[], Reader and
 InputStream, with exactly one parameter and a non-void result. Writes, Find,

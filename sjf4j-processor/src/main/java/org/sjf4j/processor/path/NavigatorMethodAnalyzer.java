@@ -47,7 +47,11 @@ final class NavigatorMethodAnalyzer {
         Operation operation = resolveOperation(method, generated);
         if (operation == null) return null;
 
-        for (VariableElement parameter : method.getParameters()) {
+        List<? extends VariableElement> parameters = method.getParameters();
+        if (!parameters.isEmpty() && isStreamInput(parameters.get(0).asType())) {
+            return analyzeInput(method, generated, operation);
+        }
+        for (VariableElement parameter : parameters) {
             if (parameter.getAnnotation(Input.class) != null) {
                 return analyzeInput(method, generated, operation);
             }
@@ -68,12 +72,12 @@ final class NavigatorMethodAnalyzer {
     private NavigatorPlan analyzeInput(ExecutableElement method, GeneratedClass generated,
                                        Operation operation) {
         if (operation.kind == NavigatorPlan.Kind.PUT) {
-            error(method, generated, "@Input is read-only; path modification is not supported");
+            error(method, generated, "Streaming input is read-only; path modification is not supported");
             return null;
         }
         List<? extends VariableElement> parameters = method.getParameters();
         if (parameters.size() != 1) {
-            error(method, generated, "@Input method must have exactly one input parameter");
+            error(method, generated, "Streaming input method must have exactly one input parameter");
             return null;
         }
         TypeMirror input = parameters.get(0).asType();
@@ -82,7 +86,7 @@ final class NavigatorMethodAnalyzer {
             return null;
         }
         if (method.getReturnType().getKind() == TypeKind.VOID) {
-            error(method, generated, "@Input method must return the path value");
+            error(method, generated, "Streaming input method must return the path value");
             return null;
         }
         return NavigatorPlan.input(method, operation.kind, operation.expression);
@@ -93,7 +97,11 @@ final class NavigatorMethodAnalyzer {
                 context.elements.getTypeElement("java.lang.String").asType())
                 || (type.getKind() == TypeKind.ARRAY &&
                     ((ArrayType) type).getComponentType().getKind() == TypeKind.BYTE)
-                || context.typeUtils.isAssignable(type,
+                || isStreamInput(type);
+    }
+
+    private boolean isStreamInput(TypeMirror type) {
+        return context.typeUtils.isAssignable(type,
                     context.elements.getTypeElement("java.io.InputStream").asType())
                 || context.typeUtils.isAssignable(type,
                     context.elements.getTypeElement("java.io.Reader").asType());
