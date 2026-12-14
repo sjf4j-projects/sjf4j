@@ -21,7 +21,8 @@ final class BindingCompiler {
 
     private final CompilationContext context;
     private final TypeCompiler types;
-    private final WriteOperations writes;
+    private final boolean directWrite;
+    private final boolean bufferedWrite;
     private final NativeReadOperations nativeOperations;
     private final Set<TypePlan> nativeReads = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<TypePlan> writeHelpers = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -29,9 +30,10 @@ final class BindingCompiler {
     BindingCompiler(CompilationContext context, TypeNames names,
                     CompiledMetadata metadata, BindingBackendPlan backend) {
         this.context = context;
-        this.writes = backend.writeOperations();
+        this.directWrite = backend.directWrite();
+        this.bufferedWrite = backend.bufferedWrite();
         this.nativeOperations = backend.readOperations() == null ? null : backend.readOperations().nativeOperations();
-        this.types = new TypeCompiler(context, names, metadata, writes.directOutput(), writes.bufferedOutput());
+        this.types = new TypeCompiler(context, names, metadata, directWrite, bufferedWrite);
     }
 
     boolean nativeRead(TypePlan plan) {
@@ -69,7 +71,7 @@ final class BindingCompiler {
                 }
             } else {
                 // Buffered native output has its own explicit runtime feature guard.
-                method.writeRuntimeRoot = !writes.bufferedOutput() && !writes.directOutput()
+                method.writeRuntimeRoot = !bufferedWrite && !directWrite
                         && !value.isCodec() && (!includeNulls || !writeHelper(value));
             }
         }
@@ -155,7 +157,7 @@ final class BindingCompiler {
 
     /** Preserves logical-wrapper helper eligibility and whole-root fallback. */
     private boolean requiresWriteHelper(TypePlan value) {
-        return writes.directOutput() || fullyConcreteGraph(value, new HashSet<>())
+        return directWrite || fullyConcreteGraph(value, new HashSet<>())
                 || containsAdaptedValue(value, new HashSet<>());
     }
 

@@ -13,22 +13,29 @@ import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
 
+import java.util.function.Predicate;
+
 /** Emits recursive writes through the common StreamingGenerator contract. */
 public final class PortableWriteEmitter {
-
-    private static final String GENERATOR_TYPE = "org.sjf4j.binding.StreamingGenerator";
 
     private final TypeNames names;
     private final StreamingMetadataEmitter metadata;
     private final String compiledNameType;
     private final boolean includeNulls;
+    private final boolean directOutput;
+    private final Predicate<TypePlan> writeHelper;
+    private final String generatorType;
 
     public PortableWriteEmitter(CompilationContext context, TypeNames names,
-                                Backend backend, boolean includeNulls) {
+                                Backend backend, boolean includeNulls, boolean directOutput,
+                                Predicate<TypePlan> writeHelper, String generatorType) {
         this.names = names;
         this.metadata = new StreamingMetadataEmitter(context, names);
         this.compiledNameType = StreamingMetadataEmitter.compiledNameType(backend);
         this.includeNulls = includeNulls;
+        this.directOutput = directOutput;
+        this.writeHelper = writeHelper;
+        this.generatorType = generatorType;
     }
 
     public void register(GeneratedClass generated, TypePlan value) {
@@ -39,7 +46,7 @@ public final class PortableWriteEmitter {
             metadata.emitCodecMetadata(value, generated);
             return;
         }
-        if (!value.helperRequired()) return;
+        if (!value.helperRequired() || !writeHelper.test(value)) return;
         if (value.kind() == TypePlan.Kind.POJO || value.kind() == TypePlan.Kind.JOJO) {
             StreamingMetadataEmitter.prepareCompiledNames(names, value);
             StreamingMetadataEmitter.registerCompiledNames(generated, names, value, compiledNameType);
@@ -50,7 +57,7 @@ public final class PortableWriteEmitter {
     public void registerStringHelper(GeneratedClass generated) {
         String helper = names.sharedHelper("writeString");
         generated.addHelper(helper, out -> {
-            out.beginBlock("private static void " + helper + "(" + GENERATOR_TYPE
+            out.beginBlock("private static void " + helper + "(" + generatorType
                     + " generator, String value) throws java.io.IOException");
             call(out, "generator", "writeString", "value");
             out.endBlock();
@@ -66,8 +73,15 @@ public final class PortableWriteEmitter {
     }
 
     private void emitHelper(JavaWriter out, TypePlan value) {
-        out.beginBlock("private void " + names.primaryHelper(value) + "(" + GENERATOR_TYPE
+        out.beginBlock("private void " + names.primaryHelper(value) + "(" + generatorType
                 + " generator, " + value.type() + " value) throws java.io.IOException");
+        if (!directOutput && value.kind() != TypePlan.Kind.OPTIONAL
+                && value.kind() != TypePlan.Kind.JSON_OBJECT && value.kind() != TypePlan.Kind.JSON_ARRAY) {
+            out.beginBlock("if (value == null)");
+            call(out, "generator", "writeNull", "");
+            out.line("return;");
+            out.endBlock();
+        }
         switch (value.kind()) {
             case OPTIONAL:
                 emitOptional(out, value);
@@ -102,7 +116,11 @@ public final class PortableWriteEmitter {
     public void writeValue(JavaWriter out, TypePlan value, String expression, String generator,
                            String item, boolean knownNonNull) {
         if (value.kind() == TypePlan.Kind.OPTIONAL || value.helperRequired()) {
-            boolean guard = value.kind() != TypePlan.Kind.OPTIONAL && !knownNonNull;
+            if (value.kind() != TypePlan.Kind.OPTIONAL && !writeHelper.test(value)) {
+                writeRuntimeValue(out, generator, expression);
+                return;
+            }
+            boolean guard = directOutput && value.kind() != TypePlan.Kind.OPTIONAL && !knownNonNull;
             if (guard) {
                 out.beginBlock("if (" + expression + " == null)");
                 call(out, generator, "writeNull", "");
@@ -129,7 +147,7 @@ public final class PortableWriteEmitter {
         Scalar scalar = value.scalar();
         boolean enumeration = value.kind() == TypePlan.Kind.ENUM;
         if (scalar == null && !enumeration) throw new AssertionError("Unsupported write kind " + value.kind());
-        if (!enumeration && (knownNonNull || value.primitive() || scalar == Scalar.NUMBER)) {
+        if (!enumeration && (!directOutput || knownNonNull || value.primitive() || scalar == Scalar.NUMBER)) {
             call(out, generator, scalarMethod(scalar, value.primitive()), expression);
             return;
         }
@@ -221,13 +239,14 @@ public final class PortableWriteEmitter {
                 writeValue(out, child, expr, false);
             } else if (property.constantString() != null) {
                 emitPropertyName(out, value, position);
-                writeValue(out, child, expr, true);
+                writeValue(out, child, expr, directOutput);
             } else if (!child.primitive()) {
                 String propertyVar = locals.newName(NameHints.lowerCamel(property.name()));
                 out.line(child.type() + " " + propertyVar + " = " + expr + ";");
                 out.beginBlock("if (" + memberPresent(child, propertyVar) + ")");
                 emitPropertyName(out, value, position);
-                writeValue(out, child, propertyVar, nonNullScalar(child) || child.helperRequired() || child.isCodec());
+                writeValue(out, child, propertyVar, directOutput
+                        && (nonNullScalar(child) || child.helperRequired() || child.isCodec()));
                 out.endBlock();
             } else {
                 emitPropertyName(out, value, position);
@@ -302,7 +321,7 @@ public final class PortableWriteEmitter {
         } else {
             if (!includeNulls) out.beginBlock("if (" + memberPresent(child, "mapValue") + ")");
             emitMapName(out);
-            writeValue(out, child, mapExpression, !includeNulls);
+            writeValue(out, child, mapExpression, directOutput && !includeNulls);
             if (!includeNulls) out.endBlock();
         }
         out.endBlock();
@@ -343,7 +362,7 @@ public final class PortableWriteEmitter {
                 out.line("org.sjf4j.binding.StreamingIO.writePojo(generator, value, "
                         + metadata + ", " + runtimeConfig() + ");");
             } else {
-                writeValue(out, subtype.compiled, "((" + type + ") value)", true);
+                writeValue(out, subtype.compiled, "((" + type + ") value)", directOutput);
             }
             out.line("return;");
             out.endBlock();

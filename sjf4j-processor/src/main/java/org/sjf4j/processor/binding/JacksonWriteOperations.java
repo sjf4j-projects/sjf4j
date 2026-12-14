@@ -20,10 +20,6 @@ final class JacksonWriteOperations extends WriteOperations {
         stringType = prefix + "CompiledString";
     }
 
-    @Override boolean directOutput() { return true; }
-    @Override boolean writesNullableValues() { return false; }
-    @Override boolean indexedListTraversal() { return true; }
-    @Override boolean explicitObjectSeparators() { return false; }
     @Override boolean explicitArraySeparators() { return false; }
     @Override boolean supportsStringMember() { return true; }
     @Override boolean encodedEnums() { return true; }

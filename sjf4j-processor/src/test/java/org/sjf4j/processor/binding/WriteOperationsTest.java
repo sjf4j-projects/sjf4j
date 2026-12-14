@@ -14,32 +14,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class WriteOperationsTest {
 
     @Test
-    void logicalOutputUsesExplicitSeparators() throws IOException {
-        WriteOperations ops = WriteOperations.forBackend(Backend.SIMPLE);
-        StringWriter source = new StringWriter();
-        try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
-            out.beginBlock("class Generated");
-            out.beginBlock("void write()");
-            ops.beginObject(out);
-            ops.beforeObjectMember(out, "memberCount++");
-            ops.writeName(out, "name", "NAME");
-            ops.writeScalar(out, "generator", null, Scalar.INT, true, "value");
-            ops.endObject(out);
-            out.endBlock();
-            out.endBlock();
-        }
-        String code = source.toString();
-        assertTrue(code.contains("generator.beginObject();"));
-        assertTrue(code.contains("if (memberCount++ > 0)"));
-        assertTrue(code.contains("generator.writeObjectSeparator();"));
-        assertTrue(code.contains("generator.writeName(NAME);"));
-        assertTrue(code.contains("generator.writeIntValue(value);"));
-        assertTrue(code.contains("generator.endObject();"));
-        assertTrue(ops.writesNullableValues());
-        assertFalse(ops.indexedListTraversal());
-    }
-
-    @Test
     void nativeNamesAndScalarsKeepConcreteCalls() throws IOException {
         StringWriter source = new StringWriter();
         try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
@@ -73,52 +47,25 @@ class WriteOperationsTest {
         assertTrue(code.contains("nativeGenerator.writeComma();"));
         assertTrue(code.contains("nativeGenerator.writeInt32(value.intValue());"));
         assertTrue(code.contains("nativeGenerator.write((double) (value));"));
-        assertFalse(WriteOperations.fastjson2(true).explicitObjectSeparators());
         assertTrue(WriteOperations.fastjson2(true).explicitArraySeparators());
     }
 
     @Test
-    void outputCapabilitiesMatchExistingPlanningBoundaries() {
+    void onlyNativeBackendsSelectWriteOperations() {
         for (Backend backend : Backend.values()) {
+            assertNull(WriteOperations.forBackend(backend,
+                    org.sjf4j.annotation.binding.Implementation.PORTABLE), backend.name());
             WriteOperations ops = WriteOperations.forBackend(backend);
-            boolean nativeOutput = backend == Backend.FASTJSON2 || backend == Backend.JSONP;
-            assertEquals(nativeOutput, ops.nativeOutput(), backend.name());
-            assertEquals(nativeOutput || backend == Backend.JACKSON2 || backend == Backend.JACKSON3 || backend == Backend.GSON,
-                    ops.directOutput(), backend.name());
+            boolean specialized = backend == Backend.JACKSON2 || backend == Backend.JACKSON3
+                    || backend == Backend.FASTJSON2 || backend == Backend.JSONP;
+            if (!specialized) {
+                assertNull(ops, backend.name());
+                continue;
+            }
+            assertNotNull(ops, backend.name());
+            assertEquals(backend == Backend.FASTJSON2 || backend == Backend.JSONP,
+                    ops.nativeOutput(), backend.name());
             assertEquals(backend == Backend.FASTJSON2, ops.bufferedOutput(), backend.name());
-        }
-    }
-
-    @Test
-    void portableUsesBackendPreparedNamesThroughCommonContract() throws IOException {
-        for (Backend backend : Backend.values()) {
-            WriteOperations ops = WriteOperations.forBackend(backend,
-                    org.sjf4j.annotation.binding.Implementation.PORTABLE);
-            assertTrue(ops.directOutput(), backend.name());
-            assertFalse(ops.nativeOutput(), backend.name());
-            assertFalse(ops.encodedEnums(), backend.name());
-            StringWriter source = new StringWriter();
-            try (JavaWriter out = new JavaWriter(source, "example", "Generated")) {
-                out.beginBlock("class Generated");
-                ops.emitCompiledName(out, "NAME", "name");
-                out.beginBlock("void write()");
-                ops.writeName(out, "name", "NAME");
-                ops.writeScalar(out, "generator", null, Scalar.NUMBER, false, "value");
-                out.endBlock();
-                out.endBlock();
-            }
-            String code = source.toString();
-            String nameType;
-            switch (backend) {
-                case JACKSON2: nameType = "Jackson2CompiledName"; break;
-                case JACKSON3: nameType = "Jackson3CompiledName"; break;
-                case FASTJSON2: nameType = "Fastjson2CompiledName"; break;
-                default: nameType = "CompiledName";
-            }
-            assertTrue(code.contains(nameType + " NAME = new "), code);
-            assertTrue(code.contains("generator.writeName(NAME);"), code);
-            assertTrue(code.contains("generator.writeNumber(value);"), code);
-            assertFalse(code.contains("nativeGenerator"), code);
         }
     }
 
@@ -134,7 +81,6 @@ class WriteOperationsTest {
         assertEquals("((java.lang.Byte) rawValue).byteValue()", fastjson.codecRawArgument("java.lang.Byte"));
         assertEquals("writeByteValue", fastjson.codecRawMethod("java.lang.Byte", false));
         assertNull(fastjson.codecRawMethod("java.lang.Number", true));
-        assertFalse(WriteOperations.forBackend(Backend.GSON).nativeCodecWriter());
         assertTrue(WriteOperations.forBackend(Backend.JSONP).nativeCodecWriter());
     }
 }

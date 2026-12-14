@@ -8,33 +8,25 @@ import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.Implementation;
 
-/** Binding-only logical and backend-specialized write code generation strategies. */
-class WriteOperations {
+/** Binding-only native write strategies, including concrete wrapper optimizations. */
+abstract class WriteOperations {
 
     static WriteOperations forBackend(Backend backend) {
         return forBackend(backend, Implementation.NATIVE_FIRST);
     }
 
     static WriteOperations forBackend(Backend backend, Implementation implementation) {
-        if (implementation == Implementation.PORTABLE) {
-            return new PortableWriteOperations(backend);
-        }
+        if (implementation == Implementation.PORTABLE) return null;
         switch (backend) {
             case JACKSON2:
             case JACKSON3:
                 return new JacksonWriteOperations(backend == Backend.JACKSON2);
             case FASTJSON2:
                 return fastjson2(true);
-            case GSON:
-                return new PortableWriteOperations(backend);
             case JSONP:
                 return new JsonpWriteOperations();
-            case SIMPLE:
-                return new WriteOperations("org.sjf4j.binding.CompiledName", true);
-            case SNAKE:
-                return new WriteOperations("org.sjf4j.binding.CompiledName");
             default:
-                return new WriteOperations(null);
+                return null;
         }
     }
 
@@ -43,19 +35,11 @@ class WriteOperations {
     }
 
     private final String compiledNameType;
-    private final boolean characterBuffer;
-
     WriteOperations(String compiledNameType) {
-        this(compiledNameType, false);
-    }
-
-    WriteOperations(String compiledNameType, boolean characterBuffer) {
         this.compiledNameType = compiledNameType;
-        this.characterBuffer = characterBuffer;
     }
 
-    /** Whether byte output is cheaper through a character buffer. */
-    boolean characterBuffer() { return characterBuffer; }
+    boolean characterBuffer() { return false; }
 
     /** Whether output must be accumulated before publishing to a caller-owned sink. */
     boolean bufferedOutput() { return false; }
@@ -83,12 +67,7 @@ class WriteOperations {
     boolean usesCompiledNames() { return compiledNameType != null; }
     boolean nativeOutput() { return false; }
 
-    /** Whether the backend supports direct compiled structural writes independent of native access. */
-    boolean directOutput() { return nativeOutput(); }
-    boolean writesNullableValues() { return true; }
-    boolean indexedListTraversal() { return false; }
-    boolean explicitObjectSeparators() { return true; }
-    boolean explicitArraySeparators() { return true; }
+    boolean explicitArraySeparators() { return false; }
     boolean supportsStringMember() { return false; }
 
     String compiledNameType() { return compiledNameType; }
@@ -146,23 +125,9 @@ class WriteOperations {
         throw new UnsupportedOperationException("No fused string member");
     }
 
-    void beforeObjectMember(JavaWriter out, int ordinal) {
-        if (ordinal > 0) call(out, "generator", "writeObjectSeparator", "");
-    }
+    void beforeArrayElement(JavaWriter out, String ordinal) {}
 
-    void beforeObjectMember(JavaWriter out, String ordinal) {
-        out.beginBlock("if (" + ordinal + " > 0)");
-        call(out, "generator", "writeObjectSeparator", "");
-        out.endBlock();
-    }
-
-    void beforeArrayElement(JavaWriter out, String ordinal) {
-        out.beginBlock("if (" + ordinal + " > 0)");
-        call(out, "generator", "writeArraySeparator", "");
-        out.endBlock();
-    }
-
-    /** Writes a portable scalar or a non-null native scalar. */
+    /** Emits a scalar through a backend-specific writer. */
     void writeScalar(JavaWriter out, String generator, String nativeGenerator,
                             Scalar scalar, boolean primitive, String expression) {
         String suffix = scalar.suffix;

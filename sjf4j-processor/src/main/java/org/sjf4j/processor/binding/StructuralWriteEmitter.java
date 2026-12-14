@@ -96,7 +96,6 @@ final class StructuralWriteEmitter {
                 "memberCount", "entry", "dynamicValue", "item", "element", "codecValue",
                 "rawValue", "encoded");
         ops.beginObject(out);
-        if (ops.explicitObjectSeparators() && !values.includeNulls()) out.line("int memberCount = 0;");
         int index = 0;
         for (TypeProperty property : value.properties()) {
             TypePlan child = property.value();
@@ -112,13 +111,6 @@ final class StructuralWriteEmitter {
                     values.writeOptionalMember(out, child, expr, ops, locals,
                             () -> emitPropertyName(out, value, position));
                 }
-                continue;
-            }
-            if (values.includeNulls() && ops.writesNullableValues()) {
-                // All declared names are present. Keep streaming writes straight-line,
-                // including the existing null-aware generator/helper calls.
-                emitPropertyName(out, value, index++);
-                values.writeValue(out, child, expr, ops);
                 continue;
             }
             if (property.constantString() != null && !stringMember) {
@@ -154,9 +146,6 @@ final class StructuralWriteEmitter {
                 }
             }
 
-            if (stringMember && ops.explicitObjectSeparators()) {
-                beforeProperty(out, index);
-            }
             if (stringMember) {
                 ops.writeStringMember(out, values.stringMemberHelper(), values.compiledNameField(value, index), expr);
             } else {
@@ -168,16 +157,10 @@ final class StructuralWriteEmitter {
         }
 
         if (value.kind() == TypePlan.Kind.JOJO && value.writeDynamic()) {
-            if (ops.explicitObjectSeparators() && values.includeNulls()) {
-                out.line("int memberCount = " + index + ";");
-            }
             out.beginBlock("for (java.util.Map.Entry<String, Object> entry : "
                     + "value.dynamicMembers().entrySet())");
             out.line("Object dynamicValue = entry.getValue();");
             if (!values.includeNulls()) out.beginBlock("if (" + dynamicMemberPresent("dynamicValue") + ")");
-            if (ops.explicitObjectSeparators()) {
-                ops.beforeObjectMember(out, "memberCount++");
-            }
             ops.writeName(out, "entry.getKey()");
             values.writeRuntimeValue(out, "generator", "dynamicValue");
             if (!values.includeNulls()) out.endBlock();
@@ -187,14 +170,8 @@ final class StructuralWriteEmitter {
     }
 
     private void emitPropertyName(JavaWriter out, TypePlan owner, int index) {
-        if (ops.explicitObjectSeparators()) beforeProperty(out, index);
         ops.writeName(out, owner.properties().get(index).name(),
                 ops.usesCompiledNames() ? values.compiledNameField(owner, index) : null);
-    }
-
-    private void beforeProperty(JavaWriter out, int index) {
-        if (values.includeNulls()) ops.beforeObjectMember(out, index);
-        else ops.beforeObjectMember(out, "memberCount++");
     }
 
     /** Nullable scalar values are handled at the property boundary once. */
@@ -230,10 +207,6 @@ final class StructuralWriteEmitter {
 
     /** Random-access and sequential lists use the same element emission. */
     private void emitList(JavaWriter out, TypePlan value) {
-        if (!ops.indexedListTraversal()) {
-            emitIterable(out, value);
-            return;
-        }
         ops.beginArray(out);
         out.beginBlock("if (value instanceof java.util.RandomAccess)");
         out.beginBlock("for (int i = 0, n = value.size(); i < n; i++)");
@@ -272,7 +245,6 @@ final class StructuralWriteEmitter {
 
     private void emitMap(JavaWriter out, TypePlan value) {
         ops.beginObject(out);
-        if (ops.explicitObjectSeparators()) out.line("int memberCount = 0;");
         out.beginBlock("for (java.util.Map.Entry<?, ?> entry : value.entrySet())");
         out.line("Object mapValue = entry.getValue();");
         TypePlan child = value.mapValue();
@@ -307,7 +279,6 @@ final class StructuralWriteEmitter {
     }
 
     private void emitMapName(JavaWriter out) {
-        if (ops.explicitObjectSeparators()) ops.beforeObjectMember(out, "memberCount++");
         ops.writeName(out, "(String) entry.getKey()");
     }
 
