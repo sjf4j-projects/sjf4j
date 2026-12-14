@@ -63,6 +63,27 @@ public final class PortableWriteEmitter {
             call(out, "generator", "writeString", "value");
             out.endBlock();
         });
+        if (directOutput) {
+            String member = names.sharedHelper("writeStringMember");
+            generated.addHelper(member, out -> {
+                if (includeNulls) {
+                    out.beginBlock("private static void " + member + "(" + generatorType
+                            + " generator, org.sjf4j.binding.CompiledName name, String value, boolean separated) throws java.io.IOException");
+                    call(out, "generator", "writeName", "name, separated");
+                    call(out, "generator", "writeString", "value");
+                } else {
+                    out.beginBlock("private static int " + member + "(" + generatorType
+                            + " generator, org.sjf4j.binding.CompiledName name, String value, int count) throws java.io.IOException");
+                    out.beginBlock("if (value != null)");
+                    call(out, "generator", "writeName", "name, count > 0");
+                    call(out, "generator", "writeString", "value");
+                    out.line("return count + 1;");
+                    out.endBlock();
+                    out.line("return count;");
+                }
+                out.endBlock();
+            });
+        }
     }
 
     private String runtimeConfig() {
@@ -215,7 +236,15 @@ public final class PortableWriteEmitter {
             TypePlan child = property.value();
             String expr = propertyExpression(property, "value");
             int position = index++;
-            if (child.kind() == TypePlan.Kind.OPTIONAL && !includeNulls) {
+            if (directOutput && child.kind() == TypePlan.Kind.STRING) {
+                String member = names.sharedHelper("writeStringMember");
+                String args = "generator, " + names.preparedName(value, position) + ", " + expr + ", ";
+                if (includeNulls) {
+                    out.line(member + "(" + args + (position > 0) + ");");
+                } else {
+                    out.line("memberCount = " + member + "(" + args + "memberCount);");
+                }
+            } else if (child.kind() == TypePlan.Kind.OPTIONAL && !includeNulls) {
                 writeOptionalMember(out, child, expr, locals, () -> emitPropertyName(out, value, position));
             } else if (includeNulls) {
                 emitPropertyName(out, value, position);

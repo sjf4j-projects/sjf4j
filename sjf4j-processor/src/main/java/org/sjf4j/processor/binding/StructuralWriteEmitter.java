@@ -102,9 +102,12 @@ final class StructuralWriteEmitter {
         int index = 0;
         for (TypeProperty property : value.properties()) {
             TypePlan child = property.value();
-            boolean stringMember = child.kind() == TypePlan.Kind.STRING
-                    && ops.supportsStringMember();
             String expr = TypeWriteSupport.propertyExpression(property, "value");
+            if (child.kind() == TypePlan.Kind.STRING && ops.supportsStringMember()) {
+                // The fused helper evaluates null policy; no separate getter local is needed.
+                ops.writeStringMember(out, values.stringMemberHelper(), values.compiledNameField(value, index++), expr);
+                continue;
+            }
             if (child.kind() == TypePlan.Kind.OPTIONAL) {
                 int position = index++;
                 if (values.includeNulls()) {
@@ -116,7 +119,7 @@ final class StructuralWriteEmitter {
                 }
                 continue;
             }
-            if (property.constantString() != null && !stringMember) {
+            if (property.constantString() != null) {
                 emitPropertyName(out, value, index);
                 values.writeNonNullValue(out, child, expr, ops);
                 index++;
@@ -127,7 +130,7 @@ final class StructuralWriteEmitter {
                 String propertyVar = locals.newName(NameHints.lowerCamel(property.name()));
                 out.line(child.type() + " " + propertyVar + " = " + expr + ";");
                 expr = propertyVar;
-                if (!stringMember && (nonNullScalar(child) || child.helperRequired()
+                if ((nonNullScalar(child) || child.helperRequired()
                         || (!values.includeNulls() && child.isCodec()))) {
                     if (values.includeNulls()) {
                         out.beginBlock("if (" + propertyVar + " == null)");
@@ -144,18 +147,14 @@ final class StructuralWriteEmitter {
                     index++;
                     continue;
                 }
-                if (!stringMember && !values.includeNulls()) {
+                if (!values.includeNulls()) {
                     out.beginBlock("if (" + memberPresent(child, propertyVar) + ")");
                 }
             }
 
-            if (stringMember) {
-                ops.writeStringMember(out, values.stringMemberHelper(), values.compiledNameField(value, index), expr);
-            } else {
-                emitPropertyName(out, value, index);
-                values.writeValue(out, child, expr, ops);
-            }
-            if (!child.primitive() && !stringMember && !values.includeNulls()) out.endBlock();
+            emitPropertyName(out, value, index);
+            values.writeValue(out, child, expr, ops);
+            if (!child.primitive() && !values.includeNulls()) out.endBlock();
             index++;
         }
 
