@@ -26,8 +26,6 @@ final class PlanningContext {
     private int depth;
 
     private final Map<String, SchemaPlan> pendingPlans = new HashMap<>();
-    // Only read or written by the unindexed JSON Pointer fallback.
-    boolean resolvingUnindexedFragment;
 
     PlanningContext(SchemaRegistry registry) {
         this(registry, null);
@@ -48,11 +46,15 @@ final class PlanningContext {
 
     void putPlan(URI uri, SchemaPlan plan) {
         SchemaUtil.checkResourceUri(uri);
-        String id = SchemaUtil.normalizeUriKey(uri);
+        putPlan(SchemaUtil.normalizeUriKey(uri), plan);
+    }
+
+    /** Stores either a resource key or a complete decoded pointer key. */
+    void putPlan(String id, SchemaPlan plan) {
         SchemaPlan old = pendingPlans.putIfAbsent(id, plan);
         if (old != null && old != plan) {
             throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_CONFLICT,
-                    "duplicate schema uri '" + id + "'", PathSegment.Root.INSTANCE, uri));
+                    "duplicate schema uri '" + id + "'", PathSegment.Root.INSTANCE, plan.schemaUri()));
         }
     }
 

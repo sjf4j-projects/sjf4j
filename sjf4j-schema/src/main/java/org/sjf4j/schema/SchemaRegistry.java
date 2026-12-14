@@ -17,10 +17,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * Registry for schema resources and compiled plans indexed by absolute URI.
  * <p>
  * Raw schema resource entries are kept so referenced root schemas can be
- * compiled lazily and independent of load order. {@link SchemaPlan} entries are
- * cached by absolute resource URI after compilation. Explicit JSON Pointer
- * misses may plan an unindexed schema node in a private planning context;
- * published plan graphs are unchanged and reused by subsequent operations.
+ * compiled lazily and independent of load order. {@link SchemaPlan} entries
+ * are cached by resource URI or, for explicit unindexed pointer targets, by
+ * resource URI plus decoded fragment. Published plan graphs are unchanged
+ * and reused by subsequent operations.
  * Concurrent compilation against a fixed catalog is supported; callers must
  * not mutate indexed schema models or concurrently change resource definitions.
  * Multi-resource registration is not a transaction.
@@ -213,7 +213,7 @@ public class SchemaRegistry {
 
     private SchemaException _planConflict(String id) {
         return new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_CONFLICT,
-                "duplicate schema uri '" + id + "'", PathSegment.Root.INSTANCE, URI.create(id)));
+                "duplicate schema uri '" + id + "'", PathSegment.Root.INSTANCE, URI.create(SchemaUtil.stripFragment(id))));
     }
 
     private SchemaResource _putResource(URI uri, SchemaResource resource) {
@@ -269,7 +269,7 @@ public class SchemaRegistry {
             }
         }
         for (Map.Entry<String, SchemaPlan> entry : source.byIdPlans.entrySet()) {
-            if (entry.getValue().booleanSchema
+            if (entry.getValue().booleanSchema && entry.getKey().indexOf('#') < 0
                     && !byIdResources.containsKey(entry.getKey())) {
                 byIdPlans.putIfAbsent(entry.getKey(), entry.getValue());
             }
@@ -316,11 +316,8 @@ public class SchemaRegistry {
 
     private SchemaPlan _resolve(String id, String fragment, SchemaLoader loader) {
         SchemaPlan root = byIdPlans.get(id);
-        if (root != null) {
-            SchemaPlan plan = root.findFragment(fragment);
-            if (plan != null) return plan;
-        }
-        return SchemaPlanner.resolve(this, id, fragment, loader);
+        SchemaPlan plan = findFragment(root, fragment);
+        return plan != null ? plan : SchemaPlanner.resolve(this, id, fragment, loader);
     }
 
     /**
@@ -345,40 +342,20 @@ public class SchemaRegistry {
     }
 
     /**
-     * Snapshot of published plans, their subschemas and bound reference targets.
-     * For code generation and inspection only; never starts planning.
+     * Snapshot of locally published plans, including their subschemas, for
+     * code generation and plan inspection. Aliases and repeated fragment
+     * mappings are deduplicated by identity. Does not resolve or plan any
+     * additional resources; runtime validation does not use this method.
      */
     public List<SchemaPlan> resolvedPlans() {
-        return resolvedPlans(null);
-    }
-
-    /**
-     * Also includes an explicitly selected plan, which may be an unindexed
-     * pointer target. Deduplicates graphs and plans by identity.
-     */
-    public List<SchemaPlan> resolvedPlans(SchemaPlan selected) {
         Set<SchemaPlan> seen = Collections.newSetFromMap(new IdentityHashMap<SchemaPlan, Boolean>());
-        Set<Map<String, SchemaPlan>> maps = Collections.newSetFromMap(new IdentityHashMap<>());
         List<SchemaPlan> plans = new ArrayList<>();
         for (SchemaPlan root : byIdPlans.values()) {
-            if (seen.add(root)) plans.add(root);
-        }
-        if (selected != null && seen.add(selected)) plans.add(selected);
-        for (int i = 0; i < plans.size(); i++) {
-            SchemaPlan plan = plans.get(i);
-            if (plan.byPathPlans != null && maps.add(plan.byPathPlans)) {
-                for (SchemaPlan child : plan.byPathPlans.values()) {
-                    if (seen.add(child)) plans.add(child);
-                }
-            }
-            for (Evaluator evaluator : plan.evaluators) {
-                SchemaPlan target = null;
-                if (evaluator instanceof Evaluator.RefEvaluator) {
-                    target = ((Evaluator.RefEvaluator) evaluator).plan;
-                } else if (evaluator instanceof Evaluator.DynamicRefEvaluator) {
-                    target = ((Evaluator.DynamicRefEvaluator) evaluator).initialPlan;
-                }
-                if (target != null && seen.add(target)) plans.add(target);
+            if (!seen.add(root)) continue;
+            plans.add(root);
+            if (root.byPathPlans == null) continue;
+            for (SchemaPlan plan : root.byPathPlans.values()) {
+                if (seen.add(plan)) plans.add(plan);
             }
         }
         return plans;
@@ -388,10 +365,17 @@ public class SchemaRegistry {
     SchemaPlan findBuiltPlan(URI uri) {
         Asserts.notNull(uri, "uri");
         SchemaPlan root = byIdPlans.get(SchemaUtil.normalizeUriKey(uri));
-        return root == null ? null : root.findFragment(uri.getFragment());
+        return findFragment(root, uri.getFragment());
     }
 
-    /** Looks up a normalized resource key locally, without compiling anything. */
+    SchemaPlan findFragment(SchemaPlan root, String fragment) {
+        if (root == null) return null;
+        SchemaPlan plan = root.findFragment(fragment);
+        if (plan != null || root.resource == null || fragment == null || !fragment.startsWith("/")) return plan;
+        return byIdPlans.get(SchemaUtil.fragmentKey(SchemaUtil.normalizeUriKey(root.resourceUri), fragment));
+    }
+
+    /** Looks up a resource or explicit pointer key locally, without compiling anything. */
     SchemaPlan findPlan(String id) {
         return byIdPlans.get(id);
     }

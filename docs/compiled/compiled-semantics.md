@@ -768,13 +768,13 @@ Registry accepts a per-resolution missing-document loader. The processor owns
 only resource I/O and fallback source retention, not dialect, URI or subschema
 discovery. On explicit JSON Pointer misses the shared Planner may plan an
 unindexed object or boolean target without modifying published fragment maps.
-Its context comes from the original recognized schema ancestors in the same
-resource, not prior misses. Cross-resource pointer fallback, new resource IDs,
-nested pointer misses and newly discovered named anchors are unsupported.
-The target is not cached and may be planned again for a later reference.
+The ordinary pending and published plan indexes also accept explicit pointer
+keys, so the same binding lifecycle and cycle handling apply. Context comes
+from the original recognized schema ancestors of a locally planned resource;
+cross-resource pointer fallback, global-only fallback, new resource IDs and
+newly discovered named anchors are unsupported.
 This is a planning-only compatibility path, not a generated validation fallback.
-The processor inspects published and bound plans (including the selected target)
-and their original schema nodes for
+The processor inspects published plans' original schema nodes for
 explicit meta-schema/vocabulary declarations and their effective planned
 vocabulary for format assertions; it does not walk raw schema trees.
 Annotations (including unrecognized keywords planned as annotations)

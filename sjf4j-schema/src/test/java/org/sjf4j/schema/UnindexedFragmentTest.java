@@ -35,15 +35,22 @@ class UnindexedFragmentTest {
     }
 
     @Test
-    void nestedFallbackAndUnindexedAnchorsAreUnsupported() {
-        for (String ref : new String[]{"#/unknown", "#/other", "#node"}) {
-            JsonSchema schema = JsonSchema.fromJson(
-                    "{\"$ref\":\"#/unknown\",\"unknown\":{\"$anchor\":\"node\",\"type\":\"object\","
-                            + "\"properties\":{\"child\":{\"$ref\":\"" + ref + "\"}}},"
-                            + "\"other\":{\"type\":\"integer\"}}");
-            SchemaException error = assertThrows(SchemaException.class, schema::formulate);
-            assertTrue(error.getMessage().contains("cannot resolve schema fragment"));
-        }
+    void recursivePointersReusePendingPlansButNewAnchorsAreUnsupported() {
+        SchemaPlan plan = JsonSchema.fromJson(
+                "{\"$ref\":\"#/unknown\",\"unknown\":{\"type\":\"object\","
+                        + "\"properties\":{\"child\":{\"$ref\":\"#/unknown\"}}}}").formulate();
+        assertTrue(plan.isValid(Map.of("child", Map.of("child", Map.of()))));
+        assertFalse(plan.isValid(Map.of("child", 1)));
+
+        SchemaPlan chained = JsonSchema.fromJson(
+                "{\"$ref\":\"#/unknown\",\"unknown\":{\"$ref\":\"#/other\"},"
+                        + "\"other\":{\"type\":\"integer\"}}").formulate();
+        assertTrue(chained.isValid(1));
+        assertFalse(chained.isValid("1"));
+
+        JsonSchema anchor = JsonSchema.fromJson(
+                "{\"$ref\":\"#/unknown\",\"unknown\":{\"$anchor\":\"node\",\"$ref\":\"#node\"}}");
+        assertThrows(SchemaException.class, anchor::formulate);
     }
 
     @Test
@@ -68,7 +75,7 @@ class UnindexedFragmentTest {
     }
 
     @Test
-    void directResolutionNeverMutatesPublishedIndexes() {
+    void cachedPointerResolutionNeverMutatesPublishedFragmentIndexes() {
         URI uri = URI.create("https://example.test/root");
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(uri, JsonSchema.fromJson(
@@ -79,12 +86,12 @@ class UnindexedFragmentTest {
         SchemaPlan target = registry.resolve(targetUri);
         assertTrue(target.isValid(2));
         assertFalse(target.isValid("2"));
-        assertNotSame(target, registry.resolve(targetUri, u -> null));
+        assertSame(target, registry.resolve(targetUri, u -> null));
+        assertSame(target, registry.findBuiltPlan(targetUri));
         assertNull(root.findFragment("/unknown"));
         assertSame(known, registry.resolve(URI.create(uri + "#/$defs/known")));
         assertSame(root, registry.resolve(uri));
-        assertTrue(registry.resolvedPlans(target).contains(target));
-        assertFalse(registry.resolvedPlans().contains(target));
+        assertTrue(registry.resolvedPlans().contains(target));
     }
 
     @Test

@@ -164,7 +164,7 @@ class SchemaResourceLimitsTest {
     }
 
     @Test
-    void registryResolvesExplicitUnknownPointersWithoutPublishingFragments() {
+    void registryCachesExplicitUnknownPointersWithoutChangingResourceIndexes() {
         SchemaRegistry registry = new SchemaRegistry();
         URI root = URI.create("https://example.test/root");
         URI fragment = URI.create(root + "#/custom");
@@ -177,8 +177,8 @@ class SchemaResourceLimitsTest {
         assertTrue(first.isValid(1));
         assertFalse(first.isValid("text"));
         SchemaPlan plan = registry.resolve(root);
-        assertNotSame(first, registry.resolve(fragment));
-        assertNull(registry.findBuiltPlan(fragment));
+        assertSame(first, registry.resolve(fragment));
+        assertSame(first, registry.findBuiltPlan(fragment));
         assertThrows(SchemaException.class, () -> registry.resolve(URI.create(root + "#hidden")));
         assertNull(registry.resolve(child));
         assertFalse(plan.byPathPlans.containsKey("/custom"));
