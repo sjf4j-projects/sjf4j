@@ -66,8 +66,8 @@ class CompiledOneOfComplexPrefixTest {
         assertFalse(generated.contains("OneOfIO.readOneOf"), generated);
         assertFalse(generated.contains("OneOfInfo "), generated);
         if ("PORTABLE".equals(implementation)) {
-            assertTrue(generated.contains("prefixNames[prefixSize] = parser.currentName();"), generated);
-            assertTrue(generated.contains("parser.nextNameMatch(nameMatcher, 0)"), generated);
+            assertTrue(generated.contains("prefixNames[prefixSize] = name;"), generated);
+            assertFalse(generated.contains("_DISCRIMINATOR_MATCHER"), generated);
         }
 
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {

@@ -42,30 +42,24 @@ public final class StreamingMetadataEmitter {
         }
         namesSource.append('}');
         aliasesSource.append('}');
-        registerMatcher(generated, value, false, namesSource.toString(),
+        registerMatcher(generated, value, namesSource.toString(),
                 hasAliases ? aliasesSource.toString() : "null");
     }
 
-    public void registerDiscriminatorMatcher(GeneratedClass generated, TypePlan value) {
-        registerMatcher(generated, value, true,
-                "new String[]{" + JavaWriter.stringLiteral(value.oneOfKey()) + "}", "null");
+    private String matcherField(TypePlan value) {
+        return names.field(value, "portableMatcher",
+                TypeNames.fieldType(value.type()) + "_NAME_MATCHER");
     }
 
-    private String matcherField(TypePlan value, boolean discriminator) {
-        return names.field(value, discriminator ? "portableDiscriminator" : "portableMatcher",
-                TypeNames.fieldType(value.type()) + (discriminator ? "_DISCRIMINATOR_MATCHER" : "_NAME_MATCHER"));
+    private String matcherInit(TypePlan value) {
+        return names.helper(value, "initPortableMatcher",
+                "init" + TypeNames.simpleType(value.type()) + "NameMatcher");
     }
 
-    private String matcherInit(TypePlan value, boolean discriminator) {
-        return names.helper(value, discriminator ? "initPortableDiscriminator" : "initPortableMatcher",
-                "init" + TypeNames.simpleType(value.type())
-                        + (discriminator ? "DiscriminatorMatcher" : "NameMatcher"));
-    }
-
-    private void registerMatcher(GeneratedClass generated, TypePlan value, boolean discriminator,
+    private void registerMatcher(GeneratedClass generated, TypePlan value,
                                  String namesSource, String aliasesSource) {
-        String field = matcherField(value, discriminator);
-        String init = matcherInit(value, discriminator);
+        String field = matcherField(value);
+        String init = matcherInit(value);
         String type = "org.sjf4j.binding.NameMatcher";
         generated.addHelper(field, out -> out.line("private volatile " + type + " " + field + ";"));
         generated.addHelper(init, out -> {
@@ -80,10 +74,10 @@ public final class StreamingMetadataEmitter {
     }
 
     /** Load once before traversal; only first use enters the synchronized initializer. */
-    public void emitMatcherLocal(JavaWriter out, TypePlan value, boolean discriminator) {
-        out.line("org.sjf4j.binding.NameMatcher nameMatcher = this." + matcherField(value, discriminator) + ";");
+    public void emitMatcherLocal(JavaWriter out, TypePlan value) {
+        out.line("org.sjf4j.binding.NameMatcher nameMatcher = this." + matcherField(value) + ";");
         out.beginBlock("if (nameMatcher == null)");
-        out.line("nameMatcher = " + matcherInit(value, discriminator) + "(parser);");
+        out.line("nameMatcher = " + matcherInit(value) + "(parser);");
         out.endBlock();
     }
 

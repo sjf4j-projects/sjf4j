@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      BASELINE: 2997aeb5cfea39317dc19aceffa9008a6a0c567e
+      BASELINE: 50f9d08cb0da8f0c800d60b5f7a8261eb1f46438
       CANDIDATE: ${{ github.event.pull_request.head.sha }}
       BACKEND: ${{ matrix.backend }}
       BENCHMARK: ${{ matrix.benchmark }}
@@ -68,22 +68,10 @@ jobs:
             fi
             jar=$(find "$worktree/sjf4j-testbench/build/libs" -name '*-jmh.jar' -print -quit)
             test -n "$jar"
-            java -jar "$jar" ".*${BENCHMARK}\\.read$" \
-              -p order=ordered,reversed -p input=bytes \
-              -p implementation=compiled,portable,native \
-              -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
-              -rf json -rff "ab-results/$revision-pojo.json" \
-              2>&1 | tee "ab-results/$revision-pojo.log"
-            java -jar "$jar" '.*ValueCodecEligibleReadBenchmark\.read$' \
-              -p backend="$BACKEND" -p input=bytes -p workload=envelope \
-              -p implementation=compiled,portable,runtime \
-              -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
-              -rf json -rff "ab-results/$revision-codec.json" \
-              2>&1 | tee "ab-results/$revision-codec.log"
             java -jar "$jar" '.*OneOfEligibleReadBenchmark\.read$' \
               -p backend="$BACKEND" -p input=bytes -p workload=keyEnvelope \
               -p order=first,last -p implementation=compiled,portable,runtime \
-              -f 2 -wi 3 -i 3 -w 300ms -r 300ms -prof gc \
+              -f 3 -wi 4 -i 4 -w 500ms -r 500ms -prof gc \
               -rf json -rff "ab-results/$revision-oneof.json" \
               2>&1 | tee "ab-results/$revision-oneof.log"
           done
@@ -95,7 +83,7 @@ jobs:
           from pathlib import Path
           print("| Workload | Implementation | Base ref/score | Head ref/score | Ratio change | Base B/op | Head B/op |")
           print("|---|---|---:|---:|---:|---:|---:|")
-          for workload in ("pojo", "codec", "oneof"):
+          for workload in ("oneof",):
               ref = "native" if workload == "pojo" else "runtime"
               def load(rev):
                   rows = json.loads(Path(f"ab-results/{rev}-{workload}.json").read_text())

@@ -70,7 +70,6 @@ public final class PortableReadEmitter {
             generated.addHelper(helper, out -> emitOneOfJsonTypeRead(out, value));
             return;
         }
-        metadata.registerDiscriminatorMatcher(generated, value);
         generated.addHelper(helper, out -> emitOneOfReadHelper(out, value));
         for (int i = 0; i < value.oneOfSubtypes().size(); i++) {
             int index = i;
@@ -233,10 +232,11 @@ public final class PortableReadEmitter {
         out.line("String[] prefixNames = null;");
         out.line("Object[] prefixValues = null;");
         out.line("int prefixSize = 0;");
-        metadata.emitMatcherLocal(out, value, true);
-        out.line("int nameIndex;");
-        out.beginBlock("while ((nameIndex = parser.nextNameMatch(nameMatcher, 0)) != org.sjf4j.binding.NameMatcher.OBJECT_END)");
-        out.beginBlock("if (nameIndex == 0)");
+        // Every non-discriminator name is needed for prefix replay. Read the
+        // name directly rather than matching it and materializing it again.
+        out.line("String name;");
+        out.beginBlock("while ((name = parser.nextName()) != null)");
+        out.beginBlock("if (" + JavaWriter.stringLiteral(value.oneOfKey()) + ".equals(name))");
         out.line("Object discriminator = parser.readRaw(" + readConfig() + ");");
         out.beginBlock("if (discriminator != null)");
         out.beginBlock("switch (String.valueOf(discriminator))");
@@ -277,7 +277,7 @@ public final class PortableReadEmitter {
         out.line("prefixNames = java.util.Arrays.copyOf(prefixNames, prefixSize << 1);");
         out.line("prefixValues = java.util.Arrays.copyOf(prefixValues, prefixSize << 1);");
         out.endBlock();
-        out.line("prefixNames[prefixSize] = parser.currentName();");
+        out.line("prefixNames[prefixSize] = name;");
         out.line("prefixValues[prefixSize++] = parser.readRaw(" + readConfig() + ");");
         out.endBlock();
         if (value.oneOfFallbackNull()) {
@@ -337,7 +337,7 @@ public final class PortableReadEmitter {
             return;
         }
 
-        metadata.emitMatcherLocal(out, value, false);
+        metadata.emitMatcherLocal(out, value);
         out.line("int nameIndex;");
         out.line("int expectedNameIndex = 0;");
         out.beginBlock("while ((nameIndex = parser.nextNameMatch(nameMatcher, expectedNameIndex)) != org.sjf4j.binding.NameMatcher.OBJECT_END)");
