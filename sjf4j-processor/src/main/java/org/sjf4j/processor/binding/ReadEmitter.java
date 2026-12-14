@@ -40,6 +40,7 @@ final class ReadEmitter {
     private final ReadOperations nativeCharacterOperations;
     private final EnumReadEmitter enums;
     private final ReadOperations operations;
+    private final PortableReadEmitter portable;
 
     ReadEmitter(CompilationContext context, BindingBackendPlan backend, TypeNames names,
                 BindingCompiler compiler, boolean exactNumbers) {
@@ -50,6 +51,7 @@ final class ReadEmitter {
         this.exactNumbers = exactNumbers;
         this.operations = backend.readOperations();
         this.nativeOperations = operations.nativeOperations();
+        this.portable = new PortableReadEmitter(context, names, exactNumbers, operations);
         this.nativeCharacterOperations = nativeOperations != null
                 && backend.backend() == org.sjf4j.annotation.Backend.JACKSON3
                 ? new JacksonNativeReadOperations(false, true) : null;
@@ -290,7 +292,7 @@ final class ReadEmitter {
     }
 
     void registerHelpers(GeneratedClass generated, TypePlan value) {
-        generated.addHelper(names.primaryHelper(value), out -> emitHelper(out, value, operations));
+        portable.registerHelper(generated, value);
         if (compiler.nativeRead(value)) {
             generated.addHelper(nativeHelperName(value, nativeOperations), out -> emitHelper(out, value, nativeOperations));
             if (nativeCharacterOperations != null) {
@@ -307,7 +309,7 @@ final class ReadEmitter {
     }
 
     void registerOneOfHelpers(GeneratedClass generated, TypePlan value) {
-        registerOneOfHelpers(generated, value, operations);
+        portable.registerOneOfHelpers(generated, value);
         if (compiler.nativeRead(value)) {
             registerOneOfHelpers(generated, value, nativeOperations);
             if (nativeCharacterOperations != null) {
@@ -468,94 +470,10 @@ final class ReadEmitter {
 
     /** Reuse normal property assignment and Creator duplicate checks for buffered fields. */
     private void emitOneOfPrefixReplay(JavaWriter out, TypePlan subtype) {
-        out.beginBlock("for (int prefixIndex = 0; prefixIndex < prefixSize; prefixIndex++)");
-        out.line("Object prefixRaw = prefixValues[prefixIndex];");
-        out.beginBlock("switch (prefixNames[prefixIndex])");
-        for (TypeProperty property : subtype.properties()) {
-            out.line("case " + JavaWriter.stringLiteral(property.name()) + ":");
-            for (String alias : property.aliases()) {
-                out.line("case " + JavaWriter.stringLiteral(alias) + ":");
-            }
-            out.indent();
-            out.beginBlock("");
-            emitPropertyReadExpression(out, property, "value",
-                    readOneOfPrefixValue(out, property.value(), "prefixRaw"));
-            out.endBlock();
-            out.line("break;");
-            out.dedent();
-        }
-        out.line("default:");
-        out.indent();
-        out.line("break;"); // unknown fields do not belong to compiled POJOs
-        out.dedent();
-        out.endBlock(); // switch
-        out.endBlock(); // for
+        portable.emitOneOfPrefixReplay(out, subtype);
     }
 
-    /** Keep scalar prefix conversions direct; delegate complex raw nodes to Runtime. */
-    private String readOneOfPrefixValue(JavaWriter out, TypePlan value, String raw) {
-        String numeric = "org.sjf4j.util.Numbers.";
-        String decoded = null;
-        switch (value.kind()) {
-            case STRING: return "(String) " + raw;
-            case BOOLEAN: return "(Boolean) " + raw;
-            case NUMBER: return "(Number) " + raw;
-            case BYTE: decoded = numeric + "toByte((Number) " + raw + ")"; break;
-            case SHORT: decoded = numeric + "toShort((Number) " + raw + ")"; break;
-            case INT: decoded = numeric + "toInt((Number) " + raw + ")"; break;
-            case LONG: decoded = numeric + "toLong((Number) " + raw + ")"; break;
-            case FLOAT: decoded = numeric + "toFloat((Number) " + raw + ")"; break;
-            case DOUBLE: decoded = numeric + "toDouble((Number) " + raw + ")"; break;
-            case BIG_INTEGER: decoded = numeric + "toBigInteger((Number) " + raw + ")"; break;
-            case BIG_DECIMAL: decoded = numeric + "toBigDecimal((Number) " + raw + ")"; break;
-            case VALUE_CODEC:
-                String codec = names.field(value, "valueInfo",
-                        TypeNames.lowerType(value.type()) + "ValueInfo");
-                if (value.valueFormat() == null && value.valuePattern() == null
-                        && context.metadata.stableCodecRawType(value.type(), null) == null) {
-                    String set = names.field(value, "valueSet",
-                            TypeNames.lowerType(value.type()) + "ValueSet");
-                    out.line("org.sjf4j.value.ValueInfo prefixCodec = " + raw + " != null && "
-                            + set + ".multiples ? " + set
-                            + ".selectForRead(org.sjf4j.JsonType.of(" + raw + "), null) : " + codec + ";");
-                    codec = "prefixCodec";
-                }
-                // Preserve numeric normalization for the selected raw class.
-                return "(" + value.type() + ") " + codec + ".rawToValue("
-                        + raw + " instanceof Number && Number.class.isAssignableFrom(" + codec + ".rawClazz)"
-                        + " ? " + numeric + "to((Number) " + raw + ", " + codec + ".rawClazz)"
-                        + " : " + raw + ")";
-            case ONE_OF:
-                if (value.oneOfOwner() != null) {
-                    return "(" + raw + " == null ? null : (" + value.type()
-                            + ") org.sjf4j.binding.OneOfIO.convertRawOneOf("
-                            + raw + ", " + BindingHelperEmitter.oneOfInfoSource(context, value)
-                            + ", " + readConfig() + "))";
-                }
-                break; // Class-level OneOf is handled by NodeMapper.
-            case RUNTIME:
-                if (context.types.isObject(value.type())) return raw;
-                break;
-            default:
-                break;
-        }
-        if (decoded != null) {
-            return value.primitive() ? decoded : "(" + raw + " == null ? null : " + decoded + ")";
-        }
-        TypeMirror erased = context.typeUtils.erasure(value.type());
-        if (context.typeUtils.isSameType(value.type(), erased)) {
-            return "(" + value.type() + ") org.sjf4j.node.NodeMapper.convert("
-                    + raw + ", " + erased + ".class, false, " + readConfig() + ")";
-        }
-        // The captured target type determines the result's generic arguments.
-        // Suppress only this checked-by-contract conversion, not the whole helper.
-        out.line("@SuppressWarnings(\"unchecked\")");
-        out.line(value.type() + " prefixValue = (" + value.type()
-                + ") org.sjf4j.node.NodeMapper.convert(" + raw
-                + ", new org.sjf4j.TypeReference<" + value.type() + ">() {}.getType(), false, "
-                + readConfig() + ");");
-        return "prefixValue";
-    }
+
 
     private void emitPojo(JavaWriter out, TypePlan value, boolean insideObject,
                           String consumedDiscriminator, ReadOperations cursor) {
@@ -600,11 +518,11 @@ final class ReadEmitter {
                 String local = names.creatorLocal(property);
                 argumentNames[property.creatorIndex()] = local;
                 out.line(property.value().type() + " " + local + " = "
-                        + (property.value().primitive() ? primitiveDefault(property.value()) : "null") + ";");
+                        + (property.value().primitive() ? PortableReadEmitter.primitiveDefault(property.value()) : "null") + ";");
             } else if (property.pendingIndex() >= 0) {
                 pendingCount++;
                 out.line(property.value().type() + " " + names.creatorLocal(property) + " = "
-                        + (property.value().primitive() ? primitiveDefault(property.value()) : "null") + ";");
+                        + (property.value().primitive() ? PortableReadEmitter.primitiveDefault(property.value()) : "null") + ";");
                 out.line("boolean " + names.pendingFlag(property) + " = false;");
             }
         }
@@ -771,15 +689,6 @@ final class ReadEmitter {
         return names.helper(value, "fallback", "read" + TypeNames.simpleType(value.type()) + "Fallback");
     }
 
-    private static String primitiveDefault(TypePlan value) {
-        switch (value.kind()) {
-            case BOOLEAN: return "false";
-            case LONG: return "0L";
-            case FLOAT: return "0f";
-            case DOUBLE: return "0d";
-            default: return "0";
-        }
-    }
 
     private void emitMatchedPojoProperty(JavaWriter out, TypePlan value, ReadOperations cursor,
                                          boolean updateExpected, String consumedDiscriminator) {
@@ -846,12 +755,7 @@ final class ReadEmitter {
     }
 
     private void emitDuplicateOneOfCheck(JavaWriter out, String discriminator, String name) {
-        if (discriminator == null) return;
-        out.beginBlock("if (" + JavaWriter.stringLiteral(discriminator) + ".equals(" + name + "))");
-        out.line("throw new org.sjf4j.exception.BindingException("
-                + JavaWriter.stringLiteral("duplicate oneOf discriminator key '" + discriminator + "'")
-                + ");");
-        out.endBlock();
+        portable.emitDuplicateOneOfCheck(out, discriminator, name);
     }
 
     /** Only JOJO unknown members are dynamic; read-only declared names remain ignored. */
@@ -902,27 +806,7 @@ final class ReadEmitter {
     /** Reuses the normal POJO assignment semantics for backend-native reads. */
     private void emitPropertyReadExpression(JavaWriter out, TypeProperty property,
                                     String owner, String expression) {
-        int index = property.creatorIndex();
-        if (index < 0) {
-            int pending = property.pendingIndex();
-            if (pending >= 0) {
-                out.line(names.creatorLocal(property) + " = " + expression + ";");
-                out.line(names.pendingFlag(property) + " = true;");
-            } else {
-                out.line(NodeWriteEmitter.property(property.access(), owner, expression) + ";");
-            }
-            return;
-        }
-        boolean wide = property.creatorCount() > 64;
-        String flag = wide ? "seen[" + index + "]" : "seen";
-        String condition = wide ? flag : "(seen & (1L << " + index + ")) != 0L";
-        out.beginBlock("if (" + condition + ")");
-        out.line("throw new org.sjf4j.exception.BindingException("
-                + JavaWriter.stringLiteral("duplicate creator argument assignment for '" + property.name() + "'")
-                + ");");
-        out.endBlock();
-        out.line(wide ? flag + " = true;" : "seen |= (1L << " + index + ");");
-        out.line(names.creatorLocal(property) + " = " + expression + ";");
+        portable.emitPropertyReadExpression(out, property, owner, expression);
     }
 
     /** JSON null always represents an empty outer wrapper, including nested Optionals. */
@@ -1051,94 +935,37 @@ final class ReadEmitter {
     }
 
     private String readExpression(TypePlan value, String parser) {
-        return readExpression(value, parser, operations);
+        return portable.readExpression(value, parser);
     }
 
     private String readExpression(TypePlan value, String parser, ReadOperations cursor) {
-        if (value.helperRequired() || (cursor.nativeOnly() && value.kind() == TypePlan.Kind.ONE_OF)) {
-            String helper = cursor.nativeOnly() ? nativeHelperName(value, cursor) : names.primaryHelper(value);
-            return helper + "(" + parser + ")";
+        if (!cursor.nativeOnly()) throw new IllegalArgumentException("Native read requires a native cursor");
+        if (value.helperRequired() || value.kind() == TypePlan.Kind.ONE_OF) {
+            return nativeHelperName(value, cursor) + "(" + parser + ")";
         }
-
         Scalar scalar = value.scalar();
-        if (scalar != null) return scalarRead(parser, scalar, value.primitive(), cursor);
-        if (cursor.nativeOnly()) {
-            if (value.kind() == TypePlan.Kind.ENUM && cursor.nativeEnums()) {
-                String expression = cursor.nativeEnumRead(value, parser);
-                return expression == null ? enums.readExpression(value, parser) : expression;
-            }
-            switch (value.kind()) {
-                case VALUE_CODEC:
-                    if (cursor.nativeCodecConstant(value) != null) return cursor.nativeCodecRead(value, parser);
-                    Scalar rawScalar = value.codecRawScalar();
-                    String raw = rawScalar != null
-                            ? cursor.nativeCursorScalarRead(parser, rawScalar, false, exactNumbers)
-                            : cursor.nativeRawRead(parser, value.codecRawContainer(context.typeUtils), exactNumbers);
-                    String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
-                    return "(" + value.type() + ") " + info + ".rawToValue(" + raw + ")";
-                case RAW_MAP: return rawReadExpression(value, parser, true, cursor);
-                case RAW_LIST: return rawReadExpression(value, parser, false, cursor);
-                case RUNTIME: return cursor.nativeRawRead(parser, value.kind(), exactNumbers);
-                default: throw new AssertionError("Unsupported native read kind " + value.kind());
-            }
+        if (scalar != null) return cursor.nativeCursorScalarRead(parser, scalar, value.primitive(), exactNumbers);
+        if (value.kind() == TypePlan.Kind.ENUM && cursor.nativeEnums()) {
+            String expression = cursor.nativeEnumRead(value, parser);
+            return expression == null ? enums.readExpression(value, parser) : expression;
         }
-
         switch (value.kind()) {
             case VALUE_CODEC:
+                if (cursor.nativeCodecConstant(value) != null) return cursor.nativeCodecRead(value, parser);
                 Scalar rawScalar = value.codecRawScalar();
+                String raw = rawScalar != null
+                        ? cursor.nativeCursorScalarRead(parser, rawScalar, false, exactNumbers)
+                        : cursor.nativeRawRead(parser, value.codecRawContainer(context.typeUtils), exactNumbers);
                 String info = names.field(value, "valueInfo", TypeNames.lowerType(value.type()) + "ValueInfo");
-                String runtimeRead = STREAMING_IO + ".readValueCodec(" + parser + ", "
-                        + info + ", " + readConfig() + ")";
-                String scalarRead;
-                if (rawScalar == null) {
-                    scalarRead = runtimeRead;
-                } else {
-                    String rawClass = value.codecRawType().toString();
-                    scalarRead = "(" + info + ".rawClazz == "
-                            + rawClass + ".class ? " + info
-                            + ".rawToValue(" + PortableReadEmitter.scalarRead(parser, rawScalar, false, exactNumbers) + ") : "
-                            + runtimeRead + ")";
-                }
-                // The selected codec owns its streaming path. Preserve the
-                // existing typed-raw fast path for ordinary ValueCodecs.
-                scalarRead = "(" + info + ".streamParser != null ? "
-                        + "(" + operations.readIfNull(parser) + " ? null : "
-                        + info + ".streamParser.read(" + parser + ")) : "
-                        + scalarRead + ")";
-                boolean autoRead = value.valueFormat() == null && value.valuePattern() == null;
-                if (autoRead) {
-                    String set = names.field(value, "valueSet", TypeNames.lowerType(value.type()) + "ValueSet");
-                    String selected = STREAMING_IO + ".readValueSet(" + parser + ", "
-                            + value.type() + ".class, " + value.type() + ".class, "
-                            + set + ", " + readConfig() + ")";
-                    return "(" + value.type() + ") (" + set + ".multiples ? "
-                            + selected + " : " + scalarRead + ")";
-                }
-                return "(" + value.type() + ") " + scalarRead;
-
-            case ENUM:
-                if (enums != null) return enums.readExpression(value, parser);
-                return PortableReadEmitter.enumRead(parser, value.type().toString(), exactNumbers);
-
-            case ONE_OF:
-                if (value.oneOfKey() != null || value.oneOfByJsonType()) return names.primaryHelper(value) + "(" + parser + ")";
-                return (context.types.isObject(value.type()) ? "" : "(" + value.type() + ") ")
-                        + "org.sjf4j.binding.OneOfIO.readOneOf(" + parser + ", "
-                        + names.field(value, "oneOfInfo", TypeNames.fieldType(value.type()) + "_ONE_OF_INFO") + ", " + readConfig() + ")";
-
+                return "(" + value.type() + ") " + info + ".rawToValue(" + raw + ")";
             case RAW_MAP:
                 return rawReadExpression(value, parser, true, cursor);
-
             case RAW_LIST:
                 return rawReadExpression(value, parser, false, cursor);
-
             case RUNTIME:
-                if (context.types.isObject(value.type())) return operations.readRaw(parser, readConfig());
-                return "(" + value.type() + ") " + STREAMING_IO + ".readNode(" + parser + ", "
-                        + context.typeUtils.erasure(value.type()) + ".class, " + readConfig() + ")";
-
+                return cursor.nativeRawRead(parser, value.kind(), exactNumbers);
             default:
-                throw new AssertionError("Unsupported read kind " + value.kind());
+                throw new AssertionError("Unsupported native read kind " + value.kind());
         }
     }
 
