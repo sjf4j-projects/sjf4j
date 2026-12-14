@@ -8,6 +8,7 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.TypeReference;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.binding.CompiledBinder;
+import org.sjf4j.annotation.binding.Implementation;
 import org.sjf4j.annotation.binding.Read;
 import org.sjf4j.annotation.binding.Write;
 import org.sjf4j.annotation.node.NodeProperty;
@@ -502,6 +503,30 @@ public class CompiledBinderTest {
     }
 
 
+    private static Stream<Arguments> portableBackends() {
+        return Stream.of(
+                Arguments.of("simple", CompiledInstances.create(SimplePortableBinder.class)),
+                Arguments.of("jackson3", CompiledInstances.create(Jackson3PortableBinder.class)),
+                Arguments.of("jackson2", CompiledInstances.create(Jackson2PortableBinder.class)),
+                Arguments.of("gson", CompiledInstances.create(GsonPortableBinder.class)),
+                Arguments.of("fastjson2", CompiledInstances.create(Fastjson2PortableBinder.class)),
+                Arguments.of("jsonp", CompiledInstances.create(JsonpPortableBinder.class))
+        );
+    }
+
+    @ParameterizedTest(name = "portable {0}")
+    @MethodSource("portableBackends")
+    public void portableWritesAcrossAllJsonBackends(String backend, BinderContract binder) throws IOException {
+        readsAndWritesScalarValues(backend, binder);
+        supportsAllWriteOutputForms(backend, binder);
+        roundTripsNestedPojoCollectionsAndMap(backend, binder);
+        supportsRootCollectionsAndMaps(backend, binder);
+        handlesNullRootAndCompileTimeUnknownFallback(backend, binder);
+        writesDynamicMapUsingRuntimeAcrossOutputs(backend, binder);
+        doesNotCloseCallerOwnedIo(backend, binder);
+    }
+
+
     private static Stream<Arguments> jsonBackends() {
         return Stream.of(
                 Arguments.of("simple", CompiledInstances.create(SimpleBinder.class)),
@@ -944,6 +969,24 @@ public class CompiledBinderTest {
 
     @CompiledBinder(backend = Backend.JSONP)
     public interface JsonpBinder extends BinderContract {}
+
+    @CompiledBinder(backend = Backend.SIMPLE, implementation = Implementation.PORTABLE)
+    public interface SimplePortableBinder extends BinderContract {}
+
+    @CompiledBinder(backend = Backend.JACKSON3, implementation = Implementation.PORTABLE)
+    public interface Jackson3PortableBinder extends BinderContract {}
+
+    @CompiledBinder(backend = Backend.JACKSON2, implementation = Implementation.PORTABLE)
+    public interface Jackson2PortableBinder extends BinderContract {}
+
+    @CompiledBinder(backend = Backend.GSON, implementation = Implementation.PORTABLE)
+    public interface GsonPortableBinder extends BinderContract {}
+
+    @CompiledBinder(backend = Backend.FASTJSON2, implementation = Implementation.PORTABLE)
+    public interface Fastjson2PortableBinder extends BinderContract {}
+
+    @CompiledBinder(backend = Backend.JSONP, implementation = Implementation.PORTABLE)
+    public interface JsonpPortableBinder extends BinderContract {}
 
     /** Leaves backend selection at AUTO to exercise compile-time resolution. */
     @CompiledBinder
