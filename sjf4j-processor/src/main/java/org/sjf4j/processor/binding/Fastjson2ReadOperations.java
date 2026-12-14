@@ -100,7 +100,7 @@ class Fastjson2ReadOperations extends ReadOperations {
 
 
     @Override
-    boolean usesNameMatcher() {
+    public boolean usesNameMatcher() {
         return true;
     }
 
