@@ -51,7 +51,7 @@ final class ReadEmitter {
         this.exactNumbers = exactNumbers;
         this.operations = backend.readOperations();
         this.nativeOperations = operations.nativeOperations();
-        this.portable = new PortableReadEmitter(context, names, exactNumbers, operations);
+        this.portable = new PortableReadEmitter(context, names, exactNumbers, parserType, operations);
         this.nativeCharacterOperations = nativeOperations != null
                 && backend.backend() == org.sjf4j.annotation.Backend.JACKSON3
                 ? new JacksonNativeReadOperations(false, true) : null;
