@@ -1,0 +1,120 @@
+name: C3 Jackson Write Scale Diagnostic (temporary)
+# Remove diagnostic workflow and source before merge.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/c3-jackson-scale.yml'
+      - '.github/diagnostics/JacksonWriteScaleBenchmark.java'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.number == 686
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [jackson2, jackson3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p scale-results/generated scale-results/jit
+          { git rev-parse HEAD; lscpu; java -version 2>&1; } > scale-results/environment.txt
+          cp .github/diagnostics/JacksonWriteScaleBenchmark.java sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/binding/fabien/
+          ./gradlew :sjf4j-testbench:jmhJar
+          while IFS= read -r -d '' source; do
+            cp "$source" scale-results/generated/
+          done < <(find sjf4j-testbench/build -type f \( -name '*JacksonWriteScaleBenchmark*Impl.java' -o -name '*PortableWriteBenchmark*Impl.java' -o -name '*FabienBindings*Impl.java' \) -print0)
+      - name: Measure original and fixed-composition scaling
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
+          for kind in original scaled; do
+            sizes=10,100
+            if [ "$kind" = scaled ]; then sizes=100; fi
+            java -jar "$jar" '.*JacksonWriteScaleBenchmark\.write(Bytes|Sink)$' \
+              -p backend="$BACKEND" -p sizeKb="$sizes" -p fixtureKind="$kind" \
+              -p implementation=runtime,compiled,portable \
+              -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \
+              -rf json -rff "scale-results/$kind.json" 2>&1 | tee "scale-results/$kind.log"
+          done
+      - name: C1-only control
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
+          java -jar "$jar" '.*JacksonWriteScaleBenchmark\.writeBytes$' \
+            -p backend="$BACKEND" -p sizeKb=10,100 -p fixtureKind=original \
+            -p implementation=runtime,compiled,portable \
+            -f 2 -wi 3 -i 3 -w 1s -r 1s -foe true \
+            -jvmArgsAppend '-XX:TieredStopAtLevel=1' \
+            -rf json -rff scale-results/c1.json 2>&1 | tee scale-results/c1.log
+      - name: Capture HotSpot compilation and inlining decisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar=$(find sjf4j-testbench/build/libs -name '*-jmh.jar' -print -quit)
+          for size in 10 100; do
+            for impl in runtime compiled portable; do
+              java -jar "$jar" '.*JacksonWriteScaleBenchmark\.writeBytes$' \
+                -p backend="$BACKEND" -p sizeKb="$size" -p fixtureKind=original \
+                -p implementation="$impl" -f 1 -wi 5 -i 3 -w 1s -r 1s -foe true \
+                -jvmArgsAppend "-Xlog:jit+compilation=debug,jit+inlining=debug:file=$GITHUB_WORKSPACE/scale-results/jit/$size-$impl-%p.log" \
+                -rf json -rff "scale-results/jit-$size-$impl.json" 2>&1 | tee "scale-results/jit-$size-$impl.log"
+            done
+          done
+          for file in scale-results/jit/*.log; do
+            grep -E 'org\.sjf4j\.(binding\.(StreamingIO|PropertyGenerator)|backend\.jackson[23]\.binding\.Jackson[23]Generator|testbench\.binding\.fabien\.)|UTF8JsonGenerator' "$file" > "$file.focus" || true
+          done
+      - name: Summarize scale and relative performance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee scale-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          def load(kind):
+              return {(r["benchmark"].split(".")[-1], int(r["params"]["sizeKb"]), r["params"]["implementation"]): r
+                      for r in json.loads(Path(f"scale-results/{kind}.json").read_text())}
+          for kind in ("original", "scaled", "c1"):
+              rows = load(kind)
+              print(f"\n### {kind}\n")
+              print("| Method | Size KB | Runtime us/op | Native us/op | Portable us/op | Runtime/native | Runtime/portable |")
+              print("|---|---:|---:|---:|---:|---:|---:|")
+              for method, size, impl in sorted(rows):
+                  if impl != "runtime":
+                      continue
+                  a,b,c = [rows[method,size,x]["primaryMetric"]["score"] for x in ("runtime","compiled","portable")]
+                  print(f"| {method} | {size} | {a:.3f} | {b:.3f} | {c:.3f} | {a/b:.3f}x | {a/c:.3f}x |")
+          print("\n### Fixture evidence\n")
+          lines = set()
+          for kind in ("original", "scaled"):
+              for line in Path(f"scale-results/{kind}.log").read_text().splitlines():
+                  if "SCALE_FIXTURE " in line:
+                      lines.add(line[line.index("SCALE_FIXTURE "):])
+          print("\n".join(sorted(lines)))
+          PY
+          cat scale-results/summary.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c3-jackson-scale-${{ matrix.backend }}
+          path: scale-results/
+          retention-days: 14
