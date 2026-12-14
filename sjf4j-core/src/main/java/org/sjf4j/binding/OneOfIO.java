@@ -270,7 +270,7 @@ public final class OneOfIO {
         BackendCache cache = info.backendCache(parser.backend);
         NameMatcher matcher = cache.nameMatcher;
         if (matcher == null) {
-            matcher = parser.createNameMatcher(new String[]{info.discriminatorKey});
+            matcher = parser.createNameMatcher(new String[]{info.discriminatorKey}, null);
             cache.nameMatcher = matcher;
         }
         return matcher;

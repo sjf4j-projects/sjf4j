@@ -7,7 +7,7 @@ on:
     paths:
       - '.github/workflows/c2-read-ab.yml'
       - 'sjf4j-processor/**'
-      - 'sjf4j-core/src/main/java/org/sjf4j/binding/StreamingParser.java'
+      - 'sjf4j-core/src/main/java/org/sjf4j/binding/**'
       - 'sjf4j-backend-*/src/main/java/**/binding/*Parser.java'
 
 permissions:

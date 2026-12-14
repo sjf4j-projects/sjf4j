@@ -1020,7 +1020,14 @@ public final class StreamingIO {
         BackendCache cache = pojoInfo.backendCache(parser.backend);
         NameMatcher matcher = cache.nameMatcher;
         if (matcher == null) {
-            matcher = parser.createNameMatcher(pojoInfo.settableProperties);
+            PropertyInfo[] properties = pojoInfo.settableProperties;
+            String[] names = new String[properties.length];
+            String[][] aliases = new String[properties.length][];
+            for (int i = 0; i < properties.length; i++) {
+                names[i] = properties[i].name;
+                aliases[i] = properties[i].alias;
+            }
+            matcher = parser.createNameMatcher(names, aliases);
             cache.nameMatcher = matcher;
         }
         return matcher;
@@ -1030,7 +1037,7 @@ public final class StreamingIO {
         BackendCache cache = pojoInfo.backendCache(parser.backend);
         NameMatcher matcher = cache.creatorNameMatcher;
         if (matcher == null) {
-            matcher = parser.createNameMatcher(pojoInfo.creatorMatchNames);
+            matcher = parser.createNameMatcher(pojoInfo.creatorMatchNames, null);
             cache.creatorNameMatcher = matcher;
         }
         return matcher;

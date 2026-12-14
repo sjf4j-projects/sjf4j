@@ -7,7 +7,6 @@ import org.sjf4j.binding.NameMatcher;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.util.Numbers;
-import org.sjf4j.meta.PropertyInfo;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.value.FastUuid;
 import java.time.OffsetDateTime;
@@ -98,16 +97,6 @@ public final class Jackson2Parser extends StreamingParser {
     @Override
     public JsonType peek() throws IOException {
         return valueType(pendingToken());
-    }
-
-    @Override
-    protected NameMatcher createNameMatcher(PropertyInfo[] settableProperties) {
-        return new Jackson2NameMatcher(settableProperties);
-    }
-
-    @Override
-    protected NameMatcher createNameMatcher(String[] names) {
-        return new Jackson2NameMatcher(names);
     }
 
     @Override
