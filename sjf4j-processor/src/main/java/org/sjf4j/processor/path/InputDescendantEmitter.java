@@ -308,9 +308,7 @@ final class InputDescendantEmitter {
         out.endBlock(" else {");
         out.indent();
         out.line(visit + "(parser, next, false);");
-        out.dedent();
         out.endBlock();
-        out.dedent();
         out.endBlock();
         out.line("index++;");
         out.endBlock();
