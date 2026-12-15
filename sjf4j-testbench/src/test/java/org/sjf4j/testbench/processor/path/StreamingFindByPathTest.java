@@ -190,6 +190,11 @@ public class StreamingFindByPathTest {
         assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"tail\":[1,"));
         assertEquals(List.of("A"), paths.prefixSlice("{\"users\":[{\"name\":\"A\"},"));
         assertThrows(NodeException.class, () -> paths.first("{\"ignored\":[1,"));
+        assertEquals("A", paths.dynamicName("{\"users\":[{\"name\":\"A\"}],\"tail\":[1,", 0, "name"));
+        assertEquals(List.of(7), paths.rootRaw("7 {}"));
+        Paths full = CompiledInstances.create(Jackson2FullPaths.class);
+        assertThrows(NodeException.class, () -> full.dynamicName("{\"users\":[{\"name\":\"A\"}],\"tail\":[1,", 0, "name"));
+        assertThrows(NodeException.class, () -> full.rootRaw("7 {}"));
     }
 
     private static Class<? extends Paths> fullScanType(Class<? extends Paths> type) {
@@ -219,10 +224,43 @@ public class StreamingFindByPathTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void dynamicGetAndRootFindAcrossScanPolicies(Class<? extends Paths> type) {
+        for (Class<? extends Paths> policy : List.of(type, fullScanType(type))) {
+            Paths paths = CompiledInstances.create(policy);
+            assertEquals("B", paths.dynamicName(JSON, 1, "name"));
+            assertEquals("A", paths.dynamicName(JSON, 0, "name"));
+            assertNull(paths.dynamicName(JSON, 9, "name"));
+            assertNull(paths.dynamicName(JSON, 0, "missing"));
+            assertNull(paths.dynamicName(JSON, 0, null));
+            assertThrows(NodeException.class, () -> paths.dynamicName(JSON, -1, "name"));
+            assertEquals("A", paths.dynamicName("{\"users\":[{\"name\":\"A\",\"name\":\"B\"}]}", 0, "name"));
+            assertEquals("B", paths.dynamicReader(new StringReader(JSON), "b"));
+            assertEquals("B", paths.dynamicBytes(JSON.getBytes(StandardCharsets.UTF_8), 1));
+            assertEquals("B", paths.dynamicStream(new ByteArrayInputStream(JSON.getBytes(StandardCharsets.UTF_8)), "b"));
+            assertEquals("x", paths.repeatedKey("{\"a\":{\"a\":\"x\"}}", "a"));
+            assertEquals("numeric key", paths.repeatedKey("{\"0\":{\"0\":\"numeric key\"}}", "0"));
+            assertNull(paths.repeatedKey("[[\"x\"]]", "0"));
+            assertEquals(List.of(new User("A", OptionalInt.of(1))), paths.rootUser("{\"name\":\"A\",\"age\":1}"));
+            assertEquals(List.of(List.of(1, 2)), paths.rootList("[1,2]"));
+            assertEquals(Arrays.asList((Object) null), paths.rootRaw("null"));
+            assertEquals(List.of(7), paths.rootRaw("7"));
+        }
+    }
+
     record User(String name, OptionalInt age) {}
     record Envelope(List<User> users) {}
 
     interface Paths {
+        @GetByPath("$.users[{index}][{key}]") String dynamicName(@Input String input, int index, String key);
+        @GetByPath("$.byName[{org}].name") String dynamicReader(Reader input, String org);
+        @GetByPath("$.users[{JsonType}].name") String dynamicBytes(@Input byte[] input, int JsonType);
+        @GetByPath("$.byName[{_input}].name") String dynamicStream(InputStream input, String _input);
+        @GetByPath("$[{key}][{key}]") String repeatedKey(@Input String input, String key);
+        @FindByPath("$") List<User> rootUser(@Input String input);
+        @FindByPath("$") List<List<Integer>> rootList(@Input String input);
+        @FindByPath("$") List<Object> rootRaw(@Input String input);
         @FindByPath("$.users[*].name") List<String> names(@Input String input);
         @FindByPath("$.users[*].name") List<String> names(@Input byte[] input);
         @FindByPath("$.users[*].name") List<String> names(Reader input);

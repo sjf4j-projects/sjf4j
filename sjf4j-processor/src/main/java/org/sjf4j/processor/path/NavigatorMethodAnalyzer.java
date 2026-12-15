@@ -76,9 +76,15 @@ final class NavigatorMethodAnalyzer {
             return null;
         }
         List<? extends VariableElement> parameters = method.getParameters();
-        if (parameters.size() != 1) {
-            error(method, generated, "Streaming input method must have exactly one input parameter");
+        if (parameters.isEmpty() || (operation.kind == NavigatorPlan.Kind.FIND && parameters.size() != 1)) {
+            error(method, generated, "Streaming input @FindByPath must have exactly one input parameter");
             return null;
+        }
+        for (int i = 1; i < parameters.size(); i++) {
+            if (parameters.get(i).getAnnotation(Input.class) != null) {
+                error(method, generated, "@Input is only allowed on the first parameter");
+                return null;
+            }
         }
         TypeMirror input = parameters.get(0).asType();
         if (!supportedInput(input)) {
@@ -89,7 +95,28 @@ final class NavigatorMethodAnalyzer {
             error(method, generated, "Streaming input method must return the path value");
             return null;
         }
-        return NavigatorPlan.input(method, operation.kind, operation.expression);
+        JsonPath path;
+        try {
+            path = JsonPath.parse(operation.expression);
+        } catch (NodeException e) {
+            error(method, generated, "Invalid JSON Path value: " + e.getMessage());
+            return null;
+        }
+        Map<String, VariableElement> params = Collections.emptyMap();
+        if (operation.kind == NavigatorPlan.Kind.GET) {
+            params = resolvePathParameters(method, generated, path, 1, parameters.size(), operation.annotation);
+            if (params == null) return null;
+            for (VariableElement parameter : params.values()) {
+                if (parameter.asType().getKind() != TypeKind.INT &&
+                        !context.types.isSameErasure(parameter.asType(),
+                                context.elements.getTypeElement("java.lang.String").asType())) {
+                    error(method, generated, operation.annotation + " path parameter '" +
+                            parameter.getSimpleName() + "' must be String or int");
+                    return null;
+                }
+            }
+        }
+        return NavigatorPlan.input(method, operation.kind, path, params);
     }
 
     private boolean supportedInput(TypeMirror type) {

@@ -10,6 +10,7 @@ import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.TypePlan;
 
 import javax.lang.model.type.TypeKind;
+import javax.lang.model.element.VariableElement;
 
 /** Emits direct logical streaming traversal; no runtime path or tree is created. */
 final class InputPathEmitter {
@@ -36,11 +37,18 @@ final class InputPathEmitter {
     }
 
     private void emitMethod(InputPathPlan plan, JavaWriter out) {
-        // The input parameter has no path-variable semantics. Use an internal
-        // name so arbitrary source parameter names cannot shadow generated
-        // metadata fields or static type references in terminal reads.
+        // Internal parameter names prevent source names from shadowing
+        // generated metadata or static type references in terminal reads.
         String input = "_input";
         NameAllocator names = NameAllocator.forParameters(input);
+        StringBuilder signature = new StringBuilder(plan.method.getParameters().get(0).asType()
+                + " " + input);
+        for (int i = 1; i < plan.method.getParameters().size(); i++) {
+            String parameter = "_path" + i;
+            names.reserve(parameter);
+            signature.append(", ").append(plan.method.getParameters().get(i).asType())
+                    .append(' ').append(parameter);
+        }
         String parser = names.newName("parser");
         String result = names.newName("result");
         String failure = names.newName("failure");
@@ -52,7 +60,14 @@ final class InputPathEmitter {
 
         out.line("@Override");
         out.beginBlock("public " + resultType + " " + plan.method.getSimpleName()
-                + "(" + plan.method.getParameters().get(0).asType() + " " + input + ")");
+                + "(" + signature + ")");
+        for (VariableElement parameter : plan.pathParameters.values()) {
+            if (parameter.asType().getKind() == TypeKind.INT) {
+                out.line("if (" + parameterName(plan, parameter) + " < 0) throw new org.sjf4j.exception.BindingException("
+                        + JavaWriter.stringLiteral("Streaming input does not support negative array indexes: " + parameter.getSimpleName())
+                        + ");");
+            }
+        }
         out.beginBlock("try (org.sjf4j.binding.StreamingParser " + parser
                 + " = this." + binder + ".createParser(" + input + "))");
         out.line(parser + ".beginDocument();");
@@ -86,6 +101,10 @@ final class InputPathEmitter {
         out.endBlock();
     }
 
+    private static String parameterName(InputPathPlan plan, VariableElement parameter) {
+        return "_path" + plan.method.getParameters().indexOf(parameter);
+    }
+
     private void emitStep(JavaWriter out, InputPathPlan plan, int depth,
                           String parser, String result, String present, NameAllocator names, boolean stop) {
         if (depth == plan.segments.length) {
@@ -116,8 +135,11 @@ final class InputPathEmitter {
             emitPointerIndex(out, plan, depth, parser, result, present, names, stop);
             return;
         }
+        VariableElement parameter = segment instanceof PathSegment.Param
+                ? plan.pathParameters.get(((PathSegment.Param) segment).param) : null;
+        boolean keyParameter = parameter != null && parameter.asType().getKind() != TypeKind.INT;
         String remaining = null;
-        if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Append) {
+        if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Append || keyParameter) {
             String key = segment instanceof PathSegment.Name ? ((PathSegment.Name) segment).name : "-";
             String member = names.newName("name");
             out.beginBlock("if (" + parser + ".peek() == org.sjf4j.JsonType.OBJECT)");
@@ -127,8 +149,8 @@ final class InputPathEmitter {
             if (matched != null) out.line("boolean " + matched + " = false;");
             out.beginBlock("while ((" + member + " = " + parser + ".nextName()) != null)");
             out.beginBlock("if (" + (matched == null ? "" : "!" + matched + " && ")
-                    + JavaWriter.stringLiteral(key)
-                    + ".equals(" + member + "))");
+                    + (keyParameter ? member + ".equals(" + parameterName(plan, parameter) + ")"
+                    : JavaWriter.stringLiteral(key) + ".equals(" + member + ")") + ")");
             // Both scan policies select the first named member, even if its
             // descendant is absent. Only the consumption boundary differs.
             if (matched != null) {
@@ -140,7 +162,8 @@ final class InputPathEmitter {
             remaining = names.newName("remaining");
             out.beginBlock("if (" + parser + ".peek() == org.sjf4j.JsonType.ARRAY)");
             out.line(parser + ".beginArray();");
-            out.line("int " + remaining + " = " + ((PathSegment.Index) segment).index + ";");
+            out.line("int " + remaining + " = " + (parameter == null
+                    ? Integer.toString(((PathSegment.Index) segment).index) : parameterName(plan, parameter)) + ";");
             out.beginBlock("while (" + parser + ".nextElement())");
             out.beginBlock("if (" + remaining + " == 0)");
             emitStep(out, plan, depth + 1, parser, result, present, names, stop);

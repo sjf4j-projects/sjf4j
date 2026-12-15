@@ -27,7 +27,8 @@ import java.lang.annotation.Target;
  *
  * <p>For serialized input navigation, String and byte[] require
  * {@link org.sjf4j.annotation.Input}; Reader and InputStream are recognized
- * automatically. Non-root JSON Pointer is supported for single-target lists.
+ * automatically. JSONPath root ($) selects the entire document as one element.
+ * Non-root JSON Pointer is supported for single-target lists.
  * JSONPath Name, nonnegative Index, Wildcard and forward
  * Slice (nonnegative bounds, positive step) selectors may be composed.
  * Each match is bound directly to the List element type. Missing branches

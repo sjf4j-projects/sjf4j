@@ -129,6 +129,9 @@ class InputNavigatorProcessorTest {
                 "@GetByPath(\"$.name\") String wrong(@Input int json);\n" +
                 "@GetByPath(\"$.name\") String extra(@Input String json, int index);\n" +
                 "@GetByPath(\"$.name\") String twice(@Input String a, @Input String b);\n" +
+                "@GetByPath(\"$[{index}]\") String wrongParam(@Input String json, long index);\n" +
+                "@GetByPath(\"$[{index}]\") String missingParam(@Input String json);\n" +
+                "@FindByPath(\"$[{index}]\") java.util.List<String> findParam(@Input String json, int index);\n" +
                 "@GetByPath(\"$.name\") void missingReturn(@Input String json);\n" +
                 "@PutByPath(\"$.name\") String put(@Input String json, String value);\n" +
                 "@PutByPath(\"$.name\") String putReader(java.io.Reader json, String value);\n" +
@@ -146,7 +149,11 @@ class InputNavigatorProcessorTest {
                 "@GetByPath(\"$[+]\") String append(@Input String json);", false);
         for (String expected : Arrays.asList(
                 "@Input must be String, byte[], InputStream, or Reader",
-                "Streaming input method must have exactly one input parameter",
+                "Streaming input @FindByPath must have exactly one input parameter",
+                "@Input is only allowed on the first parameter",
+                "method parameter 'index' is not used by the path",
+                "path parameter 'index' must be String or int",
+                "path parameter '{index}' has no matching method parameter",
                 "Streaming input method must return the path value",
                 "Streaming input is read-only",
                 "Streaming input @FindByPath return type must be List<T>",
@@ -212,12 +219,11 @@ class InputNavigatorProcessorTest {
                 public interface Unsupported {
                     @FindByPath("$.users[?(@.age > 1)]") List<Object> filter(@Input String json);
                     @FindByPath("$..name") List<String> descendant(@Input String json);
-                    @FindByPath("$") List<Object> root(@Input String json);
+                    @FindByPath("$[{index}]") List<Object> param(@Input String json);
                 }
                 """));
         assertFalse(result.success);
         assertTrue(result.diagnostics().contains("Streaming input @FindByPath supports only Name"), result.diagnostics());
-        assertTrue(result.diagnostics().contains("Streaming input requires a non-root path"), result.diagnostics());
     }
 
     @Test
