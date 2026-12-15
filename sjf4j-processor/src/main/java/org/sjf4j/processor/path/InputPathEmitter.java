@@ -14,7 +14,7 @@ import javax.lang.model.element.VariableElement;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** Emits direct logical streaming traversal; no runtime path or tree is created. */
+/** Emits compiled streaming traversal; only selected structural results are materialized. */
 final class InputPathEmitter {
     private final PortableReadEmitter reads;
     private final boolean fullScan;

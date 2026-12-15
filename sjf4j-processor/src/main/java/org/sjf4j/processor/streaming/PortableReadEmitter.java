@@ -531,6 +531,14 @@ public final class PortableReadEmitter {
                 ? expression : "(" + value.type() + ") " + expression;
     }
 
+    public String readRawExpression(TypePlan value, String raw, JavaWriter out) {
+        return support.readRawValue(out, value, raw);
+    }
+
+    public String readConfigExpression() {
+        return readConfig();
+    }
+
     private String readConfig() {
         return exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "org.sjf4j.NodeConfig.DEFAULT";
     }

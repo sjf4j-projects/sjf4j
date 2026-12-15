@@ -3,8 +3,10 @@ package org.sjf4j.processor.streaming;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.access.NodeWriteEmitter;
 import org.sjf4j.processor.code.JavaWriter;
+import org.sjf4j.processor.code.OptionalEmitter;
 import org.sjf4j.processor.creator.CreatorEmitter;
 import org.sjf4j.processor.type.OneOfEmitter;
+import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.TypePlan;
 import org.sjf4j.processor.type.TypeProperty;
@@ -62,7 +64,7 @@ public final class TypeReadSupport {
             out.indent();
             out.beginBlock("");
             emitPropertyReadExpression(out, property, "value",
-                    readOneOfPrefixValue(out, property.value(), "prefixRaw"));
+                    readRawValue(out, property.value(), "prefixRaw"));
             out.endBlock();
             out.line("break;");
             out.dedent();
@@ -94,7 +96,7 @@ public final class TypeReadSupport {
         }
     }
 
-    private String readOneOfPrefixValue(JavaWriter out, TypePlan value, String raw) {
+    public String readRawValue(JavaWriter out, TypePlan value, String raw) {
         String numeric = "org.sjf4j.util.Numbers.";
         String decoded = null;
         switch (value.kind()) {
@@ -109,6 +111,11 @@ public final class TypeReadSupport {
             case DOUBLE: decoded = numeric + "toDouble((Number) " + raw + ")"; break;
             case BIG_INTEGER: decoded = numeric + "toBigInteger((Number) " + raw + ")"; break;
             case BIG_DECIMAL: decoded = numeric + "toBigDecimal((Number) " + raw + ")"; break;
+            case OPTIONAL:
+                String optionalValue = readRawValue(out, value.elementValue(), raw);
+                return "(" + raw + " == null ? " + OptionalEmitter.empty(value.optionalKind())
+                        + " : " + OptionalEmitter.wrap(value.optionalKind(), optionalValue,
+                        value.optionalKind() != CompiledNodeKind.OPTIONAL) + ")";
             case VALUE_CODEC:
                 String codec = names.field(value, "valueInfo",
                         TypeNames.lowerType(value.type()) + "ValueInfo");

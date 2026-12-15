@@ -74,11 +74,11 @@ final class InputPathCompiler {
             } else if (!find && segment instanceof PathSegment.Param) {
                 continue;
             } else if (find && segment instanceof PathSegment.Descendant) {
-                if (descendant >= 0 || i + 1 == segments.length) {
-                    error(plan, generated, "Streaming input supports only one Descendant with a following selector");
+                if (i + 1 == segments.length) {
+                    error(plan, generated, "Streaming input Descendant requires a following selector");
                     return null;
                 }
-                descendant = i;
+                if (descendant < 0) descendant = i;
             } else if (find && segment instanceof PathSegment.Wildcard) {
                 continue;
             } else if (find && segment instanceof PathSegment.Slice) {
@@ -100,8 +100,10 @@ final class InputPathCompiler {
         if (descendant >= 0) {
             for (int i = descendant + 1; i < segments.length; i++) {
                 PathSegment step = segments[i];
-                if (!(step instanceof PathSegment.Name || step instanceof PathSegment.Index ||
-                        step instanceof PathSegment.Wildcard || step instanceof PathSegment.Slice)) {
+                if (!(step instanceof PathSegment.Name ||
+                        step instanceof PathSegment.Index && !((PathSegment.Index) step).isPointerToken() ||
+                        step instanceof PathSegment.Wildcard || step instanceof PathSegment.Slice ||
+                        step instanceof PathSegment.Descendant)) {
                     error(plan, generated, "Unsupported streaming Descendant selector: " + step);
                     return null;
                 }
@@ -124,19 +126,8 @@ final class InputPathCompiler {
         TypePlan value = types.compile(TypePlan.Direction.READ_FROM,
                 target, plan.method, generated);
         if (value == null) return null;
-        if (descendant >= 0 && !scalarTarget(value)) {
-            error(plan, generated, "Streaming input Descendant requires a scalar binding target");
-            return null;
-        }
         return new InputPathPlan(plan.method, segments, descriptor, value, find,
                 plan.input.pathParameters, descendant);
-    }
-
-    private static boolean scalarTarget(TypePlan value) {
-        if (value.scalar() != null || value.kind() == TypePlan.Kind.ENUM) return true;
-        if (value.kind() == TypePlan.Kind.OPTIONAL) return scalarTarget(value.elementValue());
-        return value.kind() == TypePlan.Kind.VALUE_CODEC &&
-                (value.codecRawScalar() != null || value.standardStringCodec() != null);
     }
 
     private void error(NavigatorPlan plan, GeneratedClass generated, String message) {

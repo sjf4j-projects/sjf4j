@@ -30,11 +30,12 @@ import java.lang.annotation.Target;
  * automatically. JSONPath root ($) selects the entire document as one element.
  * Non-root JSON Pointer is supported for single-target lists.
  * JSONPath Name, nonnegative Index, Wildcard and forward
- * Slice (nonnegative bounds, positive step) selectors may be composed.
- * One Descendant may be composed with those selectors for scalar binding targets
- * (including scalar Optional and ValueCodec). Descendant visits each container
- * before its descendants, preserving selector order without subtree buffering.
- * A selected container cannot be bound by this scalar-only strategy.
+ * Slice (nonnegative bounds, positive step) selectors may be composed with
+ * any number of Descendant segments. Generated continuation states share one
+ * forward traversal and preserve the nested selection order.
+ * Structural matches are materialized only when they are returned; the same
+ * traversal observes their original member events, preserving duplicate-key
+ * selection semantics without replaying the parser.
  * Each match is bound directly to the List element type. Missing branches
  * contribute no element; explicit null is decoded according to the target
  * type. Object wildcards follow input member order (including duplicate

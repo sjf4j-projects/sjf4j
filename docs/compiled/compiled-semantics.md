@@ -747,17 +747,18 @@ without deduplicating names. Malformed or incompatible selected values may
 fail immediately. Writes, negative indexes, negative slice bounds, nonpositive
 slice steps, Union, Filter, Find dynamic selectors and
 Get root-only paths are compile-time errors even with fallback enabled.
-Find supports one Descendant composed with Name, nonnegative Index, Wildcard
-and forward Slice when the terminal binding plan is scalar (including enum,
-scalar Optional and statically known scalar ValueCodec). Generated recursive
-traversal propagates overlapping suffix continuations on the same cursor;
-each scalar is consumed once. Result groups preserve current-container
-selection before descendant selections, including when the selected member
-appears late. Groups contain bound results only, not input nodes. Named
-selectors retain first-occurrence semantics per continuation. A selected
-container fails explicitly; multiple Descendants and non-scalar binding
-targets are compile-time errors. No replay, raw subtree materialization,
-runtime path interpretation or whole-tree fallback is introduced.
+Find supports Name, nonnegative Index, Wildcard and forward Slice composed
+with multiple Descendant segments. Generated continuation states share one
+forward traversal; nested result groups preserve the Node input selection
+order across overlapping descendant branches. Named selectors retain
+first-occurrence semantics per continuation, while object wildcards visit
+every member occurrence. Scalar matches are consumed directly. When a
+structural value is itself selected, the visitor builds that returned raw
+OBNT value while continuing to inspect the original member events; this
+preserves duplicate-key selection semantics without replaying or materializing
+unselected subtrees. The selected value is then bound to the declared List
+element type. There is no whole-document tree fallback or runtime path
+interpretation.
 Unsupported terminal types follow the shared TypeCompiler diagnostics.
 There is no whole-tree fallback, runtime path interpretation or Native navigator.
 The node representation and modifier support matrices are unchanged.

@@ -4,13 +4,9 @@ import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
 import org.sjf4j.processor.streaming.PortableReadEmitter;
+import org.sjf4j.processor.type.TypePlan;
 
-/**
- * Emits a single-descendant recursive visitor. Each suffix position has one
- * active result group at most: without another descendant or a union, its
- * origin is uniquely determined by the current depth. Propagate all active
- * continuations while consuming each pending scalar only once.
- */
+/** Emits single-pass descendant traversal with compiled continuation states. */
 final class InputDescendantEmitter {
     private final PortableReadEmitter reads;
 
@@ -19,34 +15,72 @@ final class InputDescendantEmitter {
     }
 
     String register(InputPathPlan plan, GeneratedClass generated) {
+        if (descendantCount(plan) == 1 && scalarTarget(plan.value)) {
+            return registerScalar(plan, generated);
+        }
+        return registerStateMachine(plan, generated);
+    }
+
+    private String registerScalar(InputPathPlan plan, GeneratedClass generated) {
         String helper = generated.names().helperMethod("findInputDescendant");
         String visit = generated.names().helperMethod("visitInputDescendant");
-        generated.addHelper(helper, out -> emitEntry(out, plan, helper, visit));
-        generated.addHelper(visit, out -> emitVisit(out, plan, visit));
+        generated.addHelper(helper, out -> emitScalarEntry(out, plan, helper, visit));
+        generated.addHelper(visit, out -> emitScalarVisit(out, plan, visit));
         return helper;
     }
 
-    private void emitEntry(JavaWriter out, InputPathPlan plan, String helper, String visit) {
+    private String registerStateMachine(InputPathPlan plan, GeneratedClass generated) {
+        String group = generated.names().type("InputDescendantGroup");
+        String state = generated.names().type("InputDescendantState");
+        String match = generated.names().type("InputDescendantMatch");
+        String helper = generated.names().helperMethod("findInputDescendant");
+        String visit = generated.names().helperMethod("visitInputDescendant");
+        String childStates = generated.names().helperMethod("inputDescendantChildStates");
+        String flatten = generated.names().helperMethod("flattenInputDescendant");
+
+        generated.addHelper(group, out -> emitGroupType(out, group));
+        generated.addHelper(state, out -> emitStateType(out, state, group));
+        generated.addHelper(match, out -> emitMatchType(out, match));
+        generated.addHelper(helper, out -> emitStateEntry(out, plan, helper, visit, flatten, group, state));
+        generated.addHelper(visit, out -> emitStateVisit(
+                out, plan, visit, childStates, group, state, match));
+        generated.addHelper(childStates, out -> emitChildStates(out, plan, childStates, state));
+        generated.addHelper(flatten, out -> emitFlatten(out, plan, flatten, group, match));
+        return helper;
+    }
+
+    private static int descendantCount(InputPathPlan plan) {
+        int count = 0;
+        for (int i = plan.descendant; i < plan.segments.length; i++) {
+            if (plan.segments[i] instanceof PathSegment.Descendant) count++;
+        }
+        return count;
+    }
+
+    private static boolean scalarTarget(TypePlan value) {
+        if (value.scalar() != null || value.kind() == TypePlan.Kind.ENUM) return true;
+        if (value.kind() == TypePlan.Kind.OPTIONAL) return scalarTarget(value.elementValue());
+        return value.kind() == TypePlan.Kind.VALUE_CODEC
+                && (value.codecRawScalar() != null || value.standardStringCodec() != null);
+    }
+
+    private void emitScalarEntry(JavaWriter out, InputPathPlan plan, String helper, String visit) {
         String list = "java.util.List<" + plan.value.type() + ">";
-        out.beginBlock("private void " + helper + "(org.sjf4j.binding.StreamingParser parser, "
-                + list + " result) throws java.io.IOException");
-        out.line("java.util.ArrayList<" + list + "> groups = new java.util.ArrayList<>();");
-        StringBuilder call = new StringBuilder(visit).append("(parser, groups");
-        for (int i = plan.descendant + 1; i < plan.segments.length; i++) call.append(", null");
+        int count = plan.segments.length - plan.descendant - 1;
+        out.beginBlock("private void " + helper
+                + "(org.sjf4j.binding.StreamingParser parser, " + list + " result) throws java.io.IOException");
+        StringBuilder call = new StringBuilder(visit).append("(parser, result");
+        for (int i = 0; i < count; i++) call.append(", null");
         out.line(call.append(");").toString());
-        out.beginBlock("for (" + list + " group : groups)");
-        out.line("result.addAll(group);");
-        out.endBlock();
         out.endBlock();
     }
 
-    private void emitVisit(JavaWriter out, InputPathPlan plan, String visit) {
+    private void emitScalarVisit(JavaWriter out, InputPathPlan plan, String visit) {
         String list = "java.util.List<" + plan.value.type() + ">";
         int first = plan.descendant + 1;
         int count = plan.segments.length - first;
         StringBuilder signature = new StringBuilder("private void ").append(visit)
-                .append("(org.sjf4j.binding.StreamingParser parser, java.util.ArrayList<")
-                .append(list).append("> groups");
+                .append("(org.sjf4j.binding.StreamingParser parser, ").append(list).append(" groups");
         for (int i = 1; i < count; i++) signature.append(", ").append(list).append(" state").append(i);
         signature.append(", ").append(list).append(" terminal) throws java.io.IOException");
         out.beginBlock(signature.toString());
@@ -62,8 +96,6 @@ final class InputDescendantEmitter {
         out.line("return;");
         out.endBlock();
 
-        // The group for this owner precedes every descendant's group, even
-        // when its first matching child occurs late in document order.
         out.line("int position = groups.size();");
         out.line(list + " own = null;");
         out.line("boolean object = shape.isObject();");
@@ -80,7 +112,7 @@ final class InputDescendantEmitter {
         out.beginBlock("while (object ? (name = parser.nextName()) != null : parser.nextElement())");
         for (int i = 0; i < count; i++) {
             PathSegment step = plan.segments[first + i];
-            String condition = condition(step, i);
+            String condition = scalarCondition(step, i);
             if (i > 0) condition = "state" + i + " != null && (" + condition + ")";
             out.line(list + " next" + i + " = null;");
             out.beginBlock("if (" + condition + ")");
@@ -104,7 +136,7 @@ final class InputDescendantEmitter {
         out.endBlock();
     }
 
-    private static String condition(PathSegment step, int i) {
+    private static String scalarCondition(PathSegment step, int i) {
         if (step instanceof PathSegment.Name) {
             return "object && !matched" + i + " && "
                     + JavaWriter.stringLiteral(((PathSegment.Name) step).name) + ".equals(name)";
@@ -122,5 +154,259 @@ final class InputDescendantEmitter {
                     + (stride == 1 ? "" : " && (index - " + start + "L) % " + stride + "L == 0");
         }
         throw new AssertionError(step);
+    }
+
+    private void emitGroupType(JavaWriter out, String group) {
+        out.beginBlock("private static final class " + group + " extends java.util.ArrayList<Object>");
+        out.endBlock();
+    }
+
+    private void emitStateType(JavaWriter out, String state, String group) {
+        out.beginBlock("private static final class " + state);
+        out.line("final int step;");
+        out.line("final " + group + " group;");
+        out.line("boolean matched;");
+        out.beginBlock(state + "(int step, " + group + " group)");
+        out.line("this.step = step;");
+        out.line("this.group = group;");
+        out.endBlock();
+        out.endBlock();
+    }
+
+    private void emitMatchType(JavaWriter out, String match) {
+        out.beginBlock("private static final class " + match);
+        out.line("Object value;");
+        out.beginBlock(match + "(Object value)");
+        out.line("this.value = value;");
+        out.endBlock();
+        out.endBlock();
+    }
+
+    private void emitStateEntry(JavaWriter out, InputPathPlan plan, String helper,
+                               String visit, String flatten, String group, String state) {
+        String list = "java.util.List<" + plan.value.type() + ">";
+        out.beginBlock("private void " + helper
+                + "(org.sjf4j.binding.StreamingParser parser, " + list + " result) throws java.io.IOException");
+        out.line(group + " groups = new " + group + "();");
+        out.line("java.util.ArrayList<" + state + "> states = new java.util.ArrayList<>();");
+        out.line("states.add(new " + state + "(" + plan.descendant + ", groups));");
+        out.line(visit + "(parser, states, false);");
+        out.line(flatten + "(groups, result);");
+        out.endBlock();
+    }
+
+    private void emitStateVisit(JavaWriter out, InputPathPlan plan, String visit,
+                                String childStates, String group, String state, String match) {
+        String config = reads.readConfigExpression();
+        out.beginBlock("private Object " + visit
+                + "(org.sjf4j.binding.StreamingParser parser, java.util.ArrayList<" + state
+                + "> states, boolean capture) throws java.io.IOException");
+        out.beginBlock("if (states.isEmpty())");
+        out.line("return capture ? parser.readRaw(" + config + ") : null;");
+        out.endBlock();
+        out.line("java.util.ArrayList<" + state + "> recursive = new java.util.ArrayList<>();");
+        out.line("java.util.ArrayList<" + state + "> selectors = new java.util.ArrayList<>();");
+        out.line("java.util.ArrayList<" + group + "> terminalGroups = new java.util.ArrayList<>();");
+        out.beginBlock("for (" + state + " state : states)");
+        out.line("int step = state.step;");
+        out.line(group + " group = state.group;");
+        out.beginBlock("while (" + descendantCondition(plan) + ")");
+        out.line("recursive.add(new " + state + "(step, group));");
+        out.line(group + " nested = new " + group + "();");
+        out.line("group.add(nested);");
+        out.line("group = nested;");
+        out.line("step++;");
+        out.endBlock();
+        out.beginBlock("if (step == " + plan.segments.length + ")");
+        out.line("terminalGroups.add(group);");
+        out.endBlock(" else {");
+        out.indent();
+        out.line("selectors.add(new " + state + "(step, group));");
+        out.dedent();
+        out.endBlock();
+        out.endBlock();
+
+        out.line("org.sjf4j.JsonType shape = parser.peek();");
+        out.beginBlock("if (!terminalGroups.isEmpty() && (shape.isObject() || shape.isArray()) && "
+                + scalarTarget(plan.value));
+        out.line("throw new org.sjf4j.exception.BindingException("
+                + JavaWriter.stringLiteral("Streaming Descendant requires a scalar selected value") + ");");
+        out.endBlock();
+        out.line(match + "[] matches = new " + match + "[terminalGroups.size()];");
+        out.beginBlock("for (int i = 0; i < matches.length; i++)");
+        out.line("matches[i] = new " + match + "(null);");
+        out.line("terminalGroups.get(i).add(matches[i]);");
+        out.endBlock();
+
+        out.beginBlock("if (!shape.isObject() && !shape.isArray())");
+        out.beginBlock("if (capture)");
+        out.line("Object raw = parser.readRaw(" + config + ");");
+        out.beginBlock("if (matches.length != 0)");
+        out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
+        out.beginBlock("for (" + match + " item : matches)");
+        out.line("item.value = bound;");
+        out.endBlock();
+        out.endBlock();
+        out.line("return raw;");
+        out.endBlock();
+        out.beginBlock("if (matches.length != 0)");
+        out.line("Object bound = " + reads.readExpression(plan.value, "parser") + ";");
+        out.beginBlock("for (" + match + " item : matches)");
+        out.line("item.value = bound;");
+        out.endBlock();
+        out.endBlock(" else {");
+        out.indent();
+        out.line("parser.skip();");
+        out.dedent();
+        out.endBlock();
+        out.line("return null;");
+        out.endBlock();
+
+        out.line("boolean captureContainer = capture || matches.length != 0;");
+        out.beginBlock("if (shape.isObject())");
+        out.line("java.util.LinkedHashMap<String, Object> raw = captureContainer ? new java.util.LinkedHashMap<>() : null;");
+        out.line("parser.beginObject();");
+        out.line("String name;");
+        out.beginBlock("while ((name = parser.nextName()) != null)");
+        out.line("java.util.ArrayList<" + state + "> next = "
+                + childStates + "(recursive, selectors, true, name, 0L);");
+        out.beginBlock("if (captureContainer)");
+        out.line("Object child = next.isEmpty() ? parser.readRaw(" + config + ") : "
+                + visit + "(parser, next, true);");
+        out.line("raw.put(name, child);");
+        out.endBlock(" else {");
+        out.indent();
+        out.beginBlock("if (next.isEmpty())");
+        out.line("parser.skip();");
+        out.endBlock(" else {");
+        out.indent();
+        out.line(visit + "(parser, next, false);");
+        out.dedent();
+        out.endBlock();
+        out.dedent();
+        out.endBlock();
+        out.endBlock();
+        out.beginBlock("if (matches.length != 0)");
+        out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
+        out.beginBlock("for (" + match + " item : matches)");
+        out.line("item.value = bound;");
+        out.endBlock();
+        out.endBlock();
+        out.line("return raw;");
+        out.endBlock(" else {");
+        out.indent();
+        out.line("java.util.ArrayList<Object> raw = captureContainer ? new java.util.ArrayList<>() : null;");
+        out.line("parser.beginArray();");
+        out.line("long index = 0L;");
+        out.beginBlock("while (parser.nextElement())");
+        out.line("java.util.ArrayList<" + state + "> next = "
+                + childStates + "(recursive, selectors, false, null, index);");
+        out.beginBlock("if (captureContainer)");
+        out.line("Object child = next.isEmpty() ? parser.readRaw(" + config + ") : "
+                + visit + "(parser, next, true);");
+        out.line("raw.add(child);");
+        out.endBlock(" else {");
+        out.indent();
+        out.beginBlock("if (next.isEmpty())");
+        out.line("parser.skip();");
+        out.endBlock(" else {");
+        out.indent();
+        out.line(visit + "(parser, next, false);");
+        out.dedent();
+        out.endBlock();
+        out.dedent();
+        out.endBlock();
+        out.line("index++;");
+        out.endBlock();
+        out.beginBlock("if (matches.length != 0)");
+        out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
+        out.beginBlock("for (" + match + " item : matches)");
+        out.line("item.value = bound;");
+        out.endBlock();
+        out.endBlock();
+        out.line("return raw;");
+        out.dedent();
+        out.endBlock();
+        out.endBlock();
+    }
+
+    private void emitChildStates(JavaWriter out, InputPathPlan plan, String helper, String state) {
+        out.beginBlock("private java.util.ArrayList<" + state + "> " + helper
+                + "(java.util.ArrayList<" + state + "> recursive, java.util.ArrayList<" + state
+                + "> selectors, boolean object, String name, long index)");
+        out.line("java.util.ArrayList<" + state + "> next = new java.util.ArrayList<>(recursive.size() + selectors.size());");
+        out.beginBlock("for (" + state + " active : recursive)");
+        out.line("next.add(new " + state + "(active.step, active.group));");
+        out.endBlock();
+        out.beginBlock("for (" + state + " active : selectors)");
+        out.beginBlock("switch (active.step)");
+        for (int i = plan.descendant + 1; i < plan.segments.length; i++) {
+            PathSegment step = plan.segments[i];
+            if (step instanceof PathSegment.Descendant) continue;
+            out.line("case " + i + ":");
+            out.indent();
+            if (step instanceof PathSegment.Name) {
+                out.beginBlock("if (object && !active.matched && "
+                        + JavaWriter.stringLiteral(((PathSegment.Name) step).name) + ".equals(name))");
+                out.line("active.matched = true;");
+                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
+                out.endBlock();
+            } else if (step instanceof PathSegment.Index) {
+                out.beginBlock("if (!object && index == " + ((PathSegment.Index) step).index + "L)");
+                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
+                out.endBlock();
+            } else if (step instanceof PathSegment.Wildcard) {
+                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
+            } else if (step instanceof PathSegment.Slice) {
+                out.beginBlock("if (" + arraySliceCondition((PathSegment.Slice) step) + ")");
+                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
+                out.endBlock();
+            }
+            out.line("break;");
+            out.dedent();
+        }
+        out.line("default:");
+        out.indent();
+        out.line("break;");
+        out.dedent();
+        out.endBlock();
+        out.endBlock();
+        out.line("return next;");
+        out.endBlock();
+    }
+
+    private void emitFlatten(JavaWriter out, InputPathPlan plan, String flatten, String group, String match) {
+        String list = "java.util.List<" + plan.value.type() + ">";
+        out.line("@SuppressWarnings(\"unchecked\")");
+        out.beginBlock("private void " + flatten + "(" + group + " groups, " + list + " result)");
+        out.beginBlock("for (Object item : groups)");
+        out.beginBlock("if (item instanceof " + group + ")");
+        out.line(flatten + "((" + group + ") item, result);");
+        out.endBlock(" else {");
+        out.indent();
+        out.line("result.add((" + plan.value.type() + ") ((" + match + ") item).value);");
+        out.dedent();
+        out.endBlock();
+        out.endBlock();
+        out.endBlock();
+    }
+
+    private static String descendantCondition(InputPathPlan plan) {
+        StringBuilder condition = new StringBuilder();
+        for (int i = plan.descendant; i < plan.segments.length; i++) {
+            if (!(plan.segments[i] instanceof PathSegment.Descendant)) continue;
+            if (condition.length() != 0) condition.append(" || ");
+            condition.append("step == ").append(i);
+        }
+        return condition.length() == 0 ? "false" : condition.toString();
+    }
+
+    private static String arraySliceCondition(PathSegment.Slice slice) {
+        long start = slice.start == null ? 0 : slice.start;
+        long stride = slice.step == null ? 1 : slice.step;
+        return "!object"
+                + (start == 0 ? "" : " && index >= " + start + "L")
+                + (slice.end == null ? "" : " && index < " + slice.end + "L")
+                + (stride == 1 ? "" : " && (index - " + start + "L) % " + stride + "L == 0");
     }
 }

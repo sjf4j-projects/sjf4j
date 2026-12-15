@@ -283,6 +283,27 @@ public class StreamingFindByPathTest {
             assertEquals(paths.descendantNames(nested), paths.descendantNames(nested.getBytes(StandardCharsets.UTF_8)));
             assertEquals(paths.descendantNames(nested), paths.descendantNames(
                     new ByteArrayInputStream(nested.getBytes(StandardCharsets.UTF_8))));
+            String multiple = """
+                    {"a":{"b":"outer","nested":{"a":{"b":"inner","deep":{"b":"deep"}}}},
+                     "other":{"a":{"b":"other"}}}
+                    """;
+            Object multipleRoot = new SimpleJsonBinder().readNode(multiple, Object.class);
+            assertEquals(JsonPath.parse("$..a..b").find(multipleRoot, String.class),
+                    paths.multipleDescendant(multiple));
+
+            String structures = "{\"a\":{\"x\":1,\"x\":2},\"b\":[3,{\"y\":4}]}";
+            assertEquals(Arrays.asList(Map.of("x", 2), List.of(3, Map.of("y", 4)),
+                            1, 2, 3, Map.of("y", 4), 4),
+                    paths.descendantObjects(structures));
+
+            String userLists = """
+                    {"users":[{"name":"A","age":1}],
+                     "nested":{"users":[{"name":"B","age":null}]}}
+                    """;
+            assertEquals(List.of(
+                            List.of(new User("A", OptionalInt.of(1))),
+                            List.of(new User("B", OptionalInt.empty()))),
+                    paths.descendantUserLists(userLists));
         }
     }
 
@@ -300,6 +321,9 @@ public class StreamingFindByPathTest {
         @FindByPath("$..*") List<String> descendantWildcard(@Input String input);
         @FindByPath("$.users..name") List<String> prefixedDescendant(@Input String input);
         @FindByPath("$..age") List<OptionalInt> descendantAges(@Input String input);
+        @FindByPath("$..a..b") List<String> multipleDescendant(@Input String input);
+        @FindByPath("$..*") List<Object> descendantObjects(@Input String input);
+        @FindByPath("$..users") List<List<User>> descendantUserLists(@Input String input);
         @GetByPath("$.users[{index}][{key}]") String dynamicName(@Input String input, int index, String key);
         @GetByPath("$.byName[{org}].name") String dynamicReader(Reader input, String org);
         @GetByPath("$.users[{JsonType}].name") String dynamicBytes(@Input byte[] input, int JsonType);
