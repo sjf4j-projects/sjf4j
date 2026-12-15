@@ -286,12 +286,14 @@ final class InputDescendantEmitter {
         out.endBlock();
         out.endBlock();
         out.endBlock();
-        out.beginBlock("if (matches.length != 0)");
-        out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
-        out.beginBlock("for (" + match + " item : matches)");
-        out.line("item.value = bound;");
-        out.endBlock();
-        out.endBlock();
+        if (!scalarTarget(plan.value)) {
+            out.beginBlock("if (matches.length != 0)");
+            out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
+            out.beginBlock("for (" + match + " item : matches)");
+            out.line("item.value = bound;");
+            out.endBlock();
+            out.endBlock();
+        }
         out.line("return raw;");
         out.endBlock(" else {");
         out.indent();
@@ -316,12 +318,14 @@ final class InputDescendantEmitter {
         out.endBlock();
         out.line("index++;");
         out.endBlock();
-        out.beginBlock("if (matches.length != 0)");
-        out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
-        out.beginBlock("for (" + match + " item : matches)");
-        out.line("item.value = bound;");
-        out.endBlock();
-        out.endBlock();
+        if (!scalarTarget(plan.value)) {
+            out.beginBlock("if (matches.length != 0)");
+            out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
+            out.beginBlock("for (" + match + " item : matches)");
+            out.line("item.value = bound;");
+            out.endBlock();
+            out.endBlock();
+        }
         out.line("return raw;");
         out.endBlock();
         out.endBlock();
