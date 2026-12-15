@@ -21,7 +21,7 @@ final class NavigatorCompiler {
     NavigatorCompiler(CompilationContext context, String engine, Format format, Backend backend, TypeNames names) {
         this.path = new PathCompiler(context);
         this.find = new FindCompiler(context, engine);
-        this.input = new InputPathCompiler(context, format, backend, names);
+        this.input = new InputPathCompiler(context, format, backend, names, find);
     }
 
     Collection<TypePlan> inputHelpers() {

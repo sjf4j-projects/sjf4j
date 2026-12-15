@@ -8,20 +8,26 @@ input traversal, result allocation and close are included.
 
 - 10 and 1024 KiB approximate JSON sizes, with eight selected User records
   and a large ignored array of the same User shape before or after them.
-- Scalar Get (`$.users[2].name`) and POJO Find (`$.users[*]`).
+- Scalar Get (`$.users[2].name`), POJO Find (`$.users[*]`), and simple
+  Descendant Find (`$..name`). All three use the same fixture; Descendant
+  returns every name in both users and padding as strings. Streaming Descendant
+  materializes the raw subtree at the first Descendant (the document root here)
+  and executes compiled Node navigation with fallback=true.
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
 - Streaming: Portable Streaming CompiledNavigator with fullScan=true.
 - Early: default fullScan=false, actual generated Get/Find; **different
-  document-consumption semantics** for malformed suffixes. Both select
-  the first occurrence of named members. Report Full / Early separately
+  document-consumption semantics** for malformed suffixes. Direct streaming
+  selects the first occurrence of named members. Report Full / Early separately
   from complete-document comparisons.
 
-The suite has 144 cases (six backends × two sizes × two positions × two
-queries × three implementations), 24 cases per backend.
+The suite has 192 cases: 24 direct Get/Find and eight simple Descendant
+cases per backend (32 total). Descendant has only full-consumption comparisons;
+Early adds no separate case because recursive search must finish the document.
 JMH trial setup checks all outputs against the expected fixture values.
 JSON only, six backends; YAML and byte/stream input measurements are separate
-future work. Find has fixed result cardinality (eight), so this measures
-sparse projection, not dense wildcard materialization.
+future work. POJO Find returns eight users; Descendant returns all names
+(107 at 10 KiB, 10702 at 1024 KiB), exercising dense scalar collection.
+The direct Get/Find cases still measure sparse projection.
 Quick is diagnostic; do not treat it as an accepted Full baseline.
 Raw results, allocation and hardware metadata are retained in Actions artifacts.
 

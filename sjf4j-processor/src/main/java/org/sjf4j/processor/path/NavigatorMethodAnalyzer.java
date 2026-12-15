@@ -49,11 +49,11 @@ final class NavigatorMethodAnalyzer {
 
         List<? extends VariableElement> parameters = method.getParameters();
         if (!parameters.isEmpty() && isStreamInput(parameters.get(0).asType())) {
-            return analyzeInput(method, generated, operation);
+            return analyzeInput(method, generated, operation, fallback);
         }
         for (VariableElement parameter : parameters) {
             if (parameter.getAnnotation(Input.class) != null) {
-                return analyzeInput(method, generated, operation);
+                return analyzeInput(method, generated, operation, fallback);
             }
         }
 
@@ -70,7 +70,7 @@ final class NavigatorMethodAnalyzer {
     }
 
     private NavigatorPlan analyzeInput(ExecutableElement method, GeneratedClass generated,
-                                       Operation operation) {
+                                       Operation operation, boolean fallback) {
         if (operation.kind == NavigatorPlan.Kind.PUT) {
             error(method, generated, "Streaming input is read-only; path modification is not supported");
             return null;
@@ -116,7 +116,7 @@ final class NavigatorMethodAnalyzer {
                 }
             }
         }
-        return NavigatorPlan.input(method, operation.kind, path, params);
+        return NavigatorPlan.input(method, operation.kind, path, params, fallback, operation.expression);
     }
 
     private boolean supportedInput(TypeMirror type) {

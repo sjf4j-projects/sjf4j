@@ -40,9 +40,11 @@ python3 - "$OUT/results.json" "$PROFILE" "$BACKEND" <<'PY' | tee "$OUT/report.md
 import json, math, sys
 path, profile, backend = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
-queries = ("name", "users")
+direct_queries = ("name", "users")
+queries = (*direct_queries, "descendant_names")
 impls = ("raw_runtime", "streaming")
-methods = [f"{q}_{impl}" for q in queries for impl in (*impls, "early")]
+methods = [f"{q}_{impl}" for q in queries for impl in impls]
+methods += [f"{q}_early" for q in direct_queries]
 expected = {(m, s, p) for m in methods for s in ("10", "1024") for p in ("head", "tail")}
 results = {}
 for row in rows:
@@ -87,7 +89,7 @@ print("| KiB | Position | Query | Full streaming µs/op | Early µs/op | Full / 
 print("|---:|---|---|---:|---:|---:|---:|---:|")
 for s in ("10","1024"):
     for p in ("head","tail"):
-        for q in queries:
+        for q in direct_queries:
             fm,em=f"{q}_streaming",f"{q}_early"
             full,early=score(fm,s,p),score(em,s,p)
             print(f"| {s} | {p} | {q} | {full:.3f} | {early:.3f} | {full/early:.2f}x | {alloc(fm,s,p):.0f} | {alloc(em,s,p):.0f} |")

@@ -7,6 +7,9 @@ on:
       - "scripts/benchmark-streaming-navigator.sh"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBackends.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathEmitter.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathCompiler.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/FindEmitter.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/FindCompiler.java"
       - "sjf4j-core/src/main/java/org/sjf4j/annotation/path/CompiledNavigator.java"
   workflow_dispatch:
     inputs:

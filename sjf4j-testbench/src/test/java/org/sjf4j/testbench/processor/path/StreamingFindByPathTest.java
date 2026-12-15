@@ -234,7 +234,7 @@ public class StreamingFindByPathTest {
             assertNull(paths.dynamicName(JSON, 9, "name"));
             assertNull(paths.dynamicName(JSON, 0, "missing"));
             assertNull(paths.dynamicName(JSON, 0, null));
-            assertThrows(NodeException.class, () -> paths.dynamicName(JSON, -1, "name"));
+            assertEquals("C", paths.dynamicName(JSON, -1, "name"));
             assertEquals("A", paths.dynamicName("{\"users\":[{\"name\":\"A\",\"name\":\"B\"}]}", 0, "name"));
             assertEquals("B", paths.dynamicReader(new StringReader(JSON), "b"));
             assertEquals("B", paths.dynamicBytes(JSON.getBytes(StandardCharsets.UTF_8), 1));
@@ -249,10 +249,142 @@ public class StreamingFindByPathTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void descendantsPreserveSelectorOrderAndOverlappingContinuations(Class<? extends Paths> type) {
+        String nested = """
+                {"early":{"users":[{"name":"inner-first"}]},
+                 "users":[{"users":[{"name":"deep"}],"name":"outer-first"},
+                          {"name":"outer-second"}],
+                 "name":"root","later":{"name":null}}
+                """;
+        Object root = new SimpleJsonBinder().readNode(nested, Object.class);
+        for (Class<? extends Paths> policy : List.of(type, fullScanType(type))) {
+            Paths paths = CompiledInstances.create(policy);
+            assertEquals(Arrays.asList("root", "inner-first", "outer-first", "deep", "outer-second", null),
+                    paths.descendantNames(nested));
+            assertEquals(List.of("outer-first", "outer-second", "inner-first", "deep"),
+                    paths.descendantUsers(nested));
+            assertEquals(JsonPath.parse("$..name").find(root, String.class), paths.descendantNames(nested));
+            assertEquals(JsonPath.parse("$..users[*].name").find(root, String.class), paths.descendantUsers(nested));
+            assertEquals(JsonPath.parse("$..[0].name").find(root, String.class), paths.descendantIndex(nested));
+            assertEquals(JsonPath.parse("$..[0:2:1].name").find(root, String.class), paths.descendantSlice(nested));
+            assertEquals(List.of("a", "b"), paths.descendantWildcard("[\"a\",\"b\"]"));
+            assertEquals(List.of("outer-first", "deep", "outer-second"), paths.prefixedDescendant(nested));
+            String duplicates = "{\"name\":\"first\",\"name\":\"ignored\",\"child\":{\"name\":\"nested\"}}";
+            Object duplicateRoot = new SimpleJsonBinder().readNode(duplicates, Object.class);
+            assertEquals(JsonPath.parse("$..name").find(duplicateRoot, String.class),
+                    paths.descendantNames(duplicates));
+            assertEquals(List.of(OptionalInt.empty(), OptionalInt.of(3)), paths.descendantAges(
+                    "{\"child\":{\"age\":3},\"age\":null}"));
+            assertEquals(List.of(), paths.descendantNames("null"));
+            assertEquals(List.of(), paths.descendantNames("[0,1]"));
+            assertThrows(NodeException.class, () -> paths.descendantNames("{\"name\":{}}"));
+            assertThrows(NodeException.class, () -> paths.descendantNames("{\"name\":\"a\",\"tail\":[1,"));
+            assertEquals(paths.descendantNames(nested), paths.descendantNames(new StringReader(nested)));
+            assertEquals(paths.descendantNames(nested), paths.descendantNames(nested.getBytes(StandardCharsets.UTF_8)));
+            assertEquals(paths.descendantNames(nested), paths.descendantNames(
+                    new ByteArrayInputStream(nested.getBytes(StandardCharsets.UTF_8))));
+            String books = """
+                    {"books":[
+                      {"name":{"title":"outer","nested":{"title":"nested"}}},
+                      {"name":{"details":{"title":"second"}}}
+                    ]}
+                    """;
+            Object booksRoot = new SimpleJsonBinder().readNode(books, Object.class);
+            assertEquals(JsonPath.parse("$.books..name..title").find(booksRoot, String.class),
+                    paths.multipleDescendant(books));
+
+            String structures = "{\"a\":{\"x\":1},\"b\":[3,{\"y\":4}]}";
+            assertEquals(Arrays.asList(Map.of("x", 1), List.of(3, Map.of("y", 4)),
+                            1, 3, Map.of("y", 4), 4),
+                    paths.descendantObjects(structures));
+
+            String multiStructures = "{\"a\":{\"b\":{\"v\":1,\"nested\":{\"a\":{\"b\":{\"v\":2}}}}}}";
+            Object multiStructuresRoot = new SimpleJsonBinder().readNode(multiStructures, Object.class);
+            assertEquals(JsonPath.parse("$..a..b").find(multiStructuresRoot, Map.class),
+                    paths.multipleDescendantObjects(multiStructures));
+
+            String userLists = """
+                    {"users":[{"name":"A","age":1}],
+                     "nested":{"users":[{"name":"B","age":null}]}}
+                    """;
+            assertEquals(List.of(
+                            List.of(new User("A", OptionalInt.of(1))),
+                            List.of(new User("B", OptionalInt.empty()))),
+                    paths.descendantUserLists(userLists));
+
+            // Node selection order, not parser event order. The root users
+            // array is selected before descending into the earlier sibling.
+            String earlierNested = "{\"nested\":{\"users\":[{\"name\":\"B\",\"age\":2}]},"
+                    + "\"users\":[{\"name\":\"A\",\"age\":1}]}";
+            assertEquals(List.of(
+                            List.of(new User("A", OptionalInt.of(1))),
+                            List.of(new User("B", OptionalInt.of(2)))),
+                    paths.descendantUserLists(earlierNested));
+            String groups = "{\"ignored\":{\"users\":[{\"name\":\"ignored\"}]},"
+                    + "\"groups\":[{\"nested\":{\"users\":[{\"name\":\"B\",\"age\":2}]},"
+                    + "\"users\":[{\"name\":\"A\",\"age\":1}]},"
+                    + "{\"users\":[{\"name\":\"C\",\"age\":3}]}]}";
+            assertEquals(List.of(
+                            List.of(new User("A", OptionalInt.of(1))),
+                            List.of(new User("B", OptionalInt.of(2))),
+                            List.of(new User("C", OptionalInt.of(3)))),
+                    paths.groupUserLists(groups));
+            assertEquals(List.of(), paths.groupUserLists("{\"groups\":[null,1,{}]}"));
+        }
+    }
+
+    @Test
+    void descendantFallbackUsesRawDuplicateMemberSemantics() {
+        Paths paths = CompiledInstances.create(SimplePaths.class);
+        String json = "{\"a\":{\"x\":1,\"x\":2}}";
+        Object raw = new SimpleJsonBinder().readNode(json, Object.class);
+        assertEquals(JsonPath.parse("$..*").find(raw, Object.class), paths.descendantObjects(json));
+        assertEquals(Arrays.asList(Map.of("x", 2), 2), paths.descendantObjects(json));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void compiledSuffixSupportsUnionFilterAndNonForwardSelectors(Class<? extends Paths> type) {
+        Paths paths = CompiledInstances.create(type);
+        String json = "{\"users\":[{\"name\":\"A\",\"age\":1},{\"name\":\"B\",\"age\":2},"
+                + "{\"name\":\"C\",\"age\":3}],\"min\":2}";
+        Object root = new SimpleJsonBinder().readNode(json, Object.class);
+        assertEquals(List.of("C", "A", "C"), paths.unionNames(json));
+        assertEquals(List.of("C"), paths.lastName(json));
+        assertEquals(List.of("B", "C"), paths.tailNames(json));
+        assertEquals(List.of("C", "B", "A"), paths.reverseNames(json));
+        assertEquals(JsonPath.parse("$.users[?(@.age > 1)].name").find(root, String.class),
+                paths.filteredNames(json));
+        assertEquals(List.of("C"), paths.rootFilteredNames(json));
+    }
+
     record User(String name, OptionalInt age) {}
     record Envelope(List<User> users) {}
 
     interface Paths {
+        @FindByPath("$.users[2,0,2].name") List<String> unionNames(@Input String input);
+        @FindByPath("$.users[-1].name") List<String> lastName(@Input String input);
+        @FindByPath("$.users[-2:].name") List<String> tailNames(@Input String input);
+        @FindByPath("$.users[::-1].name") List<String> reverseNames(@Input String input);
+        @FindByPath("$.users[?(@.age > 1)].name") List<String> filteredNames(@Input String input);
+        @FindByPath("$.users[?(@.age > $.min)].name") List<String> rootFilteredNames(@Input String input);
+        @FindByPath("$..name") List<String> descendantNames(@Input String input);
+        @FindByPath("$..name") List<String> descendantNames(@Input byte[] input);
+        @FindByPath("$..name") List<String> descendantNames(Reader input);
+        @FindByPath("$..name") List<String> descendantNames(InputStream input);
+        @FindByPath("$..users[*].name") List<String> descendantUsers(@Input String input);
+        @FindByPath("$..[0].name") List<String> descendantIndex(@Input String input);
+        @FindByPath("$..[0:2:1].name") List<String> descendantSlice(@Input String input);
+        @FindByPath("$..*") List<String> descendantWildcard(@Input String input);
+        @FindByPath("$.users..name") List<String> prefixedDescendant(@Input String input);
+        @FindByPath("$..age") List<OptionalInt> descendantAges(@Input String input);
+        @FindByPath("$.books..name..title") List<String> multipleDescendant(@Input String input);
+        @FindByPath("$..a..b") List<Map<String, Object>> multipleDescendantObjects(@Input String input);
+        @FindByPath("$..*") List<Object> descendantObjects(@Input String input);
+        @FindByPath("$..users") List<List<User>> descendantUserLists(@Input String input);
+        @FindByPath("$.groups[*]..users") List<List<User>> groupUserLists(@Input String input);
         @GetByPath("$.users[{index}][{key}]") String dynamicName(@Input String input, int index, String key);
         @GetByPath("$.byName[{org}].name") String dynamicReader(Reader input, String org);
         @GetByPath("$.users[{JsonType}].name") String dynamicBytes(@Input byte[] input, int JsonType);
@@ -286,49 +418,49 @@ public class StreamingFindByPathTest {
         @FindByPath("$.users[*].name") List<String> nodeNames(Envelope root);
     }
 
-    @CompiledNavigator(backend = Backend.JACKSON2)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2)
     interface Jackson2Paths extends Paths {}
-    @CompiledNavigator(backend = Backend.JACKSON3)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3)
     interface Jackson3Paths extends Paths {}
-    @CompiledNavigator(backend = Backend.GSON)
+    @CompiledNavigator(fallback = true, backend = Backend.GSON)
     interface GsonPaths extends Paths {}
-    @CompiledNavigator(backend = Backend.FASTJSON2)
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2)
     interface Fastjson2Paths extends Paths {}
-    @CompiledNavigator(backend = Backend.JSONP)
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP)
     interface JsonpPaths extends Paths {}
-    @CompiledNavigator(backend = Backend.SIMPLE)
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE)
     interface SimplePaths extends Paths {}
-    @CompiledNavigator(format = Format.YAML, backend = Backend.SNAKE)
+    @CompiledNavigator(fallback = true, format = Format.YAML, backend = Backend.SNAKE)
     interface SnakePaths extends Paths {}
-    @CompiledNavigator
+    @CompiledNavigator(fallback = true)
     interface AutoPaths extends Paths {}
-    @CompiledNavigator(format = Format.YAML)
+    @CompiledNavigator(fallback = true, format = Format.YAML)
     interface AutoYamlPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, fullScan = true)
     interface Jackson2FullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.JACKSON3, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, fullScan = true)
     interface Jackson3FullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.GSON, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.GSON, fullScan = true)
     interface GsonFullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.FASTJSON2, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, fullScan = true)
     interface Fastjson2FullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.JSONP, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP, fullScan = true)
     interface JsonpFullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.SIMPLE, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, fullScan = true)
     interface SimpleFullPaths extends Paths {}
 
-    @CompiledNavigator(format = Format.YAML, backend = Backend.SNAKE, fullScan = true)
+    @CompiledNavigator(fallback = true, format = Format.YAML, backend = Backend.SNAKE, fullScan = true)
     interface SnakeFullPaths extends Paths {}
 
-    @CompiledNavigator(fullScan = true)
+    @CompiledNavigator(fallback = true, fullScan = true)
     interface AutoFullPaths extends Paths {}
 
-    @CompiledNavigator(format = Format.YAML, fullScan = true)
+    @CompiledNavigator(fallback = true, format = Format.YAML, fullScan = true)
     interface AutoYamlFullPaths extends Paths {}
 }

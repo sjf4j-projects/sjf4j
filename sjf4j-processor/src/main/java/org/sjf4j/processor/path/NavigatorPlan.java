@@ -41,9 +41,9 @@ final class NavigatorPlan {
     }
 
     static NavigatorPlan input(ExecutableElement method, Kind operation, JsonPath path,
-                               Map<String, VariableElement> parameters) {
+                               Map<String, VariableElement> parameters, boolean fallback, String expression) {
         return new NavigatorPlan(operation == Kind.GET ? Kind.INPUT_GET : Kind.INPUT_FIND,
-                method, null, false, null, null, new Input(path, parameters));
+                method, expression, fallback, null, null, new Input(path, parameters));
     }
 
     static final class Input {

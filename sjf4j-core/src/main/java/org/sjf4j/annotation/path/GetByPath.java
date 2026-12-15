@@ -26,7 +26,10 @@ import java.lang.annotation.Target;
  * Index and Param paths and binds the
  * selected value directly to the declared return type using compiled streaming
  * reads. Additional String key and int index parameters use the same placeholders
- * as node navigation. Negative runtime indexes are rejected; a null key matches
+ * as node navigation. With {@link CompiledNavigator#fallback()} enabled, negative
+ * indexes materialize the current subtree and execute the remaining path on raw
+ * OBNT. Otherwise static negative indexes fail compilation and negative runtime
+ * indexes fail at execution. A null key matches
  * no member. The format and backend are configured by {@link CompiledNavigator}.
  * Use {@link FindByPath} for multi-target selectors. By default the query
  * stops when decided; {@link CompiledNavigator#fullScan()} consumes the

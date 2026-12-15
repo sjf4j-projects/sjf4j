@@ -124,6 +124,89 @@ class InputNavigatorProcessorTest {
     }
 
     @Test
+    void descendantReusesNodeTraversalAtLocalBoundary() throws Exception {
+        compile("SIMPLE", false, true,
+                "@FindByPath(\"$..name\") java.util.List<String> scalar(@Input String json);\n" +
+                "@FindByPath(\"$.books..name..title\") java.util.List<String> complex(@Input String json);\n" +
+                "@FindByPath(\"$.books..users\") java.util.List<Object> structured(@Input String json);", true);
+        String generated = new String(Files.readAllBytes(dir.resolve("testcase/Paths_Impl.java")), StandardCharsets.UTF_8);
+        assertFalse(generated.contains("visitInputDescendant"), generated);
+        assertTrue(generated.contains("findInputNode"), generated);
+        assertTrue(generated.contains(".readRaw("), generated);
+        assertTrue(generated.contains(".skip()"), generated);
+        assertFalse(generated.contains("InputDescendantState"), generated);
+        assertFalse(generated.contains("JsonPath.parse"), generated);
+        try (URLClassLoader loader = loader()) {
+            Object nav = implementation(loader);
+            assertEquals(Arrays.asList("A", "B"), call(nav, "scalar", String.class,
+                    "{\"child\":{\"name\":\"B\"},\"name\":\"A\"}"));
+            assertEquals(Arrays.asList("A", "B"), call(nav, "complex", String.class,
+                    "{\"ignored\":{\"name\":{\"title\":\"X\"}},\"books\":[{\"name\":{\"title\":\"A\"}},"
+                            + "{\"name\":{\"title\":\"B\"}}]}"));
+            assertEquals(Collections.emptyList(), call(nav, "structured", String.class, "{\"books\":null}"));
+        }
+    }
+
+    @Test
+    void findMaterializesOnlyAtFirstUnsupportedStreamingSelector() throws Exception {
+        compile("SIMPLE", false, true,
+                "@FindByPath(\"$.a[2,0,2]\") java.util.List<String> union(@Input String json);\n" +
+                "@FindByPath(\"$.a[-1]\") java.util.List<String> last(@Input String json);\n" +
+                "@FindByPath(\"$.a[-2:]\") java.util.List<String> tail(@Input String json);\n" +
+                "@FindByPath(\"$.a[::-1]\") java.util.List<String> reverse(@Input String json);\n" +
+                "@FindByPath(\"$.a[?(@.age > 1)].name\") java.util.List<String> filter(@Input String json);\n" +
+                "@FindByPath(\"$.a[?(@.age > $.min)].name\") java.util.List<String> rooted(@Input String json);", true);
+        String source = new String(Files.readAllBytes(dir.resolve("testcase/Paths_Impl.java")), StandardCharsets.UTF_8);
+        assertTrue(source.contains(".readRaw("), source);
+        assertTrue(source.contains(".skip()"), source);
+        assertFalse(source.contains("JsonPath.parse("), source);
+        try (URLClassLoader loader = loader()) {
+            Object nav = implementation(loader);
+            String json = "{\"a\":[\"A\",\"B\",\"C\"],\"ignored\":[1,2]}";
+            assertEquals(Arrays.asList("C", "A", "C"), call(nav, "union", String.class, json));
+            assertEquals(Collections.singletonList("C"), call(nav, "last", String.class, json));
+            assertEquals(Arrays.asList("B", "C"), call(nav, "tail", String.class, json));
+            assertEquals(Arrays.asList("C", "B", "A"), call(nav, "reverse", String.class, json));
+            String objects = "{\"a\":[{\"age\":1,\"name\":\"A\"},{\"age\":3,\"name\":\"B\"}],\"min\":2}";
+            assertEquals(Collections.singletonList("B"), call(nav, "filter", String.class, objects));
+            assertEquals(Collections.singletonList("B"), call(nav, "rooted", String.class, objects));
+        }
+    }
+
+    @Test
+    void negativeGetUsesRawSuffixOnlyWhenEnabled() throws Exception {
+        compile("SIMPLE", false, true,
+                "@GetByPath(\"$.a[-1].name\") String last(@Input String json);\n" +
+                "@GetByPath(\"$.a[{i}][{key}]\") String dynamic(@Input String json, int i, String key);\n" +
+                "@GetByPath(\"$.a[-1]\") java.util.OptionalInt optional(@Input String json);\n" +
+                "@GetByPath(\"$.a[-1]\") int primitive(@Input String json);", true);
+        try (URLClassLoader loader = loader()) {
+            Object nav = implementation(loader);
+            String json = "{\"a\":[{\"name\":\"A\"},{\"name\":\"B\"}]}";
+            assertEquals("B", call(nav, "last", String.class, json));
+            java.lang.reflect.Method dynamic = nav.getClass().getMethod("dynamic", String.class, int.class, String.class);
+            assertEquals("A", dynamic.invoke(nav, json, 0, "name"));
+            assertEquals("B", dynamic.invoke(nav, json, -1, "name"));
+            assertNull(dynamic.invoke(nav, json, -3, "name"));
+            assertEquals(java.util.OptionalInt.empty(), call(nav, "optional", String.class, "{\"a\":[null]}"));
+            assertNull(call(nav, "optional", String.class, "{\"a\":[]}"));
+            assertEquals(7, call(nav, "primitive", String.class, "{\"a\":[7]}"));
+            assertThrows(InvocationTargetException.class, () -> call(nav, "primitive", String.class, "{\"a\":[null]}"));
+        }
+    }
+
+    @Test
+    void materializingSelectorsRequireExplicitFallback() throws Exception {
+        String diagnostics = compile("SIMPLE",
+                "@FindByPath(\"$..name\") java.util.List<String> names(@Input String json);\n" +
+                "@FindByPath(\"$[1,0]\") java.util.List<String> union(@Input String json);\n" +
+                "@FindByPath(\"$[?(@.age > 1)]\") java.util.List<Object> filter(@Input String json);\n" +
+                "@FindByPath(\"$[::-1]\") java.util.List<String> reverse(@Input String json);\n" +
+                "@GetByPath(\"$[-1]\") String last(@Input String json);", false);
+        assertTrue(diagnostics.contains("@CompiledNavigator(fallback=true)"), diagnostics);
+    }
+
+    @Test
     void rejectsInvalidInputSignaturesAndSelectors() throws Exception {
         String messages = compile("SIMPLE",
                 "@GetByPath(\"$.name\") String wrong(@Input int json);\n" +
@@ -132,17 +215,14 @@ class InputNavigatorProcessorTest {
                 "@GetByPath(\"$[{index}]\") String wrongParam(@Input String json, long index);\n" +
                 "@GetByPath(\"$[{index}]\") String missingParam(@Input String json);\n" +
                 "@FindByPath(\"$[{index}]\") java.util.List<String> findParam(@Input String json, int index);\n" +
+                "@FindByPath(\"$[{index}]\") java.util.List<String> unboundFindParam(@Input String json);\n" +
                 "@GetByPath(\"$.name\") void missingReturn(@Input String json);\n" +
                 "@PutByPath(\"$.name\") String put(@Input String json, String value);\n" +
                 "@PutByPath(\"$.name\") String putReader(java.io.Reader json, String value);\n" +
                 "@GetByPath(\"$.name\") String extraStream(java.io.InputStream json, int index);\n" +
                 "@FindByPath(\"$.users[*]\") String findWrong(@Input String json);\n" +
                 "@FindByPath(\"$.users[*]\") java.util.List<? extends String> findWildcardType(@Input String json);\n" +
-                "@FindByPath(\"$.users[-1:]\") java.util.List<String> negativeSlice(@Input String json);\n" +
-                "@FindByPath(\"$.users[:2:-1]\") java.util.List<String> reverseSlice(@Input String json);\n" +
                 "@FindByPath(\"$.users[:2:0]\") java.util.List<String> zeroSlice(@Input String json);\n" +
-                "@FindByPath(\"$.users[0,1]\") java.util.List<String> union(@Input String json);\n" +
-                "@FindByPath(\"$..name\") java.util.List<String> descendant(@Input String json);\n" +
                 "@GetByPath(\"$.users[-1]\") String negative(@Input String json);\n" +
                 "@GetByPath(\"$.users[*]\") String wildcard(@Input String json);\n" +
                 "@GetByPath(\"$\" ) String root(@Input String json);\n" +
@@ -158,10 +238,9 @@ class InputNavigatorProcessorTest {
                 "Streaming input is read-only",
                 "Streaming input @FindByPath return type must be List<T>",
                 "Streaming input @FindByPath return List element type is not writable",
-                "Streaming input slices require nonnegative bounds and a positive step",
                 "slice step cannot be 0",
-                "Streaming input @FindByPath supports only Name, nonnegative Index, Wildcard and forward Slice paths",
-                "Streaming input does not support negative array indexes",
+                "Streaming input @FindByPath supports only Name, Index, Wildcard, Slice, Descendant, Union and Filter paths",
+                "use @CompiledNavigator(fallback=true)",
                 "Streaming input supports only Name and nonnegative Index paths",
                 "Streaming input requires a non-root path")) {
             assertTrue(messages.contains(expected), messages);
@@ -217,8 +296,6 @@ class InputNavigatorProcessorTest {
                 import java.util.List;
                 @CompiledNavigator(backend=Backend.SIMPLE, fallback=true)
                 public interface Unsupported {
-                    @FindByPath("$.users[?(@.age > 1)]") List<Object> filter(@Input String json);
-                    @FindByPath("$..name") List<String> descendant(@Input String json);
                     @FindByPath("$[{index}]") List<Object> param(@Input String json);
                 }
                 """));
@@ -271,11 +348,15 @@ class InputNavigatorProcessorTest {
     }
 
     private String compile(String backend, boolean fullScan, String methods, boolean expected) throws Exception {
+        return compile(backend, fullScan, false, methods, expected);
+    }
+
+    private String compile(String backend, boolean fullScan, boolean fallback, String methods, boolean expected) throws Exception {
         Path source = dir.resolve("Paths.java");
         Files.write(source, ("package testcase;\n" +
                 "import org.sjf4j.annotation.*;\n" +
                 "import org.sjf4j.annotation.path.*;\n" +
-                "@CompiledNavigator(backend = Backend." + backend + ", fullScan = " + fullScan + ")\n" +
+                "@CompiledNavigator(backend = Backend." + backend + ", fullScan = " + fullScan + ", fallback = " + fallback + ")\n" +
                 "public interface Paths {\n" + methods + "\n}\n").getBytes(StandardCharsets.UTF_8));
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();

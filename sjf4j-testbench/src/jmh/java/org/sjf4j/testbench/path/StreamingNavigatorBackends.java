@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit;
 public class StreamingNavigatorBackends {
     private static final String GET_NAME = "$.users[2].name";
     private static final String FIND_USERS = "$.users[*]";
+    private static final String FIND_DESCENDANT_NAMES = "$..name";
+    private static final String PADDING_NAME = "unselected-payload-abcdefghijklmnopqrstuvwxyz";
 
     public record User(int id, String name, List<String> tags) {}
 
@@ -35,40 +37,44 @@ public class StreamingNavigatorBackends {
         @FindByPath(FIND_USERS) List<User> users(@Input String json);
     }
 
-    @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
-    public interface JACKSON2Paths extends InputPaths {}
+    public interface FullInputPaths extends InputPaths {
+        @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(@Input String json);
+    }
 
-    @CompiledNavigator(backend = Backend.JACKSON2)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, fullScan = true)
+    public interface JACKSON2Paths extends FullInputPaths {}
+
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2)
     public interface JACKSON2EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(backend = Backend.JACKSON3, fullScan = true)
-    public interface JACKSON3Paths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, fullScan = true)
+    public interface JACKSON3Paths extends FullInputPaths {}
 
-    @CompiledNavigator(backend = Backend.JACKSON3)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3)
     public interface JACKSON3EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(backend = Backend.FASTJSON2, fullScan = true)
-    public interface FASTJSON2Paths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, fullScan = true)
+    public interface FASTJSON2Paths extends FullInputPaths {}
 
-    @CompiledNavigator(backend = Backend.FASTJSON2)
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2)
     public interface FASTJSON2EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(backend = Backend.GSON, fullScan = true)
-    public interface GSONPaths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.GSON, fullScan = true)
+    public interface GSONPaths extends FullInputPaths {}
 
-    @CompiledNavigator(backend = Backend.GSON)
+    @CompiledNavigator(fallback = true, backend = Backend.GSON)
     public interface GSONEarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(backend = Backend.JSONP, fullScan = true)
-    public interface JSONPPaths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP, fullScan = true)
+    public interface JSONPPaths extends FullInputPaths {}
 
-    @CompiledNavigator(backend = Backend.JSONP)
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP)
     public interface JSONPEarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(backend = Backend.SIMPLE, fullScan = true)
-    public interface SIMPLEPaths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, fullScan = true)
+    public interface SIMPLEPaths extends FullInputPaths {}
 
-    @CompiledNavigator(backend = Backend.SIMPLE)
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE)
     public interface SIMPLEEarlyPaths extends InputPaths {}
 
     @State(Scope.Thread)
@@ -84,9 +90,9 @@ public class StreamingNavigatorBackends {
 
         String json;
         Binder<?, ?> binder;
-        InputPaths streaming;
+        FullInputPaths streaming;
         InputPaths early;
-        JsonPath getName, findUsers;
+        JsonPath getName, findUsers, findDescendantNames;
 
         @Setup(Level.Trial)
         public void setup() throws IOException {
@@ -125,6 +131,7 @@ public class StreamingNavigatorBackends {
             }
             getName = JsonPath.parse(GET_NAME);
             findUsers = JsonPath.parse(FIND_USERS);
+            findDescendantNames = JsonPath.parse(FIND_DESCENDANT_NAMES);
 
             List<User> users = new ArrayList<>();
             StringBuilder selected = new StringBuilder("[");
@@ -150,17 +157,29 @@ public class StreamingNavigatorBackends {
                     b.users_streaming(this), b.users_early(this))) {
                 require(users, actual);
             }
+            List<String> expectedNames = new ArrayList<>();
+            List<String> paddingNames = java.util.Collections.nCopies(
+                    paddingCount("users", selected.toString(), sizeKb), PADDING_NAME);
+            if (position.equals("tail")) expectedNames.addAll(paddingNames);
+            for (User user : users) expectedNames.add(user.name());
+            if (position.equals("head")) expectedNames.addAll(paddingNames);
+            require(expectedNames, b.descendant_names_raw_runtime(this));
+            require(expectedNames, b.descendant_names_streaming(this));
         }
 
         static String rootJson(String key, String selected, int sizeKb, String position) {
-            String filler = userJson(999, "unselected-payload-abcdefghijklmnopqrstuvwxyz");
-            int count = Math.max(1, (sizeKb * 1024 - selected.length() - key.length() - 19)
-                    / (filler.length() + 1));
+            String filler = userJson(999, PADDING_NAME);
+            int count = paddingCount(key, selected, sizeKb);
             String padding = "[" + (filler + ",").repeat(count - 1) + filler + "]";
             String target = "\"" + key + "\":" + selected;
             return position.equals("head")
                     ? "{" + target + ",\"padding\":" + padding + "}"
                     : "{\"padding\":" + padding + "," + target + "}";
+        }
+
+        private static int paddingCount(String key, String selected, int sizeKb) {
+            return Math.max(1, (sizeKb * 1024 - selected.length() - key.length() - 19)
+                    / (userJson(999, PADDING_NAME).length() + 1));
         }
 
         static String userJson(int id, String name) {
@@ -186,6 +205,14 @@ public class StreamingNavigatorBackends {
     }
     @Benchmark public List<User> users_streaming(Data d) {
         return d.streaming.users(d.json);
+    }
+
+    @Benchmark public List<String> descendant_names_raw_runtime(Data d) {
+        return d.findDescendantNames.find(d.binder.readNode(d.json, Object.class), String.class);
+    }
+
+    @Benchmark public List<String> descendant_names_streaming(Data d) {
+        return d.streaming.descendantNames(d.json);
     }
 
     @Benchmark public String name_early(Data d) {

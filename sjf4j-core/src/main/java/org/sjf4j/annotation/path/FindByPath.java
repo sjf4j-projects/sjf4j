@@ -29,14 +29,21 @@ import java.lang.annotation.Target;
  * {@link org.sjf4j.annotation.Input}; Reader and InputStream are recognized
  * automatically. JSONPath root ($) selects the entire document as one element.
  * Non-root JSON Pointer is supported for single-target lists.
- * JSONPath Name, nonnegative Index, Wildcard and forward
- * Slice (nonnegative bounds, positive step) selectors may be composed.
- * Each match is bound directly to the List element type. Missing branches
- * contribute no element; explicit null is decoded according to the target
- * type. Object wildcards follow input member order (including duplicate
- * occurrences); named selection uses the first occurrence regardless of
- * {@link CompiledNavigator#fullScan()}. Unsupported
- * selectors fail at compile time regardless of fallback.</p>
+ * JSONPath Name, nonnegative Index, Wildcard and forward Slice with
+ * nonnegative bounds use direct streaming. The first Descendant, Union,
+ * Filter, negative Index or other Slice materializes the current subtree
+ * as raw OBNT and executes the remaining path with generated Node navigation.
+ * These materialization boundaries require {@link CompiledNavigator#fallback()}
+ * to be enabled. Filters referencing the document root require root materialization.
+ * Only predicates supported by compiled Node navigation without runtime
+ * predicate fallback are supported here.
+ * Matches are bound to the List element type; missing branches contribute
+ * no element and explicit null is decoded according to the target type.
+ * Direct streaming wildcards visit every member occurrence and named
+ * selection uses the first occurrence. Within a materialized subtree,
+ * selection follows raw OBNT duplicate-key semantics. Both policies retain
+ * the same selection semantics regardless of {@link CompiledNavigator#fullScan()}.
+ * Unsupported selectors fail at compile time regardless of fallback.</p>
  *
  * <pre>{@code
  * @CompiledNavigator

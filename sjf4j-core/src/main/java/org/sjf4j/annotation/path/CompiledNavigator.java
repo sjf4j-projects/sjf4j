@@ -56,13 +56,18 @@ public @interface CompiledNavigator {
 
     /**
      * Scan the entire serialized document instead of stopping when the query
-     * is decided. Both modes select the first occurrence of named members.
+     * is decided. Both modes select the first occurrence of named members in
+     * the streaming prefix; materialized subtrees follow raw OBNT semantics.
      * Full scanning checks document termination; the default does not check
      * unconsumed suffixes. Both may read ahead from caller-owned inputs.
      * Does not affect node navigation.
      */
     boolean fullScan() default false;
 
-    /** Allows unsupported @FindByPath predicates to use a cached runtime FilterExpr. */
+    /**
+     * Allows serialized input navigation to materialize a subtree for selectors
+     * that cannot be executed directly by streaming. For node Find, also allows
+     * unsupported predicates to use a cached runtime FilterExpr.
+     */
     boolean fallback() default false;
 }
