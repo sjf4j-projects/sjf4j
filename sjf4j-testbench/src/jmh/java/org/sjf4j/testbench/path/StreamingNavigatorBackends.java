@@ -2,6 +2,8 @@ package org.sjf4j.testbench.path;
 
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.TypeReference;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Input;
 import org.sjf4j.annotation.binding.CompiledBinder;
@@ -11,6 +13,7 @@ import org.sjf4j.annotation.path.FindByPath;
 import org.sjf4j.annotation.path.GetByPath;
 import org.sjf4j.binding.Binder;
 import org.sjf4j.path.JsonPath;
+import org.sjf4j.node.NodeMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +34,9 @@ public class StreamingNavigatorBackends {
     private static final String GET_USER = "$.users[2]";
     private static final String FIND_NAMES = "$.users[*].name";
     private static final String FIND_USERS = "$.users[*]";
+    private static final String FIND_DESCENDANT_NAMES = "$..users..name";
+    private static final String FIND_DESCENDANT_USERS = "$..users";
+    private static final TypeReference<List<User>> USER_LIST_TYPE = new TypeReference<>() {};
 
     public record User(int id, String name, List<String> tags) {}
     public record Root(List<User> users, List<User> padding) {}
@@ -40,6 +46,8 @@ public class StreamingNavigatorBackends {
         @GetByPath(GET_USER) User user(@Input String json);
         @FindByPath(FIND_NAMES) List<String> names(@Input String json);
         @FindByPath(FIND_USERS) List<User> users(@Input String json);
+        @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(@Input String json);
+        @FindByPath(FIND_DESCENDANT_USERS) List<List<User>> descendantUsers(@Input String json);
     }
 
     public interface RootRead {
@@ -52,6 +60,8 @@ public class StreamingNavigatorBackends {
         @GetByPath(GET_USER) User user(Root root);
         @FindByPath(FIND_NAMES) List<String> names(Root root);
         @FindByPath(FIND_USERS) List<User> users(Root root);
+        @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(Root root);
+        @FindByPath(FIND_DESCENDANT_USERS) List<List<User>> descendantUsers(Root root);
     }
 
     @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
@@ -125,7 +135,7 @@ public class StreamingNavigatorBackends {
         InputPaths streaming;
         InputPaths early;
         NodePaths node;
-        JsonPath getName, getUser, findNames, findUsers;
+        JsonPath getName, getUser, findNames, findUsers, findDescendantNames, findDescendantUsers;
 
         @Setup(Level.Trial)
         public void setup() throws IOException {
@@ -173,6 +183,8 @@ public class StreamingNavigatorBackends {
             getUser = JsonPath.parse(GET_USER);
             findNames = JsonPath.parse(FIND_NAMES);
             findUsers = JsonPath.parse(FIND_USERS);
+            findDescendantNames = JsonPath.parse(FIND_DESCENDANT_NAMES);
+            findDescendantUsers = JsonPath.parse(FIND_DESCENDANT_USERS);
 
             List<User> users = new ArrayList<>();
             List<String> names = new ArrayList<>();
@@ -207,6 +219,17 @@ public class StreamingNavigatorBackends {
             for (Object actual : List.of(b.users_raw_runtime(this), b.users_typed_runtime(this),
                     b.users_typed_compiled(this), b.users_streaming(this), b.users_early(this))) {
                 require(users, actual);
+            }
+            for (Object actual : List.of(b.descendant_names_raw_runtime(this),
+                    b.descendant_names_typed_runtime(this), b.descendant_names_typed_compiled(this),
+                    b.descendant_names_streaming(this), b.descendant_names_early(this))) {
+                require(names, actual);
+            }
+            List<List<User>> descendantUsers = List.of(users);
+            for (Object actual : List.of(b.descendant_users_raw_runtime(this),
+                    b.descendant_users_typed_runtime(this), b.descendant_users_typed_compiled(this),
+                    b.descendant_users_streaming(this), b.descendant_users_early(this))) {
+                require(descendantUsers, actual);
             }
         }
 
@@ -299,4 +322,48 @@ public class StreamingNavigatorBackends {
     @Benchmark public List<User> users_early(Data d) {
         return d.early.users(d.json);
     }
+    @Benchmark public List<String> descendant_names_raw_runtime(Data d) {
+        return d.findDescendantNames.find(d.binder.readNode(d.json, Object.class), String.class);
+    }
+    @Benchmark public List<String> descendant_names_typed_runtime(Data d) {
+        return d.node.descendantNames((Root) d.binder.readNode(d.json, Root.class));
+    }
+    @Benchmark public List<String> descendant_names_typed_compiled(Data d) {
+        return d.node.descendantNames(d.compiled.read(d.json));
+    }
+    @Benchmark public List<String> descendant_names_streaming(Data d) {
+        return d.streaming.descendantNames(d.json);
+    }
+    @Benchmark public List<String> descendant_names_early(Data d) {
+        return d.early.descendantNames(d.json);
+    }
+
+    @Benchmark public List<List<User>> descendant_users_raw_runtime(Data d) {
+        List<Object> raw = d.findDescendantUsers.find(d.binder.readNode(d.json, Object.class), Object.class);
+        return convertUserLists(raw);
+    }
+    @Benchmark public List<List<User>> descendant_users_typed_runtime(Data d) {
+        return d.node.descendantUsers((Root) d.binder.readNode(d.json, Root.class));
+    }
+    @Benchmark public List<List<User>> descendant_users_typed_compiled(Data d) {
+        return d.node.descendantUsers(d.compiled.read(d.json));
+    }
+    @Benchmark public List<List<User>> descendant_users_streaming(Data d) {
+        return d.streaming.descendantUsers(d.json);
+    }
+    @Benchmark public List<List<User>> descendant_users_early(Data d) {
+        return d.early.descendantUsers(d.json);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<List<User>> convertUserLists(List<Object> values) {
+        List<List<User>> result = new ArrayList<>(values.size());
+        for (Object value : values) {
+            result.add((List<User>) NodeMapper.convert(
+                    value, USER_LIST_TYPE.getType(), false, NodeConfig.DEFAULT));
+        }
+        return result;
+    }
+
+
 }

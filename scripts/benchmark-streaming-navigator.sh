@@ -40,7 +40,7 @@ python3 - "$OUT/results.json" "$PROFILE" "$BACKEND" <<'PY' | tee "$OUT/report.md
 import json, math, sys
 path, profile, backend = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
-queries = ("name", "user", "names", "users")
+queries = ("name", "user", "names", "users", "descendant_names", "descendant_users")
 impls = ("raw_runtime", "typed_runtime", "typed_compiled", "streaming")
 methods = [f"{q}_{impl}" for q in queries for impl in (*impls, "early")]
 expected = {(m, s, p) for m in methods for s in ("10", "100", "1024") for p in ("head", "tail")}
