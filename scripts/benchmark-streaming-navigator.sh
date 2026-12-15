@@ -40,10 +40,10 @@ python3 - "$OUT/results.json" "$PROFILE" "$BACKEND" <<'PY' | tee "$OUT/report.md
 import json, math, sys
 path, profile, backend = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
-queries = ("name", "user", "names", "users")
-impls = ("raw_runtime", "typed_runtime", "typed_compiled", "streaming")
+queries = ("name", "users")
+impls = ("raw_runtime", "streaming")
 methods = [f"{q}_{impl}" for q in queries for impl in (*impls, "early")]
-expected = {(m, s, p) for m in methods for s in ("10", "100", "1024") for p in ("head", "tail")}
+expected = {(m, s, p) for m in methods for s in ("10", "1024") for p in ("head", "tail")}
 results = {}
 for row in rows:
     params = row["params"]
@@ -72,20 +72,20 @@ def alloc(m,s,p):
     return results[m,s,p]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
 print(("Best 2 Mean (fastest two of three fork means)" if profile == "full" else "JMH mean (Quick diagnostic)") + " (µs/op); ratios = baseline / streaming, higher is better. Allocation uses untrimmed JMH B/op.")
 print()
-print("| KiB | Position | Query | Raw + Runtime | Typed Runtime + Node | Typed Compiled + Node | Streaming | Raw / Streaming | Runtime POJO / Streaming | Compiled / Streaming | Raw B/op | Runtime POJO B/op | Compiled B/op | Streaming B/op |")
-print("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-for s in ("10","100","1024"):
+print("| KiB | Position | Query | Raw + Runtime | Streaming Full | Raw / Full | Raw B/op | Full B/op |")
+print("|---:|---|---|---:|---:|---:|---:|---:|")
+for s in ("10","1024"):
     for p in ("head","tail"):
         for q in queries:
             m=[f"{q}_{i}" for i in impls]
             v=[score(i,s,p) for i in m]
             a=[alloc(i,s,p) for i in m]
-            print(f"| {s} | {p} | {q} | {v[0]:.3f} | {v[1]:.3f} | {v[2]:.3f} | {v[3]:.3f} | {v[0]/v[3]:.2f}x | {v[1]/v[3]:.2f}x | {v[2]/v[3]:.2f}x | {a[0]:.0f} | {a[1]:.0f} | {a[2]:.0f} | {a[3]:.0f} |")
+            print(f"| {s} | {p} | {q} | {v[0]:.3f} | {v[1]:.3f} | {v[0]/v[1]:.2f}x | {a[0]:.0f} | {a[1]:.0f} |")
 print()
 print("### Early completion vs full scan (different document-consumption contracts)")
 print("| KiB | Position | Query | Full streaming µs/op | Early µs/op | Full / early | Full B/op | Early B/op |")
 print("|---:|---|---|---:|---:|---:|---:|---:|")
-for s in ("10","100","1024"):
+for s in ("10","1024"):
     for p in ("head","tail"):
         for q in queries:
             fm,em=f"{q}_streaming",f"{q}_early"
