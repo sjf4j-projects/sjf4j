@@ -1,7 +1,7 @@
 # Streaming Get benchmark
 
 End-to-end JSON Pointer Get comparison, using Jackson 2 throughout.
-The cross-backend suite remains [Streaming Navigator Backends](streaming-navigator-benchmark.md).
+The cross-backend suite remains [Streaming Navigator Backends](streaming-navigator-backends.md).
 
 All three implementations receive identical String documents (10 and 1024 KiB,
 selected branch at head/tail). Mappers, ObjectReaders, JsonPointers and
