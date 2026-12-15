@@ -740,6 +740,11 @@ root-only paths are compile-time errors even with fallback enabled.
 Unsupported terminal types follow the shared TypeCompiler diagnostics.
 There is no whole-tree fallback, runtime path interpretation or Native navigator.
 The node representation and modifier support matrices are unchanged.
+D5 verifies static annotation processing across all seven backends and AUTO,
+with differential runtime comparisons on unique-member documents and
+malformed skipped-subtree / trailing-document regression tests. Streaming
+method parameter names are internal to generated implementations; declared
+names cannot shadow metadata or static type references.
 
 Compiled unit: typed path access and find traversal. Get/put support
 Name/Index/Param; find additionally supports wildcard, union, slice,

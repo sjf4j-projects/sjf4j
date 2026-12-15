@@ -190,6 +190,31 @@ class InputNavigatorProcessorTest {
     }
 
     @Test
+    void inputParameterNamesCannotShadowGeneratedTypesOrMetadata() throws Exception {
+        compile("SIMPLE",
+                "@GetByPath(\"$.n\") int number(@Input String JsonType);\n" +
+                "@GetByPath(\"$.n\") Object raw(@Input String NodeConfig);\n" +
+                "@GetByPath(\"$.id\") java.util.UUID id(@Input String uuidValueInfo);\n" +
+                "@FindByPath(\"$.ids[*]\") java.util.List<java.util.UUID> ids(@Input String uuidValueSet);\n" +
+                "@GetByPath(\"$.id\") java.util.UUID codec(@Input String StreamingIO);\n" +
+                "@FindByPath(\"$.ids[*]\") java.util.List<java.util.UUID> root(@Input String org);\n" +
+                "@GetByPath(\"$.n\") int internal(@Input String _input);", true);
+        try (URLClassLoader loader = loader()) {
+            Object nav = implementation(loader);
+            String id = "123e4567-e89b-12d3-a456-426614174000";
+            String json = "{\"n\":9,\"id\":\"" + id + "\",\"ids\":[\"" + id + "\"]}";
+            java.util.UUID expected = java.util.UUID.fromString(id);
+            assertEquals(9, call(nav, "number", String.class, json));
+            assertEquals(9, call(nav, "raw", String.class, json));
+            assertEquals(expected, call(nav, "id", String.class, json));
+            assertEquals(expected, call(nav, "codec", String.class, json));
+            assertEquals(Collections.singletonList(expected), call(nav, "ids", String.class, json));
+            assertEquals(Collections.singletonList(expected), call(nav, "root", String.class, json));
+            assertEquals(9, call(nav, "internal", String.class, json));
+        }
+    }
+
+    @Test
     void rejectsIncompatibleBackendForInputOnly() throws Exception {
         String messages = compile("SNAKE",
                 "@GetByPath(\"$.name\") String get(java.io.Reader json);", false);

@@ -11,13 +11,19 @@ import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.annotation.path.FindByPath;
 import org.sjf4j.annotation.path.GetByPath;
 import org.sjf4j.exception.NodeException;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
+import org.sjf4j.path.JsonPath;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Random;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
@@ -92,6 +98,63 @@ public class StreamingFindByPathTest {
             assertEquals(List.of(), paths.names(input), input);
         }
         assertEquals(List.of(), paths.slice("{\"users\":{\"name\":\"A\"}}"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void agreesWithRuntimeOnUniqueMemberDocuments(Class<? extends Paths> type) {
+        Paths paths = CompiledInstances.create(type);
+        SimpleJsonBinder binder = new SimpleJsonBinder();
+        Random random = new Random(7231);
+        JsonPath names = JsonPath.parse("$.users[*].name");
+        JsonPath slice = JsonPath.parse("$.users[0:3:2].name");
+        JsonPath open = JsonPath.parse("$.users[1:].name");
+        JsonPath single = JsonPath.parse("$.users[1].name");
+        JsonPath objectNames = JsonPath.parse("$.byName.*.name");
+        JsonPath first = JsonPath.parse("$.users[0].name");
+        for (int sample = 0; sample < 40; sample++) {
+            List<Object> users = new ArrayList<>();
+            Map<String, Object> byName = new LinkedHashMap<>();
+            int size = random.nextInt(10);
+            for (int i = 0; i < size; i++) {
+                Map<String, Object> user = new LinkedHashMap<>();
+                switch (random.nextInt(4)) {
+                    case 0: user.put("name", null); break;
+                    case 1: user.put("name", "user-" + i + "-汉字"); break;
+                    case 2: user.put("ignored", List.of(i, Map.of("name", "wrong"))); break;
+                    default: user.put("name", "quote\"slash\\line\n" + i);
+                }
+                users.add(user);
+                byName.put("user-" + i, user);
+            }
+            Map<String, Object> root = new LinkedHashMap<>();
+            root.put("ignored", Map.of("users", List.of(Map.of("name", "wrong"))));
+            root.put("users", users);
+            root.put("byName", byName);
+            root.put("tail", List.of(1, Map.of("ignored", true)));
+            String json = binder.writeNodeAsString(root);
+            // The YAML event parser supports the JSON flow subset too.
+            assertEquals(names.find(root, String.class), paths.names(json), json);
+            assertEquals(slice.find(root, String.class), paths.slice(json), json);
+            assertEquals(open.find(root, String.class), paths.openSlice(json), json);
+            assertEquals(single.find(root, String.class), paths.single(json), json);
+            assertEquals(objectNames.find(root, String.class), paths.objectNames(json), json);
+            assertEquals(first.get(root, String.class), paths.first(json), json);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void rejectsIncompleteSkippedSubtreesAndTrailingDocuments(Class<? extends Paths> type) {
+        Paths paths = CompiledInstances.create(type);
+        for (String input : List.of(
+                "{\"ignored\":[1,",
+                "{\"users\":[{\"name\":\"A\"}],\"tail\":[1,",
+                "{\"users\":[{\"name\":\"A\"}],\"tail\":{\"a\":",
+                "{\"users\":[{\"name\":\"A\"}]} {}")) {
+            assertThrows(NodeException.class, () -> paths.names(input), input);
+            assertThrows(NodeException.class, () -> paths.first(input), input);
+        }
     }
 
     @Test
