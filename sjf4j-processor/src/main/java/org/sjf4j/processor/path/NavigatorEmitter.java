@@ -2,6 +2,8 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
+import org.sjf4j.processor.type.TypeNames;
+import org.sjf4j.processor.type.TypePlan;
 
 /** Contributes already compiled navigator methods to the generated class. */
 final class NavigatorEmitter {
@@ -9,10 +11,14 @@ final class NavigatorEmitter {
     private final FindEmitter find;
     private final InputPathEmitter input;
 
-    NavigatorEmitter(CompilationContext context, String engine) {
+    NavigatorEmitter(CompilationContext context, String engine, TypeNames names) {
         this.path = new PathEmitter(context);
         this.find = new FindEmitter(context, engine);
-        this.input = new InputPathEmitter();
+        this.input = new InputPathEmitter(context, names);
+    }
+
+    void emitInputHelper(TypePlan value, GeneratedClass generated) {
+        input.emitHelper(value, generated);
     }
 
     void emit(NavigatorCompiler.CompiledMethod method, GeneratedClass generated) {

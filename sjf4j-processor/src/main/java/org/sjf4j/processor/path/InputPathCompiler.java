@@ -14,19 +14,30 @@ import org.sjf4j.processor.type.TypeCompiler;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.TypePlan;
 
+import java.util.Collection;
+import java.util.Collections;
+
 /**
  * Compiles serialized-input paths independently of node navigation.
  * Produces a typed plan for direct portable traversal and terminal reads.
  */
 final class InputPathCompiler {
     private final CompilationContext context;
+    private final Format format;
     private final Backend backend;
+    private final TypeNames names;
     private BackendDescriptor descriptor;
     private TypeCompiler types;
 
-    InputPathCompiler(CompilationContext context, Backend backend) {
+    InputPathCompiler(CompilationContext context, Format format, Backend backend, TypeNames names) {
         this.context = context;
+        this.format = format;
         this.backend = backend;
+        this.names = names;
+    }
+
+    Collection<TypePlan> helpers() {
+        return types == null ? Collections.emptyList() : types.helpers();
     }
 
     InputPathPlan compile(NavigatorPlan plan, GeneratedClass generated) {
@@ -63,7 +74,7 @@ final class InputPathCompiler {
 
         if (descriptor == null) {
             try {
-                descriptor = new BackendResolver(context).resolve(Format.JSON, backend);
+                descriptor = new BackendResolver(context).resolve(format, backend);
             } catch (BackendResolutionException e) {
                 error(plan, generated, e.getMessage());
                 return null;
@@ -71,16 +82,12 @@ final class InputPathCompiler {
         }
 
         if (types == null) {
-            types = new TypeCompiler(context, new TypeNames(generated.names()),
+            types = new TypeCompiler(context, names,
                     context.metadata, false, false);
         }
         TypePlan value = types.compile(TypePlan.Direction.READ_FROM,
                 plan.method.getReturnType(), plan.method, generated);
         if (value == null) return null;
-        if (value.scalar() == null) {
-            error(plan, generated, "Streaming input target must be a scalar; structured and adapted targets are not supported yet");
-            return null;
-        }
         return new InputPathPlan(plan.method, segments, descriptor, value);
     }
 

@@ -108,13 +108,6 @@ class InputNavigatorProcessorTest {
         assertTrue(generated.contains(".readLongValue()"), generated);
     }
 
-    @Test
-    void rejectsStructuredTargetUntilD3() throws Exception {
-        String messages = compile("SIMPLE",
-                "@GetByPath(\"$.a\") java.util.List<String> get(@Input String json);", false);
-        assertTrue(messages.contains("Streaming input target must be a scalar"), messages);
-    }
-
     private URLClassLoader loader() throws Exception {
         return new URLClassLoader(new URL[]{dir.toUri().toURL()}, getClass().getClassLoader());
     }
@@ -155,7 +148,7 @@ class InputNavigatorProcessorTest {
     }
 
     @Test
-    void rejectsNonJsonBackendForInputOnly() throws Exception {
+    void rejectsIncompatibleBackendForInputOnly() throws Exception {
         String messages = compile("SNAKE",
                 "@GetByPath(\"$.name\") String get(java.io.Reader json);", false);
         assertTrue(messages.contains("Backend SNAKE does not support format JSON"), messages);

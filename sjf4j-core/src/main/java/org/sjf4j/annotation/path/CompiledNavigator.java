@@ -1,6 +1,7 @@
 package org.sjf4j.annotation.path;
 
 import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -47,7 +48,10 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.SOURCE)
 public @interface CompiledNavigator {
-    /** JSON backend for serialized input navigation only, not node navigation. */
+    /** Structured format for serialized input navigation only, not node navigation. */
+    Format format() default Format.JSON;
+
+    /** Backend for serialized input navigation, resolved against the selected format. */
     Backend backend() default Backend.AUTO;
 
     /** Allows unsupported @FindByPath predicates to use a cached runtime FilterExpr. */
