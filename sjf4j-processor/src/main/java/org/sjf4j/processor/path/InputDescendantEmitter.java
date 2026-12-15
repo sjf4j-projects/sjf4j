@@ -44,7 +44,7 @@ final class InputDescendantEmitter {
         generated.addHelper(helper, out -> emitStateEntry(out, plan, helper, visit, flatten, group, state));
         generated.addHelper(visit, out -> emitStateVisit(
                 out, plan, visit, childStates, group, state, match));
-        generated.addHelper(childStates, out -> emitChildStates(out, plan, childStates, state));
+        generated.addHelper(childStates, out -> emitChildStates(out, plan, childStates, state, group));
         generated.addHelper(flatten, out -> emitFlatten(out, plan, flatten, group, match));
         return helper;
     }
@@ -185,11 +185,13 @@ final class InputDescendantEmitter {
     private void emitStateType(JavaWriter out, String state, String group) {
         out.beginBlock("private static final class " + state);
         out.line("final int step;");
-        out.line("final " + group + " group;");
+        out.line(group + " group;");
         out.line("boolean matched;");
-        out.beginBlock(state + "(int step, " + group + " group)");
+        out.line("boolean newGroup;");
+        out.beginBlock(state + "(int step, " + group + " group, boolean newGroup)");
         out.line("this.step = step;");
         out.line("this.group = group;");
+        out.line("this.newGroup = newGroup;");
         out.endBlock();
         out.endBlock();
     }
@@ -210,7 +212,7 @@ final class InputDescendantEmitter {
                 + "(org.sjf4j.binding.StreamingParser parser, " + list + " result) throws java.io.IOException");
         out.line(group + " groups = new " + group + "();");
         out.line("java.util.ArrayList<" + state + "> states = new java.util.ArrayList<>();");
-        out.line("states.add(new " + state + "(" + plan.descendant + ", groups));");
+        out.line("states.add(new " + state + "(" + plan.descendant + ", groups, false));");
         out.line(visit + "(parser, states, false);");
         out.line(flatten + "(groups, result);");
         out.endBlock();
@@ -347,14 +349,11 @@ final class InputDescendantEmitter {
         out.endBlock();
     }
 
-    private void emitChildStates(JavaWriter out, InputPathPlan plan, String helper, String state) {
+    private void emitChildStates(JavaWriter out, InputPathPlan plan, String helper, String state, String group) {
         out.beginBlock("private java.util.ArrayList<" + state + "> " + helper
                 + "(java.util.ArrayList<" + state + "> recursive, java.util.ArrayList<" + state
                 + "> selectors, boolean object, String name, long index)");
-        out.line("java.util.ArrayList<" + state + "> next = new java.util.ArrayList<>(recursive.size() + selectors.size());");
-        out.beginBlock("for (" + state + " active : recursive)");
-        out.line("next.add(new " + state + "(active.step, active.group));");
-        out.endBlock();
+        out.line("java.util.ArrayList<" + state + "> next = null;");
         out.beginBlock("for (" + state + " active : selectors)");
         out.beginBlock("switch (active.step)");
         for (int i = plan.descendant + 1; i < plan.segments.length; i++) {
@@ -366,11 +365,25 @@ final class InputDescendantEmitter {
                 out.beginBlock("if (object && !active.matched && "
                         + JavaWriter.stringLiteral(((PathSegment.Name) step).name) + ".equals(name))");
                 out.line("active.matched = true;");
-                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
+                out.beginBlock("if (active.newGroup)");
+                out.line("active.group = new " + group + "(active.group);");
+                out.line("active.newGroup = false;");
+                out.endBlock();
+                out.beginBlock("if (next == null)");
+                out.line("next = new java.util.ArrayList<>(recursive);");
+                out.endBlock();
+                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group, false));");
                 out.endBlock();
             } else if (step instanceof PathSegment.Index) {
                 out.beginBlock("if (!object && index == " + ((PathSegment.Index) step).index + "L)");
-                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
+                out.beginBlock("if (active.newGroup)");
+                out.line("active.group = new " + group + "(active.group);");
+                out.line("active.newGroup = false;");
+                out.endBlock();
+                out.beginBlock("if (next == null)");
+                out.line("next = new java.util.ArrayList<>(recursive);");
+                out.endBlock();
+                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group, false));");
                 out.endBlock();
             } else if (step instanceof PathSegment.Wildcard) {
                 out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
@@ -388,7 +401,7 @@ final class InputDescendantEmitter {
         out.dedent();
         out.endBlock();
         out.endBlock();
-        out.line("return next;");
+        out.line("return next == null ? recursive : next;");
         out.endBlock();
     }
 
