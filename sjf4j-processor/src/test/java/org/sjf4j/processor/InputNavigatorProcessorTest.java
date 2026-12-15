@@ -148,6 +148,32 @@ class InputNavigatorProcessorTest {
     }
 
     @Test
+    void findMaterializesOnlyAtFirstUnsupportedStreamingSelector() throws Exception {
+        compile("SIMPLE",
+                "@FindByPath(\"$.a[2,0,2]\") java.util.List<String> union(@Input String json);\n" +
+                "@FindByPath(\"$.a[-1]\") java.util.List<String> last(@Input String json);\n" +
+                "@FindByPath(\"$.a[-2:]\") java.util.List<String> tail(@Input String json);\n" +
+                "@FindByPath(\"$.a[::-1]\") java.util.List<String> reverse(@Input String json);\n" +
+                "@FindByPath(\"$.a[?(@.age > 1)].name\") java.util.List<String> filter(@Input String json);\n" +
+                "@FindByPath(\"$.a[?(@.age > $.min)].name\") java.util.List<String> rooted(@Input String json);", true);
+        String source = new String(Files.readAllBytes(dir.resolve("testcase/Paths_Impl.java")), StandardCharsets.UTF_8);
+        assertTrue(source.contains(".readRaw("), source);
+        assertTrue(source.contains(".skip()"), source);
+        assertFalse(source.contains("JsonPath.parse("), source);
+        try (URLClassLoader loader = loader()) {
+            Object nav = implementation(loader);
+            String json = "{\"a\":[\"A\",\"B\",\"C\"],\"ignored\":[1,2]}";
+            assertEquals(Arrays.asList("C", "A", "C"), call(nav, "union", String.class, json));
+            assertEquals(Collections.singletonList("C"), call(nav, "last", String.class, json));
+            assertEquals(Arrays.asList("B", "C"), call(nav, "tail", String.class, json));
+            assertEquals(Arrays.asList("C", "B", "A"), call(nav, "reverse", String.class, json));
+            String objects = "{\"a\":[{\"age\":1,\"name\":\"A\"},{\"age\":3,\"name\":\"B\"}],\"min\":2}";
+            assertEquals(Collections.singletonList("B"), call(nav, "filter", String.class, objects));
+            assertEquals(Collections.singletonList("B"), call(nav, "rooted", String.class, objects));
+        }
+    }
+
+    @Test
     void rejectsInvalidInputSignaturesAndSelectors() throws Exception {
         String messages = compile("SIMPLE",
                 "@GetByPath(\"$.name\") String wrong(@Input int json);\n" +
@@ -162,11 +188,7 @@ class InputNavigatorProcessorTest {
                 "@GetByPath(\"$.name\") String extraStream(java.io.InputStream json, int index);\n" +
                 "@FindByPath(\"$.users[*]\") String findWrong(@Input String json);\n" +
                 "@FindByPath(\"$.users[*]\") java.util.List<? extends String> findWildcardType(@Input String json);\n" +
-                "@FindByPath(\"$.users[-1:]\") java.util.List<String> negativeSlice(@Input String json);\n" +
-                "@FindByPath(\"$.users[:2:-1]\") java.util.List<String> reverseSlice(@Input String json);\n" +
                 "@FindByPath(\"$.users[:2:0]\") java.util.List<String> zeroSlice(@Input String json);\n" +
-                "@FindByPath(\"$.users[0,1]\") java.util.List<String> union(@Input String json);\n" +
-                "@FindByPath(\"$..[?(@.age > 1)]\") java.util.List<Object> descendantFilter(@Input String json);\n" +
                 "@GetByPath(\"$.users[-1]\") String negative(@Input String json);\n" +
                 "@GetByPath(\"$.users[*]\") String wildcard(@Input String json);\n" +
                 "@GetByPath(\"$\" ) String root(@Input String json);\n" +
@@ -182,9 +204,8 @@ class InputNavigatorProcessorTest {
                 "Streaming input is read-only",
                 "Streaming input @FindByPath return type must be List<T>",
                 "Streaming input @FindByPath return List element type is not writable",
-                "Streaming input slices require nonnegative bounds and a positive step",
                 "slice step cannot be 0",
-                "Streaming input @FindByPath supports only Name, nonnegative Index, Wildcard, forward Slice and Descendant paths",
+                "Streaming input @FindByPath supports only Name, Index, Wildcard, Slice, Descendant, Union and Filter paths",
                 "Streaming input does not support negative array indexes",
                 "Streaming input supports only Name and nonnegative Index paths",
                 "Streaming input requires a non-root path")) {
@@ -241,7 +262,6 @@ class InputNavigatorProcessorTest {
                 import java.util.List;
                 @CompiledNavigator(backend=Backend.SIMPLE, fallback=true)
                 public interface Unsupported {
-                    @FindByPath("$.users[?(@.age > 1)]") List<Object> filter(@Input String json);
                     @FindByPath("$[{index}]") List<Object> param(@Input String json);
                 }
                 """));

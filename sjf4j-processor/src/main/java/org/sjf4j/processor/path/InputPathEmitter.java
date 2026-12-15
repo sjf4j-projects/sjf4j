@@ -14,13 +14,13 @@ import javax.lang.model.element.VariableElement;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** Emits direct streaming traversal with compiled Node suffixes at descendant boundaries. */
+/** Emits direct streaming traversal with compiled Node suffixes at local materialization boundaries. */
 final class InputPathEmitter {
     private final PortableReadEmitter reads;
     private final boolean fullScan;
     private final FindEmitter find;
     private String binder;
-    private final Map<InputPathPlan, String> descendants = new IdentityHashMap<>();
+    private final Map<InputPathPlan, String> nodeSuffixes = new IdentityHashMap<>();
 
     InputPathEmitter(CompilationContext context, TypeNames names, boolean fullScan, FindEmitter find) {
         this.fullScan = fullScan;
@@ -39,7 +39,7 @@ final class InputPathEmitter {
                     + " " + binder + " = new " + plan.backend.binderType() + "();"));
         }
         if (plan.nodeSuffix != null) {
-            descendants.put(plan, registerNodeSuffix(plan, generated));
+            nodeSuffixes.put(plan, registerNodeSuffix(plan, generated));
         }
         generated.addMethod(out -> emitMethod(plan, out));
     }
@@ -153,8 +153,8 @@ final class InputPathEmitter {
             return;
         }
         PathSegment segment = plan.segments[depth];
-        if (segment instanceof PathSegment.Descendant) {
-            out.line(descendants.get(plan) + "(" + parser + ", " + result + ");");
+        if (depth == plan.fallbackIndex) {
+            out.line(nodeSuffixes.get(plan) + "(" + parser + ", " + result + ");");
             return;
         }
         if (segment instanceof PathSegment.Wildcard) {

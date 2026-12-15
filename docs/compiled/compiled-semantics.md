@@ -744,19 +744,21 @@ Missing or inapplicable traversal returns null; missing/null primitive results
 fail. Find returns an empty list when no branch matches; selected null is
 included using target binding semantics. Object Wildcard visits every member occurrence in input order,
 without deduplicating names. Malformed or incompatible selected values may
-fail immediately. Writes, negative indexes, negative slice bounds, nonpositive
-slice steps, Union, Filter, Find dynamic selectors and
+fail immediately. Writes, Find dynamic selectors, Get negative indexes and
 Get root-only paths are compile-time errors even with fallback enabled.
-Find supports Name, nonnegative Index, Wildcard and forward Slice composed
-with multiple Descendant segments. The first Descendant is
-the local materialization boundary: readRaw consumes that subtree and the
-existing Node Find compiler emits the remaining traversal. Outer streaming
+Find streams Name, nonnegative Index, Wildcard and forward Slice with
+nonnegative bounds. The first Descendant, Union, Filter, negative Index or
+other Slice is the local materialization boundary: readRaw consumes that
+subtree and the existing Node Find compiler emits the remaining traversal.
+A predicate referencing the document root moves the boundary to the document
+root to preserve its context. Only compiled predicates are supported; runtime
+predicate fallback is not used. Outer streaming
 selectors still skip unrelated subtrees. Selected nodes are converted to the
 declared List element type using the shared raw binding conversion; Object
 results are returned directly. This preserves Node result order and uses
 raw OBNT duplicate-key semantics within the materialized subtree. Outside that
 boundary, streaming named selection uses the first occurrence and wildcards
-visit each original member. A root-level Descendant necessarily
+visit each original member. A root-level materialization boundary necessarily
 materializes the document. There is no runtime path interpretation or Native
 navigator. Unsupported terminal types follow the shared TypeCompiler diagnostics.
 The node representation and modifier support matrices are unchanged.
