@@ -41,9 +41,9 @@ public class Fastjson2InstantPathBenchmark {
     @Benchmark
     public Instant nativeReadInstant() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             Instant result = parser.readInstant();
-            parser.end();
+            parser.endDocument();
             return result;
         }
     }
@@ -51,9 +51,9 @@ public class Fastjson2InstantPathBenchmark {
     @Benchmark
     public Instant fastString() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             Instant result = FastInstant.parse(parser.readString());
-            parser.end();
+            parser.endDocument();
             return result;
         }
     }
@@ -61,9 +61,9 @@ public class Fastjson2InstantPathBenchmark {
     @Benchmark
     public Instant jdkString() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             Instant result = Instant.parse(parser.readString());
-            parser.end();
+            parser.endDocument();
             return result;
         }
     }

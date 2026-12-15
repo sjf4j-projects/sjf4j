@@ -45,7 +45,7 @@ class JsonpParserTest {
                 assertTrue(parser.readIfNull());
                 assertNull(parser.nextName());
                 assertThrows(Exception.class, parser::peek);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -71,7 +71,7 @@ class JsonpParserTest {
                 assertEquals(id, parser.nextNameMatch(matcher));
                 assertEquals(7, parser.readIntValue());
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -116,7 +116,7 @@ class JsonpParserTest {
                 assertEquals(Byte.MIN_VALUE, parser.readByteValue());
                 assertEquals(1, parser.readIntValue());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -164,7 +164,7 @@ class JsonpParserTest {
                 assertEquals(LinkedHashMap.class, value.get("nested").getClass());
                 assertEquals(ArrayList.class, value.get("items").getClass());
                 assertThrows(Exception.class, parser::peek);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -211,7 +211,7 @@ class JsonpParserTest {
                 assertEquals(1, parser.readIntValue());
                 assertEquals(2, parser.readIntValue());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -280,7 +280,7 @@ class JsonpParserTest {
                 assertTrue(parser.beginArray());
                 assertEquals(7, parser.readIntValue());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -329,7 +329,7 @@ class JsonpParserTest {
                     assertEquals("k" + i, new ArrayList<>(result.keySet()).get(i));
                     assertEquals(i, ((Number) result.get("k" + i)).intValue());
                 }
-                p.end();
+                p.endDocument();
             }
             try (JsonpParser p = parser(arrayJson.toString())) {
                 List<Object> result = p.readRawArray(NodeConfig.DEFAULT);
@@ -338,7 +338,7 @@ class JsonpParserTest {
                 for (int i = 0; i < size; i++) {
                     assertEquals(i, ((Number) result.get(i)).intValue());
                 }
-                p.end();
+                p.endDocument();
             }
         }
 
@@ -348,7 +348,7 @@ class JsonpParserTest {
                     new ArrayList<>(result.keySet()));
             assertEquals(4, ((Number) result.get("a")).intValue());
             assertEquals(2, ((List<?>) result.get("d")).size());
-            p.end();
+            p.endDocument();
         }
     }
 

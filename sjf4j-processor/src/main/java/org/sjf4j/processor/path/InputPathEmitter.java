@@ -53,7 +53,7 @@ final class InputPathEmitter {
                 + "(" + plan.method.getParameters().get(0).asType() + " " + input + ")");
         out.beginBlock("try (org.sjf4j.binding.StreamingParser " + parser
                 + " = this." + binder + ".createParser(" + input + "))");
-        out.line(parser + ".start();");
+        out.line(parser + ".beginDocument();");
         if (plan.find) {
             out.line("java.util.ArrayList<" + plan.value.type() + "> " + result + " = new java.util.ArrayList<>();");
         } else {
@@ -61,7 +61,7 @@ final class InputPathEmitter {
         }
         if (primitive) out.line("boolean " + present + " = false;");
         emitStep(out, plan, 1, parser, result, present, names);
-        out.line(parser + ".end();");
+        out.line(parser + ".endDocument();");
         if (primitive) {
             out.line("if (!" + present + ") throw new org.sjf4j.exception.BindingException("
                     + JavaWriter.stringLiteral("Missing or null path value: " + plan.segments[plan.segments.length - 1].rootedPathExpr())

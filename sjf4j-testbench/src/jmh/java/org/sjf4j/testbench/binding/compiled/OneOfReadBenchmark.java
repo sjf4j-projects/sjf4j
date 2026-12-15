@@ -157,9 +157,9 @@ public class OneOfReadBenchmark {
     // tree, resolve CURRENT key, then convert the selected subtype.
     private Pet rawBaseline(Jackson2Parser parser) throws IOException {
         try {
-            parser.start();
+            parser.beginDocument();
             Object raw = parser.readRaw(NodeConfig.DEFAULT);
-            parser.end();
+            parser.endDocument();
             Object kind = ((Map<?, ?>) raw).get("kind");
             Class<?> subtype = "dog".equals(kind) ? Dog.class : Cat.class;
             return (Pet) NodeMapper.convert(raw, subtype, false, NodeConfig.DEFAULT);

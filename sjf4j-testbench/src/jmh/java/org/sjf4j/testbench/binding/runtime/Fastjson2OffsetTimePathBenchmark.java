@@ -48,9 +48,9 @@ public class Fastjson2OffsetTimePathBenchmark {
     @Benchmark
     public OffsetTime sharedFastOffsetTime() throws IOException {
         try (Fastjson2Parser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             OffsetTime result = parser.readOffsetTime();
-            parser.end();
+            parser.endDocument();
             return result;
         }
     }
@@ -59,9 +59,9 @@ public class Fastjson2OffsetTimePathBenchmark {
     public OffsetTime nativeFastjson2() throws IOException {
         JSONReader jsonReader = JSONReader.of(json, readerContext);
         try (Fastjson2Parser parser = binder.createParser(jsonReader)) {
-            parser.start();
+            parser.beginDocument();
             OffsetTime result = jsonReader.readOffsetTime();
-            parser.end();
+            parser.endDocument();
             return result;
         }
     }

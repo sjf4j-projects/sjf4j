@@ -241,7 +241,7 @@ final class WriteEmitter {
     private void emitWriteBody(JavaWriter out, BindingCompiler.CompiledMethod compiled, String source,
                                String generator, NameAllocator names) {
         TypePlan value = compiled.value();
-        out.line(generator + ".start();");
+        out.line(generator + ".beginDocument();");
 
         // A root codec owns its raw representation; its raw writer applies
         // the configured null policy. Other streaming-only roots retain the
@@ -264,7 +264,7 @@ final class WriteEmitter {
             emitValue(out, value, source, generator, nativeGenerator, item, ops, false);
         }
 
-        out.line(generator + ".end();");
+        out.line(generator + ".endDocument();");
     }
 
     /** Buffer-backed native outputs publish only after successful serialization. */

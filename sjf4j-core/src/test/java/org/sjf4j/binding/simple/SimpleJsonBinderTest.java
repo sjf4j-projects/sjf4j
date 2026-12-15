@@ -51,7 +51,7 @@ class SimpleJsonBinderTest {
             try {
                 assertInstanceOf(SimpleJsonParser.class, parser);
                 parser.readIfNull();
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();

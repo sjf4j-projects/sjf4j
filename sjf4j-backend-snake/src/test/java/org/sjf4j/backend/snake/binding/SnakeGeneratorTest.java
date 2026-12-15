@@ -28,7 +28,7 @@ class SnakeGeneratorTest {
         {
             SnakeGenerator generator = binder.createGenerator(output);
             try {
-                generator.start();
+                generator.beginDocument();
                 generator.beginObject();
                 generator.writeName(new CompiledName("nullLike"));
                 generator.writeStringValue("null");
@@ -44,7 +44,7 @@ class SnakeGeneratorTest {
                 generator.endArray();
                 generator.endObject();
                 generator.endObject();
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -71,7 +71,7 @@ class SnakeGeneratorTest {
         {
             SnakeGenerator generator = binder.createGenerator(output);
             try {
-                generator.start();
+                generator.beginDocument();
                 generator.beginArray();
                 generator.writeStringValue("");
                 generator.writeStringValue("null");
@@ -91,7 +91,7 @@ class SnakeGeneratorTest {
                 generator.writeNumberValue(new BigDecimal("7.25"));
                 generator.writeNull();
                 generator.endArray();
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -120,7 +120,7 @@ class SnakeGeneratorTest {
                 assertEquals(new BigDecimal("7.25"), parser.readBigDecimal());
                 assertTrue(parser.readIfNull());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -179,9 +179,9 @@ class SnakeGeneratorTest {
         {
             SnakeGenerator generator = new SnakeBinder().createGenerator(output);
             try {
-                generator.start();
+                generator.beginDocument();
                 generator.writeStringValue("value");
-                generator.end();
+                generator.endDocument();
                 flushesAfterDocument = flushes[0];
                 assertTrue(flushesAfterDocument > 0);
 
@@ -196,7 +196,7 @@ class SnakeGeneratorTest {
 
     private static SnakeParser parser(SnakeBinder binder, String yaml) throws Exception {
         SnakeParser parser = binder.createParser(yaml);
-        parser.start();
+        parser.beginDocument();
         return parser;
     }
 }

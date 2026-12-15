@@ -39,9 +39,9 @@ class StreamingParserDefaultMethodTest {
     @Test
     void readerDocumentDefaultsUseExpectedSemantics() throws Exception {
         RecordingReader reader = new RecordingReader(false, JsonType.STRING);
-        reader.start();
+        reader.beginDocument();
         assertEquals(JsonType.STRING, reader.peek());
-        reader.end();
+        reader.endDocument();
     }
 
     private static final class RecordingReader extends StreamingParser {
@@ -54,8 +54,6 @@ class StreamingParserDefaultMethodTest {
             this.type = type;
         }
 
-        @Override
-        public void end() throws IOException {}
         public JsonType peek() { return type; }
         public boolean readIfNull() { return nullValue; }
         public boolean beginObject() { return false; }

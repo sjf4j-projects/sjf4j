@@ -59,9 +59,9 @@ public class LocalTimeBackendBenchmark {
     @Benchmark
     public LocalTime baseline() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             LocalTime value = LocalTime.parse(parser.readString());
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }
@@ -69,9 +69,9 @@ public class LocalTimeBackendBenchmark {
     @Benchmark
     public LocalTime optimized() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             LocalTime value = parser.readLocalTime();
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }

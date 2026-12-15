@@ -169,9 +169,9 @@ class JsonpBinderTest {
         {
             JsonpGenerator generator = binder.createGenerator(output);
             try {
-                generator.start();
+                generator.beginDocument();
                 generator.writeStringValue("héllo");
-                generator.end();
+                generator.endDocument();
             } finally {
                 generator.close();
             }
@@ -183,9 +183,9 @@ class JsonpBinderTest {
         {
             JsonpGenerator generator = binder.createGenerator(nativeGenerator);
             try {
-                generator.start();
+                generator.beginDocument();
                 generator.writeNull();
-                generator.end();
+                generator.endDocument();
             } finally {
                 generator.close();
             }

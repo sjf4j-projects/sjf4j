@@ -33,7 +33,7 @@ public final class GsonParser extends StreamingParser {
     }
 
     @Override
-    public void end() throws IOException {
+    public void endDocument() throws IOException {
         if (reader.peek() != JsonToken.END_DOCUMENT) {
             throw new IOException("expected end of document");
         }

@@ -49,7 +49,7 @@ class Jackson3BinderTest {
                 Jackson3Generator generator = binder.createGenerator(chars);
                 try {
                     generator.writeStringValue(value);
-                    generator.end();
+                    generator.endDocument();
 
                 } finally {
                     generator.close();
@@ -68,7 +68,7 @@ class Jackson3BinderTest {
                 Jackson3Generator generator = binder.createGenerator(bytes);
                 try {
                     generator.writeStringValue(value);
-                    generator.end();
+                    generator.endDocument();
 
                 } finally {
                     generator.close();

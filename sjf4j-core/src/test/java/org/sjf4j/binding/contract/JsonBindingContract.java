@@ -27,7 +27,7 @@ public abstract class JsonBindingContract {
         {
             StreamingGenerator generator = binding.createGenerator(output);
             try {
-                generator.start();
+                generator.beginDocument();
                 generator.beginObject();
                 generator.writeName("items");
                 generator.beginArray();
@@ -38,7 +38,7 @@ public abstract class JsonBindingContract {
                 generator.writeName("ok", true);
                 generator.writeBoolean(true);
                 generator.endObject();
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -47,7 +47,7 @@ public abstract class JsonBindingContract {
         {
             StreamingParser parser = binding.createParser(new StringReader(output.toString()));
             try {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.beginObject());
                 assertEquals("items", parser.nextName());
                 assertTrue(parser.beginArray());
@@ -57,7 +57,7 @@ public abstract class JsonBindingContract {
                 assertEquals("ok", parser.nextName());
                 assertTrue(parser.readBooleanValue());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();

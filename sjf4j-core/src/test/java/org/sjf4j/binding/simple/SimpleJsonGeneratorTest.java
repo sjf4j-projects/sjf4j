@@ -34,7 +34,7 @@ class SimpleJsonGeneratorTest {
                 generator.writeBooleanValue(true); generator.writeArraySeparator();
                 generator.writeStringValue("\"\\\b\f\n\r\t\u0001x");
                 generator.endArray();
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -55,7 +55,7 @@ class SimpleJsonGeneratorTest {
                 generator.writeNumberValue(new BigInteger("12345678901234567890"));
                 generator.writeBigIntegerValue(new BigInteger("42"));
                 generator.writeBigDecimalValue(new BigDecimal("1.2300"));
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -84,7 +84,7 @@ class SimpleJsonGeneratorTest {
                 generator.endObject();
                 generator.endArray();
                 generator.endObject();
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -104,7 +104,7 @@ class SimpleJsonGeneratorTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, new BufferedWriter(output));
             try {
                 generator.writeStringValue("buffered");
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -124,7 +124,7 @@ class SimpleJsonGeneratorTest {
                 assertThrows(BindingException.class, () -> generator.writeFloatValue(Float.NEGATIVE_INFINITY));
                 assertThrows(BindingException.class, () -> generator.writeNumberValue(Double.NaN));
                 assertThrows(BindingException.class, () -> generator.writeNumberValue(Float.POSITIVE_INFINITY));
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -146,7 +146,7 @@ class SimpleJsonGeneratorTest {
                 try {
                     generator.writeStringValue("valid");
                     assertThrows(BindingException.class, () -> generator.writeStringValue(value));
-                    generator.end();
+                    generator.endDocument();
 
                 } finally {
                     generator.close();
@@ -159,7 +159,7 @@ class SimpleJsonGeneratorTest {
                 SimpleJsonGenerator generator = new SimpleJsonGenerator(null, nameOutput);
                 try {
                     assertThrows(BindingException.class, () -> generator.writeName(value));
-                    generator.end();
+                    generator.endDocument();
 
                 } finally {
                     generator.close();
@@ -176,7 +176,7 @@ class SimpleJsonGeneratorTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
             try {
                 assertThrows(BindingException.class, () -> generator.writeStringValue(null));
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -192,7 +192,7 @@ class SimpleJsonGeneratorTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
             try {
                 generator.writeStringValue("first\nsecond");
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();

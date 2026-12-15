@@ -79,9 +79,9 @@ public abstract class Binder<R extends StreamingParser, W extends StreamingGener
         Asserts.notNull(input, "input");
         try {
             try (StreamingParser parser = createParser(input)) {
-                parser.start();
+                parser.beginDocument();
                 Object node = StreamingIO.readNode(parser, type, config);
-                parser.end();
+                parser.endDocument();
                 return node;
             }
         } catch (BindingException e) {
@@ -99,9 +99,9 @@ public abstract class Binder<R extends StreamingParser, W extends StreamingGener
         Asserts.notNull(input, "input");
         try {
             try (StreamingParser parser = createParser(input)) {
-                parser.start();
+                parser.beginDocument();
                 Object node = StreamingIO.readNode(parser, type, config);
-                parser.end();
+                parser.endDocument();
                 return node;
             }
         } catch (BindingException e) {
@@ -119,9 +119,9 @@ public abstract class Binder<R extends StreamingParser, W extends StreamingGener
         Asserts.notNull(input, "input");
         try {
             try (StreamingParser parser = createParser(input)) {
-                parser.start();
+                parser.beginDocument();
                 Object node = StreamingIO.readNode(parser, type, config);
-                parser.end();
+                parser.endDocument();
                 return node;
             }
         } catch (BindingException e) {
@@ -139,9 +139,9 @@ public abstract class Binder<R extends StreamingParser, W extends StreamingGener
         Asserts.notNull(input, "input");
         try {
             try (StreamingParser parser = createParser(input)) {
-                parser.start();
+                parser.beginDocument();
                 Object node = StreamingIO.readNode(parser, type, config);
-                parser.end();
+                parser.endDocument();
                 return node;
             }
         } catch (BindingException e) {
@@ -176,9 +176,9 @@ public abstract class Binder<R extends StreamingParser, W extends StreamingGener
         Asserts.notNull(output, "output");
         try {
             try (StreamingGenerator generator = createGenerator(output)) {
-                generator.start();
+                generator.beginDocument();
                 StreamingIO.writeNode(generator, node, config);
-                generator.end();
+                generator.endDocument();
             }
         } catch (BindingException e) {
             throw e;
@@ -194,9 +194,9 @@ public abstract class Binder<R extends StreamingParser, W extends StreamingGener
         Asserts.notNull(output, "output");
         try {
             try (StreamingGenerator generator = createGenerator(output)) {
-                generator.start();
+                generator.beginDocument();
                 StreamingIO.writeNode(generator, node, config);
-                generator.end();
+                generator.endDocument();
             }
         } catch (BindingException e) {
             throw e;
@@ -212,9 +212,9 @@ public abstract class Binder<R extends StreamingParser, W extends StreamingGener
         PooledStringWriter output = new PooledStringWriter();
         try {
             try (W generator = createGenerator(output)) {
-                generator.start();
+                generator.beginDocument();
                 StreamingIO.writeNode(generator, node, config);
-                generator.end();
+                generator.endDocument();
             }
             return output.toString();
         } catch (BindingException e) {
@@ -233,9 +233,9 @@ public abstract class Binder<R extends StreamingParser, W extends StreamingGener
         PooledByteArrayOutputStream output = new PooledByteArrayOutputStream();
         try {
             try (W generator = createGenerator(output)) {
-                generator.start();
+                generator.beginDocument();
                 StreamingIO.writeNode(generator, node, config);
-                generator.end();
+                generator.endDocument();
             }
             return output.toByteArray();
         } catch (BindingException e) {

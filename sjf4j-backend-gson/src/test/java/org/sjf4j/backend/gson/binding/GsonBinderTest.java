@@ -76,7 +76,7 @@ class GsonBinderTest {
                 generator.writeName("value");
                 generator.writeNull();
                 generator.endObject();
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -184,7 +184,7 @@ class GsonBinderTest {
             GsonGenerator generator = binder.createGenerator(text);
             try {
                 generator.writeStringValue("héllo");
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -197,7 +197,7 @@ class GsonBinderTest {
             GsonGenerator generator = binder.createGenerator(bytes);
             try {
                 generator.writeStringValue("héllo");
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -210,7 +210,7 @@ class GsonBinderTest {
             GsonGenerator generator = binder.createGenerator(new JsonWriter(nativeOutput));
             try {
                 generator.writeStringValue("héllo");
-                generator.end();
+                generator.endDocument();
             } finally {
                 generator.close();
             }

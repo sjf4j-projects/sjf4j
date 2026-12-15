@@ -60,9 +60,9 @@ public class OffsetDateTimeBackendBenchmark {
     @Benchmark
     public OffsetDateTime baseline() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             OffsetDateTime result = OffsetDateTime.parse(parser.readString());
-            parser.end();
+            parser.endDocument();
             return result;
         }
     }
@@ -70,9 +70,9 @@ public class OffsetDateTimeBackendBenchmark {
     @Benchmark
     public OffsetDateTime optimized() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             OffsetDateTime result = parser.readOffsetDateTime();
-            parser.end();
+            parser.endDocument();
             return result;
         }
     }

@@ -70,13 +70,13 @@ public final class SnakeParser extends StreamingParser {
     }
 
     @Override
-    public void start() throws IOException {
+    public void beginDocument() throws IOException {
         require(StreamStartEvent.class);
         require(DocumentStartEvent.class);
     }
 
     @Override
-    public void end() throws IOException {
+    public void endDocument() throws IOException {
         if (depth != 0) {
             throw new IOException("expected end of document, but a structure is still open");
         }

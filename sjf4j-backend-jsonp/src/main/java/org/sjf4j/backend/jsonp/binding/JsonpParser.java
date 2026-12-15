@@ -49,7 +49,7 @@ public final class JsonpParser extends StreamingParser {
     }
 
     @Override
-    public void end() throws IOException {
+    public void endDocument() throws IOException {
         if (current != null) {
             throw new IOException("expected end of document");
         }

@@ -31,7 +31,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
             try {
                 StreamingIO.writeNode(generator, map, NodeConfig.DEFAULT);
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -52,7 +52,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
             try {
                 StreamingIO.writeNode(generator, StandardCharsets.UTF_8, NodeConfig.DEFAULT);
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -80,7 +80,7 @@ class StreamingIOWriteTest {
                 SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
                 try {
                     StreamingIO.writeNode(generator, arrays[i], NodeConfig.DEFAULT);
-                    generator.end();
+                    generator.endDocument();
 
                 } finally {
                     generator.close();
@@ -105,7 +105,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
             try {
                 StreamingIO.writeNode(generator, holder, NodeConfig.DEFAULT);
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -128,7 +128,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, randomAccessOutput);
             try {
                 StreamingIO.writeNode(generator, List.of("a", 2), NodeConfig.DEFAULT);
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -141,7 +141,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, linkedOutput);
             try {
                 StreamingIO.writeNode(generator, new LinkedList<>(List.of("a", 2)), NodeConfig.DEFAULT);
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -154,7 +154,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, setOutput);
             try {
                 StreamingIO.writeNode(generator, new LinkedHashSet<>(List.of("a", 2)), NodeConfig.DEFAULT);
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -170,7 +170,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, mapOutput);
             try {
                 StreamingIO.writeNode(generator, map, new NodeConfig(false));
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -183,7 +183,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, includeNullsOutput);
             try {
                 StreamingIO.writeNode(generator, map, NodeConfig.DEFAULT);
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -203,7 +203,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, output);
             try {
                 generator.writeRaw(raw, new NodeConfig(false));
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -220,7 +220,7 @@ class StreamingIOWriteTest {
             SimpleJsonGenerator generator = new SimpleJsonGenerator(null, outputWithNull);
             try {
                 generator.writeRaw(withNull, NodeConfig.DEFAULT);
-                generator.end();
+                generator.endDocument();
 
             } finally {
                 generator.close();
@@ -339,7 +339,7 @@ class StreamingIOWriteTest {
                 elements++;
             }
         @Override
-        public void end() {}
+        public void endDocument() {}
         @Override
         public void close() {}
     }

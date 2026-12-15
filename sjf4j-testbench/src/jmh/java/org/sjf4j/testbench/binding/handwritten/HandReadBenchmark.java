@@ -167,9 +167,9 @@ try {
         try (JsonParser nativeParser = JACKSON2.getFactory().createParser(JSON_DATA2)) {
              Jackson2Parser parser = new Jackson2Parser(nativeParser);
 try {
-            parser.start();
+            parser.beginDocument();
             Object result = StreamingIO.readNode(parser, User.class, NodeConfig.DEFAULT);
-            parser.end();
+            parser.endDocument();
             return result;
         
 } finally { parser.close(); }

@@ -276,7 +276,9 @@ is pending until consumed.
 - A typed scalar read, `readRaw` or `skip` consumes one complete
   pending value. Nested traversal consumes a complete container by reaching
   its end. A child must be consumed before selecting the next sibling.
-- `end` verifies document completion. The contract does not provide
+- `beginDocument` prepares the root value; `endDocument` completes the document.
+  Backends must verify completion if not already enforced during value consumption.
+  The default document hooks are no-ops. The contract does not provide
   recovery from malformed input or invalid caller sequencing. An unexpected
   EOF or invalid value position fails with an exception, not a type sentinel.
 
@@ -727,7 +729,7 @@ nodes); runtime/raw boundaries are restricted to the selected subtree, never
 the whole input. Optional targets distinguish a missing path (Java null) from
 selected JSON null (empty Optional), preserving the node Get absence contract.
 Unselected subtrees are skipped, not materialized. The parser consumes the
-entire document, calls end(), and closes without owning the caller's input.
+entire document, calls `endDocument()`, and closes without owning the caller's input.
 Missing or inapplicable traversal returns null; missing/null primitive results
 fail. Find returns an empty list when no branch matches; selected null is
 included using target binding semantics. Repeated matching object names
