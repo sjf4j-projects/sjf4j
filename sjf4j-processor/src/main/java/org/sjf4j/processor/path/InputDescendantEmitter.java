@@ -66,12 +66,15 @@ final class InputDescendantEmitter {
 
     private void emitScalarEntry(JavaWriter out, InputPathPlan plan, String helper, String visit) {
         String list = "java.util.List<" + plan.value.type() + ">";
-        int count = plan.segments.length - plan.descendant - 1;
         out.beginBlock("private void " + helper
                 + "(org.sjf4j.binding.StreamingParser parser, " + list + " result) throws java.io.IOException");
-        StringBuilder call = new StringBuilder(visit).append("(parser, result");
-        for (int i = 0; i < count; i++) call.append(", null");
+        out.line("java.util.ArrayList<" + list + "> groups = new java.util.ArrayList<>();");
+        StringBuilder call = new StringBuilder(visit).append("(parser, groups");
+        for (int i = plan.descendant + 1; i < plan.segments.length; i++) call.append(", null");
         out.line(call.append(");").toString());
+        out.beginBlock("for (" + list + " group : groups)");
+        out.line("result.addAll(group);");
+        out.endBlock();
         out.endBlock();
     }
 
@@ -80,7 +83,8 @@ final class InputDescendantEmitter {
         int first = plan.descendant + 1;
         int count = plan.segments.length - first;
         StringBuilder signature = new StringBuilder("private void ").append(visit)
-                .append("(org.sjf4j.binding.StreamingParser parser, ").append(list).append(" groups");
+                .append("(org.sjf4j.binding.StreamingParser parser, java.util.ArrayList<")
+                .append(list).append("> groups");
         for (int i = 1; i < count; i++) signature.append(", ").append(list).append(" state").append(i);
         signature.append(", ").append(list).append(" terminal) throws java.io.IOException");
         out.beginBlock(signature.toString());
