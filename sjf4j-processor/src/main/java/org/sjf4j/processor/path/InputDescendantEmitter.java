@@ -199,8 +199,17 @@ final class InputDescendantEmitter {
     private void emitMatchType(JavaWriter out, String match) {
         out.beginBlock("private static final class " + match);
         out.line("Object value;");
+        out.line(match + " next;");
         out.beginBlock(match + "(Object value)");
         out.line("this.value = value;");
+        out.endBlock();
+        out.beginBlock("static void bind(" + match + " first, Object value)");
+        out.beginBlock("for (" + match + " item = first; item != null; )");
+        out.line(match + " next = item.next;");
+        out.line("item.value = value;");
+        out.line("item.next = null;");
+        out.line("item = next;");
+        out.endBlock();
         out.endBlock();
         out.endBlock();
     }
@@ -227,54 +236,63 @@ final class InputDescendantEmitter {
         out.beginBlock("if (states.isEmpty())");
         out.line("return capture ? parser.readRaw(" + config + ") : null;");
         out.endBlock();
-        out.line("java.util.ArrayList<" + state + "> recursive = new java.util.ArrayList<>();");
+        out.line("boolean allDescendant = " + !hasConsecutiveDescendant(plan) + ";");
+        out.beginBlock("for (" + state + " state : states)");
+        out.beginBlock("if (!(" + descendantCondition(plan, "state.step") + "))");
+        out.line("allDescendant = false;");
+        out.line("break;");
+        out.endBlock();
+        out.endBlock();
+        out.line("java.util.ArrayList<" + state + "> recursive = allDescendant ? states : new java.util.ArrayList<>();");
         out.line("java.util.ArrayList<" + state + "> selectors = new java.util.ArrayList<>();");
-        out.line("java.util.ArrayList<" + group + "> terminalGroups = new java.util.ArrayList<>();");
+        out.line(match + " firstMatch = null;");
+        out.line(match + " lastMatch = null;");
         out.beginBlock("for (" + state + " state : states)");
         out.line("int step = state.step;");
         out.line(group + " group = state.group;");
         out.line("boolean descendant = false;");
         out.beginBlock("while (" + descendantCondition(plan) + ")");
-        out.line("recursive.add(new " + state + "(step, group, false));");
+        out.beginBlock("if (!allDescendant || step != state.step)");
+        out.line("recursive.add(step == state.step ? state : new " + state + "(step, group, false));");
+        out.endBlock();
         out.line("step++;");
         out.line("descendant = true;");
         out.endBlock();
         out.beginBlock("if (step == " + plan.segments.length + ")");
-        out.line("terminalGroups.add(group);");
+        out.line(match + " match = new " + match + "(null);");
+        out.line("group.add(match);");
+        out.beginBlock("if (firstMatch == null)");
+        out.line("firstMatch = match;");
         out.endBlock(" else {");
         out.indent();
-        out.line("selectors.add(new " + state + "(step, group, descendant));");
+        out.line("lastMatch.next = match;");
+        out.endBlock();
+        out.line("lastMatch = match;");
+        out.endBlock(" else {");
+        out.indent();
+        out.line("selectors.add(descendant ? new " + state + "(step, group, true) : state);");
         out.endBlock();
         out.endBlock();
 
         out.line("org.sjf4j.JsonType shape = parser.peek();");
-        out.beginBlock("if (!terminalGroups.isEmpty() && (shape.isObject() || shape.isArray()) && "
+        out.beginBlock("if (firstMatch != null && (shape.isObject() || shape.isArray()) && "
                 + scalarTarget(plan.value) + ")");
         out.line("throw new org.sjf4j.exception.BindingException("
                 + JavaWriter.stringLiteral("Streaming Descendant requires a scalar selected value") + ");");
-        out.endBlock();
-        out.line(match + "[] matches = new " + match + "[terminalGroups.size()];");
-        out.beginBlock("for (int i = 0; i < matches.length; i++)");
-        out.line("matches[i] = new " + match + "(null);");
-        out.line("terminalGroups.get(i).add(matches[i]);");
         out.endBlock();
 
         out.beginBlock("if (!shape.isObject() && !shape.isArray())");
         out.beginBlock("if (capture)");
         out.line("Object raw = parser.readRaw(" + config + ");");
-        out.beginBlock("if (matches.length != 0)");
+        out.beginBlock("if (firstMatch != null)");
         out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
-        out.beginBlock("for (" + match + " item : matches)");
-        out.line("item.value = bound;");
-        out.endBlock();
+        out.line(match + ".bind(firstMatch, bound);");
         out.endBlock();
         out.line("return raw;");
         out.endBlock();
-        out.beginBlock("if (matches.length != 0)");
+        out.beginBlock("if (firstMatch != null)");
         out.line("Object bound = " + reads.readExpression(plan.value, "parser") + ";");
-        out.beginBlock("for (" + match + " item : matches)");
-        out.line("item.value = bound;");
-        out.endBlock();
+        out.line(match + ".bind(firstMatch, bound);");
         out.endBlock(" else {");
         out.indent();
         out.line("parser.skip();");
@@ -282,7 +300,7 @@ final class InputDescendantEmitter {
         out.line("return null;");
         out.endBlock();
 
-        out.line("boolean captureContainer = capture || matches.length != 0;");
+        out.line("boolean captureContainer = capture || firstMatch != null;");
         out.beginBlock("if (shape.isObject())");
         out.line("java.util.LinkedHashMap<String, Object> raw = captureContainer ? new java.util.LinkedHashMap<>() : null;");
         out.line("parser.beginObject();");
@@ -305,11 +323,9 @@ final class InputDescendantEmitter {
         out.endBlock();
         out.endBlock();
         if (!scalarTarget(plan.value)) {
-            out.beginBlock("if (matches.length != 0)");
+            out.beginBlock("if (firstMatch != null)");
             out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
-            out.beginBlock("for (" + match + " item : matches)");
-            out.line("item.value = bound;");
-            out.endBlock();
+            out.line(match + ".bind(firstMatch, bound);");
             out.endBlock();
         }
         out.line("return raw;");
@@ -337,11 +353,9 @@ final class InputDescendantEmitter {
         out.line("index++;");
         out.endBlock();
         if (!scalarTarget(plan.value)) {
-            out.beginBlock("if (matches.length != 0)");
+            out.beginBlock("if (firstMatch != null)");
             out.line("Object bound = " + reads.readRawExpression(plan.value, "raw", out) + ";");
-            out.beginBlock("for (" + match + " item : matches)");
-            out.line("item.value = bound;");
-            out.endBlock();
+            out.line(match + ".bind(firstMatch, bound);");
             out.endBlock();
         }
         out.line("return raw;");
@@ -438,13 +452,25 @@ final class InputDescendantEmitter {
     }
 
     private static String descendantCondition(InputPathPlan plan) {
+        return descendantCondition(plan, "step");
+    }
+
+    private static String descendantCondition(InputPathPlan plan, String variable) {
         StringBuilder condition = new StringBuilder();
         for (int i = plan.descendant; i < plan.segments.length; i++) {
             if (!(plan.segments[i] instanceof PathSegment.Descendant)) continue;
             if (condition.length() != 0) condition.append(" || ");
-            condition.append("step == ").append(i);
+            condition.append(variable).append(" == ").append(i);
         }
         return condition.length() == 0 ? "false" : condition.toString();
+    }
+
+    private static boolean hasConsecutiveDescendant(InputPathPlan plan) {
+        for (int i = plan.descendant; i + 1 < plan.segments.length; i++) {
+            if (plan.segments[i] instanceof PathSegment.Descendant
+                    && plan.segments[i + 1] instanceof PathSegment.Descendant) return true;
+        }
+        return false;
     }
 
     private static String arraySliceCondition(PathSegment.Slice slice) {
