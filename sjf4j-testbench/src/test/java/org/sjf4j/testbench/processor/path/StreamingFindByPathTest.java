@@ -344,10 +344,32 @@ public class StreamingFindByPathTest {
         assertEquals(Arrays.asList(Map.of("x", 2), 2), paths.descendantObjects(json));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void compiledSuffixSupportsUnionFilterAndNonForwardSelectors(Class<? extends Paths> type) {
+        Paths paths = CompiledInstances.create(type);
+        String json = "{\"users\":[{\"name\":\"A\",\"age\":1},{\"name\":\"B\",\"age\":2},"
+                + "{\"name\":\"C\",\"age\":3}],\"min\":2}";
+        Object root = new SimpleJsonBinder().readNode(json, Object.class);
+        assertEquals(List.of("C", "A", "C"), paths.unionNames(json));
+        assertEquals(List.of("C"), paths.lastName(json));
+        assertEquals(List.of("B", "C"), paths.tailNames(json));
+        assertEquals(List.of("C", "B", "A"), paths.reverseNames(json));
+        assertEquals(JsonPath.parse("$.users[?(@.age > 1)].name").find(root, String.class),
+                paths.filteredNames(json));
+        assertEquals(List.of("C"), paths.rootFilteredNames(json));
+    }
+
     record User(String name, OptionalInt age) {}
     record Envelope(List<User> users) {}
 
     interface Paths {
+        @FindByPath("$.users[2,0,2].name") List<String> unionNames(@Input String input);
+        @FindByPath("$.users[-1].name") List<String> lastName(@Input String input);
+        @FindByPath("$.users[-2:].name") List<String> tailNames(@Input String input);
+        @FindByPath("$.users[::-1].name") List<String> reverseNames(@Input String input);
+        @FindByPath("$.users[?(@.age > 1)].name") List<String> filteredNames(@Input String input);
+        @FindByPath("$.users[?(@.age > $.min)].name") List<String> rootFilteredNames(@Input String input);
         @FindByPath("$..name") List<String> descendantNames(@Input String input);
         @FindByPath("$..name") List<String> descendantNames(@Input byte[] input);
         @FindByPath("$..name") List<String> descendantNames(Reader input);
