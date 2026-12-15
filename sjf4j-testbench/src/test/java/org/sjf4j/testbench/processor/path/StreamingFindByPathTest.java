@@ -291,10 +291,15 @@ public class StreamingFindByPathTest {
             assertEquals(JsonPath.parse("$..a..b").find(multipleRoot, String.class),
                     paths.multipleDescendant(multiple));
 
-            String structures = "{\"a\":{\"x\":1,\"x\":2},\"b\":[3,{\"y\":4}]}";
-            assertEquals(Arrays.asList(Map.of("x", 2), List.of(3, Map.of("y", 4)),
-                            1, 2, 3, Map.of("y", 4), 4),
+            String structures = "{\"a\":{\"x\":1},\"b\":[3,{\"y\":4}]}";
+            assertEquals(Arrays.asList(Map.of("x", 1), List.of(3, Map.of("y", 4)),
+                            1, 3, Map.of("y", 4), 4),
                     paths.descendantObjects(structures));
+
+            String multiStructures = "{\"a\":{\"b\":{\"v\":1,\"nested\":{\"a\":{\"b\":{\"v\":2}}}}}}";
+            Object multiStructuresRoot = new SimpleJsonBinder().readNode(multiStructures, Object.class);
+            assertEquals(JsonPath.parse("$..a..b").find(multiStructuresRoot, Map.class),
+                    paths.multipleDescendantObjects(multiStructures));
 
             String userLists = """
                     {"users":[{"name":"A","age":1}],
@@ -305,6 +310,13 @@ public class StreamingFindByPathTest {
                             List.of(new User("B", OptionalInt.empty()))),
                     paths.descendantUserLists(userLists));
         }
+    }
+
+    @Test
+    void descendantObjectWildcardPreservesDuplicateMemberEvents() {
+        Paths paths = CompiledInstances.create(SimplePaths.class);
+        assertEquals(Arrays.asList(Map.of("x", 2), 1, 2),
+                paths.descendantObjects("{\"a\":{\"x\":1,\"x\":2}}"));
     }
 
     record User(String name, OptionalInt age) {}
@@ -322,6 +334,7 @@ public class StreamingFindByPathTest {
         @FindByPath("$.users..name") List<String> prefixedDescendant(@Input String input);
         @FindByPath("$..age") List<OptionalInt> descendantAges(@Input String input);
         @FindByPath("$..a..b") List<String> multipleDescendant(@Input String input);
+        @FindByPath("$..a..b") List<Map<String, Object>> multipleDescendantObjects(@Input String input);
         @FindByPath("$..*") List<Object> descendantObjects(@Input String input);
         @FindByPath("$..users") List<List<User>> descendantUserLists(@Input String input);
         @GetByPath("$.users[{index}][{key}]") String dynamicName(@Input String input, int index, String key);
