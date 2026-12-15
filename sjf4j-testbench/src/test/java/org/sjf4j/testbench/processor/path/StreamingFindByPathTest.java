@@ -283,13 +283,15 @@ public class StreamingFindByPathTest {
             assertEquals(paths.descendantNames(nested), paths.descendantNames(nested.getBytes(StandardCharsets.UTF_8)));
             assertEquals(paths.descendantNames(nested), paths.descendantNames(
                     new ByteArrayInputStream(nested.getBytes(StandardCharsets.UTF_8))));
-            String multiple = """
-                    {"a":{"b":"outer","nested":{"a":{"b":"inner","deep":{"b":"deep"}}}},
-                     "other":{"a":{"b":"other"}}}
+            String books = """
+                    {"books":[
+                      {"name":{"title":"outer","nested":{"title":"nested"}}},
+                      {"name":{"details":{"title":"second"}}}
+                    ]}
                     """;
-            Object multipleRoot = new SimpleJsonBinder().readNode(multiple, Object.class);
-            assertEquals(JsonPath.parse("$..a..b").find(multipleRoot, String.class),
-                    paths.multipleDescendant(multiple));
+            Object booksRoot = new SimpleJsonBinder().readNode(books, Object.class);
+            assertEquals(JsonPath.parse("$.books..name..title").find(booksRoot, String.class),
+                    paths.multipleDescendant(books));
 
             String structures = "{\"a\":{\"x\":1},\"b\":[3,{\"y\":4}]}";
             assertEquals(Arrays.asList(Map.of("x", 1), List.of(3, Map.of("y", 4)),
@@ -333,7 +335,7 @@ public class StreamingFindByPathTest {
         @FindByPath("$..*") List<String> descendantWildcard(@Input String input);
         @FindByPath("$.users..name") List<String> prefixedDescendant(@Input String input);
         @FindByPath("$..age") List<OptionalInt> descendantAges(@Input String input);
-        @FindByPath("$..a..b") List<String> multipleDescendant(@Input String input);
+        @FindByPath("$.books..name..title") List<String> multipleDescendant(@Input String input);
         @FindByPath("$..a..b") List<Map<String, Object>> multipleDescendantObjects(@Input String input);
         @FindByPath("$..*") List<Object> descendantObjects(@Input String input);
         @FindByPath("$..users") List<List<User>> descendantUserLists(@Input String input);
