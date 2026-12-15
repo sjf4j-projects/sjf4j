@@ -47,7 +47,7 @@ jobs:
           esac
           JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
           java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.JacksonAtBenchmark\.' -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" 2>&1 | tee "$OUT/benchmark.log"
-          python3 - "$OUT/results.json" <<'PY' | tee "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+          python3 - "$OUT/results.json" <<'PY' | tee "$OUT/report.md" | tee -a "$GITHUB_STEP_SUMMARY"
           import json, math, os, sys
           rows = json.load(open(sys.argv[1]))
           results = {}
@@ -62,11 +62,11 @@ jobs:
                   alloc = row["secondaryMetrics"]["gc.alloc.rate.norm"]
                   assert alloc["scoreUnit"] == "B/op" and math.isfinite(alloc["score"]) and alloc["score"] > 0
               results[key] = row
-          expected = {(b,s,p,f"{q}_{i}") for b in ("JACKSON2","JACKSON3") for s in ("10","100","1024") for p in ("head","tail") for q in ("name","user") for i in ("at","early")}
+          expected = {(b,s,p,f"{q}_{i}") for b in ("JACKSON2","JACKSON3") for s in ("10","100","1024") for p in ("head","tail") for q in ("name","user","nested_name","nested_user") for i in ("at","early")}
           assert results.keys() == expected
           print("## Jackson at / Streaming Get")
           if os.environ["PROFILE"] == "smoke":
-              print("All 48 setup checks passed; no timing report.")
+              print("All 96 setup checks passed; no timing report.")
               sys.exit()
           print("End-to-end µs/op; both use early completion and preconfigured paths. Unconsumed suffix validation is not required.")
           print("| Backend | KiB | Position | Query | Jackson ObjectReader.at | SJF4J Early | Speedup | Jackson B/op | SJF4J B/op | Allocation reduction |")
@@ -74,8 +74,8 @@ jobs:
           for b in ("JACKSON2","JACKSON3"):
               for s in ("10","100","1024"):
                   for p in ("head","tail"):
-                      for q in ("name","user"):
-                          cases = [results[b,s,p,f"{q}_{i}"] for i in ("at","full","early")]
+                      for q in ("name","user","nested_name","nested_user"):
+                          cases = [results[b,s,p,f"{q}_{i}"] for i in ("at","early")]
                           x,y = [c["primaryMetric"]["score"] for c in cases]
                           a,d = [c["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for c in cases]
                           print(f"| {b} | {s} | {p} | {q} | {x:.3f} | {y:.3f} | {x/y:.2f}x | {a:.0f} | {d:.0f} | {a/d:.2f}x |")

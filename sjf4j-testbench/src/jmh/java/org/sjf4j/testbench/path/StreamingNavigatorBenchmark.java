@@ -27,8 +27,8 @@ import java.util.concurrent.TimeUnit;
 @Fork(3)
 @Threads(1)
 public class StreamingNavigatorBenchmark {
-    private static final String GET_NAME = "$.users[0].name";
-    private static final String GET_USER = "$.users[0]";
+    private static final String GET_NAME = "$.users[2].name";
+    private static final String GET_USER = "$.users[2]";
     private static final String FIND_NAMES = "$.users[*].name";
     private static final String FIND_USERS = "$.users[*]";
 
@@ -185,25 +185,20 @@ public class StreamingNavigatorBenchmark {
                 selected.append(userJson(i, name));
             }
             selected.append(']');
-            String filler = userJson(999, "unselected-payload-abcdefghijklmnopqrstuvwxyz");
-            int count = Math.max(1, (sizeKb * 1024 - selected.length() - 24) / (filler.length() + 1));
-            String padding = "[" + (filler + ",").repeat(count - 1) + filler + "]";
-            json = position.equals("head")
-                    ? "{\"users\":" + selected + ",\"padding\":" + padding + "}"
-                    : "{\"padding\":" + padding + ",\"users\":" + selected + "}";
-            System.out.printf("Streaming fixture %s %dKiB %s: %d bytes, %d selected, %d padding%n",
-                    backend, sizeKb, position, json.getBytes(StandardCharsets.UTF_8).length, users.size(), count);
+            json = rootJson("users", selected.toString(), sizeKb, position);
+            System.out.printf("Streaming fixture %s %dKiB %s: %d bytes, %d selected%n",
+                    backend, sizeKb, position, json.getBytes(StandardCharsets.UTF_8).length, users.size());
 
             // Every measured implementation must produce the same result on
             // this valid unique-member fixture before JMH starts timing.
             StreamingNavigatorBenchmark b = new StreamingNavigatorBenchmark();
             for (Object actual : List.of(b.name_raw_runtime(this), b.name_typed_runtime(this),
                     b.name_typed_compiled(this), b.name_streaming(this), b.name_early(this))) {
-                require(names.get(0), actual);
+                require(names.get(2), actual);
             }
             for (Object actual : List.of(b.user_raw_runtime(this), b.user_typed_runtime(this),
                     b.user_typed_compiled(this), b.user_streaming(this), b.user_early(this))) {
-                require(users.get(0), actual);
+                require(users.get(2), actual);
             }
             for (Object actual : List.of(b.names_raw_runtime(this), b.names_typed_runtime(this),
                     b.names_typed_compiled(this), b.names_streaming(this), b.names_early(this))) {
@@ -215,7 +210,18 @@ public class StreamingNavigatorBenchmark {
             }
         }
 
-        private static String userJson(int id, String name) {
+        static String rootJson(String key, String selected, int sizeKb, String position) {
+            String filler = userJson(999, "unselected-payload-abcdefghijklmnopqrstuvwxyz");
+            int count = Math.max(1, (sizeKb * 1024 - selected.length() - key.length() - 19)
+                    / (filler.length() + 1));
+            String padding = "[" + (filler + ",").repeat(count - 1) + filler + "]";
+            String target = "\"" + key + "\":" + selected;
+            return position.equals("head")
+                    ? "{" + target + ",\"padding\":" + padding + "}"
+                    : "{\"padding\":" + padding + "," + target + "}";
+        }
+
+        static String userJson(int id, String name) {
             return "{\"id\":" + id + ",\"name\":\"" + name + "\",\"tags\":[\"alpha\",\"beta\",\"gamma\"]}";
         }
 

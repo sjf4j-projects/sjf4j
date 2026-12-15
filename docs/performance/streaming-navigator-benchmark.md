@@ -7,7 +7,7 @@ input traversal, result allocation and close are included.
 
 - 10, 100, 1024 KiB approximate JSON sizes, with eight selected User records
   and a large ignored array of the same User shape before or after them.
-- Scalar Get, POJO Get, scalar Find and POJO Find.
+- Scalar Get (`$.users[2].name`), POJO Get (`$.users[2]`), scalar Find and POJO Find.
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
 - Typed Runtime: full Runtime POJO binding + Compiled Node Navigator.
 - Typed Compiled: full NATIVE_FIRST CompiledBinder + Compiled Node Navigator.
