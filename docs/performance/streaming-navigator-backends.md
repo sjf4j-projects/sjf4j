@@ -11,7 +11,6 @@ input traversal, result allocation and close are included.
 - Scalar Get (`$.users[2].name`), POJO Find (`$.users[*]`), and simple
   Descendant Find (`$..name`). All three use the same fixture; Descendant
   returns every name in both users and padding as strings.
-  More detailed comparisons live in [Streaming Descendant](streaming-descendant-benchmark.md).
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
 - Streaming: Portable Streaming CompiledNavigator with fullScan=true.
 - Early: default fullScan=false, actual generated Get/Find; **different
