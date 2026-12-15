@@ -1,36 +1,28 @@
 # Jackson at benchmark
 
-End-to-end streaming query comparison. The cross-backend suite remains
-[Streaming Navigator](streaming-navigator-benchmark.md), including full
-document scans and whole-document binding baselines.
+End-to-end streaming JSON Pointer comparison, using Jackson 2 on both sides.
+The cross-backend suite remains [Streaming Navigator](streaming-navigator-benchmark.md).
 
-Both Jackson 2 and 3 receive identical String documents from the streaming
-fixture (10/100/1024 KiB, selected users at head/tail). ObjectReaders and
-generated instances are prepared before timing. Scalar returns String;
-POJO returns the same User record.
+Both implementations receive identical String documents (10 and 1024 KiB,
+selected branch at head/tail). ObjectReaders and generated instances are
+prepared before timing. Scalar returns String; POJO returns the same User record.
 
-| Group | POJO JSONPath | Scalar suffix | JSON Pointer |
-|---|---|---|---|
-| Simple | `$.users[2]` | `.name` | `/users/2` |
-| Nested | `$.departments[3].teams[2].members[5].profile` | `.name` | `/departments/3/teams/2/members/5/profile` |
+| Group | POJO JSON Pointer | Scalar suffix |
+|---|---|---|
+| Simple | `/users/2` | `/name` |
+| Nested | `/departments/3/teams/2/members/5/profile` | `/name` |
 
-Nested includes nonmatching siblings before and after the selected branch at
-all array levels. Both groups select the same User value and use a shared
-padding builder to keep the overall size comparable. Head/Tail changes only
-the position of the root padding relative to the target branch.
+Nested includes nonmatching siblings before and after the selected branch
+at all array levels. Both groups select the same User value and share the
+padding builder. Head/Tail changes only the placement of root padding.
 
-- Jackson: `mapper.readerFor(String.class).at("/users/2/name")` or
-  `mapper.readerFor(User.class).at("/users/2")`; reuse the ObjectReader and
-  measure `reader.readValue(input)`. Explicitly disable
-  `FAIL_ON_TRAILING_TOKENS` in both versions.
-- SJF4J: default `fullScan=false` generated Portable Streaming Navigator,
-  using the equivalent JSONPath expressions.
+- Jackson: cached `mapper.readerFor(User.class).at(pointer)` followed by
+  `reader.readValue(input)`; explicitly disable `FAIL_ON_TRAILING_TOKENS`.
+- SJF4J: `@GetByPath(pointer)`, generated Portable Streaming Navigator with
+  Jackson2 backend and default `fullScan=false`.
 
-Neither method builds the whole tree. Both can complete without scanning
-the entire document; suffix validation is not required. Results are for valid,
-unique-member inputs with an existing target of the declared type. They
-do not imply identical missing-target or coercion semantics. Trial setup
-asserts equal selected outputs. The suite contains 96 cases and reports
-latency and allocation ratios against ObjectReader.at. Quick is diagnostic;
-raw JMH JSON and allocation metrics are stored with runner metadata.
-No performance baseline claimed.
+Neither builds the entire tree. Both may complete before the end of the
+document. Fixtures have unique members and an existing target of the
+declared type; missing-target or coercion semantics may differ. Trial setup
+checks equal selected outputs. 32 cases report latency and allocation ratios.
+Quick is diagnostic; raw JMH JSON and runner metadata are retained.

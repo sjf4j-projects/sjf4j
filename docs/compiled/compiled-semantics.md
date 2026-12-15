@@ -717,7 +717,9 @@ ordinary nodes. Explicit `@Input` is also accepted for Reader and InputStream.
 (default AUTO) and format (default JSON) are resolved together only for input
 methods; node-only interfaces never resolve them. JSON and YAML (SnakeYAML
 event parser) use the same Portable path emission. Get supports Name/nonnegative
-Index. Find returns List<T> (raw List is Object, wildcard element types are
+Index and non-root JSON Pointer. Numeric Pointer tokens select object keys or
+array indexes according to the input shape; "-" is an object key, never an
+array append during a read. Find also accepts single-target JSON Pointer and returns List<T> (raw List is Object, wildcard element types are
 rejected) and supports Name/nonnegative Index, object/array Wildcard, and
 forward Slice with nonnegative bounds and positive step. Selectors compose
 in encounter order; slice end is exclusive. All matched targets bind directly
@@ -741,7 +743,7 @@ fail. Find returns an empty list when no branch matches; selected null is
 included using target binding semantics. Object Wildcard visits every member occurrence in input order,
 without deduplicating names. Malformed or incompatible selected values may
 fail immediately. Writes, negative indexes, negative slice bounds, nonpositive
-slice steps, Union, Filter, Descendant, dynamic selectors, JSON Pointer and
+slice steps, Union, Filter, Descendant, dynamic selectors and
 root-only paths are compile-time errors even with fallback enabled.
 Unsupported terminal types follow the shared TypeCompiler diagnostics.
 There is no whole-tree fallback, runtime path interpretation or Native navigator.

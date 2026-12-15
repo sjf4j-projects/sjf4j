@@ -22,7 +22,8 @@ import java.lang.annotation.Target;
  * {@link java.io.InputStream} (including subtypes) selects serialized input
  * navigation automatically. String and byte[] require
  * {@link org.sjf4j.annotation.Input} to select that mode. Serialized input
- * navigation supports non-root Name and nonnegative Index paths and binds the
+ * navigation supports non-root JSON Pointer and JSONPath Name/nonnegative
+ * Index paths and binds the
  * selected value directly to the declared return type using compiled streaming
  * reads. The format and backend are configured by {@link CompiledNavigator}.
  * Use {@link FindByPath} for multi-target selectors. By default the query
@@ -50,7 +51,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.SOURCE)
 public @interface GetByPath {
     /**
-     * Single-target JSONPath expression to read from the root parameter.
+     * Single-target JSONPath or JSON Pointer expression to read from the root parameter.
      */
     String value();
 }

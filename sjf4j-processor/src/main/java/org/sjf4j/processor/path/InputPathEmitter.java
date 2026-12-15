@@ -112,8 +112,13 @@ final class InputPathEmitter {
             emitSlice(out, plan, depth, parser, result, names, stop);
             return;
         }
+        if (segment instanceof PathSegment.Index && ((PathSegment.Index) segment).isPointerToken()) {
+            emitPointerIndex(out, plan, depth, parser, result, present, names, stop);
+            return;
+        }
         String remaining = null;
-        if (segment instanceof PathSegment.Name) {
+        if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Append) {
+            String key = segment instanceof PathSegment.Name ? ((PathSegment.Name) segment).name : "-";
             String member = names.newName("name");
             out.beginBlock("if (" + parser + ".peek() == org.sjf4j.JsonType.OBJECT)");
             out.line(parser + ".beginObject();");
@@ -122,7 +127,7 @@ final class InputPathEmitter {
             if (matched != null) out.line("boolean " + matched + " = false;");
             out.beginBlock("while ((" + member + " = " + parser + ".nextName()) != null)");
             out.beginBlock("if (" + (matched == null ? "" : "!" + matched + " && ")
-                    + JavaWriter.stringLiteral(((PathSegment.Name) segment).name)
+                    + JavaWriter.stringLiteral(key)
                     + ".equals(" + member + "))");
             // Both scan policies select the first named member, even if its
             // descendant is absent. Only the consumption boundary differs.
@@ -147,6 +152,45 @@ final class InputPathEmitter {
         out.line(parser + ".skip();");
         out.endBlock();
         if (remaining != null) out.line("if (" + remaining + " >= 0) " + remaining + "--;");
+        out.endBlock();
+        out.endBlock(" else {");
+        out.indent();
+        out.line(parser + ".skip();");
+        out.endBlock();
+    }
+
+    private void emitPointerIndex(JavaWriter out, InputPathPlan plan, int depth,
+                                  String parser, String result, String present, NameAllocator names,
+                                  boolean stop) {
+        int index = ((PathSegment.Index) plan.segments[depth]).index;
+        String shape = names.newName("shape");
+        String object = names.newName("object");
+        String member = names.newName("name");
+        String remaining = names.newName("remaining");
+        String matched = stop ? null : names.newName("matched");
+
+        out.line("org.sjf4j.JsonType " + shape + " = " + parser + ".peek();");
+        out.beginBlock("if (" + shape + " == org.sjf4j.JsonType.OBJECT || "
+                + shape + " == org.sjf4j.JsonType.ARRAY)");
+        out.line("boolean " + object + " = " + shape + " == org.sjf4j.JsonType.OBJECT;");
+        out.line("if (" + object + ") " + parser + ".beginObject();");
+        out.line("else " + parser + ".beginArray();");
+        out.line("String " + member + " = null;");
+        out.line("int " + remaining + " = " + index + ";");
+        if (matched != null) out.line("boolean " + matched + " = false;");
+        out.beginBlock("while (" + object + " ? (" + member + " = " + parser
+                + ".nextName()) != null : " + parser + ".nextElement())");
+        out.beginBlock("if (" + (matched == null ? "" : "!" + matched + " && ")
+                + "(" + object + " ? " + JavaWriter.stringLiteral(Integer.toString(index))
+                + ".equals(" + member + ") : " + remaining + " == 0))");
+        if (matched != null) out.line(matched + " = true;");
+        emitStep(out, plan, depth + 1, parser, result, present, names, stop);
+        if (stop) out.line("break scan;");
+        out.endBlock(" else {");
+        out.indent();
+        out.line(parser + ".skip();");
+        out.endBlock();
+        out.line("if (!" + object + " && " + remaining + " >= 0) " + remaining + "--;");
         out.endBlock();
         out.endBlock(" else {");
         out.indent();

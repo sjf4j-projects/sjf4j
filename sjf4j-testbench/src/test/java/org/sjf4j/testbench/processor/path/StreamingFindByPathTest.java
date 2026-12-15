@@ -205,6 +205,20 @@ public class StreamingFindByPathTest {
         throw new AssertionError(type);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void pointerTokensAcrossScanPolicies(Class<? extends Paths> type) {
+        for (Class<? extends Paths> policy : List.of(type, fullScanType(type))) {
+            Paths paths = CompiledInstances.create(policy);
+            assertEquals("B", paths.pointer("{\"users\":[{}, {\"name\":\"B\"}]}"));
+            assertEquals("B", paths.pointer("{\"users\":{\"1\":{\"name\":\"B\"}}}"));
+            assertEquals("B", paths.pointer("{\"users\":{\"1\":{\"name\":\"B\"},\"1\":{\"name\":\"C\"}}}"));
+            assertEquals(List.of("B"), paths.pointerFind("{\"users\":[{}, {\"name\":\"B\"}]}"));
+            assertEquals(List.of(), paths.pointerFind("{\"users\":[]}"));
+            assertEquals("escaped", paths.pointerEscaped("{\"a/b\":{\"~\":{\"-\":\"escaped\"}}}"));
+        }
+    }
+
     record User(String name, OptionalInt age) {}
     record Envelope(List<User> users) {}
 
@@ -228,6 +242,9 @@ public class StreamingFindByPathTest {
         @FindByPath("$[*][*]") List<Integer> nested(@Input String input);
         @FindByPath("$[*][1:2]") List<Integer> nestedSlice(@Input String input);
         @GetByPath("$.users[0].name") String first(@Input String input);
+        @GetByPath("/users/1/name") String pointer(@Input String input);
+        @FindByPath("/users/1/name") List<String> pointerFind(@Input String input);
+        @GetByPath("/a~1b/~0/-") String pointerEscaped(@Input String input);
         @FindByPath("$.users[*].name") List<String> nodeNames(Envelope root);
     }
 
