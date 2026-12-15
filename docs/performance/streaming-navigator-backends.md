@@ -6,18 +6,18 @@ All full-document cases use the same selected result, backend and serialized fix
 Paths and generated instances are prepared outside timing; parser construction,
 input traversal, result allocation and close are included.
 
-- 10, 100, 1024 KiB approximate JSON sizes, with eight selected User records
+- 10 and 1024 KiB approximate JSON sizes, with eight selected User records
   and a large ignored array of the same User shape before or after them.
-- Scalar Get (`$.users[2].name`), POJO Get (`$.users[2]`), scalar Find and POJO Find.
+- Scalar Get (`$.users[2].name`) and POJO Find (`$.users[*]`).
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
-- Typed Runtime: full Runtime POJO binding + Compiled Node Navigator.
-- Typed Compiled: full NATIVE_FIRST CompiledBinder + Compiled Node Navigator.
 - Streaming: Portable Streaming CompiledNavigator with fullScan=true.
 - Early: default fullScan=false, actual generated Get/Find; **different
   document-consumption semantics** for malformed suffixes. Both select
   the first occurrence of named members. Report Full / Early separately
   from complete-document comparisons.
 
+The suite has 144 cases (six backends × two sizes × two positions × two
+queries × three implementations), 24 cases per backend.
 JMH trial setup checks all outputs against the expected fixture values.
 JSON only, six backends; YAML and byte/stream input measurements are separate
 future work. Find has fixed result cardinality (eight), so this measures

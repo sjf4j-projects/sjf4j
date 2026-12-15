@@ -12,6 +12,7 @@ import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.annotation.path.GetByPath;
 import org.sjf4j.testbench.path.StreamingNavigatorBackends.User;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -72,8 +73,8 @@ public class StreamingGetBenchmark {
             navigator = CompiledInstances.create(Paths.class);
 
             StreamingGetBenchmark b = new StreamingGetBenchmark();
-            String expectedName = fixture.early.name(json);
-            User expectedUser = fixture.early.user(json);
+            User expectedUser = new User(2, "user-2", List.of("alpha", "beta", "gamma"));
+            String expectedName = expectedUser.name();
             for (String actual : new String[]{b.name_tree(this), b.name_at(this), b.name_early(this),
                     b.nested_name_tree(this), b.nested_name_at(this), b.nested_name_early(this)}) {
                 if (!Objects.equals(expectedName, actual)) throw new AssertionError("name mismatch: " + actual);
