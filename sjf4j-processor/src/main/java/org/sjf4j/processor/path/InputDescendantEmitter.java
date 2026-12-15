@@ -162,6 +162,23 @@ final class InputDescendantEmitter {
 
     private void emitGroupType(JavaWriter out, String group) {
         out.beginBlock("private static final class " + group + " extends java.util.ArrayList<Object>");
+        out.line("private final " + group + " parent;");
+        out.line("private boolean attached;");
+        out.beginBlock(group + "()");
+        out.line("this.parent = null;");
+        out.line("this.attached = true;");
+        out.endBlock();
+        out.beginBlock(group + "(" + group + " parent)");
+        out.line("this.parent = parent;");
+        out.endBlock();
+        out.line("@Override");
+        out.beginBlock("public boolean add(Object value)");
+        out.beginBlock("if (!attached && parent != null)");
+        out.line("parent.add(this);");
+        out.line("attached = true;");
+        out.endBlock();
+        out.line("return super.add(value);");
+        out.endBlock();
         out.endBlock();
     }
 
@@ -216,8 +233,7 @@ final class InputDescendantEmitter {
         out.line(group + " group = state.group;");
         out.beginBlock("while (" + descendantCondition(plan) + ")");
         out.line("recursive.add(new " + state + "(step, group));");
-        out.line(group + " nested = new " + group + "();");
-        out.line("group.add(nested);");
+        out.line(group + " nested = new " + group + "(group);");
         out.line("group = nested;");
         out.line("step++;");
         out.endBlock();
