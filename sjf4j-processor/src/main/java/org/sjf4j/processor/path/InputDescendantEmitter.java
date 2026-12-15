@@ -233,17 +233,18 @@ final class InputDescendantEmitter {
         out.beginBlock("for (" + state + " state : states)");
         out.line("int step = state.step;");
         out.line(group + " group = state.group;");
+        out.line("boolean descendant = false;");
         out.beginBlock("while (" + descendantCondition(plan) + ")");
-        out.line("recursive.add(new " + state + "(step, group));");
-        out.line(group + " nested = new " + group + "(group);");
-        out.line("group = nested;");
+        out.line("recursive.add(new " + state + "(step, group, false));");
         out.line("step++;");
+        out.line("descendant = true;");
         out.endBlock();
         out.beginBlock("if (step == " + plan.segments.length + ")");
         out.line("terminalGroups.add(group);");
         out.endBlock(" else {");
         out.indent();
-        out.line("selectors.add(new " + state + "(step, group));");
+        out.line("selectors.add(new " + state + "(step, group, descendant));");
+        out.dedent();
         out.endBlock();
         out.endBlock();
 
@@ -386,10 +387,24 @@ final class InputDescendantEmitter {
                 out.line("next.add(new " + state + "(" + (i + 1) + ", active.group, false));");
                 out.endBlock();
             } else if (step instanceof PathSegment.Wildcard) {
-                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
+                out.beginBlock("if (active.newGroup)");
+                out.line("active.group = new " + group + "(active.group);");
+                out.line("active.newGroup = false;");
+                out.endBlock();
+                out.beginBlock("if (next == null)");
+                out.line("next = new java.util.ArrayList<>(recursive);");
+                out.endBlock();
+                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group, false));");
             } else if (step instanceof PathSegment.Slice) {
                 out.beginBlock("if (" + arraySliceCondition((PathSegment.Slice) step) + ")");
-                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group));");
+                out.beginBlock("if (active.newGroup)");
+                out.line("active.group = new " + group + "(active.group);");
+                out.line("active.newGroup = false;");
+                out.endBlock();
+                out.beginBlock("if (next == null)");
+                out.line("next = new java.util.ArrayList<>(recursive);");
+                out.endBlock();
+                out.line("next.add(new " + state + "(" + (i + 1) + ", active.group, false));");
                 out.endBlock();
             }
             out.line("break;");
