@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/streaming-get-benchmark.yml"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingGetBenchmark.java"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingGetFieldsBenchmark.java"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBackends.java"
   workflow_dispatch:
     inputs:
@@ -86,6 +87,48 @@ jobs:
                       t,x,y = [latency(c) for c in cases]
                       u,a,d = [c["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for c in cases]
                       print(f"| {s} | {p} | {q} | {t:.3f} | {x:.3f} | {y:.3f} | {t/y:.2f}x | {x/y:.2f}x | {u:.0f} | {a:.0f} | {d:.0f} | {u/d:.2f}x | {a/d:.2f}x |")
+          PY
+      - name: Diagnose flat root fields vs array padding
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=build/performance/streaming-get/flat-fields
+          mkdir -p "$OUT"
+          JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
+          java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingGetFieldsBenchmark\.' \
+            -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \
+            -rf json -rff "$OUT/results.json" 2>&1 | tee "$OUT/benchmark.log"
+          python3 - "$OUT/results.json" <<'PY' | tee "$OUT/report.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, math, statistics, sys
+          results = {}
+          for row in json.load(open(sys.argv[1])):
+              p = row["params"]
+              m = row["primaryMetric"]
+              a = row["secondaryMetrics"]["gc.alloc.rate.norm"]
+              key = (p["layout"], p["sizeKb"], p["position"], row["benchmark"].rsplit(".", 1)[1])
+              assert key not in results and m["scoreUnit"] == "us/op" and a["scoreUnit"] == "B/op"
+              assert len(m["rawData"]) == 3 and all(len(f) == 5 for f in m["rawData"])
+              forks = [statistics.mean(f) for f in m["rawData"]]
+              assert all(math.isfinite(v) and v > 0 for v in forks)
+              assert math.isfinite(a["score"]) and a["score"] > 0
+              results[key] = (statistics.mean(sorted(forks)[:2]), a["score"], forks, m["score"])
+          expected = {(l,s,p,f"{q}_{i}") for l in ("array","fields") for s in ("10","1024") for p in ("head","tail") for q in ("name","user") for i in ("at","early")}
+          assert results.keys() == expected
+          print("## Streaming Get — flat root fields diagnostic")
+          print("Full, Best 2 Mean (us/op); untrimmed allocation (B/op). Array is the same-runner control. Compare ratios within each layout, not absolute cross-layout latency.")
+          print("| Layout | KiB | Position | Query | Reader.at | Early | Reader / Early | Reader B/op | Early B/op | Reader / Early alloc |")
+          print("|---|---:|---|---|---:|---:|---:|---:|---:|---:|")
+          for l in ("array","fields"):
+              for s in ("10","1024"):
+                  for p in ("head","tail"):
+                      for q in ("name","user"):
+                          x,a,_,_ = results[l,s,p,q+"_at"]
+                          y,b,_,_ = results[l,s,p,q+"_early"]
+                          print(f"| {l} | {s} | {p} | {q} | {x:.3f} | {y:.3f} | {x/y:.3f}x | {a:.0f} | {b:.0f} | {a/b:.3f}x |")
+          print("\n### Fork means (us/op), in execution order")
+          for key, (_, _, forks, score) in sorted(results.items()):
+              print(f"- {' / '.join(key)}: {', '.join(f'{v:.3f}' for v in forks)}; JMH mean {score:.3f}")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
