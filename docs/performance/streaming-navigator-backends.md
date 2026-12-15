@@ -55,6 +55,8 @@ measurement iterations per fork, with `-prof gc`. Latency uses **Best 2 Mean**: 
 each fork's measurement iterations, discard the slowest fork mean, then average the two
 remaining means independently for each case and implementation. Allocation uses the
 untrimmed JMH `gc.alloc.rate.norm` score (B/op). Best 2 Mean is not a confidence interval.
+One of 192 cases exceeded 15% max/min fork-mean dispersion: Jackson2 `name_early`,
+10 KiB Head (0.717, 0.728, 0.861 µs/op; 1.20× spread). Raw fork data is retained.
 
 Source revision: [`71d65e0`](https://github.com/sjf4j-projects/sjf4j/commit/71d65e0acb500105e796a9fd01a53e49c7a9dce0).
 Full run: [Streaming Navigator Backends (JDK 25), #49577596898](https://github.com/sjf4j-projects/sjf4j/actions/runs/49577596898).
@@ -189,9 +191,10 @@ the prefix and is therefore close to Full.
 | Simple | 969.28× | 520.76× | 1.00× | 1.00× |
 
 On 1 MiB Head inputs, Full / Early gains range from **33.86× to 3,175.65×**.
-Fastjson2 is the outlier on Head because its Early latency is higher than the other streaming
-backends; the measured Full / Early gain is still about 34–36×. Tail ratios remain around
-1× because the target follows the large padding region and nearly the entire input must be read.
+Fastjson2 has a smaller within-backend Full / Early ratio (34–36×) than the other backends
+(521–3,176×). Since backend jobs ran on different CPUs, do not infer absolute latency
+rankings across backends. Tail ratios remain around 1× because the target follows the large
+padding region and nearly the entire input must be read.
 
 ## Allocation
 
@@ -228,7 +231,8 @@ that cannot be executed by the streaming path: the parser materializes that curr
 with `readRaw`, then the compiled Node-navigation suffix evaluates the remaining path.
 Fallback is local to that subtree unless the selector needs the document root.
 
-Current streaming-input fallback cases are:
+Direct streaming handles Name and nonnegative Index selectors; Find also handles Wildcard
+and forward slices with nonnegative bounds. Current streaming-input fallback cases are:
 
 - Negative array indexes, including a negative runtime index parameter for `@GetByPath`.
 - `@FindByPath` slices with a negative start/end or a non-positive step.
