@@ -40,13 +40,16 @@ python3 - "$OUT/results.json" "$PROFILE" "$BACKEND" <<'PY' | tee "$OUT/report.md
 import json, math, sys
 path, profile, backend = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
-queries = ("name", "user", "names", "users", "descendant_names", "descendant_users")
+direct_queries = ("name", "users")
+descendant_queries = ("descendant_names", "descendant_users")
 raw_query = "descendant_raw"
-impls = ("raw_runtime", "raw_compiled", "typed_runtime", "partial_compiled", "typed_compiled", "streaming")
+direct_impls = ("raw_runtime", "streaming")
+impls = ("raw_runtime", "raw_compiled", "partial_compiled", "typed_compiled", "streaming")
 raw_impls = ("raw_runtime", "raw_compiled", "streaming")
-methods = [f"{q}_{impl}" for q in queries for impl in (*impls, "early")]
+methods = [f"{q}_{impl}" for q in direct_queries for impl in (*direct_impls, "early")]
+methods += [f"{q}_{impl}" for q in descendant_queries for impl in (*impls, "early")]
 methods += [f"{raw_query}_{impl}" for impl in (*raw_impls, "early")]
-expected = {(m, s, p) for m in methods for s in ("10", "100", "1024") for p in ("head", "tail")}
+expected = {(m, s, p) for m in methods for s in ("10", "1024") for p in ("head", "tail")}
 results = {}
 for row in rows:
     params = row["params"]
@@ -82,7 +85,7 @@ def table(qs, modes, labels):
               *(f"{label} B/op" for label in labels)]
     print("| " + " | ".join(header) + " |")
     print("|---:|---|---|" + "---:|" * (len(header) - 3))
-    for s in ("10","100","1024"):
+    for s in ("10","1024"):
         for p in ("head","tail"):
             for q in qs:
                 m = [f"{q}_{mode}" for mode in modes]
@@ -93,9 +96,12 @@ def table(qs, modes, labels):
                          *(f"{x:.0f}" for x in a)]
                 print("| " + " | ".join(cells) + " |")
 
-print("### Typed results (same input; raw and partial baselines preserve unknown padding)")
-print("Raw Runtime = raw Binder + Runtime Navigator; Raw Compiled = same raw Binder + Compiled Navigator and explicit result conversion; Typed Runtime = full Runtime Binder + Compiled Navigator; Partial Compiled = typed users, raw padding; Full Compiled = fully typed Binder + Compiled Navigator.")
-table(queries, impls, ("Raw Runtime", "Raw Compiled", "Typed Runtime", "Partial Compiled", "Full Compiled", "Streaming"))
+print("### Direct Get / Find (representative main suite)")
+table(direct_queries, direct_impls, ("Raw Runtime", "Streaming"))
+print()
+print("### Descendant typed results (same input; raw and partial baselines preserve unknown padding)")
+print("Raw Runtime = raw Binder + Runtime Navigator; Raw Compiled = same raw Binder + Compiled Navigator and explicit result conversion; Partial Compiled = typed users, raw padding; Full Compiled = fully typed Binder + Compiled Navigator.")
+table(descendant_queries, impls, ("Raw Runtime", "Raw Compiled", "Partial Compiled", "Full Compiled", "Streaming"))
 print()
 print("### Raw structural terminal ($..users)")
 table((raw_query,), raw_impls, ("Raw Runtime", "Raw Compiled", "Streaming"))
@@ -103,9 +109,9 @@ print()
 print("### Early completion vs full scan (different document-consumption contracts)")
 print("| KiB | Position | Query | Full streaming µs/op | Early µs/op | Full / early | Full B/op | Early B/op |")
 print("|---:|---|---|---:|---:|---:|---:|---:|")
-for s in ("10","100","1024"):
+for s in ("10","1024"):
     for p in ("head","tail"):
-        for q in (*queries, raw_query):
+        for q in (*direct_queries, *descendant_queries, raw_query):
             fm,em=f"{q}_streaming",f"{q}_early"
             full,early=score(fm,s,p),score(em,s,p)
             print(f"| {s} | {p} | {q} | {full:.3f} | {early:.3f} | {full/early:.2f}x | {alloc(fm,s,p):.0f} | {alloc(em,s,p):.0f} |")

@@ -29,8 +29,6 @@ import java.util.concurrent.TimeUnit;
 @Threads(1)
 public class StreamingNavigatorBackends {
     private static final String GET_NAME = "$.users[2].name";
-    private static final String GET_USER = "$.users[2]";
-    private static final String FIND_NAMES = "$.users[*].name";
     private static final String FIND_USERS = "$.users[*]";
     private static final String FIND_DESCENDANT_NAMES = "$..users..name";
     private static final String FIND_DESCENDANT_USERS = "$..users[*]";
@@ -44,8 +42,6 @@ public class StreamingNavigatorBackends {
 
     public interface InputPaths {
         @GetByPath(GET_NAME) String name(@Input String json);
-        @GetByPath(GET_USER) User user(@Input String json);
-        @FindByPath(FIND_NAMES) List<String> names(@Input String json);
         @FindByPath(FIND_USERS) List<User> users(@Input String json);
         @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(@Input String json);
         @FindByPath(FIND_DESCENDANT_USERS) List<User> descendantUsers(@Input String json);
@@ -58,30 +54,18 @@ public class StreamingNavigatorBackends {
 
     @CompiledNavigator
     public interface NodePaths {
-        @GetByPath(GET_NAME) String name(Root root);
-        @GetByPath(GET_USER) User user(Root root);
-        @FindByPath(FIND_NAMES) List<String> names(Root root);
-        @FindByPath(FIND_USERS) List<User> users(Root root);
         @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(Root root);
         @FindByPath(FIND_DESCENDANT_USERS) List<User> descendantUsers(Root root);
     }
 
     @CompiledNavigator
     public interface PartialNodePaths {
-        @GetByPath(GET_NAME) String name(PartialRoot root);
-        @GetByPath(GET_USER) User user(PartialRoot root);
-        @FindByPath(FIND_NAMES) List<String> names(PartialRoot root);
-        @FindByPath(FIND_USERS) List<User> users(PartialRoot root);
         @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(PartialRoot root);
         @FindByPath(FIND_DESCENDANT_USERS) List<User> descendantUsers(PartialRoot root);
     }
 
     @CompiledNavigator
     public interface RawNodePaths {
-        @GetByPath(GET_NAME) String name(Object root);
-        @GetByPath(GET_USER) Object user(Object root);
-        @FindByPath(FIND_NAMES) List<String> names(Object root);
-        @FindByPath(FIND_USERS) List<Object> users(Object root);
         @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(Object root);
         @FindByPath(FIND_DESCENDANT_USERS) List<Object> descendantUsers(Object root);
         @FindByPath(FIND_DESCENDANT_RAW) List<Object> descendantRaw(Object root);
@@ -162,7 +146,7 @@ public class StreamingNavigatorBackends {
         @Param({"JACKSON2", "JACKSON3", "FASTJSON2", "GSON", "JSONP", "SIMPLE"})
         public String backend;
 
-        @Param({"10", "100", "1024"})
+        @Param({"10", "1024"})
         public int sizeKb;
 
         @Param({"head", "tail"})
@@ -177,7 +161,7 @@ public class StreamingNavigatorBackends {
         RawNodePaths rawNode;
         PartialNodePaths partialNode;
         PartialRootRead partialCompiled;
-        JsonPath getName, getUser, findNames, findUsers, findDescendantNames, findDescendantUsers, findDescendantRaw;
+        JsonPath getName, findUsers, findDescendantNames, findDescendantUsers, findDescendantRaw;
 
         @Setup(Level.Trial)
         public void setup() throws IOException {
@@ -230,20 +214,16 @@ public class StreamingNavigatorBackends {
             rawNode = CompiledInstances.create(RawNodePaths.class);
             partialNode = CompiledInstances.create(PartialNodePaths.class);
             getName = JsonPath.parse(GET_NAME);
-            getUser = JsonPath.parse(GET_USER);
-            findNames = JsonPath.parse(FIND_NAMES);
             findUsers = JsonPath.parse(FIND_USERS);
             findDescendantNames = JsonPath.parse(FIND_DESCENDANT_NAMES);
             findDescendantUsers = JsonPath.parse(FIND_DESCENDANT_USERS);
             findDescendantRaw = JsonPath.parse(FIND_DESCENDANT_RAW);
 
             List<User> users = new ArrayList<>();
-            List<String> names = new ArrayList<>();
             StringBuilder selected = new StringBuilder("[");
             for (int i = 0; i < 8; i++) {
                 if (i != 0) selected.append(',');
                 String name = "user-" + i;
-                names.add(name);
                 users.add(new User(i, name, List.of("alpha", "beta", "gamma")));
                 selected.append(userJson(i, name));
             }
@@ -255,30 +235,23 @@ public class StreamingNavigatorBackends {
             // Every measured implementation must produce the same result on
             // this valid unique-member fixture before JMH starts timing.
             StreamingNavigatorBackends b = new StreamingNavigatorBackends();
-            for (Object actual : List.of(b.name_raw_runtime(this), b.name_typed_runtime(this),
-                    b.name_raw_compiled(this), b.name_partial_compiled(this), b.name_typed_compiled(this), b.name_streaming(this), b.name_early(this))) {
-                require(names.get(2), actual);
+            for (Object actual : List.of(b.name_raw_runtime(this),
+                    b.name_streaming(this), b.name_early(this))) {
+                require(users.get(2).name(), actual);
             }
-            for (Object actual : List.of(b.user_raw_runtime(this), b.user_typed_runtime(this),
-                    b.user_raw_compiled(this), b.user_partial_compiled(this), b.user_typed_compiled(this), b.user_streaming(this), b.user_early(this))) {
-                require(users.get(2), actual);
-            }
-            for (Object actual : List.of(b.names_raw_runtime(this), b.names_typed_runtime(this),
-                    b.names_raw_compiled(this), b.names_partial_compiled(this), b.names_typed_compiled(this), b.names_streaming(this), b.names_early(this))) {
-                require(names, actual);
-            }
-            for (Object actual : List.of(b.users_raw_runtime(this), b.users_typed_runtime(this),
-                    b.users_raw_compiled(this), b.users_partial_compiled(this), b.users_typed_compiled(this), b.users_streaming(this), b.users_early(this))) {
+            for (Object actual : List.of(b.users_raw_runtime(this),
+                    b.users_streaming(this), b.users_early(this))) {
                 require(users, actual);
             }
+            List<String> names = users.stream().map(User::name).toList();
             for (Object actual : List.of(b.descendant_names_raw_runtime(this),
-                    b.descendant_names_typed_runtime(this), b.descendant_names_raw_compiled(this), b.descendant_names_partial_compiled(this), b.descendant_names_typed_compiled(this),
+                     b.descendant_names_raw_compiled(this), b.descendant_names_partial_compiled(this), b.descendant_names_typed_compiled(this),
                     b.descendant_names_streaming(this), b.descendant_names_early(this))) {
                 require(names, actual);
             }
             for (Object actual : List.of(b.descendant_users_raw_runtime(this),
                     b.descendant_users_raw_compiled(this), b.descendant_users_partial_compiled(this),
-                    b.descendant_users_typed_runtime(this), b.descendant_users_typed_compiled(this),
+                     b.descendant_users_typed_compiled(this),
                     b.descendant_users_streaming(this), b.descendant_users_early(this))) {
                 require(users, actual);
             }
@@ -325,50 +298,12 @@ public class StreamingNavigatorBackends {
     @Benchmark public String name_raw_runtime(Data d) {
         return d.getName.get(d.binder.readNode(d.json, Object.class), String.class);
     }
-    @Benchmark public String name_typed_runtime(Data d) {
-        return d.node.name((Root) d.binder.readNode(d.json, Root.class));
-    }
-    @Benchmark public String name_typed_compiled(Data d) {
-        return d.node.name(d.compiled.read(d.json));
-    }
     @Benchmark public String name_streaming(Data d) {
         return d.streaming.name(d.json);
     }
 
-    @Benchmark public User user_raw_runtime(Data d) {
-        return d.getUser.get(d.binder.readNode(d.json, Object.class), User.class);
-    }
-    @Benchmark public User user_typed_runtime(Data d) {
-        return d.node.user((Root) d.binder.readNode(d.json, Root.class));
-    }
-    @Benchmark public User user_typed_compiled(Data d) {
-        return d.node.user(d.compiled.read(d.json));
-    }
-    @Benchmark public User user_streaming(Data d) {
-        return d.streaming.user(d.json);
-    }
-
-    @Benchmark public List<String> names_raw_runtime(Data d) {
-        return d.findNames.find(d.binder.readNode(d.json, Object.class), String.class);
-    }
-    @Benchmark public List<String> names_typed_runtime(Data d) {
-        return d.node.names((Root) d.binder.readNode(d.json, Root.class));
-    }
-    @Benchmark public List<String> names_typed_compiled(Data d) {
-        return d.node.names(d.compiled.read(d.json));
-    }
-    @Benchmark public List<String> names_streaming(Data d) {
-        return d.streaming.names(d.json);
-    }
-
     @Benchmark public List<User> users_raw_runtime(Data d) {
         return d.findUsers.find(d.binder.readNode(d.json, Object.class), User.class);
-    }
-    @Benchmark public List<User> users_typed_runtime(Data d) {
-        return d.node.users((Root) d.binder.readNode(d.json, Root.class));
-    }
-    @Benchmark public List<User> users_typed_compiled(Data d) {
-        return d.node.users(d.compiled.read(d.json));
     }
     @Benchmark public List<User> users_streaming(Data d) {
         return d.streaming.users(d.json);
@@ -378,22 +313,11 @@ public class StreamingNavigatorBackends {
         return d.early.name(d.json);
     }
 
-    @Benchmark public User user_early(Data d) {
-        return d.early.user(d.json);
-    }
-
-    @Benchmark public List<String> names_early(Data d) {
-        return d.early.names(d.json);
-    }
-
     @Benchmark public List<User> users_early(Data d) {
         return d.early.users(d.json);
     }
     @Benchmark public List<String> descendant_names_raw_runtime(Data d) {
         return d.findDescendantNames.find(d.binder.readNode(d.json, Object.class), String.class);
-    }
-    @Benchmark public List<String> descendant_names_typed_runtime(Data d) {
-        return d.node.descendantNames((Root) d.binder.readNode(d.json, Root.class));
     }
     @Benchmark public List<String> descendant_names_typed_compiled(Data d) {
         return d.node.descendantNames(d.compiled.read(d.json));
@@ -407,9 +331,6 @@ public class StreamingNavigatorBackends {
 
     @Benchmark public List<User> descendant_users_raw_runtime(Data d) {
         return d.findDescendantUsers.find(d.binder.readNode(d.json, Object.class), User.class);
-    }
-    @Benchmark public List<User> descendant_users_typed_runtime(Data d) {
-        return d.node.descendantUsers((Root) d.binder.readNode(d.json, Root.class));
     }
     @Benchmark public List<User> descendant_users_typed_compiled(Data d) {
         return d.node.descendantUsers(d.compiled.read(d.json));
@@ -430,30 +351,6 @@ public class StreamingNavigatorBackends {
         return result;
     }
 
-    @Benchmark public String name_raw_compiled(Data d) {
-        return d.rawNode.name(d.binder.readNode(d.json, Object.class));
-    }
-    @Benchmark public String name_partial_compiled(Data d) {
-        return d.partialNode.name(d.partialCompiled.read(d.json));
-    }
-    @Benchmark public User user_raw_compiled(Data d) {
-        return Nodes.to(d.rawNode.user(d.binder.readNode(d.json, Object.class)), User.class);
-    }
-    @Benchmark public User user_partial_compiled(Data d) {
-        return d.partialNode.user(d.partialCompiled.read(d.json));
-    }
-    @Benchmark public List<String> names_raw_compiled(Data d) {
-        return d.rawNode.names(d.binder.readNode(d.json, Object.class));
-    }
-    @Benchmark public List<String> names_partial_compiled(Data d) {
-        return d.partialNode.names(d.partialCompiled.read(d.json));
-    }
-    @Benchmark public List<User> users_raw_compiled(Data d) {
-        return toUsers(d.rawNode.users(d.binder.readNode(d.json, Object.class)));
-    }
-    @Benchmark public List<User> users_partial_compiled(Data d) {
-        return d.partialNode.users(d.partialCompiled.read(d.json));
-    }
     @Benchmark public List<String> descendant_names_raw_compiled(Data d) {
         return d.rawNode.descendantNames(d.binder.readNode(d.json, Object.class));
     }
