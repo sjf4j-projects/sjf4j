@@ -156,6 +156,11 @@ public abstract class PathSegment {
             this.pointerRaw = pointerRaw;
         }
 
+        /** Whether this index originated from a numeric JSON Pointer token. */
+        public boolean isPointerToken() {
+            return pointerRaw != null;
+        }
+
         /** A parsed numeric Pointer segment also addresses an object key. */
         boolean isObjectKey(Object container) {
             return pointerRaw != null && JsonType.of(container).isObject();
@@ -439,6 +444,11 @@ public abstract class PathSegment {
         public Append(PathSegment parent, String pointerRaw) {
             super(parent);
             this.pointerRaw = pointerRaw;
+        }
+
+        /** Whether this segment originated from the JSON Pointer token "-". */
+        public boolean isPointerToken() {
+            return pointerRaw != null;
         }
 
         /** A parsed Pointer append segment also addresses an object key. */

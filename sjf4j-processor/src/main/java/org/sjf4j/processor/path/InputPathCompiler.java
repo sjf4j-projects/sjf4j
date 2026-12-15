@@ -64,9 +64,8 @@ final class InputPathCompiler {
             return null;
         }
         PathSegment[] segments = path.segments();
-        if (!plan.expression.trim().startsWith("$") || segments.length < 2 ||
-                !(segments[0] instanceof PathSegment.Root)) {
-            error(plan, generated, "Streaming input requires a non-root JSONPath starting with '$'");
+        if (segments.length < 2 || !(segments[0] instanceof PathSegment.Root)) {
+            error(plan, generated, "Streaming input requires a non-root path");
             return null;
         }
         for (int i = 1; i < segments.length; i++) {
@@ -76,7 +75,8 @@ final class InputPathCompiler {
                     error(plan, generated, "Streaming input does not support negative array indexes");
                     return null;
                 }
-            } else if (segment instanceof PathSegment.Name) {
+            } else if (segment instanceof PathSegment.Name ||
+                    segment instanceof PathSegment.Append && ((PathSegment.Append) segment).isPointerToken()) {
                 continue;
             } else if (find && segment instanceof PathSegment.Wildcard) {
                 continue;

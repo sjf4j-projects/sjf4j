@@ -146,7 +146,8 @@ public class StreamingFindByPathTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("backends")
     void rejectsIncompleteSkippedSubtreesAndTrailingDocuments(Class<? extends Paths> type) {
-        Paths paths = CompiledInstances.create(type);
+        // Full scan is the opt-in document-consuming contract.
+        Paths paths = CompiledInstances.create(fullScanType(type));
         for (String input : List.of(
                 "{\"ignored\":[1,",
                 "{\"users\":[{\"name\":\"A\"}],\"tail\":[1,",
@@ -159,12 +160,63 @@ public class StreamingFindByPathTest {
 
     @Test
     void handlesDuplicateNamesAndConsumesTheWholeDocument() {
-        Paths paths = CompiledInstances.create(Jackson2Paths.class);
-        assertEquals(List.of("B"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
-        assertEquals(List.of(), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[]}"));
+        Paths paths = CompiledInstances.create(Jackson2FullPaths.class);
+        assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
+        assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[]}"));
         assertEquals(List.of("A", "B"), paths.objectNames("{\"byName\":{\"x\":{\"name\":\"A\"},\"x\":{\"name\":\"B\"}}}"));
         assertThrows(NodeException.class, () -> paths.names("{\"users\":[{\"name\":\"A\"}],\"tail\":[1,]}"));
         assertThrows(NodeException.class, () -> paths.names("{\"users\":[]} {}"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void firstMatchAndNestedContinuation(Class<? extends Paths> type) {
+        for (Class<? extends Paths> policy : List.of(type, fullScanType(type))) {
+            Paths paths = CompiledInstances.create(policy);
+            assertEquals("A", paths.first("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
+            assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
+            assertEquals(List.of("A", "C"), paths.names("{\"users\":[{\"name\":\"A\",\"name\":\"B\"},{\"name\":\"C\"}]}"));
+            assertEquals(Arrays.asList(null, "C"), paths.names("{\"users\":[{\"name\":null,\"name\":\"B\"},{\"name\":\"C\"}]}"));
+            assertEquals(List.of(), paths.names("{\"users\":[],\"users\":[{\"name\":\"B\"}]}"));
+            assertEquals(List.of(2, 4), paths.nestedSlice("[[1,2,3],[0,4,5]]"));
+            assertEquals(List.of("A"), paths.prefixSlice("{\"users\":[{\"name\":\"A\"},{\"name\":\"B\"}],\"tail\":0}"));
+        }
+    }
+
+    @Test
+    void earlyExitDoesNotValidateUnconsumedSuffix() {
+        Paths paths = CompiledInstances.create(Jackson2Paths.class);
+        assertEquals("A", paths.first("{\"users\":[{\"name\":\"A\"}],\"tail\":[1,"));
+        assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"tail\":[1,"));
+        assertEquals(List.of("A"), paths.prefixSlice("{\"users\":[{\"name\":\"A\"},"));
+        assertThrows(NodeException.class, () -> paths.first("{\"ignored\":[1,"));
+    }
+
+    private static Class<? extends Paths> fullScanType(Class<? extends Paths> type) {
+        if (type == Jackson2Paths.class) return Jackson2FullPaths.class;
+        if (type == Jackson3Paths.class) return Jackson3FullPaths.class;
+        if (type == GsonPaths.class) return GsonFullPaths.class;
+        if (type == Fastjson2Paths.class) return Fastjson2FullPaths.class;
+        if (type == JsonpPaths.class) return JsonpFullPaths.class;
+        if (type == SimplePaths.class) return SimpleFullPaths.class;
+        if (type == SnakePaths.class) return SnakeFullPaths.class;
+        if (type == AutoPaths.class) return AutoFullPaths.class;
+        if (type == AutoYamlPaths.class) return AutoYamlFullPaths.class;
+        throw new AssertionError(type);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void pointerTokensAcrossScanPolicies(Class<? extends Paths> type) {
+        for (Class<? extends Paths> policy : List.of(type, fullScanType(type))) {
+            Paths paths = CompiledInstances.create(policy);
+            assertEquals("B", paths.pointer("{\"users\":[{}, {\"name\":\"B\"}]}"));
+            assertEquals("B", paths.pointer("{\"users\":{\"1\":{\"name\":\"B\"}}}"));
+            assertEquals("B", paths.pointer("{\"users\":{\"1\":{\"name\":\"B\"},\"1\":{\"name\":\"C\"}}}"));
+            assertEquals(List.of("B"), paths.pointerFind("{\"users\":[{}, {\"name\":\"B\"}]}"));
+            assertEquals(List.of(), paths.pointerFind("{\"users\":[]}"));
+            assertEquals("escaped", paths.pointerEscaped("{\"a/b\":{\"~\":{\"-\":\"escaped\"}}}"));
+        }
     }
 
     record User(String name, OptionalInt age) {}
@@ -190,6 +242,9 @@ public class StreamingFindByPathTest {
         @FindByPath("$[*][*]") List<Integer> nested(@Input String input);
         @FindByPath("$[*][1:2]") List<Integer> nestedSlice(@Input String input);
         @GetByPath("$.users[0].name") String first(@Input String input);
+        @GetByPath("/users/1/name") String pointer(@Input String input);
+        @FindByPath("/users/1/name") List<String> pointerFind(@Input String input);
+        @GetByPath("/a~1b/~0/-") String pointerEscaped(@Input String input);
         @FindByPath("$.users[*].name") List<String> nodeNames(Envelope root);
     }
 
@@ -211,4 +266,31 @@ public class StreamingFindByPathTest {
     interface AutoPaths extends Paths {}
     @CompiledNavigator(format = Format.YAML)
     interface AutoYamlPaths extends Paths {}
+
+    @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
+    interface Jackson2FullPaths extends Paths {}
+
+    @CompiledNavigator(backend = Backend.JACKSON3, fullScan = true)
+    interface Jackson3FullPaths extends Paths {}
+
+    @CompiledNavigator(backend = Backend.GSON, fullScan = true)
+    interface GsonFullPaths extends Paths {}
+
+    @CompiledNavigator(backend = Backend.FASTJSON2, fullScan = true)
+    interface Fastjson2FullPaths extends Paths {}
+
+    @CompiledNavigator(backend = Backend.JSONP, fullScan = true)
+    interface JsonpFullPaths extends Paths {}
+
+    @CompiledNavigator(backend = Backend.SIMPLE, fullScan = true)
+    interface SimpleFullPaths extends Paths {}
+
+    @CompiledNavigator(format = Format.YAML, backend = Backend.SNAKE, fullScan = true)
+    interface SnakeFullPaths extends Paths {}
+
+    @CompiledNavigator(fullScan = true)
+    interface AutoFullPaths extends Paths {}
+
+    @CompiledNavigator(format = Format.YAML, fullScan = true)
+    interface AutoYamlFullPaths extends Paths {}
 }

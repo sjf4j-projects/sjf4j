@@ -14,9 +14,11 @@ import javax.lang.model.type.TypeKind;
 /** Emits direct logical streaming traversal; no runtime path or tree is created. */
 final class InputPathEmitter {
     private final PortableReadEmitter reads;
+    private final boolean fullScan;
     private String binder;
 
-    InputPathEmitter(CompilationContext context, TypeNames names) {
+    InputPathEmitter(CompilationContext context, TypeNames names, boolean fullScan) {
+        this.fullScan = fullScan;
         this.reads = new PortableReadEmitter(context, names, false);
     }
 
@@ -60,8 +62,12 @@ final class InputPathEmitter {
             out.line(resultType + " " + result + " = " + initial + ";");
         }
         if (primitive) out.line("boolean " + present + " = false;");
-        emitStep(out, plan, 1, parser, result, present, names);
-        out.line(parser + ".endDocument();");
+        // A single label permits early completion across singular ancestors.
+        // Within a multi-match loop, each selected child must still be consumed.
+        if (!fullScan) out.beginBlock("scan:");
+        emitStep(out, plan, 1, parser, result, present, names, !fullScan);
+        if (fullScan) out.line(parser + ".endDocument();");
+        else out.endBlock();
         if (primitive) {
             out.line("if (!" + present + ") throw new org.sjf4j.exception.BindingException("
                     + JavaWriter.stringLiteral("Missing or null path value: " + plan.segments[plan.segments.length - 1].rootedPathExpr())
@@ -81,14 +87,14 @@ final class InputPathEmitter {
     }
 
     private void emitStep(JavaWriter out, InputPathPlan plan, int depth,
-                          String parser, String result, String present, NameAllocator names) {
+                          String parser, String result, String present, NameAllocator names, boolean stop) {
         if (depth == plan.segments.length) {
             if (plan.find) {
                 out.line(result + ".add(" + reads.readExpression(plan.value, parser) + ");");
                 return;
             }
             // Primitive reads stay unboxed; presence is tracked independently
-            // so a later duplicate member can clear or replace the result.
+            // from the default primitive value.
             if (present != null) {
                 out.line(present + " = !" + parser + ".readIfNull();");
                 out.beginBlock("if (" + present + ")");
@@ -103,29 +109,33 @@ final class InputPathEmitter {
             return;
         }
         if (segment instanceof PathSegment.Slice) {
-            emitSlice(out, plan, depth, parser, result, names);
+            emitSlice(out, plan, depth, parser, result, names, stop);
+            return;
+        }
+        if (segment instanceof PathSegment.Index && ((PathSegment.Index) segment).isPointerToken()) {
+            emitPointerIndex(out, plan, depth, parser, result, present, names, stop);
             return;
         }
         String remaining = null;
-        if (segment instanceof PathSegment.Name) {
+        if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Append) {
+            String key = segment instanceof PathSegment.Name ? ((PathSegment.Name) segment).name : "-";
             String member = names.newName("name");
             out.beginBlock("if (" + parser + ".peek() == org.sjf4j.JsonType.OBJECT)");
             out.line(parser + ".beginObject();");
             out.line("String " + member + ";");
-            String mark = plan.find ? names.newName("mark") : null;
-            if (mark != null) out.line("int " + mark + " = " + result + ".size();");
+            String matched = stop ? null : names.newName("matched");
+            if (matched != null) out.line("boolean " + matched + " = false;");
             out.beginBlock("while ((" + member + " = " + parser + ".nextName()) != null)");
-            out.beginBlock("if (" + JavaWriter.stringLiteral(((PathSegment.Name) segment).name)
+            out.beginBlock("if (" + (matched == null ? "" : "!" + matched + " && ")
+                    + JavaWriter.stringLiteral(key)
                     + ".equals(" + member + "))");
-            // A later occurrence of the same member replaces the earlier one,
-            // including when its descendant is absent.
-            if (plan.find) {
-                out.line("if (" + result + ".size() != " + mark + ") " + result
-                        + ".subList(" + mark + ", " + result + ".size()).clear();");
-            } else {
-                out.line(present == null ? result + " = null;" : present + " = false;");
+            // Both scan policies select the first named member, even if its
+            // descendant is absent. Only the consumption boundary differs.
+            if (matched != null) {
+                out.line(matched + " = true;");
             }
-            emitStep(out, plan, depth + 1, parser, result, present, names);
+            emitStep(out, plan, depth + 1, parser, result, present, names, stop);
+            if (stop) out.line("break scan;");
         } else {
             remaining = names.newName("remaining");
             out.beginBlock("if (" + parser + ".peek() == org.sjf4j.JsonType.ARRAY)");
@@ -133,7 +143,8 @@ final class InputPathEmitter {
             out.line("int " + remaining + " = " + ((PathSegment.Index) segment).index + ";");
             out.beginBlock("while (" + parser + ".nextElement())");
             out.beginBlock("if (" + remaining + " == 0)");
-            emitStep(out, plan, depth + 1, parser, result, present, names);
+            emitStep(out, plan, depth + 1, parser, result, present, names, stop);
+            if (stop) out.line("break scan;");
             // Saturate at -1; do not overflow on very long arrays.
         }
         out.endBlock(" else {");
@@ -141,6 +152,45 @@ final class InputPathEmitter {
         out.line(parser + ".skip();");
         out.endBlock();
         if (remaining != null) out.line("if (" + remaining + " >= 0) " + remaining + "--;");
+        out.endBlock();
+        out.endBlock(" else {");
+        out.indent();
+        out.line(parser + ".skip();");
+        out.endBlock();
+    }
+
+    private void emitPointerIndex(JavaWriter out, InputPathPlan plan, int depth,
+                                  String parser, String result, String present, NameAllocator names,
+                                  boolean stop) {
+        int index = ((PathSegment.Index) plan.segments[depth]).index;
+        String shape = names.newName("shape");
+        String object = names.newName("object");
+        String member = names.newName("name");
+        String remaining = names.newName("remaining");
+        String matched = stop ? null : names.newName("matched");
+
+        out.line("org.sjf4j.JsonType " + shape + " = " + parser + ".peek();");
+        out.beginBlock("if (" + shape + " == org.sjf4j.JsonType.OBJECT || "
+                + shape + " == org.sjf4j.JsonType.ARRAY)");
+        out.line("boolean " + object + " = " + shape + " == org.sjf4j.JsonType.OBJECT;");
+        out.line("if (" + object + ") " + parser + ".beginObject();");
+        out.line("else " + parser + ".beginArray();");
+        out.line("String " + member + " = null;");
+        out.line("int " + remaining + " = " + index + ";");
+        if (matched != null) out.line("boolean " + matched + " = false;");
+        out.beginBlock("while (" + object + " ? (" + member + " = " + parser
+                + ".nextName()) != null : " + parser + ".nextElement())");
+        out.beginBlock("if (" + (matched == null ? "" : "!" + matched + " && ")
+                + "(" + object + " ? " + JavaWriter.stringLiteral(Integer.toString(index))
+                + ".equals(" + member + ") : " + remaining + " == 0))");
+        if (matched != null) out.line(matched + " = true;");
+        emitStep(out, plan, depth + 1, parser, result, present, names, stop);
+        if (stop) out.line("break scan;");
+        out.endBlock(" else {");
+        out.indent();
+        out.line(parser + ".skip();");
+        out.endBlock();
+        out.line("if (!" + object + " && " + remaining + " >= 0) " + remaining + "--;");
         out.endBlock();
         out.endBlock(" else {");
         out.indent();
@@ -162,7 +212,7 @@ final class InputPathEmitter {
         // for a chain of wildcards.
         out.beginBlock("while (" + object + " ? " + parser + ".nextName() != null : "
                 + parser + ".nextElement())");
-        emitStep(out, plan, depth + 1, parser, result, null, names);
+        emitStep(out, plan, depth + 1, parser, result, null, names, false);
         out.endBlock();
         out.endBlock(" else {");
         out.indent();
@@ -171,7 +221,7 @@ final class InputPathEmitter {
     }
 
     private void emitSlice(JavaWriter out, InputPathPlan plan, int depth,
-                           String parser, String result, NameAllocator names) {
+                           String parser, String result, NameAllocator names, boolean stop) {
         PathSegment.Slice slice = (PathSegment.Slice) plan.segments[depth];
         long start = slice.start == null ? 0 : slice.start;
         long step = slice.step == null ? 1 : slice.step;
@@ -190,13 +240,16 @@ final class InputPathEmitter {
         if (!condition.isEmpty()) out.line("long " + index + " = 0;");
         out.beginBlock("while (" + parser + ".nextElement())");
         if (!condition.isEmpty()) out.beginBlock("if (" + condition + ")");
-        emitStep(out, plan, depth + 1, parser, result, null, names);
+        emitStep(out, plan, depth + 1, parser, result, null, names, false);
         if (!condition.isEmpty()) {
             out.endBlock(" else {");
             out.indent();
             out.line(parser + ".skip();");
             out.endBlock();
             out.line(index + "++;");
+            if (stop && slice.end != null) {
+                out.line("if (" + index + " >= " + slice.end + "L) break scan;");
+            }
         }
         out.endBlock();
         out.endBlock(" else {");

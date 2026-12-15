@@ -54,6 +54,15 @@ public @interface CompiledNavigator {
     /** Backend for serialized input navigation, resolved against the selected format. */
     Backend backend() default Backend.AUTO;
 
+    /**
+     * Scan the entire serialized document instead of stopping when the query
+     * is decided. Both modes select the first occurrence of named members.
+     * Full scanning checks document termination; the default does not check
+     * unconsumed suffixes. Both may read ahead from caller-owned inputs.
+     * Does not affect node navigation.
+     */
+    boolean fullScan() default false;
+
     /** Allows unsupported @FindByPath predicates to use a cached runtime FilterExpr. */
     boolean fallback() default false;
 }

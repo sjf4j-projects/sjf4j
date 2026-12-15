@@ -22,11 +22,13 @@ import java.lang.annotation.Target;
  * {@link java.io.InputStream} (including subtypes) selects serialized input
  * navigation automatically. String and byte[] require
  * {@link org.sjf4j.annotation.Input} to select that mode. Serialized input
- * navigation supports non-root Name and nonnegative Index paths and binds the
+ * navigation supports non-root JSON Pointer and JSONPath Name/nonnegative
+ * Index paths and binds the
  * selected value directly to the declared return type using compiled streaming
  * reads. The format and backend are configured by {@link CompiledNavigator}.
- * Use {@link FindByPath} for multi-target selectors. The parser consumes the
- * document, skipping unselected subtrees; a missing or inapplicable path
+ * Use {@link FindByPath} for multi-target selectors. By default the query
+ * stops when decided; {@link CompiledNavigator#fullScan()} consumes the
+ * complete document. Unselected subtrees are skipped; a missing or inapplicable path
  * returns null (or throws for a primitive result). A selected explicit null
  * is decoded according to the target type, e.g. an empty Optional.</p>
  *
@@ -49,7 +51,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.SOURCE)
 public @interface GetByPath {
     /**
-     * Single-target JSONPath expression to read from the root parameter.
+     * Single-target JSONPath or JSON Pointer expression to read from the root parameter.
      */
     String value();
 }

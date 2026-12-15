@@ -27,12 +27,14 @@ import java.lang.annotation.Target;
  *
  * <p>For serialized input navigation, String and byte[] require
  * {@link org.sjf4j.annotation.Input}; Reader and InputStream are recognized
- * automatically. Non-root Name, nonnegative Index, Wildcard and forward
+ * automatically. Non-root JSON Pointer is supported for single-target lists.
+ * JSONPath Name, nonnegative Index, Wildcard and forward
  * Slice (nonnegative bounds, positive step) selectors may be composed.
  * Each match is bound directly to the List element type. Missing branches
  * contribute no element; explicit null is decoded according to the target
  * type. Object wildcards follow input member order (including duplicate
- * occurrences); named selection uses the last occurrence. Unsupported
+ * occurrences); named selection uses the first occurrence regardless of
+ * {@link CompiledNavigator#fullScan()}. Unsupported
  * selectors fail at compile time regardless of fallback.</p>
  *
  * <pre>{@code
@@ -47,7 +49,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.SOURCE)
 public @interface FindByPath {
     /**
-     * JSONPath expression that may match multiple target locations.
+     * JSONPath or JSON Pointer expression selecting target locations.
      */
     String value();
 

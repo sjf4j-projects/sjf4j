@@ -717,7 +717,9 @@ ordinary nodes. Explicit `@Input` is also accepted for Reader and InputStream.
 (default AUTO) and format (default JSON) are resolved together only for input
 methods; node-only interfaces never resolve them. JSON and YAML (SnakeYAML
 event parser) use the same Portable path emission. Get supports Name/nonnegative
-Index. Find returns List<T> (raw List is Object, wildcard element types are
+Index and non-root JSON Pointer. Numeric Pointer tokens select object keys or
+array indexes according to the input shape; "-" is an object key, never an
+array append during a read. Find also accepts single-target JSON Pointer and returns List<T> (raw List is Object, wildcard element types are
 rejected) and supports Name/nonnegative Index, object/array Wildcard, and
 forward Slice with nonnegative bounds and positive step. Selectors compose
 in encounter order; slice end is exclusive. All matched targets bind directly
@@ -728,16 +730,20 @@ Creator, collections/maps/arrays, Optional, ValueCodec, OneOf and external
 nodes); runtime/raw boundaries are restricted to the selected subtree, never
 the whole input. Optional targets distinguish a missing path (Java null) from
 selected JSON null (empty Optional), preserving the node Get absence contract.
-Unselected subtrees are skipped, not materialized. The parser consumes the
-entire document, calls `endDocument()`, and closes without owning the caller's input.
+Unselected subtrees are skipped, not materialized. By default fullScan=false:
+stop when the query is decided, without `endDocument()` or a guarantee of validating
+the unconsumed suffix. Named selection always uses the first occurrence,
+including a missing descendant; within a multi-match traversal, each child is
+consumed before proceeding to the next. fullScan=true retains complete-document
+consumption and `endDocument()`, without changing selection semantics.
+Both modes close the parser without owning the input;
+backend read-ahead means the caller's input position is not a resume boundary.
 Missing or inapplicable traversal returns null; missing/null primitive results
 fail. Find returns an empty list when no branch matches; selected null is
-included using target binding semantics. Repeated matching object names
-replace the previous result within that parent (a later missing descendant
-clears it); object Wildcard visits every member occurrence in input order,
+included using target binding semantics. Object Wildcard visits every member occurrence in input order,
 without deduplicating names. Malformed or incompatible selected values may
 fail immediately. Writes, negative indexes, negative slice bounds, nonpositive
-slice steps, Union, Filter, Descendant, dynamic selectors, JSON Pointer and
+slice steps, Union, Filter, Descendant, dynamic selectors and
 root-only paths are compile-time errors even with fallback enabled.
 Unsupported terminal types follow the shared TypeCompiler diagnostics.
 There is no whole-tree fallback, runtime path interpretation or Native navigator.

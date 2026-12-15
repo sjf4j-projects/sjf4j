@@ -67,7 +67,7 @@ class InputNavigatorProcessorTest {
 
     @Test
     void missingPathsAndDocumentLifecycle() throws Exception {
-        compile("JACKSON2",
+        compile("JACKSON2", true,
                 "@GetByPath(\"$.a[1].n\") Integer get(@Input String json);\n" +
                 "@GetByPath(\"$[0]\") int first(@Input String json);\n" +
                 "@GetByPath(\"$.n\") boolean flag(@Input String json);\n" +
@@ -78,17 +78,20 @@ class InputNavigatorProcessorTest {
             assertEquals(7, call(nav, "get", String.class, "{\"a\":[0,{\"n\":7},9]}"));
             for (String json : Arrays.asList("null", "[]", "{}", "{\"a\":null}",
                     "{\"a\":[0]}", "{\"a\":[0,{}]}", "{\"a\":[0,{\"n\":null}]}",
-                    "{\"a\":[0,{\"n\":7}],\"a\":[]}")) {
+                    "{\"a\":[],\"a\":[0,{\"n\":7}]}")) {
                 assertNull(call(nav, "get", String.class, json), json);
             }
-            assertEquals(8, call(nav, "get", String.class,
+            assertEquals(7, call(nav, "get", String.class,
                     "{\"a\":[0,{\"n\":7}],\"a\":[0,{\"n\":8}]}"));
+            assertEquals(7, call(nav, "get", String.class,
+                    "{\"a\":[0,{\"n\":7}],\"a\":[]}"));
             assertEquals(3, call(nav, "first", String.class, "[3,4]"));
-            assertEquals(false, call(nav, "flag", String.class, "{\"n\":true,\"n\":false}"));
+            assertEquals(true, call(nav, "flag", String.class, "{\"n\":true,\"n\":false}"));
             assertEquals(0L, call(nav, "number", String.class, "{\"n\":0}"));
             InvocationTargetException absent = assertThrows(InvocationTargetException.class,
-                    () -> call(nav, "number", String.class, "{\"n\":1,\"n\":null}"));
+                    () -> call(nav, "number", String.class, "{\"n\":null,\"n\":1}"));
             assertTrue(absent.getCause() instanceof org.sjf4j.exception.BindingException);
+            assertEquals(1L, call(nav, "number", String.class, "{\"n\":1,\"n\":null}"));
             for (String json : Arrays.asList("[]", "[null]", "[3,]", "[3] {}")) {
                 InvocationTargetException error = assertThrows(InvocationTargetException.class,
                         () -> call(nav, "first", String.class, json));
@@ -139,7 +142,8 @@ class InputNavigatorProcessorTest {
                 "@FindByPath(\"$..name\") java.util.List<String> descendant(@Input String json);\n" +
                 "@GetByPath(\"$.users[-1]\") String negative(@Input String json);\n" +
                 "@GetByPath(\"$.users[*]\") String wildcard(@Input String json);\n" +
-                "@GetByPath(\"/users/0\") String pointer(@Input String json);", false);
+                "@GetByPath(\"$\" ) String root(@Input String json);\n" +
+                "@GetByPath(\"$[+]\") String append(@Input String json);", false);
         for (String expected : Arrays.asList(
                 "@Input must be String, byte[], InputStream, or Reader",
                 "Streaming input method must have exactly one input parameter",
@@ -152,9 +156,36 @@ class InputNavigatorProcessorTest {
                 "Streaming input @FindByPath supports only Name, nonnegative Index, Wildcard and forward Slice paths",
                 "Streaming input does not support negative array indexes",
                 "Streaming input supports only Name and nonnegative Index paths",
-                "Streaming input requires a non-root JSONPath")) {
+                "Streaming input requires a non-root path")) {
             assertTrue(messages.contains(expected), messages);
         }
+    }
+
+    @Test
+    void supportsPointerTokensWithoutDuplicatingContinuations() throws Exception {
+        compile("SIMPLE",
+                "@GetByPath(\"/users/2/name\") String get(@Input String json);\n" +
+                "@GetByPath(\"/0/1/2\") Integer nested(@Input String json);\n" +
+                "@GetByPath(\"/01\") String leadingZero(@Input String json);\n" +
+                "@GetByPath(\"/-\") String dash(@Input String json);\n" +
+                "@GetByPath(\"/a~1b/~0/\") String escaped(@Input String json);\n" +
+                "@FindByPath(\"/users/2/name\") java.util.List<String> find(@Input String json);", true);
+        try (URLClassLoader loader = loader()) {
+            Object nav = implementation(loader);
+            assertEquals("C", call(nav, "get", String.class, "{\"users\":[{}, {}, {\"name\":\"C\"}]}"));
+            assertEquals("C", call(nav, "get", String.class, "{\"users\":{\"2\":{\"name\":\"C\"}}}"));
+            assertEquals(7, call(nav, "nested", String.class, "[{\"1\":[0,1,7]}]"));
+            assertEquals("zero", call(nav, "leadingZero", String.class, "{\"01\":\"zero\"}"));
+            assertNull(call(nav, "leadingZero", String.class, "[\"A\",\"B\"]"));
+            assertEquals("dash", call(nav, "dash", String.class, "{\"-\":\"dash\"}"));
+            assertNull(call(nav, "dash", String.class, "[\"A\"]"));
+            assertEquals("escaped", call(nav, "escaped", String.class, "{\"a/b\":{\"~\":{\"\":\"escaped\"}}}"));
+            assertEquals(Collections.singletonList("C"), call(nav, "find", String.class,
+                    "{\"users\":{\"2\":{\"name\":\"C\"}}}"));
+            assertEquals(Collections.emptyList(), call(nav, "find", String.class, "{\"users\":[]}"));
+        }
+        String source = new String(Files.readAllBytes(dir.resolve("testcase/Paths_Impl.java")), StandardCharsets.UTF_8);
+        assertEquals(1, source.split("\\.readInt\\(\\)", -1).length - 1, source);
     }
 
     @Test
@@ -186,7 +217,7 @@ class InputNavigatorProcessorTest {
                 """));
         assertFalse(result.success);
         assertTrue(result.diagnostics().contains("Streaming input @FindByPath supports only Name"), result.diagnostics());
-        assertTrue(result.diagnostics().contains("Streaming input requires a non-root JSONPath"), result.diagnostics());
+        assertTrue(result.diagnostics().contains("Streaming input requires a non-root path"), result.diagnostics());
     }
 
     @Test
@@ -230,11 +261,15 @@ class InputNavigatorProcessorTest {
     }
 
     private String compile(String backend, String methods, boolean expected) throws Exception {
+        return compile(backend, false, methods, expected);
+    }
+
+    private String compile(String backend, boolean fullScan, String methods, boolean expected) throws Exception {
         Path source = dir.resolve("Paths.java");
         Files.write(source, ("package testcase;\n" +
                 "import org.sjf4j.annotation.*;\n" +
                 "import org.sjf4j.annotation.path.*;\n" +
-                "@CompiledNavigator(backend = Backend." + backend + ")\n" +
+                "@CompiledNavigator(backend = Backend." + backend + ", fullScan = " + fullScan + ")\n" +
                 "public interface Paths {\n" + methods + "\n}\n").getBytes(StandardCharsets.UTF_8));
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
