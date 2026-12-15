@@ -5,7 +5,7 @@ on:
     paths:
       - ".github/workflows/streaming-get-benchmark.yml"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingGetBenchmark.java"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBenchmark.java"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBackends.java"
   workflow_dispatch:
     inputs:
       profile:
@@ -78,6 +78,47 @@ jobs:
                       t,x,y = [c["primaryMetric"]["score"] for c in cases]
                       u,a,d = [c["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for c in cases]
                       print(f"| {s} | {p} | {q} | {t:.3f} | {x:.3f} | {y:.3f} | {t/y:.2f}x | {x/y:.2f}x | {u:.0f} | {a:.0f} | {d:.0f} | {u/d:.2f}x | {a/d:.2f}x |")
+          PY
+      - name: Diagnose 1 MiB tail Get across independent forks
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=build/performance/streaming-get/tail-diagnostic
+          mkdir -p "$OUT"
+          JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
+          java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingGetBenchmark\.(name|user)_(at|early)        if: always()
+        with:
+          name: streaming-get-${{ env.PROFILE }}-${{ github.run_id }}
+          path: build/performance/streaming-get/
+          if-no-files-found: warn
+          retention-days: 30
+ \
+            -p sizeKb=1024 -p position=tail -t 1 -f 7 -wi 5 -i 5 -w 1s -r 1s -prof gc \
+            -foe true -rf json -rff "$OUT/results.json" 2>&1 | tee "$OUT/benchmark.log"
+          python3 - "$OUT/results.json" <<'PY' | tee "$OUT/report.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, math, statistics, sys
+          rows = json.load(open(sys.argv[1]))
+          results = {}
+          for row in rows:
+              p = row["params"]
+              m = row["primaryMetric"]
+              name = row["benchmark"].rsplit(".", 1)[-1]
+              assert p == {"position": "tail", "sizeKb": "1024"} and name not in results
+              assert m["scoreUnit"] == "us/op" and math.isfinite(m["score"]) and m["score"] > 0
+              raw = m["rawData"]
+              assert len(raw) == 7 and all(len(f) == 5 for f in raw)
+              results[name] = (m, [statistics.mean(f) for f in raw])
+          assert results.keys() == {"name_at", "name_early", "user_at", "user_early"}
+          print("## Tail Get diagnostic (1 MiB, 7 forks)")
+          print("| Method | Mean (us/op) | JMH error | Median fork | Fork means (us/op) |")
+          print("|---|---:|---:|---:|---|")
+          for name, (m, forks) in sorted(results.items()):
+              print(f"| {name} | {m['score']:.3f} | {m['scoreError']:.3f} | {statistics.median(forks):.3f} | {', '.join(f'{f:.3f}' for f in forks)} |")
+          for q in ("name", "user"):
+              a, af = results[q + "_at"]
+              e, ef = results[q + "_early"]
+              print(f"- {q}: Reader/Early mean ratio {a['score']/e['score']:.3f}x; median fork ratio {statistics.median(af)/statistics.median(ef):.3f}x.")
           PY
       - uses: actions/upload-artifact@v4
         if: always()

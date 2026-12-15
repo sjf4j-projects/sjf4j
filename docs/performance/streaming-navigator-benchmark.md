@@ -1,6 +1,6 @@
-# Streaming Navigator benchmark
+# Streaming Navigator Backends
 
-End-to-end String input comparison, separate from the pre-materialized Path suite.
+`StreamingNavigatorBackends` measures end-to-end String input navigation, separate from the pre-materialized Path suite.
 For the direct Jackson comparison see [Streaming Get](streaming-get-benchmark.md).
 All full-document cases use the same selected result, backend and serialized fixture.
 Paths and generated instances are prepared outside timing; parser construction,

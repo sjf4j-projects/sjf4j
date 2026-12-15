@@ -1,7 +1,7 @@
 # Streaming Get benchmark
 
 End-to-end JSON Pointer Get comparison, using Jackson 2 throughout.
-The cross-backend suite remains [Streaming Navigator](streaming-navigator-benchmark.md).
+The cross-backend suite remains [Streaming Navigator Backends](streaming-navigator-benchmark.md).
 
 All three implementations receive identical String documents (10 and 1024 KiB,
 selected branch at head/tail). Mappers, ObjectReaders, JsonPointers and
@@ -35,3 +35,7 @@ and ratios to each reference separately. Quick is diagnostic; raw JMH JSON
 and runner metadata are retained.
 
 [Workflow](../../.github/workflows/streaming-get-benchmark.yml)
+
+The PR-only tail diagnostic repeats the 1 MiB tail scalar and POJO streaming
+cases with seven independent forks and reports every fork mean. It is separate
+from the 48-case benchmark and does not replace the Full baseline.

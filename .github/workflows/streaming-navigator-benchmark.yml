@@ -1,11 +1,11 @@
-name: Streaming Navigator Benchmark (JDK 25)
+name: Streaming Navigator Backends (JDK 25)
 
 on:
   pull_request:
     paths:
       - ".github/workflows/streaming-navigator-benchmark.yml"
       - "scripts/benchmark-streaming-navigator.sh"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBenchmark.java"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBackends.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathEmitter.java"
       - "sjf4j-core/src/main/java/org/sjf4j/annotation/path/CompiledNavigator.java"
   workflow_dispatch:

@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 5, time = 1)
 @Fork(3)
 @Threads(1)
-public class StreamingNavigatorBenchmark {
+public class StreamingNavigatorBackends {
     private static final String GET_NAME = "$.users[2].name";
     private static final String GET_USER = "$.users[2]";
     private static final String FIND_NAMES = "$.users[*].name";
@@ -191,7 +191,7 @@ public class StreamingNavigatorBenchmark {
 
             // Every measured implementation must produce the same result on
             // this valid unique-member fixture before JMH starts timing.
-            StreamingNavigatorBenchmark b = new StreamingNavigatorBenchmark();
+            StreamingNavigatorBackends b = new StreamingNavigatorBackends();
             for (Object actual : List.of(b.name_raw_runtime(this), b.name_typed_runtime(this),
                     b.name_typed_compiled(this), b.name_streaming(this), b.name_early(this))) {
                 require(names.get(2), actual);

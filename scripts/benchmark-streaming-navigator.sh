@@ -32,7 +32,7 @@ mkdir -p "$OUT"
   command -v lscpu >/dev/null && lscpu || true
   "$JAVA_BIN" -version 2>&1
 } > "$OUT/runner.txt"
-"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingNavigatorBenchmark\.' \
+"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingNavigatorBackends\.' \
   -p backend="$BACKEND" -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" \
   2>&1 | tee "$OUT/benchmark.log"
 
