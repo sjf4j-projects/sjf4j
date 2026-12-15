@@ -57,8 +57,8 @@ public class JacksonAtBenchmark {
     @Benchmark
     public String name_at(Data d) throws Exception {
         return d.jackson2 != null
-                ? d.jackson2.readTree(d.fixture.json).at(d.name2).asText()
-                : d.jackson3.readTree(d.fixture.json).at(d.name3).asText();
+                ? d.jackson2.readTree(d.fixture.json).at(d.name2).textValue()
+                : d.jackson3.readTree(d.fixture.json).at(d.name3).stringValue();
     }
 
     @Benchmark

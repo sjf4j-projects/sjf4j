@@ -8,7 +8,8 @@ fixture (10/100/1024 KiB, selected users at head/tail). JSON Pointer and
 JSONPath expressions, mappers and generated instances are prepared before
 timing. Scalar returns String; POJO returns the same User record.
 
-- Native Jackson: readTree(input).at(precompiledPointer).asText() or
+- Native Jackson: readTree(input).at(precompiledPointer).textValue() (Jackson 2) or
+  stringValue() (Jackson 3) for scalars, and
   treeToValue(selected, User.class).
 - Streaming Navigator: fullScan=true and default fullScan=false separately.
 
