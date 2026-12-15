@@ -2,8 +2,6 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Format;
-import org.sjf4j.exception.NodeException;
-import org.sjf4j.path.JsonPath;
 import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.backend.BackendDescriptor;
@@ -56,15 +54,9 @@ final class InputPathCompiler {
             }
         }
 
-        JsonPath path;
-        try {
-            path = JsonPath.parse(plan.expression);
-        } catch (NodeException e) {
-            error(plan, generated, "Invalid JSON Path value: " + e.getMessage());
-            return null;
-        }
-        PathSegment[] segments = path.segments();
-        if (segments.length < 2 || !(segments[0] instanceof PathSegment.Root)) {
+        PathSegment[] segments = plan.input.path.segments();
+        if (segments.length == 0 || !(segments[0] instanceof PathSegment.Root) ||
+                (!find && segments.length < 2)) {
             error(plan, generated, "Streaming input requires a non-root path");
             return null;
         }
@@ -77,6 +69,8 @@ final class InputPathCompiler {
                 }
             } else if (segment instanceof PathSegment.Name ||
                     segment instanceof PathSegment.Append && ((PathSegment.Append) segment).isPointerToken()) {
+                continue;
+            } else if (!find && segment instanceof PathSegment.Param) {
                 continue;
             } else if (find && segment instanceof PathSegment.Wildcard) {
                 continue;
@@ -91,7 +85,7 @@ final class InputPathCompiler {
             } else {
                 error(plan, generated, find
                         ? "Streaming input @FindByPath supports only Name, nonnegative Index, Wildcard and forward Slice paths"
-                        : "Streaming input supports only Name and nonnegative Index paths");
+                        : "Streaming input supports only Name and nonnegative Index paths, or Param");
                 return null;
             }
         }
@@ -112,7 +106,7 @@ final class InputPathCompiler {
         TypePlan value = types.compile(TypePlan.Direction.READ_FROM,
                 target, plan.method, generated);
         if (value == null) return null;
-        return new InputPathPlan(plan.method, segments, descriptor, value, find);
+        return new InputPathPlan(plan.method, segments, descriptor, value, find, plan.input.pathParameters);
     }
 
     private void error(NavigatorPlan plan, GeneratedClass generated, String message) {

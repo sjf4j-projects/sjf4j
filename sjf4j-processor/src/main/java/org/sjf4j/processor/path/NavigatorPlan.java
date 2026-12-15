@@ -19,32 +19,45 @@ final class NavigatorPlan {
     final boolean allowFallback;
     final Get get;
     final Put put;
+    final Input input;
 
     private NavigatorPlan(Kind kind, ExecutableElement method, String expression,
-                          boolean allowFallback, Get get, Put put) {
+                          boolean allowFallback, Get get, Put put, Input input) {
         this.kind = kind;
         this.method = method;
         this.expression = expression;
         this.allowFallback = allowFallback;
         this.get = get;
         this.put = put;
+        this.input = input;
     }
 
     static NavigatorPlan get(Get get) {
-        return new NavigatorPlan(Kind.GET, get.method, null, false, get, null);
+        return new NavigatorPlan(Kind.GET, get.method, null, false, get, null, null);
     }
 
     static NavigatorPlan put(Put put) {
-        return new NavigatorPlan(Kind.PUT, put.method, null, false, null, put);
+        return new NavigatorPlan(Kind.PUT, put.method, null, false, null, put, null);
     }
 
-    static NavigatorPlan input(ExecutableElement method, Kind operation, String expression) {
+    static NavigatorPlan input(ExecutableElement method, Kind operation, JsonPath path,
+                               Map<String, VariableElement> parameters) {
         return new NavigatorPlan(operation == Kind.GET ? Kind.INPUT_GET : Kind.INPUT_FIND,
-                method, expression, false, null, null);
+                method, null, false, null, null, new Input(path, parameters));
+    }
+
+    static final class Input {
+        final JsonPath path;
+        final Map<String, VariableElement> pathParameters;
+
+        Input(JsonPath path, Map<String, VariableElement> pathParameters) {
+            this.path = path;
+            this.pathParameters = pathParameters;
+        }
     }
 
     static NavigatorPlan find(ExecutableElement method, String expression, boolean fallback) {
-        return new NavigatorPlan(Kind.FIND, method, expression, fallback, null, null);
+        return new NavigatorPlan(Kind.FIND, method, expression, fallback, null, null, null);
     }
 
     static final class Get {

@@ -5,6 +5,8 @@ import org.sjf4j.processor.backend.BackendDescriptor;
 import org.sjf4j.processor.type.TypePlan;
 
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.VariableElement;
+import java.util.Map;
 
 /** Compile-time plan for a serialized-input Get or Find path. */
 final class InputPathPlan {
@@ -13,13 +15,16 @@ final class InputPathPlan {
     final BackendDescriptor backend;
     final TypePlan value;
     final boolean find;
+    final Map<String, VariableElement> pathParameters;
 
     InputPathPlan(ExecutableElement method, PathSegment[] segments,
-                  BackendDescriptor backend, TypePlan value, boolean find) {
+                  BackendDescriptor backend, TypePlan value, boolean find,
+                  Map<String, VariableElement> pathParameters) {
         this.method = method;
         this.segments = segments;
         this.backend = backend;
         this.value = value;
         this.find = find;
+        this.pathParameters = pathParameters;
     }
 }

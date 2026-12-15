@@ -23,9 +23,11 @@ import java.lang.annotation.Target;
  * navigation automatically. String and byte[] require
  * {@link org.sjf4j.annotation.Input} to select that mode. Serialized input
  * navigation supports non-root JSON Pointer and JSONPath Name/nonnegative
- * Index paths and binds the
+ * Index and Param paths and binds the
  * selected value directly to the declared return type using compiled streaming
- * reads. The format and backend are configured by {@link CompiledNavigator}.
+ * reads. Additional String key and int index parameters use the same placeholders
+ * as node navigation. Negative runtime indexes are rejected; a null key matches
+ * no member. The format and backend are configured by {@link CompiledNavigator}.
  * Use {@link FindByPath} for multi-target selectors. By default the query
  * stops when decided; {@link CompiledNavigator#fullScan()} consumes the
  * complete document. Unselected subtrees are skipped; a missing or inapplicable path
