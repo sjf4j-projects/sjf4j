@@ -41,8 +41,11 @@ import json, math, sys
 path, profile, backend = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
 queries = ("name", "user", "names", "users", "descendant_names", "descendant_users")
-impls = ("raw_runtime", "typed_runtime", "typed_compiled", "streaming")
+raw_query = "descendant_raw"
+impls = ("raw_runtime", "raw_compiled", "typed_runtime", "partial_compiled", "typed_compiled", "streaming")
+raw_impls = ("raw_runtime", "raw_compiled", "streaming")
 methods = [f"{q}_{impl}" for q in queries for impl in (*impls, "early")]
+methods += [f"{raw_query}_{impl}" for impl in (*raw_impls, "early")]
 expected = {(m, s, p) for m in methods for s in ("10", "100", "1024") for p in ("head", "tail")}
 results = {}
 for row in rows:
@@ -72,22 +75,37 @@ def alloc(m,s,p):
     return results[m,s,p]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
 print(("Best 2 Mean (fastest two of three fork means)" if profile == "full" else "JMH mean (Quick diagnostic)") + " (µs/op); ratios = baseline / streaming, higher is better. Allocation uses untrimmed JMH B/op.")
 print()
-print("| KiB | Position | Query | Raw + Runtime | Typed Runtime + Node | Typed Compiled + Node | Streaming | Raw / Streaming | Runtime POJO / Streaming | Compiled / Streaming | Raw B/op | Runtime POJO B/op | Compiled B/op | Streaming B/op |")
-print("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-for s in ("10","100","1024"):
-    for p in ("head","tail"):
-        for q in queries:
-            m=[f"{q}_{i}" for i in impls]
-            v=[score(i,s,p) for i in m]
-            a=[alloc(i,s,p) for i in m]
-            print(f"| {s} | {p} | {q} | {v[0]:.3f} | {v[1]:.3f} | {v[2]:.3f} | {v[3]:.3f} | {v[0]/v[3]:.2f}x | {v[1]/v[3]:.2f}x | {v[2]/v[3]:.2f}x | {a[0]:.0f} | {a[1]:.0f} | {a[2]:.0f} | {a[3]:.0f} |")
+def table(qs, modes, labels):
+    baselines = labels[:-1]
+    header = ["KiB", "Position", "Query", *labels,
+              *(f"{label} / Streaming" for label in baselines),
+              *(f"{label} B/op" for label in labels)]
+    print("| " + " | ".join(header) + " |")
+    print("|---:|---|---|" + "---:|" * (len(header) - 3))
+    for s in ("10","100","1024"):
+        for p in ("head","tail"):
+            for q in qs:
+                m = [f"{q}_{mode}" for mode in modes]
+                v = [score(i,s,p) for i in m]
+                a = [alloc(i,s,p) for i in m]
+                cells = [s, p, q, *(f"{x:.3f}" for x in v),
+                         *(f"{x/v[-1]:.2f}x" for x in v[:-1]),
+                         *(f"{x:.0f}" for x in a)]
+                print("| " + " | ".join(cells) + " |")
+
+print("### Typed results (same input; raw and partial baselines preserve unknown padding)")
+print("Raw Runtime = raw Binder + Runtime Navigator; Raw Compiled = same raw Binder + Compiled Navigator and explicit result conversion; Typed Runtime = full Runtime Binder + Compiled Navigator; Partial Compiled = typed users, raw padding; Full Compiled = fully typed Binder + Compiled Navigator.")
+table(queries, impls, ("Raw Runtime", "Raw Compiled", "Typed Runtime", "Partial Compiled", "Full Compiled", "Streaming"))
+print()
+print("### Raw structural terminal ($..users)")
+table((raw_query,), raw_impls, ("Raw Runtime", "Raw Compiled", "Streaming"))
 print()
 print("### Early completion vs full scan (different document-consumption contracts)")
 print("| KiB | Position | Query | Full streaming µs/op | Early µs/op | Full / early | Full B/op | Early B/op |")
 print("|---:|---|---|---:|---:|---:|---:|---:|")
 for s in ("10","100","1024"):
     for p in ("head","tail"):
-        for q in queries:
+        for q in (*queries, raw_query):
             fm,em=f"{q}_streaming",f"{q}_early"
             full,early=score(fm,s,p),score(em,s,p)
             print(f"| {s} | {p} | {q} | {full:.3f} | {early:.3f} | {full/early:.2f}x | {alloc(fm,s,p):.0f} | {alloc(em,s,p):.0f} |")
