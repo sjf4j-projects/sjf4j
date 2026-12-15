@@ -1,5 +1,6 @@
 package org.sjf4j.testbench.path;
 
+import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
@@ -14,14 +15,14 @@ import org.sjf4j.testbench.path.StreamingNavigatorBenchmark.User;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-/** End-to-end JSON Pointer lookup: Jackson ObjectReader.at versus generated streaming Get. */
+/** End-to-end JSON Pointer Get: tree lookup, filtered reader and generated streaming navigation. */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 @Warmup(iterations = 5, time = 1)
 @Measurement(iterations = 5, time = 1)
 @Fork(3)
 @Threads(1)
-public class JacksonAtBenchmark {
+public class StreamingGetBenchmark {
     private static final String SIMPLE = "/users/2";
     private static final String NESTED = "/departments/3/teams/2/members/5/profile";
 
@@ -42,7 +43,9 @@ public class JacksonAtBenchmark {
 
         String json, nestedJson;
         Paths navigator;
+        ObjectMapper mapper;
         ObjectReader name, user, nestedName, nestedUser;
+        JsonPointer namePointer, userPointer, nestedNamePointer, nestedUserPointer;
 
         @Setup(Level.Trial)
         public void setup() throws Exception {
@@ -53,26 +56,30 @@ public class JacksonAtBenchmark {
             fixture.setup();
             json = fixture.json;
             nestedJson = nestedFixture(sizeKb, position);
-            ObjectMapper mapper = new ObjectMapper();
-            name = mapper.readerFor(String.class).at(SIMPLE + "/name")
+            mapper = new ObjectMapper();
+            namePointer = JsonPointer.compile(SIMPLE + "/name");
+            userPointer = JsonPointer.compile(SIMPLE);
+            nestedNamePointer = JsonPointer.compile(NESTED + "/name");
+            nestedUserPointer = JsonPointer.compile(NESTED);
+            name = mapper.readerFor(String.class).at(namePointer)
                     .without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-            user = mapper.readerFor(User.class).at(SIMPLE)
+            user = mapper.readerFor(User.class).at(userPointer)
                     .without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-            nestedName = mapper.readerFor(String.class).at(NESTED + "/name")
+            nestedName = mapper.readerFor(String.class).at(nestedNamePointer)
                     .without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-            nestedUser = mapper.readerFor(User.class).at(NESTED)
+            nestedUser = mapper.readerFor(User.class).at(nestedUserPointer)
                     .without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
             navigator = CompiledInstances.create(Paths.class);
 
-            JacksonAtBenchmark b = new JacksonAtBenchmark();
+            StreamingGetBenchmark b = new StreamingGetBenchmark();
             String expectedName = fixture.early.name(json);
             User expectedUser = fixture.early.user(json);
-            for (String actual : new String[]{b.name_at(this), b.name_early(this),
-                    b.nested_name_at(this), b.nested_name_early(this)}) {
+            for (String actual : new String[]{b.name_tree(this), b.name_at(this), b.name_early(this),
+                    b.nested_name_tree(this), b.nested_name_at(this), b.nested_name_early(this)}) {
                 if (!Objects.equals(expectedName, actual)) throw new AssertionError("name mismatch: " + actual);
             }
-            for (User actual : new User[]{b.user_at(this), b.user_early(this),
-                    b.nested_user_at(this), b.nested_user_early(this)}) {
+            for (User actual : new User[]{b.user_tree(this), b.user_at(this), b.user_early(this),
+                    b.nested_user_tree(this), b.nested_user_at(this), b.nested_user_early(this)}) {
                 if (!Objects.equals(expectedUser, actual)) throw new AssertionError("user mismatch: " + actual);
             }
         }
@@ -87,6 +94,22 @@ public class JacksonAtBenchmark {
         String targetDepartment = "{\"teams\":[" + (team + ",").repeat(2) + targetTeam + "," + team + "]}";
         String departments = "[" + (department + ",").repeat(3) + targetDepartment + "," + department + "]";
         return StreamingNavigatorBenchmark.Data.rootJson("departments", departments, sizeKb, position);
+    }
+
+    @Benchmark public String name_tree(Data d) throws Exception {
+        return d.mapper.readTree(d.json).at(d.namePointer).textValue();
+    }
+
+    @Benchmark public User user_tree(Data d) throws Exception {
+        return d.mapper.treeToValue(d.mapper.readTree(d.json).at(d.userPointer), User.class);
+    }
+
+    @Benchmark public String nested_name_tree(Data d) throws Exception {
+        return d.mapper.readTree(d.nestedJson).at(d.nestedNamePointer).textValue();
+    }
+
+    @Benchmark public User nested_user_tree(Data d) throws Exception {
+        return d.mapper.treeToValue(d.mapper.readTree(d.nestedJson).at(d.nestedUserPointer), User.class);
     }
 
     @Benchmark public String name_at(Data d) throws Exception {

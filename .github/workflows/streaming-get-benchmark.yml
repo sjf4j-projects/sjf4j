@@ -1,11 +1,10 @@
-name: Jackson at Benchmark (JDK 25)
+name: Streaming Get Benchmark (JDK 25)
 
 on:
   pull_request:
     paths:
-      - ".github/workflows/jackson-at-benchmark.yml"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/JacksonAtBenchmark.java"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/JacksonPointerDiagnosticBenchmark.java"
+      - ".github/workflows/streaming-get-benchmark.yml"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingGetBenchmark.java"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBenchmark.java"
   workflow_dispatch:
     inputs:
@@ -34,11 +33,11 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :sjf4j-testbench:jmhJar
-      - name: Run Jackson at comparison
+      - name: Run streaming Get comparison
         shell: bash
         run: |
           set -euo pipefail
-          OUT=build/performance/jackson-at
+          OUT=build/performance/streaming-get
           mkdir -p "$OUT"
           { git rev-parse HEAD; lscpu; java -version 2>&1; echo "$PROFILE"; } > "$OUT/runner.txt"
           case "$PROFILE" in
@@ -47,7 +46,7 @@ jobs:
             full) ARGS=(-f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc) ;;
           esac
           JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
-          java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.JacksonAtBenchmark\.' -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" 2>&1 | tee "$OUT/benchmark.log"
+          java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingGetBenchmark\.' -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" 2>&1 | tee "$OUT/benchmark.log"
           python3 - "$OUT/results.json" <<'PY' | tee "$OUT/report.md" | tee -a "$GITHUB_STEP_SUMMARY"
           import json, math, os, sys
           rows = json.load(open(sys.argv[1]))
@@ -63,35 +62,27 @@ jobs:
                   alloc = row["secondaryMetrics"]["gc.alloc.rate.norm"]
                   assert alloc["scoreUnit"] == "B/op" and math.isfinite(alloc["score"]) and alloc["score"] > 0
               results[key] = row
-          expected = {(s,p,f"{q}_{i}") for s in ("10","1024") for p in ("head","tail") for q in ("name","user","nested_name","nested_user") for i in ("at","early")}
+          expected = {(s,p,f"{q}_{i}") for s in ("10","1024") for p in ("head","tail") for q in ("name","user","nested_name","nested_user") for i in ("tree","at","early")}
           assert results.keys() == expected
-          print("## Jackson at / Streaming Get")
+          print("## Streaming Get")
           if os.environ["PROFILE"] == "smoke":
-              print("All 32 setup checks passed; no timing report.")
+              print("All 48 setup checks passed; no timing report.")
               sys.exit()
-          print("End-to-end µs/op; both use early completion and preconfigured paths. Unconsumed suffix validation is not required.")
-          print("| KiB | Position | Query | Jackson ObjectReader.at | SJF4J Early | Speedup | Jackson B/op | SJF4J B/op | Allocation reduction |")
-          print("|---:|---|---|---:|---:|---:|---:|---:|---:|")
+          print("End-to-end µs/op; Tree builds the full document tree, Reader.at and Compiled Early may stop at the target. All paths are preconfigured.")
+          print("| KiB | Position | Query | Jackson Tree | Jackson Reader.at | SJF4J Early | Tree / Early | Reader / Early | Tree B/op | Reader B/op | Early B/op | Tree / Early alloc | Reader / Early alloc |")
+          print("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
           for s in ("10","1024"):
               for p in ("head","tail"):
                   for q in ("name","user","nested_name","nested_user"):
-                      cases = [results[s,p,f"{q}_{i}"] for i in ("at","early")]
-                      x,y = [c["primaryMetric"]["score"] for c in cases]
-                      a,d = [c["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for c in cases]
-                      print(f"| {s} | {p} | {q} | {x:.3f} | {y:.3f} | {x/y:.2f}x | {a:.0f} | {d:.0f} | {a/d:.2f}x |")
+                      cases = [results[s,p,f"{q}_{i}"] for i in ("tree","at","early")]
+                      t,x,y = [c["primaryMetric"]["score"] for c in cases]
+                      u,a,d = [c["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for c in cases]
+                      print(f"| {s} | {p} | {q} | {t:.3f} | {x:.3f} | {y:.3f} | {t/y:.2f}x | {x/y:.2f}x | {u:.0f} | {a:.0f} | {d:.0f} | {u/d:.2f}x | {a/d:.2f}x |")
           PY
-      - name: Diagnostic - nested Pointer traversal
-        if: env.PROFILE == 'quick'
-        shell: bash
-        run: |
-          set -euo pipefail
-          OUT=build/performance/jackson-at
-          JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
-          java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.JacksonPointerDiagnosticBenchmark\.' -t 1 -f 2 -wi 3 -i 3 -w 500ms -r 500ms -prof gc -foe true -rf json -rff "$OUT/pointer-diagnostic.json" 2>&1 | tee "$OUT/pointer-diagnostic.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: jackson-at-${{ env.PROFILE }}-${{ github.run_id }}
-          path: build/performance/jackson-at/
+          name: streaming-get-${{ env.PROFILE }}-${{ github.run_id }}
+          path: build/performance/streaming-get/
           if-no-files-found: warn
           retention-days: 30

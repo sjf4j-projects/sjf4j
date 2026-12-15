@@ -75,6 +75,15 @@ Record known CPU/JIT-sensitive behavior with scope, evidence, unresolved questio
 
 ## Known performance characteristics
 
+### Streaming Pointer navigation — PR #692
+
+[Same-runner diagnostic](https://github.com/sjf4j-projects/sjf4j/actions/runs/49454626893)
+compared generated nested Pointer Scalar Get with manual flat traversal and
+prepared NameMatcher traversal on Jackson2 (10/1024 KiB, head/tail, two forks).
+Neither alternative showed a consistent latency or allocation improvement;
+retain the existing generated traversal. This is a scoped diagnostic, not a
+Full baseline or evidence about all backends or paths.
+
 ### Compiled streaming writes — PR #686
 
 [Extended C3 A/B](https://github.com/sjf4j-projects/sjf4j/actions/runs/49285124180),
