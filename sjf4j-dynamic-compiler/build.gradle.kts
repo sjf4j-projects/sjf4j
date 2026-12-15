@@ -15,8 +15,7 @@ java {
 }
 
 dependencies {
-    api(project(":sjf4j-schema"))
-    implementation(project(":sjf4j-processor"))
+    api(project(":sjf4j-processor"))
 
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
