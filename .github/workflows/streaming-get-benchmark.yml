@@ -5,7 +5,7 @@ on:
     paths:
       - ".github/workflows/streaming-get-benchmark.yml"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingGetBenchmark.java"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBenchmark.java"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBackends.java"
   workflow_dispatch:
     inputs:
       profile:
@@ -68,6 +68,14 @@ jobs:
           if os.environ["PROFILE"] == "smoke":
               print("All 48 setup checks passed; no timing report.")
               sys.exit()
+          full = os.environ["PROFILE"] == "full"
+          def latency(row):
+              m = row["primaryMetric"]
+              if not full:
+                  return m["score"]
+              means = [sum(fork) / len(fork) for fork in m["rawData"]]
+              return sum(sorted(means)[:2]) / 2
+          print("Latency: " + ("Best 2 Mean (fastest two of three fork means)" if full else "JMH mean (Quick diagnostic)") + "; allocation: untrimmed JMH B/op.")
           print("End-to-end µs/op; Tree builds the full document tree, Reader.at and Compiled Early may stop at the target. All paths are preconfigured.")
           print("| KiB | Position | Query | Jackson Tree | Jackson Reader.at | SJF4J Early | Tree / Early | Reader / Early | Tree B/op | Reader B/op | Early B/op | Tree / Early alloc | Reader / Early alloc |")
           print("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
@@ -75,7 +83,7 @@ jobs:
               for p in ("head","tail"):
                   for q in ("name","user","nested_name","nested_user"):
                       cases = [results[s,p,f"{q}_{i}"] for i in ("tree","at","early")]
-                      t,x,y = [c["primaryMetric"]["score"] for c in cases]
+                      t,x,y = [latency(c) for c in cases]
                       u,a,d = [c["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for c in cases]
                       print(f"| {s} | {p} | {q} | {t:.3f} | {x:.3f} | {y:.3f} | {t/y:.2f}x | {x/y:.2f}x | {u:.0f} | {a:.0f} | {d:.0f} | {u/d:.2f}x | {a/d:.2f}x |")
           PY

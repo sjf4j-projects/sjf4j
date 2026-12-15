@@ -10,7 +10,7 @@ import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Input;
 import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.annotation.path.GetByPath;
-import org.sjf4j.testbench.path.StreamingNavigatorBenchmark.User;
+import org.sjf4j.testbench.path.StreamingNavigatorBackends.User;
 
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -49,7 +49,7 @@ public class StreamingGetBenchmark {
 
         @Setup(Level.Trial)
         public void setup() throws Exception {
-            StreamingNavigatorBenchmark.Data fixture = new StreamingNavigatorBenchmark.Data();
+            StreamingNavigatorBackends.Data fixture = new StreamingNavigatorBackends.Data();
             fixture.backend = "JACKSON2";
             fixture.sizeKb = sizeKb;
             fixture.position = position;
@@ -86,14 +86,14 @@ public class StreamingGetBenchmark {
     }
 
     private static String nestedFixture(int sizeKb, String position) {
-        String member = "{\"profile\":" + StreamingNavigatorBenchmark.Data.userJson(999, "unselected") + "}";
+        String member = "{\"profile\":" + StreamingNavigatorBackends.Data.userJson(999, "unselected") + "}";
         String team = "{\"members\":[" + member + "]}";
         String department = "{\"teams\":[" + team + "]}";
-        String target = "{\"profile\":" + StreamingNavigatorBenchmark.Data.userJson(2, "user-2") + "}";
+        String target = "{\"profile\":" + StreamingNavigatorBackends.Data.userJson(2, "user-2") + "}";
         String targetTeam = "{\"members\":[" + (member + ",").repeat(5) + target + "," + member + "]}";
         String targetDepartment = "{\"teams\":[" + (team + ",").repeat(2) + targetTeam + "," + team + "]}";
         String departments = "[" + (department + ",").repeat(3) + targetDepartment + "," + department + "]";
-        return StreamingNavigatorBenchmark.Data.rootJson("departments", departments, sizeKb, position);
+        return StreamingNavigatorBackends.Data.rootJson("departments", departments, sizeKb, position);
     }
 
     @Benchmark public String name_tree(Data d) throws Exception {

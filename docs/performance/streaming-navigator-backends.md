@@ -1,6 +1,6 @@
-# Streaming Navigator benchmark
+# Streaming Navigator Backends
 
-End-to-end String input comparison, separate from the pre-materialized Path suite.
+`StreamingNavigatorBackends` measures end-to-end String input navigation, separate from the pre-materialized Path suite.
 For the direct Jackson comparison see [Streaming Get](streaming-get-benchmark.md).
 All full-document cases use the same selected result, backend and serialized fixture.
 Paths and generated instances are prepared outside timing; parser construction,
@@ -24,6 +24,12 @@ future work. Find has fixed result cardinality (eight), so this measures
 sparse projection, not dense wildcard materialization.
 Quick is diagnostic; do not treat it as an accepted Full baseline.
 Raw results, allocation and hardware metadata are retained in Actions artifacts.
+
+Full latency uses Best 2 Mean: independently average the two fastest of three
+fork means for each case and implementation. Allocation uses the untrimmed JMH
+B/op score. All raw forks and the original JMH mean remain in results.json.
+Best 2 Mean is not a confidence interval; inspect fork dispersion before
+attributing small differences to an implementation.
 
 Run locally on JDK 25:
 

@@ -32,7 +32,7 @@ mkdir -p "$OUT"
   command -v lscpu >/dev/null && lscpu || true
   "$JAVA_BIN" -version 2>&1
 } > "$OUT/runner.txt"
-"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingNavigatorBenchmark\.' \
+"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingNavigatorBackends\.' \
   -p backend="$BACKEND" -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" \
   2>&1 | tee "$OUT/benchmark.log"
 
@@ -63,10 +63,14 @@ if profile == "smoke":
     print("Smoke validates setup and equivalence only; no timing report.")
     sys.exit()
 def score(m,s,p):
-    return results[m,s,p]["primaryMetric"]["score"]
+    metric = results[m,s,p]["primaryMetric"]
+    if profile != "full":
+        return metric["score"]
+    means = [sum(fork) / len(fork) for fork in metric["rawData"]]
+    return sum(sorted(means)[:2]) / 2
 def alloc(m,s,p):
     return results[m,s,p]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
-print("JMH all-fork means (µs/op); ratios = baseline / streaming, higher is better. Quick is diagnostic.")
+print(("Best 2 Mean (fastest two of three fork means)" if profile == "full" else "JMH mean (Quick diagnostic)") + " (µs/op); ratios = baseline / streaming, higher is better. Allocation uses untrimmed JMH B/op.")
 print()
 print("| KiB | Position | Query | Raw + Runtime | Typed Runtime + Node | Typed Compiled + Node | Streaming | Raw / Streaming | Runtime POJO / Streaming | Compiled / Streaming | Raw B/op | Runtime POJO B/op | Compiled B/op | Streaming B/op |")
 print("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")

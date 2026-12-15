@@ -1,7 +1,7 @@
 # Streaming Get benchmark
 
 End-to-end JSON Pointer Get comparison, using Jackson 2 throughout.
-The cross-backend suite remains [Streaming Navigator](streaming-navigator-benchmark.md).
+The cross-backend suite remains [Streaming Navigator Backends](streaming-navigator-backends.md).
 
 All three implementations receive identical String documents (10 and 1024 KiB,
 selected branch at head/tail). Mappers, ObjectReaders, JsonPointers and
@@ -35,3 +35,9 @@ and ratios to each reference separately. Quick is diagnostic; raw JMH JSON
 and runner metadata are retained.
 
 [Workflow](../../.github/workflows/streaming-get-benchmark.yml)
+
+Full latency uses Best 2 Mean: independently average the two fastest of three
+fork means for each case and implementation. Allocation uses the untrimmed JMH
+B/op score. All raw forks and the original JMH mean remain in results.json.
+Best 2 Mean is not a confidence interval; inspect fork dispersion before
+attributing small differences to an implementation.
