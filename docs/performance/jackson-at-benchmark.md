@@ -1,22 +1,26 @@
 # Jackson at benchmark
 
-Separate end-to-end Jackson comparison. The cross-backend suite remains
-[Streaming Navigator](streaming-navigator-benchmark.md).
+End-to-end streaming query comparison. The cross-backend suite remains
+[Streaming Navigator](streaming-navigator-benchmark.md), including full
+document scans and whole-document binding baselines.
 
 Both Jackson 2 and 3 receive identical String documents from the streaming
-fixture (10/100/1024 KiB, selected users at head/tail). JSON Pointer and
-JSONPath expressions, mappers and generated instances are prepared before
-timing. Scalar returns String; POJO returns the same User record.
+fixture (10/100/1024 KiB, selected users at head/tail). ObjectReaders and
+generated instances are prepared before timing. Scalar returns String;
+POJO returns the same User record.
 
-- Native Jackson: readTree(input).at(precompiledPointer).textValue() (Jackson 2) or
-  stringValue() (Jackson 3) for scalars, and
-  treeToValue(selected, User.class).
-- Streaming Navigator: fullScan=true and default fullScan=false separately.
+- Jackson: `mapper.readerFor(String.class).at("/users/0/name")` or
+  `mapper.readerFor(User.class).at("/users/0")`; reuse the ObjectReader and
+  measure `reader.readValue(input)`. Explicitly disable
+  `FAIL_ON_TRAILING_TOKENS` in both versions.
+- SJF4J: default `fullScan=false` generated Portable Streaming Navigator,
+  using the equivalent JSONPath expressions.
 
-Jackson at alone on a prebuilt JsonNode is not an end-to-end competitor.
-Native Jackson and full scan materialize/consume the root; early completion
-has different suffix semantics. Both Streaming modes select the first named
-member, whereas Jackson's tree may retain the last; fixtures have unique
-members. Trial setup asserts
-equal selected outputs. Quick is diagnostic; raw JMH JSON and allocation
-metrics are stored with runner metadata. No performance baseline claimed.
+Neither method builds the whole tree. Both can complete without scanning
+the entire document; suffix validation is not required. Results are for valid,
+unique-member inputs with an existing target of the declared type. They
+do not imply identical missing-target or coercion semantics. Trial setup
+asserts equal selected outputs. The suite contains 48 cases and reports
+latency and allocation ratios against ObjectReader.at. Quick is diagnostic;
+raw JMH JSON and allocation metrics are stored with runner metadata.
+No performance baseline claimed.

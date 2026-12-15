@@ -23,10 +23,8 @@ public class JacksonAtBenchmark {
         public String position;
 
         StreamingNavigatorBenchmark.Data fixture;
-        com.fasterxml.jackson.databind.ObjectMapper jackson2;
-        tools.jackson.databind.ObjectMapper jackson3;
-        com.fasterxml.jackson.core.JsonPointer name2, user2;
-        tools.jackson.core.JsonPointer name3, user3;
+        com.fasterxml.jackson.databind.ObjectReader name2, user2;
+        tools.jackson.databind.ObjectReader name3, user3;
 
         @Setup(Level.Trial)
         public void setup() throws Exception {
@@ -36,18 +34,20 @@ public class JacksonAtBenchmark {
             fixture.position = position;
             fixture.setup();
             if (backend.equals("JACKSON2")) {
-                jackson2 = new com.fasterxml.jackson.databind.ObjectMapper();
-                name2 = com.fasterxml.jackson.core.JsonPointer.compile("/users/0/name");
-                user2 = com.fasterxml.jackson.core.JsonPointer.compile("/users/0");
+                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                name2 = mapper.readerFor(String.class).at("/users/0/name")
+                        .without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+                user2 = mapper.readerFor(StreamingNavigatorBenchmark.User.class).at("/users/0")
+                        .without(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
             } else {
-                jackson3 = new tools.jackson.databind.ObjectMapper();
-                name3 = tools.jackson.core.JsonPointer.compile("/users/0/name");
-                user3 = tools.jackson.core.JsonPointer.compile("/users/0");
+                tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.ObjectMapper();
+                name3 = mapper.readerFor(String.class).at("/users/0/name")
+                        .without(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+                user3 = mapper.readerFor(StreamingNavigatorBenchmark.User.class).at("/users/0")
+                        .without(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
             }
             JacksonAtBenchmark b = new JacksonAtBenchmark();
-            if (!Objects.equals(b.name_at(this), b.name_full(this))
-                    || !Objects.equals(b.name_at(this), b.name_early(this))
-                    || !Objects.equals(b.user_at(this), b.user_full(this))
+            if (!Objects.equals(b.name_at(this), b.name_early(this))
                     || !Objects.equals(b.user_at(this), b.user_early(this))) {
                 throw new AssertionError("Jackson at / streaming result mismatch");
             }
@@ -56,33 +56,17 @@ public class JacksonAtBenchmark {
 
     @Benchmark
     public String name_at(Data d) throws Exception {
-        return d.jackson2 != null
-                ? d.jackson2.readTree(d.fixture.json).at(d.name2).textValue()
-                : d.jackson3.readTree(d.fixture.json).at(d.name3).stringValue();
+        return d.name2 != null ? d.name2.readValue(d.fixture.json) : d.name3.readValue(d.fixture.json);
     }
 
     @Benchmark
     public StreamingNavigatorBenchmark.User user_at(Data d) throws Exception {
-        return d.jackson2 != null
-                ? d.jackson2.treeToValue(d.jackson2.readTree(d.fixture.json).at(d.user2),
-                        StreamingNavigatorBenchmark.User.class)
-                : d.jackson3.treeToValue(d.jackson3.readTree(d.fixture.json).at(d.user3),
-                        StreamingNavigatorBenchmark.User.class);
-    }
-
-    @Benchmark
-    public String name_full(Data d) {
-        return d.fixture.streaming.name(d.fixture.json);
+        return d.user2 != null ? d.user2.readValue(d.fixture.json) : d.user3.readValue(d.fixture.json);
     }
 
     @Benchmark
     public String name_early(Data d) {
         return d.fixture.early.name(d.fixture.json);
-    }
-
-    @Benchmark
-    public StreamingNavigatorBenchmark.User user_full(Data d) {
-        return d.fixture.streaming.user(d.fixture.json);
     }
 
     @Benchmark
