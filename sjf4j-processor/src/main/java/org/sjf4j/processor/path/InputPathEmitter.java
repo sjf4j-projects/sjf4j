@@ -92,9 +92,9 @@ final class InputPathEmitter {
         out.beginBlock("public " + resultType + " " + plan.method.getSimpleName()
                 + "(" + signature + ")");
         for (VariableElement parameter : plan.pathParameters.values()) {
-            if (parameter.asType().getKind() == TypeKind.INT) {
+            if (!plan.allowFallback && parameter.asType().getKind() == TypeKind.INT) {
                 out.line("if (" + parameterName(plan, parameter) + " < 0) throw new org.sjf4j.exception.BindingException("
-                        + JavaWriter.stringLiteral("Streaming input does not support negative array indexes: " + parameter.getSimpleName())
+                        + JavaWriter.stringLiteral("Negative streaming index requires @CompiledNavigator(fallback=true): " + parameter.getSimpleName())
                         + ");");
             }
         }
@@ -154,7 +154,11 @@ final class InputPathEmitter {
         }
         PathSegment segment = plan.segments[depth];
         if (depth == plan.fallbackIndex) {
-            out.line(nodeSuffixes.get(plan) + "(" + parser + ", " + result + ");");
+            if (plan.find) {
+                out.line(nodeSuffixes.get(plan) + "(" + parser + ", " + result + ");");
+            } else {
+                emitRawGet(out, plan, depth, parser, result, present, names);
+            }
             return;
         }
         if (segment instanceof PathSegment.Wildcard) {
@@ -172,6 +176,13 @@ final class InputPathEmitter {
         VariableElement parameter = segment instanceof PathSegment.Param
                 ? plan.pathParameters.get(((PathSegment.Param) segment).param) : null;
         boolean keyParameter = parameter != null && parameter.asType().getKind() != TypeKind.INT;
+        boolean dynamicFallback = plan.allowFallback && parameter != null && !keyParameter;
+        if (dynamicFallback) {
+            out.beginBlock("if (" + parameterName(plan, parameter) + " < 0)");
+            emitRawGet(out, plan, depth, parser, result, present, names);
+            out.endBlock(" else {");
+            out.indent();
+        }
         String remaining = null;
         if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Append || keyParameter) {
             String key = segment instanceof PathSegment.Name ? ((PathSegment.Name) segment).name : "-";
@@ -213,6 +224,50 @@ final class InputPathEmitter {
         out.endBlock(" else {");
         out.indent();
         out.line(parser + ".skip();");
+        out.endBlock();
+        if (dynamicFallback) out.endBlock();
+    }
+
+    private void emitRawGet(JavaWriter out, InputPathPlan plan, int depth,
+                            String parser, String result, String present, NameAllocator names) {
+        String raw = names.newName("raw");
+        String access = names.newName("access");
+        String label = names.newName("rawGet");
+        out.line("Object " + raw + " = " + parser + ".readRaw(" + reads.readConfigExpression() + ");");
+        out.line("org.sjf4j.node.NodeWalker.Access " + access + " = new org.sjf4j.node.NodeWalker.Access();");
+        out.beginBlock(label + ":");
+        for (int i = depth; i < plan.segments.length; i++) {
+            PathSegment segment = plan.segments[i];
+            VariableElement parameter = segment instanceof PathSegment.Param
+                    ? plan.pathParameters.get(((PathSegment.Param) segment).param) : null;
+            boolean key = parameter != null && parameter.asType().getKind() != TypeKind.INT;
+            String walker = "org.sjf4j.node.NodeWalker.tryAccessForGetIn";
+            if (segment instanceof PathSegment.Index && ((PathSegment.Index) segment).isPointerToken()) {
+                int index = ((PathSegment.Index) segment).index;
+                out.beginBlock("if (" + raw + " instanceof java.util.Map)");
+                out.line(walker + "Object(" + raw + ", " + JavaWriter.stringLiteral(Integer.toString(index)) + ", " + access + ");");
+                out.endBlock(" else {");
+                out.indent();
+                out.line(walker + "Array(" + raw + ", " + index + ", " + access + ");");
+                out.endBlock();
+            } else if (segment instanceof PathSegment.Name || segment instanceof PathSegment.Append || key) {
+                String member = key ? parameterName(plan, parameter)
+                        : JavaWriter.stringLiteral(segment instanceof PathSegment.Name ? ((PathSegment.Name) segment).name : "-");
+                if (key) out.line("if (" + member + " == null) break " + label + ";");
+                out.line(walker + "Object(" + raw + ", " + member + ", " + access + ");");
+            } else {
+                String index = parameter == null ? Integer.toString(((PathSegment.Index) segment).index)
+                        : parameterName(plan, parameter);
+                out.line(walker + "Array(" + raw + ", " + index + ", " + access + ");");
+            }
+            out.line("if (!" + access + ".present) break " + label + ";");
+            out.line(raw + " = " + access + ".node;");
+        }
+        if (present != null) {
+            out.line("if (" + raw + " == null) break " + label + ";");
+            out.line(present + " = true;");
+        }
+        out.line(result + " = " + reads.readRawExpression(plan.value, raw, out) + ";");
         out.endBlock();
     }
 

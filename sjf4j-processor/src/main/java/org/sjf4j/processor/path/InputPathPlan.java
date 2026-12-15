@@ -16,12 +16,13 @@ final class InputPathPlan {
     final TypePlan value;
     final boolean find;
     final int fallbackIndex;
+    final boolean allowFallback;
     final FindPlan nodeSuffix;
     final Map<String, VariableElement> pathParameters;
 
     InputPathPlan(ExecutableElement method, PathSegment[] segments,
                   BackendDescriptor backend, TypePlan value, boolean find,
-                  Map<String, VariableElement> pathParameters, int fallbackIndex, FindPlan nodeSuffix) {
+                  Map<String, VariableElement> pathParameters, int fallbackIndex, FindPlan nodeSuffix, boolean allowFallback) {
         this.method = method;
         this.segments = segments;
         this.backend = backend;
@@ -29,6 +30,7 @@ final class InputPathPlan {
         this.find = find;
         this.fallbackIndex = fallbackIndex;
         this.nodeSuffix = nodeSuffix;
+        this.allowFallback = allowFallback;
         this.pathParameters = pathParameters;
     }
 }

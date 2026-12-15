@@ -33,7 +33,8 @@ import java.lang.annotation.Target;
  * nonnegative bounds use direct streaming. The first Descendant, Union,
  * Filter, negative Index or other Slice materializes the current subtree
  * as raw OBNT and executes the remaining path with generated Node navigation.
- * Filters referencing the document root require root materialization.
+ * These materialization boundaries require {@link CompiledNavigator#fallback()}
+ * to be enabled. Filters referencing the document root require root materialization.
  * Only predicates supported by compiled Node navigation without runtime
  * predicate fallback are supported here.
  * Matches are bound to the List element type; missing branches contribute

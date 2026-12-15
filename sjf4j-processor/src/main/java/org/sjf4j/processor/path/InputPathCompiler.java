@@ -69,10 +69,6 @@ final class InputPathCompiler {
             PathSegment segment = segments[i];
             if (segment instanceof PathSegment.Index) {
                 if (((PathSegment.Index) segment).index < 0) {
-                    if (!find) {
-                        error(plan, generated, "Streaming input does not support negative array indexes");
-                        return null;
-                    }
                     if (fallbackIndex < 0) fallbackIndex = i;
                 }
             } else if (segment instanceof PathSegment.Name ||
@@ -105,6 +101,12 @@ final class InputPathCompiler {
             }
         }
 
+        if (fallbackIndex >= 0 && !plan.allowFallback) {
+            error(plan, generated, "Streaming input selector " + segments[fallbackIndex]
+                    + " requires materialization; use @CompiledNavigator(fallback=true)");
+            return null;
+        }
+
         if (descriptor == null) {
             try {
                 descriptor = new BackendResolver(context).resolve(format, backend);
@@ -122,13 +124,13 @@ final class InputPathCompiler {
                 target, plan.method, generated);
         if (value == null) return null;
         FindPlan nodeSuffix = null;
-        if (fallbackIndex >= 0) {
+        if (find && fallbackIndex >= 0) {
             nodeSuffix = findCompiler.compileRawSuffix(plan.method, generated,
                     plan.expression, segments, fallbackIndex);
             if (nodeSuffix == null) return null;
         }
         return new InputPathPlan(plan.method, segments, descriptor, value, find,
-                plan.input.pathParameters, fallbackIndex, nodeSuffix);
+                plan.input.pathParameters, fallbackIndex, nodeSuffix, plan.allowFallback);
     }
 
     private static boolean usesRoot(PathSegment segment) {

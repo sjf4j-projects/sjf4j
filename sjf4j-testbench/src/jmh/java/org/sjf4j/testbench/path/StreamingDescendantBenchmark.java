@@ -70,7 +70,7 @@ public class StreamingDescendantBenchmark {
         @Read PartialRoot read(String json);
     }
 
-    @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, fullScan = true)
     public interface JACKSON2Paths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JACKSON2)
@@ -78,7 +78,7 @@ public class StreamingDescendantBenchmark {
     @CompiledBinder(backend = Backend.JACKSON2)
     public interface JACKSON2PartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(backend = Backend.JACKSON3, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, fullScan = true)
     public interface JACKSON3Paths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JACKSON3)
@@ -86,7 +86,7 @@ public class StreamingDescendantBenchmark {
     @CompiledBinder(backend = Backend.JACKSON3)
     public interface JACKSON3PartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(backend = Backend.FASTJSON2, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, fullScan = true)
     public interface FASTJSON2Paths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.FASTJSON2)
@@ -94,7 +94,7 @@ public class StreamingDescendantBenchmark {
     @CompiledBinder(backend = Backend.FASTJSON2)
     public interface FASTJSON2PartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(backend = Backend.GSON, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.GSON, fullScan = true)
     public interface GSONPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.GSON)
@@ -102,7 +102,7 @@ public class StreamingDescendantBenchmark {
     @CompiledBinder(backend = Backend.GSON)
     public interface GSONPartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(backend = Backend.JSONP, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP, fullScan = true)
     public interface JSONPPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JSONP)
@@ -110,7 +110,7 @@ public class StreamingDescendantBenchmark {
     @CompiledBinder(backend = Backend.JSONP)
     public interface JSONPPartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(backend = Backend.SIMPLE, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, fullScan = true)
     public interface SIMPLEPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.SIMPLE)

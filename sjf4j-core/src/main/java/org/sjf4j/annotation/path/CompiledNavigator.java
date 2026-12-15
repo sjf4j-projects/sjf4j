@@ -63,6 +63,10 @@ public @interface CompiledNavigator {
      */
     boolean fullScan() default false;
 
-    /** Allows unsupported @FindByPath predicates to use a cached runtime FilterExpr. */
+    /**
+     * Allows serialized input navigation to materialize a subtree for selectors
+     * that cannot be executed directly by streaming. For node Find, also allows
+     * unsupported predicates to use a cached runtime FilterExpr.
+     */
     boolean fallback() default false;
 }

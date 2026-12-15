@@ -234,7 +234,7 @@ public class StreamingFindByPathTest {
             assertNull(paths.dynamicName(JSON, 9, "name"));
             assertNull(paths.dynamicName(JSON, 0, "missing"));
             assertNull(paths.dynamicName(JSON, 0, null));
-            assertThrows(NodeException.class, () -> paths.dynamicName(JSON, -1, "name"));
+            assertEquals("C", paths.dynamicName(JSON, -1, "name"));
             assertEquals("A", paths.dynamicName("{\"users\":[{\"name\":\"A\",\"name\":\"B\"}]}", 0, "name"));
             assertEquals("B", paths.dynamicReader(new StringReader(JSON), "b"));
             assertEquals("B", paths.dynamicBytes(JSON.getBytes(StandardCharsets.UTF_8), 1));
@@ -418,49 +418,49 @@ public class StreamingFindByPathTest {
         @FindByPath("$.users[*].name") List<String> nodeNames(Envelope root);
     }
 
-    @CompiledNavigator(backend = Backend.JACKSON2)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2)
     interface Jackson2Paths extends Paths {}
-    @CompiledNavigator(backend = Backend.JACKSON3)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3)
     interface Jackson3Paths extends Paths {}
-    @CompiledNavigator(backend = Backend.GSON)
+    @CompiledNavigator(fallback = true, backend = Backend.GSON)
     interface GsonPaths extends Paths {}
-    @CompiledNavigator(backend = Backend.FASTJSON2)
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2)
     interface Fastjson2Paths extends Paths {}
-    @CompiledNavigator(backend = Backend.JSONP)
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP)
     interface JsonpPaths extends Paths {}
-    @CompiledNavigator(backend = Backend.SIMPLE)
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE)
     interface SimplePaths extends Paths {}
-    @CompiledNavigator(format = Format.YAML, backend = Backend.SNAKE)
+    @CompiledNavigator(fallback = true, format = Format.YAML, backend = Backend.SNAKE)
     interface SnakePaths extends Paths {}
-    @CompiledNavigator
+    @CompiledNavigator(fallback = true)
     interface AutoPaths extends Paths {}
-    @CompiledNavigator(format = Format.YAML)
+    @CompiledNavigator(fallback = true, format = Format.YAML)
     interface AutoYamlPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, fullScan = true)
     interface Jackson2FullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.JACKSON3, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, fullScan = true)
     interface Jackson3FullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.GSON, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.GSON, fullScan = true)
     interface GsonFullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.FASTJSON2, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, fullScan = true)
     interface Fastjson2FullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.JSONP, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP, fullScan = true)
     interface JsonpFullPaths extends Paths {}
 
-    @CompiledNavigator(backend = Backend.SIMPLE, fullScan = true)
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, fullScan = true)
     interface SimpleFullPaths extends Paths {}
 
-    @CompiledNavigator(format = Format.YAML, backend = Backend.SNAKE, fullScan = true)
+    @CompiledNavigator(fallback = true, format = Format.YAML, backend = Backend.SNAKE, fullScan = true)
     interface SnakeFullPaths extends Paths {}
 
-    @CompiledNavigator(fullScan = true)
+    @CompiledNavigator(fallback = true, fullScan = true)
     interface AutoFullPaths extends Paths {}
 
-    @CompiledNavigator(format = Format.YAML, fullScan = true)
+    @CompiledNavigator(fallback = true, format = Format.YAML, fullScan = true)
     interface AutoYamlFullPaths extends Paths {}
 }

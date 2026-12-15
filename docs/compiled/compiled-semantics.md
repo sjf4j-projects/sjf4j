@@ -744,13 +744,16 @@ Missing or inapplicable traversal returns null; missing/null primitive results
 fail. Find returns an empty list when no branch matches; selected null is
 included using target binding semantics. Object Wildcard visits every member occurrence in input order,
 without deduplicating names. Malformed or incompatible selected values may
-fail immediately. Writes, Find dynamic selectors, Get negative indexes and
+fail immediately. Writes, Find dynamic selectors and
 Get root-only paths are compile-time errors even with fallback enabled.
 Find streams Name, nonnegative Index, Wildcard and forward Slice with
 nonnegative bounds. The first Descendant, Union, Filter, negative Index or
 other Slice is the local materialization boundary: readRaw consumes that
 subtree and the existing Node Find compiler emits the remaining traversal.
-A predicate referencing the document root moves the boundary to the document
+Materialization requires fallback=true (default false); otherwise static selectors
+fail compilation with an opt-in diagnostic. Get negative indexes use the same
+local boundary; dynamic int indexes use it only when negative and fallback is
+enabled, otherwise negative runtime arguments fail. A predicate referencing the document root moves the boundary to the document
 root to preserve its context. Only compiled predicates are supported; runtime
 predicate fallback is not used. Outer streaming
 selectors still skip unrelated subtrees. Selected nodes are converted to the
