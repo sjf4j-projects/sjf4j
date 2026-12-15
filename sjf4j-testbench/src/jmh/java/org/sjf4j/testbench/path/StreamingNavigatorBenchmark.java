@@ -10,8 +10,6 @@ import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.annotation.path.FindByPath;
 import org.sjf4j.annotation.path.GetByPath;
 import org.sjf4j.binding.Binder;
-import org.sjf4j.binding.StreamingParser;
-import org.sjf4j.JsonType;
 import org.sjf4j.path.JsonPath;
 
 import java.io.IOException;
@@ -56,38 +54,56 @@ public class StreamingNavigatorBenchmark {
         @FindByPath(FIND_USERS) List<User> users(Root root);
     }
 
-    @CompiledNavigator(backend = Backend.JACKSON2)
+    @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
     public interface JACKSON2Paths extends InputPaths {}
+
+    @CompiledNavigator(backend = Backend.JACKSON2)
+    public interface JACKSON2EarlyPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JACKSON2)
     public interface JACKSON2Read extends RootRead {}
 
-    @CompiledNavigator(backend = Backend.JACKSON3)
+    @CompiledNavigator(backend = Backend.JACKSON3, fullScan = true)
     public interface JACKSON3Paths extends InputPaths {}
+
+    @CompiledNavigator(backend = Backend.JACKSON3)
+    public interface JACKSON3EarlyPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JACKSON3)
     public interface JACKSON3Read extends RootRead {}
 
-    @CompiledNavigator(backend = Backend.FASTJSON2)
+    @CompiledNavigator(backend = Backend.FASTJSON2, fullScan = true)
     public interface FASTJSON2Paths extends InputPaths {}
+
+    @CompiledNavigator(backend = Backend.FASTJSON2)
+    public interface FASTJSON2EarlyPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.FASTJSON2)
     public interface FASTJSON2Read extends RootRead {}
 
-    @CompiledNavigator(backend = Backend.GSON)
+    @CompiledNavigator(backend = Backend.GSON, fullScan = true)
     public interface GSONPaths extends InputPaths {}
+
+    @CompiledNavigator(backend = Backend.GSON)
+    public interface GSONEarlyPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.GSON)
     public interface GSONRead extends RootRead {}
 
-    @CompiledNavigator(backend = Backend.JSONP)
+    @CompiledNavigator(backend = Backend.JSONP, fullScan = true)
     public interface JSONPPaths extends InputPaths {}
+
+    @CompiledNavigator(backend = Backend.JSONP)
+    public interface JSONPEarlyPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JSONP)
     public interface JSONPRead extends RootRead {}
 
-    @CompiledNavigator(backend = Backend.SIMPLE)
+    @CompiledNavigator(backend = Backend.SIMPLE, fullScan = true)
     public interface SIMPLEPaths extends InputPaths {}
+
+    @CompiledNavigator(backend = Backend.SIMPLE)
+    public interface SIMPLEEarlyPaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.SIMPLE)
     public interface SIMPLERead extends RootRead {}
@@ -107,6 +123,7 @@ public class StreamingNavigatorBenchmark {
         Binder<?, ?> binder;
         RootRead compiled;
         InputPaths streaming;
+        InputPaths early;
         NodePaths node;
         JsonPath getName, getUser, findNames, findUsers;
 
@@ -116,31 +133,37 @@ public class StreamingNavigatorBenchmark {
                 case "JACKSON2" -> {
                     binder = new org.sjf4j.backend.jackson2.binding.Jackson2Binder();
                     streaming = CompiledInstances.create(JACKSON2Paths.class);
+                    early = CompiledInstances.create(JACKSON2EarlyPaths.class);
                     compiled = CompiledInstances.create(JACKSON2Read.class);
                 }
                 case "JACKSON3" -> {
                     binder = new org.sjf4j.backend.jackson3.binding.Jackson3Binder();
                     streaming = CompiledInstances.create(JACKSON3Paths.class);
+                    early = CompiledInstances.create(JACKSON3EarlyPaths.class);
                     compiled = CompiledInstances.create(JACKSON3Read.class);
                 }
                 case "FASTJSON2" -> {
                     binder = new org.sjf4j.backend.fastjson2.binding.Fastjson2Binder();
                     streaming = CompiledInstances.create(FASTJSON2Paths.class);
+                    early = CompiledInstances.create(FASTJSON2EarlyPaths.class);
                     compiled = CompiledInstances.create(FASTJSON2Read.class);
                 }
                 case "GSON" -> {
                     binder = new org.sjf4j.backend.gson.binding.GsonBinder();
                     streaming = CompiledInstances.create(GSONPaths.class);
+                    early = CompiledInstances.create(GSONEarlyPaths.class);
                     compiled = CompiledInstances.create(GSONRead.class);
                 }
                 case "JSONP" -> {
                     binder = new org.sjf4j.backend.jsonp.binding.JsonpBinder();
                     streaming = CompiledInstances.create(JSONPPaths.class);
+                    early = CompiledInstances.create(JSONPEarlyPaths.class);
                     compiled = CompiledInstances.create(JSONPRead.class);
                 }
                 case "SIMPLE" -> {
                     binder = new org.sjf4j.binding.simple.SimpleJsonBinder();
                     streaming = CompiledInstances.create(SIMPLEPaths.class);
+                    early = CompiledInstances.create(SIMPLEEarlyPaths.class);
                     compiled = CompiledInstances.create(SIMPLERead.class);
                 }
                 default -> throw new IllegalArgumentException(backend);
@@ -175,19 +198,19 @@ public class StreamingNavigatorBenchmark {
             // this valid unique-member fixture before JMH starts timing.
             StreamingNavigatorBenchmark b = new StreamingNavigatorBenchmark();
             for (Object actual : List.of(b.name_raw_runtime(this), b.name_typed_runtime(this),
-                    b.name_typed_compiled(this), b.name_streaming(this), b.name_early_probe(this))) {
+                    b.name_typed_compiled(this), b.name_streaming(this), b.name_early(this))) {
                 require(names.get(0), actual);
             }
             for (Object actual : List.of(b.user_raw_runtime(this), b.user_typed_runtime(this),
-                    b.user_typed_compiled(this), b.user_streaming(this))) {
+                    b.user_typed_compiled(this), b.user_streaming(this), b.user_early(this))) {
                 require(users.get(0), actual);
             }
             for (Object actual : List.of(b.names_raw_runtime(this), b.names_typed_runtime(this),
-                    b.names_typed_compiled(this), b.names_streaming(this))) {
+                    b.names_typed_compiled(this), b.names_streaming(this), b.names_early(this))) {
                 require(names, actual);
             }
             for (Object actual : List.of(b.users_raw_runtime(this), b.users_typed_runtime(this),
-                    b.users_typed_compiled(this), b.users_streaming(this))) {
+                    b.users_typed_compiled(this), b.users_streaming(this), b.users_early(this))) {
                 require(users, actual);
             }
         }
@@ -255,33 +278,19 @@ public class StreamingNavigatorBenchmark {
         return d.streaming.users(d.json);
     }
 
-    /**
-     * Diagnostic only: first occurrence, prefix consumption, no end().
-     * This is not an equivalent replacement for complete-document Get.
-     */
-    @Benchmark
-    public String name_early_probe(Data d) throws IOException {
-        try (StreamingParser parser = d.binder.createParser(d.json)) {
-            parser.start();
-            if (parser.peek() != JsonType.OBJECT) return null;
-            parser.beginObject();
-            String member;
-            while ((member = parser.nextName()) != null) {
-                if (!"users".equals(member)) {
-                    parser.skip();
-                    continue;
-                }
-                if (parser.peek() != JsonType.ARRAY) return null;
-                parser.beginArray();
-                if (!parser.nextElement() || parser.peek() != JsonType.OBJECT) return null;
-                parser.beginObject();
-                while ((member = parser.nextName()) != null) {
-                    if ("name".equals(member)) return parser.readString();
-                    parser.skip();
-                }
-                return null;
-            }
-            return null;
-        }
+    @Benchmark public String name_early(Data d) {
+        return d.early.name(d.json);
+    }
+
+    @Benchmark public User user_early(Data d) {
+        return d.early.user(d.json);
+    }
+
+    @Benchmark public List<String> names_early(Data d) {
+        return d.early.names(d.json);
+    }
+
+    @Benchmark public List<User> users_early(Data d) {
+        return d.early.users(d.json);
     }
 }

@@ -11,10 +11,10 @@ input traversal, result allocation and close are included.
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
 - Typed Runtime: full Runtime POJO binding + Compiled Node Navigator.
 - Typed Compiled: full NATIVE_FIRST CompiledBinder + Compiled Node Navigator.
-- Streaming: full-document Portable Streaming CompiledNavigator.
-- Prefix-only probe: handwritten Portable scalar Get, returns at the first
-  occurrence without end(); diagnostic only, **different semantics** for
-  duplicate names and malformed suffixes. Does not change production code.
+- Streaming: Portable Streaming CompiledNavigator with fullScan=true.
+- Early: default fullScan=false, actual generated Get/Find; **different
+  document-consumption semantics** for duplicate names and malformed suffixes.
+  Report Full / Early separately from complete-document comparisons.
 
 JMH trial setup checks all outputs against the expected fixture values.
 JSON only, six backends; YAML and byte/stream input measurements are separate

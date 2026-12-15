@@ -6,6 +6,8 @@ on:
       - ".github/workflows/streaming-navigator-benchmark.yml"
       - "scripts/benchmark-streaming-navigator.sh"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBenchmark.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathEmitter.java"
+      - "sjf4j-core/src/main/java/org/sjf4j/annotation/path/CompiledNavigator.java"
   workflow_dispatch:
     inputs:
       profile:

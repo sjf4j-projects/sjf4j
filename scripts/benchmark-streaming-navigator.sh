@@ -42,7 +42,7 @@ path, profile, backend = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
 queries = ("name", "user", "names", "users")
 impls = ("raw_runtime", "typed_runtime", "typed_compiled", "streaming")
-methods = [f"{q}_{impl}" for q in queries for impl in impls] + ["name_early_probe"]
+methods = [f"{q}_{impl}" for q in queries for impl in (*impls, "early")]
 expected = {(m, s, p) for m in methods for s in ("10", "100", "1024") for p in ("head", "tail")}
 results = {}
 for row in rows:
@@ -78,13 +78,15 @@ for s in ("10","100","1024"):
             a=[alloc(i,s,p) for i in m]
             print(f"| {s} | {p} | {q} | {v[0]:.3f} | {v[1]:.3f} | {v[2]:.3f} | {v[3]:.3f} | {v[0]/v[3]:.2f}x | {v[1]/v[3]:.2f}x | {v[2]/v[3]:.2f}x | {a[0]:.0f} | {a[1]:.0f} | {a[2]:.0f} | {a[3]:.0f} |")
 print()
-print("### Prefix-only diagnostic (different contract)")
-print("| KiB | Position | Full streaming µs/op | Prefix-only µs/op | Full / prefix | Full B/op | Prefix B/op |")
-print("|---:|---|---:|---:|---:|---:|---:|")
+print("### Early completion vs full scan (different document-consumption contracts)")
+print("| KiB | Position | Query | Full streaming µs/op | Early µs/op | Full / early | Full B/op | Early B/op |")
+print("|---:|---|---|---:|---:|---:|---:|---:|")
 for s in ("10","100","1024"):
     for p in ("head","tail"):
-        full,early=score("name_streaming",s,p),score("name_early_probe",s,p)
-        print(f"| {s} | {p} | {full:.3f} | {early:.3f} | {full/early:.2f}x | {alloc('name_streaming',s,p):.0f} | {alloc('name_early_probe',s,p):.0f} |")
+        for q in queries:
+            fm,em=f"{q}_streaming",f"{q}_early"
+            full,early=score(fm,s,p),score(em,s,p)
+            print(f"| {s} | {p} | {q} | {full:.3f} | {early:.3f} | {full/early:.2f}x | {alloc(fm,s,p):.0f} | {alloc(em,s,p):.0f} |")
 PY
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
