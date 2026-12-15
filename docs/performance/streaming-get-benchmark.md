@@ -36,6 +36,8 @@ and runner metadata are retained.
 
 [Workflow](../../.github/workflows/streaming-get-benchmark.yml)
 
-The PR-only tail diagnostic repeats the 1 MiB tail scalar and POJO streaming
-cases with seven independent forks and reports every fork mean. It is separate
-from the 48-case benchmark and does not replace the Full baseline.
+Full latency uses Best 2 Mean: independently average the two fastest of three
+fork means for each case and implementation. Allocation uses the untrimmed JMH
+B/op score. All raw forks and the original JMH mean remain in results.json.
+Best 2 Mean is not a confidence interval; inspect fork dispersion before
+attributing small differences to an implementation.
