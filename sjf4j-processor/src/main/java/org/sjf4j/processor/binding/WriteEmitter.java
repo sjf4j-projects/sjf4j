@@ -280,9 +280,9 @@ final class WriteEmitter {
         cursor.emitNativeGenerator(out, generator, nativeGenerator);
 
         out.beginBlock("if (!" + cursor.supportsEncodedNames(nativeGenerator) + ")");
-        cursor.start(out, generator);
+        cursor.beginDocument(out, generator);
         writeRuntimeValue(out, generator, source);
-        cursor.end(out, generator);
+        cursor.endDocument(out, generator);
         emitBufferedResult(out, cursor, generator, nativeGenerator, target, output, true);
         out.endBlock();
 

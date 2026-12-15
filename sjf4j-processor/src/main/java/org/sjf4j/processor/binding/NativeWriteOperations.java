@@ -106,8 +106,8 @@ public abstract class NativeWriteOperations {
         out.line(nativeGeneratorType() + " " + nativeGenerator + " = " + generator + ".nativeGenerator();");
     }
 
-    protected final void start(JavaWriter out, String generator) { call(out, generator, "start", ""); }
-    protected final void end(JavaWriter out, String generator) { call(out, generator, "end", ""); }
+    protected final void beginDocument(JavaWriter out, String generator) { call(out, generator, "beginDocument", ""); }
+    protected final void endDocument(JavaWriter out, String generator) { call(out, generator, "endDocument", ""); }
 
     protected void beginObject(JavaWriter out) { call(out, "generator", "beginObject", ""); }
     protected void endObject(JavaWriter out) { call(out, "generator", "endObject", ""); }
