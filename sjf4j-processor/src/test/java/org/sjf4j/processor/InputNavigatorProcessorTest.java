@@ -215,6 +215,7 @@ class InputNavigatorProcessorTest {
                 "@GetByPath(\"$[{index}]\") String wrongParam(@Input String json, long index);\n" +
                 "@GetByPath(\"$[{index}]\") String missingParam(@Input String json);\n" +
                 "@FindByPath(\"$[{index}]\") java.util.List<String> findParam(@Input String json, int index);\n" +
+                "@FindByPath(\"$[{index}]\") java.util.List<String> unboundFindParam(@Input String json);\n" +
                 "@GetByPath(\"$.name\") void missingReturn(@Input String json);\n" +
                 "@PutByPath(\"$.name\") String put(@Input String json, String value);\n" +
                 "@PutByPath(\"$.name\") String putReader(java.io.Reader json, String value);\n" +
