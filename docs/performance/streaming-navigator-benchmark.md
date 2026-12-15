@@ -1,0 +1,30 @@
+# Streaming Navigator benchmark
+
+End-to-end String input comparison, separate from the pre-materialized Path suite.
+All full-document cases use the same selected result, backend and serialized fixture.
+Paths and generated instances are prepared outside timing; parser construction,
+input traversal, result allocation and close are included.
+
+- 10, 100, 1024 KiB approximate JSON sizes, with eight selected User records
+  and a large ignored array of the same User shape before or after them.
+- Scalar Get, POJO Get, scalar Find and POJO Find.
+- Raw Runtime: full raw binding + Runtime JsonPath typed projection.
+- Typed Runtime: full Runtime POJO binding + Compiled Node Navigator.
+- Typed Compiled: full NATIVE_FIRST CompiledBinder + Compiled Node Navigator.
+- Streaming: full-document Portable Streaming CompiledNavigator.
+- Prefix-only probe: handwritten Portable scalar Get, returns at the first
+  occurrence without end(); diagnostic only, **different semantics** for
+  duplicate names and malformed suffixes. Does not change production code.
+
+JMH trial setup checks all outputs against the expected fixture values.
+JSON only, six backends; YAML and byte/stream input measurements are separate
+future work. Find has fixed result cardinality (eight), so this measures
+sparse projection, not dense wildcard materialization.
+Quick is diagnostic; do not treat it as an accepted Full baseline.
+Raw results, allocation and hardware metadata are retained in Actions artifacts.
+
+Run locally on JDK 25:
+
+```sh
+bash scripts/benchmark-streaming-navigator.sh quick JACKSON2
+```

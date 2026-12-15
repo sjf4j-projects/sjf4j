@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROFILE="${1:-quick}"
+BACKEND="${2:-JACKSON2}"
+case "$PROFILE" in
+  smoke) ARGS=(-f 0 -wi 0 -i 1 -r 50ms) ;;
+  quick) ARGS=(-f 1 -wi 2 -i 2 -w 200ms -r 200ms -prof gc) ;;
+  full) ARGS=(-f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc) ;;
+  *) echo "Usage: $0 <smoke|quick|full> <BACKEND>" >&2; exit 2 ;;
+esac
+case "$BACKEND" in
+  JACKSON2|JACKSON3|FASTJSON2|GSON|JSONP|SIMPLE) ;;
+  *) echo "Unsupported backend: $BACKEND" >&2; exit 2 ;;
+esac
+JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+if [[ "$("$JAVA_BIN" -version 2>&1 | head -n 1)" != *'"25'* ]]; then
+  echo "JDK 25 required" >&2; exit 1
+fi
+if [[ "${STREAMING_SKIP_BUILD:-0}" != 1 ]]; then
+  ./gradlew :sjf4j-testbench:jmhJar
+fi
+JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
+test -f "$JAR"
+OUT="build/performance/streaming-navigator/$BACKEND"
+mkdir -p "$OUT"
+{
+  echo "Profile: $PROFILE"
+  echo "Backend: $BACKEND"
+  git rev-parse HEAD
+  uname -a
+  command -v lscpu >/dev/null && lscpu || true
+  "$JAVA_BIN" -version 2>&1
+} > "$OUT/runner.txt"
+"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingNavigatorBenchmark\.' \
+  -p backend="$BACKEND" -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" \
+  2>&1 | tee "$OUT/benchmark.log"
+
+python3 - "$OUT/results.json" "$PROFILE" "$BACKEND" <<'PY' | tee "$OUT/report.md"
+import json, math, sys
+path, profile, backend = sys.argv[1:]
+rows = json.load(open(path, encoding="utf-8"))
+queries = ("name", "user", "names", "users")
+impls = ("raw_runtime", "typed_runtime", "typed_compiled", "streaming")
+methods = [f"{q}_{impl}" for q in queries for impl in impls] + ["name_early_probe"]
+expected = {(m, s, p) for m in methods for s in ("10", "100", "1024") for p in ("head", "tail")}
+results = {}
+for row in rows:
+    params = row["params"]
+    key = (row["benchmark"].rsplit(".", 1)[1], params["sizeKb"], params["position"])
+    metric = row["primaryMetric"]
+    assert params["backend"] == backend and key not in results
+    assert metric["scoreUnit"] == "us/op" and math.isfinite(metric["score"]) and metric["score"] > 0
+    if profile != "smoke":
+        forks, iterations = (3, 5) if profile == "full" else (1, 2)
+        assert len(metric["rawData"]) == forks and all(len(x) == iterations for x in metric["rawData"])
+        alloc = row["secondaryMetrics"]["gc.alloc.rate.norm"]
+        assert alloc["scoreUnit"] == "B/op" and math.isfinite(alloc["score"]) and alloc["score"] >= 0
+    results[key] = row
+assert results.keys() == expected, (expected - results.keys(), results.keys() - expected)
+print(f"## Streaming Navigator {backend} / {profile}: {len(rows)} cases")
+if profile == "smoke":
+    print("Smoke validates setup and equivalence only; no timing report.")
+    sys.exit()
+def score(m,s,p):
+    return results[m,s,p]["primaryMetric"]["score"]
+def alloc(m,s,p):
+    return results[m,s,p]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+print("JMH all-fork means (µs/op); ratios = baseline / streaming, higher is better. Quick is diagnostic.")
+print()
+print("| KiB | Position | Query | Raw + Runtime | Typed Runtime + Node | Typed Compiled + Node | Streaming | Raw / Streaming | Runtime POJO / Streaming | Compiled / Streaming | Raw B/op | Runtime POJO B/op | Compiled B/op | Streaming B/op |")
+print("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+for s in ("10","100","1024"):
+    for p in ("head","tail"):
+        for q in queries:
+            m=[f"{q}_{i}" for i in impls]
+            v=[score(i,s,p) for i in m]
+            a=[alloc(i,s,p) for i in m]
+            print(f"| {s} | {p} | {q} | {v[0]:.3f} | {v[1]:.3f} | {v[2]:.3f} | {v[3]:.3f} | {v[0]/v[3]:.2f}x | {v[1]/v[3]:.2f}x | {v[2]/v[3]:.2f}x | {a[0]:.0f} | {a[1]:.0f} | {a[2]:.0f} | {a[3]:.0f} |")
+print()
+print("### Prefix-only diagnostic (different contract)")
+print("| KiB | Position | Full streaming µs/op | Prefix-only µs/op | Full / prefix | Full B/op | Prefix B/op |")
+print("|---:|---|---:|---:|---:|---:|---:|")
+for s in ("10","100","1024"):
+    for p in ("head","tail"):
+        full,early=score("name_streaming",s,p),score("name_early_probe",s,p)
+        print(f"| {s} | {p} | {full:.3f} | {early:.3f} | {full/early:.2f}x | {alloc('name_streaming',s,p):.0f} | {alloc('name_early_probe',s,p):.0f} |")
+PY
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+fi
