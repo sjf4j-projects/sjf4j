@@ -9,9 +9,6 @@ on:
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathEmitter.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathCompiler.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputDescendantEmitter.java"
-      - "sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/PortableReadEmitter.java"
-      - "sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/TypeReadSupport.java"
-      - "sjf4j-testbench/src/test/java/org/sjf4j/testbench/processor/path/StreamingFindByPathTest.java"
       - "sjf4j-core/src/main/java/org/sjf4j/annotation/path/CompiledNavigator.java"
   workflow_dispatch:
     inputs:

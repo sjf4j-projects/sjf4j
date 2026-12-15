@@ -7,24 +7,20 @@ Paths and generated instances are prepared outside timing; parser construction,
 input traversal, result allocation and close are included.
 
 - 10 and 1024 KiB approximate JSON sizes, with eight selected User records
-  and a large array of distinct nested padding objects before or after them.
-  Padding has no `users` member; descendant navigation still searches it.
-- Scalar Get (`$.users[2].name`) and POJO Find (`$.users[*]`).
+  and a large ignored array of the same User shape before or after them.
+- Scalar Get (`$.users[2].name`), POJO Find (`$.users[*]`), and simple
+  Descendant Find (`$..users[*]`). All three use the same fixture and typed results.
+  More detailed comparisons live in [Streaming Descendant](streaming-descendant-benchmark.md).
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
 - Streaming: Portable Streaming CompiledNavigator with fullScan=true.
-- Descendant diagnostics: `$..users..name` (scalar), `$..users[*]` (typed POJOs),
-  and `$..users` (raw containers). Typed results additionally compare Raw Compiled
-  (raw binding + CompiledNavigator + conversion of selected nodes), Partial Compiled
-  (typed users and raw padding), and Full Compiled (typed users and padding).
-  Raw container results compare only Raw Runtime, Raw Compiled and Streaming.
 - Early: default fullScan=false, actual generated Get/Find; **different
   document-consumption semantics** for malformed suffixes. Both select
   the first occurrence of named members. Report Full / Early separately
   from complete-document comparisons.
 
-The direct Get/Find suite retains 144 cases (24 per backend).
-Descendant diagnostics add 384 cases (64 per backend), for 528 cases total
-(88 per backend).
+The suite has 192 cases: 24 direct Get/Find and eight simple Descendant
+cases per backend (32 total). Descendant has only full-consumption comparisons;
+Early adds no separate case because recursive search must finish the document.
 JMH trial setup checks all outputs against the expected fixture values.
 JSON only, six backends; YAML and byte/stream input measurements are separate
 future work. Find has fixed result cardinality (eight), so this measures

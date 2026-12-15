@@ -1,0 +1,78 @@
+name: Streaming Descendant Diagnostics (JDK 25)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/streaming-descendant-benchmark.yml"
+      - "scripts/benchmark-streaming-descendant.sh"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingDescendantBenchmark.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathEmitter.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathCompiler.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputDescendantEmitter.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/streaming/TypeReadSupport.java"
+      - "sjf4j-core/src/main/java/org/sjf4j/annotation/path/CompiledNavigator.java"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Benchmark profile
+        required: true
+        type: choice
+        default: quick
+        options: [smoke, quick, full]
+
+permissions:
+  contents: read
+
+env:
+  PROFILE: ${{ inputs.profile || 'quick' }}
+
+jobs:
+  build-jmh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: bash -n scripts/benchmark-streaming-descendant.sh
+      - run: ./gradlew :sjf4j-testbench:jmhJar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: streaming-descendant-jmh-jar
+          path: sjf4j-testbench/build/libs/*-jmh.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  benchmark:
+    needs: build-jmh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [JACKSON2, JACKSON3, FASTJSON2, GSON, JSONP, SIMPLE]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v8
+        with:
+          name: streaming-descendant-jmh-jar
+          path: sjf4j-testbench/build/libs
+      - name: Run and summarize
+        env:
+          STREAMING_SKIP_BUILD: '1'
+          BACKEND: ${{ matrix.backend }}
+        run: bash scripts/benchmark-streaming-descendant.sh "$PROFILE" "$BACKEND"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: streaming-descendant-${{ env.PROFILE }}-${{ matrix.backend }}-${{ github.run_id }}
+          path: build/performance/streaming-descendant/${{ matrix.backend }}/
+          if-no-files-found: warn
+          retention-days: 30
