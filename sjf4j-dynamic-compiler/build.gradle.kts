@@ -22,7 +22,7 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-    // Benchmark-only dependencies; never included in the published compiler jar.
+    // Benchmark-only dependencies; never included in the published dynamic compiler jar.
     jmhImplementation(project(":sjf4j-backend-jackson2"))
     jmhImplementation("com.networknt:json-schema-validator:2.0.5")
     jmhImplementation("org.openjdk.jmh:jmh-core:1.37")
@@ -54,8 +54,8 @@ mavenPublishing {
     coordinates(group.toString(), name, version.toString())
 
     pom {
-        name.set("SJF4J Compiler")
-        description.set("Optional runtime Java compilation for SJF4J compiled APIs")
+        name.set("SJF4J Dynamic Compiler")
+        description.set("Optional runtime Java compilation for SJF4J, primarily for testing and benchmarking")
         inceptionYear.set("2026")
         url.set("https://sjf4j.org")
         licenses {

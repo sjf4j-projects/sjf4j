@@ -1,10 +1,11 @@
-# SJF4J Compiler
+# SJF4J Dynamic Compiler
 
-Optional runtime compilation on a JVM with the system Java compiler.
+Optional runtime compilation on a JVM with the system Java compiler,
+primarily intended for testing, benchmarking and evaluation.
 Ordinary Runtime and annotation-processed Compiled users do not need this module.
 
 ```kotlin
-implementation("org.sjf4j:sjf4j-compiler:{version}")
+implementation("org.sjf4j:sjf4j-dynamic-compiler:{version}")
 ```
 
 ```java
@@ -66,7 +67,7 @@ the compiler.
 4. Verify official suite parity and JMH validation / separate compilation cost.
 5. Integrate third-party evaluations with direct/fallback accounting.
 
-Run the focused tests with `./gradlew :sjf4j-compiler:test`.
+Run the focused tests with `./gradlew :sjf4j-dynamic-compiler:test`.
 
 ## Inspecting generated Java source
 
@@ -107,9 +108,9 @@ measures parsing and formulating the runtime plan versus compiling and loading
 a new dynamic validator; it is warm-JVM per-schema cost, not JVM startup.
 
 ```bash
-./gradlew :sjf4j-compiler:jmhJar
-java -jar sjf4j-compiler/build/libs/*-jmh.jar '.*DynamicValidationBenchmark.*' -f 1 -wi 3 -w 400ms -i 3 -r 400ms -prof gc
-java -jar sjf4j-compiler/build/libs/*-jmh.jar '.*SchemaCompilationBenchmark.*' -f 1 -wi 3 -i 5 -prof gc
+./gradlew :sjf4j-dynamic-compiler:jmhJar
+java -jar sjf4j-dynamic-compiler/build/libs/*-jmh.jar '.*DynamicValidationBenchmark.*' -f 1 -wi 3 -w 400ms -i 3 -r 400ms -prof gc
+java -jar sjf4j-dynamic-compiler/build/libs/*-jmh.jar '.*SchemaCompilationBenchmark.*' -f 1 -wi 3 -i 5 -prof gc
 ```
 
 Use JDK 25 for comparisons. The dedicated Dynamic Schema Benchmark workflow
