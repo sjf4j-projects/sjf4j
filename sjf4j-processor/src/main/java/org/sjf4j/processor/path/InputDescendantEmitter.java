@@ -222,7 +222,6 @@ final class InputDescendantEmitter {
         out.endBlock(" else {");
         out.indent();
         out.line("selectors.add(new " + state + "(step, group));");
-        out.dedent();
         out.endBlock();
         out.endBlock();
 
@@ -257,7 +256,6 @@ final class InputDescendantEmitter {
         out.endBlock(" else {");
         out.indent();
         out.line("parser.skip();");
-        out.dedent();
         out.endBlock();
         out.line("return null;");
         out.endBlock();
@@ -281,9 +279,7 @@ final class InputDescendantEmitter {
         out.endBlock(" else {");
         out.indent();
         out.line(visit + "(parser, next, false);");
-        out.dedent();
         out.endBlock();
-        out.dedent();
         out.endBlock();
         out.endBlock();
         out.beginBlock("if (matches.length != 0)");
@@ -325,7 +321,6 @@ final class InputDescendantEmitter {
         out.endBlock();
         out.endBlock();
         out.line("return raw;");
-        out.dedent();
         out.endBlock();
         out.endBlock();
     }
@@ -385,7 +380,6 @@ final class InputDescendantEmitter {
         out.endBlock(" else {");
         out.indent();
         out.line("result.add((" + plan.value.type() + ") ((" + match + ") item).value);");
-        out.dedent();
         out.endBlock();
         out.endBlock();
         out.endBlock();
