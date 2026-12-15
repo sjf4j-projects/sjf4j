@@ -6,18 +6,20 @@ import org.sjf4j.processor.type.TypePlan;
 
 import javax.lang.model.element.ExecutableElement;
 
-/** Compile-time plan for a single serialized-input path. */
+/** Compile-time plan for a serialized-input Get or Find path. */
 final class InputPathPlan {
     final ExecutableElement method;
     final PathSegment[] segments;
     final BackendDescriptor backend;
     final TypePlan value;
+    final boolean find;
 
     InputPathPlan(ExecutableElement method, PathSegment[] segments,
-                  BackendDescriptor backend, TypePlan value) {
+                  BackendDescriptor backend, TypePlan value, boolean find) {
         this.method = method;
         this.segments = segments;
         this.backend = backend;
         this.value = value;
+        this.find = find;
     }
 }

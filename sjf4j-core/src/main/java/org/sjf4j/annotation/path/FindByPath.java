@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
  * Generates a multi-target find method inside a {@link CompiledNavigator}
  * interface implementation.
  *
- * <p>The first method parameter is the root object. The method return type
+ * <p>For node navigation the first method parameter is the root object. The method return type
  * must be {@code List<T>} where {@code T} is the element type resolved from
  * the path expression.</p>
  *
@@ -24,6 +24,16 @@ import java.lang.annotation.Target;
  * may use cached runtime expressions only when
  * {@link CompiledNavigator#fallback()} is enabled. There is no whole-path
  * runtime fallback; unsupported operations fail at compile time.</p>
+ *
+ * <p>For serialized input navigation, String and byte[] require
+ * {@link org.sjf4j.annotation.Input}; Reader and InputStream are recognized
+ * automatically. Non-root Name, nonnegative Index, Wildcard and forward
+ * Slice (nonnegative bounds, positive step) selectors may be composed.
+ * Each match is bound directly to the List element type. Missing branches
+ * contribute no element; explicit null is decoded according to the target
+ * type. Object wildcards follow input member order (including duplicate
+ * occurrences); named selection uses the last occurrence. Unsupported
+ * selectors fail at compile time regardless of fallback.</p>
  *
  * <pre>{@code
  * @CompiledNavigator

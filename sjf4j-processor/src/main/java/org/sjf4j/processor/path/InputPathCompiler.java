@@ -14,6 +14,7 @@ import org.sjf4j.processor.type.TypeCompiler;
 import org.sjf4j.processor.type.TypeNames;
 import org.sjf4j.processor.type.TypePlan;
 
+import javax.lang.model.type.TypeMirror;
 import java.util.Collection;
 import java.util.Collections;
 
@@ -41,9 +42,18 @@ final class InputPathCompiler {
     }
 
     InputPathPlan compile(NavigatorPlan plan, GeneratedClass generated) {
-        if (plan.kind == NavigatorPlan.Kind.INPUT_FIND) {
-            error(plan, generated, "Streaming input @FindByPath is not supported yet");
-            return null;
+        boolean find = plan.kind == NavigatorPlan.Kind.INPUT_FIND;
+        TypeMirror target = plan.method.getReturnType();
+        if (find) {
+            if (!context.types.isSameErasure(target, context.types.listType())) {
+                error(plan, generated, "Streaming input @FindByPath return type must be List<T>, but was " + target);
+                return null;
+            }
+            target = context.types.listWriteElementType(target);
+            if (target == null) {
+                error(plan, generated, "Streaming input @FindByPath return List element type is not writable");
+                return null;
+            }
         }
 
         JsonPath path;
@@ -66,8 +76,22 @@ final class InputPathCompiler {
                     error(plan, generated, "Streaming input does not support negative array indexes");
                     return null;
                 }
-            } else if (!(segment instanceof PathSegment.Name)) {
-                error(plan, generated, "Streaming input supports only Name and nonnegative Index paths");
+            } else if (segment instanceof PathSegment.Name) {
+                continue;
+            } else if (find && segment instanceof PathSegment.Wildcard) {
+                continue;
+            } else if (find && segment instanceof PathSegment.Slice) {
+                PathSegment.Slice slice = (PathSegment.Slice) segment;
+                if ((slice.start != null && slice.start < 0) ||
+                        (slice.end != null && slice.end < 0) ||
+                        (slice.step != null && slice.step <= 0)) {
+                    error(plan, generated, "Streaming input slices require nonnegative bounds and a positive step");
+                    return null;
+                }
+            } else {
+                error(plan, generated, find
+                        ? "Streaming input @FindByPath supports only Name, nonnegative Index, Wildcard and forward Slice paths"
+                        : "Streaming input supports only Name and nonnegative Index paths");
                 return null;
             }
         }
@@ -86,9 +110,9 @@ final class InputPathCompiler {
                     context.metadata, false, false);
         }
         TypePlan value = types.compile(TypePlan.Direction.READ_FROM,
-                plan.method.getReturnType(), plan.method, generated);
+                target, plan.method, generated);
         if (value == null) return null;
-        return new InputPathPlan(plan.method, segments, descriptor, value);
+        return new InputPathPlan(plan.method, segments, descriptor, value, find);
     }
 
     private void error(NavigatorPlan plan, GeneratedClass generated, String message) {

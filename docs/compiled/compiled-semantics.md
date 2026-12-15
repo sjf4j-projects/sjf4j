@@ -714,9 +714,13 @@ ordinary nodes. Explicit `@Input` is also accepted for Reader and InputStream.
 `InputPathEmitter` generates direct Portable StreamingParser calls. Backend
 (default AUTO) and format (default JSON) are resolved together only for input
 methods; node-only interfaces never resolve them. JSON and YAML (SnakeYAML
-event parser) use the same Portable path emission. Name/nonnegative Index
-paths bind the selected subtree using the shared TypeCompiler and
-PortableReadEmitter, including their recursive helpers and metadata.
+event parser) use the same Portable path emission. Get supports Name/nonnegative
+Index. Find returns List<T> (raw List is Object, wildcard element types are
+rejected) and supports Name/nonnegative Index, object/array Wildcard, and
+forward Slice with nonnegative bounds and positive step. Selectors compose
+in encounter order; slice end is exclusive. All matched targets bind directly
+using the shared TypeCompiler and PortableReadEmitter, including recursive
+helpers and metadata.
 The Binder R matrix applies to terminal reads (including Scalar, POJO/JOJO,
 Creator, collections/maps/arrays, Optional, ValueCodec, OneOf and external
 nodes); runtime/raw boundaries are restricted to the selected subtree, never
@@ -725,14 +729,17 @@ selected JSON null (empty Optional), preserving the node Get absence contract.
 Unselected subtrees are skipped, not materialized. The parser consumes the
 entire document, calls end(), and closes without owning the caller's input.
 Missing or inapplicable traversal returns null; missing/null primitive results
-fail. Repeated matching object names replace the previous result (a later
-missing descendant clears it); malformed or incompatible selected values may
-fail immediately. Writes, Find, negative indexes, dynamic selectors, JSON
-Pointer and root-only paths are compile-time errors. Unsupported terminal
-types follow the shared TypeCompiler diagnostics.
+fail. Find returns an empty list when no branch matches; selected null is
+included using target binding semantics. Repeated matching object names
+replace the previous result within that parent (a later missing descendant
+clears it); object Wildcard visits every member occurrence in input order,
+without deduplicating names. Malformed or incompatible selected values may
+fail immediately. Writes, negative indexes, negative slice bounds, nonpositive
+slice steps, Union, Filter, Descendant, dynamic selectors, JSON Pointer and
+root-only paths are compile-time errors even with fallback enabled.
+Unsupported terminal types follow the shared TypeCompiler diagnostics.
 There is no whole-tree fallback, runtime path interpretation or Native navigator.
-The node representation and modifier support matrices are unchanged. D4
-extends selectors.
+The node representation and modifier support matrices are unchanged.
 
 Compiled unit: typed path access and find traversal. Get/put support
 Name/Index/Param; find additionally supports wildcard, union, slice,
