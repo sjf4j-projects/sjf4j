@@ -130,7 +130,13 @@ class InputNavigatorProcessorTest {
                 "@PutByPath(\"$.name\") String put(@Input String json, String value);\n" +
                 "@PutByPath(\"$.name\") String putReader(java.io.Reader json, String value);\n" +
                 "@GetByPath(\"$.name\") String extraStream(java.io.InputStream json, int index);\n" +
-                "@FindByPath(\"$.users[*]\") java.util.List<String> find(@Input String json);\n" +
+                "@FindByPath(\"$.users[*]\") String findWrong(@Input String json);\n" +
+                "@FindByPath(\"$.users[*]\") java.util.List<? extends String> findWildcardType(@Input String json);\n" +
+                "@FindByPath(\"$.users[-1:]\") java.util.List<String> negativeSlice(@Input String json);\n" +
+                "@FindByPath(\"$.users[:2:-1]\") java.util.List<String> reverseSlice(@Input String json);\n" +
+                "@FindByPath(\"$.users[:2:0]\") java.util.List<String> zeroSlice(@Input String json);\n" +
+                "@FindByPath(\"$.users[0,1]\") java.util.List<String> union(@Input String json);\n" +
+                "@FindByPath(\"$..name\") java.util.List<String> descendant(@Input String json);\n" +
                 "@GetByPath(\"$.users[-1]\") String negative(@Input String json);\n" +
                 "@GetByPath(\"$.users[*]\") String wildcard(@Input String json);\n" +
                 "@GetByPath(\"/users/0\") String pointer(@Input String json);", false);
@@ -139,12 +145,48 @@ class InputNavigatorProcessorTest {
                 "Streaming input method must have exactly one input parameter",
                 "Streaming input method must return the path value",
                 "Streaming input is read-only",
-                "Streaming input @FindByPath is not supported yet",
+                "Streaming input @FindByPath return type must be List<T>",
+                "Streaming input @FindByPath return List element type is not writable",
+                "Streaming input slices require nonnegative bounds and a positive step",
+                "slice step cannot be 0",
+                "Streaming input @FindByPath supports only Name, nonnegative Index, Wildcard and forward Slice paths",
                 "Streaming input does not support negative array indexes",
                 "Streaming input supports only Name and nonnegative Index paths",
                 "Streaming input requires a non-root JSONPath")) {
             assertTrue(messages.contains(expected), messages);
         }
+    }
+
+    @Test
+    void emitsOneContinuationPerWildcardAndUsesPortableTerminalRead() throws Exception {
+        compile("SIMPLE",
+                "@FindByPath(\"$[*][*][*]\") java.util.List<Integer> nested(@Input String json);\n" +
+                "@FindByPath(\"$[:]\") java.util.List<Integer> all(@Input String json);\n" +
+                "@FindByPath(\"$[*]\") java.util.List raw(@Input String json);", true);
+        String source = new String(Files.readAllBytes(dir.resolve("testcase/Paths_Impl.java")), StandardCharsets.UTF_8);
+        assertEquals(2, source.split("\\.readInt\\(\\)", -1).length - 1, source);
+        assertFalse(source.contains("JsonPath.parse("), source);
+        assertFalse(source.contains("NodeWalker"), source);
+    }
+
+    @Test
+    void streamingFindDoesNotFallBackForUnsupportedSelectors() throws Exception {
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(java.util.Map.of(
+                "fixture/Unsupported.java", """
+                package fixture;
+                import org.sjf4j.annotation.*;
+                import org.sjf4j.annotation.path.*;
+                import java.util.List;
+                @CompiledNavigator(backend=Backend.SIMPLE, fallback=true)
+                public interface Unsupported {
+                    @FindByPath("$.users[?(@.age > 1)]") List<Object> filter(@Input String json);
+                    @FindByPath("$..name") List<String> descendant(@Input String json);
+                    @FindByPath("$") List<Object> root(@Input String json);
+                }
+                """));
+        assertFalse(result.success);
+        assertTrue(result.diagnostics().contains("Streaming input @FindByPath supports only Name"), result.diagnostics());
+        assertTrue(result.diagnostics().contains("Streaming input requires a non-root JSONPath"), result.diagnostics());
     }
 
     @Test

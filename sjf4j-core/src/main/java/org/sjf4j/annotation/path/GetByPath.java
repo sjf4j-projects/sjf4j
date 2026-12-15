@@ -25,7 +25,7 @@ import java.lang.annotation.Target;
  * navigation supports non-root Name and nonnegative Index paths and binds the
  * selected value directly to the declared return type using compiled streaming
  * reads. The format and backend are configured by {@link CompiledNavigator}.
- * Multi-target selectors are not yet supported. The parser consumes the
+ * Use {@link FindByPath} for multi-target selectors. The parser consumes the
  * document, skipping unselected subtrees; a missing or inapplicable path
  * returns null (or throws for a primitive result). A selected explicit null
  * is decoded according to the target type, e.g. an empty Optional.</p>
