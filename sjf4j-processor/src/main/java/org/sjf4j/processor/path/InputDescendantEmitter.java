@@ -244,7 +244,6 @@ final class InputDescendantEmitter {
         out.endBlock(" else {");
         out.indent();
         out.line("selectors.add(new " + state + "(step, group, descendant));");
-        out.dedent();
         out.endBlock();
         out.endBlock();
 
