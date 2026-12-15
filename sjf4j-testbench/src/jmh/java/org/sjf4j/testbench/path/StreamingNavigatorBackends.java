@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 public class StreamingNavigatorBackends {
     private static final String GET_NAME = "$.users[2].name";
     private static final String FIND_USERS = "$.users[*]";
-    private static final String FIND_DESCENDANT_USERS = "$..users[*]";
+    private static final String FIND_DESCENDANT_USERS = "$..users";
 
     public record User(int id, String name, List<String> tags) {}
 
@@ -37,7 +37,7 @@ public class StreamingNavigatorBackends {
     }
 
     public interface FullInputPaths extends InputPaths {
-        @FindByPath(FIND_DESCENDANT_USERS) List<User> descendantUsers(@Input String json);
+        @FindByPath(FIND_DESCENDANT_USERS) List<Object> descendantUsers(@Input String json);
     }
 
     @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
@@ -156,8 +156,9 @@ public class StreamingNavigatorBackends {
                     b.users_streaming(this), b.users_early(this))) {
                 require(users, actual);
             }
-            require(users, b.descendant_users_raw_runtime(this));
-            require(users, b.descendant_users_streaming(this));
+            List<Object> expectedArrays = List.of(binder.readNode(selected.toString(), Object.class));
+            require(expectedArrays, b.descendant_users_raw_runtime(this));
+            require(expectedArrays, b.descendant_users_streaming(this));
         }
 
         static String rootJson(String key, String selected, int sizeKb, String position) {
@@ -196,11 +197,11 @@ public class StreamingNavigatorBackends {
         return d.streaming.users(d.json);
     }
 
-    @Benchmark public List<User> descendant_users_raw_runtime(Data d) {
-        return d.findDescendantUsers.find(d.binder.readNode(d.json, Object.class), User.class);
+    @Benchmark public List<Object> descendant_users_raw_runtime(Data d) {
+        return d.findDescendantUsers.find(d.binder.readNode(d.json, Object.class), Object.class);
     }
 
-    @Benchmark public List<User> descendant_users_streaming(Data d) {
+    @Benchmark public List<Object> descendant_users_streaming(Data d) {
         return d.streaming.descendantUsers(d.json);
     }
 

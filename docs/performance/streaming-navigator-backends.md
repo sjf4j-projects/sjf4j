@@ -9,7 +9,8 @@ input traversal, result allocation and close are included.
 - 10 and 1024 KiB approximate JSON sizes, with eight selected User records
   and a large ignored array of the same User shape before or after them.
 - Scalar Get (`$.users[2].name`), POJO Find (`$.users[*]`), and simple
-  Descendant Find (`$..users[*]`). All three use the same fixture and typed results.
+  Descendant Find (`$..users`). All three use the same fixture; Get and POJO Find
+  return typed results, while Descendant returns the single matching raw array.
   More detailed comparisons live in [Streaming Descendant](streaming-descendant-benchmark.md).
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
 - Streaming: Portable Streaming CompiledNavigator with fullScan=true.
@@ -23,8 +24,9 @@ cases per backend (32 total). Descendant has only full-consumption comparisons;
 Early adds no separate case because recursive search must finish the document.
 JMH trial setup checks all outputs against the expected fixture values.
 JSON only, six backends; YAML and byte/stream input measurements are separate
-future work. Find has fixed result cardinality (eight), so this measures
-sparse projection, not dense wildcard materialization.
+future work. POJO Find returns eight users; Descendant returns one array
+containing those eight users. This measures sparse projection, not dense
+wildcard materialization.
 Quick is diagnostic; do not treat it as an accepted Full baseline.
 Raw results, allocation and hardware metadata are retained in Actions artifacts.
 
