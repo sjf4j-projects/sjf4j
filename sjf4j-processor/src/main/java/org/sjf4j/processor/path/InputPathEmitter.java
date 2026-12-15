@@ -4,7 +4,6 @@ import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.GeneratedClass;
 import org.sjf4j.processor.code.JavaWriter;
-import org.sjf4j.processor.code.MethodSignature;
 import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.streaming.PortableReadEmitter;
 import org.sjf4j.processor.type.TypeNames;
@@ -35,8 +34,11 @@ final class InputPathEmitter {
     }
 
     private void emitMethod(InputPathPlan plan, JavaWriter out) {
-        NameAllocator names = NameAllocator.forMethod(plan.method);
-        String input = plan.method.getParameters().get(0).getSimpleName().toString();
+        // The input parameter has no path-variable semantics. Use an internal
+        // name so arbitrary source parameter names cannot shadow generated
+        // metadata fields or static type references in terminal reads.
+        String input = "_input";
+        NameAllocator names = NameAllocator.forParameters(input);
         String parser = names.newName("parser");
         String result = names.newName("result");
         String failure = names.newName("failure");
@@ -47,7 +49,8 @@ final class InputPathEmitter {
                 : plan.method.getReturnType().getKind() == TypeKind.BOOLEAN ? "false" : "0";
 
         out.line("@Override");
-        out.beginBlock(MethodSignature.override(plan.method, false));
+        out.beginBlock("public " + resultType + " " + plan.method.getSimpleName()
+                + "(" + plan.method.getParameters().get(0).asType() + " " + input + ")");
         out.beginBlock("try (org.sjf4j.binding.StreamingParser " + parser
                 + " = this." + binder + ".createParser(" + input + "))");
         out.line(parser + ".start();");
