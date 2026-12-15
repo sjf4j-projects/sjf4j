@@ -726,13 +726,18 @@ Creator, collections/maps/arrays, Optional, ValueCodec, OneOf and external
 nodes); runtime/raw boundaries are restricted to the selected subtree, never
 the whole input. Optional targets distinguish a missing path (Java null) from
 selected JSON null (empty Optional), preserving the node Get absence contract.
-Unselected subtrees are skipped, not materialized. The parser consumes the
-entire document, calls end(), and closes without owning the caller's input.
+Unselected subtrees are skipped, not materialized. By default fullScan=false:
+stop when the query is decided, without end() or a guarantee of validating
+the unconsumed suffix. Named selection uses the first occurrence, including
+a missing descendant; within a multi-match traversal, each child is consumed
+before proceeding to the next. fullScan=true retains complete-document
+consumption and end(). Both modes close the parser without owning the input;
+backend read-ahead means the caller's input position is not a resume boundary.
 Missing or inapplicable traversal returns null; missing/null primitive results
 fail. Find returns an empty list when no branch matches; selected null is
-included using target binding semantics. Repeated matching object names
-replace the previous result within that parent (a later missing descendant
-clears it); object Wildcard visits every member occurrence in input order,
+included using target binding semantics. With fullScan=true repeated matching
+object names replace the previous result within that parent (a later missing
+descendant clears it); object Wildcard visits every member occurrence in input order,
 without deduplicating names. Malformed or incompatible selected values may
 fail immediately. Writes, negative indexes, negative slice bounds, nonpositive
 slice steps, Union, Filter, Descendant, dynamic selectors, JSON Pointer and

@@ -11,10 +11,10 @@ final class NavigatorEmitter {
     private final FindEmitter find;
     private final InputPathEmitter input;
 
-    NavigatorEmitter(CompilationContext context, String engine, TypeNames names) {
+    NavigatorEmitter(CompilationContext context, String engine, TypeNames names, boolean fullScan) {
         this.path = new PathEmitter(context);
         this.find = new FindEmitter(context, engine);
-        this.input = new InputPathEmitter(context, names);
+        this.input = new InputPathEmitter(context, names, fullScan);
     }
 
     void emitInputHelper(TypePlan value, GeneratedClass generated) {

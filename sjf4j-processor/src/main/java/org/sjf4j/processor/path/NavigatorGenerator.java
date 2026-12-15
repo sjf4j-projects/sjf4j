@@ -56,7 +56,7 @@ public final class NavigatorGenerator {
         Format format = annotation == null ? Format.JSON : annotation.format();
         TypeNames names = new TypeNames(generated.names());
         NavigatorCompiler compiler = new NavigatorCompiler(context, engine, format, backend, names);
-        NavigatorEmitter emitter = new NavigatorEmitter(context, engine, names);
+        NavigatorEmitter emitter = new NavigatorEmitter(context, engine, names, annotation != null && annotation.fullScan());
 
         // Analyze the complete interface before compiling any node accesses.
         List<NavigatorPlan> plans = new java.util.ArrayList<>(methods.size());

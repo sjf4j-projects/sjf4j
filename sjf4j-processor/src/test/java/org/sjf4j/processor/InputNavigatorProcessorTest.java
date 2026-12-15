@@ -67,7 +67,7 @@ class InputNavigatorProcessorTest {
 
     @Test
     void missingPathsAndDocumentLifecycle() throws Exception {
-        compile("JACKSON2",
+        compile("JACKSON2", true,
                 "@GetByPath(\"$.a[1].n\") Integer get(@Input String json);\n" +
                 "@GetByPath(\"$[0]\") int first(@Input String json);\n" +
                 "@GetByPath(\"$.n\") boolean flag(@Input String json);\n" +
@@ -230,11 +230,15 @@ class InputNavigatorProcessorTest {
     }
 
     private String compile(String backend, String methods, boolean expected) throws Exception {
+        return compile(backend, false, methods, expected);
+    }
+
+    private String compile(String backend, boolean fullScan, String methods, boolean expected) throws Exception {
         Path source = dir.resolve("Paths.java");
         Files.write(source, ("package testcase;\n" +
                 "import org.sjf4j.annotation.*;\n" +
                 "import org.sjf4j.annotation.path.*;\n" +
-                "@CompiledNavigator(backend = Backend." + backend + ")\n" +
+                "@CompiledNavigator(backend = Backend." + backend + ", fullScan = " + fullScan + ")\n" +
                 "public interface Paths {\n" + methods + "\n}\n").getBytes(StandardCharsets.UTF_8));
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
