@@ -41,7 +41,7 @@ import json, math, sys
 path, profile, backend = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
 direct_queries = ("name", "users")
-queries = (*direct_queries, "descendant_users")
+queries = (*direct_queries, "descendant_names")
 impls = ("raw_runtime", "streaming")
 methods = [f"{q}_{impl}" for q in queries for impl in impls]
 methods += [f"{q}_early" for q in direct_queries]

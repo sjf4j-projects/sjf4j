@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit;
 public class StreamingNavigatorBackends {
     private static final String GET_NAME = "$.users[2].name";
     private static final String FIND_USERS = "$.users[*]";
-    private static final String FIND_DESCENDANT_USERS = "$..users";
+    private static final String FIND_DESCENDANT_NAMES = "$..name";
+    private static final String PADDING_NAME = "unselected-payload-abcdefghijklmnopqrstuvwxyz";
 
     public record User(int id, String name, List<String> tags) {}
 
@@ -37,7 +38,7 @@ public class StreamingNavigatorBackends {
     }
 
     public interface FullInputPaths extends InputPaths {
-        @FindByPath(FIND_DESCENDANT_USERS) List<Object> descendantUsers(@Input String json);
+        @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(@Input String json);
     }
 
     @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
@@ -91,7 +92,7 @@ public class StreamingNavigatorBackends {
         Binder<?, ?> binder;
         FullInputPaths streaming;
         InputPaths early;
-        JsonPath getName, findUsers, findDescendantUsers;
+        JsonPath getName, findUsers, findDescendantNames;
 
         @Setup(Level.Trial)
         public void setup() throws IOException {
@@ -130,7 +131,7 @@ public class StreamingNavigatorBackends {
             }
             getName = JsonPath.parse(GET_NAME);
             findUsers = JsonPath.parse(FIND_USERS);
-            findDescendantUsers = JsonPath.parse(FIND_DESCENDANT_USERS);
+            findDescendantNames = JsonPath.parse(FIND_DESCENDANT_NAMES);
 
             List<User> users = new ArrayList<>();
             StringBuilder selected = new StringBuilder("[");
@@ -156,20 +157,29 @@ public class StreamingNavigatorBackends {
                     b.users_streaming(this), b.users_early(this))) {
                 require(users, actual);
             }
-            List<Object> expectedArrays = List.of(binder.readNode(selected.toString(), Object.class));
-            require(expectedArrays, b.descendant_users_raw_runtime(this));
-            require(expectedArrays, b.descendant_users_streaming(this));
+            List<String> expectedNames = new ArrayList<>();
+            List<String> paddingNames = java.util.Collections.nCopies(
+                    paddingCount("users", selected.toString(), sizeKb), PADDING_NAME);
+            if (position.equals("tail")) expectedNames.addAll(paddingNames);
+            for (User user : users) expectedNames.add(user.name());
+            if (position.equals("head")) expectedNames.addAll(paddingNames);
+            require(expectedNames, b.descendant_names_raw_runtime(this));
+            require(expectedNames, b.descendant_names_streaming(this));
         }
 
         static String rootJson(String key, String selected, int sizeKb, String position) {
-            String filler = userJson(999, "unselected-payload-abcdefghijklmnopqrstuvwxyz");
-            int count = Math.max(1, (sizeKb * 1024 - selected.length() - key.length() - 19)
-                    / (filler.length() + 1));
+            String filler = userJson(999, PADDING_NAME);
+            int count = paddingCount(key, selected, sizeKb);
             String padding = "[" + (filler + ",").repeat(count - 1) + filler + "]";
             String target = "\"" + key + "\":" + selected;
             return position.equals("head")
                     ? "{" + target + ",\"padding\":" + padding + "}"
                     : "{\"padding\":" + padding + "," + target + "}";
+        }
+
+        private static int paddingCount(String key, String selected, int sizeKb) {
+            return Math.max(1, (sizeKb * 1024 - selected.length() - key.length() - 19)
+                    / (userJson(999, PADDING_NAME).length() + 1));
         }
 
         static String userJson(int id, String name) {
@@ -197,12 +207,12 @@ public class StreamingNavigatorBackends {
         return d.streaming.users(d.json);
     }
 
-    @Benchmark public List<Object> descendant_users_raw_runtime(Data d) {
-        return d.findDescendantUsers.find(d.binder.readNode(d.json, Object.class), Object.class);
+    @Benchmark public List<String> descendant_names_raw_runtime(Data d) {
+        return d.findDescendantNames.find(d.binder.readNode(d.json, Object.class), String.class);
     }
 
-    @Benchmark public List<Object> descendant_users_streaming(Data d) {
-        return d.streaming.descendantUsers(d.json);
+    @Benchmark public List<String> descendant_names_streaming(Data d) {
+        return d.streaming.descendantNames(d.json);
     }
 
     @Benchmark public String name_early(Data d) {
