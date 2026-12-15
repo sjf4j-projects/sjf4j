@@ -23,7 +23,9 @@ JSON only, six backends; YAML and byte/stream input measurements are separate
 future work. Find has fixed result cardinality (eight), so this measures
 sparse projection, not dense wildcard materialization.
 Quick is diagnostic; do not treat it as an accepted Full baseline.
-Raw results, allocation and hardware metadata are retained in Actions artifacts.
+This internal diagnostic suite has no dedicated GitHub Actions workflow.
+Raw results, allocation and hardware metadata are written locally under
+`build/performance/streaming-navigator/<BACKEND>/`.
 
 Run locally on JDK 25:
 

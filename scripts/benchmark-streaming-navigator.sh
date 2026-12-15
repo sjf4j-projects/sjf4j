@@ -88,6 +88,3 @@ for s in ("10","100","1024"):
             full,early=score(fm,s,p),score(em,s,p)
             print(f"| {s} | {p} | {q} | {full:.3f} | {early:.3f} | {full/early:.2f}x | {alloc(fm,s,p):.0f} | {alloc(em,s,p):.0f} |")
 PY
-if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
-fi
