@@ -401,8 +401,9 @@ final class InputDescendantEmitter {
         out.line(flatten + "((" + group + ") item, result);");
         out.endBlock(" else {");
         out.indent();
-        String cast = "Object".equals(plan.value.type()) || "java.lang.Object".equals(plan.value.type())
-                ? "" : "(" + plan.value.type() + ") ";
+        String type = plan.value.type().toString();
+        String cast = "Object".equals(type) || "java.lang.Object".equals(type)
+                ? "" : "(" + type + ") ";
         out.line("result.add(" + cast + "((" + match + ") item).value);");
         out.endBlock();
         out.endBlock();
