@@ -87,13 +87,7 @@ jobs:
           OUT=build/performance/streaming-get/tail-diagnostic
           mkdir -p "$OUT"
           JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
-          java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingGetBenchmark\.(name|user)_(at|early)        if: always()
-        with:
-          name: streaming-get-${{ env.PROFILE }}-${{ github.run_id }}
-          path: build/performance/streaming-get/
-          if-no-files-found: warn
-          retention-days: 30
- \
+          java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.StreamingGetBenchmark\.(name|user)_(at|early)$' \
             -p sizeKb=1024 -p position=tail -t 1 -f 7 -wi 5 -i 5 -w 1s -r 1s -prof gc \
             -foe true -rf json -rff "$OUT/results.json" 2>&1 | tee "$OUT/benchmark.log"
           python3 - "$OUT/results.json" <<'PY' | tee "$OUT/report.md" | tee -a "$GITHUB_STEP_SUMMARY"
