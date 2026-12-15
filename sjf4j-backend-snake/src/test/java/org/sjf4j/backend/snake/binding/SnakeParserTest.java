@@ -53,7 +53,7 @@ class SnakeParserTest {
             assertEquals(JsonType.NULL, parser.peek());
             assertTrue(parser.readIfNull());
             assertFalse(parser.nextElement());
-            parser.end();
+            parser.endDocument();
         } finally {
             parser.close();
         }
@@ -71,7 +71,7 @@ class SnakeParserTest {
                 assertTrue(parser.readIfNull());
                 assertNull(parser.nextName());
                 assertThrows(Exception.class, parser::peek);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -95,7 +95,7 @@ class SnakeParserTest {
                 assertEquals(matcher.fallback("id"), parser.nextNameMatch(matcher));
                 assertEquals(7, parser.readIntValue());
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -122,7 +122,7 @@ class SnakeParserTest {
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -143,7 +143,7 @@ class SnakeParserTest {
                 assertNull(parser.readChar());
                 assertEquals(Character.valueOf('x'), parser.readChar());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -164,7 +164,7 @@ class SnakeParserTest {
                 assertEquals(12, parser.readIntValue());
                 assertEquals(1.5d, parser.readDoubleValue());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -187,7 +187,7 @@ class SnakeParserTest {
                 assertNull(value.get("empty"));
                 assertEquals(LinkedHashMap.class, value.get("nested").getClass());
                 assertThrows(Exception.class, parser::peek);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -207,7 +207,7 @@ class SnakeParserTest {
                 assertEquals("id", parser.nextName());
                 assertEquals(7, parser.readIntValue());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -228,7 +228,7 @@ class SnakeParserTest {
                     }
                 }
                 assertEquals(0, value);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -271,7 +271,7 @@ class SnakeParserTest {
             SnakeParser parser = parser("--- 1\n--- 2\n");
             try {
                 parser.skip();
-                assertThrows(IOException.class, parser::end);
+                assertThrows(IOException.class, parser::endDocument);
 
             } finally {
                 parser.close();
@@ -323,7 +323,7 @@ class SnakeParserTest {
                 assertEquals("next", parser.nextName());
                 assertEquals("ok", parser.readString());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -353,7 +353,7 @@ class SnakeParserTest {
                 assertEquals("tail", parser.nextName());
                 assertEquals("done", parser.readString());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -392,7 +392,7 @@ class SnakeParserTest {
                 assertEquals(new BigDecimal("0.12345678901234567890123456789"), parser.readBigDecimal());
                 assertEquals(new BigDecimal("1e-10000"), parser.readBigDecimal());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -445,7 +445,7 @@ class SnakeParserTest {
 
     private static SnakeParser parser(SnakeBinder binder, String yaml) throws IOException {
         SnakeParser parser = binder.createParser(yaml);
-        parser.start();
+        parser.beginDocument();
         return parser;
     }
 

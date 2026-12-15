@@ -24,6 +24,7 @@ class NativeWriteOperationsTest {
             NativeWriteOperations f8 = NativeWriteOperations.fastjson2(true);
             NativeWriteOperations f16 = NativeWriteOperations.fastjson2(false);
             NativeWriteOperations jsonp = NativeWriteOperations.forBackend(Backend.JSONP);
+            f8.beginDocument(out, "generator");
             j2.writeName(out, "id", "ID");
             j3.writeName(out, "id", "ID");
             j3.writeStringMember(out, "writeMember", "ID", "value");
@@ -33,10 +34,15 @@ class NativeWriteOperationsTest {
             f8.beforeArrayElement(out, "i");
             f8.writeScalar(out, "generator", "nativeGenerator", Scalar.INT, false, "value");
             jsonp.writeScalar(out, "generator", "nativeGenerator", Scalar.FLOAT, true, "value");
+            f8.endDocument(out, "generator");
             out.endBlock();
             out.endBlock();
         }
         String code = source.toString();
+        assertTrue(code.contains("generator.beginDocument();"));
+        assertTrue(code.contains("generator.endDocument();"));
+        assertFalse(code.contains("generator.start();"));
+        assertFalse(code.contains("generator.end();"));
         assertTrue(code.contains("generator.writeName(ID);"));
         assertFalse(code.contains("ID.serializedName"));
         assertTrue(code.contains("writeMember(generator, ID, value);"));

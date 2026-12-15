@@ -78,7 +78,7 @@ public final class Jackson2Parser extends StreamingParser {
      * -------------------------------------------------------------- */
 
     @Override
-    public void end() throws IOException {
+    public void endDocument() throws IOException {
         if (prefetched) {
             prefetched = false;
             JsonToken current = parser.currentToken();

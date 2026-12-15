@@ -36,7 +36,7 @@ class JsonpGeneratorTest {
         generator.writeNumber(null);
         generator.endArray();
         generator.endObject();
-        generator.end();
+        generator.endDocument();
         generator.flush();
 
         assertEquals("{\"values\":[\"text\",\"x\",1,2,3,4,5.5,6.5,true,12345678901234567890,7.25,8,null,null]}",

@@ -60,7 +60,7 @@ class Jackson3AdditionalCoverageTest {
                 assertNull(parser.readLocalDate());
                 assertThrows(IOException.class, parser::readLocalDate);
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
             }
         }
     }
@@ -90,7 +90,7 @@ class Jackson3AdditionalCoverageTest {
             assertNull(parser.readBigDecimal());
             assertEquals(new BigDecimal("1.20"), parser.readBigDecimal());
             assertFalse(parser.nextElement());
-            parser.end();
+            parser.endDocument();
         }
     }
 

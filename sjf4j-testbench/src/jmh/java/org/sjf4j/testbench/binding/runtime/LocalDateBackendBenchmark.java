@@ -52,9 +52,9 @@ public class LocalDateBackendBenchmark {
     @Benchmark
     public LocalDate baseline() throws IOException {
         try (StreamingParser parser = binder.createParser(JSON)) {
-            parser.start();
+            parser.beginDocument();
             LocalDate value = LocalDate.parse(parser.readString());
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }
@@ -62,9 +62,9 @@ public class LocalDateBackendBenchmark {
     @Benchmark
     public LocalDate optimized() throws IOException {
         try (StreamingParser parser = binder.createParser(JSON)) {
-            parser.start();
+            parser.beginDocument();
             LocalDate value = parser.readLocalDate();
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }

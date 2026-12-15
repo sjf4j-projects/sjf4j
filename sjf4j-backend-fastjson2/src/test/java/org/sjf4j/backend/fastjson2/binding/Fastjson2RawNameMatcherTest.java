@@ -42,7 +42,7 @@ class Fastjson2RawNameMatcherTest {
                 ? binder.createParser(DOCUMENT.getBytes(StandardCharsets.UTF_8))
                 : binder.createParser(DOCUMENT);
             try {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.beginObject());
                 List<Integer> indexes = new ArrayList<>();
                 List<Integer> values = new ArrayList<>();
@@ -57,7 +57,7 @@ class Fastjson2RawNameMatcherTest {
                         expected = index + 1;
                     }
                 }
-                parser.end();
+                parser.endDocument();
                 assertEquals(Arrays.asList(1, 2, 0, 3, 4, 0, 0,
                         NameMatcher.UNKNOWN, 5, 6, 1), indexes);
                 assertEquals(Arrays.asList(1, 2, 3, 4, 5, 6, 7, 9, 10, 11), values);

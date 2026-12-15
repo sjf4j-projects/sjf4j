@@ -45,7 +45,7 @@ class Jackson3ParserTest {
                     assertEquals(JsonType.NUMBER, parser.peek());
                     assertEquals(expected, raw ? parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS)
                             : parser.readNumberExact());
-                    parser.end();
+                    parser.endDocument();
                 }
             }
         }
@@ -73,7 +73,7 @@ class Jackson3ParserTest {
                         empty.getMessage());
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
             } finally {
                 parser.close();
             }
@@ -101,7 +101,7 @@ class Jackson3ParserTest {
                 assertEquals("Ada", parser.readString());
 
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -141,7 +141,7 @@ class Jackson3ParserTest {
                 assertEquals("Eve", parser.readString());
 
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher, 2));
-                parser.end();
+                parser.endDocument();
             } finally {
                 parser.close();
             }
@@ -163,7 +163,7 @@ class Jackson3ParserTest {
                 assertEquals("name", parser.nextName());
                 assertEquals("Ada", parser.readString());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -178,7 +178,7 @@ class Jackson3ParserTest {
                 assertEquals(JsonType.NULL, parser.peek());
                 assertTrue(parser.readIfNull());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -199,7 +199,7 @@ class Jackson3ParserTest {
                 assertEquals("id", parser.nextName());
                 assertEquals(7, parser.readIntValue());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -225,7 +225,7 @@ class Jackson3ParserTest {
                 assertEquals(id, parser.nextNameMatch(matcher));
                 assertEquals(7, parser.readIntValue());
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -295,7 +295,7 @@ class Jackson3ParserTest {
                 assertEquals(LinkedHashMap.class, value.get("nested").getClass());
                 assertEquals(ArrayList.class, value.get("items").getClass());
                 assertThrows(Exception.class, parser::peek);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -306,7 +306,7 @@ class Jackson3ParserTest {
             Jackson3Parser parser = parser("null null");
             try {
                 assertTrue(parser.readIfNull());
-                assertThrows(IOException.class, parser::end);
+                assertThrows(IOException.class, parser::endDocument);
 
             } finally {
                 parser.close();
@@ -328,7 +328,7 @@ class Jackson3ParserTest {
                 assertFalse(parser.readIfNull());
                 assertEquals(uuid, parser.readUuid());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -342,7 +342,7 @@ class Jackson3ParserTest {
                 assertEquals("id", parser.nextName());
                 assertEquals(uuid, parser.readUuid());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -372,7 +372,7 @@ class Jackson3ParserTest {
                         ("\"" + text + "\"").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
             try {
                 assertEquals(java.util.UUID.fromString(text), parser.readUuid());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -406,13 +406,13 @@ class Jackson3ParserTest {
                 assertEquals(expectedObject, value);
                 assertEquals(new ArrayList<>(expectedObject.keySet()),
                         new ArrayList<>(value.keySet()));
-                p.end();
+                p.endDocument();
             }
             try (Jackson3Parser p = parser(arrayJson.toString())) {
                 List<Object> value = p.readRawArray(NodeConfig.DEFAULT);
                 assertEquals(ArrayList.class, value.getClass());
                 assertEquals(expectedArray, value);
-                p.end();
+                p.endDocument();
             }
         }
 
@@ -422,7 +422,7 @@ class Jackson3ParserTest {
                     new ArrayList<>(value.keySet()));
             assertEquals(6, value.get("a"));
             assertEquals(2, ((List<?>) value.get("f")).size());
-            p.end();
+            p.endDocument();
         }
     }
 
@@ -453,7 +453,7 @@ class Jackson3ParserTest {
                 assertEquals("x", p.readString());
                 assertFalse(p.nextElement());
                 assertFalse(p.nextElement());
-                p.end();
+                p.endDocument();
             }
         }
     }
@@ -497,7 +497,7 @@ class Jackson3ParserTest {
                 assertEquals(false, parser.readRaw(NodeConfig.DEFAULT));
 
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
             }
         }
     }

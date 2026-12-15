@@ -50,12 +50,12 @@ public abstract class StreamingGenerator implements Flushable, Closeable {
      * Document
      */
 
-    /** Begins one document before writing its root value. */
-    public void start() throws IOException {
+    /** Begins one document (one complete serialized root value) before writing its root value. */
+    public void beginDocument() throws IOException {
     }
 
     /** Completes the document after writing its root value. */
-    public void end() throws IOException {
+    public void endDocument() throws IOException {
     }
 
 

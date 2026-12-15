@@ -30,7 +30,7 @@ import java.time.ZonedDateTime;
 /**
  * Logical value cursor for JSON-semantic structured data.
  *
- * <p>After {@link #start()}, the root value is pending. A successful
+ * <p>After {@link #beginDocument()}, the root value is pending. A successful
  * {@link #beginObject()} or {@link #beginArray()} enters its container;
  * {@link #nextName()}, {@link #nextNameMatch(NameMatcher)} and
  * {@link #nextElement()} select a child or finish the container.
@@ -88,12 +88,17 @@ public abstract class StreamingParser implements Closeable {
         return new NameMatcher(names, aliases);
     }
 
-    /** Prepares one document, leaving its root value pending. */
-    public void start() throws IOException {
+    /** Prepares one document (one complete serialized root value), leaving its root value pending. */
+    public void beginDocument() throws IOException {
     }
 
-    /** Verifies that the root has been consumed and the document has ended. */
-    public abstract void end() throws IOException;
+    /**
+     * Completes the document after consuming its root value. The default is a
+     * no-op; backends must override it when document completion still needs
+     * to be verified or trailing input needs to be checked.
+     */
+    public void endDocument() throws IOException {
+    }
 
 
     /**

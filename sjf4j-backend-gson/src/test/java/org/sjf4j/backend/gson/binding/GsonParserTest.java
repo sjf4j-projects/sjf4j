@@ -36,7 +36,7 @@ class GsonParserTest {
                 parser.skip();
                 assertEquals("kept", parser.readString());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -124,7 +124,7 @@ class GsonParserTest {
                 assertTrue(parser.readIfNull());
                 assertNull(parser.nextName());
                 assertThrows(Exception.class, parser::peek);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -168,7 +168,7 @@ class GsonParserTest {
                 assertEquals(LinkedHashMap.class, value.get("nested").getClass());
                 assertEquals(ArrayList.class, value.get("items").getClass());
                 assertThrows(Exception.class, parser::peek);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -229,7 +229,7 @@ class GsonParserTest {
                         parser.readNumber().doubleValue());
 
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -277,7 +277,7 @@ class GsonParserTest {
                     assertEquals("k" + i, new ArrayList<>(result.keySet()).get(i));
                     assertEquals(i, ((Number) result.get("k" + i)).intValue());
                 }
-                p.end();
+                p.endDocument();
             }
             try (GsonParser p = parser(arrayJson.toString())) {
                 List<Object> result = p.readRawArray(NodeConfig.DEFAULT);
@@ -286,7 +286,7 @@ class GsonParserTest {
                 for (int i = 0; i < size; i++) {
                     assertEquals(i, ((Number) result.get(i)).intValue());
                 }
-                p.end();
+                p.endDocument();
             }
         }
 
@@ -296,7 +296,7 @@ class GsonParserTest {
                     new ArrayList<>(result.keySet()));
             assertEquals(4, ((Number) result.get("a")).intValue());
             assertEquals(2, ((List<?>) result.get("d")).size());
-            p.end();
+            p.endDocument();
         }
     }
 

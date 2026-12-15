@@ -56,7 +56,7 @@ public final class StreamingIO {
 
     /**
      * Reads one pending value into the requested class or generic type.
-     * The caller owns document start/end and parser lifecycle.
+     * The caller owns document boundaries (beginDocument/endDocument) and parser lifecycle.
      */
     public static Object readNode(StreamingParser parser, Type type,
                                   NodeConfig config) throws IOException {

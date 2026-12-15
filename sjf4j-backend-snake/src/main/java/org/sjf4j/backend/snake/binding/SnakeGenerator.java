@@ -55,7 +55,7 @@ public final class SnakeGenerator extends StreamingGenerator {
      * Starts YAML stream and document.
      */
     @Override
-    public void start() throws IOException {
+    public void beginDocument() throws IOException {
         emitter.emit(new StreamStartEvent(null, null));
         emitter.emit(new DocumentStartEvent(null, null, options.isExplicitStart(), null, null));
     }
@@ -64,7 +64,7 @@ public final class SnakeGenerator extends StreamingGenerator {
      * Ends YAML document and stream.
      */
     @Override
-    public void end() throws IOException {
+    public void endDocument() throws IOException {
         emitter.emit(new DocumentEndEvent(null, null, options.isExplicitEnd()));
         emitter.emit(new StreamEndEvent(null, null));
     }

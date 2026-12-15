@@ -100,17 +100,17 @@ class ExactNumbersBackendTest {
             assertDecimal(DECIMAL, value.decimal);
             assertEquals(7, value.count);
             try (StreamingParser parser = binder.createParser(DECIMAL)) {
-                parser.start();
+                parser.beginDocument();
                 assertDecimal(DECIMAL, parser.readNumberExact());
-                parser.end();
+                parser.endDocument();
             }
         }
         for (Binder<?, ?> binder : backends(NodeConfig.DEFAULT)) {
             assertInstanceOf(Double.class, binder.readNode("1.25", Number.class));
             try (StreamingParser parser = binder.createParser("1.25")) {
-                parser.start();
+                parser.beginDocument();
                 assertInstanceOf(Double.class, parser.readNumber());
-                parser.end();
+                parser.endDocument();
             }
             assertInstanceOf(Double.class, binder.readNode("1.25", Number.class));
         }
@@ -123,7 +123,7 @@ class ExactNumbersBackendTest {
             // Fastjson2 uses a native reader-wide feature instead of a per-value API.
             if (binder instanceof Fastjson2Binder) continue;
             try (StreamingParser parser = binder.createParser(json)) {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.beginArray());
                 assertEquals(1.25d, parser.readNumber());
                 assertDecimal(DECIMAL, parser.readNumberExact());
@@ -132,7 +132,7 @@ class ExactNumbersBackendTest {
                 assertEquals(1.25d, parser.readNumber());
                 assertNull(parser.readNumberExact());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
             }
         }
     }

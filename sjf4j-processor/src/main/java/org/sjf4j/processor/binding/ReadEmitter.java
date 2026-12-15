@@ -91,7 +91,7 @@ final class ReadEmitter {
         TypePlan value = compiled.value();
         String result = names.newName("result");
 
-        out.line(parser + ".start();");
+        out.line(parser + ".beginDocument();");
 
         NativeReadOperations cursor = nativeCursor(plan);
         boolean nativeRead = compiler.nativeRead(value);
@@ -122,7 +122,7 @@ final class ReadEmitter {
                 out.indent();
                 out.line(result + " = " + readExpression(value, parser) + ";");
                 out.endBlock();
-                out.line(parser + ".end();");
+                out.line(parser + ".endDocument();");
                 out.line("return " + result + ";");
                 return;
             }
@@ -131,7 +131,7 @@ final class ReadEmitter {
         }
         out.line(plan.valueType() + " " + result + " = " + expression + ";");
 
-        out.line(parser + ".end();");
+        out.line(parser + ".endDocument();");
         out.line("return " + result + ";");
     }
 

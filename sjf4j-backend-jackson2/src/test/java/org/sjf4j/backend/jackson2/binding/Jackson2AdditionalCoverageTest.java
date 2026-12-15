@@ -56,7 +56,7 @@ class Jackson2AdditionalCoverageTest {
                 assertNull(parser.readOffsetTime());
                 assertThrows(IOException.class, parser::readOffsetTime);
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
             }
         }
     }
@@ -86,7 +86,7 @@ class Jackson2AdditionalCoverageTest {
             assertNull(parser.readBigDecimal());
             assertEquals(new BigDecimal("1.20"), parser.readBigDecimal());
             assertFalse(parser.nextElement());
-            parser.end();
+            parser.endDocument();
         }
     }
 

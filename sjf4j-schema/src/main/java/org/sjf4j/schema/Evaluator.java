@@ -608,9 +608,9 @@ public interface Evaluator {
                                 .decode(ByteBuffer.wrap(decoded)).toString();
                     }
                     SimpleJsonParser parser = new SimpleJsonParser(new FastStringReader(content));
-                    parser.start();
+                    parser.beginDocument();
                     parser.skip();
-                    parser.end();
+                    parser.endDocument();
                 } catch (Exception e) {
                     ctx.addError(instance, ps, contentMediaTypeKeywordPs, schemaUri, "contentMediaType",
                             ctx.needsErrorDetail() ? ("expected valid JSON content") : null);

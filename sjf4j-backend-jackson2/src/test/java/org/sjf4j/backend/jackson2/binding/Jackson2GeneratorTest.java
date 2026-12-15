@@ -36,7 +36,7 @@ class Jackson2GeneratorTest {
         generator.writeBigInteger(null);
         generator.writeBigDecimal(null);
         generator.endArray();
-        generator.end();
+        generator.endDocument();
         generator.flush();
 
         assertEquals("[\"text\",\"x\",1,2,3,4,5.5,6.5,true,12345678901234567890,7.25,8,null,null,null,null]", output.toString());

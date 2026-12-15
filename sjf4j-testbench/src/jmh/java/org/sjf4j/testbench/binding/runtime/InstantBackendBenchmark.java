@@ -59,9 +59,9 @@ public class InstantBackendBenchmark {
     @Benchmark
     public Instant baseline() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             Instant value = Instant.parse(parser.readString());
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }
@@ -69,9 +69,9 @@ public class InstantBackendBenchmark {
     @Benchmark
     public Instant optimized() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             Instant value = parser.readInstant();
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }
