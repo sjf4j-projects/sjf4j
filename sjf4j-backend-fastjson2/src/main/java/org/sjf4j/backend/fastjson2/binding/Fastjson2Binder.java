@@ -255,9 +255,9 @@ public final class Fastjson2Binder extends Binder<Fastjson2Parser, Fastjson2Gene
     public String writeNodeAsString(Object node) {
         try (JSONWriter output = JSONWriter.of(writerContext)) {
             Fastjson2Generator generator = new Fastjson2Generator(output);
-            generator.start();
+            generator.beginDocument();
             StreamingIO.writeNode(generator, node, config);
-            generator.end();
+            generator.endDocument();
             return output.toString();
         } catch (BindingException e) {
             throw e;
@@ -272,9 +272,9 @@ public final class Fastjson2Binder extends Binder<Fastjson2Parser, Fastjson2Gene
     public byte[] writeNodeAsBytes(Object node) {
         try (JSONWriter output = JSONWriter.ofUTF8(writerContext)) {
             Fastjson2Generator generator = new Fastjson2Generator(output);
-            generator.start();
+            generator.beginDocument();
             StreamingIO.writeNode(generator, node, config);
-            generator.end();
+            generator.endDocument();
             return output.getBytes();
         } catch (BindingException e) {
             throw e;

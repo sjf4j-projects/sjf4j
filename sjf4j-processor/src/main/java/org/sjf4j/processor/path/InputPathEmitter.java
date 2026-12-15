@@ -55,7 +55,7 @@ final class InputPathEmitter {
                 + "(" + plan.method.getParameters().get(0).asType() + " " + input + ")");
         out.beginBlock("try (org.sjf4j.binding.StreamingParser " + parser
                 + " = this." + binder + ".createParser(" + input + "))");
-        out.line(parser + ".start();");
+        out.line(parser + ".beginDocument();");
         if (plan.find) {
             out.line("java.util.ArrayList<" + plan.value.type() + "> " + result + " = new java.util.ArrayList<>();");
         } else {
@@ -66,7 +66,7 @@ final class InputPathEmitter {
         // Within a multi-match loop, each selected child must still be consumed.
         if (!fullScan) out.beginBlock("scan:");
         emitStep(out, plan, 1, parser, result, present, names, !fullScan);
-        if (fullScan) out.line(parser + ".end();");
+        if (fullScan) out.line(parser + ".endDocument();");
         else out.endBlock();
         if (primitive) {
             out.line("if (!" + present + ") throw new org.sjf4j.exception.BindingException("
@@ -94,7 +94,7 @@ final class InputPathEmitter {
                 return;
             }
             // Primitive reads stay unboxed; presence is tracked independently
-            // so a later duplicate member can clear or replace the result.
+            // from the default primitive value.
             if (present != null) {
                 out.line(present + " = !" + parser + ".readIfNull();");
                 out.beginBlock("if (" + present + ")");
@@ -118,24 +118,15 @@ final class InputPathEmitter {
             out.beginBlock("if (" + parser + ".peek() == org.sjf4j.JsonType.OBJECT)");
             out.line(parser + ".beginObject();");
             out.line("String " + member + ";");
-            String mark = fullScan && plan.find ? names.newName("mark") : null;
-            String matched = !fullScan && !stop ? names.newName("matched") : null;
-            if (mark != null) out.line("int " + mark + " = " + result + ".size();");
+            String matched = stop ? null : names.newName("matched");
             if (matched != null) out.line("boolean " + matched + " = false;");
             out.beginBlock("while ((" + member + " = " + parser + ".nextName()) != null)");
             out.beginBlock("if (" + (matched == null ? "" : "!" + matched + " && ")
                     + JavaWriter.stringLiteral(((PathSegment.Name) segment).name)
                     + ".equals(" + member + "))");
-            // A later occurrence of the same member replaces the earlier one,
-            // including when its descendant is absent.
-            if (fullScan) {
-                if (plan.find) {
-                    out.line("if (" + result + ".size() != " + mark + ") " + result
-                            + ".subList(" + mark + ", " + result + ".size()).clear();");
-                } else {
-                    out.line(present == null ? result + " = null;" : present + " = false;");
-                }
-            } else if (matched != null) {
+            // Both scan policies select the first named member, even if its
+            // descendant is absent. Only the consumption boundary differs.
+            if (matched != null) {
                 out.line(matched + " = true;");
             }
             emitStep(out, plan, depth + 1, parser, result, present, names, stop);

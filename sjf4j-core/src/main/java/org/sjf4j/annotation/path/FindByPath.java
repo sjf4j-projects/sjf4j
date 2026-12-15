@@ -32,8 +32,8 @@ import java.lang.annotation.Target;
  * Each match is bound directly to the List element type. Missing branches
  * contribute no element; explicit null is decoded according to the target
  * type. Object wildcards follow input member order (including duplicate
- * occurrences); named selection uses the first occurrence by default, or the
- * last with {@link CompiledNavigator#fullScan()}. Unsupported
+ * occurrences); named selection uses the first occurrence regardless of
+ * {@link CompiledNavigator#fullScan()}. Unsupported
  * selectors fail at compile time regardless of fallback.</p>
  *
  * <pre>{@code

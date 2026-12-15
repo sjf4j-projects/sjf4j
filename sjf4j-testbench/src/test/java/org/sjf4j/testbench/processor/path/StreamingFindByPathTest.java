@@ -161,8 +161,8 @@ public class StreamingFindByPathTest {
     @Test
     void handlesDuplicateNamesAndConsumesTheWholeDocument() {
         Paths paths = CompiledInstances.create(Jackson2FullPaths.class);
-        assertEquals(List.of("B"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
-        assertEquals(List.of(), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[]}"));
+        assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
+        assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[]}"));
         assertEquals(List.of("A", "B"), paths.objectNames("{\"byName\":{\"x\":{\"name\":\"A\"},\"x\":{\"name\":\"B\"}}}"));
         assertThrows(NodeException.class, () -> paths.names("{\"users\":[{\"name\":\"A\"}],\"tail\":[1,]}"));
         assertThrows(NodeException.class, () -> paths.names("{\"users\":[]} {}"));
@@ -171,14 +171,16 @@ public class StreamingFindByPathTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("backends")
     void firstMatchAndNestedContinuation(Class<? extends Paths> type) {
-        Paths paths = CompiledInstances.create(type);
-        assertEquals("A", paths.first("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
-        assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
-        assertEquals(List.of("A", "C"), paths.names("{\"users\":[{\"name\":\"A\",\"name\":\"B\"},{\"name\":\"C\"}]}"));
-        assertEquals(List.of("C"), paths.names("{\"users\":[{\"name\":null},{\"name\":\"C\"}]}").stream().filter(java.util.Objects::nonNull).toList());
-        assertEquals(List.of(), paths.names("{\"users\":[],\"users\":[{\"name\":\"B\"}]}"));
-        assertEquals(List.of(2, 4), paths.nestedSlice("[[1,2,3],[0,4,5]]"));
-        assertEquals(List.of("A"), paths.prefixSlice("{\"users\":[{\"name\":\"A\"},{\"name\":\"B\"}],\"tail\":0}"));
+        for (Class<? extends Paths> policy : List.of(type, fullScanType(type))) {
+            Paths paths = CompiledInstances.create(policy);
+            assertEquals("A", paths.first("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
+            assertEquals(List.of("A"), paths.names("{\"users\":[{\"name\":\"A\"}],\"users\":[{\"name\":\"B\"}]}"));
+            assertEquals(List.of("A", "C"), paths.names("{\"users\":[{\"name\":\"A\",\"name\":\"B\"},{\"name\":\"C\"}]}"));
+            assertEquals(Arrays.asList(null, "C"), paths.names("{\"users\":[{\"name\":null,\"name\":\"B\"},{\"name\":\"C\"}]}"));
+            assertEquals(List.of(), paths.names("{\"users\":[],\"users\":[{\"name\":\"B\"}]}"));
+            assertEquals(List.of(2, 4), paths.nestedSlice("[[1,2,3],[0,4,5]]"));
+            assertEquals(List.of("A"), paths.prefixSlice("{\"users\":[{\"name\":\"A\"},{\"name\":\"B\"}],\"tail\":0}"));
+        }
     }
 
     @Test

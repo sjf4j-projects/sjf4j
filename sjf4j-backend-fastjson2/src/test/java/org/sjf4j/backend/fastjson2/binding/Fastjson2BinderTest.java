@@ -56,7 +56,7 @@ class Fastjson2BinderTest {
             assertEquals(ArrayList.class, value.get("items").getClass());
             assertEquals(LinkedHashMap.class, ((List<?>) value.get("items")).get(1).getClass());
             assertThrows(Exception.class, parser::peek);
-            parser.end();
+            parser.endDocument();
         } finally {
             parser.close();
         }
@@ -79,7 +79,7 @@ class Fastjson2BinderTest {
             assertNull(parser.readRawObject(NodeConfig.DEFAULT));
             assertNull(parser.readRawArray(NodeConfig.DEFAULT));
             assertFalse(parser.nextElement());
-            parser.end();
+            parser.endDocument();
         } finally {
             parser.close();
         }
@@ -137,7 +137,7 @@ class Fastjson2BinderTest {
             List<?> array = (List<?>) root.get("first");
             assertEquals(ArrayList.class, array.getClass());
             assertEquals(LinkedHashMap.class, array.get(0).getClass());
-            parser.end();
+            parser.endDocument();
         }
     }
 
@@ -167,13 +167,13 @@ class Fastjson2BinderTest {
                 assertEquals(expectedObject, value);
                 assertEquals(new ArrayList<>(expectedObject.keySet()),
                         new ArrayList<>(value.keySet()));
-                p.end();
+                p.endDocument();
             }
             try (Fastjson2Parser p = new Fastjson2Parser(JSONReader.of(arrayJson.toString()))) {
                 List<Object> value = p.readRawArray(NodeConfig.DEFAULT);
                 assertEquals(ArrayList.class, value.getClass());
                 assertEquals(expectedArray, value);
-                p.end();
+                p.endDocument();
             }
         }
         try (Fastjson2Parser p = new Fastjson2Parser(JSONReader.of(
@@ -183,7 +183,7 @@ class Fastjson2BinderTest {
                     new ArrayList<>(value.keySet()));
             assertEquals(6, value.get("a"));
             assertEquals(2, ((List<?>) value.get("f")).size());
-            p.end();
+            p.endDocument();
         }
     }
 
@@ -382,7 +382,7 @@ class Fastjson2BinderTest {
         }
         Fastjson2Generator generator = binder.createGenerator(text);
         generator.writeStringValue("héllo");
-        generator.end();
+        generator.endDocument();
         assertEquals("", text.toString());
         generator.close();
         assertEquals("\"héllo\"", text.toString());
@@ -392,7 +392,7 @@ class Fastjson2BinderTest {
             Fastjson2Generator byteWriter = binder.createGenerator(bytes);
             try {
                 byteWriter.writeStringValue("héllo");
-                byteWriter.end();
+                byteWriter.endDocument();
 
             } finally {
                 byteWriter.close();
@@ -427,9 +427,9 @@ class Fastjson2BinderTest {
         {
             Fastjson2Generator generator = binder.createGenerator(text);
             try {
-                generator.start();
+                generator.beginDocument();
                 generator.writeNull();
-                generator.end();
+                generator.endDocument();
             } finally {
                 generator.close();
             }
@@ -437,9 +437,9 @@ class Fastjson2BinderTest {
         {
             Fastjson2Generator generator = binder.createGenerator(bytes);
             try {
-                generator.start();
+                generator.beginDocument();
                 generator.writeNull();
-                generator.end();
+                generator.endDocument();
             } finally {
                 generator.close();
             }

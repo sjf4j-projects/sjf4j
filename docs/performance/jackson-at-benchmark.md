@@ -14,6 +14,8 @@ timing. Scalar returns String; POJO returns the same User record.
 
 Jackson at alone on a prebuilt JsonNode is not an end-to-end competitor.
 Native Jackson and full scan materialize/consume the root; early completion
-has different suffix and duplicate-name semantics. Trial setup asserts
+has different suffix semantics. Both Streaming modes select the first named
+member, whereas Jackson's tree may retain the last; fixtures have unique
+members. Trial setup asserts
 equal selected outputs. Quick is diagnostic; raw JMH JSON and allocation
 metrics are stored with runner metadata. No performance baseline claimed.

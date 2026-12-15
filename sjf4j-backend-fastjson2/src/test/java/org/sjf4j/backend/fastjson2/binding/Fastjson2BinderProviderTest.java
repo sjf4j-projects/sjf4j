@@ -48,14 +48,14 @@ class Fastjson2BinderProviderTest {
         assertEquals(1, exact.readNode("1", Number.class));
         assertInstanceOf(Double.class, ordinary.readNode("1.0e+3", Number.class));
         try (Fastjson2Parser parser = ordinary.createParser("0.1")) {
-            parser.start();
+            parser.beginDocument();
             assertEquals(0.1d, parser.readNumber());
-            parser.end();
+            parser.endDocument();
         }
         try (Fastjson2Parser parser = exact.createParser("0.1")) {
-            parser.start();
+            parser.beginDocument();
             assertEquals(new java.math.BigDecimal("0.1"), parser.readNumber());
-            parser.end();
+            parser.endDocument();
         }
         assertEquals(features, context.getFeatures());
     }

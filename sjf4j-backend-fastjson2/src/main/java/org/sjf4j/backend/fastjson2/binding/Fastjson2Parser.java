@@ -97,7 +97,7 @@ public final class Fastjson2Parser extends StreamingParser {
     }
 
     @Override
-    public void end() throws IOException {
+    public void endDocument() throws IOException {
         if (!reader.isEnd()) {
             throw new IOException("expected end of document");
         }

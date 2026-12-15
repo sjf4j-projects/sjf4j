@@ -46,7 +46,7 @@ class LogicalCursorBackendTest {
         String input = "{\"items\":[null,{\"a\":1,\"skip\":[2,3]},[],4],\"last\":true}";
         for (Binder<?, ?> binder : backends()) {
             try (StreamingParser parser = binder.createParser(input)) {
-                parser.start();
+                parser.beginDocument();
                 assertEquals(JsonType.OBJECT, parser.peek());
                 assertFalse(parser.readIfNull());
                 assertTrue(parser.beginObject());
@@ -72,7 +72,7 @@ class LogicalCursorBackendTest {
                 assertEquals("last", parser.nextName());
                 assertTrue(parser.readBooleanValue());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
             }
         }
     }
@@ -81,21 +81,21 @@ class LogicalCursorBackendTest {
     void nullableAndEmptyContainers() throws Exception {
         for (Binder<?, ?> binder : backends()) {
             try (StreamingParser parser = binder.createParser("null")) {
-                parser.start();
+                parser.beginDocument();
                 assertFalse(parser.beginArray());
-                parser.end();
+                parser.endDocument();
             }
             try (StreamingParser parser = binder.createParser("{}")) {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.beginObject());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
             }
             try (StreamingParser parser = binder.createParser("[]")) {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.beginArray());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
             }
         }
     }
@@ -104,11 +104,11 @@ class LogicalCursorBackendTest {
     void wrongContainerTypeIsRejected() throws Exception {
         for (Binder<?, ?> binder : backends()) {
             try (StreamingParser parser = binder.createParser("[]")) {
-                parser.start();
+                parser.beginDocument();
                 assertThrows(BindingException.class, parser::beginObject);
             }
             try (StreamingParser parser = binder.createParser("{}")) {
-                parser.start();
+                parser.beginDocument();
                 assertThrows(BindingException.class, parser::beginArray);
             }
         }
@@ -118,18 +118,18 @@ class LogicalCursorBackendTest {
     void valueOperationsRejectEndOfDocument() throws Exception {
         for (Binder<?, ?> binder : backends()) {
             try (StreamingParser parser = binder.createParser("null")) {
-                parser.start();
+                parser.beginDocument();
                 assertEquals(JsonType.NULL, parser.peek());
                 assertTrue(parser.readIfNull());
                 assertThrows(Exception.class, parser::peek);
             }
             try (StreamingParser parser = binder.createParser("null")) {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.readIfNull());
                 assertThrows(Exception.class, parser::readIfNull);
             }
             try (StreamingParser parser = binder.createParser("null")) {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.readIfNull());
                 assertThrows(Exception.class, parser::skip);
             }
@@ -140,17 +140,17 @@ class LogicalCursorBackendTest {
     void valueOperationsRejectContainerEnd() throws Exception {
         for (Binder<?, ?> binder : backends()) {
             try (StreamingParser parser = binder.createParser("[]")) {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.beginArray());
                 assertThrows(Exception.class, parser::peek);
             }
             try (StreamingParser parser = binder.createParser("[]")) {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.beginArray());
                 assertThrows(Exception.class, parser::readIfNull);
             }
             try (StreamingParser parser = binder.createParser("{}")) {
-                parser.start();
+                parser.beginDocument();
                 assertTrue(parser.beginObject());
                 assertThrows(Exception.class, parser::peek);
             }
@@ -162,12 +162,12 @@ class LogicalCursorBackendTest {
         for (Binder<?, ?> binder : backends()) {
             assertThrows(Exception.class, () -> {
                 try (StreamingParser parser = binder.createParser("[1")) {
-                    parser.start();
+                    parser.beginDocument();
                     assertTrue(parser.beginArray());
                     while (parser.nextElement()) {
                         parser.readIntValue();
                     }
-                    parser.end();
+                    parser.endDocument();
                 }
             }, binder.getClass().getSimpleName());
         }
@@ -206,7 +206,7 @@ class LogicalCursorBackendTest {
     }
 
     private static void checkMixedCursor(StreamingParser parser, NameMatcher names) throws Exception {
-        parser.start();
+        parser.beginDocument();
         assertTrue(parser.beginObject());
         assertEquals(0, parser.nextNameMatch(names, 1));
         assertEquals(JsonType.ARRAY, parser.peek());
@@ -232,7 +232,7 @@ class LogicalCursorBackendTest {
         assertEquals(1, parser.nextNameMatch(names, 1));
         assertEquals(7, parser.readIntValue());
         assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(names, 0));
-        parser.end();
+        parser.endDocument();
     }
 
     @Test
@@ -256,7 +256,7 @@ class LogicalCursorBackendTest {
     }
 
     private static void writeMixedDocument(StreamingGenerator generator) throws Exception {
-        generator.start();
+        generator.beginDocument();
         generator.beginObject();
         generator.writeName("items");
         generator.beginArray();
@@ -267,11 +267,11 @@ class LogicalCursorBackendTest {
         generator.writeName(generator.createCompiledName("last"), true);
         generator.writeIntValue(7);
         generator.endObject();
-        generator.end();
+        generator.endDocument();
     }
 
     private static void checkMixedDocument(StreamingParser parser) throws Exception {
-        parser.start();
+        parser.beginDocument();
         assertTrue(parser.beginObject());
         assertEquals("items", parser.nextName());
         assertTrue(parser.beginArray());
@@ -283,6 +283,6 @@ class LogicalCursorBackendTest {
         assertEquals("last", parser.nextName());
         assertEquals(7, parser.readIntValue());
         assertNull(parser.nextName());
-        parser.end();
+        parser.endDocument();
     }
 }

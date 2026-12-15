@@ -44,7 +44,7 @@ class Jackson2ParserTest {
                     assertEquals(JsonType.NUMBER, parser.peek());
                     assertEquals(expected, raw ? parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS)
                             : parser.readNumberExact());
-                    parser.end();
+                    parser.endDocument();
                 }
             }
         }
@@ -66,7 +66,7 @@ class Jackson2ParserTest {
             assertTrue(reader.nextElement());
             assertEquals(Arrays.asList(true, null), reader.readRaw(NodeConfig.DEFAULT));
             assertFalse(reader.nextElement());
-            reader.end();
+            reader.endDocument();
         }
     }
 
@@ -89,7 +89,7 @@ class Jackson2ParserTest {
             assertEquals(1, reader.nextNameMatch(matcher, 1));
             assertEquals("Grace", reader.readString());
             assertEquals(NameMatcher.OBJECT_END, reader.nextNameMatch(matcher, 0));
-            reader.end();
+            reader.endDocument();
         }
     }
 
@@ -115,7 +115,7 @@ class Jackson2ParserTest {
                         empty.getMessage());
                 assertThrows(BindingException.class, parser::readCharValue);
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
             } finally {
                 parser.close();
             }
@@ -143,7 +143,7 @@ class Jackson2ParserTest {
                 assertEquals("Ada", parser.readString());
 
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -215,7 +215,7 @@ class Jackson2ParserTest {
                 assertEquals("name", parser.nextName());
                 assertEquals("Ada", parser.readString());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -233,7 +233,7 @@ class Jackson2ParserTest {
                 assertEquals(JsonType.NULL, parser.peek());
                 assertTrue(parser.readIfNull());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -259,7 +259,7 @@ class Jackson2ParserTest {
                 assertEquals(name, parser.nextNameMatch(matcher, name));
                 assertEquals("Ada", parser.readString());
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -285,7 +285,7 @@ class Jackson2ParserTest {
                 assertEquals(matcher.fallback("id"), parser.nextNameMatch(matcher));
                 assertEquals(7, parser.readIntValue());
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -309,7 +309,7 @@ class Jackson2ParserTest {
                 assertEquals(id, parser.nextNameMatch(matcher, id));
                 assertEquals(7, parser.readIntValue());
                 assertEquals(NameMatcher.OBJECT_END, parser.nextNameMatch(matcher));
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -337,7 +337,7 @@ class Jackson2ParserTest {
                 assertEquals(ArrayList.class, value.get("items").getClass());
                 assertEquals(LinkedHashMap.class, ((List<?>) value.get("items")).get(1).getClass());
                 assertThrows(Exception.class, parser::peek);
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -376,7 +376,7 @@ class Jackson2ParserTest {
                     assertEquals(LocalDate.parse(date), parser.readLocalDate());
                     assertNull(parser.readLocalDate());
                     assertFalse(parser.nextElement());
-                    parser.end();
+                    parser.endDocument();
                 }
             }
         }
@@ -386,7 +386,7 @@ class Jackson2ParserTest {
             assertThrows(DateTimeParseException.class, parser::readLocalDate);
             assertThrows(IOException.class, parser::readLocalDate);
             assertFalse(parser.nextElement());
-            parser.end();
+            parser.endDocument();
         }
     }
 
@@ -404,7 +404,7 @@ class Jackson2ParserTest {
                 assertFalse(parser.readIfNull());
                 assertEquals(uuid, parser.readUuid());
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -418,7 +418,7 @@ class Jackson2ParserTest {
                 assertEquals("id", parser.nextName());
                 assertEquals(uuid, parser.readUuid());
                 assertNull(parser.nextName());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -447,7 +447,7 @@ class Jackson2ParserTest {
                 new JsonFactory().createParser(("\"" + text + "\"").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
             try {
                 assertEquals(java.util.UUID.fromString(text), parser.readUuid());
-                parser.end();
+                parser.endDocument();
 
             } finally {
                 parser.close();
@@ -470,7 +470,7 @@ class Jackson2ParserTest {
             assertEquals(ArrayList.class, array.getClass());
             assertEquals(LinkedHashMap.class, array.get(1).getClass());
             assertFalse(parser.nextElement());
-            parser.end();
+            parser.endDocument();
         } finally {
             parser.close();
         }
@@ -481,7 +481,7 @@ class Jackson2ParserTest {
             assertNull(nullParser.readRawObject(NodeConfig.DEFAULT));
             assertNull(nullParser.readRawArray(NodeConfig.DEFAULT));
             assertFalse(nullParser.nextElement());
-            nullParser.end();
+            nullParser.endDocument();
         } finally {
             nullParser.close();
         }
@@ -520,13 +520,13 @@ class Jackson2ParserTest {
                 assertEquals(expectedObject, value);
                 assertEquals(new ArrayList<>(expectedObject.keySet()),
                         new ArrayList<>(value.keySet()));
-                p.end();
+                p.endDocument();
             }
             try (Jackson2Parser p = parser(arrayJson.toString())) {
                 List<Object> value = p.readRawArray(NodeConfig.DEFAULT);
                 assertEquals(ArrayList.class, value.getClass());
                 assertEquals(expectedArray, value);
-                p.end();
+                p.endDocument();
             }
         }
 
@@ -536,7 +536,7 @@ class Jackson2ParserTest {
                     new ArrayList<>(value.keySet()));
             assertEquals(6, value.get("a"));
             assertEquals(2, ((List<?>) value.get("f")).size());
-            p.end();
+            p.endDocument();
         }
     }
 
@@ -605,7 +605,7 @@ class Jackson2ParserTest {
                 assertEquals(false, parser.readRaw(NodeConfig.DEFAULT));
 
                 assertFalse(parser.nextElement());
-                parser.end();
+                parser.endDocument();
             }
         }
     }

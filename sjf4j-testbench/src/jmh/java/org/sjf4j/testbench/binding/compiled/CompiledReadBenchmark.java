@@ -486,9 +486,9 @@ public class CompiledReadBenchmark {
     @Benchmark
     public Object jackson3_map_string_raw() throws IOException {
         try (StreamingParser parser = JACKSON3_RUNTIME.createParser(User.JSON_DATA)) {
-            parser.start();
+            parser.beginDocument();
             Map<String, Object> value = parser.readRawObject(NodeConfig.DEFAULT);
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }
@@ -496,9 +496,9 @@ public class CompiledReadBenchmark {
     @Benchmark
     public Object jackson3_map_utf8_raw() throws IOException {
         try (StreamingParser parser = JACKSON3_RUNTIME.createParser(JSON_UTF8)) {
-            parser.start();
+            parser.beginDocument();
             Map<String, Object> value = parser.readRawObject(NodeConfig.DEFAULT);
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }

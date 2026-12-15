@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Reads a single ISO date-time, including parser creation/start/end/close.
+ * Reads a single ISO date-time, including parser creation/beginDocument/endDocument/close.
  * Baseline is readString()+JDK parse; optimized is the backend's readLocalDateTime.
  * Fastjson2 keeps its pre-existing native parser; do not count it as a new win.
  */
@@ -61,9 +61,9 @@ public class LocalDateTimeBackendBenchmark {
     @Benchmark
     public LocalDateTime baseline() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             LocalDateTime value = LocalDateTime.parse(parser.readString());
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }
@@ -71,9 +71,9 @@ public class LocalDateTimeBackendBenchmark {
     @Benchmark
     public LocalDateTime optimized() throws IOException {
         try (StreamingParser parser = binder.createParser(json)) {
-            parser.start();
+            parser.beginDocument();
             LocalDateTime value = parser.readLocalDateTime();
-            parser.end();
+            parser.endDocument();
             return value;
         }
     }

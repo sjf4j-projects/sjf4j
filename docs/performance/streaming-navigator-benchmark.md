@@ -13,8 +13,9 @@ input traversal, result allocation and close are included.
 - Typed Compiled: full NATIVE_FIRST CompiledBinder + Compiled Node Navigator.
 - Streaming: Portable Streaming CompiledNavigator with fullScan=true.
 - Early: default fullScan=false, actual generated Get/Find; **different
-  document-consumption semantics** for duplicate names and malformed suffixes.
-  Report Full / Early separately from complete-document comparisons.
+  document-consumption semantics** for malformed suffixes. Both select
+  the first occurrence of named members. Report Full / Early separately
+  from complete-document comparisons.
 
 JMH trial setup checks all outputs against the expected fixture values.
 JSON only, six backends; YAML and byte/stream input measurements are separate

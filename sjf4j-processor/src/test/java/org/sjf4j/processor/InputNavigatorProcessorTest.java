@@ -78,17 +78,20 @@ class InputNavigatorProcessorTest {
             assertEquals(7, call(nav, "get", String.class, "{\"a\":[0,{\"n\":7},9]}"));
             for (String json : Arrays.asList("null", "[]", "{}", "{\"a\":null}",
                     "{\"a\":[0]}", "{\"a\":[0,{}]}", "{\"a\":[0,{\"n\":null}]}",
-                    "{\"a\":[0,{\"n\":7}],\"a\":[]}")) {
+                    "{\"a\":[],\"a\":[0,{\"n\":7}]}")) {
                 assertNull(call(nav, "get", String.class, json), json);
             }
-            assertEquals(8, call(nav, "get", String.class,
+            assertEquals(7, call(nav, "get", String.class,
                     "{\"a\":[0,{\"n\":7}],\"a\":[0,{\"n\":8}]}"));
+            assertEquals(7, call(nav, "get", String.class,
+                    "{\"a\":[0,{\"n\":7}],\"a\":[]}"));
             assertEquals(3, call(nav, "first", String.class, "[3,4]"));
-            assertEquals(false, call(nav, "flag", String.class, "{\"n\":true,\"n\":false}"));
+            assertEquals(true, call(nav, "flag", String.class, "{\"n\":true,\"n\":false}"));
             assertEquals(0L, call(nav, "number", String.class, "{\"n\":0}"));
             InvocationTargetException absent = assertThrows(InvocationTargetException.class,
-                    () -> call(nav, "number", String.class, "{\"n\":1,\"n\":null}"));
+                    () -> call(nav, "number", String.class, "{\"n\":null,\"n\":1}"));
             assertTrue(absent.getCause() instanceof org.sjf4j.exception.BindingException);
+            assertEquals(1L, call(nav, "number", String.class, "{\"n\":1,\"n\":null}"));
             for (String json : Arrays.asList("[]", "[null]", "[3,]", "[3] {}")) {
                 InvocationTargetException error = assertThrows(InvocationTargetException.class,
                         () -> call(nav, "first", String.class, json));

@@ -29,9 +29,9 @@ public final class Jackson2HandPojoReaderV1 {
     private Jackson2HandPojoReaderV1() {}
 
     public static User readUser(Jackson2Parser parser) throws IOException {
-        parser.start();
+        parser.beginDocument();
         if (!parser.beginObject()) {
-            parser.end();
+            parser.endDocument();
             return null;
         }
 
@@ -117,7 +117,7 @@ public final class Jackson2HandPojoReaderV1 {
             expected = field == expected && expected + 1 < 23
                     ? expected + 1 : NameMatcher.UNKNOWN;
         }
-        parser.end();
+        parser.endDocument();
         return user;
     }
 

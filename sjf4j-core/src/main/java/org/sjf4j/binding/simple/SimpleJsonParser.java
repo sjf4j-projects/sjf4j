@@ -65,7 +65,7 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     @Override
-    public void start() throws IOException {
+    public void beginDocument() throws IOException {
         if (inputClosed) throw new IOException("Stream closed");
     }
 
@@ -91,7 +91,7 @@ public final class SimpleJsonParser extends StreamingParser {
     }
 
     @Override
-    public void end() throws IOException {
+    public void endDocument() throws IOException {
         bufferedType = null;
         _skipWhitespace();
         int c = _peek();

@@ -56,10 +56,10 @@ public @interface CompiledNavigator {
 
     /**
      * Scan the entire serialized document instead of stopping when the query
-     * is decided. Full scanning checks document termination and uses the last
-     * occurrence of named members. The default uses the first occurrence,
-     * does not check unconsumed suffixes, and may read ahead from caller-owned
-     * inputs. Does not affect node navigation.
+     * is decided. Both modes select the first occurrence of named members.
+     * Full scanning checks document termination; the default does not check
+     * unconsumed suffixes. Both may read ahead from caller-owned inputs.
+     * Does not affect node navigation.
      */
     boolean fullScan() default false;
 
