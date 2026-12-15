@@ -12,12 +12,12 @@ input traversal, result allocation and close are included.
   Descendant Find (`$..name`). All three use the same fixture; Descendant
   returns every name in both users and padding as strings. Streaming Descendant
   materializes the raw subtree at the first Descendant (the document root here)
-  and executes compiled Node navigation.
+  and executes compiled Node navigation with fallback=true.
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
 - Streaming: Portable Streaming CompiledNavigator with fullScan=true.
 - Early: default fullScan=false, actual generated Get/Find; **different
-  document-consumption semantics** for malformed suffixes. Both select
-  the first occurrence of named members. Report Full / Early separately
+  document-consumption semantics** for malformed suffixes. Direct streaming
+  selects the first occurrence of named members. Report Full / Early separately
   from complete-document comparisons.
 
 The suite has 192 cases: 24 direct Get/Find and eight simple Descendant

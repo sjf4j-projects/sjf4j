@@ -2,8 +2,8 @@ package org.sjf4j.processor.path;
 
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Format;
-import org.sjf4j.path.PathSegment;
 import org.sjf4j.path.FilterExpr;
+import org.sjf4j.path.PathSegment;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.backend.BackendDescriptor;
 import org.sjf4j.processor.backend.BackendResolutionException;
@@ -18,8 +18,8 @@ import java.util.Collection;
 import java.util.Collections;
 
 /**
- * Compiles serialized-input paths independently of node navigation.
- * Produces a typed plan for direct portable traversal and terminal reads.
+ * Compiles serialized-input paths into a streaming prefix and, when enabled,
+ * a local raw Node suffix.
  */
 final class InputPathCompiler {
     private final CompilationContext context;
@@ -102,8 +102,8 @@ final class InputPathCompiler {
         }
 
         if (fallbackIndex >= 0 && !plan.allowFallback) {
-            error(plan, generated, "Streaming input selector " + segments[fallbackIndex]
-                    + " requires materialization; use @CompiledNavigator(fallback=true)");
+            error(plan, generated, "Streaming input path '" + plan.expression
+                    + "' requires materialization; use @CompiledNavigator(fallback=true)");
             return null;
         }
 

@@ -43,8 +43,7 @@ import java.lang.annotation.Target;
  * selection uses the first occurrence. Within a materialized subtree,
  * selection follows raw OBNT duplicate-key semantics. Both policies retain
  * the same selection semantics regardless of {@link CompiledNavigator#fullScan()}.
- * Unsupported
- * selectors fail at compile time regardless of fallback.</p>
+ * Unsupported selectors fail at compile time regardless of fallback.</p>
  *
  * <pre>{@code
  * @CompiledNavigator

@@ -116,7 +116,7 @@ final class NavigatorMethodAnalyzer {
                 }
             }
         }
-        return NavigatorPlan.input(method, operation.kind, path, params, fallback);
+        return NavigatorPlan.input(method, operation.kind, path, params, fallback, operation.expression);
     }
 
     private boolean supportedInput(TypeMirror type) {

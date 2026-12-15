@@ -716,9 +716,9 @@ ordinary nodes. Explicit `@Input` is also accepted for Reader and InputStream.
 `InputPathEmitter` generates direct Portable StreamingParser calls. Backend
 (default AUTO) and format (default JSON) are resolved together only for input
 methods; node-only interfaces never resolve them. JSON and YAML (SnakeYAML
-event parser) use the same Portable path emission. Get supports Name/nonnegative
-Index, String/int Param and non-root JSON Pointer. Dynamic int indexes
-must be nonnegative at runtime; null String keys match no member. Numeric Pointer tokens select object keys or
+event parser) use the same Portable path emission. Get directly streams Name,
+nonnegative Index, String/int Param and non-root JSON Pointer. Null String keys
+match no member. Numeric Pointer tokens select object keys or
 array indexes according to the input shape; "-" is an object key, never an
 array append during a read. Find accepts the root ($) as one terminal match,
 including explicit null according to the target type. Find also accepts single-target JSON Pointer and returns List<T> (raw List is Object, wildcard element types are
@@ -729,12 +729,12 @@ using the shared TypeCompiler and PortableReadEmitter, including recursive
 helpers and metadata.
 The Binder R matrix applies to terminal reads (including Scalar, POJO/JOJO,
 Creator, collections/maps/arrays, Optional, ValueCodec, OneOf and external
-nodes); runtime/raw boundaries are restricted to the selected subtree, never
-the whole input. Optional targets distinguish a missing path (Java null) from
+nodes). Terminal binding boundaries are restricted to selected subtrees;
+selector fallback may materialize the document root. Optional targets distinguish a missing path (Java null) from
 selected JSON null (empty Optional), preserving the node Get absence contract.
 Unselected subtrees are skipped, not materialized. By default fullScan=false:
 stop when the query is decided, without `endDocument()` or a guarantee of validating
-the unconsumed suffix. Named selection always uses the first occurrence,
+the unconsumed suffix. Direct streaming named selection uses the first occurrence,
 including a missing descendant; within a multi-match traversal, each child is
 consumed before proceeding to the next. fullScan=true retains complete-document
 consumption and `endDocument()`, without changing selection semantics.
@@ -742,7 +742,7 @@ Both modes close the parser without owning the input;
 backend read-ahead means the caller's input position is not a resume boundary.
 Missing or inapplicable traversal returns null; missing/null primitive results
 fail. Find returns an empty list when no branch matches; selected null is
-included using target binding semantics. Object Wildcard visits every member occurrence in input order,
+included using target binding semantics. Direct streaming Object Wildcard visits every member occurrence in input order,
 without deduplicating names. Malformed or incompatible selected values may
 fail immediately. Writes, Find dynamic selectors and
 Get root-only paths are compile-time errors even with fallback enabled.
@@ -753,11 +753,12 @@ subtree and the existing Node Find compiler emits the remaining traversal.
 Materialization requires fallback=true (default false); otherwise static selectors
 fail compilation with an opt-in diagnostic. Get negative indexes use the same
 local boundary; dynamic int indexes use it only when negative and fallback is
-enabled, otherwise negative runtime arguments fail. A predicate referencing the document root moves the boundary to the document
-root to preserve its context. Only compiled predicates are supported; runtime
-predicate fallback is not used. Outer streaming
-selectors still skip unrelated subtrees. Selected nodes are converted to the
-declared List element type using the shared raw binding conversion; Object
+enabled; otherwise negative runtime arguments fail. A predicate referencing
+the document root moves the boundary to the root to preserve its context.
+Only compiled predicates are supported; runtime predicate fallback is not used.
+Outer streaming selectors still skip unrelated subtrees. Selected nodes are
+converted to the declared return or List element type using shared raw binding
+conversion; Object
 results are returned directly. This preserves Node result order and uses
 raw OBNT duplicate-key semantics within the materialized subtree. Outside that
 boundary, streaming named selection uses the first occurrence and wildcards
