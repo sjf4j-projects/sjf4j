@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/jackson-at-benchmark.yml"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/JacksonAtBenchmark.java"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/JacksonPointerDiagnosticBenchmark.java"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBenchmark.java"
   workflow_dispatch:
     inputs:
@@ -79,6 +80,14 @@ jobs:
                       a,d = [c["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for c in cases]
                       print(f"| {s} | {p} | {q} | {x:.3f} | {y:.3f} | {x/y:.2f}x | {a:.0f} | {d:.0f} | {a/d:.2f}x |")
           PY
+      - name: Diagnostic - nested Pointer traversal
+        if: env.PROFILE == 'quick'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=build/performance/jackson-at
+          JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
+          java -jar "$JAR" '^org\.sjf4j\.testbench\.path\.JacksonPointerDiagnosticBenchmark\.' -t 1 -f 2 -wi 3 -i 3 -w 500ms -r 500ms -prof gc -foe true -rf json -rff "$OUT/pointer-diagnostic.json" 2>&1 | tee "$OUT/pointer-diagnostic.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
