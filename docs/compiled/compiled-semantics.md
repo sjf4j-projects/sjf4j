@@ -748,9 +748,7 @@ fail immediately. Writes, negative indexes, negative slice bounds, nonpositive
 slice steps, Union, Filter, Find dynamic selectors and
 Get root-only paths are compile-time errors even with fallback enabled.
 Find supports Name, nonnegative Index, Wildcard and forward Slice composed
-with multiple Descendant segments. A single Descendant with a scalar terminal
-uses direct streaming traversal and generated ordered result groups.
-For multiple Descendants or a non-scalar terminal, the first Descendant is
+with multiple Descendant segments. The first Descendant is
 the local materialization boundary: readRaw consumes that subtree and the
 existing Node Find compiler emits the remaining traversal. Outer streaming
 selectors still skip unrelated subtrees. Selected nodes are converted to the
@@ -758,7 +756,7 @@ declared List element type using the shared raw binding conversion; Object
 results are returned directly. This preserves Node result order and uses
 raw OBNT duplicate-key semantics within the materialized subtree. Outside that
 boundary, streaming named selection uses the first occurrence and wildcards
-visit each original member. A root-level complex Descendant necessarily
+visit each original member. A root-level Descendant necessarily
 materializes the document. There is no runtime path interpretation or Native
 navigator. Unsupported terminal types follow the shared TypeCompiler diagnostics.
 The node representation and modifier support matrices are unchanged.

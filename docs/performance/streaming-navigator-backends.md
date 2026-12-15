@@ -10,7 +10,9 @@ input traversal, result allocation and close are included.
   and a large ignored array of the same User shape before or after them.
 - Scalar Get (`$.users[2].name`), POJO Find (`$.users[*]`), and simple
   Descendant Find (`$..name`). All three use the same fixture; Descendant
-  returns every name in both users and padding as strings.
+  returns every name in both users and padding as strings. Streaming Descendant
+  materializes the raw subtree at the first Descendant (the document root here)
+  and executes compiled Node navigation.
 - Raw Runtime: full raw binding + Runtime JsonPath typed projection.
 - Streaming: Portable Streaming CompiledNavigator with fullScan=true.
 - Early: default fullScan=false, actual generated Get/Find; **different

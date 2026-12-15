@@ -271,8 +271,10 @@ public class StreamingFindByPathTest {
             assertEquals(JsonPath.parse("$..[0:2:1].name").find(root, String.class), paths.descendantSlice(nested));
             assertEquals(List.of("a", "b"), paths.descendantWildcard("[\"a\",\"b\"]"));
             assertEquals(List.of("outer-first", "deep", "outer-second"), paths.prefixedDescendant(nested));
-            assertEquals(List.of("first", "nested"), paths.descendantNames(
-                    "{\"name\":\"first\",\"name\":\"ignored\",\"child\":{\"name\":\"nested\"}}"));
+            String duplicates = "{\"name\":\"first\",\"name\":\"ignored\",\"child\":{\"name\":\"nested\"}}";
+            Object duplicateRoot = new SimpleJsonBinder().readNode(duplicates, Object.class);
+            assertEquals(JsonPath.parse("$..name").find(duplicateRoot, String.class),
+                    paths.descendantNames(duplicates));
             assertEquals(List.of(OptionalInt.empty(), OptionalInt.of(3)), paths.descendantAges(
                     "{\"child\":{\"age\":3},\"age\":null}"));
             assertEquals(List.of(), paths.descendantNames("null"));

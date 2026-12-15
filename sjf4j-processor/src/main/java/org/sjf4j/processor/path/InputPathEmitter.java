@@ -14,7 +14,7 @@ import javax.lang.model.element.VariableElement;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** Emits direct streaming traversal with compiled Node suffixes for complex descendants. */
+/** Emits direct streaming traversal with compiled Node suffixes at descendant boundaries. */
 final class InputPathEmitter {
     private final PortableReadEmitter reads;
     private final boolean fullScan;
@@ -38,11 +38,8 @@ final class InputPathEmitter {
             generated.addField(out -> out.line("private final " + plan.backend.binderType()
                     + " " + binder + " = new " + plan.backend.binderType() + "();"));
         }
-        if (plan.descendant >= 0) {
-            String helper = plan.nodeSuffix == null
-                    ? new InputDescendantEmitter(reads).register(plan, generated)
-                    : registerNodeSuffix(plan, generated);
-            descendants.put(plan, helper);
+        if (plan.nodeSuffix != null) {
+            descendants.put(plan, registerNodeSuffix(plan, generated));
         }
         generated.addMethod(out -> emitMethod(plan, out));
     }

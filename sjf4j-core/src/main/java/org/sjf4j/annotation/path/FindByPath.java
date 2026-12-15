@@ -31,10 +31,9 @@ import java.lang.annotation.Target;
  * Non-root JSON Pointer is supported for single-target lists.
  * JSONPath Name, nonnegative Index, Wildcard and forward
  * Slice (nonnegative bounds, positive step) selectors may be composed with
- * any number of Descendant segments. A single Descendant with a scalar
- * terminal uses direct streaming traversal. Multiple Descendants or a
- * non-scalar terminal materialize the subtree at the first Descendant as
- * raw OBNT and execute the remaining path with generated Node navigation.
+ * any number of Descendant segments. The first Descendant materializes its
+ * current subtree as raw OBNT and executes the remaining path with generated
+ * Node navigation.
  * Matches are bound to the List element type; missing branches contribute
  * no element and explicit null is decoded according to the target type.
  * Direct streaming wildcards visit every member occurrence and named

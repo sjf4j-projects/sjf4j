@@ -124,13 +124,13 @@ class InputNavigatorProcessorTest {
     }
 
     @Test
-    void complexDescendantReusesNodeTraversalAtLocalBoundary() throws Exception {
+    void descendantReusesNodeTraversalAtLocalBoundary() throws Exception {
         compile("SIMPLE",
                 "@FindByPath(\"$..name\") java.util.List<String> scalar(@Input String json);\n" +
                 "@FindByPath(\"$.books..name..title\") java.util.List<String> complex(@Input String json);\n" +
                 "@FindByPath(\"$.books..users\") java.util.List<Object> structured(@Input String json);", true);
         String generated = new String(Files.readAllBytes(dir.resolve("testcase/Paths_Impl.java")), StandardCharsets.UTF_8);
-        assertTrue(generated.contains("visitInputDescendant"), generated);
+        assertFalse(generated.contains("visitInputDescendant"), generated);
         assertTrue(generated.contains("findInputNode"), generated);
         assertTrue(generated.contains(".readRaw("), generated);
         assertTrue(generated.contains(".skip()"), generated);
@@ -138,6 +138,8 @@ class InputNavigatorProcessorTest {
         assertFalse(generated.contains("JsonPath.parse"), generated);
         try (URLClassLoader loader = loader()) {
             Object nav = implementation(loader);
+            assertEquals(Arrays.asList("A", "B"), call(nav, "scalar", String.class,
+                    "{\"child\":{\"name\":\"B\"},\"name\":\"A\"}"));
             assertEquals(Arrays.asList("A", "B"), call(nav, "complex", String.class,
                     "{\"ignored\":{\"name\":{\"title\":\"X\"}},\"books\":[{\"name\":{\"title\":\"A\"}},"
                             + "{\"name\":{\"title\":\"B\"}}]}"));

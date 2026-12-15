@@ -64,7 +64,6 @@ final class InputPathCompiler {
             return null;
         }
         int descendant = -1;
-        int descendantCount = 0;
         for (int i = 1; i < segments.length; i++) {
             PathSegment segment = segments[i];
             if (segment instanceof PathSegment.Index) {
@@ -83,7 +82,6 @@ final class InputPathCompiler {
                     return null;
                 }
                 if (descendant < 0) descendant = i;
-                descendantCount++;
             } else if (find && segment instanceof PathSegment.Wildcard) {
                 continue;
             } else if (find && segment instanceof PathSegment.Slice) {
@@ -132,20 +130,13 @@ final class InputPathCompiler {
                 target, plan.method, generated);
         if (value == null) return null;
         FindPlan nodeSuffix = null;
-        if (descendant >= 0 && (descendantCount > 1 || !scalarTarget(value))) {
+        if (descendant >= 0) {
             nodeSuffix = findCompiler.compileRawSuffix(plan.method, generated,
                     plan.expression, segments, descendant);
             if (nodeSuffix == null) return null;
         }
         return new InputPathPlan(plan.method, segments, descriptor, value, find,
                 plan.input.pathParameters, descendant, nodeSuffix);
-    }
-
-    private static boolean scalarTarget(TypePlan value) {
-        if (value.scalar() != null || value.kind() == TypePlan.Kind.ENUM) return true;
-        if (value.kind() == TypePlan.Kind.OPTIONAL) return scalarTarget(value.elementValue());
-        return value.kind() == TypePlan.Kind.VALUE_CODEC
-                && (value.codecRawScalar() != null || value.standardStringCodec() != null);
     }
 
     private void error(NavigatorPlan plan, GeneratedClass generated, String message) {
