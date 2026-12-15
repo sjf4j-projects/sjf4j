@@ -14,15 +14,17 @@ import javax.lang.model.element.VariableElement;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** Emits compiled streaming traversal; only selected structural results are materialized. */
+/** Emits direct streaming traversal with compiled Node suffixes for complex descendants. */
 final class InputPathEmitter {
     private final PortableReadEmitter reads;
     private final boolean fullScan;
+    private final FindEmitter find;
     private String binder;
     private final Map<InputPathPlan, String> descendants = new IdentityHashMap<>();
 
-    InputPathEmitter(CompilationContext context, TypeNames names, boolean fullScan) {
+    InputPathEmitter(CompilationContext context, TypeNames names, boolean fullScan, FindEmitter find) {
         this.fullScan = fullScan;
+        this.find = find;
         this.reads = new PortableReadEmitter(context, names, false);
     }
 
@@ -37,9 +39,34 @@ final class InputPathEmitter {
                     + " " + binder + " = new " + plan.backend.binderType() + "();"));
         }
         if (plan.descendant >= 0) {
-            descendants.put(plan, new InputDescendantEmitter(reads).register(plan, generated));
+            String helper = plan.nodeSuffix == null
+                    ? new InputDescendantEmitter(reads).register(plan, generated)
+                    : registerNodeSuffix(plan, generated);
+            descendants.put(plan, helper);
         }
         generated.addMethod(out -> emitMethod(plan, out));
+    }
+
+    private String registerNodeSuffix(InputPathPlan plan, GeneratedClass generated) {
+        String node = find.registerRaw(plan.nodeSuffix, generated);
+        String helper = generated.names().helperMethod("findInputFallback");
+        generated.addHelper(helper, out -> {
+            out.beginBlock("private void " + helper
+                    + "(org.sjf4j.binding.StreamingParser parser, java.util.List<" + plan.value.type()
+                    + "> result) throws java.io.IOException");
+            String raw = "parser.readRaw(" + reads.readConfigExpression() + ")";
+            if ("java.lang.Object".equals(plan.value.type().toString())) {
+                out.line(node + "(" + raw + ", result);");
+            } else {
+                out.line("java.util.ArrayList<Object> matches = new java.util.ArrayList<>();");
+                out.line(node + "(" + raw + ", matches);");
+                out.beginBlock("for (Object match : matches)");
+                out.line("result.add(" + reads.readRawExpression(plan.value, "match", out) + ");");
+                out.endBlock();
+            }
+            out.endBlock();
+        });
+        return helper;
     }
 
     private void emitMethod(InputPathPlan plan, JavaWriter out) {

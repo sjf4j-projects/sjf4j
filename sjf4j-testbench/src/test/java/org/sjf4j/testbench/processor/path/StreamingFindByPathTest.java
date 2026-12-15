@@ -311,14 +311,35 @@ public class StreamingFindByPathTest {
                             List.of(new User("A", OptionalInt.of(1))),
                             List.of(new User("B", OptionalInt.empty()))),
                     paths.descendantUserLists(userLists));
+
+            // Node selection order, not parser event order. The root users
+            // array is selected before descending into the earlier sibling.
+            String earlierNested = "{\"nested\":{\"users\":[{\"name\":\"B\",\"age\":2}]},"
+                    + "\"users\":[{\"name\":\"A\",\"age\":1}]}";
+            assertEquals(List.of(
+                            List.of(new User("A", OptionalInt.of(1))),
+                            List.of(new User("B", OptionalInt.of(2)))),
+                    paths.descendantUserLists(earlierNested));
+            String groups = "{\"ignored\":{\"users\":[{\"name\":\"ignored\"}]},"
+                    + "\"groups\":[{\"nested\":{\"users\":[{\"name\":\"B\",\"age\":2}]},"
+                    + "\"users\":[{\"name\":\"A\",\"age\":1}]},"
+                    + "{\"users\":[{\"name\":\"C\",\"age\":3}]}]}";
+            assertEquals(List.of(
+                            List.of(new User("A", OptionalInt.of(1))),
+                            List.of(new User("B", OptionalInt.of(2))),
+                            List.of(new User("C", OptionalInt.of(3)))),
+                    paths.groupUserLists(groups));
+            assertEquals(List.of(), paths.groupUserLists("{\"groups\":[null,1,{}]}"));
         }
     }
 
     @Test
-    void descendantObjectWildcardPreservesDuplicateMemberEvents() {
+    void descendantFallbackUsesRawDuplicateMemberSemantics() {
         Paths paths = CompiledInstances.create(SimplePaths.class);
-        assertEquals(Arrays.asList(Map.of("x", 2), 1, 2),
-                paths.descendantObjects("{\"a\":{\"x\":1,\"x\":2}}"));
+        String json = "{\"a\":{\"x\":1,\"x\":2}}";
+        Object raw = new SimpleJsonBinder().readNode(json, Object.class);
+        assertEquals(JsonPath.parse("$..*").find(raw, Object.class), paths.descendantObjects(json));
+        assertEquals(Arrays.asList(Map.of("x", 2), 2), paths.descendantObjects(json));
     }
 
     record User(String name, OptionalInt age) {}
@@ -339,6 +360,7 @@ public class StreamingFindByPathTest {
         @FindByPath("$..a..b") List<Map<String, Object>> multipleDescendantObjects(@Input String input);
         @FindByPath("$..*") List<Object> descendantObjects(@Input String input);
         @FindByPath("$..users") List<List<User>> descendantUserLists(@Input String input);
+        @FindByPath("$.groups[*]..users") List<List<User>> groupUserLists(@Input String input);
         @GetByPath("$.users[{index}][{key}]") String dynamicName(@Input String input, int index, String key);
         @GetByPath("$.byName[{org}].name") String dynamicReader(Reader input, String org);
         @GetByPath("$.users[{JsonType}].name") String dynamicBytes(@Input byte[] input, int JsonType);

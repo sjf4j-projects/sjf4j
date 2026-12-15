@@ -95,6 +95,19 @@ final class FindCompiler {
         }
     }
 
+    FindPlan compileRawSuffix(ExecutableElement method, GeneratedClass generated,
+                              String expression, PathSegment[] segments, int start) {
+        this.allowFallback = false;
+        this.rootType = types.objectType();
+        try {
+            FindPlan.Step traversal = compilePath(rootType, segments, start, rootType);
+            return new FindPlan(method, null, expression, rootType, traversal, needsAccess(traversal, false));
+        } catch (CompileFailure e) {
+            fail(method, generated, "@FindByPath path '" + expression + "': " + e.getMessage());
+            return null;
+        }
+    }
+
     private FindPlan.Step compilePath(TypeMirror owner, PathSegment[] segments, int index,
                                       TypeMirror resultType) {
         if (index == segments.length) {

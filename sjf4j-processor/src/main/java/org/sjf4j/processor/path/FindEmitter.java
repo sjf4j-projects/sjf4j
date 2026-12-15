@@ -36,6 +36,16 @@ final class FindEmitter {
     }
 
     void emit(FindPlan plan, GeneratedClass generated) {
+        emit(plan, generated, null);
+    }
+
+    String registerRaw(FindPlan plan, GeneratedClass generated) {
+        String helper = generated.names().helperMethod("findInputNode");
+        emit(plan, generated, helper);
+        return helper;
+    }
+
+    private void emit(FindPlan plan, GeneratedClass generated, String helper) {
         final Map<FindPlan.Step, String> filters = new IdentityHashMap<>();
         prepareFilters(plan.traversal, plan.expression, generated, filters, -1, -1);
 
@@ -45,6 +55,16 @@ final class FindEmitter {
             generated.addHelper(descendant.getValue(), out -> emitDescendantHelper(
                     out, plan, descendant.getKey(), descendant.getValue(),
                     filters, descendants));
+        }
+
+        if (helper != null) {
+            generated.addHelper(helper, out -> {
+                out.beginBlock("private void " + helper + "(Object root, java.util.List<Object> result)");
+                emitTraversal(out, plan, NameAllocator.forParameters("root", "result"),
+                        "root", "result", filters, descendants);
+                out.endBlock();
+            });
+            return;
         }
 
         generated.addMethod(out -> {
@@ -64,17 +84,23 @@ final class FindEmitter {
             out.line("java.util.ArrayList<" + JavaExpressions.boxedType(types, plan.elementType) + "> " + result +
                     " = new java.util.ArrayList<>();");
 
-            String access = "null";
-            if (plan.needsAccess) {
-                access = names.newName("access");
-                out.line("org.sjf4j.node.NodeWalker.Access " + access +
-                        " = new org.sjf4j.node.NodeWalker.Access();");
-            }
-            emitStep(out, names, plan.traversal, rootName, rootName, result,
-                    filters, descendants, access, true, null);
+            emitTraversal(out, plan, names, rootName, result, filters, descendants);
             out.line("return " + result + ";");
             out.endBlock();
         });
+    }
+
+    private void emitTraversal(JavaWriter out, FindPlan plan, NameAllocator names,
+                               String root, String result, Map<FindPlan.Step, String> filters,
+                               Map<FindPlan.Step, String> descendants) {
+        String access = "null";
+        if (plan.needsAccess) {
+            access = names.newName("access");
+            out.line("org.sjf4j.node.NodeWalker.Access " + access +
+                    " = new org.sjf4j.node.NodeWalker.Access();");
+        }
+        emitStep(out, names, plan.traversal, root, root, result,
+                filters, descendants, access, true, null);
     }
 
     private void collectDescendants(FindPlan.Step step, GeneratedClass generated,
@@ -97,7 +123,7 @@ final class FindEmitter {
                                       Map<FindPlan.Step, String> descendants) {
         String adapter = descendant.access == null ? null : descendant.access.externalAdapter();
         boolean bound = adapter == null;
-        String rootType = plan.root.asType().toString();
+        String rootType = plan.root == null ? "Object" : plan.root.asType().toString();
         String resultType = "java.util.List<" + JavaExpressions.boxedType(types, plan.elementType) + ">";
         String accessType = "org.sjf4j.node.NodeWalker.Access";
         if (bound) {

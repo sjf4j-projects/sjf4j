@@ -25,14 +25,17 @@ final class InputPathCompiler {
     private final Format format;
     private final Backend backend;
     private final TypeNames names;
+    private final FindCompiler findCompiler;
     private BackendDescriptor descriptor;
     private TypeCompiler types;
 
-    InputPathCompiler(CompilationContext context, Format format, Backend backend, TypeNames names) {
+    InputPathCompiler(CompilationContext context, Format format, Backend backend, TypeNames names,
+                      FindCompiler findCompiler) {
         this.context = context;
         this.format = format;
         this.backend = backend;
         this.names = names;
+        this.findCompiler = findCompiler;
     }
 
     Collection<TypePlan> helpers() {
@@ -61,6 +64,7 @@ final class InputPathCompiler {
             return null;
         }
         int descendant = -1;
+        int descendantCount = 0;
         for (int i = 1; i < segments.length; i++) {
             PathSegment segment = segments[i];
             if (segment instanceof PathSegment.Index) {
@@ -79,6 +83,7 @@ final class InputPathCompiler {
                     return null;
                 }
                 if (descendant < 0) descendant = i;
+                descendantCount++;
             } else if (find && segment instanceof PathSegment.Wildcard) {
                 continue;
             } else if (find && segment instanceof PathSegment.Slice) {
@@ -126,8 +131,21 @@ final class InputPathCompiler {
         TypePlan value = types.compile(TypePlan.Direction.READ_FROM,
                 target, plan.method, generated);
         if (value == null) return null;
+        FindPlan nodeSuffix = null;
+        if (descendant >= 0 && (descendantCount > 1 || !scalarTarget(value))) {
+            nodeSuffix = findCompiler.compileRawSuffix(plan.method, generated,
+                    plan.expression, segments, descendant);
+            if (nodeSuffix == null) return null;
+        }
         return new InputPathPlan(plan.method, segments, descriptor, value, find,
-                plan.input.pathParameters, descendant);
+                plan.input.pathParameters, descendant, nodeSuffix);
+    }
+
+    private static boolean scalarTarget(TypePlan value) {
+        if (value.scalar() != null || value.kind() == TypePlan.Kind.ENUM) return true;
+        if (value.kind() == TypePlan.Kind.OPTIONAL) return scalarTarget(value.elementValue());
+        return value.kind() == TypePlan.Kind.VALUE_CODEC
+                && (value.codecRawScalar() != null || value.standardStringCodec() != null);
     }
 
     private void error(NavigatorPlan plan, GeneratedClass generated, String message) {

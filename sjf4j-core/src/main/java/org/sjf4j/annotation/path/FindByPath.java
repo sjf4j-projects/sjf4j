@@ -31,16 +31,17 @@ import java.lang.annotation.Target;
  * Non-root JSON Pointer is supported for single-target lists.
  * JSONPath Name, nonnegative Index, Wildcard and forward
  * Slice (nonnegative bounds, positive step) selectors may be composed with
- * any number of Descendant segments. Generated continuation states share one
- * forward traversal and preserve the nested selection order.
- * Structural matches are materialized only when they are returned; the same
- * traversal observes their original member events, preserving duplicate-key
- * selection semantics without replaying the parser.
- * Each match is bound directly to the List element type. Missing branches
- * contribute no element; explicit null is decoded according to the target
- * type. Object wildcards follow input member order (including duplicate
- * occurrences); named selection uses the first occurrence regardless of
- * {@link CompiledNavigator#fullScan()}. Unsupported
+ * any number of Descendant segments. A single Descendant with a scalar
+ * terminal uses direct streaming traversal. Multiple Descendants or a
+ * non-scalar terminal materialize the subtree at the first Descendant as
+ * raw OBNT and execute the remaining path with generated Node navigation.
+ * Matches are bound to the List element type; missing branches contribute
+ * no element and explicit null is decoded according to the target type.
+ * Direct streaming wildcards visit every member occurrence and named
+ * selection uses the first occurrence. Within a materialized subtree,
+ * selection follows raw OBNT duplicate-key semantics. Both policies retain
+ * the same selection semantics regardless of {@link CompiledNavigator#fullScan()}.
+ * Unsupported
  * selectors fail at compile time regardless of fallback.</p>
  *
  * <pre>{@code
