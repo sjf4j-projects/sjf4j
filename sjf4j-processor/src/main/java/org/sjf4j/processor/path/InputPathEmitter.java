@@ -11,12 +11,15 @@ import org.sjf4j.processor.type.TypePlan;
 
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.element.VariableElement;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /** Emits direct logical streaming traversal; no runtime path or tree is created. */
 final class InputPathEmitter {
     private final PortableReadEmitter reads;
     private final boolean fullScan;
     private String binder;
+    private final Map<InputPathPlan, String> descendants = new IdentityHashMap<>();
 
     InputPathEmitter(CompilationContext context, TypeNames names, boolean fullScan) {
         this.fullScan = fullScan;
@@ -32,6 +35,9 @@ final class InputPathEmitter {
             binder = generated.names().field("inputBinder");
             generated.addField(out -> out.line("private final " + plan.backend.binderType()
                     + " " + binder + " = new " + plan.backend.binderType() + "();"));
+        }
+        if (plan.descendant >= 0) {
+            descendants.put(plan, new InputDescendantEmitter(reads).register(plan, generated));
         }
         generated.addMethod(out -> emitMethod(plan, out));
     }
@@ -123,6 +129,10 @@ final class InputPathEmitter {
             return;
         }
         PathSegment segment = plan.segments[depth];
+        if (segment instanceof PathSegment.Descendant) {
+            out.line(descendants.get(plan) + "(" + parser + ", " + result + ");");
+            return;
+        }
         if (segment instanceof PathSegment.Wildcard) {
             emitWildcard(out, plan, depth, parser, result, names);
             return;

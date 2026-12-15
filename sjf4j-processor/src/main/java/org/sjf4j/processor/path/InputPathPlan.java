@@ -15,16 +15,18 @@ final class InputPathPlan {
     final BackendDescriptor backend;
     final TypePlan value;
     final boolean find;
+    final int descendant;
     final Map<String, VariableElement> pathParameters;
 
     InputPathPlan(ExecutableElement method, PathSegment[] segments,
                   BackendDescriptor backend, TypePlan value, boolean find,
-                  Map<String, VariableElement> pathParameters) {
+                  Map<String, VariableElement> pathParameters, int descendant) {
         this.method = method;
         this.segments = segments;
         this.backend = backend;
         this.value = value;
         this.find = find;
+        this.descendant = descendant;
         this.pathParameters = pathParameters;
     }
 }

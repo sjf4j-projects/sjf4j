@@ -249,10 +249,57 @@ public class StreamingFindByPathTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backends")
+    void descendantsPreserveSelectorOrderAndOverlappingContinuations(Class<? extends Paths> type) {
+        String nested = """
+                {"early":{"users":[{"name":"inner-first"}]},
+                 "users":[{"users":[{"name":"deep"}],"name":"outer-first"},
+                          {"name":"outer-second"}],
+                 "name":"root","later":{"name":null}}
+                """;
+        Object root = new SimpleJsonBinder().readNode(nested, Object.class);
+        for (Class<? extends Paths> policy : List.of(type, fullScanType(type))) {
+            Paths paths = CompiledInstances.create(policy);
+            assertEquals(Arrays.asList("root", "inner-first", "outer-first", "deep", "outer-second", null),
+                    paths.descendantNames(nested));
+            assertEquals(List.of("outer-first", "outer-second", "inner-first", "deep"),
+                    paths.descendantUsers(nested));
+            assertEquals(JsonPath.parse("$..name").find(root, String.class), paths.descendantNames(nested));
+            assertEquals(JsonPath.parse("$..users[*].name").find(root, String.class), paths.descendantUsers(nested));
+            assertEquals(JsonPath.parse("$..[0].name").find(root, String.class), paths.descendantIndex(nested));
+            assertEquals(JsonPath.parse("$..[0:2:1].name").find(root, String.class), paths.descendantSlice(nested));
+            assertEquals(List.of("a", "b"), paths.descendantWildcard("[\"a\",\"b\"]"));
+            assertEquals(List.of("outer-first", "deep", "outer-second"), paths.prefixedDescendant(nested));
+            assertEquals(List.of("first", "nested"), paths.descendantNames(
+                    "{\"name\":\"first\",\"name\":\"ignored\",\"child\":{\"name\":\"nested\"}}"));
+            assertEquals(List.of(OptionalInt.empty(), OptionalInt.of(3)), paths.descendantAges(
+                    "{\"child\":{\"age\":3},\"age\":null}"));
+            assertEquals(List.of(), paths.descendantNames("null"));
+            assertEquals(List.of(), paths.descendantNames("[0,1]"));
+            assertThrows(NodeException.class, () -> paths.descendantNames("{\"name\":{}}"));
+            assertThrows(NodeException.class, () -> paths.descendantNames("{\"name\":\"a\",\"tail\":[1,"));
+            assertEquals(paths.descendantNames(nested), paths.descendantNames(new StringReader(nested)));
+            assertEquals(paths.descendantNames(nested), paths.descendantNames(nested.getBytes(StandardCharsets.UTF_8)));
+            assertEquals(paths.descendantNames(nested), paths.descendantNames(
+                    new ByteArrayInputStream(nested.getBytes(StandardCharsets.UTF_8))));
+        }
+    }
+
     record User(String name, OptionalInt age) {}
     record Envelope(List<User> users) {}
 
     interface Paths {
+        @FindByPath("$..name") List<String> descendantNames(@Input String input);
+        @FindByPath("$..name") List<String> descendantNames(@Input byte[] input);
+        @FindByPath("$..name") List<String> descendantNames(Reader input);
+        @FindByPath("$..name") List<String> descendantNames(InputStream input);
+        @FindByPath("$..users[*].name") List<String> descendantUsers(@Input String input);
+        @FindByPath("$..[0].name") List<String> descendantIndex(@Input String input);
+        @FindByPath("$..[0:2:1].name") List<String> descendantSlice(@Input String input);
+        @FindByPath("$..*") List<String> descendantWildcard(@Input String input);
+        @FindByPath("$.users..name") List<String> prefixedDescendant(@Input String input);
+        @FindByPath("$..age") List<OptionalInt> descendantAges(@Input String input);
         @GetByPath("$.users[{index}][{key}]") String dynamicName(@Input String input, int index, String key);
         @GetByPath("$.byName[{org}].name") String dynamicReader(Reader input, String org);
         @GetByPath("$.users[{JsonType}].name") String dynamicBytes(@Input byte[] input, int JsonType);

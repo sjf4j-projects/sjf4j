@@ -745,8 +745,19 @@ fail. Find returns an empty list when no branch matches; selected null is
 included using target binding semantics. Object Wildcard visits every member occurrence in input order,
 without deduplicating names. Malformed or incompatible selected values may
 fail immediately. Writes, negative indexes, negative slice bounds, nonpositive
-slice steps, Union, Filter, Descendant, Find dynamic selectors and
+slice steps, Union, Filter, Find dynamic selectors and
 Get root-only paths are compile-time errors even with fallback enabled.
+Find supports one Descendant composed with Name, nonnegative Index, Wildcard
+and forward Slice when the terminal binding plan is scalar (including enum,
+scalar Optional and statically known scalar ValueCodec). Generated recursive
+traversal propagates overlapping suffix continuations on the same cursor;
+each scalar is consumed once. Result groups preserve current-container
+selection before descendant selections, including when the selected member
+appears late. Groups contain bound results only, not input nodes. Named
+selectors retain first-occurrence semantics per continuation. A selected
+container fails explicitly; multiple Descendants and non-scalar binding
+targets are compile-time errors. No replay, raw subtree materialization,
+runtime path interpretation or whole-tree fallback is introduced.
 Unsupported terminal types follow the shared TypeCompiler diagnostics.
 There is no whole-tree fallback, runtime path interpretation or Native navigator.
 The node representation and modifier support matrices are unchanged.

@@ -142,7 +142,8 @@ class InputNavigatorProcessorTest {
                 "@FindByPath(\"$.users[:2:-1]\") java.util.List<String> reverseSlice(@Input String json);\n" +
                 "@FindByPath(\"$.users[:2:0]\") java.util.List<String> zeroSlice(@Input String json);\n" +
                 "@FindByPath(\"$.users[0,1]\") java.util.List<String> union(@Input String json);\n" +
-                "@FindByPath(\"$..name\") java.util.List<String> descendant(@Input String json);\n" +
+                "@FindByPath(\"$..name\") java.util.List<Object> descendant(@Input String json);\n" +
+                "@FindByPath(\"$..a..name\") java.util.List<String> multipleDescendant(@Input String json);\n" +
                 "@GetByPath(\"$.users[-1]\") String negative(@Input String json);\n" +
                 "@GetByPath(\"$.users[*]\") String wildcard(@Input String json);\n" +
                 "@GetByPath(\"$\" ) String root(@Input String json);\n" +
@@ -160,7 +161,9 @@ class InputNavigatorProcessorTest {
                 "Streaming input @FindByPath return List element type is not writable",
                 "Streaming input slices require nonnegative bounds and a positive step",
                 "slice step cannot be 0",
-                "Streaming input @FindByPath supports only Name, nonnegative Index, Wildcard and forward Slice paths",
+                "Streaming input @FindByPath supports only Name, nonnegative Index, Wildcard, forward Slice and Descendant paths",
+                "Streaming input Descendant requires a scalar binding target",
+                "Streaming input supports only one Descendant with a following selector",
                 "Streaming input does not support negative array indexes",
                 "Streaming input supports only Name and nonnegative Index paths",
                 "Streaming input requires a non-root path")) {
@@ -218,12 +221,13 @@ class InputNavigatorProcessorTest {
                 @CompiledNavigator(backend=Backend.SIMPLE, fallback=true)
                 public interface Unsupported {
                     @FindByPath("$.users[?(@.age > 1)]") List<Object> filter(@Input String json);
-                    @FindByPath("$..name") List<String> descendant(@Input String json);
+                    @FindByPath("$..name") List<Object> descendant(@Input String json);
                     @FindByPath("$[{index}]") List<Object> param(@Input String json);
                 }
                 """));
         assertFalse(result.success);
         assertTrue(result.diagnostics().contains("Streaming input @FindByPath supports only Name"), result.diagnostics());
+        assertTrue(result.diagnostics().contains("Streaming input Descendant requires a scalar binding target"), result.diagnostics());
     }
 
     @Test
