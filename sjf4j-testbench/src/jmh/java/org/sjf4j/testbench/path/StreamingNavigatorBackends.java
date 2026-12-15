@@ -2,8 +2,6 @@ package org.sjf4j.testbench.path;
 
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
-import org.sjf4j.NodeConfig;
-import org.sjf4j.TypeReference;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Input;
 import org.sjf4j.annotation.binding.CompiledBinder;
@@ -13,7 +11,6 @@ import org.sjf4j.annotation.path.FindByPath;
 import org.sjf4j.annotation.path.GetByPath;
 import org.sjf4j.binding.Binder;
 import org.sjf4j.path.JsonPath;
-import org.sjf4j.node.NodeMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -36,10 +33,10 @@ public class StreamingNavigatorBackends {
     private static final String FIND_USERS = "$.users[*]";
     private static final String FIND_DESCENDANT_NAMES = "$..users..name";
     private static final String FIND_DESCENDANT_USERS = "$..users";
-    private static final TypeReference<List<User>> USER_LIST_TYPE = new TypeReference<>() {};
 
     public record User(int id, String name, List<String> tags) {}
     public record Root(List<User> users, List<User> padding) {}
+    public record RawRoot(List<Object> users, List<Object> padding) {}
 
     public interface InputPaths {
         @GetByPath(GET_NAME) String name(@Input String json);
@@ -47,7 +44,7 @@ public class StreamingNavigatorBackends {
         @FindByPath(FIND_NAMES) List<String> names(@Input String json);
         @FindByPath(FIND_USERS) List<User> users(@Input String json);
         @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(@Input String json);
-        @FindByPath(FIND_DESCENDANT_USERS) List<List<User>> descendantUsers(@Input String json);
+        @FindByPath(FIND_DESCENDANT_USERS) List<Object> descendantUsers(@Input String json);
     }
 
     public interface RootRead {
@@ -61,7 +58,15 @@ public class StreamingNavigatorBackends {
         @FindByPath(FIND_NAMES) List<String> names(Root root);
         @FindByPath(FIND_USERS) List<User> users(Root root);
         @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(Root root);
-        @FindByPath(FIND_DESCENDANT_USERS) List<List<User>> descendantUsers(Root root);
+    }
+
+    @CompiledNavigator
+    public interface RawNodePaths {
+        @FindByPath(FIND_DESCENDANT_USERS) List<Object> descendantUsers(RawRoot root);
+    }
+
+    public interface RawRootRead {
+        @Read RawRoot read(String json);
     }
 
     @CompiledNavigator(backend = Backend.JACKSON2, fullScan = true)
@@ -72,6 +77,8 @@ public class StreamingNavigatorBackends {
 
     @CompiledBinder(backend = Backend.JACKSON2)
     public interface JACKSON2Read extends RootRead {}
+    @CompiledBinder(backend = Backend.JACKSON2)
+    public interface JACKSON2RawRead extends RawRootRead {}
 
     @CompiledNavigator(backend = Backend.JACKSON3, fullScan = true)
     public interface JACKSON3Paths extends InputPaths {}
@@ -81,6 +88,8 @@ public class StreamingNavigatorBackends {
 
     @CompiledBinder(backend = Backend.JACKSON3)
     public interface JACKSON3Read extends RootRead {}
+    @CompiledBinder(backend = Backend.JACKSON3)
+    public interface JACKSON3RawRead extends RawRootRead {}
 
     @CompiledNavigator(backend = Backend.FASTJSON2, fullScan = true)
     public interface FASTJSON2Paths extends InputPaths {}
@@ -90,6 +99,8 @@ public class StreamingNavigatorBackends {
 
     @CompiledBinder(backend = Backend.FASTJSON2)
     public interface FASTJSON2Read extends RootRead {}
+    @CompiledBinder(backend = Backend.FASTJSON2)
+    public interface FASTJSON2RawRead extends RawRootRead {}
 
     @CompiledNavigator(backend = Backend.GSON, fullScan = true)
     public interface GSONPaths extends InputPaths {}
@@ -99,6 +110,8 @@ public class StreamingNavigatorBackends {
 
     @CompiledBinder(backend = Backend.GSON)
     public interface GSONRead extends RootRead {}
+    @CompiledBinder(backend = Backend.GSON)
+    public interface GSONRawRead extends RawRootRead {}
 
     @CompiledNavigator(backend = Backend.JSONP, fullScan = true)
     public interface JSONPPaths extends InputPaths {}
@@ -108,6 +121,8 @@ public class StreamingNavigatorBackends {
 
     @CompiledBinder(backend = Backend.JSONP)
     public interface JSONPRead extends RootRead {}
+    @CompiledBinder(backend = Backend.JSONP)
+    public interface JSONPRawRead extends RawRootRead {}
 
     @CompiledNavigator(backend = Backend.SIMPLE, fullScan = true)
     public interface SIMPLEPaths extends InputPaths {}
@@ -117,6 +132,8 @@ public class StreamingNavigatorBackends {
 
     @CompiledBinder(backend = Backend.SIMPLE)
     public interface SIMPLERead extends RootRead {}
+    @CompiledBinder(backend = Backend.SIMPLE)
+    public interface SIMPLERawRead extends RawRootRead {}
 
     @State(Scope.Thread)
     public static class Data {
@@ -135,6 +152,8 @@ public class StreamingNavigatorBackends {
         InputPaths streaming;
         InputPaths early;
         NodePaths node;
+        RawNodePaths rawNode;
+        RawRootRead rawCompiled;
         JsonPath getName, getUser, findNames, findUsers, findDescendantNames, findDescendantUsers;
 
         @Setup(Level.Trial)
@@ -145,40 +164,47 @@ public class StreamingNavigatorBackends {
                     streaming = CompiledInstances.create(JACKSON2Paths.class);
                     early = CompiledInstances.create(JACKSON2EarlyPaths.class);
                     compiled = CompiledInstances.create(JACKSON2Read.class);
+                    rawCompiled = CompiledInstances.create(JACKSON2RawRead.class);
                 }
                 case "JACKSON3" -> {
                     binder = new org.sjf4j.backend.jackson3.binding.Jackson3Binder();
                     streaming = CompiledInstances.create(JACKSON3Paths.class);
                     early = CompiledInstances.create(JACKSON3EarlyPaths.class);
                     compiled = CompiledInstances.create(JACKSON3Read.class);
+                    rawCompiled = CompiledInstances.create(JACKSON3RawRead.class);
                 }
                 case "FASTJSON2" -> {
                     binder = new org.sjf4j.backend.fastjson2.binding.Fastjson2Binder();
                     streaming = CompiledInstances.create(FASTJSON2Paths.class);
                     early = CompiledInstances.create(FASTJSON2EarlyPaths.class);
                     compiled = CompiledInstances.create(FASTJSON2Read.class);
+                    rawCompiled = CompiledInstances.create(FASTJSON2RawRead.class);
                 }
                 case "GSON" -> {
                     binder = new org.sjf4j.backend.gson.binding.GsonBinder();
                     streaming = CompiledInstances.create(GSONPaths.class);
                     early = CompiledInstances.create(GSONEarlyPaths.class);
                     compiled = CompiledInstances.create(GSONRead.class);
+                    rawCompiled = CompiledInstances.create(GSONRawRead.class);
                 }
                 case "JSONP" -> {
                     binder = new org.sjf4j.backend.jsonp.binding.JsonpBinder();
                     streaming = CompiledInstances.create(JSONPPaths.class);
                     early = CompiledInstances.create(JSONPEarlyPaths.class);
                     compiled = CompiledInstances.create(JSONPRead.class);
+                    rawCompiled = CompiledInstances.create(JSONPRawRead.class);
                 }
                 case "SIMPLE" -> {
                     binder = new org.sjf4j.binding.simple.SimpleJsonBinder();
                     streaming = CompiledInstances.create(SIMPLEPaths.class);
                     early = CompiledInstances.create(SIMPLEEarlyPaths.class);
                     compiled = CompiledInstances.create(SIMPLERead.class);
+                    rawCompiled = CompiledInstances.create(SIMPLERawRead.class);
                 }
                 default -> throw new IllegalArgumentException(backend);
             }
             node = CompiledInstances.create(NodePaths.class);
+            rawNode = CompiledInstances.create(RawNodePaths.class);
             getName = JsonPath.parse(GET_NAME);
             getUser = JsonPath.parse(GET_USER);
             findNames = JsonPath.parse(FIND_NAMES);
@@ -225,7 +251,8 @@ public class StreamingNavigatorBackends {
                     b.descendant_names_streaming(this), b.descendant_names_early(this))) {
                 require(names, actual);
             }
-            List<List<User>> descendantUsers = List.of(users);
+            List<Object> descendantUsers = findDescendantUsers.find(
+                    binder.readNode(json, Object.class), Object.class);
             for (Object actual : List.of(b.descendant_users_raw_runtime(this),
                     b.descendant_users_typed_runtime(this), b.descendant_users_typed_compiled(this),
                     b.descendant_users_streaming(this), b.descendant_users_early(this))) {
@@ -338,31 +365,20 @@ public class StreamingNavigatorBackends {
         return d.early.descendantNames(d.json);
     }
 
-    @Benchmark public List<List<User>> descendant_users_raw_runtime(Data d) {
-        List<Object> raw = d.findDescendantUsers.find(d.binder.readNode(d.json, Object.class), Object.class);
-        return convertUserLists(raw);
+    @Benchmark public List<Object> descendant_users_raw_runtime(Data d) {
+        return d.findDescendantUsers.find(d.binder.readNode(d.json, Object.class), Object.class);
     }
-    @Benchmark public List<List<User>> descendant_users_typed_runtime(Data d) {
-        return d.node.descendantUsers((Root) d.binder.readNode(d.json, Root.class));
+    @Benchmark public List<Object> descendant_users_typed_runtime(Data d) {
+        return d.rawNode.descendantUsers((RawRoot) d.binder.readNode(d.json, RawRoot.class));
     }
-    @Benchmark public List<List<User>> descendant_users_typed_compiled(Data d) {
-        return d.node.descendantUsers(d.compiled.read(d.json));
+    @Benchmark public List<Object> descendant_users_typed_compiled(Data d) {
+        return d.rawNode.descendantUsers(d.rawCompiled.read(d.json));
     }
-    @Benchmark public List<List<User>> descendant_users_streaming(Data d) {
+    @Benchmark public List<Object> descendant_users_streaming(Data d) {
         return d.streaming.descendantUsers(d.json);
     }
-    @Benchmark public List<List<User>> descendant_users_early(Data d) {
+    @Benchmark public List<Object> descendant_users_early(Data d) {
         return d.early.descendantUsers(d.json);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<List<User>> convertUserLists(List<Object> values) {
-        List<List<User>> result = new ArrayList<>(values.size());
-        for (Object value : values) {
-            result.add((List<User>) NodeMapper.convert(
-                    value, USER_LIST_TYPE.getType(), false, NodeConfig.DEFAULT));
-        }
-        return result;
     }
 
 
