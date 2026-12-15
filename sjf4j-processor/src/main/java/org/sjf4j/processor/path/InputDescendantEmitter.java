@@ -227,7 +227,7 @@ final class InputDescendantEmitter {
 
         out.line("org.sjf4j.JsonType shape = parser.peek();");
         out.beginBlock("if (!terminalGroups.isEmpty() && (shape.isObject() || shape.isArray()) && "
-                + scalarTarget(plan.value));
+                + scalarTarget(plan.value) + ")");
         out.line("throw new org.sjf4j.exception.BindingException("
                 + JavaWriter.stringLiteral("Streaming Descendant requires a scalar selected value") + ");");
         out.endBlock();
