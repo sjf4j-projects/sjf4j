@@ -122,7 +122,7 @@ final class OfficialRuntimeSuiteLayoutTest {
         assertFalse(log.contains("JSON Schema Runtime"));
         assertFalse(log.contains("[REQUIRED"));
         assertTrue(log.contains("[OPTIONAL DRAFT_2020_12] optional/content.json"));
-        assertTrue(log.contains("[OPTIONAL] optional/invalid.json"));
+        assertTrue(log.contains("[OPTIONAL DRAFT_2020_12] optional/invalid.json"));
         assertFalse(log.contains("passing.json"));
         assertFalse(log.contains("ignored.json"));
         assertFalse(log.contains("format.json"));
