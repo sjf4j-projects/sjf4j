@@ -2,8 +2,8 @@
 
 SJF4J Compiled Streaming Navigator versus **Jackson 2** for end-to-end
 JSON Pointer Get from serialized JSON. This suite measures parser creation,
-navigation, result materialization and parser close. It does not measure
-lookup on a prebuilt tree.
+navigation, result materialization and parser close. Each call starts with
+a JSON String.
 
 The workload is
 [`StreamingGetBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingGetBenchmark.java).
@@ -16,10 +16,10 @@ For cross-backend Get/Find comparisons, see
 
 | Component | Version | Role |
 | --- | --- | --- |
-| Jackson 2 Databind | `2.22.4` | JsonNode and ObjectReader baselines; Jackson 2 parser backend |
+| Jackson 2 Databind | `2.22.4` | JsonNode and ObjectReader baselines, Jackson 2 parser backend |
 | JMH | `1.37` | Benchmark harness |
 
-Versions are from the [benchmark source commit](https://github.com/sjf4j-projects/sjf4j/commit/9826d0eacce0e7252432edc2fb433bc0a151e74d).
+Versions are from the [benchmark source commit](https://github.com/sjf4j-projects/sjf4j/commit/71d65e0acb500105e796a9fd01a53e49c7a9dce0).
 
 ## Workload
 
@@ -49,9 +49,8 @@ results before measurement.
 | SJF4J Early | Generated Portable Streaming Navigator with Jackson 2 backend and default `fullScan=false` |
 
 Reader.at is the like-for-like streaming reference. Both it and SJF4J
-may stop after the selected value; neither needs to materialize the entire
-document. Tree measures the cost of full-tree materialization plus lookup,
-not just JSON Pointer evaluation. The fixtures have unique member names
+can stop after reading the selected value. Tree includes full-document
+materialization and lookup. The fixtures have unique member names
 and an existing target of the declared type. Missing targets, coercion
 and malformed trailing content may have different semantics.
 
@@ -113,109 +112,102 @@ User user = paths.user(json);
 
 ### Results — v1.5.5-SNAPSHOT (2026-12-15)
 
-**Full JMH · Temurin 25.0.5.1+2-LTS · 3 independent forks · Best 2 Mean.**
-All 48 cases completed successfully in
-[GitHub Actions run #49459955056](https://github.com/sjf4j-projects/sjf4j/actions/runs/49459955056).
-Latency below is recalculated from the artifact's original JMH JSON fork
-data using the standard Best 2 Mean policy.
+**Full JMH · Intel Xeon 6975P-C · Temurin 25.0.5.1+2-LTS · Best 2 Mean.**
+All 48 cases completed in [GitHub Actions run #49577150700](https://github.com/sjf4j-projects/sjf4j/actions/runs/49577150700).
+The [Full report](streaming-get/2026-12-15-v1.5.5-snapshot.md)
+includes the three fork means, original JMH scores and allocation for each case.
 
 #### Latency (µs/op, lower is better)
 
-Ratios = Jackson latency / SJF4J Early latency. Above 1× means SJF4J is faster.
-Ratios use unrounded scores.
+Each ratio divides Jackson latency by SJF4J Early latency using unrounded
+scores. Above 1x means SJF4J is faster. Reader.at is the streaming comparison.
 
 **10 KiB**
 
 | Position | Query | Jackson Tree | Jackson Reader.at | SJF4J Early | Tree / Early | Reader / Early |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Head | Name | 39.736 | 1.025 | 0.987 | 40.270× | 1.039× |
-| Head | User | 41.111 | 1.406 | 1.176 | 34.955× | 1.195× |
-| Head | Nested Name | 41.613 | 3.924 | 3.805 | 10.938× | 1.031× |
-| Head | Nested User | 42.821 | 4.402 | 4.094 | 10.459× | 1.075× |
-| Tail | Name | 39.325 | 20.053 | 20.707 | 1.899× | 0.968× |
-| Tail | User | 39.339 | 20.832 | 20.358 | 1.932× | 1.023× |
-| Tail | Nested Name | 40.956 | 21.622 | 21.523 | 1.903× | 1.005× |
-| Tail | Nested User | 39.883 | 22.598 | 22.195 | 1.797× | 1.018× |
+| Head | Name | 24.374 | 0.620 | 0.565 | 43.140x | 1.098x |
+| Head | User | 25.034 | 0.782 | 0.692 | 36.188x | 1.130x |
+| Head | Nested Name | 26.178 | 2.589 | 2.508 | 10.438x | 1.032x |
+| Head | Nested User | 26.337 | 2.823 | 2.675 | 9.844x | 1.055x |
+| Tail | Name | 24.804 | 13.032 | 13.064 | 1.899x | 0.998x |
+| Tail | User | 24.782 | 13.280 | 13.045 | 1.900x | 1.018x |
+| Tail | Nested Name | 25.548 | 13.943 | 13.854 | 1.844x | 1.006x |
+| Tail | Nested User | 25.902 | 14.183 | 14.092 | 1.838x | 1.006x |
 
 **1 MiB (1024 KiB)**
 
 | Position | Query | Jackson Tree | Jackson Reader.at | SJF4J Early | Tree / Early | Reader / Early |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Head | Name | 3,896.030 | 0.888 | 0.783 | 4,976.620× | 1.135× |
-| Head | User | 3,937.843 | 1.210 | 1.018 | 3,867.252× | 1.188× |
-| Head | Nested Name | 3,848.250 | 4.098 | 3.922 | 981.291× | 1.045× |
-| Head | Nested User | 3,860.678 | 4.372 | 4.187 | 922.056× | 1.044× |
-| Tail | Name | 3,884.390 | 2,388.675 | 2,375.480 | 1.635× | 1.006× |
-| Tail | User | 4,089.430 | 2,329.879 | 2,353.648 | 1.737× | 0.990× |
-| Tail | Nested Name | 3,920.988 | 2,364.095 | 2,400.630 | 1.633× | 0.985× |
-| Tail | Nested User | 4,002.385 | 2,342.910 | 2,356.008 | 1.699× | 0.994× |
+| Head | Name | 2,651.031 | 0.577 | 0.537 | 4,939.834x | 1.075x |
+| Head | User | 2,566.335 | 0.781 | 0.657 | 3,905.442x | 1.188x |
+| Head | Nested Name | 2,674.490 | 2.578 | 2.500 | 1,069.839x | 1.031x |
+| Head | Nested User | 2,524.014 | 2.937 | 2.647 | 953.409x | 1.109x |
+| Tail | Name | 2,506.591 | 1,599.099 | 1,567.460 | 1.599x | 1.020x |
+| Tail | User | 2,514.199 | 1,599.675 | 1,553.781 | 1.618x | 1.030x |
+| Tail | Nested Name | 2,568.417 | 1,586.166 | 1,577.817 | 1.628x | 1.005x |
+| Tail | Nested User | 2,596.581 | 1,628.118 | 1,561.320 | 1.663x | 1.043x |
 
 #### Allocation (B/op, lower is better)
 
-Untrimmed JMH `gc.alloc.rate.norm`. Ratios compare allocated bytes, not
-latency or peak memory. Ratios use unrounded scores.
+Each ratio divides Jackson B/op by SJF4J Early B/op using the unrounded
+JMH `gc.alloc.rate.norm` score across all forks. Above 1x means SJF4J
+allocates fewer bytes per operation. Input construction is excluded.
 
 **10 KiB**
 
 | Position | Query | Jackson Tree | Jackson Reader.at | SJF4J Early | Tree / Early | Reader / Early |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Head | Name | 77,528 | 1,072 | 800 | 96.91× | 1.34× |
-| Head | User | 78,088 | 1,491 | 1,048 | 74.51× | 1.42× |
-| Head | Nested Name | 83,344 | 1,736 | 1,059 | 78.72× | 1.64× |
-| Head | Nested User | 83,904 | 2,131 | 1,328 | 63.18× | 1.60× |
-| Tail | Name | 77,528 | 1,096 | 779 | 99.55× | 1.41× |
-| Tail | User | 78,088 | 1,512 | 1,048 | 74.50× | 1.44× |
-| Tail | Nested Name | 83,344 | 1,760 | 1,080 | 77.16× | 1.63× |
-| Tail | Nested User | 83,904 | 2,152 | 1,328 | 63.17× | 1.62× |
+| Head | Name | 77,528 | 1,072 | 800 | 96.91x | 1.34x |
+| Head | User | 78,088 | 1,512 | 1,048 | 74.51x | 1.44x |
+| Head | Nested Name | 83,344 | 1,736 | 1,048 | 79.53x | 1.66x |
+| Head | Nested User | 83,904 | 2,152 | 1,328 | 63.18x | 1.62x |
+| Tail | Name | 77,528 | 1,072 | 768 | 100.94x | 1.40x |
+| Tail | User | 78,088 | 1,512 | 1,048 | 74.51x | 1.44x |
+| Tail | Nested Name | 83,344 | 1,760 | 1,048 | 79.52x | 1.68x |
+| Tail | Nested User | 83,904 | 2,152 | 1,328 | 63.18x | 1.62x |
 
 **1 MiB (1024 KiB)**
 
 | Position | Query | Jackson Tree | Jackson Reader.at | SJF4J Early | Tree / Early | Reader / Early |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Head | Name | 7,704,069 | 1,136 | 832 | 9,259.64× | 1.37× |
-| Head | User | 7,704,633 | 1,555 | 1,112 | 6,928.58× | 1.40× |
-| Head | Nested Name | 7,710,588 | 1,800 | 1,112 | 6,933.81× | 1.62× |
-| Head | Nested User | 7,711,150 | 2,195 | 1,392 | 5,539.50× | 1.58× |
-| Tail | Name | 7,704,070 | 1,227 | 868 | 8,875.75× | 1.41× |
-| Tail | User | 7,704,633 | 1,595 | 1,129 | 6,824.90× | 1.41× |
-| Tail | Nested Name | 7,710,588 | 1,866 | 1,129 | 6,829.65× | 1.65× |
-| Tail | Nested User | 7,711,151 | 2,235 | 1,409 | 5,473.39× | 1.59× |
+| Head | Name | 7,704,060 | 1,136 | 832 | 9,259.64x | 1.37x |
+| Head | User | 7,704,624 | 1,576 | 1,112 | 6,928.59x | 1.42x |
+| Head | Nested Name | 7,710,580 | 1,824 | 1,112 | 6,933.86x | 1.64x |
+| Head | Nested User | 7,711,144 | 2,195 | 1,392 | 5,539.54x | 1.58x |
+| Tail | Name | 7,704,059 | 1,202 | 845 | 9,117.04x | 1.42x |
+| Tail | User | 7,704,623 | 1,597 | 1,123 | 6,859.50x | 1.42x |
+| Tail | Nested Name | 7,710,579 | 1,842 | 1,123 | 6,865.13x | 1.64x |
+| Tail | Nested User | 7,711,145 | 2,251 | 1,403 | 5,495.94x | 1.60x |
 
 #### Key findings
 
-- **Streaming vs Tree:** when the target is near the beginning of a 1 MiB
-  document, SJF4J is approximately 922–4,977× faster than full-tree
-  materialization. For tail targets the speedup is 1.63–1.74×.
-  The large head-target ratios primarily reflect early termination and
-  avoiding whole-tree construction, not compilation alone.
-- **Streaming vs Reader.at:** for head targets, SJF4J is 1.03–1.20× faster
-  across both sizes. Tail targets are broadly comparable (0.97–1.02×):
-  scanning the ignored prefix dominates the measured time.
-- **Allocation:** SJF4J allocates approximately 25–39% less than Reader.at
-  across the measured cases. For 1 MiB inputs it allocates 832–1,409 B/op
-  versus approximately 7.7 MB/op for Tree, even when the target is at the
-  tail. Input construction is excluded; these are allocations per
-  invocation, not total live memory.
+- **Reader.at / Early** ranges from 1.031x to 1.188x for Head. Tail is
+  close to parity at 0.998x to 1.043x because both parsers scan the padding
+  before reaching the target.
+- **Tree / Early** ranges from 953x to 4,940x for 1 MiB Head and 1.60x to
+  1.66x for 1 MiB Tail. Early can skip reading the large suffix for Head,
+  while Tree always builds the entire document.
+- **Reader.at / Early allocation** ranges from 1.34x to 1.68x across all
+  16 comparisons. For 1 MiB Tail, Early allocates 845–1,403 B/op even
+  though it scans the full padding array.
 
 ## Baseline policy
 
-The Full run used GitHub-hosted Ubuntu 24.04, x86_64, four vCPUs on an
-**AMD EPYC 7763** processor. All cases ran in the same job with one JMH
-thread, three independent forks, five 1s warmup and five 1s measurement
-iterations per fork, and the JMH GC profiler.
+The Full run used a shared GitHub-hosted Ubuntu 24.04 x86_64 runner with
+four vCPUs. All cases ran in one job with one JMH thread, three independent
+forks, five 1 s warmup and five 1 s measurement iterations per fork, and
+the JMH GC profiler.
 
-Full latency uses Best 2 Mean: average each fork's measurement iterations,
-drop the slowest fork mean independently for each case and implementation,
-then average the two remaining means. Allocation uses the untrimmed JMH
-B/op score. Preserve the original three-fork JMH mean and all raw data.
-Best 2 Mean is not a confidence interval. Quick is diagnostic only.
+Best 2 Mean averages the two fastest fork means for each implementation
+and case independently. Allocation uses all three forks. Quick runs are
+diagnostic only.
 
-One of 48 cases exceeded 15% slowest/fastest fork-mean dispersion:
-10 KiB Head User, Jackson Tree (37.939, 44.283, 47.586 µs/op;
-1.254× spread; original JMH mean 43.269 µs/op). Interpret small differences
-in the context of shared-runner and JIT variation.
-Compare only matching CPU, workload, versions and measurement protocol.
-Follow [Performance](PERFORMANCE.md) for controlled reviews.
+Three of 48 measurements exceeded a 1.15x slowest-to-fastest fork ratio,
+all for 10 KiB Head. These were Reader.at and Early for Name, and Reader.at
+for User. See [fork variation](streaming-get/2026-12-15-v1.5.5-snapshot.md#fork-variation)
+before interpreting small differences. Follow [Performance](PERFORMANCE.md)
+for comparisons on matching hardware.
 
 The scope is JSON String input, Jackson 2, singular Get with an existing
 target. Find, other backends and input formats, full-scan navigation and
@@ -233,9 +225,3 @@ java -jar sjf4j-testbench/build/libs/*-jmh.jar \
   -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \
   -rf json -rff streaming-get-results.json
 ```
-
-## Detailed results
-
-- [Full benchmark artifact](https://github.com/sjf4j-projects/sjf4j/actions/runs/49459955056/artifacts/16843996340)
-  — raw JMH JSON (all 48 cases and independent forks), benchmark log,
-  original all-fork report and runner metadata. The tables above use Best 2 Mean.
