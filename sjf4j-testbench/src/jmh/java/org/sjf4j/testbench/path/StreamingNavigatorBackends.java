@@ -37,42 +37,42 @@ public class StreamingNavigatorBackends {
         @FindByPath(FIND_USERS) List<User> users(@Input String json);
     }
 
-    public interface FullInputPaths extends InputPaths {
+    public interface CompleteInputPaths extends InputPaths {
         @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(@Input String json);
     }
 
-    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, fullScan = true)
-    public interface JACKSON2Paths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, earlyTerminate = false)
+    public interface JACKSON2Paths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.JACKSON2)
     public interface JACKSON2EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, fullScan = true)
-    public interface JACKSON3Paths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, earlyTerminate = false)
+    public interface JACKSON3Paths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.JACKSON3)
     public interface JACKSON3EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, fullScan = true)
-    public interface FASTJSON2Paths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, earlyTerminate = false)
+    public interface FASTJSON2Paths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2)
     public interface FASTJSON2EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.GSON, fullScan = true)
-    public interface GSONPaths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.GSON, earlyTerminate = false)
+    public interface GSONPaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.GSON)
     public interface GSONEarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.JSONP, fullScan = true)
-    public interface JSONPPaths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP, earlyTerminate = false)
+    public interface JSONPPaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.JSONP)
     public interface JSONPEarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, fullScan = true)
-    public interface SIMPLEPaths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, earlyTerminate = false)
+    public interface SIMPLEPaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.SIMPLE)
     public interface SIMPLEEarlyPaths extends InputPaths {}
@@ -90,7 +90,7 @@ public class StreamingNavigatorBackends {
 
         String json;
         Binder<?, ?> binder;
-        FullInputPaths streaming;
+        CompleteInputPaths streaming;
         InputPaths early;
         JsonPath getName, findUsers, findDescendantNames;
 
