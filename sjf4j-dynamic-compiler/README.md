@@ -11,23 +11,23 @@ implementation("org.sjf4j:sjf4j-dynamic-compiler:{version}")
 ```java
 import org.sjf4j.compiler.DynamicCompiler;
 import org.sjf4j.compiler.validator.DynamicValidator;
-import org.sjf4j.compiler.validator.DynamicRequireValidator;
 
 DynamicValidator validator =
         DynamicCompiler.compileValidator("{\"type\":\"integer\",\"minimum\":18}");
 boolean valid = validator.isValid(21);
 
-DynamicRequireValidator requiring =
+DynamicValidator requiring =
         DynamicCompiler.compileRequireValidator("{\"type\":\"integer\",\"minimum\":18}");
 requiring.requireValid(21);
 ```
 
 The compiler invokes the existing CodegenProcessor in memory and loads the
 generated classes in a compilation-local class loader. Compile once and reuse
-the validator; no reflection is used in validation dispatch. Each compiler
-entry point generates only its requested operation: `compileValidator` generates a
-boolean Node validator, while `compileRequireValidator` generates a throwing Node
-validator. The latter throws `ValidationException` with the first validation
+the validator; no reflection is used in validation dispatch. `DynamicValidator`
+exposes both `isValid` and `requireValid`, but each compilation generates only
+the requested operation: `compileValidator` generates `isValid`, while
+`compileRequireValidator` generates `requireValid`. Calling the uncompiled
+operation throws `UnsupportedOperationException`. The latter throws `ValidationException` with the first validation
 failure. Both default to direct-only compilation; unsupported schemas fail
 compilation. Runtime fallback is explicit.
 To configure the default draft when a document has no explicit `$schema`:
@@ -55,10 +55,12 @@ boolean valid = streaming.isValid(jsonBytes);
 ```
 
 Use `compileStreamingRequireValidator` when invalid input should throw
-`ValidationException`. Streaming validators accept `String`, `byte[]`,
-`Reader` and `InputStream`; the serialized-input parser is selected by
-`Backend`. Node and Streaming APIs are separate interfaces because they have
-different input and execution models.
+`ValidationException`. It returns the same `DynamicStreamingValidator` type,
+with only `requireValid` generated; calling `isValid` on that instance throws
+`UnsupportedOperationException`. Streaming validators accept `String`,
+`byte[]`, `Reader` and `InputStream`; the serialized-input parser is selected
+by `Backend`. Node and Streaming APIs are separate interfaces because they
+have different input and execution models.
 
 APT validators use `@CompiledValidator(defaultDialect = SchemaDialect.DRAFT_07)`.
 Both schema annotations now belong to the `sjf4j-schema` artifact; their
