@@ -6,6 +6,8 @@ import com.networknt.schema.OutputFormat;
 import com.networknt.schema.SpecificationVersion;
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.CompiledInstances;
+import org.sjf4j.compiler.DynamicCompiler;
+import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.schema.JsonSchema;
@@ -40,9 +42,6 @@ public class DynamicValidationBenchmark {
         @ValidJsonSchema(SchemaWorkloads.SIMPLE)
         boolean isValid(Object value, boolean strictFormat);
 
-        @Override
-        @ValidJsonSchema(SchemaWorkloads.SIMPLE)
-        void requireValid(Object value, boolean strictFormat);
     }
 
     @CompiledValidator
@@ -51,9 +50,6 @@ public class DynamicValidationBenchmark {
         @ValidJsonSchema(SchemaWorkloads.NESTED)
         boolean isValid(Object value, boolean strictFormat);
 
-        @Override
-        @ValidJsonSchema(SchemaWorkloads.NESTED)
-        void requireValid(Object value, boolean strictFormat);
     }
 
     @Setup(Level.Trial)
@@ -65,7 +61,7 @@ public class DynamicValidationBenchmark {
         runtime = JsonSchema.fromJson(schema).formulate();
         apt = "simple".equals(shape) ? CompiledInstances.create(Simple.class)
                 : CompiledInstances.create(Nested.class);
-        dynamic = SchemaCompiler.compile(schema);
+        dynamic = DynamicCompiler.compileValidator(schema);
         networknt = com.networknt.schema.SchemaRegistry
                 .withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
                 .getSchema(mapper.readTree(schema));

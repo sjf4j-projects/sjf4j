@@ -1,10 +1,7 @@
 package org.sjf4j.testbench.schema.official;
 
-import java.io.Reader;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 
-/** Test-only contract implemented by the generated official document validators. */
-public interface OfficialStreamingValidator {
-    boolean isValid(String input, boolean strictFormat);
-
-    void requireValid(Reader input, boolean strictFormat);
+/** Test-only marker for generated official streaming validators. */
+public interface OfficialStreamingValidator extends DynamicStreamingValidator {
 }

@@ -1,0 +1,78 @@
+package org.sjf4j.compiler;
+
+import org.junit.jupiter.api.Test;
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
+import org.sjf4j.compiler.validator.DynamicValidator;
+import org.sjf4j.schema.ValidationException;
+
+import java.io.ByteArrayInputStream;
+import java.io.StringReader;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ValidatorCompilerTest {
+    private static final String SCHEMA = "{\"type\":\"object\",\"required\":[\"id\"],"
+            + "\"properties\":{\"id\":{\"type\":\"integer\",\"minimum\":2}},"
+            + "\"additionalProperties\":false}";
+
+    @Test
+    void nodeOperationsAreCompiledIndependently() {
+        DynamicValidator validator = DynamicCompiler.compileValidator(SCHEMA);
+        assertTrue(validator.isValid(java.util.Collections.singletonMap("id", 2)));
+        assertFalse(validator.isValid(java.util.Collections.singletonMap("id", 1)));
+        assertEquals(1, validator.getClass().getInterfaces()[0].getDeclaredMethods().length);
+        assertThrows(UnsupportedOperationException.class,
+                () -> validator.requireValid(java.util.Collections.singletonMap("id", 2)));
+
+        DynamicValidator require = DynamicCompiler.compileRequireValidator(SCHEMA);
+        assertDoesNotThrow(() -> require.requireValid(java.util.Collections.singletonMap("id", 2)));
+        assertThrows(ValidationException.class,
+                () -> require.requireValid(java.util.Collections.singletonMap("id", 1)));
+        assertEquals(1, require.getClass().getInterfaces()[0].getDeclaredMethods().length);
+        assertThrows(UnsupportedOperationException.class,
+                () -> require.isValid(java.util.Collections.singletonMap("id", 2)));
+        assertThrows(UnsupportedOperationException.class,
+                () -> require.isValid(java.util.Collections.singletonMap("id", 2)));
+    }
+
+    @Test
+    void streamingOperationsSupportAllSerializedInputs() {
+        DynamicStreamingValidator validator = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.SIMPLE);
+        String valid = "{\"id\":2}";
+        byte[] bytes = valid.getBytes(UTF_8);
+        assertTrue(validator.isValid(valid));
+        assertTrue(validator.isValid(bytes));
+        assertTrue(validator.isValid(new StringReader(valid)));
+        assertTrue(validator.isValid(new ByteArrayInputStream(bytes)));
+
+        String invalid = "{\"id\":1}";
+        assertFalse(validator.isValid(invalid));
+        assertFalse(validator.isValid(invalid.getBytes(UTF_8)));
+        assertFalse(validator.isValid(new StringReader(invalid)));
+        assertFalse(validator.isValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
+        assertEquals(4, validator.getClass().getInterfaces()[0].getDeclaredMethods().length);
+        assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
+        assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
+    }
+
+    @Test
+    void streamingRequireOperationIsGeneratedSeparately() {
+        DynamicStreamingValidator validator =
+                DynamicCompiler.compileStreamingRequireValidator(SCHEMA, Backend.SIMPLE);
+        String valid = "{\"id\":2}";
+        assertDoesNotThrow(() -> validator.requireValid(valid));
+        assertDoesNotThrow(() -> validator.requireValid(valid.getBytes(UTF_8)));
+        assertDoesNotThrow(() -> validator.requireValid(new StringReader(valid)));
+        assertDoesNotThrow(() -> validator.requireValid(new ByteArrayInputStream(valid.getBytes(UTF_8))));
+
+        String invalid = "{\"id\":1}";
+        assertThrows(ValidationException.class, () -> validator.requireValid(invalid));
+        assertThrows(ValidationException.class, () -> validator.requireValid(invalid.getBytes(UTF_8)));
+        assertThrows(ValidationException.class, () -> validator.requireValid(new StringReader(invalid)));
+        assertThrows(ValidationException.class,
+                () -> validator.requireValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
+        assertThrows(UnsupportedOperationException.class, () -> validator.isValid(valid));
+    }
+}

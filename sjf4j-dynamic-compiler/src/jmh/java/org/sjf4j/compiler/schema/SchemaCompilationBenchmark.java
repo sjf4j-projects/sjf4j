@@ -1,6 +1,8 @@
 package org.sjf4j.compiler.schema;
 
 import org.openjdk.jmh.annotations.*;
+import org.sjf4j.compiler.DynamicCompiler;
+import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.JsonSchema;
 import org.sjf4j.schema.SchemaPlan;
 
@@ -40,6 +42,6 @@ public class SchemaCompilationBenchmark {
 
     @Benchmark
     public DynamicValidator compile() {
-        return SchemaCompiler.compile(schema);
+        return DynamicCompiler.compileValidator(schema);
     }
 }

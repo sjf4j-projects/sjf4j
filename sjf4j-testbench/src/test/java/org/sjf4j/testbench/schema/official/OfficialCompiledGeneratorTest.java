@@ -68,11 +68,12 @@ final class OfficialCompiledGeneratorTest {
             assertTrue(strict.contains("externalSchemasRef = \"classpath:/official/" + draft
                     + "/external/numbers/000.json\""));
             assertTrue(strict.contains("extends DynamicValidator"));
-            assertTrue(strict.contains("void requireValid("));
+            assertTrue(strict.contains("boolean isValid("));
+            assertFalse(strict.contains("void requireValid("));
             String streaming = Files.readString(java.resolve("OfficialNumbersG000Streaming.java"));
             assertTrue(streaming.contains("@CompiledValidator(backend = Backend.SIMPLE, fallback = true)"));
             assertTrue(streaming.contains("isValid(@Input String input, boolean strictFormat)"));
-            assertTrue(streaming.contains("requireValid(Reader input, boolean strictFormat)"));
+            assertFalse(streaming.contains("requireValid("));
             assertTrue(streaming.contains("externalSchemasRef = \"classpath:/official/" + draft
                     + "/external/numbers/000.json\""));
             List<OfficialCaseRunner.Spec> specs = OfficialCaseRunner.readIndex(generated, Collections.emptySet());

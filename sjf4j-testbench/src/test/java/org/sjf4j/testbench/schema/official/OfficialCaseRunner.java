@@ -2,11 +2,10 @@ package org.sjf4j.testbench.schema.official;
 
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.compiler.JavaSourceCompiler;
-import org.sjf4j.compiler.schema.DynamicValidator;
-import org.sjf4j.schema.ValidationException;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
+import org.sjf4j.compiler.validator.DynamicValidator;
 
 import java.io.IOException;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,12 +60,14 @@ final class OfficialCaseRunner implements AutoCloseable {
         }
     }
 
+    private record Invoker(DynamicValidator nodeValidator, DynamicStreamingValidator streamingValidator) {}
+
     private static final class Outcome {
-        final DynamicValidator invoker;
+        final Invoker invoker;
         final String error;
         final String mode;
 
-        Outcome(DynamicValidator invoker, String error, String mode) {
+        Outcome(Invoker invoker, String error, String mode) {
             this.invoker = invoker;
             this.error = error;
             this.mode = mode;
@@ -172,37 +173,20 @@ final class OfficialCaseRunner implements AutoCloseable {
         if (outcome == null || outcome.invoker == null) {
             throw new IllegalStateException("Case not compiled: " + spec.key());
         }
-        boolean valid = outcome.invoker.isValid(data, strictFormat);
-        // Both generated entry points must agree; retain the upstream
-        // assertion count and report any disagreement as an execution error.
-        try {
-            outcome.invoker.requireValid(data, strictFormat);
-            if (!valid) throw new IllegalStateException("requireValid accepted a rejected instance: " + spec.key());
-        } catch (ValidationException failure) {
-            if (valid) throw new IllegalStateException("requireValid rejected an accepted instance: " + spec.key(), failure);
-        }
-        return valid;
+        return streaming
+                ? outcome.invoker.streamingValidator().isValid(OfficialFixtures.json(data), strictFormat)
+                : outcome.invoker.nodeValidator().isValid(data, strictFormat);
     }
 
     private String variant(Spec spec, boolean direct) {
         return spec.className + (streaming ? "Streaming" : spec.fallback && !direct ? "Fallback" : "");
     }
 
-    private DynamicValidator invoker(Class<?> type) {
+    private Invoker invoker(Class<?> type) {
         Object instance = CompiledInstances.create(type);
-        if (!streaming) return DynamicValidator.class.cast(instance);
-        OfficialStreamingValidator validator = OfficialStreamingValidator.class.cast(instance);
-        return new DynamicValidator() {
-            @Override
-            public boolean isValid(Object value, boolean strictFormat) {
-                return validator.isValid(OfficialFixtures.json(value), strictFormat);
-            }
-
-            @Override
-            public void requireValid(Object value, boolean strictFormat) {
-                validator.requireValid(new StringReader(OfficialFixtures.json(value)), strictFormat);
-            }
-        };
+        return streaming
+                ? new Invoker(null, DynamicStreamingValidator.class.cast(instance))
+                : new Invoker(DynamicValidator.class.cast(instance), null);
     }
 
     private void compileBatch(List<Spec> batch, boolean direct,
@@ -244,7 +228,7 @@ final class OfficialCaseRunner implements AutoCloseable {
         for (Spec spec : batch) {
             try {
                 Class<?> type = Class.forName(PACKAGE + "." + variant(spec, direct), true, loader);
-                DynamicValidator validator = invoker(type);
+                Invoker validator = invoker(type);
                 destination.put(spec.key(), new Outcome(validator, null,
                         streaming ? "STREAMING" : direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
             } catch (ClassNotFoundException | RuntimeException | LinkageError e) {
