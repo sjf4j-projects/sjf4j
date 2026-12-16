@@ -1,5 +1,6 @@
 package org.sjf4j.testbench.schema.official;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonArray;
 import org.sjf4j.JsonObject;
@@ -22,6 +23,8 @@ import java.util.stream.Stream;
 
 /** Required and diagnostic optional cases in the unified official JSON Schema Test Suite. */
 public final class OfficialRuntimeTest {
+
+    private static final List<TestSuiteReport> JUNIT_REPORTS = new ArrayList<>();
 
     private static final String TEST_ROOT_PROPERTY = "sjf4j.schema.officialTestRoot";
     private static final String SUITE_DIRECTORY = "official-json-schema-tests/suite";
@@ -56,10 +59,19 @@ public final class OfficialRuntimeTest {
         }
         Path dir = locatePath(locateTestRoot(), VALIDATION_TESTS);
         int matched = 0;
+        List<OfficialSuiteSummary.Row> rows = new ArrayList<>();
+        List<TestSuiteReport> reports = new ArrayList<>();
         for (SchemaDialect dialect : dialects) {
             TestSuiteReport report = runTestDir(dialect, dir, false, file, group, test);
+            reports.add(report);
+            Counts counts = report.required.totals();
+            rows.add(OfficialSuiteSummary.row(dialect.name(), report.required.fileMap.size(),
+                    report.required.selectedGroups, counts.total(), null,
+                    counts.passed(), counts.failed(), counts.error()));
             matched += report.required.totals().total() + report.optional.totals().total();
         }
+        OfficialSuiteSummary.print("Runtime", rows);
+        reports.forEach(OfficialRuntimeTest::printOptionalFailures);
         if (matched == 0) {
             throw new IllegalArgumentException("No compatible official validation tests matched the selection");
         }
@@ -96,6 +108,7 @@ public final class OfficialRuntimeTest {
     private static void runSuite(SchemaDialect dialect) throws Exception {
         TestSuiteReport report = runTestDir(dialect,
                 locatePath(locateTestRoot(), VALIDATION_TESTS), false, null, null, null);
+        JUNIT_REPORTS.add(report);
         if (report.required.totals().total() == 0) {
             throw new IllegalStateException("Official validation suite matched no required tests for " + dialect);
         }
@@ -154,7 +167,6 @@ public final class OfficialRuntimeTest {
                 }
             }
         }
-        printSuiteReport(suite);
         requirePassed(suite, suite.required.totals());
         return suite;
     }
@@ -313,26 +325,22 @@ public final class OfficialRuntimeTest {
         }
     }
 
-    private static void printSuiteReport(TestSuiteReport suite) {
-        System.out.println("==========================================================");
-        System.out.println(" JSON Schema Runtime [" + suite.dialect + "]");
-        System.out.println("==========================================================");
-        System.out.println("Directory: " + suite.directory);
-        System.out.println("Groups   : " + suite.sourceGroups + " source, "
-                + suite.incompatibleGroups + " incompatible");
-        System.out.printf("%-10s %8s %8s %8s %8s %8s%n",
-                "Suite", "Groups", "Total", "Passed", "Failed", "Errors");
-        printCategory("REQUIRED", suite.required);
-        printCategory("OPTIONAL", suite.optional);
-        System.out.println("==========================================================");
-        printFailures("REQUIRED", suite.required);
-        printFailures("OPTIONAL", suite.optional);
+    @AfterAll
+    static void printSummary() {
+        List<OfficialSuiteSummary.Row> rows = new ArrayList<>();
+        for (TestSuiteReport report : JUNIT_REPORTS) {
+            Counts counts = report.required.totals();
+            rows.add(OfficialSuiteSummary.row(report.dialect.name(), report.required.fileMap.size(),
+                    report.required.selectedGroups, counts.total(), null,
+                    counts.passed(), counts.failed(), counts.error()));
+        }
+        OfficialSuiteSummary.print("Runtime", rows);
+        JUNIT_REPORTS.forEach(OfficialRuntimeTest::printOptionalFailures);
+        JUNIT_REPORTS.clear();
     }
 
-    private static void printCategory(String name, CategoryReport category) {
-        Counts counts = category.totals();
-        System.out.printf("%-10s %8d %8d %8d %8d %8d%n", name, category.selectedGroups,
-                counts.total(), counts.passed(), counts.failed(), counts.error());
+    private static void printOptionalFailures(TestSuiteReport report) {
+        printFailures("OPTIONAL " + report.dialect, report.optional);
     }
 
     private static void printFailures(String name, CategoryReport category) {
