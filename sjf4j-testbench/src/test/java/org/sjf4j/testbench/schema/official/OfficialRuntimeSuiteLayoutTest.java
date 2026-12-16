@@ -119,12 +119,10 @@ final class OfficialRuntimeSuiteLayoutTest {
             }
         }
         String log = output.toString(StandardCharsets.UTF_8);
-        assertTrue(log.contains("JSON Schema Runtime [DRAFT_2020_12]"));
-        assertTrue(log.contains("REQUIRED"));
-        assertTrue(log.contains("OPTIONAL"));
-        assertTrue(log.contains("[OPTIONAL] optional/content.json"));
-        assertTrue(log.contains("[OPTIONAL] optional/invalid.json"));
-        assertFalse(log.contains("[REQUIRED]"));
+        assertFalse(log.contains("JSON Schema Runtime"));
+        assertFalse(log.contains("[REQUIRED"));
+        assertTrue(log.contains("[OPTIONAL DRAFT_2020_12] optional/content.json"));
+        assertTrue(log.contains("[OPTIONAL DRAFT_2020_12] optional/invalid.json"));
         assertFalse(log.contains("passing.json"));
         assertFalse(log.contains("ignored.json"));
         assertFalse(log.contains("format.json"));
@@ -167,7 +165,7 @@ final class OfficialRuntimeSuiteLayoutTest {
             }
         }
         String log = output.toString(StandardCharsets.UTF_8);
-        assertTrue(log.contains("[REQUIRED] mixed.json"));
+        assertTrue(log.contains("[REQUIRED DRAFT_2020_12] mixed.json"));
         assertTrue(log.contains("group#1"));
         assertTrue(log.contains("group#0"));
     }

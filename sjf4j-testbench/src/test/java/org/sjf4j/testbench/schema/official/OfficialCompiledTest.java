@@ -441,12 +441,32 @@ public final class OfficialCompiledTest {
 
     @AfterAll
     void writeReport() throws Exception {
+        List<OfficialSuiteSummary.Row> rows = new ArrayList<>();
         try {
-            for (OfficialCompiledTest run : runs) run.writeSingleReport();
+            for (OfficialCompiledTest run : runs) {
+                run.writeSingleReport();
+                OfficialCaseReport result = run.report;
+                rows.add(OfficialSuiteSummary.row(draftLabel(run.draft),
+                        result.expectedFiles(), result.expectedGroups(), result.expectedTests(),
+                        run.streaming ? 0 : result.fallbackGroups(),
+                        result.passed(), result.failed(),
+                        result.errors() + result.expectedTests() - result.recordedTests()));
+            }
+            OfficialSuiteSummary.print(!runs.isEmpty() && runs.get(0).streaming
+                    ? "Compiled Streaming" : "Compiled", rows);
         } finally {
             for (OfficialCompiledTest run : runs) {
                 if (run.runner != null) run.runner.close();
             }
+        }
+    }
+
+    private static String draftLabel(String draft) {
+        switch (draft) {
+            case "draft7": return "DRAFT_07";
+            case "draft2019-09": return "DRAFT_2019_09";
+            case "draft2020-12": return "DRAFT_2020_12";
+            default: throw new IllegalArgumentException("Unknown draft: " + draft);
         }
     }
 

@@ -65,10 +65,12 @@ final class OfficialCaseReportTest {
         var category = summary.getJsonObject("categories").getJsonObject("BASIC");
         assertEquals(2, category.getInt("fallbackTests"));
         String log = buffer.toString(StandardCharsets.UTF_8);
-        assertTrue(log.contains("JSON Schema Compiled [REQUIRED] [draft2020-12]"));
-        assertTrue(log.lines().anyMatch(line -> line.trim().matches("FALLBACK\\s+1\\s+2")));
-        assertTrue(log.lines().anyMatch(line -> line.trim().matches("COMPILE_ERROR\\s+1\\s+2")));
-        assertTrue(log.contains("Unaccounted: 1"));
+        assertTrue(log.isBlank(), "Report persistence should not print per-draft summaries");
+        assertEquals(1, report.fallbackGroups());
+        assertEquals(3, report.passed());
+        assertEquals(1, report.failed());
+        assertEquals(3, report.errors());
+        assertEquals(1, report.expectedTests() - report.recordedTests());
     }
 
     @Test
