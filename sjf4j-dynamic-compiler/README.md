@@ -9,16 +9,16 @@ implementation("org.sjf4j:sjf4j-dynamic-compiler:{version}")
 ```
 
 ```java
-import org.sjf4j.compiler.ValidatorCompiler;
+import org.sjf4j.compiler.DynamicCompiler;
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.compiler.validator.DynamicRequireValidator;
 
 DynamicValidator validator =
-        ValidatorCompiler.compile("{\"type\":\"integer\",\"minimum\":18}");
+        DynamicCompiler.compileValidator("{\"type\":\"integer\",\"minimum\":18}");
 boolean valid = validator.isValid(21);
 
 DynamicRequireValidator requiring =
-        ValidatorCompiler.compileRequire("{\"type\":\"integer\",\"minimum\":18}");
+        DynamicCompiler.compileRequireValidator("{\"type\":\"integer\",\"minimum\":18}");
 requiring.requireValid(21);
 ```
 
@@ -26,7 +26,7 @@ The compiler invokes the existing CodegenProcessor in memory and loads the
 generated classes in a compilation-local class loader. Compile once and reuse
 the validator; no reflection is used in validation dispatch. Each compiler
 entry point generates only its requested operation: `compile` generates a
-boolean Node validator, while `compileRequire` generates a throwing Node
+boolean Node validator, while `compileRequireValidator` generates a throwing Node
 validator. The latter throws `ValidationException` with the first validation
 failure. Both default to direct-only compilation; unsupported schemas fail
 compilation. Runtime fallback is explicit.
@@ -35,8 +35,8 @@ To configure the default draft when a document has no explicit `$schema`:
 ```java
 import org.sjf4j.schema.SchemaDialect;
 
-DynamicValidator draft7 = ValidatorCompiler.compile(schema, SchemaDialect.DRAFT_07);
-DynamicValidator withFallback = ValidatorCompiler.compile(
+DynamicValidator draft7 = DynamicCompiler.compileValidator(schema, SchemaDialect.DRAFT_07);
+DynamicValidator withFallback = DynamicCompiler.compileValidator(
         schema, externalSchemasJson, SchemaDialect.DRAFT_2019_09, true);
 ```
 
@@ -46,15 +46,15 @@ Streaming validation uses a separate API and generates only the selected operati
 
 ```java
 import org.sjf4j.annotation.Backend;
-import org.sjf4j.compiler.ValidatorCompiler;
+import org.sjf4j.compiler.DynamicCompiler;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 
 DynamicStreamingValidator streaming =
-        ValidatorCompiler.compileStreaming(schema, Backend.JACKSON2);
+        DynamicCompiler.compileStreamingValidator(schema, Backend.JACKSON2);
 boolean valid = streaming.isValid(jsonBytes);
 ```
 
-Use `compileStreamingRequire` when invalid input should throw
+Use `compileStreamingValidatorRequireValidator` when invalid input should throw
 `ValidationException`. Streaming validators accept `String`, `byte[]`,
 `Reader` and `InputStream`; the serialized-input parser is selected by
 `Backend`. Node and Streaming APIs are separate interfaces because they have
@@ -62,7 +62,7 @@ different input and execution models.
 
 The former `org.sjf4j.compiler.schema.SchemaCompiler` and combined
 `org.sjf4j.compiler.schema.DynamicValidator` remain deprecated compatibility
-APIs. New code should use `ValidatorCompiler` and the operation-specific
+APIs. New code should use `DynamicCompiler` and the operation-specific
 interfaces in `org.sjf4j.compiler.validator`.
 
 APT validators use `@CompiledValidator(defaultDialect = SchemaDialect.DRAFT_07)`.
@@ -77,7 +77,7 @@ references against a particular external URI.
 
 Requires a JDK (Java 8+), or a runtime image containing the system javac
 implementation, including the required JAR filesystem provider. Check
-`SchemaCompiler.isAvailable()`. The first version supports normal JVM classpaths
+`DynamicCompiler (compilation reports an error when javac is unavailable)`. The first version supports normal JVM classpaths
 and file-based URL class loaders; nested executable JARs, module-path-only
 dependencies and Native Image dynamic compilation are not supported.
 No implicit caching, automatic fallback or background compilation is provided.
@@ -91,7 +91,7 @@ the compiler.
 ## Implementation stages
 
 1. Optional module and in-memory javac integration.
-2. Dynamic SchemaCompiler using the production annotation processor.
+2. Dynamic validator compilation using the production annotation processor.
 3. Reuse compilation infrastructure in the official compiled test suite (file-sized in-memory batches).
 4. Verify official suite parity and JMH validation / separate compilation cost.
 5. Integrate third-party evaluations with direct/fallback accounting.
