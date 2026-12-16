@@ -119,6 +119,21 @@ final class OfficialCaseRunner implements AutoCloseable {
             }
             return;
         }
+        if (streaming) {
+            Map<String, List<Spec>> byFile = new LinkedHashMap<>();
+            for (Spec spec : specs) {
+                byFile.computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
+            }
+            for (List<Spec> batch : byFile.values()) {
+                compileBatch(batch, false, outcomes);
+            }
+            if (outcomes.size() != specs.size()) {
+                throw new IllegalStateException("Compiled case accounting mismatch: "
+                        + outcomes.size() + " vs " + specs.size());
+            }
+            return;
+        }
+
         Map<String, List<Spec>> requiredByFile = new LinkedHashMap<>();
         Map<String, List<Spec>> optionalByFile = new LinkedHashMap<>();
         for (Spec spec : specs) {
