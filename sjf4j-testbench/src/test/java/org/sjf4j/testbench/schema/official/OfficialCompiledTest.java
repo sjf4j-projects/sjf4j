@@ -451,11 +451,17 @@ public final class OfficialCompiledTest {
             for (OfficialCompiledTest run : runs) {
                 run.writeSingleReport();
                 OfficialCaseReport result = run.report;
-                rows.add(OfficialSuiteSummary.row(draftLabel(run.draft),
-                        result.expectedFiles(), result.expectedGroups(), result.expectedTests(),
-                        run.streaming ? 0 : result.fallbackGroups(),
-                        result.passed(), result.failed(),
-                        result.errors() + result.expectedTests() - result.recordedTests()));
+                for (boolean required : new boolean[]{true, false}) {
+                    int expected = result.expectedTests(required);
+                    int recorded = result.recordedTests(required);
+                    rows.add(OfficialSuiteSummary.row(draftLabel(run.draft),
+                            required ? "REQUIRED" : "OPTIONAL",
+                            result.expectedFiles(required), result.expectedGroups(required), expected,
+                            run.streaming ? 0 : result.fallbackGroups(required),
+                            result.passed(required), result.failed(required),
+                            result.errors(required) + expected - recorded));
+                }
+                result.printOptionalFailures();
             }
             OfficialSuiteSummary.print(!runs.isEmpty() && runs.get(0).streaming
                     ? "Compiled Streaming" : "Compiled", rows);
