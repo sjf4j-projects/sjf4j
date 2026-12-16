@@ -2,8 +2,6 @@ package org.sjf4j.compiler;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.Backend;
-import org.sjf4j.compiler.validator.DynamicRequireValidator;
-import org.sjf4j.compiler.validator.DynamicStreamingRequireValidator;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.ValidationException;
@@ -28,11 +26,13 @@ class ValidatorCompilerTest {
         assertThrows(NoSuchMethodException.class,
                 () -> validator.getClass().getMethod("requireValid", Object.class, boolean.class));
 
-        DynamicRequireValidator require = DynamicCompiler.compileRequireValidator(SCHEMA);
+        DynamicValidator require = DynamicCompiler.compileRequireValidator(SCHEMA);
         assertDoesNotThrow(() -> require.requireValid(java.util.Collections.singletonMap("id", 2)));
         assertThrows(ValidationException.class,
                 () -> require.requireValid(java.util.Collections.singletonMap("id", 1)));
         assertEquals(1, require.getClass().getInterfaces()[0].getDeclaredMethods().length);
+        assertThrows(UnsupportedOperationException.class,
+                () -> require.isValid(java.util.Collections.singletonMap("id", 2)));
     }
 
     @Test
@@ -51,11 +51,12 @@ class ValidatorCompilerTest {
         assertFalse(validator.isValid(new StringReader(invalid)));
         assertFalse(validator.isValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
         assertEquals(4, validator.getClass().getInterfaces()[0].getDeclaredMethods().length);
+        assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
     }
 
     @Test
     void streamingRequireIsGeneratedSeparately() {
-        DynamicStreamingRequireValidator validator =
+        DynamicStreamingValidator validator =
                 DynamicCompiler.compileStreamingRequireValidator(SCHEMA, Backend.SIMPLE);
         String valid = "{\"id\":2}";
         assertDoesNotThrow(() -> validator.requireValid(valid));
@@ -69,5 +70,6 @@ class ValidatorCompilerTest {
         assertThrows(ValidationException.class, () -> validator.requireValid(new StringReader(invalid)));
         assertThrows(ValidationException.class,
                 () -> validator.requireValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
+        assertThrows(UnsupportedOperationException.class, () -> validator.isValid(valid));
     }
 }
