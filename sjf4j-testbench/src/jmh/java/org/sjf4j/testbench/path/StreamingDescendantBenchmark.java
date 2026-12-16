@@ -70,48 +70,48 @@ public class StreamingDescendantBenchmark {
         @Read PartialRoot read(String json);
     }
 
-    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, fullScan = true)
-    public interface JACKSON2Paths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, earlyTerminate = false)
+    public interface JACKSON2CompletePaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JACKSON2)
     public interface JACKSON2Read extends RootRead {}
     @CompiledBinder(backend = Backend.JACKSON2)
     public interface JACKSON2PartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, fullScan = true)
-    public interface JACKSON3Paths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, earlyTerminate = false)
+    public interface JACKSON3CompletePaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JACKSON3)
     public interface JACKSON3Read extends RootRead {}
     @CompiledBinder(backend = Backend.JACKSON3)
     public interface JACKSON3PartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, fullScan = true)
-    public interface FASTJSON2Paths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, earlyTerminate = false)
+    public interface FASTJSON2CompletePaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.FASTJSON2)
     public interface FASTJSON2Read extends RootRead {}
     @CompiledBinder(backend = Backend.FASTJSON2)
     public interface FASTJSON2PartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.GSON, fullScan = true)
-    public interface GSONPaths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.GSON, earlyTerminate = false)
+    public interface GSONCompletePaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.GSON)
     public interface GSONRead extends RootRead {}
     @CompiledBinder(backend = Backend.GSON)
     public interface GSONPartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.JSONP, fullScan = true)
-    public interface JSONPPaths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP, earlyTerminate = false)
+    public interface JSONPCompletePaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.JSONP)
     public interface JSONPRead extends RootRead {}
     @CompiledBinder(backend = Backend.JSONP)
     public interface JSONPPartialRead extends PartialRootRead {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, fullScan = true)
-    public interface SIMPLEPaths extends InputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, earlyTerminate = false)
+    public interface SIMPLECompletePaths extends InputPaths {}
 
     @CompiledBinder(backend = Backend.SIMPLE)
     public interface SIMPLERead extends RootRead {}
@@ -141,37 +141,37 @@ public class StreamingDescendantBenchmark {
             switch (backend) {
                 case "JACKSON2" -> {
                     binder = new org.sjf4j.backend.jackson2.binding.Jackson2Binder();
-                    streaming = CompiledInstances.create(JACKSON2Paths.class);
+                    streaming = CompiledInstances.create(JACKSON2CompletePaths.class);
                     compiled = CompiledInstances.create(JACKSON2Read.class);
                     partialCompiled = CompiledInstances.create(JACKSON2PartialRead.class);
                 }
                 case "JACKSON3" -> {
                     binder = new org.sjf4j.backend.jackson3.binding.Jackson3Binder();
-                    streaming = CompiledInstances.create(JACKSON3Paths.class);
+                    streaming = CompiledInstances.create(JACKSON3CompletePaths.class);
                     compiled = CompiledInstances.create(JACKSON3Read.class);
                     partialCompiled = CompiledInstances.create(JACKSON3PartialRead.class);
                 }
                 case "FASTJSON2" -> {
                     binder = new org.sjf4j.backend.fastjson2.binding.Fastjson2Binder();
-                    streaming = CompiledInstances.create(FASTJSON2Paths.class);
+                    streaming = CompiledInstances.create(FASTJSON2CompletePaths.class);
                     compiled = CompiledInstances.create(FASTJSON2Read.class);
                     partialCompiled = CompiledInstances.create(FASTJSON2PartialRead.class);
                 }
                 case "GSON" -> {
                     binder = new org.sjf4j.backend.gson.binding.GsonBinder();
-                    streaming = CompiledInstances.create(GSONPaths.class);
+                    streaming = CompiledInstances.create(GSONCompletePaths.class);
                     compiled = CompiledInstances.create(GSONRead.class);
                     partialCompiled = CompiledInstances.create(GSONPartialRead.class);
                 }
                 case "JSONP" -> {
                     binder = new org.sjf4j.backend.jsonp.binding.JsonpBinder();
-                    streaming = CompiledInstances.create(JSONPPaths.class);
+                    streaming = CompiledInstances.create(JSONPCompletePaths.class);
                     compiled = CompiledInstances.create(JSONPRead.class);
                     partialCompiled = CompiledInstances.create(JSONPPartialRead.class);
                 }
                 case "SIMPLE" -> {
                     binder = new org.sjf4j.binding.simple.SimpleJsonBinder();
-                    streaming = CompiledInstances.create(SIMPLEPaths.class);
+                    streaming = CompiledInstances.create(SIMPLECompletePaths.class);
                     compiled = CompiledInstances.create(SIMPLERead.class);
                     partialCompiled = CompiledInstances.create(SIMPLEPartialRead.class);
                 }

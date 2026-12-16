@@ -17,13 +17,13 @@ import java.util.Map;
 /** Emits direct streaming traversal with compiled Node suffixes at local materialization boundaries. */
 final class InputPathEmitter {
     private final PortableReadEmitter reads;
-    private final boolean fullScan;
+    private final boolean earlyTerminate;
     private final FindEmitter find;
     private String binder;
     private final Map<InputPathPlan, String> nodeSuffixes = new IdentityHashMap<>();
 
-    InputPathEmitter(CompilationContext context, TypeNames names, boolean fullScan, FindEmitter find) {
-        this.fullScan = fullScan;
+    InputPathEmitter(CompilationContext context, TypeNames names, boolean earlyTerminate, FindEmitter find) {
+        this.earlyTerminate = earlyTerminate;
         this.find = find;
         this.reads = new PortableReadEmitter(context, names, false);
     }
@@ -109,9 +109,9 @@ final class InputPathEmitter {
         if (primitive) out.line("boolean " + present + " = false;");
         // A single label permits early completion across singular ancestors.
         // Within a multi-match loop, each selected child must still be consumed.
-        if (!fullScan) out.beginBlock("scan:");
-        emitStep(out, plan, 1, parser, result, present, names, !fullScan);
-        if (fullScan) out.line(parser + ".endDocument();");
+        if (earlyTerminate) out.beginBlock("scan:");
+        emitStep(out, plan, 1, parser, result, present, names, earlyTerminate);
+        if (!earlyTerminate) out.line(parser + ".endDocument();");
         else out.endBlock();
         if (primitive) {
             out.line("if (!" + present + ") throw new org.sjf4j.exception.BindingException("

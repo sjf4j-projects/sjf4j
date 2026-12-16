@@ -732,11 +732,11 @@ Creator, collections/maps/arrays, Optional, ValueCodec, OneOf and external
 nodes). Terminal binding boundaries are restricted to selected subtrees;
 selector fallback may materialize the document root. Optional targets distinguish a missing path (Java null) from
 selected JSON null (empty Optional), preserving the node Get absence contract.
-Unselected subtrees are skipped, not materialized. By default fullScan=false:
+Unselected subtrees are skipped, not materialized. By default earlyTerminate=true:
 stop when the query is decided, without `endDocument()` or a guarantee of validating
 the unconsumed suffix. Direct streaming named selection uses the first occurrence,
 including a missing descendant; within a multi-match traversal, each child is
-consumed before proceeding to the next. fullScan=true retains complete-document
+consumed before proceeding to the next. earlyTerminate=false retains complete-document
 consumption and `endDocument()`, without changing selection semantics.
 Both modes close the parser without owning the input;
 backend read-ahead means the caller's input position is not a resume boundary.

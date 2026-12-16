@@ -55,14 +55,14 @@ public @interface CompiledNavigator {
     Backend backend() default Backend.AUTO;
 
     /**
-     * Scan the entire serialized document instead of stopping when the query
-     * is decided. Both modes select the first occurrence of named members in
-     * the streaming prefix; materialized subtrees follow raw OBNT semantics.
-     * Full scanning checks document termination; the default does not check
-     * unconsumed suffixes. Both may read ahead from caller-owned inputs.
+     * Allow navigation to stop reading once the query result is decided.
+     * When disabled, the complete serialized document is consumed and its
+     * termination is checked. Both modes select the first occurrence of named
+     * members in the streaming prefix; materialized subtrees follow raw OBNT
+     * semantics. Both may read ahead from caller-owned inputs.
      * Does not affect node navigation.
      */
-    boolean fullScan() default false;
+    boolean earlyTerminate() default true;
 
     /**
      * Allows serialized input navigation to materialize a subtree for selectors

@@ -46,7 +46,7 @@ results before measurement.
 | --- | --- |
 | Jackson Tree | Parse the full document into JsonNode, resolve the pointer, extract String or bind User |
 | Jackson Reader.at | Read the selected subtree using a preconfigured ObjectReader and JSON Pointer |
-| SJF4J Early | Generated Portable Streaming Navigator with Jackson 2 backend and default `fullScan=false` |
+| SJF4J Early | Generated Portable Streaming Navigator with Jackson 2 backend and default `earlyTerminate=true` |
 
 Reader.at is the like-for-like streaming reference. Both it and SJF4J
 can stop after reading the selected value. Tree includes full-document
