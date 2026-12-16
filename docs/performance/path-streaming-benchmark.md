@@ -63,6 +63,10 @@ materialization and lookup. The fixtures have unique member names
 and an existing target of the declared type. Missing targets, coercion
 and malformed trailing content may have different semantics.
 
+SJF4J supports its full JSONPath syntax, while Jackson `ObjectReader.at`
+uses JSON Pointer. This benchmark uses equivalent singular JSON Pointer
+paths to compare lookup performance, not query-language expressiveness.
+
 ## Code examples
 
 Representative calls for the simple Name and User cases (imports and
