@@ -1,8 +1,6 @@
 package org.sjf4j.compiler;
 
 import org.sjf4j.annotation.Backend;
-import org.sjf4j.compiler.validator.DynamicRequireValidator;
-import org.sjf4j.compiler.validator.DynamicStreamingRequireValidator;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.SchemaDialect;
@@ -38,7 +36,7 @@ public final class DynamicCompiler {
     }
 
     /** Compiles a Node requireValid validator. */
-    public static DynamicRequireValidator compileRequireValidator(String schema) {
+    public static DynamicValidator compileRequireValidator(String schema) {
         return ValidatorCompiler.compileRequireValidator(schema);
     }
 
@@ -83,7 +81,7 @@ public final class DynamicCompiler {
     }
 
     /** Compiles a Streaming requireValid validator using AUTO backend selection. */
-    public static DynamicStreamingRequireValidator compileStreamingRequireValidator(String schema) {
+    public static DynamicStreamingValidator compileStreamingRequireValidator(String schema) {
         return ValidatorCompiler.compileStreamingRequireValidator(schema);
     }
 
