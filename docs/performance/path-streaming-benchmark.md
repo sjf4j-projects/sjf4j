@@ -1,4 +1,4 @@
-# Path Streaming performance baseline
+# Path Streaming Benchmark
 
 SJF4J Compiled Streaming Navigator versus **Jackson 2** for end-to-end
 JSON Pointer Get from serialized JSON. This suite measures parser creation,
