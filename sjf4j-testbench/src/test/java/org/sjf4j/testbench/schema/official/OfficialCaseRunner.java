@@ -78,7 +78,7 @@ final class OfficialCaseRunner implements AutoCloseable {
 
     static List<Spec> readIndex(Path generatedRoot, Set<String> fallbackGroups) throws IOException {
         List<String> lines = Files.readAllLines(generatedRoot.resolve("index.tsv"), StandardCharsets.UTF_8);
-        if (lines.isEmpty() || !"file\tgroup\tclass\ttests".equals(lines.get(0))) {
+        if (lines.isEmpty() || !"file\\tgroup\\tclass\\ttests\\tsuite".equals(lines.get(0))) {
             throw new IllegalStateException("Invalid official compiled cases index");
         }
         List<Spec> cases = new ArrayList<>();
