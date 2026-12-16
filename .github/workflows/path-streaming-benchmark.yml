@@ -1,4 +1,4 @@
-name: Streaming Get Benchmark (JDK 25)
+name: Path Streaming Benchmark (JDK 25)
 
 on:
   pull_request:
@@ -33,7 +33,7 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :sjf4j-testbench:jmhJar
-      - name: Run streaming Get comparison
+      - name: Run Path Streaming comparison
         shell: bash
         run: |
           set -euo pipefail
