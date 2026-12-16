@@ -35,7 +35,10 @@ final class OfficialCompiledGeneratorTest {
                 """
                 {"tests":[{"schema":true,"tests":[{"data":null,"valid":true}]}]}
                 """);
-        Files.writeString(optional.resolve("ignored.json"), "not JSON");
+        Files.writeString(optional.resolve("diagnostic.json"),
+                """
+                {"tests":[{"schema":{"type":"string"},"tests":[{"data":"ok","valid":true}]}]}
+                """);
 
         Path output = directory.resolve("generated");
         OfficialCompiledGenerator.generate(suite, output);
@@ -55,11 +58,12 @@ final class OfficialCompiledGeneratorTest {
             assertEquals(latest, Files.exists(resources.resolve("numbers/001.json")));
             if (latest) assertEquals(Boolean.FALSE, OfficialFixtures.readNode(resources.resolve("numbers/001.json")));
             assertEquals(Boolean.TRUE, OfficialFixtures.readNode(resources.resolve("optional/format-assertion/000.json")));
-            assertFalse(Files.exists(resources.resolve("optional/ignored")));
-            assertEquals("files=2\ngroups=" + (latest ? 3 : 2) + "\ntests=" + (latest ? 3 : 2) + "\n",
+            assertTrue(Files.exists(resources.resolve("optional/diagnostic/000.json")));
+            assertEquals("files=3\\ngroups=" + (latest ? 4 : 3) + "\\ntests=" + (latest ? 4 : 3) + "\\n",
                     Files.readString(generated.resolve("counts.properties")));
             String manifest = Files.readString(generated.resolve("index.tsv"));
-            assertTrue(manifest.contains("numbers.json\t0\tOfficialNumbersG000\t1\n"));
+            assertTrue(manifest.contains("numbers.json\\t0\\tOfficialNumbersG000\\t1\\tREQUIRED\\n"));
+            assertTrue(manifest.contains("optional/diagnostic.json\\t0\\tOfficialOptionalDiagnosticG000\\t1\\tOPTIONAL\\n"));
             Path java = generated.resolve("java/org/sjf4j/testbench/schema/official/generated");
             String strict = Files.readString(java.resolve("OfficialNumbersG000.java"));
             String fallback = Files.readString(java.resolve("OfficialNumbersG000Fallback.java"));
@@ -86,6 +90,10 @@ final class OfficialCompiledGeneratorTest {
                         assertTrue(runner.validate(spec, 1, false));
                         assertFalse(runner.validate(spec, 2, false));
                     }
+                    if ("optional/diagnostic.json".equals(spec.file)) {
+                        assertTrue(spec.optional);
+                        assertTrue(runner.validate(spec, "ok", false));
+                    }
                 }
             }
             try (OfficialCaseRunner runner = new OfficialCaseRunner(generated, true)) {
@@ -96,6 +104,10 @@ final class OfficialCompiledGeneratorTest {
                     if ("numbers.json".equals(spec.file) && spec.group == 0) {
                         assertTrue(runner.validate(spec, new BigDecimal("1.00000000000000001"), false));
                         assertFalse(runner.validate(spec, new BigDecimal("1.00000000000000002"), false));
+                    }
+                    if ("optional/diagnostic.json".equals(spec.file)) {
+                        assertTrue(spec.optional);
+                        assertTrue(runner.validate(spec, "ok", false));
                     }
                 }
             }
