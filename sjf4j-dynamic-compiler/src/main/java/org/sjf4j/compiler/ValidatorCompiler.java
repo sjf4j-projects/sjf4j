@@ -37,21 +37,21 @@ final class ValidatorCompiler {
     /** Compiles a Node validator with an explicit default draft and fallback policy. */
     static DynamicValidator compileValidator(String schema, String externalSchemas,
                                            SchemaDialect defaultDialect, boolean fallback) {
-        return compile(schema, externalSchemas, defaultDialect, fallback,
-                Backend.AUTO, Operation.IS_VALID, false);
+        return DynamicValidator.class.cast(compile(schema, externalSchemas, defaultDialect, fallback,
+                Backend.AUTO, Operation.IS_VALID, false));
     }
 
-    /** Compiles a Node validator exposing only the throwing requireValid operation. */
+    /** Compiles a Node validator with only the throwing requireValid operation generated. */
     static DynamicValidator compileRequireValidator(String schema) {
         return compileRequireValidator(schema, "", SchemaDialect.DRAFT_2020_12, false);
     }
 
     /** Compiles a Node requireValid validator with the supplied default draft. */
-    static DynamicRequireValidator compileRequireValidator(String schema, SchemaDialect defaultDialect) {
+    static DynamicValidator compileRequireValidator(String schema, SchemaDialect defaultDialect) {
         return compileRequireValidator(schema, "", defaultDialect, false);
     }
 
-    /** Compiles a Node requireValid validator with optional external schemas and fallback. */
+    /** Compiles a Node validator with only the throwing requireValid operation generated. */
     static DynamicRequireValidator compileRequireValidator(String schema, String externalSchemas, boolean fallback) {
         return compileRequireValidator(schema, externalSchemas, SchemaDialect.DRAFT_2020_12, fallback);
     }
@@ -59,8 +59,8 @@ final class ValidatorCompiler {
     /** Compiles a Node requireValid validator with optional external schemas and fallback. */
     static DynamicRequireValidator compileRequireValidator(String schema, String externalSchemas,
                                                          SchemaDialect defaultDialect, boolean fallback) {
-        return compile(schema, externalSchemas, defaultDialect, fallback,
-                Backend.AUTO, Operation.REQUIRE_VALID, false);
+        return DynamicValidator.class.cast(compile(schema, externalSchemas, defaultDialect, fallback,
+                Backend.AUTO, Operation.REQUIRE_VALID, false));
     }
 
     /** Compiles a Streaming validator using the AUTO backend selection policy. */
@@ -82,8 +82,8 @@ final class ValidatorCompiler {
     /** Compiles a Streaming validator with external schemas, dialect and fallback policy. */
     static DynamicStreamingValidator compileStreamingValidator(String schema, String externalSchemas,
             SchemaDialect defaultDialect, Backend backend, boolean fallback) {
-        return compile(schema, externalSchemas, defaultDialect, fallback,
-                backend, Operation.IS_VALID, true);
+        return DynamicStreamingValidator.class.cast(compile(schema, externalSchemas, defaultDialect, fallback,
+                backend, Operation.IS_VALID, true));
     }
 
     /** Compiles a Streaming requireValid validator using AUTO backend selection. */
@@ -91,16 +91,16 @@ final class ValidatorCompiler {
         return compileStreamingRequireValidator(schema, Backend.AUTO);
     }
 
-    /** Compiles a Streaming requireValid validator for the selected backend. */
-    static DynamicStreamingRequireValidator compileStreamingRequireValidator(String schema, Backend backend) {
+    /** Compiles a Streaming validator with only the throwing requireValid operation generated. */
+    static DynamicStreamingValidator compileStreamingRequireValidator(String schema, Backend backend) {
         return compileStreamingRequireValidator(schema, "", SchemaDialect.DRAFT_2020_12, backend, false);
     }
 
-    /** Compiles a Streaming requireValid validator with external schemas and fallback policy. */
+    /** Compiles a Streaming validator with only the throwing requireValid operation generated. */
     static DynamicStreamingRequireValidator compileStreamingRequireValidator(String schema,
             String externalSchemas, SchemaDialect defaultDialect, Backend backend, boolean fallback) {
-        return compile(schema, externalSchemas, defaultDialect, fallback,
-                backend, Operation.REQUIRE_VALID, true);
+        return DynamicStreamingValidator.class.cast(compile(schema, externalSchemas, defaultDialect, fallback,
+                backend, Operation.REQUIRE_VALID, true));
     }
 
     private static Object compile(String schema, String externalSchemas,
@@ -121,7 +121,7 @@ final class ValidatorCompiler {
             external = ", externalSchemasRef=\"classpath:/" + EXTERNAL + "\"";
         }
 
-        String api = apiType(operation, streaming);
+        String api = apiType(streaming);
         StringBuilder source = new StringBuilder()
                 .append("package ").append(PACKAGE).append(";\n")
                 .append("@org.sjf4j.annotation.schema.CompiledValidator(")
@@ -169,7 +169,7 @@ final class ValidatorCompiler {
                 .append(ROOT).append("\"").append(external).append(")\n");
     }
 
-    private static String apiType(Operation operation, boolean streaming) {
+    private static String apiType(boolean streaming) {
         return streaming
                 ? "org.sjf4j.compiler.validator.DynamicStreamingValidator"
                 : "org.sjf4j.compiler.validator.DynamicValidator";
