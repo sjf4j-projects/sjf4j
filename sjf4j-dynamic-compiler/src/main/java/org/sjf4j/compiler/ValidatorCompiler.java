@@ -27,12 +27,12 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Node validator with the supplied default draft. */
-    public static DynamicValidator compile(String schema, SchemaDialect defaultDialect) {
+    static DynamicValidator compileValidator(String schema, SchemaDialect defaultDialect) {
         return compileValidator(schema, "", defaultDialect, false);
     }
 
     /** Compiles a Node validator with optional external schemas and explicit fallback. */
-    public static DynamicValidator compile(String schema, String externalSchemas, boolean fallback) {
+    static DynamicValidator compileValidator(String schema, String externalSchemas, boolean fallback) {
         return compileValidator(schema, externalSchemas, SchemaDialect.DRAFT_2020_12, fallback);
     }
 
@@ -49,7 +49,7 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Node requireValid validator with the supplied default draft. */
-    public static DynamicRequireValidator compileRequire(String schema, SchemaDialect defaultDialect) {
+    static DynamicRequireValidator compileRequireValidator(String schema, SchemaDialect defaultDialect) {
         return compileRequireValidator(schema, "", defaultDialect, false);
     }
 
@@ -71,7 +71,7 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Streaming validator for the selected JSON backend. */
-    public static DynamicStreamingValidator compileStreaming(String schema, Backend backend) {
+    static DynamicStreamingValidator compileStreamingValidator(String schema, Backend backend) {
         return compileStreamingValidator(schema, "", SchemaDialect.DRAFT_2020_12, backend, false);
     }
 
