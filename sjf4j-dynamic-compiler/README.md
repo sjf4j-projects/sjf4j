@@ -13,7 +13,7 @@ import org.sjf4j.compiler.schema.SchemaCompiler;
 import org.sjf4j.compiler.schema.DynamicValidator;
 
 DynamicValidator validator =
-        SchemaCompiler.compile("{\"type\":\"integer\",\"minimum\":18}");
+        ValidatorCompiler.compile("{\"type\":\"integer\",\"minimum\":18}");
 boolean valid = validator.isValid(21);
 validator.requireValid(21);
 ```
@@ -36,6 +36,30 @@ DynamicValidator withFallback = SchemaCompiler.compile(
 ```
 
 The default remains Draft 2020-12; an explicit `$schema` takes precedence.
+
+Streaming validation uses a separate API and generates only the selected operation:
+
+```java
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.compiler.ValidatorCompiler;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
+
+DynamicStreamingValidator streaming =
+        ValidatorCompiler.compileStreaming(schema, Backend.JACKSON2);
+boolean valid = streaming.isValid(jsonBytes);
+```
+
+Use `compileStreamingRequire` when invalid input should throw
+`ValidationException`. Streaming validators accept `String`, `byte[]`,
+`Reader` and `InputStream`; the serialized-input parser is selected by
+`Backend`. Node and Streaming APIs are separate interfaces because they have
+different input and execution models.
+
+The former `org.sjf4j.compiler.schema.SchemaCompiler` and combined
+`org.sjf4j.compiler.schema.DynamicValidator` remain deprecated compatibility
+APIs. New code should use `ValidatorCompiler` and the operation-specific
+interfaces in `org.sjf4j.compiler.validator`.
+
 APT validators use `@CompiledValidator(defaultDialect = SchemaDialect.DRAFT_07)`.
 Both schema annotations now belong to the `sjf4j-schema` artifact; their
 Java package (`org.sjf4j.annotation.schema`) is unchanged. Applications
