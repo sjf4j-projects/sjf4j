@@ -344,7 +344,7 @@ class InputNavigatorProcessorTest {
     }
 
     private String compile(String backend, String methods, boolean expected) throws Exception {
-        return compile(backend, false, methods, expected);
+        return compile(backend, true, methods, expected);
     }
 
     private String compile(String backend, boolean earlyTerminate, String methods, boolean expected) throws Exception {
