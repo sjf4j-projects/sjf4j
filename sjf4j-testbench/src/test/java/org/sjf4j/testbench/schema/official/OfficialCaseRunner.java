@@ -46,13 +46,19 @@ final class OfficialCaseRunner implements AutoCloseable {
         final String className;
         final int tests;
         final boolean fallback;
+        final boolean optional;
 
         Spec(String file, int group, String className, int tests, boolean fallback) {
+            this(file, group, className, tests, fallback, false);
+        }
+
+        Spec(String file, int group, String className, int tests, boolean fallback, boolean optional) {
             this.file = file;
             this.group = group;
             this.className = className;
             this.tests = tests;
             this.fallback = fallback;
+            this.optional = optional;
         }
 
         String key() {
@@ -76,7 +82,7 @@ final class OfficialCaseRunner implements AutoCloseable {
 
     static List<Spec> readIndex(Path generatedRoot, Set<String> fallbackGroups) throws IOException {
         List<String> lines = Files.readAllLines(generatedRoot.resolve("index.tsv"), StandardCharsets.UTF_8);
-        if (lines.isEmpty() || !"file\tgroup\tclass\ttests".equals(lines.get(0))) {
+        if (lines.isEmpty() || !"file\tgroup\tclass\ttests\tsuite".equals(lines.get(0))) {
             throw new IllegalStateException("Invalid official compiled cases index");
         }
         List<Spec> cases = new ArrayList<>();
@@ -84,10 +90,13 @@ final class OfficialCaseRunner implements AutoCloseable {
         for (int i = 1; i < lines.size(); i++) {
             if (lines.get(i).isEmpty()) continue;
             String[] cells = lines.get(i).split("\t", -1);
-            if (cells.length != 4) throw new IllegalStateException("Invalid index line " + (i + 1));
+            if (cells.length != 5 || !("REQUIRED".equals(cells[4]) || "OPTIONAL".equals(cells[4]))) {
+                throw new IllegalStateException("Invalid index line " + (i + 1));
+            }
             String key = cells[0] + "#" + cells[1];
             Spec spec = new Spec(cells[0], Integer.parseInt(cells[1]),
-                    cells[2], Integer.parseInt(cells[3]), fallbackGroups.contains(key));
+                    cells[2], Integer.parseInt(cells[3]), fallbackGroups.contains(key),
+                    "OPTIONAL".equals(cells[4]));
             if (spec.group < 0 || spec.tests < 1 || !spec.file.endsWith(".json")
                     || !spec.className.matches("[A-Za-z][A-Za-z0-9]*")
                     || seen.putIfAbsent(spec.key(), true) != null) {
@@ -110,17 +119,51 @@ final class OfficialCaseRunner implements AutoCloseable {
             }
             return;
         }
-        // Compile the fallback=false binding by default. Explicit exceptions
-        // are chosen by OfficialCompiledTest, not inferred from javac failures.
-        Map<String, List<Spec>> byFile = new LinkedHashMap<>();
+        Map<String, List<Spec>> requiredByFile = new LinkedHashMap<>();
+        Map<String, List<Spec>> optionalByFile = new LinkedHashMap<>();
         for (Spec spec : specs) {
-            byFile.computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
+            (spec.optional ? optionalByFile : requiredByFile)
+                    .computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
         }
-        for (List<Spec> batch : byFile.values()) {
+        for (List<Spec> batch : requiredByFile.values()) {
             compileBatch(batch, false, outcomes);
         }
+
+        // Optional cases are diagnostic: try direct compilation first, then
+        // retry only unsupported groups with fallback enabled.
+        Map<String, Outcome> optionalDirect = new LinkedHashMap<>();
+        for (List<Spec> batch : optionalByFile.values()) {
+            compileBatch(batch, true, optionalDirect);
+        }
+        Map<String, List<Spec>> optionalFallbackByFile = new LinkedHashMap<>();
+        for (Spec spec : specs) {
+            if (!spec.optional) continue;
+            Outcome direct = optionalDirect.get(spec.key());
+            if (direct == null) throw new IllegalStateException("Missing optional compilation: " + spec.key());
+            if (direct.invoker != null) {
+                outcomes.put(spec.key(), direct);
+            } else {
+                optionalFallbackByFile.computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
+            }
+        }
+        Map<String, Outcome> optionalFallback = new LinkedHashMap<>();
+        for (List<Spec> batch : optionalFallbackByFile.values()) {
+            compileBatch(batch, false, optionalFallback);
+        }
+        for (Spec spec : specs) {
+            if (!spec.optional) continue;
+            Outcome direct = optionalDirect.get(spec.key());
+            if (direct.invoker != null) continue;
+            Outcome fallback = optionalFallback.get(spec.key());
+            if (fallback != null && fallback.invoker != null) {
+                outcomes.put(spec.key(), fallback);
+                directFailures.put(spec.key(), direct.error);
+            } else {
+                outcomes.put(spec.key(), direct);
+            }
+        }
+
         if (probeDirect) {
-            // Verify that each explicitly allowed fallback is still necessary.
             Map<String, List<Spec>> fallbackByFile = new LinkedHashMap<>();
             for (Spec spec : specs) {
                 if (spec.fallback) {
@@ -179,7 +222,8 @@ final class OfficialCaseRunner implements AutoCloseable {
     }
 
     private String variant(Spec spec, boolean direct) {
-        return spec.className + (streaming ? "Streaming" : spec.fallback && !direct ? "Fallback" : "");
+        return spec.className + (streaming ? "Streaming"
+                : (spec.fallback || spec.optional) && !direct ? "Fallback" : "");
     }
 
     private Invoker invoker(Class<?> type) {
@@ -230,7 +274,7 @@ final class OfficialCaseRunner implements AutoCloseable {
                 Class<?> type = Class.forName(PACKAGE + "." + variant(spec, direct), true, loader);
                 Invoker validator = invoker(type);
                 destination.put(spec.key(), new Outcome(validator, null,
-                        streaming ? "STREAMING" : direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
+                        streaming ? "STREAMING" : (spec.fallback || spec.optional) && !direct ? "FALLBACK" : "DIRECT"));
             } catch (ClassNotFoundException | RuntimeException | LinkageError e) {
                 destination.put(spec.key(), new Outcome(null,
                         "Generated validator load failed: " + e, "COMPILE_ERROR"));
