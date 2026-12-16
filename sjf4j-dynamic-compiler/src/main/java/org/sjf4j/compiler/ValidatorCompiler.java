@@ -21,11 +21,6 @@ public final class ValidatorCompiler {
 
     private ValidatorCompiler() {}
 
-    /** Reports whether the system Java compiler is present in the current JVM. */
-    public static boolean isAvailable() {
-        return JavaSourceCompiler.isAvailable();
-    }
-
     /** Compiles a Node validator with direct validation required. */
     public static DynamicValidator compile(String schema) {
         return compile(schema, "", SchemaDialect.DRAFT_2020_12, false);
@@ -117,7 +112,7 @@ public final class ValidatorCompiler {
         Asserts.notNull(externalSchemas, "externalSchemas");
         Asserts.notNull(defaultDialect, "defaultDialect");
         Asserts.notNull(backend, "backend");
-        if (!isAvailable()) throw new CompilationException("JDK compiler is unavailable");
+        if (!JavaSourceCompiler.isAvailable()) throw new CompilationException("JDK compiler is unavailable");
 
         String simpleName = "Validator_" + UUID.randomUUID().toString().replace("-", "");
         Map<String, String> resources = new LinkedHashMap<>();
