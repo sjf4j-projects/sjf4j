@@ -170,7 +170,7 @@ final class OfficialCaseRunner implements AutoCloseable {
             Outcome direct = optionalDirect.get(spec.key());
             if (direct.invoker != null) continue;
             Outcome fallback = optionalFallback.get(spec.key());
-            if (fallback != null && fallback.invoker != null) {
+            if (fallback != null) {
                 outcomes.put(spec.key(), fallback);
                 directFailures.put(spec.key(), direct.error);
             } else {
