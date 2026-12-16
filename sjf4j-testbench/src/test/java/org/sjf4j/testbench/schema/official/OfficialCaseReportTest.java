@@ -74,6 +74,40 @@ final class OfficialCaseReportTest {
     }
 
     @Test
+    @ResourceLock(Resources.SYSTEM_OUT)
+    void optionalResultsAreReportedSeparatelyWithoutAffectingRequiredCounts() {
+        var required = new OfficialCaseRunner.Spec("type.json", 0, "OfficialTypeG000", 1, false);
+        var optional = new OfficialCaseRunner.Spec(
+                "optional/type.json", 0, "OfficialOptionalTypeG000", 1, false, true);
+        var report = new OfficialCaseReport("draft2020-12", List.of(required, optional), 2,
+                Map.of(required.key(), 1, optional.key(), 1));
+        record(report, required, 0, "PASS", "DIRECT");
+        record(report, optional, 0, "FAIL", "FALLBACK");
+
+        assertEquals(1, report.expectedFiles(true));
+        assertEquals(1, report.expectedFiles(false));
+        assertEquals(1, report.expectedGroups(true));
+        assertEquals(1, report.expectedGroups(false));
+        assertEquals(1, report.passed(true));
+        assertEquals(0, report.failed(true));
+        assertEquals(1, report.failed(false));
+        assertEquals(1, report.fallbackGroups(false));
+        assertEquals(0, report.fallbackGroups(true));
+
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        PrintStream original = System.out;
+        try (PrintStream captured = new PrintStream(buffer, true, StandardCharsets.UTF_8)) {
+            System.setOut(captured);
+            try {
+                report.printOptionalFailures();
+            } finally {
+                System.setOut(original);
+            }
+        }
+        assertTrue(buffer.toString(StandardCharsets.UTF_8).contains("[OPTIONAL] optional/type.json"));
+    }
+
+    @Test
     void streamingModeIsNotReportedAsDirectOrFallback() throws Exception {
         var streaming = new OfficialCaseRunner.Spec("type.json", 0, "OfficialTypeG000", 2, false);
         var report = new OfficialCaseReport("draft2020-12 / streaming (SIMPLE)", List.of(streaming),
