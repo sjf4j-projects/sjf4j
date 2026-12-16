@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit;
 @Fork(3)
 @Threads(1)
 @State(Scope.Thread)
-public class StreamingValidatingBenchmark {
+public class SchemaStreamingBenchmark {
 
     private static final ObjectMapper JACKSON = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
@@ -59,7 +59,7 @@ public class StreamingValidatingBenchmark {
     private byte[] json;
 
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{StreamingValidatingBenchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{SchemaStreamingBenchmark.class.getName()});
     }
 
     @Setup(Level.Trial)

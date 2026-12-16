@@ -19,7 +19,7 @@ fi
 JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
 test -f "$JAR"
 
-OUT="build/performance/streaming-validating"
+OUT="build/performance/schema-streaming"
 mkdir -p "$OUT"
 {
   echo "Profile: $PROFILE"
@@ -30,7 +30,7 @@ mkdir -p "$OUT"
   "$JAVA_BIN" -version 2>&1
 } > "$OUT/runner.txt"
 
-"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.StreamingValidatingBenchmark\.' \
+"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.SchemaStreamingBenchmark\.' \
   -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" \
   2>&1 | tee "$OUT/benchmark.log"
 
@@ -39,7 +39,7 @@ import json, math, sys
 path, profile = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
 expected = {"jackson2_networknt", "jackson2_runtime", "jackson2_streaming"}
-prefix = "org.sjf4j.testbench.schema.StreamingValidatingBenchmark."
+prefix = "org.sjf4j.testbench.schema.SchemaStreamingBenchmark."
 assert len(rows) == 3
 results = {}
 for row in rows:

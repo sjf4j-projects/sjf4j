@@ -1,4 +1,4 @@
-# Streaming Validator Backends
+# Schema Streaming Backends
 
 End-to-end JSON Schema validation from serialized JSON `byte[]`. The benchmark compares
 three execution paths using the same input bytes, schema semantics and
@@ -16,7 +16,7 @@ Schema planning, annotation processing, validator construction and fixture gener
 are excluded from timed methods.
 
 The primary workload is
-[`StreamingValidatorBackends`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/StreamingValidatorBackends.java).
+[`SchemaStreamingBackends`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/SchemaStreamingBackends.java).
 
 ## Workload
 
@@ -266,9 +266,9 @@ records after the first record fails.
 The script builds the JMH jar once and runs all 18 cases for one backend:
 
 ```bash
-./scripts/benchmark-streaming-validator.sh smoke JACKSON2
-./scripts/benchmark-streaming-validator.sh quick GSON
-./scripts/benchmark-streaming-validator.sh full GSON
+./scripts/benchmark-schema-streaming-backends.sh smoke JACKSON2
+./scripts/benchmark-schema-streaming-backends.sh quick GSON
+./scripts/benchmark-schema-streaming-backends.sh full GSON
 ```
 
 Profiles:

@@ -242,7 +242,7 @@ all four serialized input kinds, exact numbers, recursive references, evaluated
 coverage, strict format checks, local materialization and aggregated diagnostics.
 It compiles its direct bindings with fallback disabled.
 For serialized-input latency and allocation methodology, see
-[Streaming Validator Backends](../performance/streaming-validator-backends.md).
+[Schema Streaming Backends](../performance/schema-streaming-backends.md).
 
 Run `OfficialAnnotationTest` as a **JUnit test**. By default it checks every compatible case across **Draft-07, Draft 2019-09 and Draft 2020-12**, grouped by dialect and file in the JUnit tree. A failing compatible case fails the build; there is no draft-specific failure allowlist. The official `compatibility` metadata is evaluated against each draft: an omitted value applies to every draft, a bare version sets a minimum, `<=` sets a maximum, `=` requires an exact version, and comma-separated constraints all apply. Incompatible cases (including `9999`, for future features) are counted as `Skipped`, not failures. The Gradle annotation task always runs all three drafts; select a dialect via the standalone Main arguments. The JUnit runner also verifies accounting by draft: every source Group is either compatible or skipped, and every source assertion is either executed or skipped. After all file tests, it prints per-draft file, Group, test, passed, failed, error and skipped counts. A separate local regression test covers the same external retrieval URI resolving to different annotation schemas in different Groups (the current official Annotation fixtures do not exercise externalSchemas).
 

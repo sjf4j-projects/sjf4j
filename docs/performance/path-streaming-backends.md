@@ -1,6 +1,6 @@
-# Streaming Navigator Backends
+# Path Streaming Backends
 
-`StreamingNavigatorBackends` measures end-to-end navigation from a serialized JSON String.
+`PathStreamingBackends` measures end-to-end navigation from a serialized JSON String.
 The primary comparison is Raw Runtime versus default Portable Streaming navigation
 (`earlyTerminate=true`) across six backends. Complete scanning is an optional mode.
 This is not a prebuilt-tree lookup benchmark.
@@ -35,7 +35,7 @@ whole document must be consumed and its termination checked. These modes have di
 consumption contracts. Descendant uses fallback and is reported at the end of this document.
 
 For a direct comparison with Jackson's own streaming reader, see
-[Streaming Get](streaming-get-benchmark.md).
+[Path Streaming](path-streaming-benchmark.md).
 
 ## Example: Gson
 
@@ -97,7 +97,7 @@ One of 192 cases exceeded 15% max/min fork-mean dispersion: Jackson2 `name_early
 10 KiB Head (0.717, 0.728, 0.861 µs/op; 1.20× spread). Raw fork data is retained.
 
 Source revision: [`71d65e0`](https://github.com/sjf4j-projects/sjf4j/commit/71d65e0acb500105e796a9fd01a53e49c7a9dce0).
-Full run: [Streaming Navigator Backends (JDK 25), #49577596898](https://github.com/sjf4j-projects/sjf4j/actions/runs/49577596898).
+Full run: [Path Streaming Backends (JDK 25), #49577596898](https://github.com/sjf4j-projects/sjf4j/actions/runs/49577596898).
 
 ## Raw Runtime vs Streaming Early (default)
 
@@ -286,7 +286,7 @@ predicates that the compile-time `FilterCompiler` cannot specialize to use a cac
 ## Reproduce
 
 ```sh
-bash scripts/benchmark-streaming-navigator.sh full JACKSON2
+bash scripts/benchmark-path-streaming-backends.sh full JACKSON2
 ```
 
 Run each backend separately (`JACKSON2`, `JACKSON3`, `FASTJSON2`, `GSON`, `JSONP`, `SIMPLE`).

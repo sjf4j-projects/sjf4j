@@ -10,7 +10,7 @@ import org.sjf4j.annotation.Backend;
 import org.sjf4j.annotation.Input;
 import org.sjf4j.annotation.path.CompiledNavigator;
 import org.sjf4j.annotation.path.GetByPath;
-import org.sjf4j.testbench.path.StreamingNavigatorBackends.User;
+import org.sjf4j.testbench.path.PathStreamingBackends.User;
 
 import java.util.List;
 import java.util.Objects;
@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 5, time = 1)
 @Fork(3)
 @Threads(1)
-public class StreamingGetBenchmark {
+public class PathStreamingBenchmark {
     private static final String SIMPLE = "/users/2";
     private static final String NESTED = "/departments/3/teams/2/members/5/profile";
 
@@ -50,7 +50,7 @@ public class StreamingGetBenchmark {
 
         @Setup(Level.Trial)
         public void setup() throws Exception {
-            StreamingNavigatorBackends.Data fixture = new StreamingNavigatorBackends.Data();
+            PathStreamingBackends.Data fixture = new PathStreamingBackends.Data();
             fixture.backend = "JACKSON2";
             fixture.sizeKb = sizeKb;
             fixture.position = position;
@@ -72,7 +72,7 @@ public class StreamingGetBenchmark {
                     .without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
             navigator = CompiledInstances.create(Paths.class);
 
-            StreamingGetBenchmark b = new StreamingGetBenchmark();
+            PathStreamingBenchmark b = new PathStreamingBenchmark();
             User expectedUser = new User(2, "user-2", List.of("alpha", "beta", "gamma"));
             String expectedName = expectedUser.name();
             for (String actual : new String[]{b.name_tree(this), b.name_at(this), b.name_early(this),
@@ -87,14 +87,14 @@ public class StreamingGetBenchmark {
     }
 
     private static String nestedFixture(int sizeKb, String position) {
-        String member = "{\"profile\":" + StreamingNavigatorBackends.Data.userJson(999, "unselected") + "}";
+        String member = "{\"profile\":" + PathStreamingBackends.Data.userJson(999, "unselected") + "}";
         String team = "{\"members\":[" + member + "]}";
         String department = "{\"teams\":[" + team + "]}";
-        String target = "{\"profile\":" + StreamingNavigatorBackends.Data.userJson(2, "user-2") + "}";
+        String target = "{\"profile\":" + PathStreamingBackends.Data.userJson(2, "user-2") + "}";
         String targetTeam = "{\"members\":[" + (member + ",").repeat(5) + target + "," + member + "]}";
         String targetDepartment = "{\"teams\":[" + (team + ",").repeat(2) + targetTeam + "," + team + "]}";
         String departments = "[" + (department + ",").repeat(3) + targetDepartment + "," + department + "]";
-        return StreamingNavigatorBackends.Data.rootJson("departments", departments, sizeKb, position);
+        return PathStreamingBackends.Data.rootJson("departments", departments, sizeKb, position);
     }
 
     @Benchmark public String name_tree(Data d) throws Exception {

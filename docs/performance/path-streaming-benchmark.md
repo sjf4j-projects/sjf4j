@@ -1,4 +1,4 @@
-# Streaming Get performance baseline
+# Path Streaming Benchmark
 
 SJF4J Compiled Streaming Navigator versus **Jackson 2** for end-to-end
 JSON Pointer Get from serialized JSON. This suite measures parser creation,
@@ -6,9 +6,9 @@ navigation, result materialization and parser close. Each call starts with
 a JSON String.
 
 The workload is
-[`StreamingGetBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingGetBenchmark.java).
+[`PathStreamingBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/PathStreamingBenchmark.java).
 For cross-backend Get/Find comparisons, see
-[Streaming Navigator Backends](streaming-navigator-backends.md).
+[Path Streaming Backends](path-streaming-backends.md).
 
 ## Comparison dependency versions
 
@@ -114,7 +114,7 @@ User user = paths.user(json);
 
 **Full JMH · Intel Xeon 6975P-C · Temurin 25.0.5.1+2-LTS · Best 2 Mean.**
 All 48 cases completed in [GitHub Actions run #49577150700](https://github.com/sjf4j-projects/sjf4j/actions/runs/49577150700).
-The [Full report](streaming-get/2026-12-15-v1.5.5-snapshot.md)
+The [Full report](path-streaming/2026-12-15-v1.5.5-snapshot.md)
 includes the three fork means, original JMH scores and allocation for each case.
 
 #### Latency (µs/op, lower is better)
@@ -205,7 +205,7 @@ diagnostic only.
 
 Three of 48 measurements exceeded a 1.15x slowest-to-fastest fork ratio,
 all for 10 KiB Head. These were Reader.at and Early for Name, and Reader.at
-for User. See [fork variation](streaming-get/2026-12-15-v1.5.5-snapshot.md#fork-variation)
+for User. See [fork variation](path-streaming/2026-12-15-v1.5.5-snapshot.md#fork-variation)
 before interpreting small differences. Follow [Performance](PERFORMANCE.md)
 for comparisons on matching hardware.
 
@@ -215,13 +215,13 @@ prebuilt-tree access are not covered by this baseline.
 
 ## Execute
 
-Use the [Streaming Get Benchmark workflow](https://github.com/sjf4j-projects/sjf4j/actions/workflows/streaming-get-benchmark.yml)
+Use the [Path Streaming Benchmark workflow](https://github.com/sjf4j-projects/sjf4j/actions/workflows/path-streaming-benchmark.yml)
 with the `full` profile for comparable results, or run locally on JDK 25:
 
 ```shell
 ./gradlew :sjf4j-testbench:jmhJar
 java -jar sjf4j-testbench/build/libs/*-jmh.jar \
-  '^org\.sjf4j\.testbench\.path\.StreamingGetBenchmark\.' \
+  '^org\.sjf4j\.testbench\.path\.PathStreamingBenchmark\.' \
   -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \
-  -rf json -rff streaming-get-results.json
+  -rf json -rff path-streaming-results.json
 ```

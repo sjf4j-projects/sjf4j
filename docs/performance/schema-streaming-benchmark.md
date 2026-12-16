@@ -1,4 +1,4 @@
-# Streaming Validating Benchmark
+# Schema Streaming Benchmark
 
 End-to-end JSON Schema validation of the Creek model using Draft 2020-12.
 This focused benchmark compares three implementations with the same
@@ -171,16 +171,16 @@ between implementations. The result is still an exploratory hosted-runner
 measurement, not a hardware-independent performance guarantee.
 
 **[GitHub Actions Full run #49760964512](https://github.com/sjf4j-projects/sjf4j/actions/runs/49760964512)** ·
-[Benchmark source](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/StreamingValidatingBenchmark.java)
+[Benchmark source](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/SchemaStreamingBenchmark.java)
 
 ## Execute
 
 JDK 25 is required.
 
 ```bash
-./scripts/benchmark-streaming-validating.sh smoke
-./scripts/benchmark-streaming-validating.sh quick
-./scripts/benchmark-streaming-validating.sh full
+./scripts/benchmark-schema-streaming.sh smoke
+./scripts/benchmark-schema-streaming.sh quick
+./scripts/benchmark-schema-streaming.sh full
 ```
 
 | JMH setting | Smoke | Quick | Full |
@@ -193,14 +193,14 @@ JDK 25 is required.
 Smoke validates fixture equivalence and benchmark wiring; it is not a
 performance baseline. Quick is diagnostic. Full is the accepted comparison
 profile. The
-[GitHub Actions workflow](../../.github/workflows/streaming-validating-benchmark.yml)
+[GitHub Actions workflow](../../.github/workflows/schema-streaming-benchmark.yml)
 runs the three methods in one job and retains the raw JMH JSON, log, generated
 report and runner metadata as an artifact.
 
 ## Baseline policy
 
 - Compare only the three implementations in this benchmark; do not mix these
-  results with the multi-backend synthetic Streaming Validator workload.
+  results with the multi-backend Schema Streaming Backends workload.
 - Preserve the exact Creek fixture, Draft 2020-12 schema, Jackson2
   serialization configuration and byte array.
 - Keep parsing inside the timed operation for every implementation that

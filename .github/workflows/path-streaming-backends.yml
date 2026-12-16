@@ -1,11 +1,11 @@
-name: Streaming Navigator Backends (JDK 25)
+name: Path Streaming Backends (JDK 25)
 
 on:
   pull_request:
     paths:
-      - ".github/workflows/streaming-navigator-backends.yml"
-      - "scripts/benchmark-streaming-navigator.sh"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/StreamingNavigatorBackends.java"
+      - ".github/workflows/path-streaming-backends.yml"
+      - "scripts/benchmark-path-streaming-backends.sh"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/PathStreamingBackends.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathEmitter.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/InputPathCompiler.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/path/FindEmitter.java"
@@ -37,11 +37,11 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
-      - run: bash -n scripts/benchmark-streaming-navigator.sh
+      - run: bash -n scripts/benchmark-path-streaming-backends.sh
       - run: ./gradlew :sjf4j-testbench:jmhJar
       - uses: actions/upload-artifact@v4
         with:
-          name: streaming-navigator-jmh-jar
+          name: path-streaming-backends-jmh-jar
           path: sjf4j-testbench/build/libs/*-jmh.jar
           if-no-files-found: error
           retention-days: 7
@@ -62,17 +62,17 @@ jobs:
           java-version: '25'
       - uses: actions/download-artifact@v8
         with:
-          name: streaming-navigator-jmh-jar
+          name: path-streaming-backends-jmh-jar
           path: sjf4j-testbench/build/libs
       - name: Run and summarize
         env:
           STREAMING_SKIP_BUILD: '1'
           BACKEND: ${{ matrix.backend }}
-        run: bash scripts/benchmark-streaming-navigator.sh "$PROFILE" "$BACKEND"
+        run: bash scripts/benchmark-path-streaming-backends.sh "$PROFILE" "$BACKEND"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: streaming-navigator-${{ env.PROFILE }}-${{ matrix.backend }}-${{ github.run_id }}
-          path: build/performance/streaming-navigator/${{ matrix.backend }}/
+          name: path-streaming-backends-${{ env.PROFILE }}-${{ matrix.backend }}-${{ github.run_id }}
+          path: build/performance/path-streaming-backends/${{ matrix.backend }}/
           if-no-files-found: warn
           retention-days: 30

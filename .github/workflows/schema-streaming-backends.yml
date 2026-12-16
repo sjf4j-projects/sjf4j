@@ -1,11 +1,11 @@
-name: Streaming Validator Backends (JDK 25)
+name: Schema Streaming Backends (JDK 25)
 
 on:
   pull_request:
     paths:
-      - ".github/workflows/streaming-validator-backends.yml"
-      - "scripts/benchmark-streaming-validator.sh"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/StreamingValidatorBackends.java"
+      - ".github/workflows/schema-streaming-backends.yml"
+      - "scripts/benchmark-schema-streaming-backends.sh"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/SchemaStreamingBackends.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/InputSchema*.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaMethod*.java"
   workflow_dispatch:
@@ -34,11 +34,11 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
-      - run: bash -n scripts/benchmark-streaming-validator.sh
+      - run: bash -n scripts/benchmark-schema-streaming-backends.sh
       - run: ./gradlew :sjf4j-testbench:jmhJar
       - uses: actions/upload-artifact@v4
         with:
-          name: streaming-validator-jmh-jar
+          name: schema-streaming-backends-jmh-jar
           path: sjf4j-testbench/build/libs/*-jmh.jar
           if-no-files-found: error
           retention-days: 7
@@ -59,17 +59,17 @@ jobs:
           java-version: '25'
       - uses: actions/download-artifact@v8
         with:
-          name: streaming-validator-jmh-jar
+          name: schema-streaming-backends-jmh-jar
           path: sjf4j-testbench/build/libs
       - name: Run and summarize
         env:
           STREAMING_SKIP_BUILD: '1'
           BACKEND: ${{ matrix.backend }}
-        run: bash scripts/benchmark-streaming-validator.sh "$PROFILE" "$BACKEND"
+        run: bash scripts/benchmark-schema-streaming-backends.sh "$PROFILE" "$BACKEND"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: streaming-validator-${{ env.PROFILE }}-${{ matrix.backend }}-${{ github.run_id }}
-          path: build/performance/streaming-validator/${{ matrix.backend }}/
+          name: schema-streaming-backends-${{ env.PROFILE }}-${{ matrix.backend }}-${{ github.run_id }}
+          path: build/performance/schema-streaming-backends/${{ matrix.backend }}/
           if-no-files-found: warn
           retention-days: 30

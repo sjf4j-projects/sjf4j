@@ -1,11 +1,11 @@
-name: Streaming Validating Benchmark (JDK 25)
+name: Schema Streaming Benchmark (JDK 25)
 
 on:
   pull_request:
     paths:
-      - ".github/workflows/streaming-validating-benchmark.yml"
-      - "scripts/benchmark-streaming-validating.sh"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/StreamingValidatingBenchmark.java"
+      - ".github/workflows/schema-streaming-benchmark.yml"
+      - "scripts/benchmark-schema-streaming.sh"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/SchemaStreamingBenchmark.java"
       - "sjf4j-testbench/src/main/java/org/sjf4j/testbench/model/creek/**"
       - "sjf4j-testbench/src/jmh/resources/schema/creek-2020-12.json"
       - "sjf4j-testbench/build.gradle.kts"
@@ -36,13 +36,13 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
       - name: Validate benchmark script
-        run: bash -n scripts/benchmark-streaming-validating.sh
+        run: bash -n scripts/benchmark-schema-streaming.sh
       - name: Build and run
-        run: bash scripts/benchmark-streaming-validating.sh "$PROFILE"
+        run: bash scripts/benchmark-schema-streaming.sh "$PROFILE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: streaming-validating-${{ env.PROFILE }}-${{ github.run_id }}
-          path: build/performance/streaming-validating/
+          name: schema-streaming-${{ env.PROFILE }}-${{ github.run_id }}
+          path: build/performance/schema-streaming/
           if-no-files-found: warn
           retention-days: 30

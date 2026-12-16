@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 5, time = 1)
 @Fork(3)
 @Threads(1)
-public class StreamingValidatorBackends {
+public class SchemaStreamingBackends {
     private static final String SCHEMA_START = """
             {"type":"array","minItems":1,"items":{
               "type":"object","required":["id","name","active","score","tags"],
@@ -156,7 +156,7 @@ public class StreamingValidatorBackends {
             System.out.printf("Streaming Validator fixture %s %s %dKiB: %d bytes, %d users%n",
                     backend, workload, sizeKb, json.length, count);
 
-            StreamingValidatorBackends b = new StreamingValidatorBackends();
+            SchemaStreamingBackends b = new SchemaStreamingBackends();
             require(expected, b.raw_runtime(this), "raw + runtime");
             require(expected, b.raw_compiled(this), "raw + compiled");
             require(expected, b.streaming(this), "streaming");
