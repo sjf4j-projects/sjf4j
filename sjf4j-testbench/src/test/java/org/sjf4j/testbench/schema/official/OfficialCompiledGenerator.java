@@ -119,8 +119,7 @@ public final class OfficialCompiledGenerator {
                                 @ValidJsonSchema(ref = "classpath:/official/%s/%s"%s)
                                 boolean isValid(Object value, boolean strictFormat);
                             }
-                            """.formatted(PACKAGE_NAME, fallback, variant, draft, schemaPath, externalAttribute,
-                            draft, schemaPath, externalAttribute);
+                            """.formatted(PACKAGE_NAME, fallback, variant, draft, schemaPath, externalAttribute);
                     Files.writeString(javaDir.resolve(variant + ".java"), javaSource);
                 }
                 String streamingSource = """
@@ -138,8 +137,7 @@ public final class OfficialCompiledGenerator {
                             @ValidJsonSchema(ref = "classpath:/official/%s/%s"%s)
                             boolean isValid(@Input String input, boolean strictFormat);
                         }
-                        """.formatted(PACKAGE_NAME, className, draft, schemaPath, externalAttribute,
-                        draft, schemaPath, externalAttribute);
+                        """.formatted(PACKAGE_NAME, className, draft, schemaPath, externalAttribute);
                 Files.writeString(javaDir.resolve(className + "Streaming.java"), streamingSource);
                 manifest.append(relativeFile).append('\t').append(groupIndex)
                         .append('\t').append(className).append('\t').append(tests.size()).append('\n');
