@@ -54,7 +54,7 @@ DynamicStreamingValidator streaming =
 boolean valid = streaming.isValid(jsonBytes);
 ```
 
-Use `compileStreamingValidatorRequireValidator` when invalid input should throw
+Use `compileStreamingRequireValidator` when invalid input should throw
 `ValidationException`. Streaming validators accept `String`, `byte[]`,
 `Reader` and `InputStream`; the serialized-input parser is selected by
 `Backend`. Node and Streaming APIs are separate interfaces because they have
