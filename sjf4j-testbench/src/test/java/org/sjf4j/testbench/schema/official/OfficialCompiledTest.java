@@ -452,7 +452,8 @@ public final class OfficialCompiledTest {
                         result.passed(), result.failed(),
                         result.errors() + result.expectedTests() - result.recordedTests()));
             }
-            OfficialSuiteSummary.print(streaming ? "Compiled Streaming" : "Compiled", rows);
+            OfficialSuiteSummary.print(!runs.isEmpty() && runs.get(0).streaming
+                    ? "Compiled Streaming" : "Compiled", rows);
         } finally {
             for (OfficialCompiledTest run : runs) {
                 if (run.runner != null) run.runner.close();
