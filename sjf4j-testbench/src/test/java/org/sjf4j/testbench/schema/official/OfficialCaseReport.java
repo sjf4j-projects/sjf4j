@@ -41,6 +41,7 @@ final class OfficialCaseReport {
     private final int expectedGroups;
     private final int expectedTests;
     private final Map<String, Integer> selectedTestCounts;
+    private final Map<String, OfficialCaseRunner.Spec> specsByKey = new LinkedHashMap<>();
 
     OfficialCaseReport(String selection, List<OfficialCaseRunner.Spec> specs, int expectedTests,
                        Map<String, Integer> selectedTestCounts) {
@@ -51,6 +52,7 @@ final class OfficialCaseReport {
         Set<String> files = new LinkedHashSet<>();
         int total = 0;
         for (OfficialCaseRunner.Spec spec : specs) {
+            specsByKey.put(spec.key(), spec);
             files.add(spec.file);
             String category = OfficialCaseCategory.category(spec.file).name();
             CategoryStats c = categories.computeIfAbsent(category, ignored -> new CategoryStats());
@@ -201,7 +203,7 @@ final class OfficialCaseReport {
         }
 
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("suite", "Official Validation Suite (SJF4J required cases)");
+        summary.put("suite", "Official Validation Suite (required and optional cases)");
         summary.put("selection", selection);
         summary.put("revision", revision);
         summary.put("expectedFiles", expectedFiles);
@@ -265,6 +267,79 @@ final class OfficialCaseReport {
 
     synchronized int fallbackGroups() {
         return categories.values().stream().mapToInt(c -> c.fallbackGroups.size()).sum();
+    }
+
+    int expectedFiles(boolean required) {
+        Set<String> files = new LinkedHashSet<>();
+        for (OfficialCaseRunner.Spec spec : specsByKey.values()) {
+            if (OfficialTestPolicy.isRequired(spec.file) == required) files.add(spec.file);
+        }
+        return files.size();
+    }
+
+    int expectedGroups(boolean required) {
+        return (int) specsByKey.values().stream()
+                .filter(spec -> OfficialTestPolicy.isRequired(spec.file) == required).count();
+    }
+
+    int expectedTests(boolean required) {
+        int count = 0;
+        for (OfficialCaseRunner.Spec spec : specsByKey.values()) {
+            if (OfficialTestPolicy.isRequired(spec.file) == required) {
+                count += selectedTestCounts.get(spec.key());
+            }
+        }
+        return count;
+    }
+
+    synchronized int passed(boolean required) {
+        return count(required, "PASS");
+    }
+
+    synchronized int failed(boolean required) {
+        return count(required, "FAIL");
+    }
+
+    synchronized int errors(boolean required) {
+        return count(required, "COMPILE_ERROR") + count(required, "EXEC_ERROR");
+    }
+
+    private int count(boolean required, String status) {
+        int count = 0;
+        for (Map<String, Object> detail : details) {
+            String file = (String) detail.get("file");
+            if (OfficialTestPolicy.isRequired(file) == required && status.equals(detail.get("status"))) count++;
+        }
+        return count;
+    }
+
+    synchronized int fallbackGroups(boolean required) {
+        int count = 0;
+        for (Map.Entry<String, Map<String, Object>> entry : groups.entrySet()) {
+            OfficialCaseRunner.Spec spec = specsByKey.get(entry.getKey());
+            if (spec != null && OfficialTestPolicy.isRequired(spec.file) == required
+                    && "FALLBACK".equals(entry.getValue().get("mode"))) count++;
+        }
+        return count;
+    }
+
+    synchronized int recordedTests(boolean required) {
+        int count = 0;
+        for (Map<String, Object> detail : details) {
+            if (OfficialTestPolicy.isRequired((String) detail.get("file")) == required) count++;
+        }
+        return count;
+    }
+
+    synchronized void printOptionalFailures() {
+        for (Map<String, Object> detail : details) {
+            String file = (String) detail.get("file");
+            if (OfficialTestPolicy.isRequired(file) || "PASS".equals(detail.get("status"))) continue;
+            System.out.printf("[OPTIONAL] %s group#%s test#%s (%s): expected=%s, actual=%s, %s%n",
+                    file, detail.get("group"), detail.get("test"), detail.get("description"),
+                    detail.get("expected"), detail.get("actual"),
+                    detail.getOrDefault("detail", detail.get("status")));
+        }
     }
 
     synchronized int recordedTests() {
