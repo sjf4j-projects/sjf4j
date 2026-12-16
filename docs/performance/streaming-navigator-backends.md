@@ -37,6 +37,40 @@ consumption contracts. Descendant uses fallback and is reported at the end of th
 For a direct comparison with Jackson's own streaming reader, see
 [Streaming Get](streaming-get-benchmark.md).
 
+## Example: Gson
+
+**SJF4J Raw Runtime (Gson)**
+
+```java
+GsonBinder binder = new GsonBinder();
+JsonPath getName = JsonPath.parse("$.users[2].name");
+JsonPath findUsers = JsonPath.parse("$.users[*]");
+
+String name = getName.get(binder.readNode(json, Object.class), String.class);
+List<User> users = findUsers.find(binder.readNode(json, Object.class), User.class);
+```
+
+**SJF4J Compiled (Gson)**
+
+```java
+@CompiledNavigator(backend = Backend.GSON)
+interface GsonNavigator {
+    @GetByPath("$.users[2].name")
+    String name(@Input String json);
+
+    @FindByPath("$.users[*]")
+    List<User> users(@Input String json);
+}
+
+GsonNavigator navigator = CompiledInstances.create(GsonNavigator.class);
+String name = navigator.name(json);
+List<User> users = navigator.users(json);
+```
+
+The binder, parsed paths and generated navigator are prepared once and reused.
+Each Runtime query materializes the complete input as raw Java nodes; Compiled
+uses the default `fullScan=false` and reads directly from the Gson streaming parser.
+
 ## Benchmark environment and dependencies
 
 **SJF4J:** `1.5.5-SNAPSHOT` · **JDK:** Temurin `25.0.5.1+2-LTS` · **JMH:** `1.37`.
