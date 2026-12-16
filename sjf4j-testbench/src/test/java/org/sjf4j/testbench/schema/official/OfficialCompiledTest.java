@@ -97,6 +97,7 @@ public final class OfficialCompiledTest {
      * they still need individual review before being considered permanent.
      */
     private String draft;
+    private boolean streaming;
     private final List<OfficialCompiledTest> runs = new ArrayList<>();
 
     private List<String> selectedDrafts() {
@@ -140,9 +141,14 @@ public final class OfficialCompiledTest {
      * downloadOfficialSchemaTests + generateOfficialCompiledCases once).
      */
     static void runStandalone(String[] args) throws Exception {
+        runStandalone(args, false);
+    }
+
+    static void runStandalone(String[] args, boolean streaming) throws Exception {
         if (args.length > 4) {
             throw new IllegalArgumentException(
-                    "Usage: OfficialCompiledMain [dialect [file.json [groupIndex [testIndex]]]]");
+                    "Usage: " + (streaming ? "OfficialStreamingMain" : "OfficialCompiledMain")
+                            + " [dialect [file.json [groupIndex [testIndex]]]]");
         }
         OfficialCompiledTest instance = new OfficialCompiledTest();
         instance.mainDialect = args.length > 0 ? args[0] : "all";
@@ -171,14 +177,14 @@ public final class OfficialCompiledTest {
 
         int[] counts = new int[2]; // executed, failed
         try {
-            try (Stream<DynamicNode> nodes = instance.officialDrafts()) {
+            try (Stream<DynamicNode> nodes = instance.officialDrafts(streaming)) {
                 nodes.forEach(node -> executeMainNode(node, counts, ""));
             }
         } finally {
             instance.writeReport();
         }
-        System.out.printf("OfficialCompiledMain: %d executed, %d failed%n",
-                counts[0], counts[1]);
+        System.out.printf("%s: %d executed, %d failed%n",
+                streaming ? "OfficialStreamingMain" : "OfficialCompiledMain", counts[0], counts[1]);
         if (counts[1] > 0) {
             throw new AssertionError(counts[1] + " official compiled case(s) failed");
         }
@@ -212,10 +218,15 @@ public final class OfficialCompiledTest {
 
     @TestFactory
     Stream<DynamicNode> officialDrafts() throws Exception {
+        return officialDrafts(false);
+    }
+
+    Stream<DynamicNode> officialDrafts(boolean streaming) throws Exception {
         List<DynamicNode> drafts = new ArrayList<>();
         for (String selected : selectedDrafts()) {
             OfficialCompiledTest test = new OfficialCompiledTest();
             test.draft = selected;
+            test.streaming = streaming;
             test.mainDialect = mainDialect;
             test.mainFile = mainFile;
             test.mainGroup = mainGroup;
@@ -236,8 +247,9 @@ public final class OfficialCompiledTest {
             throw new IllegalStateException("Official suite missing: " + officialDir);
         }
 
-        selection = draft;
-        List<OfficialCaseRunner.Spec> allSpecs = OfficialCaseRunner.readIndex(generated, fallbackGroups(draft));
+        selection = streaming ? draft + " / streaming (SIMPLE)" : draft;
+        List<OfficialCaseRunner.Spec> allSpecs = OfficialCaseRunner.readIndex(generated,
+                streaming ? Collections.emptySet() : fallbackGroups(draft));
         List<OfficialCaseRunner.Spec> specs = new ArrayList<>();
         Map<String, List<OfficialCaseRunner.Spec>> byFile = new LinkedHashMap<>();
         for (OfficialCaseRunner.Spec spec : allSpecs) {
@@ -418,12 +430,12 @@ public final class OfficialCompiledTest {
         revision = Files.readString(suiteRoot.resolve("OFFICIAL_TEST_SUITE_REV"),
                 StandardCharsets.UTF_8).trim();
         Path moduleBuild = generated.getParent().getParent().getParent();
-        Path reportBase = moduleBuild.resolve("reports/officialCompiled");
+        Path reportBase = moduleBuild.resolve(streaming ? "reports/officialStreaming" : "reports/officialCompiled");
         reportBase = reportBase.resolve(draft);
-        reportDir = reportBase.resolve(selection);
+        reportDir = reportBase.resolve(draft);
         report = new OfficialCaseReport(selection, specs, assertions, selectedCounts);
-        runner = new OfficialCaseRunner(generated);
-        runner.compileAll(specs, true);
+        runner = new OfficialCaseRunner(generated, streaming);
+        runner.compileAll(specs, !streaming);
         return fileNodes.stream();
     }
 

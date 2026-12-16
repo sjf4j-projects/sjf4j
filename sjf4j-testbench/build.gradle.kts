@@ -115,7 +115,7 @@ tasks.named<JavaCompile>("compileJmhJava") {
 tasks.test {
     useJUnitPlatform()
     exclude("**/OfficialRuntimeTest.class",
-            "**/OfficialCompiledTest.class", "**/OfficialAnnotationTest.class")
+            "**/OfficialCompiledTest.class", "**/OfficialStreamingTest.class", "**/OfficialAnnotationTest.class")
     // Print the Patch RFC suite summary in CI without enabling all test stdout.
     addTestOutputListener(org.gradle.api.tasks.testing.TestOutputListener { descriptor, event ->
         if (descriptor.className == "org.sjf4j.testbench.patch.PatchRfcTest") {
@@ -340,19 +340,41 @@ val officialCompiledTest = tasks.register<Test>("officialCompiledTest") {
     shouldRunAfter(tasks.test)
 }
 
+val officialStreamingTest = tasks.register<Test>("officialStreamingTest") {
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    description = "Runs all required compiled streaming JSON Schema cases across all three drafts."
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    include("**/OfficialStreamingTest.class")
+    testLogging {
+        showStandardStreams = true
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+    systemProperty("sjf4j.schema.officialTestRoot", officialSchemaSuiteDir.get().asFile.absolutePath)
+    systemProperty("sjf4j.schema.officialGeneratedRoot", officialCompiledGeneratedDir.get().asFile.absolutePath)
+    jvmArgs("-Xshare:off")
+    inputs.dir(officialSchemaSuiteDir)
+    outputs.upToDateWhen { false }
+    dependsOn(generateOfficialCompiledCases)
+    onlyIf("unified official suite exists locally") { cachedOfficialSuiteExists() }
+    shouldRunAfter(tasks.test)
+}
+
 // Normal build/check: use the suite already cached on disk, never access GitHub.
 // First checkout with no cached suite simply SKIPs these tasks. The release gate
 // below always refreshes, so no publication can silently omit the official suite.
 tasks.named("check") {
-    dependsOn(officialRuntimeTest, officialCompiledTest, officialAnnotationTest)
+    dependsOn(officialRuntimeTest, officialCompiledTest, officialStreamingTest, officialAnnotationTest)
 }
 
 // Release gate covers runtime and the full mandatory compiled suites of all three drafts.
 // Publication invokes the downloader; normal build/check never invokes it.
 val officialPublishGate = tasks.register("officialPublishGate") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
-    description = "Refreshes upstream main and runs required official runtime, compiled and annotation suites."
-    dependsOn(downloadOfficialSchemaTests, officialRuntimeTest, officialCompiledTest, officialAnnotationTest)
+    description = "Refreshes upstream main and runs required official runtime, compiled, streaming and annotation suites."
+    dependsOn(downloadOfficialSchemaTests, officialRuntimeTest, officialCompiledTest, officialStreamingTest, officialAnnotationTest)
     doLast {
         check(cachedOfficialSuiteExists()) { "Official suite missing before publish" }
         // A pinned local SHA may be used for debugging, never for a publication.
@@ -362,6 +384,7 @@ val officialPublishGate = tasks.register("officialPublishGate") {
     }
 }
 officialCompiledTest.configure { mustRunAfter(downloadOfficialSchemaTests) }
+officialStreamingTest.configure { mustRunAfter(downloadOfficialSchemaTests) }
 
 tasks.named("build") {
     dependsOn(tasks.named("jmhJar"))
@@ -376,13 +399,14 @@ val coverageExecFiles = files(
     layout.buildDirectory.file("jacoco/officialRuntimeTest.exec") +
     layout.buildDirectory.file("jacoco/officialAnnotationTest.exec") +
     layout.buildDirectory.file("jacoco/officialCompiledTest.exec") +
+    layout.buildDirectory.file("jacoco/officialStreamingTest.exec") +
     layout.buildDirectory.file("jacoco/test.exec")
 )
 
 // Coverage tasks run after every official suite; verification follows report generation.
 tasks.jacocoTestReport {
     dependsOn(coverageProjects.map { "$it:test" } +
-            tasks.test + officialRuntimeTest + officialAnnotationTest + officialCompiledTest)
+            tasks.test + officialRuntimeTest + officialAnnotationTest + officialCompiledTest + officialStreamingTest)
     executionData(coverageExecFiles)
     reports {
         xml.required.set(true)

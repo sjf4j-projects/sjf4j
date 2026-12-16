@@ -886,6 +886,12 @@ complete the document. Caller-owned sources stay open.
 The input contract assumes unique member names for node equivalence.
 `InputValidatorProcessorTest` checks these boundaries in generated source
 and in executions of the generated validators.
+`OfficialStreamingTest` validates every required official case in all three
+supported drafts through the Simple JSON backend (fallback enabled, boolean and
+throwing document methods). `StreamingValidatorBackendTest` exercises direct and hybrid
+execution boundaries across all six JSON adapters, including explicitly direct
+bindings and fallback-enabled bindings. These conformance tests do not infer
+pure-streaming coverage from the success of a fallback-enabled call.
 
 Compiled unit for node runtime delegation: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.

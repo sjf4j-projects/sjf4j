@@ -69,6 +69,12 @@ final class OfficialCompiledGeneratorTest {
                     + "/external/numbers/000.json\""));
             assertTrue(strict.contains("extends DynamicValidator"));
             assertTrue(strict.contains("void requireValid("));
+            String streaming = Files.readString(java.resolve("OfficialNumbersG000Streaming.java"));
+            assertTrue(streaming.contains("@CompiledValidator(backend = Backend.SIMPLE, fallback = true)"));
+            assertTrue(streaming.contains("isValid(@Input String input, boolean strictFormat)"));
+            assertTrue(streaming.contains("requireValid(Reader input, boolean strictFormat)"));
+            assertTrue(streaming.contains("externalSchemasRef = \"classpath:/official/" + draft
+                    + "/external/numbers/000.json\""));
             List<OfficialCaseRunner.Spec> specs = OfficialCaseRunner.readIndex(generated, Collections.emptySet());
             try (OfficialCaseRunner runner = new OfficialCaseRunner(generated)) {
                 runner.compileAll(specs, true);
@@ -78,6 +84,17 @@ final class OfficialCompiledGeneratorTest {
                     if ("numbers.json".equals(spec.file) && spec.group == 0) {
                         assertTrue(runner.validate(spec, 1, false));
                         assertFalse(runner.validate(spec, 2, false));
+                    }
+                }
+            }
+            try (OfficialCaseRunner runner = new OfficialCaseRunner(generated, true)) {
+                runner.compileAll(specs, false);
+                for (OfficialCaseRunner.Spec spec : specs) {
+                    assertNull(runner.compilationError(spec), spec.key());
+                    assertEquals("STREAMING", runner.compilationMode(spec));
+                    if ("numbers.json".equals(spec.file) && spec.group == 0) {
+                        assertTrue(runner.validate(spec, new BigDecimal("1.00000000000000001"), false));
+                        assertFalse(runner.validate(spec, new BigDecimal("1.00000000000000002"), false));
                     }
                 }
             }

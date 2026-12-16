@@ -71,6 +71,26 @@ final class OfficialCaseReportTest {
         assertTrue(log.contains("Unaccounted: 1"));
     }
 
+    @Test
+    void streamingModeIsNotReportedAsDirectOrFallback() throws Exception {
+        var streaming = new OfficialCaseRunner.Spec("type.json", 0, "OfficialTypeG000", 2, false);
+        var report = new OfficialCaseReport("draft2020-12 / streaming (SIMPLE)", List.of(streaming),
+                2, Map.of(streaming.key(), 2));
+
+        record(report, streaming, 0, "PASS", "STREAMING");
+        record(report, streaming, 1, "PASS", "STREAMING");
+        report.write(output, "test-revision");
+
+        var summary = OfficialFixtures.readObject(output.resolve("summary.json"));
+        assertEquals(2, summary.getInt("passed"));
+        assertEquals(1, summary.getInt("streamingGroups"));
+        assertEquals(2, summary.getInt("streamingTests"));
+        assertEquals(0, summary.getInt("directTests"));
+        assertEquals(0, summary.getInt("fallbackTests"));
+        assertEquals(0, summary.getInt("unaccounted"));
+        assertEquals(0, ((List<?>) OfficialFixtures.readNode(output.resolve("gaps.json"))).size());
+    }
+
     private static void record(OfficialCaseReport report, OfficialCaseRunner.Spec spec, int test,
                                String status, String mode) {
         Boolean actual = switch (status) {
