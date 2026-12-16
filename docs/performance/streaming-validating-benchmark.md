@@ -115,18 +115,24 @@ public boolean jackson2_streaming() {
 ### Results — 2026-12-16
 
 **JDK 25.0.5.1 · JMH 1.37 · Ubuntu 24.04 GitHub-hosted runner · 3 forks ·
-5 × 1s warmup / 5 × 1s measurement · Best 2 Mean · µs/op (lower is better)**
+5 × 1s warmup / 5 × 1s measurement · Best 2 Mean.**
 
-| Implementation | Latency (µs/op) | NetworkNT / implementation | Runtime / implementation | Allocation (B/op) |
-| --- | ---: | ---: | ---: | ---: |
-| Jackson2 + NetworkNT | 13.103 | 1.00× | 0.43× | 31,861 |
-| Jackson2 + SJF4J Runtime | 5.624 | 2.33× | 1.00× | 7,328 |
-| **Jackson2 + SJF4J Streaming** | **3.187** | **4.11×** | **1.76×** | **3,797** |
+#### Latency (µs/op, lower is better)
 
-Ratios divide the baseline latency by the implementation latency; above 1×
-means the implementation on the right is faster. Allocation is the untrimmed
-JMH `gc.alloc.rate.norm` score in B/op, not a value selected by the latency
-fork ranking.
+| Workload | NetworkNT | SJF4J Runtime | SJF4J Streaming | NetworkNT / Runtime | NetworkNT / Streaming |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Creek | 13.103 | 5.624 | 3.187 | 2.33x | 4.11x |
+
+#### Allocation (B/op, lower is better)
+
+| Workload | NetworkNT | SJF4J Runtime | SJF4J Streaming | NetworkNT / Runtime | NetworkNT / Streaming |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Creek | 31,861 | 7,328 | 3,797 | 4.35x | 8.39x |
+
+Both tables use NetworkNT as the reference. Ratios above 1x mean lower
+latency or fewer allocated bytes per operation than NetworkNT. Allocation
+uses the untrimmed JMH `gc.alloc.rate.norm` score across all forks, not
+the latency-selected forks.
 
 **Key results:**
 
