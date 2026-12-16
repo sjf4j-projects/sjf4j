@@ -41,18 +41,18 @@ public final class DynamicCompiler {
     }
 
     /** Compiles a Node requireValid validator with the supplied default draft. */
-    public static DynamicRequireValidator compileRequireValidator(String schema, SchemaDialect defaultDialect) {
+    public static DynamicValidator compileRequireValidator(String schema, SchemaDialect defaultDialect) {
         return ValidatorCompiler.compileRequireValidator(schema, defaultDialect);
     }
 
     /** Compiles a Node requireValid validator with optional external schemas and fallback. */
-    public static DynamicRequireValidator compileRequireValidator(
+    public static DynamicValidator compileRequireValidator(
             String schema, String externalSchemas, boolean fallback) {
         return ValidatorCompiler.compileRequireValidator(schema, externalSchemas, fallback);
     }
 
     /** Compiles a Node requireValid validator with an explicit default draft and fallback policy. */
-    public static DynamicRequireValidator compileRequireValidator(String schema, String externalSchemas,
+    public static DynamicValidator compileRequireValidator(String schema, String externalSchemas,
             SchemaDialect defaultDialect, boolean fallback) {
         return ValidatorCompiler.compileRequireValidator(schema, externalSchemas, defaultDialect, fallback);
     }
@@ -86,13 +86,13 @@ public final class DynamicCompiler {
     }
 
     /** Compiles a Streaming requireValid validator for the selected JSON backend. */
-    public static DynamicStreamingRequireValidator compileStreamingRequireValidator(
+    public static DynamicStreamingValidator compileStreamingRequireValidator(
             String schema, Backend backend) {
         return ValidatorCompiler.compileStreamingRequireValidator(schema, backend);
     }
 
     /** Compiles a Streaming requireValid validator with external schemas, dialect and fallback policy. */
-    public static DynamicStreamingRequireValidator compileStreamingRequireValidator(String schema,
+    public static DynamicStreamingValidator compileStreamingRequireValidator(String schema,
             String externalSchemas, SchemaDialect defaultDialect, Backend backend, boolean fallback) {
         return ValidatorCompiler.compileStreamingRequireValidator(
                 schema, externalSchemas, defaultDialect, backend, fallback);
