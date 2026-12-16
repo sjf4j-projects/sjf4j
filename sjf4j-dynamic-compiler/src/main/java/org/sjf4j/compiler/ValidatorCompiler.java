@@ -108,13 +108,13 @@ public final class ValidatorCompiler {
 
         String api = apiType(operation, streaming);
         StringBuilder source = new StringBuilder()
-                .append("package ").append(PACKAGE).append(";\\n")
+                .append("package ").append(PACKAGE).append(";\n")
                 .append("@org.sjf4j.annotation.schema.CompiledValidator(")
                 .append("defaultDialect=org.sjf4j.schema.SchemaDialect.").append(defaultDialect.name())
                 .append(", fallback=").append(fallback);
         if (streaming) source.append(", backend=org.sjf4j.annotation.Backend.").append(backend.name());
-        source.append(")\\npublic interface ").append(simpleName)
-                .append(" extends ").append(api).append(" {\\n");
+        source.append(")\npublic interface ").append(simpleName)
+                .append(" extends ").append(api).append(" {\n");
 
         if (streaming) {
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
@@ -128,9 +128,9 @@ public final class ValidatorCompiler {
             String result = operation == Operation.IS_VALID ? "boolean" : "void";
             appendSchemaAnnotation(source, external);
             source.append("  @Override ").append(result).append(' ').append(method)
-                    .append("(Object value, boolean strictFormat);\\n");
+                    .append("(Object value, boolean strictFormat);\n");
         }
-        source.append("}\\n");
+        source.append("}\n");
 
         Class<?> type = JavaSourceCompiler.compile(PACKAGE + "." + simpleName, source.toString(), resources);
         try {
@@ -148,12 +148,12 @@ public final class ValidatorCompiler {
             String parameterType, String inputAnnotation) {
         appendSchemaAnnotation(source, "");
         source.append("  @Override ").append(result).append(' ').append(method).append('(')
-                .append(inputAnnotation).append(parameterType).append(" input, boolean strictFormat);\\n");
+                .append(inputAnnotation).append(parameterType).append(" input, boolean strictFormat);\n");
     }
 
     private static void appendSchemaAnnotation(StringBuilder source, String external) {
         source.append("  @org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/")
-                .append(ROOT).append("\"").append(external).append(")\\n");
+                .append(ROOT).append("\"").append(external).append(")\n");
     }
 
     private static String apiType(Operation operation, boolean streaming) {
