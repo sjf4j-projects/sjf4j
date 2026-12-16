@@ -89,8 +89,8 @@ final class InputSchemaEmitter {
         line("org.sjf4j.JsonType " + type + " = parser.peek();");
         boolean integer = plan.type != null && plan.type.types.contains("integer") && !plan.type.types.contains("number");
         EnumSet<JsonType> checks = EnumSet.noneOf(JsonType.class);
-        if (plan.object != null) checks.add(JsonType.OBJECT);
-        if (plan.array != null) checks.add(JsonType.ARRAY);
+        if (!plan.objects.isEmpty()) checks.add(JsonType.OBJECT);
+        if (!plan.arrays.isEmpty()) checks.add(JsonType.ARRAY);
         if (plan.string != null) checks.add(JsonType.STRING);
         if (plan.number != null || integer) checks.add(JsonType.NUMBER);
         if (plan.type != null) {
@@ -186,14 +186,18 @@ final class InputSchemaEmitter {
     }
 
     private void object(InputSchemaPlan plan) {
-        SchemaCheck.ObjectCheck object = plan.object;
+        SchemaCheck.ObjectCheck first = plan.objects.get(0);
         line("parser.beginObject();");
-        String count = counter(object.minProperties, object.maxProperties);
+        boolean counted = plan.objects.stream().anyMatch(object -> object.minProperties != null || object.maxProperties != null);
+        String count = counted ? locals.newName("count") : null;
+        if (count != null) line("int " + count + " = 0;");
         Map<String, String> seen = new LinkedHashMap<>();
-        for (SchemaCheck.Required required : object.required) seen.put(required.name, null);
-        for (SchemaCheck.DependentRequired dep : object.dependentRequired) {
-            seen.put(dep.trigger, null);
-            for (String name : dep.dependencies) seen.put(name, null);
+        for (SchemaCheck.ObjectCheck object : plan.objects) {
+            for (SchemaCheck.Required required : object.required) seen.put(required.name, null);
+            for (SchemaCheck.DependentRequired dep : object.dependentRequired) {
+                seen.put(dep.trigger, null);
+                for (String name : dep.dependencies) seen.put(name, null);
+            }
         }
         // Allocate bits only for presence-sensitive names, in groups of 64.
         Map<String, String> mark = new LinkedHashMap<>();
@@ -211,18 +215,23 @@ final class InputSchemaEmitter {
         String key = locals.newName("name");
         line("String " + key + ";");
         open("while ((" + key + " = parser.nextName()) != null)");
-        increment(count, object.maxProperties, object.maxPropertiesDiagnostic);
+        for (SchemaCheck.ObjectCheck object : plan.objects) {
+            if (object.maxProperties != null) line("if (" + count + " >= " + object.maxProperties + ") " + fail(object.maxPropertiesDiagnostic));
+        }
+        if (count != null) line(count + "++;");
         SchemaEmitter.InstancePath parent = nodes.instancePath;
         boolean diagnostic = SchemaEmitter.DIAGNOSTIC_FAILURE.equals(failure);
         SchemaEmitter.InstancePath member = nodes.namePath(key, null, diagnostic);
         nodes.instancePath = member;
-        if (object.propertyNamesCheck != null) {
-            append(nodes.emitRoot(object.propertyNamesCheck, SchemaValue.dynamic(), key, strict,
-                    fail(object.propertyNamesDiagnostic)));
+        for (SchemaCheck.ObjectCheck object : plan.objects) {
+            if (object.propertyNamesCheck != null) {
+                append(nodes.emitRoot(object.propertyNamesCheck, SchemaValue.dynamic(), key, strict,
+                        fail(object.propertyNamesDiagnostic)));
+            }
         }
         Map<String, InputSchemaPlan> cases = new LinkedHashMap<>(plan.properties);
-        if (object.additionalPropertiesFalse || plan.additional != null) {
-            for (String name : object.allowedNames) cases.putIfAbsent(name, null);
+        if (plan.pattern != null && (first.additionalPropertiesFalse || plan.additional != null)) {
+            for (String name : first.allowedNames) cases.putIfAbsent(name, null);
         }
         for (String name : seen.keySet()) cases.putIfAbsent(name, null);
         if (!cases.isEmpty()) {
@@ -231,10 +240,10 @@ final class InputSchemaEmitter {
                 String name = entry.getKey();
                 open("case " + stringLiteral(name) + ":");
                 if (mark.containsKey(name)) line(mark.get(name));
-                if (entry.getValue() != null || (plan.pattern == null && object.allowedNames.contains(name))) {
+                if (entry.getValue() != null || (plan.pattern == null && plan.properties.containsKey(name))) {
                     nodes.instancePath = parent;
                     nodes.instancePath = nodes.namePath(key, name, diagnostic);
-                    consume(entry.getValue());
+                    member(entry.getValue(), parent);
                     line("continue;");
                     nodes.instancePath = member;
                 } else {
@@ -244,82 +253,186 @@ final class InputSchemaEmitter {
             }
             close();
         }
-        if (plan.pattern != null) {
-            String regex = nodes.propertyPattern(object.patternProperties.get(0).expression);
-            open("if (" + regex + ".find(" + key + "))");
-            consume(plan.pattern);
-            line("continue;");
-            close();
-            if (!object.allowedNames.isEmpty() && (object.additionalPropertiesFalse || plan.additional != null)) {
-                StringJoiner allowed = new StringJoiner(" || ");
-                for (String name : object.allowedNames) allowed.add(key + ".equals(" + stringLiteral(name) + ")");
-                open("if (" + allowed + ")");
-                line("parser.skip();");
+        if (plan.patternMembers) {
+            patternedMember(plan, key, parent);
+        } else {
+            if (plan.pattern != null) {
+                String regex = nodes.propertyPattern(first.patternProperties.get(0).expression);
+                open("if (" + regex + ".find(" + key + "))");
+                consume(plan.pattern);
                 line("continue;");
                 close();
+                if (!first.allowedNames.isEmpty() && (first.additionalPropertiesFalse || plan.additional != null)) {
+                    StringJoiner allowed = new StringJoiner(" || ");
+                    for (String name : first.allowedNames) allowed.add(key + ".equals(" + stringLiteral(name) + ")");
+                    open("if (" + allowed + ")");
+                    line("parser.skip();");
+                    line("continue;");
+                    close();
+                }
             }
-        }
-        if (object.additionalPropertiesFalse) {
-            nodes.instancePath = parent;
-            line(fail(object.additionalPropertiesDiagnostic));
-        } else {
-            consume(plan.additional);
+            if (plan.pattern != null && first.additionalPropertiesFalse) {
+                nodes.instancePath = parent;
+                line(fail(first.additionalPropertiesDiagnostic));
+            } else {
+                member(plan.additional, parent);
+            }
         }
         nodes.instancePath = parent;
         close();
-        minimum(count, object.minProperties, object.minPropertiesDiagnostic);
-        for (SchemaCheck.Required required : object.required) {
-            line("if ((" + seen.get(required.name) + ") == 0) " + fail(object.requiredDiagnostic));
-        }
-        for (SchemaCheck.DependentRequired dep : object.dependentRequired) {
-            if (dep.dependencies.isEmpty()) continue;
-            StringJoiner missing = new StringJoiner(" || ");
-            for (String name : dep.dependencies) missing.add("(" + seen.get(name) + ") == 0");
-            line("if ((" + seen.get(dep.trigger) + ") != 0 && (" + missing + ")) " + fail(dep.diagnostic));
+        for (SchemaCheck.ObjectCheck object : plan.objects) {
+            minimum(count, object.minProperties, object.minPropertiesDiagnostic);
+            for (SchemaCheck.Required required : object.required) {
+                line("if ((" + seen.get(required.name) + ") == 0) " + fail(object.requiredDiagnostic));
+            }
+            for (SchemaCheck.DependentRequired dep : object.dependentRequired) {
+                if (dep.dependencies.isEmpty()) continue;
+                StringJoiner missing = new StringJoiner(" || ");
+                for (String name : dep.dependencies) missing.add("(" + seen.get(name) + ") == 0");
+                line("if ((" + seen.get(dep.trigger) + ") != 0 && (" + missing + ")) " + fail(dep.diagnostic));
+            }
         }
     }
 
+    /** Preserve each scope's name coverage; materialize a selected member once. */
+    private void patternedMember(InputSchemaPlan plan, String key, SchemaEmitter.InstancePath parent) {
+        List<SchemaCheck> checks = new ArrayList<>();
+        List<String> conditions = new ArrayList<>();
+        SchemaEmitter.InstancePath member = nodes.instancePath;
+        for (SchemaCheck.ObjectCheck object : plan.objects) {
+            StringJoiner covered = new StringJoiner(" || ");
+            for (String name : object.allowedNames) covered.add(key + ".equals(" + stringLiteral(name) + ")");
+            for (SchemaCheck.PropertyCheck property : object.properties) {
+                checks.add(property.check);
+                conditions.add(key + ".equals(" + stringLiteral(property.name) + ")");
+            }
+            for (SchemaCheck.PatternProperty pattern : object.patternProperties) {
+                String match = locals.newName("matched");
+                line("boolean " + match + " = " + nodes.propertyPattern(pattern.expression) + ".find(" + key + ");");
+                covered.add(match);
+                if (pattern.check.kind != SchemaCheck.Kind.PASS) {
+                    checks.add(pattern.check);
+                    conditions.add(match);
+                }
+            }
+            String unmatched = covered.length() == 0 ? "true" : "!(" + covered + ")";
+            if (object.additionalPropertiesFalse) {
+                nodes.instancePath = parent;
+                line("if (" + unmatched + ") " + fail(object.additionalPropertiesDiagnostic));
+                nodes.instancePath = member;
+            } else if (object.additionalPropertiesCheck != null && object.additionalPropertiesCheck.kind != SchemaCheck.Kind.PASS) {
+                checks.add(object.additionalPropertiesCheck);
+                conditions.add(unmatched);
+            }
+        }
+        if (checks.isEmpty()) {
+            line("parser.skip();");
+            return;
+        }
+        List<String> selected = new ArrayList<>();
+        for (String condition : conditions) {
+            String flag = locals.newName("selected");
+            line("boolean " + flag + " = " + condition + ";");
+            selected.add(flag);
+        }
+        open("if (" + String.join(" || ", selected) + ")");
+        String raw = locals.newName("member");
+        line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+        for (int i = 0; i < checks.size(); i++) {
+            open("if (" + selected.get(i) + ")");
+            append(nodes.emitRoot(checks.get(i), SchemaValue.dynamic(), raw, strict, failure));
+            close();
+        }
+        close();
+        open("else");
+        line("parser.skip();");
+        close();
+    }
+
+    // An additional/unevaluatedProperties false assertion belongs to the
+    // containing object, even though the selected child consumes the value.
+    private void member(InputSchemaPlan plan, SchemaEmitter.InstancePath parent) {
+        if (plan != null && plan.check.kind == SchemaCheck.Kind.REJECT
+                && plan.check.diagnostic != null
+                && ("additionalProperties".equals(plan.check.diagnostic.keyword)
+                    || "unevaluatedProperties".equals(plan.check.diagnostic.keyword))) {
+            nodes.instancePath = parent;
+        }
+        consume(plan);
+    }
+
     private void array(InputSchemaPlan plan) {
-        SchemaCheck.ArrayCheck array = plan.array;
         line("parser.beginArray();");
         String index = locals.newName("index");
         line("int " + index + " = 0;");
+        String matches = plan.contains == null ? null : locals.newName("matches");
+        if (matches != null) line("long " + matches + " = 0;");
         open("while (parser.nextElement())");
-        if (array.maxItems != null) line("if (" + index + " >= " + array.maxItems + ") " + fail(array.maxItemsDiagnostic));
+        for (SchemaCheck.ArrayCheck array : plan.arrays) {
+            if (array.maxItems != null) line("if (" + index + " >= " + array.maxItems + ") " + fail(array.maxItemsDiagnostic));
+        }
         SchemaEmitter.InstancePath parent = nodes.instancePath;
         nodes.instancePath = nodes.indexPath(index);
         if (plan.prefix.isEmpty()) {
-            consume(plan.items);
+            item(plan.items, plan.contains, matches);
         } else {
             open("switch (" + index + ")");
             for (int i = 0; i < plan.prefix.size(); i++) {
                 open("case " + i + ":");
-                consume(plan.prefix.get(i));
+                item(plan.prefix.get(i), plan.contains, matches);
                 line("break;");
                 close();
             }
             open("default:");
-            consume(plan.items);
+            item(plan.items, plan.contains, matches);
             close();
             close();
         }
         nodes.instancePath = parent;
         line(index + "++;");
         close();
-        minimum(index, array.minItems, array.minItemsDiagnostic);
+        for (SchemaCheck.ArrayCheck array : plan.arrays) minimum(index, array.minItems, array.minItemsDiagnostic);
+        if (matches != null) {
+            if (plan.contains.minContains > 0)
+                line("if (" + matches + " < " + plan.contains.minContains + ") " + fail(plan.contains.minContainsDiagnostic));
+            if (plan.contains.maxContains != null)
+                line("if (" + matches + " > " + plan.contains.maxContains + ") " + fail(plan.contains.maxContainsDiagnostic));
+        }
     }
 
-    private String counter(Integer min, Integer max) {
-        if (min == null && max == null) return null;
-        String count = locals.newName("count");
-        line("int " + count + " = 0;");
-        return count;
+    private void item(InputSchemaPlan item, SchemaCheck.ArrayCheck contains, String matches) {
+        if (contains == null) {
+            consume(item);
+            return;
+        }
+        SchemaCheck predicate = contains.contains;
+        if (InputSchemaPlan.tokenPredicate(predicate)) {
+            if (predicate.kind == SchemaCheck.Kind.PASS) line(matches + "++;");
+            else if (predicate.kind != SchemaCheck.Kind.REJECT)
+                line("if (" + matchesShape(InputSchemaPlan.shapes(predicate), "parser.peek()") + ") " + matches + "++;");
+            consume(item);
+            return;
+        }
+        // Nonmatching probes must still consume exactly one element. Once the
+        // count is sufficient (without a maximum), only positional checks remain.
+        String condition = matchesShape(InputSchemaPlan.candidateShapes(predicate, item), "parser.peek()");
+        if (contains.maxContains == null) condition = matches + " < " + contains.minContains + " && (" + condition + ")";
+        open("if (" + condition + ")");
+        String raw = locals.newName("candidate");
+        line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+        append(nodes.emitInputMatch(predicate, raw, strict, matches + "++;"));
+        if (item != null) append(nodes.emitRoot(item.check, SchemaValue.dynamic(), raw, strict, failure));
+        close();
+        open("else");
+        consume(item);
+        close();
     }
 
-    private void increment(String count, Integer max, SchemaCheck.Diagnostic diagnostic) {
-        if (count == null) return;
-        if (max != null) line("if (" + count + " >= " + max + ") " + fail(diagnostic));
-        line(count + "++;");
+    private static String matchesShape(EnumSet<JsonType> shapes, String type) {
+        if (shapes.size() == 6) return "true";
+        StringJoiner matches = new StringJoiner(" || ");
+        for (JsonType shape : shapes) matches.add(type + " == org.sjf4j.JsonType." + shape.name());
+        return matches.length() == 0 ? "false" : matches.toString();
     }
 
     private void minimum(String count, Integer min, SchemaCheck.Diagnostic diagnostic) {

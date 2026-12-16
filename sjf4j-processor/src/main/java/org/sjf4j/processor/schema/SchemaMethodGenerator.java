@@ -61,6 +61,7 @@ final class SchemaMethodGenerator {
         List<String> emitted = null;
         if (method.streaming != null) {
             SchemaEmitter nodes = new SchemaEmitter(generated, "M" + methodSerial++, locals, engine);
+            if (plans.size() == 1) nodes.inputFallback = plans.get(0);
             emitted = new InputSchemaEmitter(context, method.streaming, nodes, locals, strictParam, failure).emit();
         } else if (method.kind == MethodPlan.Kind.COMPILED) {
             emitted = new ArrayList<String>();

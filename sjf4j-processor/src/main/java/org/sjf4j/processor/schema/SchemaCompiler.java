@@ -78,12 +78,18 @@ final class SchemaCompiler {
         if (fallbackReason == null) fallbackReason = reason;
     }
 
-    SchemaCompiler(CompilationContext context, CompiledMetadata metadata) {
+    private final boolean input;
+    private final boolean localCoverageFallback;
+
+    SchemaCompiler(CompilationContext context, CompiledMetadata metadata,
+                   boolean input, boolean localCoverageFallback) {
+        this.input = input;
+        this.localCoverageFallback = localCoverageFallback;
         this.context = context;
         this.metadata = metadata;
         this.objects = new ObjectCompiler(context, this);
         this.scalars = new ScalarCompiler(this::unsupported);
-        this.arrays = new ArrayCompiler(this);
+        this.arrays = new ArrayCompiler(this, input);
         this.oneOf = new OneOfCompiler(context, this);
     }
 
@@ -262,11 +268,11 @@ final class SchemaCompiler {
         }
         // Project successful same-instance allOf and static reference coverage
         // into the local unevaluated* check, retaining the original assertions.
-        StaticCoverage coverage = depth == 0 && (all != null || ref != null) && unevaluated != null
+        StaticCoverage coverage = (input || depth == 0) && (all != null || ref != null) && unevaluated != null
                 ? StaticCoverage.project(semanticPlan) : null;
         if (coverage != null && coverage.kind == StaticCoverage.Kind.DYNAMIC) coverage = null;
-        // Only the selected root may consume a static projection. Nested
-        // unevaluated checks still require runtime evaluated-location tracking.
+        // Input validation can consume a proven local projection at any
+        // instance boundary. Preserve the existing node compiler contract.
         boolean unevaluatedObject = unevaluated != null && unevaluated.unevaluatedPropertiesPlan() != null
                 && !(coverage != null && coverage.object && coverage.kind == StaticCoverage.Kind.ALL);
         boolean unevaluatedArray = unevaluated != null && unevaluated.unevaluatedItemsPlan() != null
@@ -282,9 +288,16 @@ final class SchemaCompiler {
             else if (ref != null && coverage == null) interfering = "$ref";
             else if (dynamicRef != null) interfering = dynamicRef.keyword();
             else if (dependentSchemas) interfering = "dependentSchemas";
-            else if (contains) interfering = "contains";
+            else if (contains && !(input && unevaluatedArray && !unevaluatedObject)) interfering = "contains";
             else if (unevaluatedObject && unevaluatedArray) interfering = "unevaluatedItems";
-            if (depth != 0 || interfering != null) {
+            if ((!input && depth != 0) || interfering != null) {
+                // A boolean predicate can delegate a complete subschema
+                // without exporting evaluated locations. The enclosing
+                // coverage proof rejects any unproved same-instance coverage.
+                // Dynamic references require the original outer scope.
+                if (localCoverageFallback && depth != 0 && !dynamicScopeEnabled) {
+                    return new SchemaCheck.RuntimeCoverage(schemaUri, diagnostic(schemaUri, keyword));
+                }
                 String parent = interfering == null ? enclosingKeyword(schemaUri) : interfering;
                 if (parent == null && activeReferences > 0) parent = "$ref";
                 unsupported(parent == null

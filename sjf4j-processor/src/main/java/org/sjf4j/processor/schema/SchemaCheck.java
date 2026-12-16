@@ -11,7 +11,7 @@ import java.util.List;
  * fallback field names appear here. Source generation belongs to SchemaEmitter.
  */
 abstract class SchemaCheck {
-    enum Kind { ENCODED, UNWRAPPED, TYPE, SHAPE_GUARD, OBJECT, STRING, NUMBER, ARRAY, ONE_OF, GENERIC_ONE_OF, ALL_OF, ANY_OF, NOT, IF_THEN_ELSE, LITERAL, ALL, PASS, REJECT, REFERENCE, FALLBACK }
+    enum Kind { ENCODED, UNWRAPPED, TYPE, SHAPE_GUARD, OBJECT, STRING, NUMBER, ARRAY, ONE_OF, GENERIC_ONE_OF, ALL_OF, ANY_OF, NOT, IF_THEN_ELSE, LITERAL, ALL, PASS, REJECT, REFERENCE, RUNTIME_COVERAGE, FALLBACK }
 
     final Kind kind;
     final Diagnostic diagnostic;
@@ -272,6 +272,16 @@ abstract class SchemaCheck {
 
     static final class Pass extends SchemaCheck {
         Pass() { super(Kind.PASS); }
+    }
+
+    /** Complete runtime coverage predicate at a materialized input boundary. */
+    static final class RuntimeCoverage extends SchemaCheck {
+        final String uri;
+
+        RuntimeCoverage(String uri, Diagnostic diagnostic) {
+            super(Kind.RUNTIME_COVERAGE, diagnostic);
+            this.uri = uri;
+        }
     }
 
     static final class Fallback extends SchemaCheck {

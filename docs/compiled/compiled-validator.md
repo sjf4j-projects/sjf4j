@@ -99,9 +99,10 @@ member occurrence, while materialized objects follow backend key handling.
 
 | Execution | Scope |
 | --- | --- |
-| Streaming by default | Boolean schemas, type unions, scalar literals, string and numeric predicates, property and item counts, `required`, `dependentRequired`, `propertyNames`, `properties`, a single pattern without competing value checks, `additionalProperties`, `prefixItems` and `items` |
-| Local read with `fallback = true` | A compiled predicate that needs repeated access, such as `uniqueItems`, `contains`, structured literals, overlapping patterns, remaining reference or applicator checks. Only the affected value is read into a node. This may be the root. |
-| Whole document with `fallback = true` | The method requires runtime `SchemaPlan` evaluation or returns `ValidationResult`. |
+| Streaming by default | Boolean schemas, type unions, scalar literals, string and numeric predicates, property and item counts, `required`, `dependentRequired`, `propertyNames`, `properties`, a single pattern without competing value checks, `additionalProperties`, `prefixItems`, `items`, provable evaluated coverage and simple `contains` probes |
+| Local read with `fallback = true` | A compiled predicate that needs repeated access, such as `uniqueItems`, structured literals and competing applicators. Complex `contains` candidates and overlapping property selectors read only the selected item/member. A same-instance predicate may require the entire container. |
+| Local runtime coverage with `fallback = true` | A boolean document method with a single binding and no dynamic references can read a complete coverage-dependent subschema and evaluate its registry-resolved `SchemaPlan`. |
+| Whole document with `fallback = true` | Remaining runtime-only semantics, coverage requiring the outer dynamic scope, throwing methods requiring runtime coverage diagnostics, and `ValidationResult`. |
 
 Acyclic references reuse their compiled targets. Recursive object properties
 and array items call generated helpers on the same parser. Each recursive
@@ -113,7 +114,15 @@ identify the only possible branch before reading the value. This includes
 nullable recursive lists. Overlapping numeric branches share one scalar
 read and keep exact match counting for `oneOf`. Two candidate object
 branches require local materialization even if they test different keys.
-Compatible `allOf` checks share a traversal. A scalar type constraint also
+Compatible `allOf` checks share a traversal. Named property and positional
+array assertions combine at each child, retaining each schema's own
+`additionalProperties` and `items` boundary. Static coverage projection
+also applies inside nested document schemas. Simple `contains` probes
+inspect the token or read an exact scalar. A competing container probe
+reads one candidate at a time. Adjacent `contains` and `unevaluatedItems`
+can share local item predicates when no unproved sibling coverage contributes.
+Overlapping named/pattern selectors retain their independent coverage and
+read a selected member only once. A scalar type constraint also
 allows compound predicates such as `not` and `if` / `then` / `else` on one read.
 
 For example, `items: { "uniqueItems": true }` buffers one inner array at
@@ -169,7 +178,7 @@ The following are the current categories that require `fallback = true`:
 | Java projection | A schema whose complete semantics cannot be emitted for the available Java projection, including unsupported property-codec structural checks |
 | Local ExternalNode | `uniqueItems: true` and object/array `const` or `enum` on a statically known external node; these need runtime deep JSON equality |
 
-If a child schema or an inherited binding requires runtime SchemaPlan evaluation, the entire method uses that runtime path. Without fallback permission, annotation processing fails. Invalid method signatures, missing schema bindings, and schema resource/analysis errors are compilation errors regardless of the fallback flag.
+Node methods and document methods outside the local runtime coverage boundary use the entire runtime path if a child schema or inherited binding requires runtime SchemaPlan evaluation. Without fallback permission, annotation processing fails. Invalid method signatures, missing schema bindings, and schema resource/analysis errors are compilation errors regardless of the fallback flag.
 
 **Dynamic access is not fallback.** For example, a final POJO with `patternProperties`, `propertyNames`, `dependentSchemas`, legacy `dependencies`, or schema-valued `additionalProperties` currently uses a dynamic object projection instead of direct getters. Other Java projections may also use dynamic access. This code still evaluates compiled predicates, without a runtime `SchemaPlan`.
 

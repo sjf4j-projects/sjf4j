@@ -19,13 +19,15 @@ final class InputSchemaPlan {
     SchemaCheck.LiteralCheck literal;
     SchemaCheck.StringCheck string;
     SchemaCheck.NumberCheck number;
-    SchemaCheck.ObjectCheck object;
-    SchemaCheck.ArrayCheck array;
+    final List<SchemaCheck.ObjectCheck> objects = new ArrayList<>();
+    final List<SchemaCheck.ArrayCheck> arrays = new ArrayList<>();
+    SchemaCheck.ArrayCheck contains;
     Map<String, InputSchemaPlan> properties;
     List<InputSchemaPlan> prefix;
     InputSchemaPlan items;
     InputSchemaPlan additional;
     InputSchemaPlan pattern;
+    boolean patternMembers;
     private final Map<SchemaCheck, InputSchemaPlan> references;
     InputSchemaPlan target;
     Map<InputSchemaPlan, EnumSet<JsonType>> dispatch;
@@ -61,24 +63,109 @@ final class InputSchemaPlan {
             obstacle = null;
         }
         if (materialize || scalarPredicate || literal != null) return;
-        if (object != null) {
-            properties = new LinkedHashMap<>();
+        if (!objects.isEmpty()) {
+            SchemaCheck.ObjectCheck first = objects.get(0);
+            if (patternMembers) {
+                // Match all selectors before reading their shared value.
+                // A coverage-only pattern never needs a node.
+                for (SchemaCheck.ObjectCheck object : objects) {
+                    if (!object.properties.isEmpty() || object.additionalPropertiesCheck != null
+                            || object.patternProperties.stream().anyMatch(pattern -> pattern.check.kind != SchemaCheck.Kind.PASS)) {
+                        if (obstacle == null) obstacle = "patternProperties member at " + uri;
+                    }
+                }
+                properties = new LinkedHashMap<>();
+            } else if (first.patternProperties.isEmpty()) planObject(uri);
+            else {
+                properties = new LinkedHashMap<>();
+                for (SchemaCheck.PropertyCheck property : first.properties)
+                    properties.put(property.name, child(property.check, uri, "properties/" + property.name));
+                additional = child(first.additionalPropertiesCheck, uri, "additionalProperties");
+                pattern = child(first.patternProperties.get(0).check, uri, "patternProperties");
+            }
+        }
+        if (!arrays.isEmpty()) planArray(uri);
+    }
+
+    private void planObject(String uri) {
+        properties = new LinkedHashMap<>();
+        // Each scope keeps its own additionalProperties boundary. A projected
+        // unevaluatedProperties check already carries its proven covered names.
+        Map<String, List<SchemaCheck>> selected = new LinkedHashMap<>();
+        for (SchemaCheck.ObjectCheck object : objects) {
+            for (String name : object.allowedNames) selected.putIfAbsent(name, new ArrayList<>());
+        }
+        List<SchemaCheck> unmatched = new ArrayList<>();
+        for (SchemaCheck.ObjectCheck object : objects) {
+            SchemaCheck other = object.additionalPropertiesFalse
+                    ? new SchemaCheck.Reject(object.additionalPropertiesDiagnostic) : object.additionalPropertiesCheck;
+            if (other != null) unmatched.add(other);
+            for (Map.Entry<String, List<SchemaCheck>> entry : selected.entrySet()) {
+                if (!object.allowedNames.contains(entry.getKey())) {
+                    if (other != null) entry.getValue().add(other);
+                }
+            }
             for (SchemaCheck.PropertyCheck property : object.properties) {
-                String name = property.name.replace("~", "~0").replace("/", "~1");
-                properties.put(property.name, child(property.check, uri, "properties/" + name));
-            }
-            additional = child(object.additionalPropertiesCheck, uri, "additionalProperties");
-            if (!object.patternProperties.isEmpty()) {
-                pattern = child(object.patternProperties.get(0).check, uri, "patternProperties");
+                selected.get(property.name).add(property.check);
             }
         }
-        if (array != null) {
-            prefix = new ArrayList<>();
-            for (SchemaCheck item : array.prefixItems) {
-                prefix.add(child(item, uri, "prefixItems/" + prefix.size()));
+        for (Map.Entry<String, List<SchemaCheck>> entry : selected.entrySet()) {
+            String name = entry.getKey();
+            SchemaCheck member = conjunction(entry.getValue());
+            if (member != null || !unmatched.isEmpty()) {
+                properties.put(name, child(member, uri,
+                        "properties/" + name.replace("~", "~0").replace("/", "~1")));
             }
-            items = child(array.items, uri, "items");
         }
+        additional = child(conjunction(unmatched), uri, "additionalProperties");
+    }
+
+    private void planArray(String uri) {
+        prefix = new ArrayList<>();
+        int length = 0;
+        for (SchemaCheck.ArrayCheck array : arrays) length = Math.max(length, array.prefixItems.size());
+        for (int i = 0; i <= length; i++) {
+            List<SchemaCheck> checks = new ArrayList<>();
+            for (SchemaCheck.ArrayCheck array : arrays) {
+                SchemaCheck check = i < array.prefixItems.size() ? array.prefixItems.get(i) : array.items;
+                if (check != null) checks.add(check);
+            }
+            SchemaCheck check = conjunction(checks);
+            boolean last = i == length;
+            InputSchemaPlan item = child(check, uri, last ? "items" : "prefixItems/" + i);
+            if (last) items = item;
+            else prefix.add(item);
+        }
+        if (contains != null && !tokenPredicate(contains.contains)) {
+            if (containerCandidate(items) || prefix.stream().anyMatch(this::containerCandidate)) {
+                if (obstacle == null) obstacle = "contains candidate at " + SchemaCompiler.keywordUri(uri, "contains");
+            }
+        }
+    }
+
+    private boolean containerCandidate(InputSchemaPlan item) {
+        EnumSet<JsonType> types = candidateShapes(contains.contains, item);
+        return types.contains(JsonType.OBJECT) || types.contains(JsonType.ARRAY);
+    }
+
+    static EnumSet<JsonType> candidateShapes(SchemaCheck contains, InputSchemaPlan item) {
+        EnumSet<JsonType> types = shapes(contains);
+        if (item != null) types.retainAll(shapes(item.check));
+        return types;
+    }
+
+    private static SchemaCheck conjunction(List<SchemaCheck> checks) {
+        checks.removeIf(check -> check.kind == SchemaCheck.Kind.PASS);
+        // A rejection makes the entire conjunction fail, before reading it.
+        for (SchemaCheck check : checks) if (check.kind == SchemaCheck.Kind.REJECT) return check;
+        return checks.isEmpty() ? null : checks.size() == 1 ? checks.get(0) : new SchemaCheck.AllCheck(checks);
+    }
+
+    static boolean tokenPredicate(SchemaCheck check) {
+        if (check.kind == SchemaCheck.Kind.PASS || check.kind == SchemaCheck.Kind.REJECT) return true;
+        if (check.kind != SchemaCheck.Kind.TYPE) return false;
+        List<String> types = ((SchemaCheck.TypeCheck) check).types;
+        return !types.contains("integer") || types.contains("number");
     }
 
     private InputSchemaPlan child(SchemaCheck check, String uri, String keyword) {
@@ -230,20 +317,27 @@ final class InputSchemaPlan {
                         number = (SchemaCheck.NumberCheck) assertion;
                         return;
                     case ARRAY:
-                        if (array != null) buffer(null, uri, "combined array checks");
-                        array = (SchemaCheck.ArrayCheck) assertion;
+                        SchemaCheck.ArrayCheck array = (SchemaCheck.ArrayCheck) assertion;
+                        arrays.add(array);
                         if (array.uniqueItems) buffer(array.uniqueItemsDiagnostic, uri, "uniqueItems");
-                        if (array.contains != null) buffer(null, uri, "contains");
+                        if (array.contains != null && (array.minContains > 0 || array.maxContains != null)) {
+                            if (contains != null) buffer(null, uri, "combined contains checks");
+                            contains = array;
+                        }
                         return;
                     case OBJECT:
-                        if (object != null) buffer(null, uri, "combined object checks");
-                        object = (SchemaCheck.ObjectCheck) assertion;
+                        SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) assertion;
+                        if (!objects.isEmpty() && (!object.patternProperties.isEmpty()
+                                || !objects.get(0).patternProperties.isEmpty())) {
+                            patternMembers = true;
+                        }
+                        objects.add(object);
                         if (!object.dependentSchemas.isEmpty()) buffer(null, uri, "dependentSchemas");
-                        // A named schema and a pattern, or several patterns, may
-                        // select the same member. Never consume it twice.
+                        // Multiple selectors may select the same member.
+                        // Switch to a shared read at that member boundary.
                         if (object.patternProperties.size() > 1 ||
                                 (!object.patternProperties.isEmpty() && !object.properties.isEmpty())) {
-                            buffer(null, uri, "patternProperties");
+                            patternMembers = true;
                         }
                         return;
                     default:

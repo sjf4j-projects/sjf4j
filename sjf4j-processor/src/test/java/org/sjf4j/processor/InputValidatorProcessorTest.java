@@ -232,6 +232,170 @@ class InputValidatorProcessorTest {
         }
     }
 
+    @Test
+    void streamsStaticCoverageWithoutWideningSiblingBoundaries() throws Exception {
+        String object = """
+                {"type":"array","items":{
+                  "$ref":"#/$defs/base","properties":{"own":{"type":"number"}},
+                  "allOf":[{"properties":{"other":{"type":"boolean"}},"required":["other"]}],
+                  "unevaluatedProperties":false},
+                 "$defs":{"base":{"properties":{"id":{"type":"integer"}},"required":["id"]}}}
+                """;
+        String array = """
+                {"allOf":[{"prefixItems":[true,{"type":"number"}]}],
+                 "prefixItems":[{"type":"string"}],"unevaluatedItems":false}
+                """;
+        String closed = """
+                {"allOf":[{"properties":{"id":true},"additionalProperties":false},
+                          {"properties":{"other":true}}]}
+                """;
+        try (Fixture f = compile(false, schema(object) + "boolean valid(@Input String s);"
+                + schema(array) + "boolean array(@Input String s);"
+                + schema(closed) + "boolean closed(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.source.contains("SchemaPlan"), f.source);
+            assertTrue(f.valid("[{\"id\":1,\"other\":false,\"own\":2}]"));
+            assertFalse(f.valid("[{\"id\":1,\"other\":false,\"unused\":0}]"));
+            assertFalse(f.valid("[{\"id\":1}]"));
+            assertFalse(f.valid("[{\"id\":1.1,\"other\":true}]"));
+            assertTrue(f.call("array", "[\"s\",2]"));
+            assertFalse(f.call("array", "[\"s\",2,null]"));
+            assertFalse(f.call("array", "[\"s\",false]"));
+            assertTrue(f.call("closed", "{\"id\":1}"));
+            assertFalse(f.call("closed", "{\"id\":1,\"other\":2}"));
+        }
+    }
+
+    @Test
+    void countsContainsWithoutRetainingTheArray() throws Exception {
+        String types = """
+                {"contains":{"type":"object"},"minContains":1,"maxContains":2,
+                 "items":{"type":["object","null"]}}
+                """;
+        String scalar = """
+                {"contains":{"type":"integer","minimum":2},"minContains":2,
+                 "prefixItems":[{"type":"string"}],"items":{"type":["number","object"]}}
+                """;
+        try (Fixture f = compile(false, schema(types) + "boolean valid(@Input String s);"
+                + schema(scalar) + "boolean scalar(@Input String s);")) {
+            assertTrue(f.valid("[null,{}]"));
+            assertFalse(f.valid("[null]"));
+            assertFalse(f.valid("[{},{},{}]"));
+            assertFalse(f.valid("[{},false]"));
+            assertTrue(f.call("scalar", "[\"x\",{},2.0,3]"));
+            assertFalse(f.call("scalar", "[\"x\",2.0000000000000000001,3]"));
+            assertFalse(f.call("scalar", "[\"x\",2,3,false]"));
+        }
+        try (Fixture f = compile(false, schema("{\"items\":{\"type\":\"number\"},\"contains\":{\"minimum\":3}}")
+                + "boolean valid(@Input String s);")) {
+            assertTrue(f.valid("[1,3]"));
+            assertFalse(f.valid("[1,2]"));
+            assertFalse(f.valid("[{},1,3]"));
+        }
+        String complex = "{\"contains\":{\"required\":[\"id\"],\"type\":\"object\"}}";
+        String method = schema(complex) + "boolean valid(@Input String s);";
+        assertFalse(process(false, method).success);
+        try (Fixture f = compile(true, method)) {
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextElement()"));
+            assertTrue(f.valid("[{},null,{\"id\":null}]"));
+            assertFalse(f.valid("[{},null]"));
+        }
+    }
+
+    @Test
+    void adjacentContainsContributesCoverageToUnevaluatedItems() throws Exception {
+        String schema = """
+                {"prefixItems":[true],"contains":{"type":"string"},
+                 "minContains":1,"maxContains":2,"unevaluatedItems":false}
+                """;
+        String other = """
+                {"contains":{"type":"number"},"minContains":0,
+                 "unevaluatedItems":{"type":"boolean"}}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(other) + "boolean other(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.source.contains("SchemaPlan"));
+            assertTrue(f.valid("[1,\"a\",\"b\"]"));
+            assertTrue(f.valid("[\"a\"]"));
+            assertFalse(f.valid("[1]"));
+            assertFalse(f.valid("[1,2,\"a\"]"));
+            assertFalse(f.valid("[\"a\",\"b\",\"c\"]"));
+            assertTrue(f.call("other", "[]"));
+            assertTrue(f.call("other", "[true,3,false]"));
+            assertFalse(f.call("other", "[3,null]"));
+        }
+    }
+
+    @Test
+    void overlappingPatternsReadOnlySelectedMembers() throws Exception {
+        String schema = """
+                {"properties":{"ax":{"type":"object"}},"patternProperties":{
+                  "^a":{"required":["id"]},"x$":{"minProperties":1}},
+                 "additionalProperties":true}
+                """;
+        String method = schema(schema) + "boolean valid(@Input String s);";
+        assertFalse(process(false, method).success);
+        try (Fixture f = compile(true, method)) {
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextName()"));
+            assertFalse(f.source.contains("SchemaPlan"));
+            assertTrue(f.valid("{\"ax\":{\"id\":1},\"unknown\":[{},{}]}"));
+            assertFalse(f.valid("{\"ax\":{}}"));
+            assertFalse(f.valid("{\"ax\":1}"));
+        }
+        String coverageOnly = """
+                {"allOf":[{"patternProperties":{"^a":true,"x$":true}}],
+                 "properties":{"id":true},"unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(coverageOnly) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("));
+            assertTrue(f.valid("{\"ax\":{},\"x\":2,\"id\":null}"));
+            assertFalse(f.valid("{\"other\":1}"));
+        }
+    }
+
+    @Test
+    void delegatesDynamicCoverageAtTheIndependentChildBoundary() throws Exception {
+        String schema = """
+                {"type":"array","items":{"anyOf":[
+                  {"properties":{"a":{"type":"integer"}},"required":["a"]},
+                  {"properties":{"b":{"type":"string"}},"required":["b"]}],
+                  "unevaluatedProperties":false}}
+                """;
+        String method = schema(schema) + "boolean valid(@Input String s);";
+        assertFalse(process(false, method).success);
+        try (Fixture f = compile(true, method)) {
+            assertTrue(f.source.contains("SUBPLAN_0"), f.source);
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextElement()"));
+            assertTrue(f.valid("[{\"a\":1},{\"a\":2,\"b\":\"x\"},{\"b\":\"y\"}]"));
+            assertFalse(f.valid("[{\"a\":1,\"b\":0}]"));
+            assertFalse(f.valid("[{\"b\":\"x\"},{\"extra\":1}]"));
+        }
+        // Diagnostic aggregation and throwing validation retain the original
+        // runtime root so paths are accurate across the delegated subtree.
+        try (Fixture f = compile(true, schema(schema) + "void check(Reader reader);")) {
+            assertFalse(f.source.contains("SUBPLAN_0"));
+            assertFalse(f.source.contains("parser.nextElement()"));
+            ValidationException e = assertThrows(ValidationException.class,
+                    () -> f.call("check", Reader.class, new StringReader("[{\"a\":1,\"bad\":2}]")));
+            assertTrue(e.getResult().getLastError().getInstancePs().rootedPointerExpr().startsWith("/0"));
+        }
+    }
+
+    @Test
+    void dynamicReferencesKeepTheOriginalRuntimeScope() throws Exception {
+        String schema = """
+                {"$id":"https://example.org/tree","$dynamicAnchor":"node",
+                 "type":"object","properties":{"children":{"type":"array","items":{"$dynamicRef":"#node"}}},
+                 "anyOf":[{"properties":{"label":true}}],"unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(true, schema(schema) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("SUBPLAN_"));
+            assertTrue(f.valid("{\"children\":[{\"label\":1}]}"));
+            assertFalse(f.valid("{\"children\":[{\"other\":1}]}"));
+        }
+    }
+
     private static String schema(String json) {
         return "@ValidJsonSchema(" + JavaWriter.stringLiteral(json) + ") ";
     }
