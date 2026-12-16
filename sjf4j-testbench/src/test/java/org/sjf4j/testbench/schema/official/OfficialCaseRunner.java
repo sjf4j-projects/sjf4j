@@ -2,9 +2,12 @@ package org.sjf4j.testbench.schema.official;
 
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.compiler.JavaSourceCompiler;
+import org.sjf4j.compiler.validator.DynamicRequireValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
+import org.sjf4j.schema.ValidationException;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -59,12 +62,14 @@ final class OfficialCaseRunner implements AutoCloseable {
         }
     }
 
+    private record Invoker(DynamicValidator validator, DynamicRequireValidator requireValidator) {}
+
     private static final class Outcome {
-        final DynamicValidator invoker;
+        final Invoker invoker;
         final String error;
         final String mode;
 
-        Outcome(DynamicValidator invoker, String error, String mode) {
+        Outcome(Invoker invoker, String error, String mode) {
             this.invoker = invoker;
             this.error = error;
             this.mode = mode;
@@ -165,28 +170,38 @@ final class OfficialCaseRunner implements AutoCloseable {
         return directFailures.get(spec.key());
     }
 
-    boolean validate(Spec spec, Object data, boolean strictFormat) {
+    boolean validate(Spec spec, Object data, boolean strictFormat) throws Exception {
         Outcome outcome = outcomes.get(spec.key());
         if (outcome == null || outcome.invoker == null) {
             throw new IllegalStateException("Case not compiled: " + spec.key());
         }
-        return outcome.invoker.isValid(data, strictFormat);
+        boolean valid = outcome.invoker.validator().isValid(data, strictFormat);
+        // Both generated entry points must agree; retain the upstream
+        // assertion count and report any disagreement as an execution error.
+        try {
+            outcome.invoker.requireValidator().requireValid(data, strictFormat);
+            if (!valid) throw new IllegalStateException("requireValid accepted a rejected instance: " + spec.key());
+        } catch (ValidationException failure) {
+            if (valid) throw new IllegalStateException("requireValid rejected an accepted instance: " + spec.key(), failure);
+        }
+        return valid;
     }
 
     private String variant(Spec spec, boolean direct) {
         return spec.className + (streaming ? "Streaming" : spec.fallback && !direct ? "Fallback" : "");
     }
 
-    private DynamicValidator invoker(Class<?> type) {
+    private Invoker invoker(Class<?> type) {
         Object instance = CompiledInstances.create(type);
-        if (!streaming) return DynamicValidator.class.cast(instance);
+        if (!streaming) {
+            return new Invoker(DynamicValidator.class.cast(instance),
+                    DynamicRequireValidator.class.cast(instance));
+        }
         OfficialStreamingValidator validator = OfficialStreamingValidator.class.cast(instance);
-        return new DynamicValidator() {
-            @Override
-            public boolean isValid(Object value, boolean strictFormat) {
-                return validator.isValid(OfficialFixtures.json(value), strictFormat);
-            }
-        };
+        return new Invoker(
+                (value, strictFormat) -> validator.isValid(OfficialFixtures.json(value), strictFormat),
+                (value, strictFormat) -> validator.requireValid(
+                        new StringReader(OfficialFixtures.json(value)), strictFormat));
     }
 
     private void compileBatch(List<Spec> batch, boolean direct,
@@ -228,7 +243,7 @@ final class OfficialCaseRunner implements AutoCloseable {
         for (Spec spec : batch) {
             try {
                 Class<?> type = Class.forName(PACKAGE + "." + variant(spec, direct), true, loader);
-                DynamicValidator validator = invoker(type);
+                Invoker validator = invoker(type);
                 destination.put(spec.key(), new Outcome(validator, null,
                         streaming ? "STREAMING" : direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
             } catch (ClassNotFoundException | RuntimeException | LinkageError e) {

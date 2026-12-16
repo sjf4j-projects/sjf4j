@@ -67,7 +67,7 @@ final class OfficialCompiledGeneratorTest {
             assertTrue(fallback.contains("@CompiledValidator(fallback = true)"));
             assertTrue(strict.contains("externalSchemasRef = \"classpath:/official/" + draft
                     + "/external/numbers/000.json\""));
-            assertTrue(strict.contains("extends DynamicValidator"));
+            assertTrue(strict.contains("extends DynamicValidator, DynamicRequireValidator"));
             assertTrue(strict.contains("void requireValid("));
             String streaming = Files.readString(java.resolve("OfficialNumbersG000Streaming.java"));
             assertTrue(streaming.contains("@CompiledValidator(backend = Backend.SIMPLE, fallback = true)"));
