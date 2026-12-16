@@ -142,7 +142,7 @@ java -jar sjf4j-dynamic-compiler/build/libs/*-jmh.jar '.*DynamicValidationBenchm
 java -jar sjf4j-dynamic-compiler/build/libs/*-jmh.jar '.*SchemaCompilationBenchmark.*' -f 1 -wi 3 -i 5 -prof gc
 ```
 
-Use JDK 25 for comparisons. The dedicated Dynamic Schema Benchmark workflow
+Use JDK 25 for comparisons. The dedicated Dynamic Compiler Benchmark workflow
 runs Quick on relevant PRs and supports Smoke/Quick/Full manually. Results
 include raw measurements, allocation and runner metadata. Full uses the
 per-method Best 2 Mean; Quick is diagnostic, not a release baseline.
