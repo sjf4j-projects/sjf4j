@@ -23,14 +23,16 @@ class ValidatorCompilerTest {
         assertTrue(validator.isValid(java.util.Collections.singletonMap("id", 2)));
         assertFalse(validator.isValid(java.util.Collections.singletonMap("id", 1)));
         assertEquals(1, validator.getClass().getInterfaces()[0].getDeclaredMethods().length);
-        assertThrows(NoSuchMethodException.class,
-                () -> validator.getClass().getMethod("requireValid", Object.class, boolean.class));
+        assertThrows(UnsupportedOperationException.class,
+                () -> validator.requireValid(java.util.Collections.singletonMap("id", 2)));
 
         DynamicValidator require = DynamicCompiler.compileRequireValidator(SCHEMA);
         assertDoesNotThrow(() -> require.requireValid(java.util.Collections.singletonMap("id", 2)));
         assertThrows(ValidationException.class,
                 () -> require.requireValid(java.util.Collections.singletonMap("id", 1)));
         assertEquals(1, require.getClass().getInterfaces()[0].getDeclaredMethods().length);
+        assertThrows(UnsupportedOperationException.class,
+                () -> require.isValid(java.util.Collections.singletonMap("id", 2)));
         assertThrows(UnsupportedOperationException.class,
                 () -> require.isValid(java.util.Collections.singletonMap("id", 2)));
     }
@@ -52,10 +54,11 @@ class ValidatorCompilerTest {
         assertFalse(validator.isValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
         assertEquals(4, validator.getClass().getInterfaces()[0].getDeclaredMethods().length);
         assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
+        assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
     }
 
     @Test
-    void streamingRequireIsGeneratedSeparately() {
+    void streamingRequireOperationIsGeneratedSeparately() {
         DynamicStreamingValidator validator =
                 DynamicCompiler.compileStreamingRequireValidator(SCHEMA, Backend.SIMPLE);
         String valid = "{\"id\":2}";
