@@ -65,32 +65,36 @@ import org.sjf4j.annotation.path.GetByPath;
 
 import java.util.List;
 
-record User(String name) {}
+public class GsonStreamingExample {
+    record User(String name) {}
 
-@CompiledNavigator(backend = Backend.GSON)
-interface UserNavigator {
-    @GetByPath("$.users[2].name")
-    String thirdUserName(@Input String json);
+    @CompiledNavigator(backend = Backend.GSON)
+    interface UserNavigator {
+        @GetByPath("$.users[2].name")
+        String thirdUserName(@Input String json);
 
-    @FindByPath("$.users[*]")
-    List<User> users(@Input String json);
-}
-
-// Create once and reuse.
-UserNavigator navigator = CompiledInstances.create(UserNavigator.class);
-
-String json = """
-    {
-      "users": [
-        {"name": "Ada"},
-        {"name": "Linus"},
-        {"name": "Grace"}
-      ]
+        @FindByPath("$.users[*]")
+        List<User> users(@Input String json);
     }
-    """;
 
-String name = navigator.thirdUserName(json); // "Grace"
-List<User> users = navigator.users(json);    // [Ada, Linus, Grace]
+    public static void main(String[] args) {
+        // Create once and reuse.
+        UserNavigator navigator = CompiledInstances.create(UserNavigator.class);
+
+        String json = """
+            {
+              "users": [
+                {"name": "Ada"},
+                {"name": "Linus"},
+                {"name": "Grace"}
+              ]
+            }
+            """;
+
+        String name = navigator.thirdUserName(json); // "Grace"
+        List<User> users = navigator.users(json);    // [Ada, Linus, Grace]
+    }
+}
 ```
 
 `@Input` marks a `String` parameter as serialized JSON input. Reader and
