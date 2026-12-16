@@ -59,11 +59,11 @@ final class OfficialCompiledGeneratorTest {
             if (latest) assertEquals(Boolean.FALSE, OfficialFixtures.readNode(resources.resolve("numbers/001.json")));
             assertEquals(Boolean.TRUE, OfficialFixtures.readNode(resources.resolve("optional/format-assertion/000.json")));
             assertTrue(Files.exists(resources.resolve("optional/diagnostic/000.json")));
-            assertEquals("files=3\\ngroups=" + (latest ? 4 : 3) + "\\ntests=" + (latest ? 4 : 3) + "\\n",
+            assertEquals("files=3\ngroups=" + (latest ? 4 : 3) + "\ntests=" + (latest ? 4 : 3) + "\n",
                     Files.readString(generated.resolve("counts.properties")));
             String manifest = Files.readString(generated.resolve("index.tsv"));
-            assertTrue(manifest.contains("numbers.json\\t0\\tOfficialNumbersG000\\t1\\tREQUIRED\\n"));
-            assertTrue(manifest.contains("optional/diagnostic.json\\t0\\tOfficialOptionalDiagnosticG000\\t1\\tOPTIONAL\\n"));
+            assertTrue(manifest.contains("numbers.json\t0\tOfficialNumbersG000\t1\tREQUIRED\n"));
+            assertTrue(manifest.contains("optional/diagnostic.json\t0\tOfficialOptionalDiagnosticG000\t1\tOPTIONAL\n"));
             Path java = generated.resolve("java/org/sjf4j/testbench/schema/official/generated");
             String strict = Files.readString(java.resolve("OfficialNumbersG000.java"));
             String fallback = Files.readString(java.resolve("OfficialNumbersG000Fallback.java"));
