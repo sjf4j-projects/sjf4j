@@ -37,6 +37,68 @@ consumption contracts. Descendant uses fallback and is reported at the end of th
 For a direct comparison with Jackson's own streaming reader, see
 [Streaming Get](streaming-get-benchmark.md).
 
+## Example: Gson
+
+The following example uses Gson as the streaming backend. The default
+`fullScan=false` is intentional: the navigator stops after the requested result
+is decided instead of consuming the remaining document.
+
+Gradle Kotlin DSL dependencies:
+
+```kotlin
+dependencies {
+    implementation("org.sjf4j:sjf4j-backend-gson:<version>")
+    annotationProcessor("org.sjf4j:sjf4j-processor:<version>")
+}
+```
+
+Define the paths once. The annotation processor generates the implementation
+during compilation.
+
+```java
+import org.sjf4j.CompiledInstances;
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Input;
+import org.sjf4j.annotation.path.CompiledNavigator;
+import org.sjf4j.annotation.path.FindByPath;
+import org.sjf4j.annotation.path.GetByPath;
+
+import java.util.List;
+
+record User(String name) {}
+
+@CompiledNavigator(backend = Backend.GSON)
+interface UserNavigator {
+    @GetByPath("$.users[2].name")
+    String thirdUserName(@Input String json);
+
+    @FindByPath("$.users[*]")
+    List<User> users(@Input String json);
+}
+
+// Create once and reuse.
+UserNavigator navigator = CompiledInstances.create(UserNavigator.class);
+
+String json = """
+    {
+      "users": [
+        {"name": "Ada"},
+        {"name": "Linus"},
+        {"name": "Grace"}
+      ]
+    }
+    """;
+
+String name = navigator.thirdUserName(json); // "Grace"
+List<User> users = navigator.users(json);    // [Ada, Linus, Grace]
+```
+
+`@Input` marks a `String` parameter as serialized JSON input. Reader and
+InputStream parameters are recognized automatically. `Backend.GSON` selects
+the Gson parser backend; the query reads directly from the input rather than
+first creating a Gson `JsonElement` tree. The generated navigator is reused
+for subsequent calls.
+
 ## Benchmark environment and dependencies
 
 **SJF4J:** `1.5.5-SNAPSHOT` · **JDK:** Temurin `25.0.5.1+2-LTS` · **JMH:** `1.37`.
