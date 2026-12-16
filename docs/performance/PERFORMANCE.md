@@ -51,10 +51,12 @@ For Binding, start with [JVM](binding-benchmark.md#cpu-baseline-index) and [Nati
 | Path — POJO | AMD EPYC 7763 | [2026-11-28](path/2026-11-28-v1.5.3-snapshot.md) |
 | Path — Map/JsonNode/Parse | Intel Xeon 6975P-C | [2026-11-28](path/2026-11-28-v1.5.3-snapshot.md) |
 | Path — JsonNode | AMD EPYC 9V74 | [2026-11-11](path/2026-11-11-v1.5.0.md) |
-| Streaming Get — Jackson2 | Intel Xeon 6975P-C | [2026-12-15](streaming-get/2026-12-15-v1.5.5-snapshot.md) |
+| Path Streaming — Jackson2 | Intel Xeon 6975P-C | [2026-12-15](path-streaming/2026-12-15-v1.5.5-snapshot.md) |
 | Schema | CPU not recorded in report | [2026-11-09](schema/2026-11-09-v1.5.0.md) — historical only |
-| Streaming Get | AMD EPYC 7763 | [2026-12-15](streaming-get-benchmark.md) |
-| Streaming Navigator Backends | Backend-specific CPUs (see report) | [2026-12-15](streaming-navigator-backends.md) |
+| Schema Streaming — Creek | GitHub-hosted runner (CPU not recorded) | [2026-12-16](schema-streaming-benchmark.md) |
+| Schema Streaming Backends | Backend-specific CPUs (see report) | [2026-12-16](schema-streaming-backends.md) |
+| Path Streaming | AMD EPYC 7763 | [2026-12-15](path-streaming-benchmark.md) |
+| Path Streaming Backends | Backend-specific CPUs (see report) | [2026-12-15](path-streaming-backends.md) |
 
 ## Report retention
 
