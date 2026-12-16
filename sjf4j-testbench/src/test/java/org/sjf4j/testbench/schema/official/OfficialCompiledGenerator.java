@@ -111,11 +111,10 @@ public final class OfficialCompiledGenerator {
 
                             import org.sjf4j.annotation.schema.CompiledValidator;
                             import org.sjf4j.annotation.schema.ValidJsonSchema;
-                            import org.sjf4j.compiler.validator.DynamicRequireValidator;
                             import org.sjf4j.compiler.validator.DynamicValidator;
 
                             @CompiledValidator(fallback = %s)
-                            public interface %s extends DynamicValidator, DynamicRequireValidator {
+                            public interface %s extends DynamicValidator {
                                 @Override
                                 @ValidJsonSchema(ref = "classpath:/official/%s/%s"%s)
                                 boolean isValid(Object value, boolean strictFormat);
