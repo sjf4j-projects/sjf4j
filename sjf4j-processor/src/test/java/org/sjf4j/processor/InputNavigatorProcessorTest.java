@@ -67,7 +67,7 @@ class InputNavigatorProcessorTest {
 
     @Test
     void missingPathsAndDocumentLifecycle() throws Exception {
-        compile("JACKSON2", true,
+        compile("JACKSON2", false,
                 "@GetByPath(\"$.a[1].n\") Integer get(@Input String json);\n" +
                 "@GetByPath(\"$[0]\") int first(@Input String json);\n" +
                 "@GetByPath(\"$.n\") boolean flag(@Input String json);\n" +
@@ -125,7 +125,7 @@ class InputNavigatorProcessorTest {
 
     @Test
     void descendantReusesNodeTraversalAtLocalBoundary() throws Exception {
-        compile("SIMPLE", false, true,
+        compile("SIMPLE", true, true,
                 "@FindByPath(\"$..name\") java.util.List<String> scalar(@Input String json);\n" +
                 "@FindByPath(\"$.books..name..title\") java.util.List<String> complex(@Input String json);\n" +
                 "@FindByPath(\"$.books..users\") java.util.List<Object> structured(@Input String json);", true);
@@ -149,7 +149,7 @@ class InputNavigatorProcessorTest {
 
     @Test
     void findMaterializesOnlyAtFirstUnsupportedStreamingSelector() throws Exception {
-        compile("SIMPLE", false, true,
+        compile("SIMPLE", true, true,
                 "@FindByPath(\"$.a[2,0,2]\") java.util.List<String> union(@Input String json);\n" +
                 "@FindByPath(\"$.a[-1]\") java.util.List<String> last(@Input String json);\n" +
                 "@FindByPath(\"$.a[-2:]\") java.util.List<String> tail(@Input String json);\n" +
@@ -175,7 +175,7 @@ class InputNavigatorProcessorTest {
 
     @Test
     void negativeGetUsesRawSuffixOnlyWhenEnabled() throws Exception {
-        compile("SIMPLE", false, true,
+        compile("SIMPLE", true, true,
                 "@GetByPath(\"$.a[-1].name\") String last(@Input String json);\n" +
                 "@GetByPath(\"$.a[{i}][{key}]\") String dynamic(@Input String json, int i, String key);\n" +
                 "@GetByPath(\"$.a[-1]\") java.util.OptionalInt optional(@Input String json);\n" +
@@ -347,16 +347,16 @@ class InputNavigatorProcessorTest {
         return compile(backend, false, methods, expected);
     }
 
-    private String compile(String backend, boolean fullScan, String methods, boolean expected) throws Exception {
-        return compile(backend, fullScan, false, methods, expected);
+    private String compile(String backend, boolean earlyTerminate, String methods, boolean expected) throws Exception {
+        return compile(backend, earlyTerminate, false, methods, expected);
     }
 
-    private String compile(String backend, boolean fullScan, boolean fallback, String methods, boolean expected) throws Exception {
+    private String compile(String backend, boolean earlyTerminate, boolean fallback, String methods, boolean expected) throws Exception {
         Path source = dir.resolve("Paths.java");
         Files.write(source, ("package testcase;\n" +
                 "import org.sjf4j.annotation.*;\n" +
                 "import org.sjf4j.annotation.path.*;\n" +
-                "@CompiledNavigator(backend = Backend." + backend + ", fullScan = " + fullScan + ", fallback = " + fallback + ")\n" +
+                "@CompiledNavigator(backend = Backend." + backend + ", earlyTerminate = " + earlyTerminate + ", fallback = " + fallback + ")\n" +
                 "public interface Paths {\n" + methods + "\n}\n").getBytes(StandardCharsets.UTF_8));
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
