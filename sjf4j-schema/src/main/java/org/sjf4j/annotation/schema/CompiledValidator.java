@@ -1,5 +1,7 @@
 package org.sjf4j.annotation.schema;
 
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.annotation.Format;
 import org.sjf4j.schema.SchemaDialect;
 
 import java.lang.annotation.ElementType;
@@ -20,8 +22,13 @@ import java.lang.annotation.Target;
  * fallback plans load the original annotations or resources at runtime.
  * Schema JSON is not duplicated in the generated implementation.</p>
  *
- * <p>When {@link #fallback()} is false, compilation fails unless all checks
- * can be generated without a runtime {@code SchemaPlan}.</p>
+ * <p>Use {@link org.sjf4j.annotation.Input} on a String or byte[] to validate a
+ * serialized document. Reader and InputStream parameters imply document input.
+ * A successful validation consumes one complete document. An assertion failure
+ * may stop early. Caller-owned streams remain open.</p>
+ *
+ * <p>With {@link #fallback()} disabled, document methods must validate directly
+ * without materializing containers. Node methods retain their existing contract.</p>
  *
  * <p>An optional static {@link org.sjf4j.regex.RegexEngine} field declared on
  * the interface or a superinterface selects the regex engine for generated predicates,
@@ -45,6 +52,12 @@ public @interface CompiledValidator {
     /** Default draft for schema documents without an explicit $schema. */
     SchemaDialect defaultDialect() default SchemaDialect.DRAFT_2020_12;
 
-    /** Whether unsupported checks and ValidationResult methods may use SchemaPlan at runtime. */
+    /** Format of serialized inputs only. */
+    Format format() default Format.JSON;
+
+    /** Parser backend for serialized inputs only. */
+    Backend backend() default Backend.AUTO;
+
+    /** Allows local container reads for compiled checks and whole-method SchemaPlan fallback. */
     boolean fallback() default false;
 }

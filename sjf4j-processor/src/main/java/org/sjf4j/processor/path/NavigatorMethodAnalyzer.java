@@ -18,7 +18,6 @@ import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeMirror;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -48,7 +47,7 @@ final class NavigatorMethodAnalyzer {
         if (operation == null) return null;
 
         List<? extends VariableElement> parameters = method.getParameters();
-        if (!parameters.isEmpty() && isStreamInput(parameters.get(0).asType())) {
+        if (!parameters.isEmpty() && context.types.isStreamInput(parameters.get(0).asType())) {
             return analyzeInput(method, generated, operation, fallback);
         }
         for (VariableElement parameter : parameters) {
@@ -87,7 +86,7 @@ final class NavigatorMethodAnalyzer {
             }
         }
         TypeMirror input = parameters.get(0).asType();
-        if (!supportedInput(input)) {
+        if (!context.types.isDocumentInput(input)) {
             error(method, generated, "@Input must be String, byte[], InputStream, or Reader");
             return null;
         }
@@ -117,21 +116,6 @@ final class NavigatorMethodAnalyzer {
             }
         }
         return NavigatorPlan.input(method, operation.kind, path, params, fallback, operation.expression);
-    }
-
-    private boolean supportedInput(TypeMirror type) {
-        return context.types.isSameErasure(type,
-                context.elements.getTypeElement("java.lang.String").asType())
-                || (type.getKind() == TypeKind.ARRAY &&
-                    ((ArrayType) type).getComponentType().getKind() == TypeKind.BYTE)
-                || isStreamInput(type);
-    }
-
-    private boolean isStreamInput(TypeMirror type) {
-        return context.typeUtils.isAssignable(type,
-                    context.elements.getTypeElement("java.io.InputStream").asType())
-                || context.typeUtils.isAssignable(type,
-                    context.elements.getTypeElement("java.io.Reader").asType());
     }
 
     private NavigatorPlan analyzeGet(ExecutableElement method, GeneratedClass generated,

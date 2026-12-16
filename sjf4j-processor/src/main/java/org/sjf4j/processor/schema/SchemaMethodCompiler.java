@@ -1,6 +1,11 @@
 package org.sjf4j.processor.schema;
 
+import org.sjf4j.annotation.Input;
+import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
+import org.sjf4j.processor.backend.BackendDescriptor;
+import org.sjf4j.processor.backend.BackendResolutionException;
+import org.sjf4j.processor.backend.BackendResolver;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.code.GeneratedClass;
@@ -24,6 +29,7 @@ final class SchemaMethodCompiler {
     private final CompiledMetadata metadata;
     private final SchemaResourceResolver resources;
     private final SchemaFallbackEmitter fallbacks;
+    private BackendDescriptor inputBackend;
 
     SchemaMethodCompiler(CompilationContext context, CompiledMetadata metadata,
                          SchemaResourceResolver resources, SchemaFallbackEmitter fallbacks) {
@@ -69,6 +75,25 @@ final class SchemaMethodCompiler {
         }
 
         TypeMirror parameterType = signature.getParameterTypes().get(0);
+        if (parameterCount == 2 && method.getParameters().get(1).getAnnotation(Input.class) != null) {
+            fail(generated, method, "@Input is only allowed on the first parameter");
+            return null;
+        }
+        boolean input = method.getParameters().get(0).getAnnotation(Input.class) != null
+                || context.types.isStreamInput(parameterType);
+        if (input && !context.types.isDocumentInput(parameterType)) {
+            fail(generated, method, "@Input must be String, byte[], InputStream, or Reader");
+            return null;
+        }
+        if (input && inputBackend == null) {
+            CompiledValidator options = generated.origin().getAnnotation(CompiledValidator.class);
+            try {
+                inputBackend = new BackendResolver(context).resolve(options.format(), options.backend());
+            } catch (BackendResolutionException e) {
+                fail(generated, method, e.getMessage());
+                return null;
+            }
+        }
         List<Binding> bindings = resolveBindings(method, parameterType);
         if (bindings.isEmpty()) {
             fail(generated, method, "missing @ValidJsonSchema on method, parameter or parameter type");
@@ -89,9 +114,9 @@ final class SchemaMethodCompiler {
         }
 
         String type = parameterType.toString();
-        String value = method.getParameters().get(0).getSimpleName().toString();
+        String value = input ? "_input" : method.getParameters().get(0).getSimpleName().toString();
         String strictParam = parameterCount == 2
-                ? method.getParameters().get(1).getSimpleName().toString() : "false";
+                ? (input ? "_strictFormat" : method.getParameters().get(1).getSimpleName().toString()) : "false";
         String parameterDeclaration = type + " " + value + (parameterCount == 2
                 ? ", boolean " + strictParam : "");
 
@@ -106,7 +131,7 @@ final class SchemaMethodCompiler {
             for (int i = 0; i < plans.size(); i++) {
                 SchemaFallbackEmitter.Plan plan = plans.get(i);
                 SchemaCompiler compiler = new SchemaCompiler(context, metadata);
-                SchemaCheck compiled = compiler.compileRoot(parameterType, plan.snapshot);
+                SchemaCheck compiled = compiler.compileRoot(input ? context.types.objectType() : parameterType, plan.snapshot);
                 if (compiled == null || compiled.hasFallback()) {
                     fallbackReason = "schema binding " + bindings.get(i).ownerName
                             + " (" + plan.snapshot.selectedUri + ") requires runtime fallback: "
@@ -116,7 +141,7 @@ final class SchemaMethodCompiler {
                 directBindings.add(compiled);
             }
             if (directBindings.size() == plans.size()) {
-                if (plans.size() == 1) {
+                if (!input && plans.size() == 1) {
                     SchemaCheck direct = directBindings.get(0);
                     if (direct.kind == SchemaCheck.Kind.PASS) {
                         booleanLiteral = "true";
@@ -145,8 +170,18 @@ final class SchemaMethodCompiler {
         }
         MethodPlan.Kind kind = fallback ? MethodPlan.Kind.RUNTIME
                 : booleanLiteral != null ? MethodPlan.Kind.CONSTANT : MethodPlan.Kind.COMPILED;
-        return new MethodPlan(kind, method, resultName,
-                kind == MethodPlan.Kind.COMPILED ? SchemaValue.of(context, parameterType) : null, value, strictParam,
+        InputSchemaPlan streaming = null;
+        if (input && !fallback) {
+            SchemaCheck root = directBindings.size() == 1 ? directBindings.get(0) : new SchemaCheck.AllCheck(directBindings);
+            streaming = new InputSchemaPlan(root, plans.get(0).snapshot.selectedUri);
+            if (!allowFallback && streaming.obstacle != null) {
+                fail(generated, method, "Streaming validation of " + streaming.obstacle
+                        + " requires materialization; use @CompiledValidator(fallback=true)");
+                return null;
+            }
+        }
+        return new MethodPlan(kind, method, resultName, input ? inputBackend : null, streaming,
+                kind == MethodPlan.Kind.COMPILED && !input ? SchemaValue.of(context, parameterType) : null, value, strictParam,
                 parameterDeclaration, isBoolean, isVoid, booleanLiteral,
                 bound == null ? null : bound.snapshot.selectedUri.split("#", 2)[0],
                 plans, directBindings);
@@ -158,6 +193,8 @@ final class SchemaMethodCompiler {
         final Kind kind;
         final ExecutableElement method;
         final String resultName;
+        final BackendDescriptor backend;
+        final InputSchemaPlan streaming;
         final SchemaValue subject;
         final String value;
         final String strictParam;
@@ -169,11 +206,14 @@ final class SchemaMethodCompiler {
         final List<SchemaFallbackEmitter.Plan> bindings;
         final List<SchemaCheck> checks;
 
-        MethodPlan(Kind kind, ExecutableElement method, String resultName, SchemaValue subject,
+        MethodPlan(Kind kind, ExecutableElement method, String resultName,
+                   BackendDescriptor backend, InputSchemaPlan streaming, SchemaValue subject,
                    String value, String strictParam, String parameterDeclaration, boolean isBoolean,
                    boolean isVoid, String literal, String falseSchemaUri,
                    List<SchemaFallbackEmitter.Plan> bindings, List<SchemaCheck> checks) {
             this.kind = kind;
+            this.backend = backend;
+            this.streaming = streaming;
             this.method = method;
             this.resultName = resultName;
             this.subject = subject;

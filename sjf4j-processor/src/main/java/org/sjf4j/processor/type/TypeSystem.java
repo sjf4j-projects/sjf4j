@@ -223,6 +223,18 @@ public final class TypeSystem {
      * --------------------------------------------------------------
      */
 
+    /** Reader and InputStream parameters imply serialized input, including subtypes. */
+    public boolean isStreamInput(TypeMirror type) {
+        return typeUtils.isAssignable(type, requiredType(java.io.InputStream.class.getName()))
+                || typeUtils.isAssignable(type, requiredType(java.io.Reader.class.getName()));
+    }
+
+    public boolean isDocumentInput(TypeMirror type) {
+        return isSameErasure(type, stringType)
+                || (type.getKind() == TypeKind.ARRAY && ((ArrayType) type).getComponentType().getKind() == TypeKind.BYTE)
+                || isStreamInput(type);
+    }
+
     public boolean isObject(TypeMirror type) {
         return isSameErasure(type, objectType);
     }

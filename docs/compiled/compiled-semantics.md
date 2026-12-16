@@ -862,7 +862,26 @@ Coverage describes successful branches; their assertions remain intact. Local
 additionalProperties/items boundaries are never expanded by projected coverage.
 Unproved cross-schema coverage retains whole-method fallback. Mandatory format assertions continue to fall back.
 
-Compiled unit: a complete validation method. Java projection is an
+Serialized input uses the same parameter rules as input Navigator. Only
+document methods resolve a backend. The processor groups compiled checks
+by pending value before consuming it. Each successful step consumes exactly
+one value. A terminal failure may leave the suffix unread. Successful calls
+complete the document. Caller-owned sources stay open.
+
+| ID | Serialized input validation | Mode and boundary |
+| --- | --- | --- |
+| V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Exact numeric reads for integer and numeric predicates. |
+| V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Only required and dependency names need presence bits. |
+| V03 | Array bounds, prefix and suffix | D/Y one pass with per-item child plans. |
+| V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
+| V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E. |
+| V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
+
+The input contract assumes unique member names for node equivalence.
+`InputValidatorProcessorTest` checks these boundaries in generated source
+and in executions of the generated validators.
+
+Compiled unit for runtime delegation: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.
 `SchemaValue` selects Java execution projections from `CompiledNodeKind`;
 its numeric and direct collection eligibility checks are not a second OBNT

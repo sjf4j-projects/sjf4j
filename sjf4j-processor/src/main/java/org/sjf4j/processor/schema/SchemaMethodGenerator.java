@@ -18,9 +18,12 @@ final class SchemaMethodGenerator {
     private final SchemaFallbackEmitter fallbacks;
     private final String engine;
     private int methodSerial;
+    private String inputBinder;
+    private final CompilationContext context;
 
     SchemaMethodGenerator(CompilationContext context, GeneratedClass generated,
                           CompiledMetadata metadata, String engine, SchemaDialect defaultDialect) {
+        this.context = context;
         this.engine = engine;
         this.fallbacks = new SchemaFallbackEmitter(generated.names(), engine);
         this.compiler = new SchemaMethodCompiler(context, metadata,
@@ -37,9 +40,16 @@ final class SchemaMethodGenerator {
     }
 
     private void emit(MethodPlan method, GeneratedClass generated) {
-        NameAllocator locals = generated.names().locals(method.method);
+        boolean input = method.backend != null;
+        if (input && inputBinder == null) {
+            inputBinder = generated.names().field("inputBinder");
+            generated.addField(out -> out.line("private final " + method.backend.binderType()
+                    + " " + inputBinder + " = new " + method.backend.binderType() + "(org.sjf4j.NodeConfig.EXACT_NUMBERS);"));
+        }
+        NameAllocator locals = input ? generated.names().memberSafeHelperLocals(method.value, method.strictParam)
+                : generated.names().locals(method.method);
         List<SchemaFallbackEmitter.Plan> plans = method.bindings;
-        String value = method.value;
+        String value = input ? locals.newName("node") : method.value;
         String strictParam = method.strictParam;
         boolean isBoolean = method.isBoolean;
         boolean isVoid = method.isVoid;
@@ -49,7 +59,10 @@ final class SchemaMethodGenerator {
         final String failure = isVoid
                 ? SchemaEmitter.DIAGNOSTIC_FAILURE : "return false;";
         List<String> emitted = null;
-        if (method.kind == MethodPlan.Kind.COMPILED) {
+        if (method.streaming != null) {
+            SchemaEmitter nodes = new SchemaEmitter(generated, "M" + methodSerial++, locals, engine);
+            emitted = new InputSchemaEmitter(context, method.streaming, nodes, locals, strictParam, failure).emit();
+        } else if (method.kind == MethodPlan.Kind.COMPILED) {
             emitted = new ArrayList<String>();
             SchemaValue subject = method.subject;
             for (int i = 0; i < method.checks.size(); i++) {
@@ -75,6 +88,15 @@ final class SchemaMethodGenerator {
             out.line("@Override");
             out.beginBlock("public " + method.resultName + " " + method.method.getSimpleName()
                     + "(" + method.parameterDeclaration + ")");
+            if (input) {
+                out.line("org.sjf4j.util.Asserts.notNull(_input, \"input\");");
+                out.beginBlock("try (org.sjf4j.binding.StreamingParser parser = this." + inputBinder + ".createParser(_input))");
+                out.line("parser.beginDocument();");
+                if (method.kind == MethodPlan.Kind.RUNTIME) {
+                    out.line("Object " + value + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+                    out.line("parser.endDocument();");
+                }
+            }
             // Null is a JSON instance. The schema, not an unconditional shortcut,
             // decides whether it is valid for all three validator contracts.
             if (method.kind == MethodPlan.Kind.CONSTANT) {
@@ -90,6 +112,7 @@ final class SchemaMethodGenerator {
                 }
             } else if (method.kind == MethodPlan.Kind.COMPILED) {
                 for (String statement : checks) out.line(statement);
+                if (input) out.line("parser.endDocument();");
                 if (isBoolean) out.line("return true;");
             } else if (isBoolean) {
                 for (SchemaFallbackEmitter.Plan plan : plans) {
@@ -115,6 +138,15 @@ final class SchemaMethodGenerator {
                 }
                 out.line("return " + errors + ".isEmpty() && " + valid + " ? org.sjf4j.schema.ValidationResult.SUCCESS");
                 out.line("        : new org.sjf4j.schema.ValidationResult(" + valid + ", " + errors + ");");
+            }
+            if (input) {
+                out.endBlock();
+                out.beginBlock("catch (org.sjf4j.exception.NodeException failure)");
+                out.line("throw failure;");
+                out.endBlock();
+                out.beginBlock("catch (Exception failure)");
+                out.line("throw new org.sjf4j.exception.BindingException(\"Failed to read validation input\", failure);");
+                out.endBlock();
             }
             out.endBlock();
         });
