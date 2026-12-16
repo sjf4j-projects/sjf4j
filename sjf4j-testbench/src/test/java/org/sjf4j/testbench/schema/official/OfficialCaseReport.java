@@ -203,7 +203,7 @@ final class OfficialCaseReport {
         }
 
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("suite", "Official Validation Suite (SJF4J required cases)");
+        summary.put("suite", "Official Validation Suite (required and optional cases)");
         summary.put("selection", selection);
         summary.put("revision", revision);
         summary.put("expectedFiles", expectedFiles);
