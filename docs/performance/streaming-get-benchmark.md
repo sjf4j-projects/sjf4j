@@ -10,16 +10,6 @@ The workload is
 For cross-backend Get/Find comparisons, see
 [Streaming Navigator Backends](streaming-navigator-backends.md).
 
-## CPU baseline index
-
-Each Full report preserves all 48 measurements, including individual fork
-means. Compare runs with the same CPU, workload and measurement protocol.
-
-| CPU | Version | Source | Full report | GitHub Actions |
-| --- | --- | --- | --- | --- |
-| Intel Xeon 6975P-C | v1.5.5-SNAPSHOT | [`71d65e0acb50`](https://github.com/sjf4j-projects/sjf4j/commit/71d65e0acb500105e796a9fd01a53e49c7a9dce0) | [2026-12-15](streaming-get/2026-12-15-v1.5.5-snapshot-49577150700.md) | [#49577150700](https://github.com/sjf4j-projects/sjf4j/actions/runs/49577150700) |
-| AMD EPYC 7763 | v1.5.5-SNAPSHOT | [`9826d0eacce0`](https://github.com/sjf4j-projects/sjf4j/commit/9826d0eacce0e7252432edc2fb433bc0a151e74d) | [2026-12-15](streaming-get/2026-12-15-v1.5.5-snapshot-49459955056.md) | [#49459955056](https://github.com/sjf4j-projects/sjf4j/actions/runs/49459955056) |
-
 ## Comparison dependency versions
 
 **SJF4J version:** `v1.5.5-SNAPSHOT`.
@@ -124,7 +114,7 @@ User user = paths.user(json);
 
 **Full JMH · Intel Xeon 6975P-C · Temurin 25.0.5.1+2-LTS · Best 2 Mean.**
 All 48 cases completed in [GitHub Actions run #49577150700](https://github.com/sjf4j-projects/sjf4j/actions/runs/49577150700).
-The [Full report](streaming-get/2026-12-15-v1.5.5-snapshot-49577150700.md)
+The [Full report](streaming-get/2026-12-15-v1.5.5-snapshot.md)
 includes the three fork means, original JMH scores and allocation for each case.
 
 #### Latency (µs/op, lower is better)
@@ -215,7 +205,7 @@ diagnostic only.
 
 Three of 48 measurements exceeded a 1.15x slowest-to-fastest fork ratio,
 all for 10 KiB Head. These were Reader.at and Early for Name, and Reader.at
-for User. See [fork variation](streaming-get/2026-12-15-v1.5.5-snapshot-49577150700.md#fork-variation)
+for User. See [fork variation](streaming-get/2026-12-15-v1.5.5-snapshot.md#fork-variation)
 before interpreting small differences. Follow [Performance](PERFORMANCE.md)
 for comparisons on matching hardware.
 
