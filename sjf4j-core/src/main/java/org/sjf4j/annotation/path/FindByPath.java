@@ -42,7 +42,7 @@ import java.lang.annotation.Target;
  * Direct streaming wildcards visit every member occurrence and named
  * selection uses the first occurrence. Within a materialized subtree,
  * selection follows raw OBNT duplicate-key semantics. Both policies retain
- * the same selection semantics regardless of {@link CompiledNavigator#fullScan()}.
+ * the same selection semantics regardless of {@link CompiledNavigator#earlyTerminate()}.
  * Unsupported selectors fail at compile time regardless of fallback.</p>
  *
  * <pre>{@code
