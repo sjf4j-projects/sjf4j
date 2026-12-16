@@ -70,7 +70,8 @@ final class OfficialCaseReportTest {
         assertEquals(1, report.fallbackGroups());
         assertEquals(3, report.passed());
         assertEquals(1, report.failed());
-        assertEquals(3, report.errors() + report.expectedTests() - report.recordedTests());
+        assertEquals(3, report.errors());
+        assertEquals(1, report.expectedTests() - report.recordedTests());
     }
 
     @Test
