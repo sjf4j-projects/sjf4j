@@ -1,6 +1,7 @@
 package org.sjf4j.testbench.schema.official;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** Compact, consistent summary for the official JSON Schema suites. */
@@ -30,6 +31,7 @@ final class OfficialSuiteSummary {
             failed += row.failed;
             errors += row.errors;
         }
+        all.sort(Comparator.comparingInt(row -> draftOrder(row.draft)));
         all.add(new Row("TOTAL", files, groups, cases,
                 hasFallback ? fallback : null, passed, failed, errors));
 
@@ -45,6 +47,15 @@ final class OfficialSuiteSummary {
                     row.passed, row.failed, row.errors);
         }
         System.out.println("==========================================================");
+    }
+
+    private static int draftOrder(String draft) {
+        switch (draft) {
+            case "DRAFT_07": return 0;
+            case "DRAFT_2019_09": return 1;
+            case "DRAFT_2020_12": return 2;
+            default: return 3;
+        }
     }
 
     static final class Row {
