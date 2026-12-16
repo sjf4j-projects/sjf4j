@@ -5,6 +5,7 @@ import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.code.NameAllocator;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,7 +37,7 @@ final class InputSchemaEmitter {
 
     List<String> emit() {
         consume(root);
-        return lines;
+        return Collections.unmodifiableList(lines);
     }
 
     private void consume(InputSchemaPlan plan) {
