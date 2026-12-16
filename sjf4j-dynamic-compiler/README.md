@@ -25,7 +25,7 @@ requiring.requireValid(21);
 The compiler invokes the existing CodegenProcessor in memory and loads the
 generated classes in a compilation-local class loader. Compile once and reuse
 the validator; no reflection is used in validation dispatch. Each compiler
-entry point generates only its requested operation: `compile` generates a
+entry point generates only its requested operation: `compileValidator` generates a
 boolean Node validator, while `compileRequireValidator` generates a throwing Node
 validator. The latter throws `ValidationException` with the first validation
 failure. Both default to direct-only compilation; unsupported schemas fail
@@ -60,11 +60,6 @@ Use `compileStreamingRequireValidator` when invalid input should throw
 `Backend`. Node and Streaming APIs are separate interfaces because they have
 different input and execution models.
 
-The former `org.sjf4j.compiler.schema.SchemaCompiler` and combined
-`org.sjf4j.compiler.schema.DynamicValidator` remain deprecated compatibility
-APIs. New code should use `DynamicCompiler` and the operation-specific
-interfaces in `org.sjf4j.compiler.validator`.
-
 APT validators use `@CompiledValidator(defaultDialect = SchemaDialect.DRAFT_07)`.
 Both schema annotations now belong to the `sjf4j-schema` artifact; their
 Java package (`org.sjf4j.annotation.schema`) is unchanged. Applications
@@ -76,8 +71,8 @@ a classpath retrieval URI; supply an absolute `$id` when resolving relative
 references against a particular external URI.
 
 Requires a JDK (Java 8+), or a runtime image containing the system javac
-implementation, including the required JAR filesystem provider. Check
-`DynamicCompiler (compilation reports an error when javac is unavailable)`. The first version supports normal JVM classpaths
+implementation, including the required JAR filesystem provider. Compilation
+reports an error when javac is unavailable. The first version supports normal JVM classpaths
 and file-based URL class loaders; nested executable JARs, module-path-only
 dependencies and Native Image dynamic compilation are not supported.
 No implicit caching, automatic fallback or background compilation is provided.
