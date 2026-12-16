@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** @deprecated Use {@link org.sjf4j.compiler.ValidatorCompiler}; retained for source compatibility. */
+/** @deprecated Use {@link org.sjf4j.compiler.DynamicCompiler}; retained for source compatibility. */
 @Deprecated
 public final class SchemaCompiler {
     private static final String PACKAGE = "org.sjf4j.compiler.schema.generated";
@@ -50,7 +50,7 @@ public final class SchemaCompiler {
         Asserts.notNull(defaultDialect, "defaultDialect");
         Asserts.notNull(externalSchemas, "externalSchemas");
         if (!isAvailable()) throw new CompilationException("JDK compiler is unavailable");
-        String simpleName = "Schema_" + UUID.randomUUID().toString().replace("-", "");
+        String simpleName = "Schema_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         Map<String, String> resources = new LinkedHashMap<>();
         resources.put(ROOT, schema);
         String external = "";
