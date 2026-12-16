@@ -53,6 +53,8 @@ For Binding, start with [JVM](binding-benchmark.md#cpu-baseline-index) and [Nati
 | Path — JsonNode | AMD EPYC 9V74 | [2026-11-11](path/2026-11-11-v1.5.0.md) |
 | Streaming Get — Jackson2 | Intel Xeon 6975P-C | [2026-12-15](streaming-get/2026-12-15-v1.5.5-snapshot.md) |
 | Schema | CPU not recorded in report | [2026-11-09](schema/2026-11-09-v1.5.0.md) — historical only |
+| Streaming Get | AMD EPYC 7763 | [2026-12-15](streaming-get-benchmark.md) |
+| Streaming Navigator Backends | Backend-specific CPUs (see report) | [2026-12-15](streaming-navigator-backends.md) |
 
 ## Report retention
 
