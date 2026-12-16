@@ -4,8 +4,6 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.annotation.Backend;
 import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.util.Asserts;
-import org.sjf4j.compiler.validator.DynamicRequireValidator;
-import org.sjf4j.compiler.validator.DynamicStreamingRequireValidator;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 
@@ -44,7 +42,7 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Node validator exposing only the throwing requireValid operation. */
-    static DynamicRequireValidator compileRequireValidator(String schema) {
+    static DynamicValidator compileRequireValidator(String schema) {
         return compileRequireValidator(schema, "", SchemaDialect.DRAFT_2020_12, false);
     }
 
@@ -89,7 +87,7 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Streaming requireValid validator using AUTO backend selection. */
-    static DynamicStreamingRequireValidator compileStreamingRequireValidator(String schema) {
+    static DynamicStreamingValidator compileStreamingRequireValidator(String schema) {
         return compileStreamingRequireValidator(schema, Backend.AUTO);
     }
 
@@ -105,8 +103,7 @@ final class ValidatorCompiler {
                 backend, Operation.REQUIRE_VALID, true);
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> T compile(String schema, String externalSchemas,
+    private static Object compile(String schema, String externalSchemas,
             SchemaDialect defaultDialect, boolean fallback, Backend backend,
             Operation operation, boolean streaming) {
         Asserts.notNull(schema, "schema");
@@ -153,10 +150,8 @@ final class ValidatorCompiler {
         Class<?> type = JavaSourceCompiler.compile(PACKAGE + "." + simpleName, source.toString(), resources);
         try {
             Object instance = CompiledInstances.create(type);
-            if (operation == Operation.IS_VALID && !streaming) return (T) DynamicValidator.class.cast(instance);
-            if (operation == Operation.REQUIRE_VALID && !streaming) return (T) DynamicRequireValidator.class.cast(instance);
-            if (operation == Operation.IS_VALID) return (T) DynamicStreamingValidator.class.cast(instance);
-            return (T) DynamicStreamingRequireValidator.class.cast(instance);
+            if (streaming) return DynamicStreamingValidator.class.cast(instance);
+            return DynamicValidator.class.cast(instance);
         } catch (RuntimeException | LinkageError e) {
             throw new CompilationException("cannot instantiate generated validator", e);
         }
@@ -175,12 +170,9 @@ final class ValidatorCompiler {
     }
 
     private static String apiType(Operation operation, boolean streaming) {
-        if (streaming) return operation == Operation.IS_VALID
+        return streaming
                 ? "org.sjf4j.compiler.validator.DynamicStreamingValidator"
-                : "org.sjf4j.compiler.validator.DynamicStreamingRequireValidator";
-        return operation == Operation.IS_VALID
-                ? "org.sjf4j.compiler.validator.DynamicValidator"
-                : "org.sjf4j.compiler.validator.DynamicRequireValidator";
+                : "org.sjf4j.compiler.validator.DynamicValidator";
     }
 
     private enum Operation { IS_VALID, REQUIRE_VALID }
