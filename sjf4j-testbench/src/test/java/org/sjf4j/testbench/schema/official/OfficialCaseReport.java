@@ -242,25 +242,29 @@ final class OfficialCaseReport {
         mapper.writerWithDefaultPrettyPrinter().writeValue(
                 output.resolve("details.json").toFile(), details);
 
-        int unaccounted = expectedTests - details.size();
-        System.out.println("==========================================================");
-        System.out.printf(" JSON Schema Compiled [REQUIRED] [%s]%n", selection);
-        System.out.println("==========================================================");
-        System.out.printf("Files: %d, Groups: %d%n", expectedFiles, expectedGroups);
-        System.out.printf("%-16s %9s %9s%n", "Mode", "Groups", "Cases");
-        System.out.printf("%-16s %9d %9d%n", "DIRECT", directGroups, directTests);
-        System.out.printf("%-16s %9d %9d%n", "FALLBACK", fallbackGroups, fallbackTests);
-        if (streamingGroups > 0) {
-            System.out.printf("%-16s %9d %9d%n", "STREAMING", streamingGroups, streamingTests);
-        }
-        System.out.printf("%-16s %9d %9d%n", "COMPILE_ERROR", blockedGroups, blockedTests);
-        System.out.printf("%-16s %9d %9d%n", "UNACCOUNTED",
-                expectedGroups - directGroups - fallbackGroups - streamingGroups - blockedGroups, unaccounted);
-        System.out.printf("%-16s %9d %9d%n", "TOTAL", expectedGroups, expectedTests);
-        System.out.printf("Passed: %d/%d  Failed: %d  Compile errors: %d  Execution errors: %d  Unaccounted: %d%n",
-                passed, expectedTests, failed, compileErrors, executionErrors, unaccounted);
-        System.out.println("Report: " + output.resolve("summary.json").toAbsolutePath());
-        System.out.println("==========================================================");
+
+    }
+
+    int expectedFiles() { return expectedFiles; }
+
+    int expectedGroups() { return expectedGroups; }
+
+    int expectedTests() { return expectedTests; }
+
+    synchronized int passed() {
+        return categories.values().stream().mapToInt(c -> c.passed).sum();
+    }
+
+    synchronized int failed() {
+        return categories.values().stream().mapToInt(c -> c.failed).sum();
+    }
+
+    synchronized int errors() {
+        return categories.values().stream().mapToInt(c -> c.compileErrors + c.executionErrors).sum();
+    }
+
+    synchronized int fallbackGroups() {
+        return categories.values().stream().mapToInt(c -> c.fallbackGroups.size()).sum();
     }
 
     synchronized int recordedTests() {
