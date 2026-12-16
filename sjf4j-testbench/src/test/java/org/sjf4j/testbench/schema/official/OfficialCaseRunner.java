@@ -25,6 +25,7 @@ import java.util.Set;
  * keeps unsupported schemas visible without preventing other official tests
  * from compiling or executing.
  */
+@SuppressWarnings("deprecation") // This testbench intentionally exercises the legacy combined validator API.
 final class OfficialCaseRunner implements AutoCloseable {
     private static final String PACKAGE = "org.sjf4j.testbench.schema.official.generated";
     private final Path generatedRoot;
