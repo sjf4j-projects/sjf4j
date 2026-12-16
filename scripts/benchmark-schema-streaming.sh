@@ -19,7 +19,7 @@ fi
 JAR="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print | sort | head -n 1)"
 test -f "$JAR"
 
-OUT="build/performance/streaming-validating"
+OUT="build/performance/schema-streaming"
 mkdir -p "$OUT"
 {
   echo "Profile: $PROFILE"
