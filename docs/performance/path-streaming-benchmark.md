@@ -54,6 +54,18 @@ materialization and lookup. The fixtures have unique member names
 and an existing target of the declared type. Missing targets, coercion
 and malformed trailing content may have different semantics.
 
+## Path expression support
+
+SJF4J Compiled Streaming Navigator accepts SJF4J's full JSONPath syntax; it
+is not limited to JSON Pointer expressions. Jackson's `ObjectReader.at`,
+however, is based on `JsonPointer` and supports JSON Pointer, not JSONPath.
+
+This benchmark deliberately uses singular paths that can be expressed as
+JSON Pointers, so both streaming implementations perform the same lookup.
+It compares their end-to-end execution cost, not their query-language
+expressiveness. The broader JSONPath support of SJF4J is outside this
+benchmark's workload.
+
 ## Code examples
 
 Representative calls for the simple Name and User cases (imports and
