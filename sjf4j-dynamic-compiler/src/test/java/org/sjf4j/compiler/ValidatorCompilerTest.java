@@ -25,7 +25,7 @@ class ValidatorCompilerTest {
         assertTrue(validator.isValid(java.util.Collections.singletonMap("id", 2)));
         assertFalse(validator.isValid(java.util.Collections.singletonMap("id", 1)));
         assertEquals(1, validator.getClass().getInterfaces()[0].getDeclaredMethods().length);
-        assertThrows(CompilationException.class,
+        assertThrows(NoSuchMethodException.class,
                 () -> validator.getClass().getMethod("requireValid", Object.class, boolean.class));
 
         DynamicRequireValidator require = ValidatorCompiler.compileRequire(SCHEMA);
