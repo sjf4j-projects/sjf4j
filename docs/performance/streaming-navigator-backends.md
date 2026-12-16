@@ -2,7 +2,7 @@
 
 `StreamingNavigatorBackends` measures end-to-end navigation from a serialized JSON String.
 The primary comparison is Raw Runtime versus default Portable Streaming navigation
-(`fullScan=false`) across six backends. Full scanning is an optional mode.
+(`earlyTerminate=true`) across six backends. Full scanning is an optional mode.
 This is not a prebuilt-tree lookup benchmark.
 
 ## Workload
@@ -26,11 +26,11 @@ Trial setup checks result equivalence before JMH measurement.
 | Implementation | Operation |
 | --- | --- |
 | Raw Runtime | Bind the complete input to raw Java nodes (Map/List/scalars), then query it with Runtime `JsonPath`. |
-| Streaming Early | Generated `CompiledNavigator` with default `fullScan=false`; stops once the direct Get/Find result is decided. |
-| Streaming Full | Optional `fullScan=true`; streams the complete document and materializes only selected results for direct Get/Find. |
+| Streaming Early | Generated `CompiledNavigator` with default `earlyTerminate=true`; stops once the direct Get/Find result is decided. |
+| Streaming Complete | Optional `earlyTerminate=false`; streams the complete document and materializes only selected results for direct Get/Find. |
 
 Early is the default and the primary comparison for direct Get/Find. It may leave an
-unconsumed suffix and does not validate trailing content. Use `fullScan=true` when the
+unconsumed suffix and does not validate trailing content. Use `earlyTerminate=false` when the
 whole document must be consumed and its termination checked. These modes have different
 consumption contracts. Descendant uses fallback and is reported at the end of this document.
 
@@ -69,7 +69,7 @@ List<User> users = navigator.users(json);
 
 The binder, parsed paths and generated navigator are prepared once and reused.
 Each Runtime query materializes the complete input as raw Java nodes; Compiled
-uses the default `fullScan=false` and reads directly from the Gson streaming parser.
+uses the default `earlyTerminate=true` and reads directly from the Gson streaming parser.
 
 ## Benchmark environment and dependencies
 
@@ -144,7 +144,7 @@ optional reference in the last two columns.
 
 **Jackson 2**
 
-| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Complete | Raw / Full |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 10 KiB | Head | Name | 30.760 | 0.723 | 42.57× | 18.025 | 1.71× |
 | 10 KiB | Head | Users | 31.777 | 1.936 | 16.41× | 18.547 | 1.71× |
@@ -157,7 +157,7 @@ optional reference in the last two columns.
 
 **Jackson 3**
 
-| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Complete | Raw / Full |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 10 KiB | Head | Name | 22.901 | 0.672 | 34.07× | 13.724 | 1.67× |
 | 10 KiB | Head | Users | 24.022 | 1.517 | 15.84× | 14.219 | 1.69× |
@@ -170,7 +170,7 @@ optional reference in the last two columns.
 
 **Fastjson2**
 
-| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Complete | Raw / Full |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 10 KiB | Head | Name | 11.773 | 0.304 | 38.73× | 6.051 | 1.95× |
 | 10 KiB | Head | Users | 12.910 | 0.743 | 17.38× | 6.284 | 2.05× |
@@ -183,7 +183,7 @@ optional reference in the last two columns.
 
 **Gson**
 
-| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Complete | Raw / Full |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 10 KiB | Head | Name | 31.160 | 0.526 | 59.28× | 16.397 | 1.90× |
 | 10 KiB | Head | Users | 32.842 | 2.046 | 16.05× | 17.444 | 1.88× |
@@ -196,7 +196,7 @@ optional reference in the last two columns.
 
 **JSON-P**
 
-| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Complete | Raw / Full |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 10 KiB | Head | Name | 61.499 | 1.193 | 51.56× | 36.207 | 1.70× |
 | 10 KiB | Head | Users | 64.633 | 4.448 | 14.53× | 38.334 | 1.69× |
@@ -209,7 +209,7 @@ optional reference in the last two columns.
 
 **Simple**
 
-| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Complete | Raw / Full |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 10 KiB | Head | Name | 42.885 | 1.862 | 23.04× | 20.513 | 2.09× |
 | 10 KiB | Head | Users | 44.241 | 3.682 | 12.02× | 21.967 | 2.01× |
@@ -226,7 +226,7 @@ Representative 1 MiB Head cases, B/op. The primary allocation comparison is Raw 
 versus default Streaming Early. Full is included as an optional reference.
 Allocation ratios are approximate (calculated from the displayed rounded B/op).
 
-| Backend | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full |
+| Backend | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Complete |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Jackson 2 | Get Name | 6,505,280 | 832 | 7,818.85× | 846 |
 | Jackson 2 | Find Users | 6,507,855 | 3,264 | 1,993.83× | 3,278 |
@@ -245,11 +245,11 @@ Raw Runtime allocates approximately 6.5–9.4 MB/op in these cases. Default Earl
 allocates 176–20,520 B/op, including parser state and the selected results.
 These are per-operation allocation figures, not peak or retained heap.
 
-## Optional full scan (`fullScan=true`)
+## Optional complete scan (`earlyTerminate=false`)
 
-Full Scan is useful when complete document consumption and termination checking are
+Complete Scan is useful when complete document consumption and termination checking are
 required. Across the same 48 direct Get/Find cases it is 1.49–2.30× faster than
-Raw Runtime, without relying on early termination. See the Full reference columns
+Raw Runtime, without relying on early termination. See the Complete reference columns
 in the tables above.
 
 JSON-P Full allocates around 857–860 KB/op for the 1 MiB Head cases because skipping
