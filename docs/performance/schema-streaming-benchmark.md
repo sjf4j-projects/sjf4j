@@ -200,7 +200,7 @@ report and runner metadata as an artifact.
 ## Baseline policy
 
 - Compare only the three implementations in this benchmark; do not mix these
-  results with the multi-backend synthetic Streaming Validator workload.
+  results with the multi-backend Schema Streaming Backends workload.
 - Preserve the exact Creek fixture, Draft 2020-12 schema, Jackson2
   serialization configuration and byte array.
 - Keep parsing inside the timed operation for every implementation that
