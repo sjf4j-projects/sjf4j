@@ -320,7 +320,7 @@ generateOfficialCompiledCases.configure { mustRunAfter(downloadOfficialSchemaTes
 
 val officialCompiledTest = tasks.register<Test>("officialCompiledTest") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
-    description = "Runs all required compiled JSON Schema cases across all three drafts."
+    description = "Runs required and diagnostic optional compiled JSON Schema cases across all three drafts."
     useJUnitPlatform()
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
@@ -342,7 +342,7 @@ val officialCompiledTest = tasks.register<Test>("officialCompiledTest") {
 
 val officialStreamingTest = tasks.register<Test>("officialStreamingTest") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
-    description = "Runs all required compiled streaming JSON Schema cases across all three drafts."
+    description = "Runs required and diagnostic optional compiled streaming JSON Schema cases across all three drafts."
     useJUnitPlatform()
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
