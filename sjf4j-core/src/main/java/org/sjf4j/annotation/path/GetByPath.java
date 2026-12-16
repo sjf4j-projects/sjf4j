@@ -32,7 +32,7 @@ import java.lang.annotation.Target;
  * indexes fail at execution. A null key matches
  * no member. The format and backend are configured by {@link CompiledNavigator}.
  * Use {@link FindByPath} for multi-target selectors. By default the query
- * stops when decided; {@link CompiledNavigator#fullScan()} consumes the
+ * stops when decided by default; disabling {@link CompiledNavigator#earlyTerminate()} consumes the
  * complete document. Unselected subtrees are skipped; a missing or inapplicable path
  * returns null (or throws for a primitive result). A selected explicit null
  * is decoded according to the target type, e.g. an empty Optional.</p>
