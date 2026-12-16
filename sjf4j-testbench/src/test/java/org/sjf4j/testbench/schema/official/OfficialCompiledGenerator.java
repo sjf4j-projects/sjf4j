@@ -31,7 +31,7 @@ public final class OfficialCompiledGenerator {
     static void generate(Path suiteRoot, Path outputRoot) throws IOException {
         Path input = suiteRoot.resolve("validation/tests");
         List<Path> files;
-        try (Stream<Path> entries = Files.list(input)) {
+        try (Stream<Path> entries = Files.walk(input)) {
             files = new ArrayList<>(entries
                     .filter(Files::isRegularFile)
                     .filter(file -> file.getFileName().toString().endsWith(".json"))
@@ -40,8 +40,7 @@ public final class OfficialCompiledGenerator {
         }
         require(!files.isEmpty(), "No official Validation files at " + input);
         Path vocabulary = input.resolve(OfficialTestPolicy.FORMAT_VOCABULARY);
-        require(Files.isRegularFile(vocabulary), "Missing supported vocabulary fixture: " + vocabulary);
-        files.add(vocabulary);
+        require(files.contains(vocabulary), "Missing supported vocabulary fixture: " + vocabulary);
         generateDraft(input, outputRoot, files, "draft7", SchemaDialect.DRAFT_07,
                 "http://json-schema.org/draft-07/schema#");
         generateDraft(input, outputRoot, files, "draft2019-09", SchemaDialect.DRAFT_2019_09,
