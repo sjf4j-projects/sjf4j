@@ -446,7 +446,7 @@ public final class OfficialCompiledTest {
             for (OfficialCompiledTest run : runs) {
                 run.writeSingleReport();
                 OfficialCaseReport result = run.report;
-                rows.add(OfficialSuiteSummary.row(run.draft.toUpperCase(java.util.Locale.ROOT),
+                rows.add(OfficialSuiteSummary.row(draftLabel(run.draft),
                         result.expectedFiles(), result.expectedGroups(), result.expectedTests(),
                         run.streaming ? 0 : result.fallbackGroups(),
                         result.passed(), result.failed(),
@@ -458,6 +458,15 @@ public final class OfficialCompiledTest {
             for (OfficialCompiledTest run : runs) {
                 if (run.runner != null) run.runner.close();
             }
+        }
+    }
+
+    private static String draftLabel(String draft) {
+        switch (draft) {
+            case "draft7": return "DRAFT_07";
+            case "draft2019-09": return "DRAFT_2019_09";
+            case "draft2020-12": return "DRAFT_2020_12";
+            default: throw new IllegalArgumentException("Unknown draft: " + draft);
         }
     }
 
