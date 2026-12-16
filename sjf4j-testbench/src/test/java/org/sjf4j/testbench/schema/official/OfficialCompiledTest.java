@@ -155,7 +155,7 @@ public final class OfficialCompiledTest {
         instance.selectedDrafts(); // Validate before reading any test resources.
         if (args.length > 1) {
             instance.mainFile = args[1];
-            if (!instance.mainFile.endsWith(".json") || instance.mainFile.contains("\\\\")
+            if (!instance.mainFile.endsWith(".json") || instance.mainFile.contains("\\")
                     || instance.mainFile.startsWith("/") || instance.mainFile.contains("../")) {
                 throw new IllegalArgumentException("Expected an official file ending in .json: "
                         + instance.mainFile);
