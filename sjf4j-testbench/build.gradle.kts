@@ -230,7 +230,7 @@ fun updateOfficialSuite(ref: String) {
     logger.lifecycle("Downloaded JSON-Schema-Test-Suite $sha ($copied files) to $outDir")
 }
 
-val downloadOfficialSchemaTests by tasks.registering {
+val downloadOfficialSchemaTests = tasks.register("downloadOfficialSchemaTests") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Checks the requested upstream revision, downloading only when the cached SHA differs."
     outputs.dir(officialSchemaSuiteDir)
@@ -246,7 +246,7 @@ val cachedOfficialSuiteExists = {
         officialSchemaSuiteDir.get().asFile.resolve("OFFICIAL_TEST_SUITE_REV").isFile
 }
 
-val officialRuntimeTest by tasks.registering(Test::class) {
+val officialRuntimeTest = tasks.register<Test>("officialRuntimeTest") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Runs required and diagnostic optional runtime cases against the cached JSON Schema suite."
     useJUnitPlatform()
@@ -269,7 +269,7 @@ val cachedOfficialAnnotationsExist = {
         officialSchemaSuiteDir.get().asFile.resolve("annotations/tests/meta-data.json").isFile
 }
 
-val officialAnnotationTest by tasks.registering(Test::class) {
+val officialAnnotationTest = tasks.register<Test>("officialAnnotationTest") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Runs the complete official Annotation Suite across all three drafts."
     useJUnitPlatform()
@@ -298,7 +298,7 @@ officialRuntimeTest.configure { mustRunAfter(downloadOfficialSchemaTests) }
 
 // Generate independent validators and schema resources from exact upstream fixtures.
 val officialCompiledGeneratedDir = layout.buildDirectory.dir("generated/officialCompiled")
-val generateOfficialCompiledCases by tasks.registering(JavaExec::class) {
+val generateOfficialCompiledCases = tasks.register<JavaExec>("generateOfficialCompiledCases") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Generates compiled validator fixtures for the unified official Validation Suite."
     onlyIf("unified official suite exists locally") { cachedOfficialSuiteExists() }
@@ -318,7 +318,7 @@ val generateOfficialCompiledCases by tasks.registering(JavaExec::class) {
 // Generated bindings must match the latest downloaded suite when publishing.
 generateOfficialCompiledCases.configure { mustRunAfter(downloadOfficialSchemaTests) }
 
-val officialCompiledTest by tasks.registering(Test::class) {
+val officialCompiledTest = tasks.register<Test>("officialCompiledTest") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Runs all required compiled JSON Schema cases across all three drafts."
     useJUnitPlatform()
@@ -349,7 +349,7 @@ tasks.named("check") {
 
 // Release gate covers runtime and the full mandatory compiled suites of all three drafts.
 // Publication invokes the downloader; normal build/check never invokes it.
-val officialPublishGate by tasks.registering {
+val officialPublishGate = tasks.register("officialPublishGate") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Refreshes upstream main and runs required official runtime, compiled and annotation suites."
     dependsOn(downloadOfficialSchemaTests, officialRuntimeTest, officialCompiledTest, officialAnnotationTest)
