@@ -21,14 +21,14 @@ class ValidatorCompilerTest {
 
     @Test
     void nodeOperationsAreCompiledIndependently() {
-        DynamicValidator validator = ValidatorCompiler.compile(SCHEMA);
+        DynamicValidator validator = DynamicCompiler.compileValidator(SCHEMA);
         assertTrue(validator.isValid(java.util.Collections.singletonMap("id", 2)));
         assertFalse(validator.isValid(java.util.Collections.singletonMap("id", 1)));
         assertEquals(1, validator.getClass().getInterfaces()[0].getDeclaredMethods().length);
         assertThrows(NoSuchMethodException.class,
                 () -> validator.getClass().getMethod("requireValid", Object.class, boolean.class));
 
-        DynamicRequireValidator require = ValidatorCompiler.compileRequire(SCHEMA);
+        DynamicRequireValidator require = DynamicCompiler.compileRequireValidator(SCHEMA);
         assertDoesNotThrow(() -> require.requireValid(java.util.Collections.singletonMap("id", 2)));
         assertThrows(ValidationException.class,
                 () -> require.requireValid(java.util.Collections.singletonMap("id", 1)));
@@ -37,7 +37,7 @@ class ValidatorCompilerTest {
 
     @Test
     void streamingOperationsSupportAllSerializedInputs() {
-        DynamicStreamingValidator validator = ValidatorCompiler.compileStreaming(SCHEMA, Backend.SIMPLE);
+        DynamicStreamingValidator validator = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.SIMPLE);
         String valid = "{\"id\":2}";
         byte[] bytes = valid.getBytes(UTF_8);
         assertTrue(validator.isValid(valid));
@@ -56,7 +56,7 @@ class ValidatorCompilerTest {
     @Test
     void streamingRequireIsGeneratedSeparately() {
         DynamicStreamingRequireValidator validator =
-                ValidatorCompiler.compileStreamingRequire(SCHEMA, Backend.SIMPLE);
+                DynamicCompiler.compileStreamingRequireValidator(SCHEMA, Backend.SIMPLE);
         String valid = "{\"id\":2}";
         assertDoesNotThrow(() -> validator.requireValid(valid));
         assertDoesNotThrow(() -> validator.requireValid(valid.getBytes(UTF_8)));
