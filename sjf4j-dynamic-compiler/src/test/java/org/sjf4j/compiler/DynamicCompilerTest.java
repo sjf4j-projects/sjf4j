@@ -6,7 +6,6 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 
 import org.sjf4j.compiler.validator.DynamicValidator;
-import org.sjf4j.compiler.validator.DynamicRequireValidator;
 import org.sjf4j.schema.ValidationException;
 import org.sjf4j.schema.JsonSchema;
 import org.sjf4j.schema.SchemaPlan;
@@ -49,7 +48,7 @@ class DynamicCompilerTest {
         private final SchemaDialect dialect;
         private final boolean fallback;
         private final DynamicValidator validator;
-        private DynamicRequireValidator requiring;
+        private DynamicValidator requiring;
 
         TestValidator(String schema, String externalSchemas, SchemaDialect dialect, boolean fallback) {
             this.schema = schema;
@@ -69,7 +68,7 @@ class DynamicCompilerTest {
 
         DynamicValidator node() { return validator; }
 
-        private DynamicRequireValidator requireValidator() {
+        private DynamicValidator requireValidator() {
             if (requiring == null) {
                 requiring = DynamicCompiler.compileRequireValidator(
                         schema, externalSchemas, dialect, fallback);
