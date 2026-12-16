@@ -10,7 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Compiles JSON Schemas into executable validators in a running JVM. */
+/** @deprecated Use {@link org.sjf4j.compiler.ValidatorCompiler}; retained for source compatibility. */
+@Deprecated
 public final class SchemaCompiler {
     private static final String PACKAGE = "org.sjf4j.compiler.schema.generated";
     private static final String ROOT = "org/sjf4j/compiler/schema/generated/schema.json";
