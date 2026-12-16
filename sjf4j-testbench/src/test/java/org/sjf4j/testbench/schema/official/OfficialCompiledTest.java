@@ -441,8 +441,18 @@ public final class OfficialCompiledTest {
 
     @AfterAll
     void writeReport() throws Exception {
+        List<OfficialSuiteSummary.Row> rows = new ArrayList<>();
         try {
-            for (OfficialCompiledTest run : runs) run.writeSingleReport();
+            for (OfficialCompiledTest run : runs) {
+                run.writeSingleReport();
+                OfficialCaseReport result = run.report;
+                rows.add(OfficialSuiteSummary.row(run.draft.toUpperCase(java.util.Locale.ROOT),
+                        result.expectedFiles(), result.expectedGroups(), result.expectedTests(),
+                        run.streaming ? 0 : result.fallbackGroups(),
+                        result.passed(), result.failed(),
+                        result.errors() + result.expectedTests() - result.recordedTests()));
+            }
+            OfficialSuiteSummary.print(streaming ? "Compiled Streaming" : "Compiled", rows);
         } finally {
             for (OfficialCompiledTest run : runs) {
                 if (run.runner != null) run.runner.close();
