@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OUT=build/performance/streaming-get
+          OUT=build/performance/path-streaming
           mkdir -p "$OUT"
           { git rev-parse HEAD; lscpu; java -version 2>&1; echo "$PROFILE"; } > "$OUT/runner.txt"
           case "$PROFILE" in
@@ -90,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: streaming-get-${{ env.PROFILE }}-${{ github.run_id }}
+          name: path-streaming-${{ env.PROFILE }}-${{ github.run_id }}
           path: build/performance/path-streaming/
           if-no-files-found: warn
           retention-days: 30
