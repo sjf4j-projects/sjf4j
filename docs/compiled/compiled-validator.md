@@ -66,9 +66,47 @@ The method's **return type** determines its behavior:
 
 Methods take one value argument and optionally a primitive `boolean strictFormat`. The default is `false` (format-annotation semantics). Additional arguments and type variables are unsupported.
 
-**Null semantics:** a Java `null` root value represents the JSON `null` instance and is validated against the schema, just like `SchemaPlan`: `false` and `{"type":"object"}` reject it, while `true` and `{"type":"null"}` accept it. Object-only keywords such as `required` do not apply to a null instance unless an enclosing schema requires the object type. An object property explicitly set to `null` is **present**, so it satisfies `required` even when its value schema rejects null.
+**Node null semantics:** a Java `null` root value represents the JSON `null` instance and is validated against the schema, just like `SchemaPlan`: `false` and `{"type":"object"}` reject it, while `true` and `{"type":"null"}` accept it. Object-only keywords such as `required` do not apply to a null instance unless an enclosing schema requires the object type. An object property explicitly set to `null` is **present**, so it satisfies `required` even when its value schema rejects null.
 
 `@ValidJsonSchema` may appear on the method, value parameter, or value type (and ancestors); that is also the lookup precedence. Inline `value` takes precedence over `ref`; similarly, inline `externalSchemas` takes precedence over `externalSchemasRef`. Resources support `classpath:/`, `file:/`, and resolvable JSON Pointer fragments. With neither `value` nor `ref`, conventional schema-file lookup applies.
+
+## Serialized input
+
+```java
+@CompiledValidator
+public interface DocumentValidator {
+    @ValidJsonSchema(ref = "classpath:/schemas/user.json")
+    boolean isValid(@Input byte[] json);
+
+    @ValidJsonSchema(ref = "classpath:/schemas/user.json")
+    void requireValid(Reader input);
+}
+```
+
+Use `org.sjf4j.annotation.Input` on the first parameter for a serialized
+`String` or `byte[]`. Unmarked strings and byte arrays remain node values.
+`Reader` and `InputStream` (including subtypes) imply document input.
+The processor resolves `format` (default JSON) and `backend` (default AUTO)
+only for document methods. A Java null input is an error. The document
+`null` is an ordinary JSON instance.
+
+A successful call consumes one document and checks its end. The parser
+is closed and caller-owned streams stay open. A failed assertion may stop
+before the remaining bytes are parsed. Parse errors encountered during
+validation propagate as exceptions. Use unique object member names for
+parity with node validation. Direct traversal checks and counts each
+member occurrence, while materialized objects follow backend key handling.
+
+| Execution | Scope |
+| --- | --- |
+| Streaming by default | Boolean schemas, type unions, scalar literals, string and numeric predicates, property and item counts, `required`, `dependentRequired`, `propertyNames`, `properties`, a single pattern without competing value checks, `additionalProperties`, `prefixItems` and `items` |
+| Local read with `fallback = true` | A compiled predicate that needs repeated access, such as `uniqueItems`, `contains`, structured literals, overlapping patterns, remaining reference or applicator checks. Only the affected value is read into a node. This may be the root. |
+| Whole document with `fallback = true` | The method requires runtime `SchemaPlan` evaluation or returns `ValidationResult`. |
+
+For example, `items: { "uniqueItems": true }` buffers one inner array at
+a time. Type-only checks can skip the value after inspecting its token.
+Integer and numeric checks read exact numbers. String length counts decoded
+Unicode code points. The parser backend determines the cost of skipping.
 
 ## Compilation and fallback
 
@@ -118,7 +156,7 @@ The following are the current categories that require `fallback = true`:
 | Java projection | A schema whose complete semantics cannot be emitted for the available Java projection, including unsupported property-codec structural checks |
 | Local ExternalNode | `uniqueItems: true` and object/array `const` or `enum` on a statically known external node; these need runtime deep JSON equality |
 
-A failure in a child schema or any inherited schema binding makes the entire method fall back. Without fallback permission, annotation processing fails. Invalid method signatures, missing schema bindings, and schema resource/analysis errors are compilation errors regardless of the fallback flag.
+If a child schema or an inherited binding requires runtime SchemaPlan evaluation, the entire method uses that runtime path. Without fallback permission, annotation processing fails. Invalid method signatures, missing schema bindings, and schema resource/analysis errors are compilation errors regardless of the fallback flag.
 
 **Dynamic access is not fallback.** For example, a final POJO with `patternProperties`, `propertyNames`, `dependentSchemas`, legacy `dependencies`, or schema-valued `additionalProperties` currently uses a dynamic object projection instead of direct getters. Other Java projections may also use dynamic access. This code still evaluates compiled predicates, without a runtime `SchemaPlan`.
 

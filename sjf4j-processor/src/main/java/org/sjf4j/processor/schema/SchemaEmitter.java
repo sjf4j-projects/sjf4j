@@ -24,7 +24,7 @@ import java.util.Map;
  */
 final class SchemaEmitter {
     static final String DIAGNOSTIC_FAILURE = "__SJF4J_VALIDATION_FAILURE__";
-    private InstancePath instancePath = new InstancePath("\"\"", "");
+    InstancePath instancePath = new InstancePath("\"\"", "");
     private String pointerEscaper;
     private final GeneratedClass generated;
     private final String helperPrefix;
@@ -53,7 +53,7 @@ final class SchemaEmitter {
     }
 
     /** Pointer source is retained for diagnostics, not runtime validation. */
-    private static final class InstancePath {
+    static final class InstancePath {
         final String pointer;
         final String constantPointer;
 
@@ -63,7 +63,7 @@ final class SchemaEmitter {
         }
     }
 
-    private InstancePath namePath(String expression, String constantName, boolean diagnostic) {
+    InstancePath namePath(String expression, String constantName, boolean diagnostic) {
         if (!diagnostic) return instancePath;
         if (constantName != null) {
             String suffix = "/" + constantName.replace("~", "~0").replace("/", "~1");
@@ -79,7 +79,7 @@ final class SchemaEmitter {
         return new InstancePath(prefix + pointerEscaper() + "(" + expression + ")", null);
     }
 
-    private InstancePath indexPath(String index) {
+    InstancePath indexPath(String index) {
         String pointer = instancePath.constantPointer == null
                 ? instancePath.pointer + " + \"/\" + " + index
                 : literal(instancePath.constantPointer + "/") + " + " + index;
@@ -99,7 +99,7 @@ final class SchemaEmitter {
         return pointerEscaper;
     }
 
-    private String fail(String action, SchemaCheck.Diagnostic d) {
+    String fail(String action, SchemaCheck.Diagnostic d) {
         if (!DIAGNOSTIC_FAILURE.equals(action)) return action;
         String uri = d == null ? null : d.resourceUri;
         String helper = failureHelpers.get(uri);
@@ -193,6 +193,20 @@ final class SchemaEmitter {
         return -1;
     }
 
+    String propertyPattern(String expression) {
+        String regex = generated.names().field("PROPERTY_PATTERN");
+        generated.addField(out -> out.line("private static final org.sjf4j.regex.Regex "
+                + regex + " = org.sjf4j.schema.SchemaUtil.compileRegex("
+                + literal(expression) + ", \"patternProperties\", null, null, " + engine + ");"));
+        return regex;
+    }
+
+    List<String> emitInputNumber(SchemaCheck.NumberCheck check, String number, String failure) {
+        List<String> lines = new ArrayList<>();
+        emitNumber(lines, check, SchemaValue.dynamic(), number, helperPrefix, 0, failure, number);
+        return lines;
+    }
+
     List<String> emitRoot(SchemaCheck check, SchemaValue value, String variable,
                           String strictFormat,
                           String onFailure) {
@@ -202,6 +216,8 @@ final class SchemaEmitter {
         List<String> lines = new ArrayList<String>();
         emitValue(lines, check, value, variable, helperPrefix, strictFormat, 0, onFailure);
         declareAccess(lines);
+        // Each materialized input subtree has its own local declaration.
+        access = null;
         return DIAGNOSTIC_FAILURE.equals(onFailure) ? formatDiagnosticLines(lines) : lines;
     }
 
@@ -316,10 +332,7 @@ final class SchemaEmitter {
                         + (named.length() == 0 ? "false" : named.toString()) + ";");
                 int patternIndex = 0;
                 for (SchemaCheck.PatternProperty pattern : check.patternProperties) {
-                    String regex = generated.names().field("PROPERTY_PATTERN");
-                    generated.addField(out -> out.line("private static final org.sjf4j.regex.Regex "
-                            + regex + " = org.sjf4j.schema.SchemaUtil.compileRegex("
-                            + literal(pattern.expression) + ", \"patternProperties\", null, null, " + engine + ");"));
+                    String regex = propertyPattern(pattern.expression);
                     statements.add("    if (" + regex + ".find(" + key + ")) {");
                     statements.add("        " + covered + " = true;");
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
