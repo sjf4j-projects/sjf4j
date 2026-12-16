@@ -173,7 +173,12 @@ final class SchemaMethodCompiler {
         InputSchemaPlan streaming = null;
         if (input && !fallback) {
             SchemaCheck root = directBindings.size() == 1 ? directBindings.get(0) : new SchemaCheck.AllCheck(directBindings);
-            streaming = new InputSchemaPlan(root, plans.get(0).snapshot.selectedUri);
+            try {
+                streaming = new InputSchemaPlan(root, plans.get(0).snapshot.selectedUri);
+            } catch (IllegalArgumentException e) {
+                fail(generated, method, e.getMessage());
+                return null;
+            }
             if (!allowFallback && streaming.obstacle != null) {
                 fail(generated, method, "Streaming validation of " + streaming.obstacle
                         + " requires materialization; use @CompiledValidator(fallback=true)");

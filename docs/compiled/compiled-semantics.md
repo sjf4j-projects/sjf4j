@@ -876,6 +876,9 @@ complete the document. Caller-owned sources stay open.
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
 | V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E. |
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
+| V07 | Bound references | D/Y inline acyclic targets. Recursive edges use a boolean helper that consumes one pending value and forwards strictFormat. Reject non-progressing helper cycles. |
+| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04. |
+| V09 | Compatible allOf branches and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
 
 The input contract assumes unique member names for node equivalence.
 `InputValidatorProcessorTest` checks these boundaries in generated source

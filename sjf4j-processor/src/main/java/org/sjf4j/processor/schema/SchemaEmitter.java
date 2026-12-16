@@ -26,7 +26,7 @@ final class SchemaEmitter {
     static final String DIAGNOSTIC_FAILURE = "__SJF4J_VALIDATION_FAILURE__";
     InstancePath instancePath = new InstancePath("\"\"", "");
     private String pointerEscaper;
-    private final GeneratedClass generated;
+    final GeneratedClass generated;
     private final String helperPrefix;
     private final String engine;
     private NameAllocator locals;
