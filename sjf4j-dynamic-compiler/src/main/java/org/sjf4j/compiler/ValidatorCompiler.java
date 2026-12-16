@@ -119,10 +119,10 @@ public final class ValidatorCompiler {
         if (streaming) {
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
             String result = operation == Operation.IS_VALID ? "boolean" : "void";
-            appendStreamingMethod(source, method, result, "java.lang.String", "@org.sjf4j.annotation.Input ");
-            appendStreamingMethod(source, method, result, "byte[]", "@org.sjf4j.annotation.Input ");
-            appendStreamingMethod(source, method, result, "java.io.Reader", "");
-            appendStreamingMethod(source, method, result, "java.io.InputStream", "");
+            appendStreamingMethod(source, method, result, "java.lang.String", "@org.sjf4j.annotation.Input ", external);
+            appendStreamingMethod(source, method, result, "byte[]", "@org.sjf4j.annotation.Input ", external);
+            appendStreamingMethod(source, method, result, "java.io.Reader", "", external);
+            appendStreamingMethod(source, method, result, "java.io.InputStream", "", external);
         } else {
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
             String result = operation == Operation.IS_VALID ? "boolean" : "void";
