@@ -1,0 +1,48 @@
+name: Schema Streaming Benchmark (JDK 25)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/schema-streaming-benchmark.yml"
+      - "scripts/benchmark-schema-streaming.sh"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/SchemaStreamingBenchmark.java"
+      - "sjf4j-testbench/src/main/java/org/sjf4j/testbench/model/creek/**"
+      - "sjf4j-testbench/src/jmh/resources/schema/creek-2020-12.json"
+      - "sjf4j-testbench/build.gradle.kts"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Benchmark profile
+        required: true
+        type: choice
+        default: quick
+        options: [smoke, quick, full]
+
+permissions:
+  contents: read
+
+env:
+  PROFILE: ${{ inputs.profile || 'smoke' }}
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Validate benchmark script
+        run: bash -n scripts/benchmark-schema-streaming.sh
+      - name: Build and run
+        run: bash scripts/benchmark-schema-streaming.sh "$PROFILE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: streaming-validating-${{ env.PROFILE }}-${{ github.run_id }}
+          path: build/performance/schema-streaming/
+          if-no-files-found: warn
+          retention-days: 30
