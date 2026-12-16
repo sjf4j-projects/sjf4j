@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * SJF4J-required official Draft-07, 2019-09, and 2020-12 instances,
+ * SJF4J-required and diagnostic optional official Draft-07, 2019-09, and 2020-12 instances,
  * bound to schemas at annotation-processing time rather than a runtime-only plan.
  *
  * <p>Compilation failures are reported per group and do not prevent other
