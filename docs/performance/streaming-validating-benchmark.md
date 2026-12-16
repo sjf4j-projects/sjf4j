@@ -1,78 +1,80 @@
 # Streaming Validating Benchmark
 
-End-to-end JSON Schema validation of the existing Creek fixture, comparing
-Jackson2 + NetworkNT, Jackson2 + SJF4J Runtime and Jackson2 + SJF4J Streaming.
+End-to-end JSON Schema validation of the Creek model using Draft 2020-12.
+This focused benchmark compares three implementations with the same
+Jackson2-serialized input:
 
-The benchmark reuses the exact Draft 2020-12 schema, `TestModel`, and
-`ModelState` fixture from
+- **Jackson2 + NetworkNT**
+- **Jackson2 + SJF4J Runtime**
+- **Jackson2 + SJF4J Streaming**
+
+The benchmark reuses the existing Creek `TestModel`, `ModelState` and
+`creek-2020-12.json` fixture from
 [`CreekSchemaBenchmark`](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/CreekSchemaBenchmark.java).
-It does not generate a synthetic document or change the Creek data to suit
-Streaming.
+It does not generate a synthetic document or alter the schema for the
+Streaming implementation.
 
 ## Comparison
 
-All three methods consume the same JSON bytes serialized once by Jackson2
-configured with `USE_BIG_DECIMAL_FOR_FLOATS`. The Runtime binder is explicitly
-configured with `Jackson2BinderProvider` and exact-number handling, so its
-generic `Object` result is the same OBNT input representation used by SJF4J.
-Parsing and validation are both inside the timed operation; schema and validator
-initialization are outside timing.
+Each implementation receives the same JSON byte array, serialized once by
+Jackson2 with `USE_BIG_DECIMAL_FOR_FLOATS`. Parsing and validation are both
+inside the timed operation; schema planning and validator initialization are
+outside timing.
 
-| Implementation | Timed operation |
+| Implementation | End-to-end operation |
 | --- | --- |
-| Jackson2 + NetworkNT | Jackson2 `readTree(bytes)` + NetworkNT validation |
-| Jackson2 + SJF4J Runtime | `Sjf4j.fromJson(bytes)` to `Object` + Runtime `SchemaPlan.isValid` |
+| Jackson2 + NetworkNT | Jackson2 `readTree(bytes)` → NetworkNT validation |
+| Jackson2 + SJF4J Runtime | `Sjf4j.fromJson(bytes)` to `Object` → Runtime `SchemaPlan.isValid` |
 | Jackson2 + SJF4J Streaming | Compiled Streaming Validator reads the original `byte[]` |
 
-The NetworkNT path validates a Jackson2 `JsonNode`. The Runtime path uses
-SJF4J's Jackson2 binder to materialize an OBNT `Object` (Map/List/scalars),
-then validates it with the prebuilt Runtime `SchemaPlan`. The Streaming path
-validates the same serialized representation directly through the Jackson2
-streaming backend without building a complete OBNT tree.
+The NetworkNT implementation validates a Jackson2 `JsonNode`. Runtime uses
+SJF4J's Jackson2 binder to materialize the OBNT `Object` representation
+(`Map`/`List`/scalars), then validates it with a prebuilt Runtime
+`SchemaPlan`. Streaming validates the serialized input directly through the
+Jackson2 streaming backend without building a complete OBNT tree.
 
-The Streaming Validator uses `fallback=true` for Creek's existing schema,
-which includes polymorphic `oneOf` references and UUID formats. Any localized
-fallback required by those constraints is part of the measured Streaming
-operation. Runtime uses non-strict format handling, matching the existing Creek
-schema benchmark. Fixture setup verifies that all three implementations accept
-the same input and checks exact decimal preservation in both the JsonNode and
-OBNT representations.
+The Runtime binder is explicitly configured with `Jackson2BinderProvider`
+and `exactNumbers(true)`. The input bytes are serialized with exact decimal
+handling, and setup verifies that the decimal value is preserved in both the
+Jackson2 `JsonNode` and SJF4J OBNT representations.
 
-## Workload and timing boundaries
+The Creek schema contains polymorphic `oneOf` references and UUID formats.
+The Streaming Validator therefore uses `fallback=true`; any localized
+fallback required by those constraints is included in the measured Streaming
+operation. Runtime uses non-strict format handling, matching the existing
+Creek schema benchmark. Trial setup verifies that all three implementations
+accept the same fixture before measurement.
 
-- **Data:** the single existing `ModelState.TEST_MODEL` Creek fixture.
-- **Schema:** `classpath:/schema/creek-2020-12.json`, Draft 2020-12.
-- **Serialization:** Jackson2, `USE_BIG_DECIMAL_FOR_FLOATS`; bytes are created once
-  in trial setup and reused by all methods.
-- **Runtime parsing:** SJF4J with an explicit `Jackson2BinderProvider` and
-  `exactNumbers(true)`; `Sjf4j.fromJson(byte[])` targets `Object`.
-- **Timed:** Jackson2 JsonNode parsing + NetworkNT validation; SJF4J Object
-  parsing + Runtime validation; Streaming parser traversal + validation/fallback.
-- **Excluded:** schema loading/planning, NetworkNT schema initialization,
-  generated validator construction, fixture serialization and correctness checks.
-- **JMH:** one thread; Full uses three forks, five 1s warmups and five 1s
-  measurements, with GC profiling. Latency is reported as Best 2 Mean; allocation
-  uses the untrimmed `gc.alloc.rate.norm` B/op.
+## Code examples
 
-## Example
+The following snippets show the timed operations. Fixture bytes and validators
+are prepared during trial setup.
 
 **Jackson2 + NetworkNT**
 
 ```java
-boolean valid = networknt.validate(
-        JACKSON.readTree(json), OutputFormat.BOOLEAN);
+@Benchmark
+public boolean jackson2_networknt() throws IOException {
+    return networknt.validate(JACKSON.readTree(json), OutputFormat.BOOLEAN);
+}
 ```
 
 **Jackson2 + SJF4J Runtime**
 
 ```java
-Sjf4j sjf4j = Sjf4j.builder()
+@Benchmark
+public boolean jackson2_runtime() {
+    return runtime.isValid(SJF4J.fromJson(json), false);
+}
+```
+
+The SJF4J facade uses the Jackson2 binder and exact numeric handling:
+
+```java
+private static final Sjf4j SJF4J = Sjf4j.builder()
         .jsonProvider(new Jackson2BinderProvider())
         .exactNumbers(true)
         .build();
-
-Object node = sjf4j.fromJson(json);
-boolean valid = plan.isValid(node, false);
 ```
 
 **Jackson2 + SJF4J Streaming**
@@ -84,10 +86,88 @@ interface StreamingValidator {
     boolean isValid(@Input byte[] json);
 }
 
-boolean valid = streamingValidator.isValid(json);
+@Benchmark
+public boolean jackson2_streaming() {
+    return streaming.isValid(json);
+}
 ```
 
-## Running
+## Workload and timing boundaries
+
+- **Data:** the existing `ModelState.TEST_MODEL` Creek fixture.
+- **Schema:** `classpath:/schema/creek-2020-12.json`, Draft 2020-12.
+- **Serialization:** Jackson2 with `USE_BIG_DECIMAL_FOR_FLOATS`; one byte array is
+  created during trial setup and reused by all three methods.
+- **NetworkNT parsing:** Jackson2 `readTree(bytes)` is timed together with
+  NetworkNT validation.
+- **Runtime parsing:** `Sjf4j.fromJson(byte[])` to `Object` is timed together
+  with Runtime `SchemaPlan.isValid`.
+- **Streaming:** parser traversal, validation and any localized fallback are
+  timed; no complete OBNT tree is materialized.
+- **Excluded:** fixture serialization, schema loading/planning, NetworkNT
+  validator initialization, Compiled Validator generation and correctness
+  checks.
+- **Correctness:** setup checks the three validation results and exact decimal
+  preservation before JMH measurement.
+
+## JVM — Temurin JDK 25
+
+### Results — 2026-12-16
+
+**JDK 25.0.5.1 · JMH 1.37 · Ubuntu 24.04 GitHub-hosted runner · 3 forks ·
+5 × 1s warmup / 5 × 1s measurement · Best 2 Mean · µs/op (lower is better)**
+
+| Implementation | Latency (µs/op) | NetworkNT / implementation | Runtime / implementation | Allocation (B/op) |
+| --- | ---: | ---: | ---: | ---: |
+| Jackson2 + NetworkNT | 13.103 | 1.00× | 0.43× | 31,861 |
+| Jackson2 + SJF4J Runtime | 5.624 | 2.33× | 1.00× | 7,328 |
+| **Jackson2 + SJF4J Streaming** | **3.187** | **4.11×** | **1.76×** | **3,797** |
+
+Ratios divide the baseline latency by the implementation latency; above 1×
+means the implementation on the right is faster. Allocation is the untrimmed
+JMH `gc.alloc.rate.norm` score in B/op, not a value selected by the latency
+fork ranking.
+
+**Key results:**
+
+- SJF4J Runtime is **2.33× faster** than Jackson2 + NetworkNT for this
+  end-to-end Creek workload.
+- Streaming is another **1.76× faster** than SJF4J Runtime, and **4.11× faster**
+  than NetworkNT.
+- Runtime allocates about **7.3 KB/op**; Streaming reduces this to about
+  **3.8 KB/op**. NetworkNT allocates about **31.9 KB/op**.
+
+The Streaming result includes parsing and validation, not just validator
+execution. Its improvement over Runtime reflects avoiding full OBNT
+materialization for this input, while still accounting for any local fallback
+needed by the Creek schema.
+
+### JMH profile and aggregation
+
+| Setting | Full |
+| --- | --- |
+| Forks | 3 |
+| Warmup | 5 × 1s per fork |
+| Measurement | 5 × 1s per fork |
+| Threads | 1 |
+| Mode | AverageTime |
+| GC profiler | Enabled |
+
+**Best 2 Mean** is calculated independently for every benchmark method:
+average the five measurement iterations within each fork, discard that
+method's slowest fork mean, then average the remaining two. The JMH allocation
+score (`gc.alloc.rate.norm`) is reported untrimmed across the run; it does not
+use the latency-selected forks. Best 2 Mean is not a confidence interval.
+
+All three implementations ran in the same JMH process and GitHub-hosted job,
+using the same fixture bytes and JVM. This avoids cross-runner differences
+between implementations. The result is still an exploratory hosted-runner
+measurement, not a hardware-independent performance guarantee.
+
+**[GitHub Actions Full run #49760964512](https://github.com/sjf4j-projects/sjf4j/actions/runs/49760964512)** ·
+[Benchmark source](../../sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/StreamingValidatingBenchmark.java)
+
+## Execute
 
 JDK 25 is required.
 
@@ -97,22 +177,32 @@ JDK 25 is required.
 ./scripts/benchmark-streaming-validating.sh full
 ```
 
-The dedicated
+| JMH setting | Smoke | Quick | Full |
+| --- | --- | --- | --- |
+| Forks | 0 | 1 | 3 |
+| Warmup | 0 | 2 × 200ms | 5 × 1s |
+| Measurement | 1 × 50ms | 2 × 200ms | 5 × 1s |
+| GC profiler | No | Yes | Yes |
+
+Smoke validates fixture equivalence and benchmark wiring; it is not a
+performance baseline. Quick is diagnostic. Full is the accepted comparison
+profile. The
 [GitHub Actions workflow](../../.github/workflows/streaming-validating-benchmark.yml)
-runs all three methods in the same job and retains the raw JMH JSON, log,
-generated report and runner metadata as an artifact.
-
-## Results
-
-The first accepted Full run will be recorded here. Smoke and Quick runs are
-correctness/diagnostic runs and are not performance baselines.
+runs the three methods in one job and retains the raw JMH JSON, log, generated
+report and runner metadata as an artifact.
 
 ## Baseline policy
 
-- Compare only the three implementations in this benchmark; do not compare
-  these timings with the multi-backend synthetic Streaming Validator workload.
-- Preserve the exact Creek fixture, schema, Jackson2 configuration and bytes.
-- Keep parsing inside the timed operation for all methods that parse. Do not
-  compare pre-parsed NetworkNT/Runtime validation against end-to-end Streaming.
-- Keep schema planning and validator construction outside timing.
-- Interpret ratios as end-to-end parse-and-validate cost, not isolated evaluator cost.
+- Compare only the three implementations in this benchmark; do not mix these
+  results with the multi-backend synthetic Streaming Validator workload.
+- Preserve the exact Creek fixture, Draft 2020-12 schema, Jackson2
+  serialization configuration and byte array.
+- Keep parsing inside the timed operation for every implementation that
+  parses. Do not compare pre-parsed NetworkNT/Runtime validation against
+  end-to-end Streaming.
+- Keep schema planning and validator initialization outside timing.
+- Interpret the results as end-to-end parse-and-validate cost, not isolated
+  evaluator throughput.
+- For regression claims, rerun baseline and candidate with the same fixture,
+  JDK, JMH profile and comparable hardware; inspect per-fork latency and
+  allocation as well as the aggregate score.
