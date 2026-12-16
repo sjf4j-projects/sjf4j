@@ -82,7 +82,7 @@ class DynamicCompilerTest {\n
     @Test
     void directValidation() {
         assertTrue(JavaSourceCompiler.isAvailable());
-        DynamicValidator validator = SchemaCompiler.compile(
+        TestValidator validator = compile(
                 "{\"type\":\"object\",\"required\":[\"age\"],\"properties\":{\"age\":{\"type\":\"integer\",\"minimum\":18}}}");
         assertTrue(validator.isValid(Collections.singletonMap("age", 18)));
         assertFalse(validator.isValid(Collections.singletonMap("age", 17)));
@@ -93,8 +93,8 @@ class DynamicCompilerTest {\n
                 () -> validator.requireValid(Collections.singletonMap("age", 17)));
         assertEquals("minimum", failure.getResult().getErrors().get(0).getKeyword());
         assertThrows(ValidationException.class, () -> validator.requireValid(null));
-        assertTrue(SchemaCompiler.compile("true").isValid(null));
-        DynamicValidator reject = SchemaCompiler.compile("false");
+        assertTrue(compile("true").isValid(null));
+        TestValidator reject = compile("false");
         assertFalse(reject.isValid(null));
         assertThrows(ValidationException.class, () -> reject.requireValid(null));
     }
@@ -102,9 +102,9 @@ class DynamicCompilerTest {\n
     @Test
     void externalResourcesAreIsolated() {
         String schema = "{\"$ref\":\"https://example.test/common\"}";
-        DynamicValidator strings = SchemaCompiler.compile(schema,
+        TestValidator strings = compile(schema,
                 "{\"https://example.test/common\":{\"type\":\"string\"}}", false);
-        DynamicValidator integers = SchemaCompiler.compile(schema,
+        TestValidator integers = compile(schema,
                 "{\"https://example.test/common\":{\"type\":\"integer\"}}", false);
         assertTrue(strings.isValid("abc"));
         assertFalse(strings.isValid(3));
@@ -117,8 +117,8 @@ class DynamicCompilerTest {\n
     void explicitFallbackRetainsResources() {
         String schema = "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
                 + "\"unevaluatedProperties\":false}";
-        assertThrows(CompilationException.class, () -> SchemaCompiler.compile(schema));
-        DynamicValidator validator = SchemaCompiler.compile(schema, "", true);
+        assertThrows(CompilationException.class, () -> compile(schema));
+        TestValidator validator = compile(schema, "", true);
         assertTrue(validator.isValid(Collections.singletonMap("a", 1)));
         assertFalse(validator.isValid(Collections.singletonMap("c", 1)));
         assertDoesNotThrow(() -> validator.requireValid(Collections.singletonMap("a", 1)));
@@ -127,11 +127,11 @@ class DynamicCompilerTest {\n
 
     @Test
     void diagnosticsAndLargeResource() {
-        assertThrows(CompilationException.class, () -> SchemaCompiler.compile("{broken"));
+        assertThrows(CompilationException.class, () -> compile("{broken"));
         StringBuilder schema = new StringBuilder("{\"type\":\"integer\",\"description\":\"");
         for (int i = 0; i < 70000; i++) schema.append('a');
         schema.append("\"}");
-        assertTrue(SchemaCompiler.compile(schema.toString()).isValid(1));
+        assertTrue(compile(schema.toString()).isValid(1));
     }
 
     @Test
@@ -142,7 +142,7 @@ class DynamicCompilerTest {\n
                 + "\"union\":{\"type\":[\"string\",\"null\"],\"minLength\":2},"
                 + "\"prohibited\":false}}";
         SchemaPlan runtime = JsonSchema.fromJson(schema).formulate();
-        DynamicValidator compiled = SchemaCompiler.compile(schema);
+        TestValidator compiled = compile(schema);
         for (Object n : new Object[]{null, 17, 18, 18.5, new BigDecimal("18.0"),
                 Long.MAX_VALUE, new BigInteger("9223372036854775808"), Optional.of(18), Optional.empty()}) {
             Map<String, Object> value = new java.util.LinkedHashMap<>();
@@ -171,7 +171,7 @@ class DynamicCompilerTest {\n
         String schema = "{\"type\":\"object\",\"required\":[\"a\",\"b\"],"
                 + "\"properties\":{\"a\":true,\"b\":true},\"additionalProperties\":false}";
         SchemaPlan runtime = JsonSchema.fromJson(schema).formulate();
-        DynamicValidator compiled = SchemaCompiler.compile(schema);
+        TestValidator compiled = compile(schema);
         Map<String, Object> value = new java.util.LinkedHashMap<>();
         value.put("a", null);
         value.put("b", Optional.empty());
@@ -186,7 +186,7 @@ class DynamicCompilerTest {\n
         assertEquals("required", assertThrows(ValidationException.class,
                 () -> compiled.requireValid(value)).getResult().getErrors().get(0).getKeyword());
         String optional = schema.replace("\"required\":[\"a\",\"b\"]", "\"required\":[\"a\"]");
-        DynamicValidator optionalCheck = SchemaCompiler.compile(optional);
+        TestValidator optionalCheck = compile(optional);
         assertFalse(optionalCheck.isValid(value));
         value.remove("extra");
         assertTrue(optionalCheck.isValid(value));
@@ -196,7 +196,7 @@ class DynamicCompilerTest {\n
     void defaultDialectAndExplicitSchemaOverride() {
         String schema = "{\"type\":\"array\",\"prefixItems\":[false]}";
         for (SchemaDialect dialect : SchemaDialect.values()) {
-            DynamicValidator validator = SchemaCompiler.compile(schema, dialect);
+            TestValidator validator = compile(schema, dialect);
             Object value = Collections.singletonList(1);
             boolean expected = dialect != SchemaDialect.DRAFT_2020_12;
             assertEquals(expected, JsonSchema.fromJson(schema).formulate(new SchemaRegistry(dialect)).isValid(value));
@@ -204,10 +204,10 @@ class DynamicCompilerTest {\n
             if (expected) assertDoesNotThrow(() -> validator.requireValid(value));
             else assertThrows(ValidationException.class, () -> validator.requireValid(value));
         }
-        assertFalse(SchemaCompiler.compile(schema).isValid(Collections.singletonList(1)));
+        assertFalse(compile(schema).isValid(Collections.singletonList(1)));
         String explicit = "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
                 + schema.substring(1);
-        assertFalse(SchemaCompiler.compile(explicit, SchemaDialect.DRAFT_07)
+        assertFalse(compile(explicit, SchemaDialect.DRAFT_07)
                 .isValid(Collections.singletonList(1)));
     }
 
@@ -215,16 +215,16 @@ class DynamicCompilerTest {\n
     void defaultDialectReachesExternalDocumentsAndRuntimeFallback() {
         String schema = "{\"$ref\":\"https://example.test/common\"}";
         String external = "{\"https://example.test/common\":{\"type\":\"array\",\"prefixItems\":[false]}}";
-        assertTrue(SchemaCompiler.compile(schema, external, SchemaDialect.DRAFT_2019_09, false)
+        assertTrue(compile(schema, external, SchemaDialect.DRAFT_2019_09, false)
                 .isValid(Collections.singletonList(1)));
-        assertFalse(SchemaCompiler.compile(schema, external, SchemaDialect.DRAFT_2020_12, false)
+        assertFalse(compile(schema, external, SchemaDialect.DRAFT_2020_12, false)
                 .isValid(Collections.singletonList(1)));
 
         String fallback = "{\"anyOf\":[{\"properties\":{\"a\":{\"prefixItems\":[false]}}},"
                 + "{\"properties\":{\"b\":true}}],\"unevaluatedProperties\":false}";
         assertThrows(CompilationException.class,
-                () -> SchemaCompiler.compile(fallback, SchemaDialect.DRAFT_2019_09));
-        DynamicValidator validator = SchemaCompiler.compile(fallback, "", SchemaDialect.DRAFT_2019_09, true);
+                () -> compile(fallback, SchemaDialect.DRAFT_2019_09));
+        TestValidator validator = compile(fallback, "", SchemaDialect.DRAFT_2019_09, true);
         Object value = Collections.singletonMap("a", Collections.singletonList(1));
         assertTrue(validator.isValid(value));
         assertDoesNotThrow(() -> validator.requireValid(value));
@@ -238,13 +238,13 @@ class DynamicCompilerTest {\n
         String previous = System.getProperty(property);
         try {
             System.setProperty(property, directory.toString());
-            DynamicValidator direct = SchemaCompiler.compile("{\"type\":\"integer\"}");
-            DynamicValidator fallback = SchemaCompiler.compile(
+            TestValidator direct = compile("{\"type\":\"integer\"}");
+            TestValidator fallback = compile(
                     "{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
                             + "\"unevaluatedProperties\":false}", "", true);
             assertTrue(direct.isValid(1));
             assertTrue(fallback.isValid(Collections.singletonMap("a", 1)));
-            for (DynamicValidator validator : new DynamicValidator[]{direct, fallback}) {
+            for (TestValidator validator : new TestValidator[]{direct, fallback}) {
                 Class<?> implementation = validator.node().getClass();
                 Class<?> declaration = implementation.getInterfaces()[0];
                 Path input = directory.resolve(declaration.getName().replace('.', '/') + ".java");
@@ -267,7 +267,7 @@ class DynamicCompilerTest {\n
                     directory.resolve("fixture/Broken.java")), StandardCharsets.UTF_8));
 
             System.clearProperty(property);
-            DynamicValidator disabled = SchemaCompiler.compile("true");
+            TestValidator disabled = compile("true");
             assertTrue(disabled.isValid(null));
             assertFalse(Files.exists(directory.resolve(
                     disabled.getClass().getName().replace('.', '/') + ".java")));
@@ -279,7 +279,7 @@ class DynamicCompilerTest {\n
 
     @Test
     void strictFormatIsPassedThrough() {
-        DynamicValidator validator = SchemaCompiler.compile(
+        TestValidator validator = compile(
                 "{\"type\":\"string\",\"format\":\"email\"}");
         assertTrue(validator.isValid("not-an-email", false));
         assertFalse(validator.isValid("not-an-email", true));
