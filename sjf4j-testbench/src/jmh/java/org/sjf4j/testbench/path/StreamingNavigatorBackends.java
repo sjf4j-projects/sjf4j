@@ -37,42 +37,42 @@ public class StreamingNavigatorBackends {
         @FindByPath(FIND_USERS) List<User> users(@Input String json);
     }
 
-    public interface FullInputPaths extends InputPaths {
+    public interface CompleteInputPaths extends InputPaths {
         @FindByPath(FIND_DESCENDANT_NAMES) List<String> descendantNames(@Input String json);
     }
 
-    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, fullScan = true)
-    public interface JACKSON2Paths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON2, earlyTerminate = false)
+    public interface JACKSON2CompletePaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.JACKSON2)
     public interface JACKSON2EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, fullScan = true)
-    public interface JACKSON3Paths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JACKSON3, earlyTerminate = false)
+    public interface JACKSON3CompletePaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.JACKSON3)
     public interface JACKSON3EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, fullScan = true)
-    public interface FASTJSON2Paths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2, earlyTerminate = false)
+    public interface FASTJSON2CompletePaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.FASTJSON2)
     public interface FASTJSON2EarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.GSON, fullScan = true)
-    public interface GSONPaths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.GSON, earlyTerminate = false)
+    public interface GSONCompletePaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.GSON)
     public interface GSONEarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.JSONP, fullScan = true)
-    public interface JSONPPaths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.JSONP, earlyTerminate = false)
+    public interface JSONPCompletePaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.JSONP)
     public interface JSONPEarlyPaths extends InputPaths {}
 
-    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, fullScan = true)
-    public interface SIMPLEPaths extends FullInputPaths {}
+    @CompiledNavigator(fallback = true, backend = Backend.SIMPLE, earlyTerminate = false)
+    public interface SIMPLECompletePaths extends CompleteInputPaths {}
 
     @CompiledNavigator(fallback = true, backend = Backend.SIMPLE)
     public interface SIMPLEEarlyPaths extends InputPaths {}
@@ -90,7 +90,7 @@ public class StreamingNavigatorBackends {
 
         String json;
         Binder<?, ?> binder;
-        FullInputPaths streaming;
+        CompleteInputPaths streaming;
         InputPaths early;
         JsonPath getName, findUsers, findDescendantNames;
 
@@ -99,32 +99,32 @@ public class StreamingNavigatorBackends {
             switch (backend) {
                 case "JACKSON2" -> {
                     binder = new org.sjf4j.backend.jackson2.binding.Jackson2Binder();
-                    streaming = CompiledInstances.create(JACKSON2Paths.class);
+                    streaming = CompiledInstances.create(JACKSON2CompletePaths.class);
                     early = CompiledInstances.create(JACKSON2EarlyPaths.class);
                 }
                 case "JACKSON3" -> {
                     binder = new org.sjf4j.backend.jackson3.binding.Jackson3Binder();
-                    streaming = CompiledInstances.create(JACKSON3Paths.class);
+                    streaming = CompiledInstances.create(JACKSON3CompletePaths.class);
                     early = CompiledInstances.create(JACKSON3EarlyPaths.class);
                 }
                 case "FASTJSON2" -> {
                     binder = new org.sjf4j.backend.fastjson2.binding.Fastjson2Binder();
-                    streaming = CompiledInstances.create(FASTJSON2Paths.class);
+                    streaming = CompiledInstances.create(FASTJSON2CompletePaths.class);
                     early = CompiledInstances.create(FASTJSON2EarlyPaths.class);
                 }
                 case "GSON" -> {
                     binder = new org.sjf4j.backend.gson.binding.GsonBinder();
-                    streaming = CompiledInstances.create(GSONPaths.class);
+                    streaming = CompiledInstances.create(GSONCompletePaths.class);
                     early = CompiledInstances.create(GSONEarlyPaths.class);
                 }
                 case "JSONP" -> {
                     binder = new org.sjf4j.backend.jsonp.binding.JsonpBinder();
-                    streaming = CompiledInstances.create(JSONPPaths.class);
+                    streaming = CompiledInstances.create(JSONPCompletePaths.class);
                     early = CompiledInstances.create(JSONPEarlyPaths.class);
                 }
                 case "SIMPLE" -> {
                     binder = new org.sjf4j.binding.simple.SimpleJsonBinder();
-                    streaming = CompiledInstances.create(SIMPLEPaths.class);
+                    streaming = CompiledInstances.create(SIMPLECompletePaths.class);
                     early = CompiledInstances.create(SIMPLEEarlyPaths.class);
                 }
                 default -> throw new IllegalArgumentException(backend);
