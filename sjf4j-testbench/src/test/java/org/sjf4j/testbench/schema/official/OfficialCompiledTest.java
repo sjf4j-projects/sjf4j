@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * SJF4J-required official Draft-07, 2019-09, and 2020-12 instances,
+ * SJF4J-required and diagnostic optional official Draft-07, 2019-09, and 2020-12 instances,
  * bound to schemas at annotation-processing time rather than a runtime-only plan.
  *
  * <p>Compilation failures are reported per group and do not prevent other
@@ -155,9 +155,8 @@ public final class OfficialCompiledTest {
         instance.selectedDrafts(); // Validate before reading any test resources.
         if (args.length > 1) {
             instance.mainFile = args[1];
-            if (!instance.mainFile.endsWith(".json")
-                    || (instance.mainFile.contains("/") && !OfficialTestPolicy.FORMAT_VOCABULARY.equals(instance.mainFile))
-                    || instance.mainFile.contains("\\")) {
+            if (!instance.mainFile.endsWith(".json") || instance.mainFile.contains("\\\\")
+                    || instance.mainFile.startsWith("/") || instance.mainFile.contains("../")) {
                 throw new IllegalArgumentException("Expected an official file ending in .json: "
                         + instance.mainFile);
             }
@@ -260,18 +259,17 @@ public final class OfficialCompiledTest {
         }
 
         List<Path> jsonFiles;
-        try (Stream<Path> entries = Files.list(officialDir)) {
+        try (Stream<Path> entries = Files.walk(officialDir)) {
             jsonFiles = new ArrayList<>(entries
-                    .filter(p -> p.getFileName().toString().endsWith(".json"))
                     .filter(Files::isRegularFile)
-                    .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                    .filter(p -> p.getFileName().toString().endsWith(".json"))
+                    .sorted(Comparator.comparing(p -> officialDir.relativize(p).toString()))
                     .toList());
         }
         Path vocabularyFile = officialDir.resolve(OfficialTestPolicy.FORMAT_VOCABULARY);
-        if (!Files.isRegularFile(vocabularyFile)) {
+        if (!jsonFiles.contains(vocabularyFile)) {
             throw new IllegalStateException("Missing supported vocabulary fixture: " + vocabularyFile);
         }
-        jsonFiles.add(vocabularyFile);
         // Independent accounting of the upstream compatible groups: never accept
         // a stale or truncated generated manifest when the official suite changes.
         org.sjf4j.schema.SchemaDialect dialect = "draft7".equals(draft)
@@ -389,7 +387,7 @@ public final class OfficialCompiledTest {
                         // A known fallback is never allowed to regress to an
                         // uninformative root-level failure. The processor must
                         // identify the keyword/combination or runtime-only mode.
-                        if (directError != null) {
+                        if (directError != null && !spec.optional) {
                             assertTrue(!directError.contains("unsupported schema construct or Java value projection")
                                             && !directError.contains("no complete direct predicate is available")
                                             && !directError.contains("unsupported schema construct requires runtime evaluation"),
@@ -398,7 +396,10 @@ public final class OfficialCompiledTest {
                         if (compilationError != null) {
                             report.record(spec, groupDescription, testIndex, description, expected,
                                     null, "COMPILE_ERROR", mode, directError, compilationError);
-                            fail(spec.key() + ": " + compilationError);
+                            if (OfficialTestPolicy.isRequired(spec.file)) {
+                                fail(spec.key() + ": " + compilationError);
+                            }
+                            return;
                         }
                         final boolean actual;
                         try {
@@ -406,12 +407,15 @@ public final class OfficialCompiledTest {
                         } catch (Throwable e) {
                             report.record(spec, groupDescription, testIndex, description, expected,
                                     null, "EXEC_ERROR", mode, directError, e.toString());
-                            throw e;
+                            if (OfficialTestPolicy.isRequired(spec.file)) throw e;
+                            return;
                         }
                         report.record(spec, groupDescription, testIndex, description,
                                 expected, actual, expected == actual ? "PASS" : "FAIL",
                                 mode, directError, null);
-                        assertEquals(expected, actual, spec.key() + " / " + description);
+                        if (OfficialTestPolicy.isRequired(spec.file)) {
+                            assertEquals(expected, actual, spec.key() + " / " + description);
+                        }
                     }));
                 }
                 groupNodes.add(DynamicContainer.dynamicContainer(
@@ -446,11 +450,17 @@ public final class OfficialCompiledTest {
             for (OfficialCompiledTest run : runs) {
                 run.writeSingleReport();
                 OfficialCaseReport result = run.report;
-                rows.add(OfficialSuiteSummary.row(draftLabel(run.draft),
-                        result.expectedFiles(), result.expectedGroups(), result.expectedTests(),
-                        run.streaming ? 0 : result.fallbackGroups(),
-                        result.passed(), result.failed(),
-                        result.errors() + result.expectedTests() - result.recordedTests()));
+                for (boolean required : new boolean[]{true, false}) {
+                    int expected = result.expectedTests(required);
+                    int recorded = result.recordedTests(required);
+                    rows.add(OfficialSuiteSummary.row(draftLabel(run.draft),
+                            required ? "REQUIRED" : "OPTIONAL",
+                            result.expectedFiles(required), result.expectedGroups(required), expected,
+                            run.streaming ? 0 : result.fallbackGroups(required),
+                            result.passed(required), result.failed(required),
+                            result.errors(required) + expected - recorded));
+                }
+                result.printOptionalFailures();
             }
             OfficialSuiteSummary.print(!runs.isEmpty() && runs.get(0).streaming
                     ? "Compiled Streaming" : "Compiled", rows);
