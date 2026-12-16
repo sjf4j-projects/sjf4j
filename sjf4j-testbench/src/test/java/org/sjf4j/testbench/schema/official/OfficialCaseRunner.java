@@ -3,10 +3,8 @@ package org.sjf4j.testbench.schema.official;
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.compiler.JavaSourceCompiler;
 import org.sjf4j.compiler.validator.DynamicValidator;
-import org.sjf4j.schema.ValidationException;
 
 import java.io.IOException;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,7 +23,6 @@ import java.util.Set;
  * keeps unsupported schemas visible without preventing other official tests
  * from compiling or executing.
  */
-@SuppressWarnings("deprecation") // This testbench intentionally exercises the legacy combined validator API.
 final class OfficialCaseRunner implements AutoCloseable {
     private static final String PACKAGE = "org.sjf4j.testbench.schema.official.generated";
     private final Path generatedRoot;
