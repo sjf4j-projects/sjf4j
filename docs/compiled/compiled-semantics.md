@@ -860,7 +860,7 @@ reference cycles and unproved dynamic coverage remain fallback; shared completed
 plans contribute once.
 Coverage describes successful branches; their assertions remain intact. Local
 additionalProperties/items boundaries are never expanded by projected coverage.
-Unproved cross-schema coverage retains whole-method fallback. Mandatory format assertions continue to fall back.
+Unproved cross-schema coverage in node validation retains whole-method fallback. The serialized-input exceptions are listed below. Mandatory format assertions continue to fall back.
 
 Serialized input uses the same parameter rules as input Navigator. Only
 document methods resolve a backend. The processor groups compiled checks
@@ -874,17 +874,20 @@ complete the document. Caller-owned sources stay open.
 | V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Only required and dependency names need presence bits. |
 | V03 | Array bounds, prefix and suffix | D/Y one pass with per-item child plans. |
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
-| V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E. |
+| V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E, except V12. |
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
 | V07 | Bound references | D/Y inline acyclic targets. Recursive edges use a boolean helper that consumes one pending value and forwards strictFormat. Reject non-progressing helper cycles. |
 | V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04. |
 | V09 | Compatible allOf branches and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
+| V10 | Static evaluated coverage, including nested references and allOf | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. For competing patterns, Y select applicable checks and F read only the selected member with fallback enabled. |
+| V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
+| V12 | Dynamic evaluated coverage inside a boolean document method | With fallback enabled and a single binding without dynamic references, F evaluate the complete local subschema using its cached registry plan. Outer coverage is never inferred from this predicate. Other signatures or dynamic reference contexts use V05. |
 
 The input contract assumes unique member names for node equivalence.
 `InputValidatorProcessorTest` checks these boundaries in generated source
 and in executions of the generated validators.
 
-Compiled unit for runtime delegation: a complete validation method. Java projection is an
+Compiled unit for node runtime delegation: a complete validation method. Java projection is an
 optimization of a schema predicate; dynamic Nodes access does not imply F.
 `SchemaValue` selects Java execution projections from `CompiledNodeKind`;
 its numeric and direct collection eligibility checks are not a second OBNT
@@ -897,12 +900,10 @@ Schema oneOf is an exactly-one-match assertion, not Java @OneOf dispatch.
 A Java subtype mapping can optimize the predicate only if the schema
 justifies it; otherwise evaluate the generic compiled branch count.
 
-If any child or inherited schema binding cannot compile completely,
-delegate the entire method to SchemaPlan with fallback=true; otherwise E.
+Except for the explicit V12 coverage boundary, if any child or inherited schema binding cannot compile completely, delegate the entire method to SchemaPlan with fallback=true; otherwise E.
 ValidationResult always delegates and requires fallback=true.
 SchemaMethodCompiler resolves CONSTANT, COMPILED or RUNTIME before emission.
-SchemaEmitter receives complete check trees only; no local SchemaPlan delegation
-or subplan field allocation occurs during predicate emission.
+SchemaEmitter receives complete check trees only. V12 is an explicit planned check whose subplan is cached by SchemaFallbackEmitter; there is no speculative runtime delegation during emission.
 Invalid signature, schema resource, binding or schema-analysis errors
 remain E. The original schema resources must be available for F.
 See [CompiledValidator reference](compiled-validator.md) for exact keyword
@@ -972,7 +973,7 @@ cached Runtime writer.
 | X08 | ExternalNode + descendant find | D/Y homogeneous local child type; E heterogeneous local traversal |
 | X09 | ExternalNode + deep JSON equality in Validator (container const/enum, uniqueItems) | F/E whole method |
 | X10 | Schema oneOf + known Java CURRENT key candidates | D typed specialization if available; D/Y generic branch count; F/E if complete predicate cannot compile |
-| X11 | Schema unevaluatedProperties/items + cross-schema evaluated-location state | F/E whole method, except supported statically provable/local coverage |
+| X11 | Schema unevaluatedProperties/items + cross-schema evaluated-location state | F/E whole method, except supported statically provable/local coverage and the serialized-input boundary V12 |
 | X12 | Schema dynamic/recursive refs + unresolved scope, adjacent assertions or specialization limit | F/E whole method; supported references use D helper calls |
 | X13 | Schema custom vocabularies / unsupported active dialect assertions | F/E whole method |
 | X14 | Inherited schema bindings + unsupported child check | F/E whole method |

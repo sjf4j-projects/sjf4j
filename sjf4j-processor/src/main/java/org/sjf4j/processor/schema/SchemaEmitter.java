@@ -27,6 +27,7 @@ final class SchemaEmitter {
     InstancePath instancePath = new InstancePath("\"\"", "");
     private String pointerEscaper;
     final GeneratedClass generated;
+    SchemaFallbackEmitter.Plan inputFallback;
     private final String helperPrefix;
     private final String engine;
     private NameAllocator locals;
@@ -204,6 +205,14 @@ final class SchemaEmitter {
     List<String> emitInputNumber(SchemaCheck.NumberCheck check, String number, String failure) {
         List<String> lines = new ArrayList<>();
         emitNumber(lines, check, SchemaValue.dynamic(), number, helperPrefix, 0, failure, number);
+        return lines;
+    }
+
+    List<String> emitInputMatch(SchemaCheck check, String raw, String strict, String action) {
+        List<String> lines = new ArrayList<>();
+        lines.add("if (" + branchPredicate(check, SchemaValue.dynamic(), raw, strict) + ") " + action);
+        declareAccess(lines);
+        access = null;
         return lines;
     }
 
@@ -592,6 +601,11 @@ final class SchemaEmitter {
                 lines.add("if (!" + helper + "(" + expression
                         + (rawKind == null ? "" : ", " + rawKind) + ", " + strictFormat
                         + ")) " + fail(onFailure, reference.diagnostic));
+                return;
+            case RUNTIME_COVERAGE:
+                SchemaCheck.RuntimeCoverage local = (SchemaCheck.RuntimeCoverage) check;
+                lines.add("if (!" + inputFallback.subplanReference(local.uri) + ".isValid("
+                        + expression + ", " + strictFormat + ")) " + fail(onFailure, local.diagnostic));
                 return;
             case FALLBACK:
                 throw new IllegalStateException("Incomplete schema check reached direct emission");

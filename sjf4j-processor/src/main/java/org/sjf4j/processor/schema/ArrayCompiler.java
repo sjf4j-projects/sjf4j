@@ -4,6 +4,7 @@ import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -12,9 +13,11 @@ import java.util.List;
  */
 final class ArrayCompiler {
     private final SchemaCompiler schemaCompiler;
+    private final boolean input;
 
-    ArrayCompiler(SchemaCompiler schemaCompiler) {
+    ArrayCompiler(SchemaCompiler schemaCompiler, boolean input) {
         this.schemaCompiler = schemaCompiler;
+        this.input = input;
     }
 
     SchemaCheck compile(SchemaPlan plan,
@@ -66,6 +69,22 @@ final class ArrayCompiler {
             maxContains = contains.maxContains() < 0 ? null : contains.maxContains();
             explicitMin = contains.explicitMinContains();
             containsCheck = compileChild(contains.containsPlan(), itemValue, depth);
+        }
+        // Adjacent contains marks precisely the matching items. If there is
+        // no local items schema, a suffix item is valid when it matches
+        // contains or satisfies unevaluatedItems. The independent contains
+        // count is still required. The enclosing compiler admits this only
+        // with a proven coverage boundary (no dynamic sibling contribution).
+        if (input && unevaluated != null && itemPlan == unevaluated && containsCheck != null
+                && containsCheck.kind != SchemaCheck.Kind.REJECT && itemCheck.kind != SchemaCheck.Kind.PASS) {
+            if (containsCheck.kind == SchemaCheck.Kind.PASS) itemCheck = containsCheck;
+            else if (itemCheck.kind == SchemaCheck.Kind.REJECT) {
+                itemCheck = new SchemaCheck.ApplicatorCheck(SchemaCheck.Kind.ANY_OF,
+                        SchemaCompiler.diagnostic(uri, "unevaluatedItems"), Arrays.asList(containsCheck));
+            } else {
+                itemCheck = new SchemaCheck.ApplicatorCheck(SchemaCheck.Kind.ANY_OF,
+                        SchemaCompiler.diagnostic(uri, "unevaluatedItems"), Arrays.asList(containsCheck, itemCheck));
+            }
         }
         if (min == null && max == null && !unique && prefixChecks.isEmpty()
                 && itemCheck == null && containsCheck == null) return new SchemaCheck.Pass();

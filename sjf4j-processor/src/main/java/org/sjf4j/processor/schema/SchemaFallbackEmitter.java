@@ -55,6 +55,11 @@ final class SchemaFallbackEmitter {
                         + ", org.sjf4j.schema.PlanningOptions.builder()"
                         + ".regexEngine(" + engine + ").build());");
                 out.line("static final org.sjf4j.schema.SchemaPlan ROOT = _load();");
+                for (Map.Entry<String, String> subplan : plan.subplans.entrySet()) {
+                    out.line("static final org.sjf4j.schema.SchemaPlan " + subplan.getValue()
+                            + " = " + registry + ".resolve(java.net.URI.create("
+                            + SchemaEmitter.javaLiteral(subplan.getKey()) + "));");
+                }
                 out.beginBlock("private static org.sjf4j.schema.SchemaPlan _load()");
                 out.beginBlock("try");
                 boolean externalMappings = !plan.annotation.externalSchemas().isEmpty()
@@ -108,6 +113,7 @@ final class SchemaFallbackEmitter {
         private final ValidJsonSchema annotation;
         private final String annotationExpression;
         private boolean rootUsed;
+        private final Map<String, String> subplans = new LinkedHashMap<>();
 
         private Plan(String fallbackType, String name, SchemaResourceResolver.Snapshot snapshot,
                      ValidJsonSchema annotation, String annotationExpression) {
@@ -126,8 +132,13 @@ final class SchemaFallbackEmitter {
             rootUsed = true;
         }
 
+        String subplanReference(String uri) {
+            String field = subplans.computeIfAbsent(uri, key -> "SUBPLAN_" + subplans.size());
+            return fallbackType + "." + name + "." + field;
+        }
+
         private boolean used() {
-            return rootUsed;
+            return rootUsed || !subplans.isEmpty();
         }
     }
 
