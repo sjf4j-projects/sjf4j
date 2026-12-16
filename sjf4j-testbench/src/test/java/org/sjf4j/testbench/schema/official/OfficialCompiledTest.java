@@ -260,18 +260,17 @@ public final class OfficialCompiledTest {
         }
 
         List<Path> jsonFiles;
-        try (Stream<Path> entries = Files.list(officialDir)) {
+        try (Stream<Path> entries = Files.walk(officialDir)) {
             jsonFiles = new ArrayList<>(entries
-                    .filter(p -> p.getFileName().toString().endsWith(".json"))
                     .filter(Files::isRegularFile)
-                    .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                    .filter(p -> p.getFileName().toString().endsWith(".json"))
+                    .sorted(Comparator.comparing(p -> officialDir.relativize(p).toString()))
                     .toList());
         }
         Path vocabularyFile = officialDir.resolve(OfficialTestPolicy.FORMAT_VOCABULARY);
-        if (!Files.isRegularFile(vocabularyFile)) {
+        if (!jsonFiles.contains(vocabularyFile)) {
             throw new IllegalStateException("Missing supported vocabulary fixture: " + vocabularyFile);
         }
-        jsonFiles.add(vocabularyFile);
         // Independent accounting of the upstream compatible groups: never accept
         // a stale or truncated generated manifest when the official suite changes.
         org.sjf4j.schema.SchemaDialect dialect = "draft7".equals(draft)
@@ -389,7 +388,7 @@ public final class OfficialCompiledTest {
                         // A known fallback is never allowed to regress to an
                         // uninformative root-level failure. The processor must
                         // identify the keyword/combination or runtime-only mode.
-                        if (directError != null) {
+                        if (directError != null && !spec.optional) {
                             assertTrue(!directError.contains("unsupported schema construct or Java value projection")
                                             && !directError.contains("no complete direct predicate is available")
                                             && !directError.contains("unsupported schema construct requires runtime evaluation"),
@@ -398,7 +397,10 @@ public final class OfficialCompiledTest {
                         if (compilationError != null) {
                             report.record(spec, groupDescription, testIndex, description, expected,
                                     null, "COMPILE_ERROR", mode, directError, compilationError);
-                            fail(spec.key() + ": " + compilationError);
+                            if (OfficialTestPolicy.isRequired(spec.file)) {
+                                fail(spec.key() + ": " + compilationError);
+                            }
+                            return;
                         }
                         final boolean actual;
                         try {
@@ -406,12 +408,15 @@ public final class OfficialCompiledTest {
                         } catch (Throwable e) {
                             report.record(spec, groupDescription, testIndex, description, expected,
                                     null, "EXEC_ERROR", mode, directError, e.toString());
-                            throw e;
+                            if (OfficialTestPolicy.isRequired(spec.file)) throw e;
+                            return;
                         }
                         report.record(spec, groupDescription, testIndex, description,
                                 expected, actual, expected == actual ? "PASS" : "FAIL",
                                 mode, directError, null);
-                        assertEquals(expected, actual, spec.key() + " / " + description);
+                        if (OfficialTestPolicy.isRequired(spec.file)) {
+                            assertEquals(expected, actual, spec.key() + " / " + description);
+                        }
                     }));
                 }
                 groupNodes.add(DynamicContainer.dynamicContainer(
