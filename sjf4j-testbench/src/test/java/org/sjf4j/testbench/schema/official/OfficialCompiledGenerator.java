@@ -31,7 +31,7 @@ public final class OfficialCompiledGenerator {
     static void generate(Path suiteRoot, Path outputRoot) throws IOException {
         Path input = suiteRoot.resolve("validation/tests");
         List<Path> files;
-        try (Stream<Path> entries = Files.list(input)) {
+        try (Stream<Path> entries = Files.walk(input)) {
             files = new ArrayList<>(entries
                     .filter(Files::isRegularFile)
                     .filter(file -> file.getFileName().toString().endsWith(".json"))
@@ -40,8 +40,7 @@ public final class OfficialCompiledGenerator {
         }
         require(!files.isEmpty(), "No official Validation files at " + input);
         Path vocabulary = input.resolve(OfficialTestPolicy.FORMAT_VOCABULARY);
-        require(Files.isRegularFile(vocabulary), "Missing supported vocabulary fixture: " + vocabulary);
-        files.add(vocabulary);
+        require(files.contains(vocabulary), "Missing supported vocabulary fixture: " + vocabulary);
         generateDraft(input, outputRoot, files, "draft7", SchemaDialect.DRAFT_07,
                 "http://json-schema.org/draft-07/schema#");
         generateDraft(input, outputRoot, files, "draft2019-09", SchemaDialect.DRAFT_2019_09,
@@ -58,7 +57,7 @@ public final class OfficialCompiledGenerator {
         Files.createDirectories(javaDir);
         Files.createDirectories(resourceDir);
 
-        StringBuilder manifest = new StringBuilder("file\tgroup\tclass\ttests\n");
+        StringBuilder manifest = new StringBuilder("file\tgroup\tclass\ttests\tsuite\n");
         int fileCount = 0, groupCount = 0, testCount = 0;
         for (Path file : files) {
             String relativeFile = input.relativize(file).toString().replace('\\', '/');
@@ -144,7 +143,9 @@ public final class OfficialCompiledGenerator {
                 Files.writeString(javaDir.resolve(className + "Streaming.java"), streamingSource);
 
                 manifest.append(relativeFile).append('\t').append(groupIndex)
-                        .append('\t').append(className).append('\t').append(tests.size()).append('\n');
+                        .append('\t').append(className).append('\t').append(tests.size())
+                        .append('\t').append(OfficialTestPolicy.isRequired(relativeFile)
+                                ? "REQUIRED" : "OPTIONAL").append('\n');
                 selectedInFile++;
                 groupCount++;
                 testCount += tests.size();
