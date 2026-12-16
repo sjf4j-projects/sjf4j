@@ -48,6 +48,10 @@ final class OfficialCaseRunner implements AutoCloseable {
         final boolean fallback;
         final boolean optional;
 
+        Spec(String file, int group, String className, int tests, boolean fallback) {
+            this(file, group, className, tests, fallback, false);
+        }
+
         Spec(String file, int group, String className, int tests, boolean fallback, boolean optional) {
             this.file = file;
             this.group = group;
