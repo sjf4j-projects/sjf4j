@@ -62,10 +62,14 @@ public final class OfficialRuntimeTest {
         List<OfficialSuiteSummary.Row> rows = new ArrayList<>();
         for (SchemaDialect dialect : dialects) {
             TestSuiteReport report = runTestDir(dialect, dir, false, file, group, test);
-            Counts counts = report.required.totals();
-            rows.add(OfficialSuiteSummary.row(dialect.name(), report.required.fileMap.size(),
-                    report.required.selectedGroups, counts.total(), null,
-                    counts.passed(), counts.failed(), counts.error()));
+            for (boolean required : new boolean[]{true, false}) {
+                CategoryReport category = required ? report.required : report.optional;
+                Counts counts = category.totals();
+                rows.add(OfficialSuiteSummary.row(dialect.name(),
+                        required ? "REQUIRED" : "OPTIONAL", category.fileMap.size(),
+                        category.selectedGroups, counts.total(), null,
+                        counts.passed(), counts.failed(), counts.error()));
+            }
             matched += report.required.totals().total() + report.optional.totals().total();
         }
         OfficialSuiteSummary.print("Runtime", rows);
@@ -328,10 +332,14 @@ public final class OfficialRuntimeTest {
     static void printSummary() {
         List<OfficialSuiteSummary.Row> rows = new ArrayList<>();
         for (TestSuiteReport report : JUNIT_REPORTS) {
-            Counts counts = report.required.totals();
-            rows.add(OfficialSuiteSummary.row(report.dialect.name(), report.required.fileMap.size(),
-                    report.required.selectedGroups, counts.total(), null,
-                    counts.passed(), counts.failed(), counts.error()));
+            for (boolean required : new boolean[]{true, false}) {
+                CategoryReport category = required ? report.required : report.optional;
+                Counts counts = category.totals();
+                rows.add(OfficialSuiteSummary.row(report.dialect.name(),
+                        required ? "REQUIRED" : "OPTIONAL", category.fileMap.size(),
+                        category.selectedGroups, counts.total(), null,
+                        counts.passed(), counts.failed(), counts.error()));
+            }
         }
         OfficialSuiteSummary.print("Runtime", rows);
         JUNIT_REPORTS.clear();
