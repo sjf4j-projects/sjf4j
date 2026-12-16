@@ -145,8 +145,8 @@ public final class ValidatorCompiler {
     }
 
     private static void appendStreamingMethod(StringBuilder source, String method, String result,
-            String parameterType, String inputAnnotation) {
-        appendSchemaAnnotation(source, "");
+            String parameterType, String inputAnnotation, String external) {
+        appendSchemaAnnotation(source, external);
         source.append("  @Override ").append(result).append(' ').append(method).append('(')
                 .append(inputAnnotation).append(parameterType).append(" input, boolean strictFormat);\n");
     }
