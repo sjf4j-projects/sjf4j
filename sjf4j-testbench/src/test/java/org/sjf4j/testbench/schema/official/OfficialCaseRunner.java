@@ -2,7 +2,7 @@ package org.sjf4j.testbench.schema.official;
 
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.compiler.JavaSourceCompiler;
-import org.sjf4j.compiler.validator.DynamicRequireValidator;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.ValidationException;
 
@@ -62,7 +62,7 @@ final class OfficialCaseRunner implements AutoCloseable {
         }
     }
 
-    private record Invoker(DynamicValidator validator, DynamicRequireValidator requireValidator) {}
+    private record Invoker(DynamicValidator nodeValidator, DynamicStreamingValidator streamingValidator) {}
 
     private static final class Outcome {
         final Invoker invoker;
@@ -175,11 +175,17 @@ final class OfficialCaseRunner implements AutoCloseable {
         if (outcome == null || outcome.invoker == null) {
             throw new IllegalStateException("Case not compiled: " + spec.key());
         }
-        boolean valid = outcome.invoker.validator().isValid(data, strictFormat);
-        // Both generated entry points must agree; retain the upstream
-        // assertion count and report any disagreement as an execution error.
+        boolean valid = streaming
+                ? outcome.invoker.streamingValidator().isValid(OfficialFixtures.json(data), strictFormat)
+                : outcome.invoker.nodeValidator().isValid(data, strictFormat);
+        // Both generated operations must agree; retain the upstream assertion count.
         try {
-            outcome.invoker.requireValidator().requireValid(data, strictFormat);
+            if (streaming) {
+                outcome.invoker.streamingValidator().requireValid(
+                        new StringReader(OfficialFixtures.json(data)), strictFormat);
+            } else {
+                outcome.invoker.nodeValidator().requireValid(data, strictFormat);
+            }
             if (!valid) throw new IllegalStateException("requireValid accepted a rejected instance: " + spec.key());
         } catch (ValidationException failure) {
             if (valid) throw new IllegalStateException("requireValid rejected an accepted instance: " + spec.key(), failure);
@@ -193,15 +199,9 @@ final class OfficialCaseRunner implements AutoCloseable {
 
     private Invoker invoker(Class<?> type) {
         Object instance = CompiledInstances.create(type);
-        if (!streaming) {
-            return new Invoker(DynamicValidator.class.cast(instance),
-                    DynamicRequireValidator.class.cast(instance));
-        }
-        OfficialStreamingValidator validator = OfficialStreamingValidator.class.cast(instance);
-        return new Invoker(
-                (value, strictFormat) -> validator.isValid(OfficialFixtures.json(value), strictFormat),
-                (value, strictFormat) -> validator.requireValid(
-                        new StringReader(OfficialFixtures.json(value)), strictFormat));
+        return streaming
+                ? new Invoker(null, DynamicStreamingValidator.class.cast(instance))
+                : new Invoker(DynamicValidator.class.cast(instance), null);
     }
 
     private void compileBatch(List<Spec> batch, boolean direct,
