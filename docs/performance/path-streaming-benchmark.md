@@ -224,8 +224,8 @@ with the `full` profile for comparable results, or run locally on JDK 25:
 
 ```shell
 ./gradlew :sjf4j-testbench:jmhJar
-java -jar sjf4j-testbench/build/libs/*-jmh.jar \\
-  '^org\\.sjf4j\\.testbench\\.path\\.PathStreamingBenchmark\\.' \\
-  -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \\
+java -jar sjf4j-testbench/build/libs/*-jmh.jar \
+  '^org\.sjf4j\.testbench\.path\.PathStreamingBenchmark\.' \
+  -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \
   -rf json -rff path-streaming-results.json
 ```
