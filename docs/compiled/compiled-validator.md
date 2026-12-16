@@ -197,6 +197,7 @@ Official fixtures live in `../../sjf4j-testbench/build/official-json-schema-test
 # Use the cached fixtures without downloading:
 ./gradlew :sjf4j-testbench:officialRuntimeTest
 ./gradlew :sjf4j-testbench:officialCompiledTest
+./gradlew :sjf4j-testbench:officialStreamingTest
 ./gradlew :sjf4j-testbench:officialAnnotationTest
 
 ```
@@ -225,6 +226,22 @@ To run a filtered subset as an Application, use `OfficialCompiledMain.main(Strin
 
 For example: `draft2019-09 unevaluatedItems.json 0 1`, or `draft2020-12 ref.json`. The first argument is the dialect (`all`, `draft7`, `draft2019-09`, or `draft2020-12`; default: `all`). The standalone Main selects the dialect from program arguments only; it does not read `sjf4j.schema.officialDraft` or the JUnit category property. Before first use, run `downloadOfficialSchemaTests` and `generateOfficialCompiledCases` once. Run `OfficialRuntimeMain.main(String[])` as an Application; it uses the same `[dialect [file.json [groupIndex [testIndex]]]]` positional arguments. Runtime also accepts a relative `optional/.../file.json` path in the file position. All three official Main entrypoints accept the same four positions and do not use JVM or Gradle properties to select tests.
 
+`officialStreamingTest` uses the same generated schema resources, compatibility rules,
+strict-format tags, external references and required cases across all three drafts.
+It generates separate `*Streaming.java` bindings for the Simple JSON backend and
+checks both `isValid(@Input String, boolean)` and `requireValid(Reader, boolean)`
+against each expected result, including serialized JSON null and exact numeric
+values. Streaming bindings enable fallback so that both direct and hybrid
+execution are covered. Their report uses the `STREAMING` mode, not a claimed
+direct/fallback coverage ratio. The Node suite retains its explicit fallback allowlist.
+Reports are under `build/reports/officialStreaming/<draft>/`; run
+`OfficialStreamingTest` in JUnit or `OfficialStreamingMain` as an Application with
+the same positional arguments as `OfficialCompiledMain`.
+The separate `StreamingValidatorBackendTest` checks all six JSON adapters with
+all four serialized input kinds, exact numbers, recursive references, evaluated
+coverage, strict format checks, local materialization and aggregated diagnostics.
+It compiles its direct bindings with fallback disabled.
+
 Run `OfficialAnnotationTest` as a **JUnit test**. By default it checks every compatible case across **Draft-07, Draft 2019-09 and Draft 2020-12**, grouped by dialect and file in the JUnit tree. A failing compatible case fails the build; there is no draft-specific failure allowlist. The official `compatibility` metadata is evaluated against each draft: an omitted value applies to every draft, a bare version sets a minimum, `<=` sets a maximum, `=` requires an exact version, and comma-separated constraints all apply. Incompatible cases (including `9999`, for future features) are counted as `Skipped`, not failures. The Gradle annotation task always runs all three drafts; select a dialect via the standalone Main arguments. The JUnit runner also verifies accounting by draft: every source Group is either compatible or skipped, and every source assertion is either executed or skipped. After all file tests, it prints per-draft file, Group, test, passed, failed, error and skipped counts. A separate local regression test covers the same external retrieval URI resolving to different annotation schemas in different Groups (the current official Annotation fixtures do not exercise externalSchemas).
 
 For standalone strict execution of compatible annotation cases or a filtered file/group/test, run `OfficialAnnotationMain.main(String[])` as an Application with optional arguments `[dialect [file.json [groupIndex [testIndex]]]]`. The dialect is `all` (default), `draft7`, `draft2019-09`, or `draft2020-12`. For example: `draft2019-09 applicators.json 5 0`. Group/test indices are zero-based integers; compatibility constraints are interpreted against the selected draft. The JUnit annotation suite gates all three drafts; only the standalone Main's positional arguments select its dialect.
@@ -233,6 +250,6 @@ For standalone strict execution of compatible annotation cases or a filtered fil
 
 `./gradlew build` uses the **locally cached** official suite and does not download it. If no cache exists (including after `clean`), official test tasks are skipped; download the suite explicitly to enable them.
 
-Published modules depend on `officialPublishGate`, which invokes `downloadOfficialSchemaTests` to check upstream `main`, then requires **full Runtime, Compiled and Annotation official tests** across the supported drafts to pass. The only remaining relevant Gradle property, `-PjsonSchemaSuiteRef`, controls the upstream suite download revision (not which test cases run); publishing requires upstream `main`.
+Published modules depend on `officialPublishGate`, which invokes `downloadOfficialSchemaTests` to check upstream `main`, then requires **full Runtime, Compiled Node, Compiled Streaming and Annotation official tests** across the supported drafts to pass. The only remaining relevant Gradle property, `-PjsonSchemaSuiteRef`, controls the upstream suite download revision (not which test cases run); publishing requires upstream `main`.
 
 **Incremental compilation:** changing an external schema resource does not necessarily invalidate Java annotation-processing outputs. Track schema inputs in the build or force recompilation when changing referenced schemas.

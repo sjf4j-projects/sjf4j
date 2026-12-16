@@ -6,6 +6,7 @@ import org.sjf4j.compiler.schema.DynamicValidator;
 import org.sjf4j.schema.ValidationException;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,11 +28,17 @@ import java.util.Set;
 final class OfficialCaseRunner implements AutoCloseable {
     private static final String PACKAGE = "org.sjf4j.testbench.schema.official.generated";
     private final Path generatedRoot;
+    private final boolean streaming;
     private final Map<String, Outcome> outcomes = new LinkedHashMap<>();
     private final Map<String, String> directFailures = new LinkedHashMap<>();
 
     OfficialCaseRunner(Path generatedRoot) {
+        this(generatedRoot, false);
+    }
+
+    OfficialCaseRunner(Path generatedRoot, boolean streaming) {
         this.generatedRoot = generatedRoot;
+        this.streaming = streaming;
     }
 
     static final class Spec {
@@ -177,6 +184,27 @@ final class OfficialCaseRunner implements AutoCloseable {
         return valid;
     }
 
+    private String variant(Spec spec, boolean direct) {
+        return spec.className + (streaming ? "Streaming" : spec.fallback && !direct ? "Fallback" : "");
+    }
+
+    private DynamicValidator invoker(Class<?> type) {
+        Object instance = CompiledInstances.create(type);
+        if (!streaming) return DynamicValidator.class.cast(instance);
+        OfficialStreamingValidator validator = OfficialStreamingValidator.class.cast(instance);
+        return new DynamicValidator() {
+            @Override
+            public boolean isValid(Object value, boolean strictFormat) {
+                return validator.isValid(OfficialFixtures.json(value), strictFormat);
+            }
+
+            @Override
+            public void requireValid(Object value, boolean strictFormat) {
+                validator.requireValid(new StringReader(OfficialFixtures.json(value)), strictFormat);
+            }
+        };
+    }
+
     private void compileBatch(List<Spec> batch, boolean direct,
                               Map<String, Outcome> destination) throws IOException {
         if (batch.isEmpty()) return;
@@ -185,7 +213,7 @@ final class OfficialCaseRunner implements AutoCloseable {
         String draft = generatedRoot.getFileName().toString();
         Path resourceRoot = generatedRoot.resolve("resources");
         for (Spec spec : batch) {
-            String variant = spec.className + (spec.fallback && !direct ? "Fallback" : "");
+            String variant = variant(spec, direct);
             sources.put(PACKAGE + "." + variant, Files.readString(generatedRoot.resolve("java")
                     .resolve(PACKAGE.replace('.', '/')).resolve(variant + ".java")));
             String stem = spec.file.substring(0, spec.file.length() - ".json".length());
@@ -215,11 +243,10 @@ final class OfficialCaseRunner implements AutoCloseable {
 
         for (Spec spec : batch) {
             try {
-                Class<?> type = Class.forName(PACKAGE + "." + spec.className
-                        + (spec.fallback && !direct ? "Fallback" : ""), true, loader);
-                DynamicValidator validator = DynamicValidator.class.cast(CompiledInstances.create(type));
+                Class<?> type = Class.forName(PACKAGE + "." + variant(spec, direct), true, loader);
+                DynamicValidator validator = invoker(type);
                 destination.put(spec.key(), new Outcome(validator, null,
-                        direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
+                        streaming ? "STREAMING" : direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
             } catch (ClassNotFoundException | RuntimeException | LinkageError e) {
                 destination.put(spec.key(), new Outcome(null,
                         "Generated validator load failed: " + e, "COMPILE_ERROR"));

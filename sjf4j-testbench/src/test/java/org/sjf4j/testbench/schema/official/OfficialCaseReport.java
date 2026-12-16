@@ -18,6 +18,7 @@ final class OfficialCaseReport {
         final Set<String> files = new LinkedHashSet<>();
         final Set<String> directGroups = new LinkedHashSet<>();
         final Set<String> fallbackGroups = new LinkedHashSet<>();
+        final Set<String> streamingGroups = new LinkedHashSet<>();
         final Set<String> blockedGroups = new LinkedHashSet<>();
         int groups;
         int expectedTests;
@@ -27,6 +28,7 @@ final class OfficialCaseReport {
         int executionErrors;
         int directTests;
         int fallbackTests;
+        int streamingTests;
         int blockedTests;
     }
 
@@ -121,6 +123,10 @@ final class OfficialCaseReport {
                 c.fallbackGroups.add(spec.key());
                 c.fallbackTests++;
                 break;
+            case "STREAMING":
+                c.streamingGroups.add(spec.key());
+                c.streamingTests++;
+                break;
             case "COMPILE_ERROR":
                 c.blockedGroups.add(spec.key());
                 c.blockedTests++;
@@ -163,8 +169,8 @@ final class OfficialCaseReport {
         }
 
         Map<String, Object> categoryRows = new LinkedHashMap<>();
-        int directGroups = 0, fallbackGroups = 0, blockedGroups = 0;
-        int directTests = 0, fallbackTests = 0, blockedTests = 0;
+        int directGroups = 0, fallbackGroups = 0, streamingGroups = 0, blockedGroups = 0;
+        int directTests = 0, fallbackTests = 0, streamingTests = 0, blockedTests = 0;
         for (Map.Entry<String, CategoryStats> entry : categories.entrySet()) {
             CategoryStats c = entry.getValue();
             Map<String, Object> row = new LinkedHashMap<>();
@@ -177,6 +183,8 @@ final class OfficialCaseReport {
             row.put("executionErrors", c.executionErrors);
             row.put("directGroups", c.directGroups.size());
             row.put("fallbackGroups", c.fallbackGroups.size());
+            row.put("streamingGroups", c.streamingGroups.size());
+            row.put("streamingTests", c.streamingTests);
             row.put("blockedGroups", c.blockedGroups.size());
             row.put("directTests", c.directTests);
             row.put("fallbackTests", c.fallbackTests);
@@ -184,6 +192,8 @@ final class OfficialCaseReport {
             categoryRows.put(entry.getKey(), row);
             directGroups += c.directGroups.size();
             fallbackGroups += c.fallbackGroups.size();
+            streamingGroups += c.streamingGroups.size();
+            streamingTests += c.streamingTests;
             blockedGroups += c.blockedGroups.size();
             directTests += c.directTests;
             fallbackTests += c.fallbackTests;
@@ -205,6 +215,8 @@ final class OfficialCaseReport {
         summary.put("unaccounted", expectedTests - details.size());
         summary.put("directGroups", directGroups);
         summary.put("fallbackGroups", fallbackGroups);
+        summary.put("streamingGroups", streamingGroups);
+        summary.put("streamingTests", streamingTests);
         summary.put("blockedGroups", blockedGroups);
         summary.put("directTests", directTests);
         summary.put("fallbackTests", fallbackTests);
@@ -238,9 +250,12 @@ final class OfficialCaseReport {
         System.out.printf("%-16s %9s %9s%n", "Mode", "Groups", "Cases");
         System.out.printf("%-16s %9d %9d%n", "DIRECT", directGroups, directTests);
         System.out.printf("%-16s %9d %9d%n", "FALLBACK", fallbackGroups, fallbackTests);
+        if (streamingGroups > 0) {
+            System.out.printf("%-16s %9d %9d%n", "STREAMING", streamingGroups, streamingTests);
+        }
         System.out.printf("%-16s %9d %9d%n", "COMPILE_ERROR", blockedGroups, blockedTests);
         System.out.printf("%-16s %9d %9d%n", "UNACCOUNTED",
-                expectedGroups - directGroups - fallbackGroups - blockedGroups, unaccounted);
+                expectedGroups - directGroups - fallbackGroups - streamingGroups - blockedGroups, unaccounted);
         System.out.printf("%-16s %9d %9d%n", "TOTAL", expectedGroups, expectedTests);
         System.out.printf("Passed: %d/%d  Failed: %d  Compile errors: %d  Execution errors: %d  Unaccounted: %d%n",
                 passed, expectedTests, failed, compileErrors, executionErrors, unaccounted);
