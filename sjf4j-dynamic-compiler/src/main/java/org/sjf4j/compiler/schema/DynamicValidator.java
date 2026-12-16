@@ -2,7 +2,8 @@ package org.sjf4j.compiler.schema;
 
 import org.sjf4j.schema.ValidationException;
 
-/** A dynamically compiled schema with fail-fast validation. */
+/** @deprecated Use the operation-specific interfaces in {@code org.sjf4j.compiler.validator}. */
+@Deprecated
 public interface DynamicValidator {
 
     /** Returns whether the instance is valid, without format assertions by default. */
