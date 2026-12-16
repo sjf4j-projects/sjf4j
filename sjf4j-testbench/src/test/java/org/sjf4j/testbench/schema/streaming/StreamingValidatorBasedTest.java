@@ -1,4 +1,4 @@
-package org.sjf4j.testbench.schema;
+package org.sjf4j.testbench.schema.streaming;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
@@ -16,7 +16,7 @@ import java.io.StringReader;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
 
-class CompiledValidatorStreamingTest {
+class StreamingValidatorBasedTest {
     static final String RECORDS = """
             {"type":"array","minItems":1,"maxItems":2,"items":{
               "type":"object","required":["id"],"additionalProperties":false,
