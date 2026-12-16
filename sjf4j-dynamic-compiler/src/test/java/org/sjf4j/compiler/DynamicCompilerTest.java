@@ -67,7 +67,6 @@ class DynamicCompilerTest {
             requireValidator().requireValid(value, strictFormat);
         }
 
-        Class<?> nodeClass() { return validator.getClass(); }
         DynamicValidator node() { return validator; }
 
         private DynamicRequireValidator requireValidator() {
@@ -270,7 +269,7 @@ class DynamicCompilerTest {
             TestValidator disabled = compile("true");
             assertTrue(disabled.isValid(null));
             assertFalse(Files.exists(directory.resolve(
-                    disabled.getClass().getName().replace('.', '/') + ".java")));
+                    disabled.node().getClass().getName().replace('.', '/') + ".java")));
         } finally {
             if (previous == null) System.clearProperty(property);
             else System.setProperty(property, previous);
