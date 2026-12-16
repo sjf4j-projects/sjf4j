@@ -53,6 +53,16 @@ public final class ValidatorCompiler {
         return compileRequire(schema, "", SchemaDialect.DRAFT_2020_12, false);
     }
 
+    /** Compiles a Node requireValid validator with the supplied default draft. */
+    public static DynamicRequireValidator compileRequire(String schema, SchemaDialect defaultDialect) {
+        return compileRequire(schema, "", defaultDialect, false);
+    }
+
+    /** Compiles a Node requireValid validator with optional external schemas and fallback. */
+    public static DynamicRequireValidator compileRequire(String schema, String externalSchemas, boolean fallback) {
+        return compileRequire(schema, externalSchemas, SchemaDialect.DRAFT_2020_12, fallback);
+    }
+
     /** Compiles a Node requireValid validator with optional external schemas and fallback. */
     public static DynamicRequireValidator compileRequire(String schema, String externalSchemas,
                                                          SchemaDialect defaultDialect, boolean fallback) {
@@ -70,6 +80,12 @@ public final class ValidatorCompiler {
         return compileStreaming(schema, "", SchemaDialect.DRAFT_2020_12, backend, false);
     }
 
+    /** Compiles a Streaming validator with external schemas and fallback policy. */
+    public static DynamicStreamingValidator compileStreaming(String schema, String externalSchemas,
+            Backend backend, boolean fallback) {
+        return compileStreaming(schema, externalSchemas, SchemaDialect.DRAFT_2020_12, backend, fallback);
+    }
+
     /** Compiles a Streaming validator with external schemas, dialect and fallback policy. */
     public static DynamicStreamingValidator compileStreaming(String schema, String externalSchemas,
             SchemaDialect defaultDialect, Backend backend, boolean fallback) {
@@ -84,7 +100,13 @@ public final class ValidatorCompiler {
 
     /** Compiles a Streaming requireValid validator for the selected backend. */
     public static DynamicStreamingRequireValidator compileStreamingRequire(String schema, Backend backend) {
-        return compile(schema, "", SchemaDialect.DRAFT_2020_12, false,
+        return compileStreamingRequire(schema, "", SchemaDialect.DRAFT_2020_12, backend, false);
+    }
+
+    /** Compiles a Streaming requireValid validator with external schemas and fallback policy. */
+    public static DynamicStreamingRequireValidator compileStreamingRequire(String schema,
+            String externalSchemas, SchemaDialect defaultDialect, Backend backend, boolean fallback) {
+        return compile(schema, externalSchemas, defaultDialect, fallback,
                 backend, Operation.REQUIRE_VALID, true);
     }
 
