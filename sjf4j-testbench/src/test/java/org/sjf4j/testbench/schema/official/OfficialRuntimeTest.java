@@ -71,10 +71,6 @@ public final class OfficialRuntimeTest {
             matched += report.required.totals().total() + report.optional.totals().total();
         }
         OfficialSuiteSummary.print("Runtime", rows);
-        reports.forEach(report -> {
-            printFailures("REQUIRED " + report.dialect, report.required);
-            printOptionalFailures(report);
-        });
         if (matched == 0) {
             throw new IllegalArgumentException("No compatible official validation tests matched the selection");
         }
@@ -170,6 +166,8 @@ public final class OfficialRuntimeTest {
                 }
             }
         }
+        printFailures("REQUIRED " + suite.dialect, suite.required);
+        printOptionalFailures(suite);
         requirePassed(suite, suite.required.totals());
         return suite;
     }
@@ -338,10 +336,6 @@ public final class OfficialRuntimeTest {
                     counts.passed(), counts.failed(), counts.error()));
         }
         OfficialSuiteSummary.print("Runtime", rows);
-        JUNIT_REPORTS.forEach(report -> {
-            printFailures("REQUIRED " + report.dialect, report.required);
-            printOptionalFailures(report);
-        });
         JUNIT_REPORTS.clear();
     }
 
