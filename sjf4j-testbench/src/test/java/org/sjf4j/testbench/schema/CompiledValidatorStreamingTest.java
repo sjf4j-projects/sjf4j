@@ -25,6 +25,39 @@ class CompiledValidatorStreamingTest {
             """;
     static final String UNIQUE = "{\"items\":{\"uniqueItems\":true}}";
 
+    static final String ROOT_REF = """
+            {
+              "$defs": {
+                "record": {
+                  "type": "object",
+                  "required": ["id"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {"$ref": "#/$defs/positiveInteger"}
+                  }
+                },
+                "positiveInteger": {"type": "integer", "minimum": 1}
+              },
+              "$ref": "#/$defs/record"
+            }
+            """;
+    static final String NESTED_REF = """
+            {
+              "type": "array",
+              "items": {"$ref": "#/$defs/record"},
+              "$defs": {
+                "record": {
+                  "type": "object",
+                  "required": ["id"],
+                  "properties": {
+                    "id": {"$ref": "#/$defs/positiveInteger"}
+                  }
+                },
+                "positiveInteger": {"type": "integer", "minimum": 1}
+              }
+            }
+            """;
+
     @CompiledValidator(backend = Backend.SIMPLE)
     public interface Direct {
         @ValidJsonSchema(RECORDS) boolean valid(@Input String json);
@@ -32,6 +65,8 @@ class CompiledValidatorStreamingTest {
         @ValidJsonSchema(RECORDS) void requireValid(Reader reader);
         @ValidJsonSchema(RECORDS) boolean stream(InputStream input);
         @ValidJsonSchema(RECORDS) boolean node(Object value);
+        @ValidJsonSchema(ROOT_REF) boolean rootRef(@Input String json);
+        @ValidJsonSchema(NESTED_REF) boolean nestedRef(@Input String json);
     }
 
     @CompiledValidator(backend = Backend.SIMPLE, fallback = true)
@@ -54,6 +89,17 @@ class CompiledValidatorStreamingTest {
         ValidationException failure = assertThrows(ValidationException.class,
                 () -> validator.requireValid(new StringReader("[{\"id\":2,\"name\":\"a\"}]")));
         assertEquals("/0/name", failure.getResult().getLastError().getInstancePs().rootedPointerExpr());
+    }
+
+    @Test
+    void referencesAreInlinedIntoSinglePassStreamingChecks() {
+        Direct validator = CompiledInstances.create(Direct.class);
+        assertTrue(validator.rootRef("{\"id\":1}"));
+        assertFalse(validator.rootRef("{\"id\":0}"));
+        assertFalse(validator.rootRef("{\"id\":1.5}"));
+        assertTrue(validator.nestedRef("[{\"id\":1},{\"id\":2}]"));
+        assertFalse(validator.nestedRef("[{\"id\":1},{\"id\":0}]"));
+        assertFalse(validator.nestedRef("[{\"id\":1},{}]"));
     }
 
     @Test
