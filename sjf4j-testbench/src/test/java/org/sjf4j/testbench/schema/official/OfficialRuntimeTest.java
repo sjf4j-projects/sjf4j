@@ -60,10 +60,8 @@ public final class OfficialRuntimeTest {
         Path dir = locatePath(locateTestRoot(), VALIDATION_TESTS);
         int matched = 0;
         List<OfficialSuiteSummary.Row> rows = new ArrayList<>();
-        List<TestSuiteReport> reports = new ArrayList<>();
         for (SchemaDialect dialect : dialects) {
             TestSuiteReport report = runTestDir(dialect, dir, false, file, group, test);
-            reports.add(report);
             Counts counts = report.required.totals();
             rows.add(OfficialSuiteSummary.row(dialect.name(), report.required.fileMap.size(),
                     report.required.selectedGroups, counts.total(), null,
