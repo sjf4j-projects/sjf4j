@@ -5,7 +5,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 
-
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.compiler.validator.DynamicRequireValidator;
 import org.sjf4j.schema.ValidationException;
@@ -18,13 +17,14 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
-import java.util.Map;
 import java.util.Collections;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class DynamicCompilerTest {\n
+class DynamicCompilerTest {
+
     private static TestValidator compile(String schema) {
         return new TestValidator(schema, "", SchemaDialect.DRAFT_2020_12, false);
     }
