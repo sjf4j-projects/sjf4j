@@ -39,6 +39,17 @@ For a direct comparison with Jackson's own streaming reader, see
 
 ## Example: Gson
 
+**SJF4J Raw Runtime (Gson)**
+
+```java
+GsonBinder binder = new GsonBinder();
+JsonPath getName = JsonPath.parse("$.users[2].name");
+JsonPath findUsers = JsonPath.parse("$.users[*]");
+
+String name = getName.get(binder.readNode(json, Object.class), String.class);
+List<User> users = findUsers.find(binder.readNode(json, Object.class), User.class);
+```
+
 **SJF4J Compiled (Gson)**
 
 ```java
@@ -56,9 +67,9 @@ String name = navigator.name(json);
 List<User> users = navigator.users(json);
 ```
 
-The example uses the default `fullScan=false`: Gson's streaming parser reads
-the serialized input directly, without first building a Gson `JsonElement` tree.
-The generated navigator can be created once and reused.
+The binder, parsed paths and generated navigator are prepared once and reused.
+Each Runtime query materializes the complete input as raw Java nodes; Compiled
+uses the default `fullScan=false` and reads directly from the Gson streaming parser.
 
 ## Benchmark environment and dependencies
 
