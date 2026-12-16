@@ -37,7 +37,7 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Node validator with an explicit default draft and fallback policy. */
-    public static DynamicValidator compile(String schema, String externalSchemas,
+    static DynamicValidator compileValidator(String schema, String externalSchemas,
                                            SchemaDialect defaultDialect, boolean fallback) {
         return compile(schema, externalSchemas, defaultDialect, fallback,
                 Backend.AUTO, Operation.IS_VALID, false);
@@ -59,7 +59,7 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Node requireValid validator with optional external schemas and fallback. */
-    public static DynamicRequireValidator compileRequire(String schema, String externalSchemas,
+    static DynamicRequireValidator compileRequireValidator(String schema, String externalSchemas,
                                                          SchemaDialect defaultDialect, boolean fallback) {
         return compile(schema, externalSchemas, defaultDialect, fallback,
                 Backend.AUTO, Operation.REQUIRE_VALID, false);
@@ -82,7 +82,7 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Streaming validator with external schemas, dialect and fallback policy. */
-    public static DynamicStreamingValidator compileStreaming(String schema, String externalSchemas,
+    static DynamicStreamingValidator compileStreamingValidator(String schema, String externalSchemas,
             SchemaDialect defaultDialect, Backend backend, boolean fallback) {
         return compile(schema, externalSchemas, defaultDialect, fallback,
                 backend, Operation.IS_VALID, true);
@@ -99,7 +99,7 @@ final class ValidatorCompiler {
     }
 
     /** Compiles a Streaming requireValid validator with external schemas and fallback policy. */
-    public static DynamicStreamingRequireValidator compileStreamingRequire(String schema,
+    static DynamicStreamingRequireValidator compileStreamingRequireValidator(String schema,
             String externalSchemas, SchemaDialect defaultDialect, Backend backend, boolean fallback) {
         return compile(schema, externalSchemas, defaultDialect, fallback,
                 backend, Operation.REQUIRE_VALID, true);
