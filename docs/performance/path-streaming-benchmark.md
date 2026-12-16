@@ -10,6 +10,15 @@ The workload is
 For cross-backend Get/Find comparisons, see
 [Path Streaming Backends](path-streaming-backends.md).
 
+## Path syntax and comparison scope
+
+SJF4J Streaming Navigator supports the full JSONPath syntax (RFC 9535), as
+well as JSON Pointer. This benchmark intentionally uses JSON Pointer only
+because Jackson's `ObjectReader.at` accepts JSON Pointer, not JSONPath.
+Using Pointer keeps the Get comparison on equivalent query semantics across
+both implementations. This is a limitation of the comparison baseline, not
+of SJF4J Streaming Navigator.
+
 ## Comparison dependency versions
 
 **SJF4J version:** `v1.5.5-SNAPSHOT`.
