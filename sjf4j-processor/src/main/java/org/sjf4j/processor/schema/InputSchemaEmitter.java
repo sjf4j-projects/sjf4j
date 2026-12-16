@@ -7,6 +7,7 @@ import org.sjf4j.processor.code.NameAllocator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,20 +20,29 @@ final class InputSchemaEmitter {
     private final InputSchemaPlan root;
     private final SchemaEmitter nodes;
     private final NameAllocator locals;
+    private final Map<InputSchemaPlan, String> helpers;
     private final String strict;
-    private final String failure;
+    private String failure;
     private final SchemaValue text;
     private final List<String> lines = new ArrayList<>();
     private String indent = "";
 
     InputSchemaEmitter(CompilationContext context, InputSchemaPlan root, SchemaEmitter nodes,
                        NameAllocator locals, String strict, String failure) {
+        this(root, nodes, locals, strict, failure,
+                SchemaValue.of(context, context.elements.getTypeElement(String.class.getName()).asType()).nonNull(),
+                new IdentityHashMap<>());
+    }
+
+    private InputSchemaEmitter(InputSchemaPlan root, SchemaEmitter nodes, NameAllocator locals,
+                               String strict, String failure, SchemaValue text, Map<InputSchemaPlan, String> helpers) {
         this.root = root;
+        this.helpers = helpers;
         this.nodes = nodes;
         this.locals = locals;
         this.strict = strict;
         this.failure = failure;
-        this.text = SchemaValue.of(context, context.elements.getTypeElement(String.class.getName()).asType()).nonNull();
+        this.text = text;
     }
 
     List<String> emit() {
@@ -51,14 +61,27 @@ final class InputSchemaEmitter {
             line("if (java.lang.Boolean.TRUE) " + fail(plan.check.diagnostic));
             return;
         }
-        if (plan.materialize || plan.literal != null) {
-            if (!plan.materialize) {
-                // A scalar-only const/enum can reject either container without reading its contents.
-                line("if (!parser.peek().isValue()) " + fail(plan.literal.diagnostic));
+        if (plan.target != null) {
+            String method = helpers.get(plan);
+            if (method == null) {
+                method = nodes.generated.names().helperMethod("validateReference");
+                helpers.put(plan, method);
+                emitReference(method, plan.target);
             }
-            String raw = locals.newName("raw");
-            line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
-            append(nodes.emitRoot(plan.check, SchemaValue.dynamic(), raw, strict, failure));
+            line("if (!" + method + "(parser, " + strict + ")) " + fail(plan.check.diagnostic));
+            return;
+        }
+        if (plan.dispatch != null) {
+            dispatch(plan);
+            return;
+        }
+        if (plan.materialize || plan.literal != null || plan.scalarPredicate) {
+            if (!plan.materialize) {
+                SchemaCheck.Diagnostic guard = plan.type != null ? plan.type.diagnostic
+                        : plan.literal != null ? plan.literal.diagnostic : plan.check.diagnostic;
+                line("if (!parser.peek().isValue()) " + fail(guard));
+            }
+            predicate(plan);
             return;
         }
 
@@ -71,11 +94,7 @@ final class InputSchemaEmitter {
         if (plan.string != null) checks.add(JsonType.STRING);
         if (plan.number != null || integer) checks.add(JsonType.NUMBER);
         if (plan.type != null) {
-            EnumSet<JsonType> allowed = EnumSet.noneOf(JsonType.class);
-            for (String name : plan.type.types) {
-                JsonType shape = JsonType.ofSchema(name);
-                allowed.add(shape == JsonType.INTEGER ? JsonType.NUMBER : shape);
-            }
+            EnumSet<JsonType> allowed = InputSchemaPlan.shapes(plan.type);
             StringJoiner invalid = new StringJoiner(" && ");
             for (JsonType shape : allowed) invalid.add(type + " != org.sjf4j.JsonType." + shape.name());
             line("if (" + invalid + ") " + fail(plan.type.diagnostic));
@@ -93,6 +112,46 @@ final class InputSchemaEmitter {
             otherwise = "else ";
         }
         line(otherwise + "parser.skip();");
+    }
+
+    private void emitReference(String method, InputSchemaPlan target) {
+        // Match the node validator's reference-site diagnostic. The helper
+        // owns one pending value, never the parser or the document boundary.
+        List<String> body = new InputSchemaEmitter(target, nodes, locals, "strictFormat",
+                "return false;", text, helpers).emit();
+        nodes.generated.addHelper(method, out -> {
+            out.beginBlock("private static boolean " + method
+                    + "(org.sjf4j.binding.StreamingParser parser, boolean strictFormat) throws java.io.IOException");
+            for (String statement : body) out.line(statement);
+            out.line("return true;");
+            out.endBlock();
+        });
+    }
+
+    private void dispatch(InputSchemaPlan plan) {
+        String type = locals.newName("type");
+        line("org.sjf4j.JsonType " + type + " = parser.peek();");
+        String otherwise = "";
+        // A failed candidate reports the enclosing anyOf/oneOf location.
+        String parentFailure = failure;
+        failure = fail(plan.check.diagnostic);
+        for (Map.Entry<InputSchemaPlan, EnumSet<JsonType>> entry : plan.dispatch.entrySet()) {
+            StringJoiner matches = new StringJoiner(" || ");
+            for (JsonType shape : entry.getValue()) matches.add(type + " == org.sjf4j.JsonType." + shape.name());
+            open(otherwise + "if (" + matches + ")");
+            if (entry.getKey() == null) predicate(plan);
+            else consume(entry.getKey());
+            close();
+            otherwise = "else ";
+        }
+        line((otherwise.isEmpty() ? "if (java.lang.Boolean.TRUE) " : otherwise) + failure);
+        failure = parentFailure;
+    }
+
+    private void predicate(InputSchemaPlan plan) {
+        String raw = locals.newName("raw");
+        line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+        append(nodes.emitRoot(plan.check, SchemaValue.dynamic(), raw, strict, failure));
     }
 
     private void emitShape(InputSchemaPlan plan, JsonType shape, boolean integer) {

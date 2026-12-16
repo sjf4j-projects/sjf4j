@@ -169,6 +169,69 @@ class InputValidatorProcessorTest {
         }
     }
 
+    @Test
+    void recursiveHelpersConsumeOneChildAndRejectNonProgressingCycles() throws Exception {
+        String tree = """
+                {"type":"array","items":{"anyOf":[{"type":"null"},{"$ref":"#"}]}}
+                """;
+        try (Fixture f = compile(false, schema(tree) + "boolean valid(@Input String s);")) {
+            assertTrue(f.source.contains("_validateReference("));
+            assertFalse(f.source.contains("readRaw("));
+            assertTrue(f.valid("[null,[[null],[]],null]"));
+            assertFalse(f.valid("[[],[[null],[]],2]"));
+        }
+        var cycle = process(false, schema("{\"$ref\":\"#\"}") + "boolean valid(@Input String s);");
+        assertFalse(cycle.success);
+        assertTrue(cycle.diagnostics().contains("without instance descent"), cycle.diagnostics());
+    }
+
+    @Test
+    void dispatchesByShapeAndCountsOverlappingScalarBranches() throws Exception {
+        String choice = """
+                {"oneOf":[{"type":"array","minItems":1},{"type":"object","required":["x"]},
+                          {"type":"integer"},{"type":"number","minimum":0}]}
+                """;
+        String scalar = """
+                {"type":"string","allOf":[{"minLength":2},{"not":{"const":"bad"}}],
+                 "if":{"pattern":"^x"},"then":{"maxLength":2},"else":{"maxLength":4}}
+                """;
+        try (Fixture f = compile(false, schema(choice) + "boolean valid(@Input String s);"
+                + schema(choice) + "void check(Reader reader);"
+                + schema(scalar) + "boolean text(@Input String s);")) {
+            assertTrue(f.valid("[1]"));
+            assertTrue(f.valid("{\"x\":null}"));
+            assertTrue(f.valid("-1"));
+            assertTrue(f.valid("1.5"));
+            assertFalse(f.valid("1.0"));
+            assertFalse(f.valid("null"));
+            assertFalse(f.valid("{}"));
+            ValidationException e = assertThrows(ValidationException.class,
+                    () -> f.call("check", Reader.class, new StringReader("[]")));
+            assertEquals("oneOf", e.getResult().getLastError().getKeyword());
+            assertTrue(f.call("text", "\"xy\""));
+            assertTrue(f.call("text", "\"abc\""));
+            assertFalse(f.call("text", "\"bad\""));
+            assertFalse(f.call("text", "\"xyz\""));
+            assertFalse(f.call("text", "\"a\""));
+        }
+    }
+
+    @Test
+    void overlappingObjectBranchesRequireOnlyAnItemRead() throws Exception {
+        String schema = """
+                {"items":{"anyOf":[{"required":["left"]},{"required":["right"]}]}}
+                """;
+        String method = schema(schema) + "boolean valid(@Input String s);";
+        var rejected = process(false, method);
+        assertFalse(rejected.success);
+        assertTrue(rejected.diagnostics().contains("items/anyOf"), rejected.diagnostics());
+        try (Fixture f = compile(true, method)) {
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextElement()"));
+            assertTrue(f.valid("[{\"left\":1},{\"right\":2}]"));
+            assertFalse(f.valid("[{\"left\":1},{}]"));
+        }
+    }
+
     private static String schema(String json) {
         return "@ValidJsonSchema(" + JavaWriter.stringLiteral(json) + ") ";
     }

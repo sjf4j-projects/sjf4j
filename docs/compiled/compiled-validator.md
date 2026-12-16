@@ -103,6 +103,19 @@ member occurrence, while materialized objects follow backend key handling.
 | Local read with `fallback = true` | A compiled predicate that needs repeated access, such as `uniqueItems`, `contains`, structured literals, overlapping patterns, remaining reference or applicator checks. Only the affected value is read into a node. This may be the root. |
 | Whole document with `fallback = true` | The method requires runtime `SchemaPlan` evaluation or returns `ValidationResult`. |
 
+Acyclic references reuse their compiled targets. Recursive object properties
+and array items call generated helpers on the same parser. Each recursive
+call must advance to a child instance. A throwing method reports a failed
+recursive predicate at the reference site, as in node validation.
+
+For standalone `anyOf` and `oneOf`, explicit types and literal shapes can
+identify the only possible branch before reading the value. This includes
+nullable recursive lists. Overlapping numeric branches share one scalar
+read and keep exact match counting for `oneOf`. Two candidate object
+branches require local materialization even if they test different keys.
+Compatible `allOf` checks share a traversal. A scalar type constraint also
+allows compound predicates such as `not` and `if` / `then` / `else` on one read.
+
 For example, `items: { "uniqueItems": true }` buffers one inner array at
 a time. Type-only checks can skip the value after inspecting its token.
 Integer and numeric checks read exact numbers. String length counts decoded
