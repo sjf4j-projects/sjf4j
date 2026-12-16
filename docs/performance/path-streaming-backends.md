@@ -35,7 +35,7 @@ whole document must be consumed and its termination checked. These modes have di
 consumption contracts. Descendant uses fallback and is reported at the end of this document.
 
 For a direct comparison with Jackson's own streaming reader, see
-[Streaming Get](path-streaming-benchmark.md).
+[Path Streaming](path-streaming-benchmark.md).
 
 ## Example: Gson
 
