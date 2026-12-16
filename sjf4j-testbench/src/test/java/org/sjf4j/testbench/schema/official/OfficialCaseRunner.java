@@ -172,6 +172,11 @@ final class OfficialCaseRunner implements AutoCloseable {
         }
         return outcome.invoker.isValid(data, strictFormat);
     }
+
+    private String variant(Spec spec, boolean direct) {
+        return spec.className + (streaming ? "Streaming" : spec.fallback && !direct ? "Fallback" : "");
+    }
+
     private DynamicValidator invoker(Class<?> type) {
         Object instance = CompiledInstances.create(type);
         if (!streaming) return DynamicValidator.class.cast(instance);
