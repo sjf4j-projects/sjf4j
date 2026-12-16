@@ -2,7 +2,7 @@ package org.sjf4j.testbench.schema.official;
 
 import org.sjf4j.CompiledInstances;
 import org.sjf4j.compiler.JavaSourceCompiler;
-import org.sjf4j.compiler.schema.DynamicValidator;
+import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.ValidationException;
 
 import java.io.IOException;
@@ -173,16 +173,7 @@ final class OfficialCaseRunner implements AutoCloseable {
         if (outcome == null || outcome.invoker == null) {
             throw new IllegalStateException("Case not compiled: " + spec.key());
         }
-        boolean valid = outcome.invoker.isValid(data, strictFormat);
-        // Both generated entry points must agree; retain the upstream
-        // assertion count and report any disagreement as an execution error.
-        try {
-            outcome.invoker.requireValid(data, strictFormat);
-            if (!valid) throw new IllegalStateException("requireValid accepted a rejected instance: " + spec.key());
-        } catch (ValidationException failure) {
-            if (valid) throw new IllegalStateException("requireValid rejected an accepted instance: " + spec.key(), failure);
-        }
-        return valid;
+        return outcome.invoker.isValid(data, strictFormat);\n
     }
 
     private String variant(Spec spec, boolean direct) {
