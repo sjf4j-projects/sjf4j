@@ -39,69 +39,26 @@ For a direct comparison with Jackson's own streaming reader, see
 
 ## Example: Gson
 
-The following example uses Gson as the streaming backend. The default
-`fullScan=false` is intentional: the navigator stops after the requested result
-is decided instead of consuming the remaining document.
-
-Gradle Kotlin DSL dependencies:
-
-```kotlin
-dependencies {
-    implementation("org.sjf4j:sjf4j-backend-gson:<version>")
-    annotationProcessor("org.sjf4j:sjf4j-processor:<version>")
-}
-```
-
-Define the paths once. The annotation processor generates the implementation
-during compilation.
+**SJF4J Compiled (Gson)**
 
 ```java
-import org.sjf4j.CompiledInstances;
-import org.sjf4j.annotation.Backend;
-import org.sjf4j.annotation.Input;
-import org.sjf4j.annotation.path.CompiledNavigator;
-import org.sjf4j.annotation.path.FindByPath;
-import org.sjf4j.annotation.path.GetByPath;
+@CompiledNavigator(backend = Backend.GSON)
+interface GsonNavigator {
+    @GetByPath("$.users[2].name")
+    String name(@Input String json);
 
-import java.util.List;
-
-public class GsonStreamingExample {
-    record User(String name) {}
-
-    @CompiledNavigator(backend = Backend.GSON)
-    interface UserNavigator {
-        @GetByPath("$.users[2].name")
-        String thirdUserName(@Input String json);
-
-        @FindByPath("$.users[*]")
-        List<User> users(@Input String json);
-    }
-
-    public static void main(String[] args) {
-        // Create once and reuse.
-        UserNavigator navigator = CompiledInstances.create(UserNavigator.class);
-
-        String json = """
-            {
-              "users": [
-                {"name": "Ada"},
-                {"name": "Linus"},
-                {"name": "Grace"}
-              ]
-            }
-            """;
-
-        String name = navigator.thirdUserName(json); // "Grace"
-        List<User> users = navigator.users(json);    // [Ada, Linus, Grace]
-    }
+    @FindByPath("$.users[*]")
+    List<User> users(@Input String json);
 }
+
+GsonNavigator navigator = CompiledInstances.create(GsonNavigator.class);
+String name = navigator.name(json);
+List<User> users = navigator.users(json);
 ```
 
-`@Input` marks a `String` parameter as serialized JSON input. Reader and
-InputStream parameters are recognized automatically. `Backend.GSON` selects
-the Gson parser backend; the query reads directly from the input rather than
-first creating a Gson `JsonElement` tree. The generated navigator is reused
-for subsequent calls.
+The example uses the default `fullScan=false`: Gson's streaming parser reads
+the serialized input directly, without first building a Gson `JsonElement` tree.
+The generated navigator can be created once and reused.
 
 ## Benchmark environment and dependencies
 
