@@ -54,17 +54,9 @@ materialization and lookup. The fixtures have unique member names
 and an existing target of the declared type. Missing targets, coercion
 and malformed trailing content may have different semantics.
 
-## Path expression support
-
-SJF4J Compiled Streaming Navigator accepts SJF4J's full JSONPath syntax; it
-is not limited to JSON Pointer expressions. Jackson's `ObjectReader.at`,
-however, is based on `JsonPointer` and supports JSON Pointer, not JSONPath.
-
-This benchmark deliberately uses singular paths that can be expressed as
-JSON Pointers, so both streaming implementations perform the same lookup.
-It compares their end-to-end execution cost, not their query-language
-expressiveness. The broader JSONPath support of SJF4J is outside this
-benchmark's workload.
+SJF4J supports its full JSONPath syntax, while Jackson `ObjectReader.at`
+uses JSON Pointer. This benchmark uses equivalent singular JSON Pointer
+paths to compare lookup performance, not query-language expressiveness.
 
 ## Code examples
 
@@ -232,8 +224,8 @@ with the `full` profile for comparable results, or run locally on JDK 25:
 
 ```shell
 ./gradlew :sjf4j-testbench:jmhJar
-java -jar sjf4j-testbench/build/libs/*-jmh.jar \
-  '^org\.sjf4j\.testbench\.path\.PathStreamingBenchmark\.' \
-  -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \
+java -jar sjf4j-testbench/build/libs/*-jmh.jar \\
+  '^org\\.sjf4j\\.testbench\\.path\\.PathStreamingBenchmark\\.' \\
+  -t 1 -f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc -foe true \\
   -rf json -rff path-streaming-results.json
 ```
