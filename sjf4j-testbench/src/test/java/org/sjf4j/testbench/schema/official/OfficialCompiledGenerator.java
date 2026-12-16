@@ -123,22 +123,6 @@ public final class OfficialCompiledGenerator {
                             draft, schemaPath, externalAttribute);
                     Files.writeString(javaDir.resolve(className + fallbackSuffix + ".java"), validatorSource);
 
-                    String requireSource = """
-                            package %s;
-
-                            import org.sjf4j.annotation.schema.CompiledValidator;
-                            import org.sjf4j.annotation.schema.ValidJsonSchema;
-                            import org.sjf4j.compiler.validator.DynamicValidator;
-
-                            @CompiledValidator(fallback = %s)
-                            public interface %s extends DynamicValidator {
-                                @Override
-                                @ValidJsonSchema(ref = "classpath:/official/%s/%s"%s)
-                                void requireValid(Object value, boolean strictFormat);
-                            }
-                            """.formatted(PACKAGE_NAME, fallback, className + fallbackSuffix + "Require",
-                            draft, schemaPath, externalAttribute);
-                    Files.writeString(javaDir.resolve(className + fallbackSuffix + "Require.java"), requireSource);
                 }
 
                 String streamingSource = """
@@ -159,23 +143,6 @@ public final class OfficialCompiledGenerator {
                         """.formatted(PACKAGE_NAME, className, draft, schemaPath, externalAttribute);
                 Files.writeString(javaDir.resolve(className + "Streaming.java"), streamingSource);
 
-                String streamingRequireSource = """
-                        package %s;
-
-                        import org.sjf4j.annotation.Backend;
-                        import org.sjf4j.annotation.schema.CompiledValidator;
-                        import org.sjf4j.annotation.schema.ValidJsonSchema;
-                        import org.sjf4j.testbench.schema.official.OfficialStreamingValidator;
-                        import java.io.Reader;
-
-                        @CompiledValidator(backend = Backend.SIMPLE, fallback = true)
-                        public interface %sStreamingRequire extends OfficialStreamingValidator {
-                            @Override
-                            @ValidJsonSchema(ref = "classpath:/official/%s/%s"%s)
-                            void requireValid(Reader input, boolean strictFormat);
-                        }
-                        """.formatted(PACKAGE_NAME, className, draft, schemaPath, externalAttribute);
-                Files.writeString(javaDir.resolve(className + "StreamingRequire.java"), streamingRequireSource);
                 manifest.append(relativeFile).append('\t').append(groupIndex)
                         .append('\t').append(className).append('\t').append(tests.size()).append('\n');
                 selectedInFile++;
