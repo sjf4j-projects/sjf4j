@@ -4,9 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Coarse categories for the unified official Validation Suite root files.
+ * Coarse categories for official Validation Suite files.
  * Future upstream files are included as OTHER without requiring code changes.
- * Optional and proposal subdirectories are excluded by the callers.
  */
 final class OfficialCaseCategory {
     enum Category {
@@ -43,7 +42,9 @@ final class OfficialCaseCategory {
     }
 
     static Category category(String file) {
-        return FILES.getOrDefault(file, Category.OTHER);
+        int separator = file.lastIndexOf('/');
+        String name = separator < 0 ? file : file.substring(separator + 1);
+        return FILES.getOrDefault(name, Category.OTHER);
     }
 
 }
