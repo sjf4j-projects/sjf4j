@@ -105,6 +105,7 @@ final class ValidatorCompiler {
                 backend, Operation.REQUIRE_VALID, true);
     }
 
+    @SuppressWarnings("unchecked")
     private static <T> T compile(String schema, String externalSchemas,
             SchemaDialect defaultDialect, boolean fallback, Backend backend,
             Operation operation, boolean streaming) {
@@ -114,7 +115,7 @@ final class ValidatorCompiler {
         Asserts.notNull(backend, "backend");
         if (!JavaSourceCompiler.isAvailable()) throw new CompilationException("JDK compiler is unavailable");
 
-        String simpleName = "Validator_" + UUID.randomUUID().toString().replace("-", "");
+        String simpleName = "Validator_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         Map<String, String> resources = new LinkedHashMap<>();
         resources.put(ROOT, schema);
         String external = "";
