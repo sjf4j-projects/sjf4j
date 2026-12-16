@@ -41,7 +41,7 @@ jobs:
       - run: ./gradlew :sjf4j-testbench:jmhJar
       - uses: actions/upload-artifact@v4
         with:
-          name: streaming-navigator-jmh-jar
+          name: path-streaming-backends-jmh-jar
           path: sjf4j-testbench/build/libs/*-jmh.jar
           if-no-files-found: error
           retention-days: 7
@@ -62,7 +62,7 @@ jobs:
           java-version: '25'
       - uses: actions/download-artifact@v8
         with:
-          name: streaming-navigator-jmh-jar
+          name: path-streaming-backends-jmh-jar
           path: sjf4j-testbench/build/libs
       - name: Run and summarize
         env:
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: streaming-navigator-${{ env.PROFILE }}-${{ matrix.backend }}-${{ github.run_id }}
+          name: path-streaming-backends-${{ env.PROFILE }}-${{ matrix.backend }}-${{ github.run_id }}
           path: build/performance/path-streaming-backends/${{ matrix.backend }}/
           if-no-files-found: warn
           retention-days: 30
