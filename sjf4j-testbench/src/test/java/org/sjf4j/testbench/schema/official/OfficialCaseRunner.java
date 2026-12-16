@@ -184,3 +184,65 @@ final class OfficialCaseRunner implements AutoCloseable {
         };
     }
 
+    private void compileBatch(List<Spec> batch, boolean direct,
+                              Map<String, Outcome> destination) throws IOException {
+        if (batch.isEmpty()) return;
+        Map<String, String> sources = new LinkedHashMap<>();
+        Map<String, String> resources = new LinkedHashMap<>();
+        String draft = generatedRoot.getFileName().toString();
+        Path resourceRoot = generatedRoot.resolve("resources");
+        for (Spec spec : batch) {
+            String variant = variant(spec, direct);
+            sources.put(PACKAGE + "." + variant, Files.readString(generatedRoot.resolve("java")
+                    .resolve(PACKAGE.replace('.', '/')).resolve(variant + ".java")));
+            String stem = spec.file.substring(0, spec.file.length() - ".json".length());
+            String suffix = stem + "/" + String.format(Locale.ROOT, "%03d.json", spec.group);
+            String schema = "official/" + draft + "/" + suffix;
+            resources.put(schema, Files.readString(resourceRoot.resolve(schema)));
+            String external = "official/" + draft + "/external/" + suffix;
+            if (Files.isRegularFile(resourceRoot.resolve(external))) {
+                resources.put(external, Files.readString(resourceRoot.resolve(external)));
+            }
+        }
+
+        ClassLoader loader;
+        try {
+            loader = JavaSourceCompiler.compile(sources, resources);
+        } catch (RuntimeException | LinkageError failure) {
+            // Bisect failed batches, preserving explicit fallback and diagnostics.
+            if (batch.size() > 1) {
+                split(batch, direct, destination);
+                return;
+            }
+            String error = failure.toString();
+            if (error.length() > 3000) error = error.substring(0, 3000);
+            destination.put(batch.get(0).key(), new Outcome(null, error, "COMPILE_ERROR"));
+            return;
+        }
+
+        for (Spec spec : batch) {
+            try {
+                Class<?> type = Class.forName(PACKAGE + "." + variant(spec, direct), true, loader);
+                DynamicValidator validator = invoker(type);
+                destination.put(spec.key(), new Outcome(validator, null,
+                        streaming ? "STREAMING" : direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
+            } catch (ClassNotFoundException | RuntimeException | LinkageError e) {
+                destination.put(spec.key(), new Outcome(null,
+                        "Generated validator load failed: " + e, "COMPILE_ERROR"));
+            }
+        }
+    }
+
+    private void split(List<Spec> batch, boolean direct,
+                       Map<String, Outcome> destination) throws IOException {
+        int midpoint = batch.size() / 2;
+        compileBatch(batch.subList(0, midpoint), direct, destination);
+        compileBatch(batch.subList(midpoint, batch.size()), direct, destination);
+    }
+
+    @Override
+    public void close() {
+        outcomes.clear();
+        directFailures.clear();
+    }
+}
