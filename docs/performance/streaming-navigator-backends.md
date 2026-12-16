@@ -1,7 +1,8 @@
 # Streaming Navigator Backends
 
 `StreamingNavigatorBackends` measures end-to-end navigation from a serialized JSON String.
-It compares the raw Runtime path with generated Portable Streaming navigation across six backends.
+The primary comparison is Raw Runtime versus default Portable Streaming navigation
+(`fullScan=false`) across six backends. Full scanning is an optional mode.
 This is not a prebuilt-tree lookup benchmark.
 
 ## Workload
@@ -24,14 +25,17 @@ Trial setup checks result equivalence before JMH measurement.
 
 | Implementation | Operation |
 | --- | --- |
-| Raw Runtime | Bind the complete input to the backend's raw node representation, then query it with Runtime `JsonPath`. |
-| Streaming Full | Generated `CompiledNavigator` with `fullScan=true`; streams the complete document and materializes only selected results. |
+| Raw Runtime | Bind the complete input to raw Java nodes (Map/List/scalars), then query it with Runtime `JsonPath`. |
 | Streaming Early | Generated `CompiledNavigator` with default `fullScan=false`; stops once the direct Get/Find result is decided. |
+| Streaming Full | Optional `fullScan=true`; streams the complete document and materializes only selected results for direct Get/Find. |
 
-Full and Early have different document-consumption contracts. Full scans to document end;
-Early may leave an unconsumed suffix and does not validate trailing content. Early is reported
-separately and is only measured for direct Get/Find. Descendant uses fallback and is reported
-at the end of this document.
+Early is the default and the primary comparison for direct Get/Find. It may leave an
+unconsumed suffix and does not validate trailing content. Use `fullScan=true` when the
+whole document must be consumed and its termination checked. These modes have different
+consumption contracts. Descendant uses fallback and is reported at the end of this document.
+
+For a direct comparison with Jackson's own streaming reader, see
+[Streaming Get](streaming-get-benchmark.md).
 
 ## Benchmark environment and dependencies
 
@@ -61,167 +65,162 @@ One of 192 cases exceeded 15% max/min fork-mean dispersion: Jackson2 `name_early
 Source revision: [`71d65e0`](https://github.com/sjf4j-projects/sjf4j/commit/71d65e0acb500105e796a9fd01a53e49c7a9dce0).
 Full run: [Streaming Navigator Backends (JDK 25), #49577596898](https://github.com/sjf4j-projects/sjf4j/actions/runs/49577596898).
 
-## Raw Runtime vs Streaming Full
+## Raw Runtime vs Streaming Early (default)
 
-Ratios are Raw Runtime latency / Streaming Full latency; values above 1× mean Streaming Full is faster.
-Ranges cover Head and Tail for each query and size.
-
-| Backend | 10 KiB Get Name | 10 KiB Find Users | 1 MiB Get Name | 1 MiB Find Users |
-| --- | ---: | ---: | ---: | ---: |
-| Jackson 2 | 1.68–1.71× | 1.70–1.71× | 1.49–1.56× | 1.54–1.55× |
-| Jackson 3 | 1.66–1.67× | 1.69–1.72× | 1.51–1.52× | 1.51–1.52× |
-| Fastjson2 | 1.93–1.95× | 2.05–2.07× | 2.16–2.17× | 2.19–2.22× |
-| Gson | 1.90–1.92× | 1.88–1.90× | 1.86× | 1.86× |
-| JSON-P | 1.70× | 1.67–1.69× | 1.77–1.78× | 1.74–1.77× |
-| Simple | 2.09–2.15× | 2.01–2.13× | 2.23–2.30× | 2.22–2.23× |
-
-Across all 48 direct Get/Find comparisons, Streaming Full is faster than Raw Runtime.
-The speedup ranges from **1.49× to 2.30×**. This is a full-document comparison: the
-advantage does not depend on Early termination. Streaming avoids constructing the complete
-backend node tree and projects only the requested result.
-
-### Latency details (µs/op)
-
-Lower is better. Ratios are calculated from unrounded Best 2 Mean scores.
-
-**Jackson 2**
-
-| Size | Position | Query | Raw Runtime | Streaming Full | Raw / Full |
-|---:|---|---|---:|---:|---:|
-| 10 KiB | Head | Name | 30.760 | 18.025 | 1.71× |
-| 10 KiB | Head | Users | 31.777 | 18.547 | 1.71× |
-| 10 KiB | Tail | Name | 31.343 | 18.617 | 1.68× |
-| 10 KiB | Tail | Users | 32.659 | 19.257 | 1.70× |
-| 1024 KiB | Head | Name | 3,166.101 | 2,030.371 | 1.56× |
-| 1024 KiB | Head | Users | 3,125.497 | 2,034.823 | 1.54× |
-| 1024 KiB | Tail | Name | 3,133.313 | 2,096.292 | 1.50× |
-| 1024 KiB | Tail | Users | 3,124.857 | 2,015.681 | 1.55× |
-
-**Jackson 3**
-
-| Size | Position | Query | Raw Runtime | Streaming Full | Raw / Full |
-|---:|---|---|---:|---:|---:|
-| 10 KiB | Head | Name | 22.901 | 13.724 | 1.67× |
-| 10 KiB | Head | Users | 24.022 | 14.219 | 1.69× |
-| 10 KiB | Tail | Name | 23.397 | 14.107 | 1.66× |
-| 10 KiB | Tail | Users | 24.743 | 14.376 | 1.72× |
-| 1024 KiB | Head | Name | 2,352.348 | 1,554.767 | 1.51× |
-| 1024 KiB | Head | Users | 2,390.346 | 1,582.524 | 1.51× |
-| 1024 KiB | Tail | Name | 2,357.706 | 1,550.513 | 1.52× |
-| 1024 KiB | Tail | Users | 2,376.003 | 1,559.115 | 1.52× |
-
-**Fastjson2**
-
-| Size | Position | Query | Raw Runtime | Streaming Full | Raw / Full |
-|---:|---|---|---:|---:|---:|
-| 10 KiB | Head | Name | 11.773 | 6.051 | 1.95× |
-| 10 KiB | Head | Users | 12.910 | 6.284 | 2.05× |
-| 10 KiB | Tail | Name | 11.722 | 6.066 | 1.93× |
-| 10 KiB | Tail | Users | 12.951 | 6.254 | 2.07× |
-| 1024 KiB | Head | Name | 1,311.619 | 603.365 | 2.17× |
-| 1024 KiB | Head | Users | 1,350.367 | 606.916 | 2.23× |
-| 1024 KiB | Tail | Name | 1,308.455 | 606.461 | 2.16× |
-| 1024 KiB | Tail | Users | 1,335.350 | 608.944 | 2.19× |
-
-**Gson**
-
-| Size | Position | Query | Raw Runtime | Streaming Full | Raw / Full |
-|---:|---|---|---:|---:|---:|
-| 10 KiB | Head | Name | 31.160 | 16.397 | 1.90× |
-| 10 KiB | Head | Users | 32.842 | 17.444 | 1.88× |
-| 10 KiB | Tail | Name | 31.417 | 16.331 | 1.92× |
-| 10 KiB | Tail | Users | 32.568 | 17.151 | 1.90× |
-| 1024 KiB | Head | Name | 3,076.442 | 1,649.965 | 1.86× |
-| 1024 KiB | Head | Users | 3,093.584 | 1,662.358 | 1.86× |
-| 1024 KiB | Tail | Name | 3,102.468 | 1,664.543 | 1.86× |
-| 1024 KiB | Tail | Users | 3,120.681 | 1,676.679 | 1.86× |
-
-**JSON-P**
-
-| Size | Position | Query | Raw Runtime | Streaming Full | Raw / Full |
-|---:|---|---|---:|---:|---:|
-| 10 KiB | Head | Name | 61.499 | 36.207 | 1.70× |
-| 10 KiB | Head | Users | 64.633 | 38.334 | 1.69× |
-| 10 KiB | Tail | Name | 62.145 | 36.512 | 1.70× |
-| 10 KiB | Tail | Users | 63.868 | 38.358 | 1.67× |
-| 1024 KiB | Head | Name | 6,260.106 | 3,507.648 | 1.78× |
-| 1024 KiB | Head | Users | 6,199.462 | 3,510.601 | 1.77× |
-| 1024 KiB | Tail | Name | 6,314.927 | 3,573.002 | 1.77× |
-| 1024 KiB | Tail | Users | 6,199.598 | 3,567.356 | 1.74× |
-
-**Simple**
-
-| Size | Position | Query | Raw Runtime | Streaming Full | Raw / Full |
-|---:|---|---|---:|---:|---:|
-| 10 KiB | Head | Name | 42.885 | 20.513 | 2.09× |
-| 10 KiB | Head | Users | 44.241 | 21.967 | 2.01× |
-| 10 KiB | Tail | Name | 43.286 | 20.168 | 2.15× |
-| 10 KiB | Tail | Users | 45.637 | 21.428 | 2.13× |
-| 1024 KiB | Head | Name | 4,249.072 | 1,845.607 | 2.30× |
-| 1024 KiB | Head | Users | 4,202.640 | 1,886.109 | 2.23× |
-| 1024 KiB | Tail | Name | 4,272.773 | 1,916.721 | 2.23× |
-| 1024 KiB | Tail | Users | 4,248.695 | 1,912.193 | 2.22× |
-
-## Early termination
-
-Full / Early latency ratio for direct Get/Find. Higher means Early avoids more work.
-At Head, Early can stop before scanning the large padding array; at Tail, it must scan
-the prefix and is therefore close to Full.
+Ratios are Raw Runtime latency / Streaming Early latency. Values above 1× favor Streaming.
+Head and Tail are reported separately because the position of the target determines
+how much of the input can be skipped by early termination.
 
 ### 10 KiB
 
 | Backend | Head Get Name | Head Find Users | Tail Get Name | Tail Find Users |
 | --- | ---: | ---: | ---: | ---: |
-| Jackson 2 | 24.94× | 9.58× | 1.06× | 1.00× |
-| Jackson 3 | 20.42× | 9.37× | 1.06× | 0.99× |
-| Fastjson2 | 19.91× | 8.46× | 1.05× | 1.00× |
-| Gson | 31.20× | 8.53× | 1.04× | 1.00× |
-| JSON-P | 30.36× | 8.62× | 1.06× | 0.99× |
-| Simple | 11.02× | 5.97× | 1.04× | 1.00× |
+| Jackson 2 | 42.57× | 16.41× | 1.79× | 1.72× |
+| Jackson 3 | 34.07× | 15.84× | 1.76× | 1.70× |
+| Fastjson2 | 38.73× | 17.38× | 2.03× | 2.07× |
+| Gson | 59.28× | 16.05× | 2.01× | 1.90× |
+| JSON-P | 51.56× | 14.53× | 1.80× | 1.66× |
+| Simple | 23.04× | 12.02× | 2.24× | 2.13× |
 
 ### 1 MiB
 
 | Backend | Head Get Name | Head Find Users | Tail Get Name | Tail Find Users |
 | --- | ---: | ---: | ---: | ---: |
-| Jackson 2 | 2919.40× | 1015.20× | 1.04× | 1.00× |
-| Jackson 3 | 2623.54× | 1011.90× | 0.99× | 1.00× |
-| Fastjson2 | 35.99× | 33.86× | 1.00× | 1.01× |
-| Gson | 3175.65× | 822.07× | 1.01× | 1.00× |
-| JSON-P | 3014.19× | 825.96× | 1.01× | 1.00× |
-| Simple | 969.28× | 520.76× | 1.00× | 1.00× |
+| Jackson 2 | 4,552.43× | 1,559.35× | 1.55× | 1.55× |
+| Jackson 3 | 3,969.39× | 1,528.44× | 1.50× | 1.52× |
+| Fastjson2 | 78.23× | 75.33× | 2.16× | 2.21× |
+| Gson | 5,921.15× | 1,529.84× | 1.87× | 1.86× |
+| JSON-P | 5,379.43× | 1,458.59× | 1.78× | 1.74× |
+| Simple | 2,231.54× | 1,160.37× | 2.23× | 2.21× |
 
-On 1 MiB Head inputs, Full / Early gains range from **33.86× to 3,175.65×**.
-Fastjson2 has a smaller within-backend Full / Early ratio (34–36×) than the other backends
-(521–3,176×). Since backend jobs ran on different CPUs, do not infer absolute latency
-rankings across backends. Tail ratios remain around 1× because the target follows the large
-padding region and nearly the entire input must be read.
+Streaming Early wins all 48 direct Get/Find comparisons. For 1 MiB Head inputs,
+it is **75–5,921×** faster than Raw Runtime; for Tail inputs, **1.50–2.23×**.
+The large Head ratios reflect both avoiding full-tree materialization and skipping the
+unconsumed suffix, not compilation alone. Tail still benefits from avoiding full-tree
+construction even when most of the input must be scanned.
+
+Fastjson2 has a smaller Head speedup at 1 MiB than the other backends because its
+measured Early latency grows with input size (Name: 0.304 to 16.765 µs/op).
+Do not infer absolute performance rankings across backends running on different CPUs.
+
+### Latency details (µs/op)
+
+Lower is better. Ratios use unrounded Best 2 Mean scores. Full is retained as an
+optional reference in the last two columns.
+
+**Jackson 2**
+
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 KiB | Head | Name | 30.760 | 0.723 | 42.57× | 18.025 | 1.71× |
+| 10 KiB | Head | Users | 31.777 | 1.936 | 16.41× | 18.547 | 1.71× |
+| 10 KiB | Tail | Name | 31.343 | 17.536 | 1.79× | 18.617 | 1.68× |
+| 10 KiB | Tail | Users | 32.659 | 19.041 | 1.72× | 19.257 | 1.70× |
+| 1 MiB | Head | Name | 3,166.101 | 0.695 | 4,552.43× | 2,030.371 | 1.56× |
+| 1 MiB | Head | Users | 3,125.497 | 2.004 | 1,559.35× | 2,034.823 | 1.54× |
+| 1 MiB | Tail | Name | 3,133.313 | 2,025.125 | 1.55× | 2,096.292 | 1.49× |
+| 1 MiB | Tail | Users | 3,124.857 | 2,009.968 | 1.55× | 2,015.681 | 1.55× |
+
+**Jackson 3**
+
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 KiB | Head | Name | 22.901 | 0.672 | 34.07× | 13.724 | 1.67× |
+| 10 KiB | Head | Users | 24.022 | 1.517 | 15.84× | 14.219 | 1.69× |
+| 10 KiB | Tail | Name | 23.397 | 13.314 | 1.76× | 14.107 | 1.66× |
+| 10 KiB | Tail | Users | 24.743 | 14.541 | 1.70× | 14.376 | 1.72× |
+| 1 MiB | Head | Name | 2,352.348 | 0.593 | 3,969.39× | 1,554.767 | 1.51× |
+| 1 MiB | Head | Users | 2,390.346 | 1.564 | 1,528.44× | 1,582.524 | 1.51× |
+| 1 MiB | Tail | Name | 2,357.706 | 1,573.164 | 1.50× | 1,550.513 | 1.52× |
+| 1 MiB | Tail | Users | 2,376.003 | 1,564.373 | 1.52× | 1,559.115 | 1.52× |
+
+**Fastjson2**
+
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 KiB | Head | Name | 11.773 | 0.304 | 38.73× | 6.051 | 1.95× |
+| 10 KiB | Head | Users | 12.910 | 0.743 | 17.38× | 6.284 | 2.05× |
+| 10 KiB | Tail | Name | 11.722 | 5.774 | 2.03× | 6.066 | 1.93× |
+| 10 KiB | Tail | Users | 12.951 | 6.260 | 2.07× | 6.254 | 2.07× |
+| 1 MiB | Head | Name | 1,311.619 | 16.765 | 78.23× | 603.365 | 2.17× |
+| 1 MiB | Head | Users | 1,350.367 | 17.926 | 75.33× | 606.916 | 2.22× |
+| 1 MiB | Tail | Name | 1,308.455 | 606.038 | 2.16× | 606.461 | 2.16× |
+| 1 MiB | Tail | Users | 1,335.350 | 604.946 | 2.21× | 608.944 | 2.19× |
+
+**Gson**
+
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 KiB | Head | Name | 31.160 | 0.526 | 59.28× | 16.397 | 1.90× |
+| 10 KiB | Head | Users | 32.842 | 2.046 | 16.05× | 17.444 | 1.88× |
+| 10 KiB | Tail | Name | 31.417 | 15.637 | 2.01× | 16.331 | 1.92× |
+| 10 KiB | Tail | Users | 32.568 | 17.156 | 1.90× | 17.151 | 1.90× |
+| 1 MiB | Head | Name | 3,076.442 | 0.520 | 5,921.15× | 1,649.965 | 1.86× |
+| 1 MiB | Head | Users | 3,093.584 | 2.022 | 1,529.84× | 1,662.358 | 1.86× |
+| 1 MiB | Tail | Name | 3,102.468 | 1,654.949 | 1.87× | 1,664.543 | 1.86× |
+| 1 MiB | Tail | Users | 3,120.681 | 1,677.044 | 1.86× | 1,676.679 | 1.86× |
+
+**JSON-P**
+
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 KiB | Head | Name | 61.499 | 1.193 | 51.56× | 36.207 | 1.70× |
+| 10 KiB | Head | Users | 64.633 | 4.448 | 14.53× | 38.334 | 1.69× |
+| 10 KiB | Tail | Name | 62.145 | 34.519 | 1.80× | 36.512 | 1.70× |
+| 10 KiB | Tail | Users | 63.868 | 38.560 | 1.66× | 38.358 | 1.67× |
+| 1 MiB | Head | Name | 6,260.106 | 1.164 | 5,379.43× | 3,507.648 | 1.78× |
+| 1 MiB | Head | Users | 6,199.462 | 4.250 | 1,458.59× | 3,510.601 | 1.77× |
+| 1 MiB | Tail | Name | 6,314.927 | 3,550.471 | 1.78× | 3,573.002 | 1.77× |
+| 1 MiB | Tail | Users | 6,199.598 | 3,558.979 | 1.74× | 3,567.356 | 1.74× |
+
+**Simple**
+
+| Size | Position | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full | Raw / Full |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 KiB | Head | Name | 42.885 | 1.862 | 23.04× | 20.513 | 2.09× |
+| 10 KiB | Head | Users | 44.241 | 3.682 | 12.02× | 21.967 | 2.01× |
+| 10 KiB | Tail | Name | 43.286 | 19.314 | 2.24× | 20.168 | 2.15× |
+| 10 KiB | Tail | Users | 45.637 | 21.446 | 2.13× | 21.428 | 2.13× |
+| 1 MiB | Head | Name | 4,249.072 | 1.904 | 2,231.54× | 1,845.607 | 2.30× |
+| 1 MiB | Head | Users | 4,202.640 | 3.622 | 1,160.37× | 1,886.109 | 2.23× |
+| 1 MiB | Tail | Name | 4,272.773 | 1,912.167 | 2.23× | 1,916.721 | 2.23× |
+| 1 MiB | Tail | Users | 4,248.695 | 1,921.541 | 2.21× | 1,912.193 | 2.22× |
 
 ## Allocation
 
-Representative 1 MiB Head cases, B/op. Raw Runtime materializes the full backend tree;
-Streaming allocates the selected result and parser state. JSON-P Full is a backend-specific
-exception with substantially higher allocation than its Early path.
+Representative 1 MiB Head cases, B/op. The primary allocation comparison is Raw Runtime
+versus default Streaming Early. Full is included as an optional reference.
+Allocation ratios are approximate (calculated from the displayed rounded B/op).
 
-| Backend | Query | Raw Runtime | Streaming Full | Streaming Early |
-| --- | --- | ---: | ---: | ---: |
-| Jackson 2 | Get Name | 6,505,280 | 846 | 832 |
-| Jackson 2 | Find Users | 6,507,855 | 3,278 | 3,264 |
-| Jackson 3 | Get Name | 6,505,298 | 869 | 888 |
-| Jackson 3 | Find Users | 6,507,874 | 3,301 | 3,288 |
-| Fastjson2 | Get Name | 6,504,610 | 180 | 176 |
-| Fastjson2 | Find Users | 6,507,186 | 2,612 | 2,608 |
-| Gson | Get Name | 8,644,303 | 2,916 | 2,808 |
-| Gson | Find Users | 8,646,879 | 6,348 | 6,288 |
-| JSON-P | Get Name | 9,415,943 | 856,889 | 768 |
-| JSON-P | Find Users | 9,418,518 | 860,297 | 4,664 |
-| Simple | Get Name | 8,077,054 | 17,245 | 17,136 |
-| Simple | Find Users | 8,079,632 | 20,653 | 20,520 |
+| Backend | Query | Raw Runtime | Streaming Early | Raw / Early | Streaming Full |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Jackson 2 | Get Name | 6,505,280 | 832 | 7,818.85× | 846 |
+| Jackson 2 | Find Users | 6,507,855 | 3,264 | 1,993.83× | 3,278 |
+| Jackson 3 | Get Name | 6,505,298 | 888 | 7,325.79× | 869 |
+| Jackson 3 | Find Users | 6,507,874 | 3,288 | 1,979.28× | 3,301 |
+| Fastjson2 | Get Name | 6,504,610 | 176 | 36,958.01× | 180 |
+| Fastjson2 | Find Users | 6,507,186 | 2,608 | 2,495.09× | 2,612 |
+| Gson | Get Name | 8,644,303 | 2,808 | 3,078.46× | 2,916 |
+| Gson | Find Users | 8,646,879 | 6,288 | 1,375.14× | 6,348 |
+| JSON-P | Get Name | 9,415,943 | 768 | 12,260.34× | 856,889 |
+| JSON-P | Find Users | 9,418,518 | 4,664 | 2,019.41× | 860,297 |
+| Simple | Get Name | 8,077,054 | 17,136 | 471.35× | 17,245 |
+| Simple | Find Users | 8,079,632 | 20,520 | 393.74× | 20,653 |
 
-Raw Runtime allocates approximately 6.5–9.4 MB/op in these cases. Streaming Full is
-typically in the hundreds or low thousands of bytes per operation for Jackson2/3,
-Fastjson2 and Gson; Simple remains around 17–21 KB/op. JSON-P Full allocates about
-857–860 KB/op, while its Early path allocates substantially less for Head queries.
+Raw Runtime allocates approximately 6.5–9.4 MB/op in these cases. Default Early
+allocates 176–20,520 B/op, including parser state and the selected results.
 These are per-operation allocation figures, not peak or retained heap.
+
+## Optional full scan (`fullScan=true`)
+
+Full Scan is useful when complete document consumption and termination checking are
+required. Across the same 48 direct Get/Find cases it is 1.49–2.30× faster than
+Raw Runtime, without relying on early termination. See the Full reference columns
+in the tables above.
+
+JSON-P Full allocates around 857–860 KB/op for the 1 MiB Head cases because skipping
+still advances through individual parser events. This is a backend-specific cost;
+Early avoids most of it when the target is at Head.
 
 ## Fallback behavior
 
