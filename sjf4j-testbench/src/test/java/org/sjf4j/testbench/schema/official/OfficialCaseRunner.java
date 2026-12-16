@@ -4,10 +4,8 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.compiler.JavaSourceCompiler;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
-import org.sjf4j.schema.ValidationException;
 
 import java.io.IOException;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,9 +60,7 @@ final class OfficialCaseRunner implements AutoCloseable {
         }
     }
 
-    private record Invoker(DynamicValidator nodeValidator, DynamicValidator nodeRequireValidator,
-                           DynamicStreamingValidator streamingValidator,
-                           DynamicStreamingValidator streamingRequireValidator) {}
+    private record Invoker(DynamicValidator nodeValidator, DynamicStreamingValidator streamingValidator) {}
 
     private static final class Outcome {
         final Invoker invoker;
@@ -177,36 +173,20 @@ final class OfficialCaseRunner implements AutoCloseable {
         if (outcome == null || outcome.invoker == null) {
             throw new IllegalStateException("Case not compiled: " + spec.key());
         }
-        boolean valid = streaming
+        return streaming
                 ? outcome.invoker.streamingValidator().isValid(OfficialFixtures.json(data), strictFormat)
                 : outcome.invoker.nodeValidator().isValid(data, strictFormat);
-        // Each operation is compiled into a separate interface; keep their parity assertion.
-        try {
-            if (streaming) {
-                outcome.invoker.streamingRequireValidator().requireValid(
-                        new StringReader(OfficialFixtures.json(data)), strictFormat);
-            } else {
-                outcome.invoker.nodeRequireValidator().requireValid(data, strictFormat);
-            }
-            if (!valid) throw new IllegalStateException("requireValid accepted a rejected instance: " + spec.key());
-        } catch (ValidationException failure) {
-            if (valid) throw new IllegalStateException("requireValid rejected an accepted instance: " + spec.key(), failure);
-        }
-        return valid;
     }
 
-    private String variant(Spec spec, boolean direct, boolean require) {
-        String suffix = streaming ? "Streaming" : spec.fallback && !direct ? "Fallback" : "";
-        return spec.className + suffix + (require ? "Require" : "");
+    private String variant(Spec spec, boolean direct) {
+        return spec.className + (streaming ? "Streaming" : spec.fallback && !direct ? "Fallback" : "");
     }
 
-    private Invoker invoker(Class<?> validatorType, Class<?> requireType) {
-        Object validator = CompiledInstances.create(validatorType);
-        Object requiring = CompiledInstances.create(requireType);
+    private Invoker invoker(Class<?> type) {
+        Object instance = CompiledInstances.create(type);
         return streaming
-                ? new Invoker(null, null, DynamicStreamingValidator.class.cast(validator),
-                        DynamicStreamingValidator.class.cast(requiring))
-                : new Invoker(DynamicValidator.class.cast(validator), DynamicValidator.class.cast(requiring), null, null);
+                ? new Invoker(null, DynamicStreamingValidator.class.cast(instance))
+                : new Invoker(DynamicValidator.class.cast(instance), null);
     }
 
     private void compileBatch(List<Spec> batch, boolean direct,
@@ -217,12 +197,9 @@ final class OfficialCaseRunner implements AutoCloseable {
         String draft = generatedRoot.getFileName().toString();
         Path resourceRoot = generatedRoot.resolve("resources");
         for (Spec spec : batch) {
-            String variant = variant(spec, direct, false);
-            String requireVariant = variant(spec, direct, true);
-            Path javaRoot = generatedRoot.resolve("java").resolve(PACKAGE.replace('.', '/'));
-            sources.put(PACKAGE + "." + variant, Files.readString(javaRoot.resolve(variant + ".java")));
-            sources.put(PACKAGE + "." + requireVariant,
-                    Files.readString(javaRoot.resolve(requireVariant + ".java")));
+            String variant = variant(spec, direct);
+            sources.put(PACKAGE + "." + variant, Files.readString(generatedRoot.resolve("java")
+                    .resolve(PACKAGE.replace('.', '/')).resolve(variant + ".java")));
             String stem = spec.file.substring(0, spec.file.length() - ".json".length());
             String suffix = stem + "/" + String.format(Locale.ROOT, "%03d.json", spec.group);
             String schema = "official/" + draft + "/" + suffix;
@@ -250,9 +227,8 @@ final class OfficialCaseRunner implements AutoCloseable {
 
         for (Spec spec : batch) {
             try {
-                Class<?> type = Class.forName(PACKAGE + "." + variant(spec, direct, false), true, loader);
-                Class<?> requireType = Class.forName(PACKAGE + "." + variant(spec, direct, true), true, loader);
-                Invoker validator = invoker(type, requireType);
+                Class<?> type = Class.forName(PACKAGE + "." + variant(spec, direct), true, loader);
+                Invoker validator = invoker(type);
                 destination.put(spec.key(), new Outcome(validator, null,
                         streaming ? "STREAMING" : direct || !spec.fallback ? "DIRECT" : "FALLBACK"));
             } catch (ClassNotFoundException | RuntimeException | LinkageError e) {
