@@ -9,29 +9,34 @@ implementation("org.sjf4j:sjf4j-dynamic-compiler:{version}")
 ```
 
 ```java
-import org.sjf4j.compiler.schema.SchemaCompiler;
-import org.sjf4j.compiler.schema.DynamicValidator;
+import org.sjf4j.compiler.ValidatorCompiler;
+import org.sjf4j.compiler.validator.DynamicValidator;
+import org.sjf4j.compiler.validator.DynamicRequireValidator;
 
 DynamicValidator validator =
         ValidatorCompiler.compile("{\"type\":\"integer\",\"minimum\":18}");
 boolean valid = validator.isValid(21);
-validator.requireValid(21);
+
+DynamicRequireValidator requiring =
+        ValidatorCompiler.compileRequire("{\"type\":\"integer\",\"minimum\":18}");
+requiring.requireValid(21);
 ```
 
 The compiler invokes the existing CodegenProcessor in memory and loads the
 generated classes in a compilation-local class loader. Compile once and reuse
-the validator; no reflection is used in validation dispatch. Both `isValid`
-and `requireValid` have compiled fail-fast implementations; `requireValid`
-throws `ValidationException` with the first validation failure. The default is
-direct-only, and unsupported schemas fail compilation. Use
-`compile(schema, externalSchemasJson, true)` to explicitly allow runtime fallback.
+the validator; no reflection is used in validation dispatch. Each compiler
+entry point generates only its requested operation: `compile` generates a
+boolean Node validator, while `compileRequire` generates a throwing Node
+validator. The latter throws `ValidationException` with the first validation
+failure. Both default to direct-only compilation; unsupported schemas fail
+compilation. Runtime fallback is explicit.
 To configure the default draft when a document has no explicit `$schema`:
 
 ```java
 import org.sjf4j.schema.SchemaDialect;
 
-DynamicValidator draft7 = SchemaCompiler.compile(schema, SchemaDialect.DRAFT_07);
-DynamicValidator withFallback = SchemaCompiler.compile(
+DynamicValidator draft7 = ValidatorCompiler.compile(schema, SchemaDialect.DRAFT_07);
+DynamicValidator withFallback = ValidatorCompiler.compile(
         schema, externalSchemasJson, SchemaDialect.DRAFT_2019_09, true);
 ```
 
