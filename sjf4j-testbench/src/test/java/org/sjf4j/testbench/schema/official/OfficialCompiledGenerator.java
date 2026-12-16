@@ -143,7 +143,9 @@ public final class OfficialCompiledGenerator {
                 Files.writeString(javaDir.resolve(className + "Streaming.java"), streamingSource);
 
                 manifest.append(relativeFile).append('\t').append(groupIndex)
-                        .append('\t').append(className).append('\t').append(tests.size()).append('\n');
+                        .append('\t').append(className).append('\t').append(tests.size())
+                        .append('\t').append(OfficialTestPolicy.isRequired(relativeFile)
+                                ? "REQUIRED" : "OPTIONAL").append('\n');
                 selectedInFile++;
                 groupCount++;
                 testCount += tests.size();
