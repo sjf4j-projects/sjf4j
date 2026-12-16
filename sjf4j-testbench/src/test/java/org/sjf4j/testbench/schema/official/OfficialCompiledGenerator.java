@@ -57,7 +57,7 @@ public final class OfficialCompiledGenerator {
         Files.createDirectories(javaDir);
         Files.createDirectories(resourceDir);
 
-        StringBuilder manifest = new StringBuilder("file\tgroup\tclass\ttests\n");
+        StringBuilder manifest = new StringBuilder("file\tgroup\tclass\ttests\tsuite\n");
         int fileCount = 0, groupCount = 0, testCount = 0;
         for (Path file : files) {
             String relativeFile = input.relativize(file).toString().replace('\\', '/');
