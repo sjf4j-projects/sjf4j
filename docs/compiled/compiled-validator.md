@@ -105,11 +105,13 @@ public interface UserValidator {
 }
 ```
 
-The `StreamingParser` overload contains the validation implementation.
+The `StreamingParser` overload contains the shared validation implementation.
 A serialized-input overload with the same method name, return type and
-parameter count delegates to it after creating a parser. Put
-`@ValidJsonSchema` on the `StreamingParser` overload; the serialized
-overload is only an input adapter.
+parameter count delegates to it after creating a parser if it has no Schema
+binding of its own. An overload with a method, parameter or input-type binding
+continues to validate against its own Schema. Runtime-compiled
+`DynamicStreamingValidator` instances generate one parser implementation per
+requested operation, with adapters for all four serialized input types.
 
 The parser overload consumes one complete document and verifies its end.
 It does not close the supplied parser: parser ownership remains with the
@@ -118,16 +120,14 @@ the document boundary itself. The parser may use any backend implementing
 the `StreamingParser` contract. Create it with `NodeConfig.EXACT_NUMBERS`
 to preserve exact numeric validation semantics across backends.
 Only the `boolean` and `void` contracts are supported for
-`StreamingParser` methods. Use the ordinary node-based method when an
-aggregated `ValidationResult` is required.
+`StreamingParser` methods. Use a node or independently bound serialized-input
+method with `fallback = true` for an aggregated `ValidationResult`.
 
 The parser created by a serialized-input overload is closed by the validator,
 while caller-owned streams remain open. A failed assertion may stop before
 the remaining bytes are parsed.
 
-A successful call consumes one document and checks its end. The parser
-is closed and caller-owned streams stay open. A failed assertion may stop
-before the remaining bytes are parsed. Parse errors encountered during
+A successful call consumes one document and checks its end. Parse errors encountered during
 validation propagate as exceptions. Use unique object member names for
 parity with node validation. Direct traversal checks and counts each
 member occurrence, while materialized objects follow backend key handling.

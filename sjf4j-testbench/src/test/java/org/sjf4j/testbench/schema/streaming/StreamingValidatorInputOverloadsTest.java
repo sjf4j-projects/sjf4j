@@ -54,6 +54,43 @@ class StreamingValidatorInputOverloadsTest {
         void requireValid(@Input String input, boolean strictFormat);
     }
 
+    @CompiledValidator(fallback = false)
+    public interface IndependentSchemas {
+        @ValidJsonSchema("{\"type\":\"integer\"}")
+        boolean isValid(StreamingParser parser);
+
+        boolean isValid(@Input String json);
+
+        @ValidJsonSchema("{\"type\":\"boolean\"}")
+        boolean isValid(@Input byte[] json);
+
+        boolean isValid(TextReader reader);
+    }
+
+    @ValidJsonSchema("{\"type\":\"string\"}")
+    public static class SchemaReader extends StringReader {
+        SchemaReader(String json) {
+            super(json);
+        }
+    }
+
+    public static final class TextReader extends SchemaReader {
+        TextReader(String json) {
+            super(json);
+        }
+    }
+
+    @Test
+    void schemaBoundOverloadsRemainIndependentOfTheParserOverload() {
+        IndependentSchemas validator = CompiledInstances.create(IndependentSchemas.class);
+        assertTrue(validator.isValid("1"));
+        assertFalse(validator.isValid("\"text\""));
+        assertTrue(validator.isValid("true".getBytes(StandardCharsets.UTF_8)));
+        assertFalse(validator.isValid("1".getBytes(StandardCharsets.UTF_8)));
+        assertTrue(validator.isValid(new TextReader("\"text\"")));
+        assertFalse(validator.isValid(new TextReader("1")));
+    }
+
     @Test
     void allInputOverloadsUseTheSameStreamingValidationContract() throws Exception {
         Checks validator = CompiledInstances.create(Checks.class);

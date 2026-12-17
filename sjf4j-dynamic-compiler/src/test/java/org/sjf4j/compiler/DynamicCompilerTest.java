@@ -5,6 +5,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 
+import org.sjf4j.annotation.Backend;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 import org.sjf4j.schema.ValidationException;
 import org.sjf4j.schema.JsonSchema;
@@ -16,6 +18,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
@@ -256,6 +259,24 @@ class DynamicCompilerTest {
                         output.contains(".ROOT.isValid("), output);
                 assertFalse(Files.exists(directory.resolve(
                         implementation.getName().replace('.', '/') + ".class")));
+            }
+
+            DynamicStreamingValidator streaming = DynamicCompiler.compileStreamingValidator(
+                    "{\"type\":\"string\",\"format\":\"email\"}", Backend.SIMPLE);
+            DynamicStreamingValidator streamingRequire = DynamicCompiler.compileStreamingRequireValidator(
+                    "{\"type\":\"string\",\"format\":\"email\"}", Backend.SIMPLE);
+            assertTrue(streaming.isValid("\"not-an-email\"", false));
+            assertFalse(streaming.isValid("\"not-an-email\"", true));
+            assertThrows(ValidationException.class, () -> streamingRequire.requireValid("\"not-an-email\"", true));
+            for (DynamicStreamingValidator validator : new DynamicStreamingValidator[]{streaming, streamingRequire}) {
+                Class<?> implementation = validator.getClass();
+                String source = new String(Files.readAllBytes(directory.resolve(
+                        implementation.getName().replace('.', '/') + ".java")), StandardCharsets.UTF_8);
+                String operation = validator == streaming ? "isValid" : "requireValid";
+                assertEquals(1, Arrays.stream(source.split("\n"))
+                        .filter(line -> line.contains("parser.beginDocument();")).count(), source);
+                assertEquals(4, Arrays.stream(source.split("\n"))
+                        .filter(line -> line.contains("this." + operation + "(parser, _strictFormat)")).count(), source);
             }
 
             String broken = "package fixture; public class Broken {";

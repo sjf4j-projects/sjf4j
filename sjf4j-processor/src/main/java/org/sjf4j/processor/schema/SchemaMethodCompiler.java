@@ -40,7 +40,8 @@ final class SchemaMethodCompiler {
     }
 
     /** Compiles all bindings before any method body is emitted. */
-    MethodPlan compile(ResolvedMethod resolved, GeneratedClass generated, boolean allowFallback) {
+    MethodPlan compile(ResolvedMethod resolved, GeneratedClass generated, boolean allowFallback,
+                       boolean hasParserOverload) {
         ExecutableElement method = resolved.declaration();
         ExecutableType signature = resolved.type();
 
@@ -65,7 +66,9 @@ final class SchemaMethodCompiler {
             return null;
         }
 
-        if (context.types.isStreamingParser(signature.getParameterTypes().get(0)) && isResult) {
+        TypeMirror parameterType = signature.getParameterTypes().get(0);
+        boolean parserInput = context.types.isStreamingParser(parameterType);
+        if (parserInput && isResult) {
             fail(generated, method, "StreamingParser validator methods must return boolean or void");
             return null;
         }
@@ -79,12 +82,10 @@ final class SchemaMethodCompiler {
             return null;
         }
 
-        TypeMirror parameterType = signature.getParameterTypes().get(0);
         if (parameterCount == 2 && method.getParameters().get(1).getAnnotation(Input.class) != null) {
             fail(generated, method, "@Input is only allowed on the first parameter");
             return null;
         }
-        boolean parserInput = context.types.isStreamingParser(parameterType);
         boolean serializedInput = method.getParameters().get(0).getAnnotation(Input.class) != null
                 || context.types.isStreamInput(parameterType);
         boolean input = parserInput || serializedInput;
@@ -96,7 +97,7 @@ final class SchemaMethodCompiler {
             fail(generated, method, "@Input must be String, byte[], InputStream, or Reader");
             return null;
         }
-        if (input && !parserInput && inputBackend == null) {
+        if (serializedInput && inputBackend == null) {
             CompiledValidator options = generated.origin().getAnnotation(CompiledValidator.class);
             try {
                 inputBackend = new BackendResolver(context).resolve(options.format(), options.backend());
@@ -105,8 +106,19 @@ final class SchemaMethodCompiler {
                 return null;
             }
         }
+        String value = parserInput ? "parser" : input ? "_input" : method.getParameters().get(0).getSimpleName().toString();
+        String strictParam = parameterCount == 2
+                ? (input ? "_strictFormat" : method.getParameters().get(1).getSimpleName().toString()) : "false";
+        String parameterDeclaration = parameterType + " " + value
+                + (parameterCount == 2 ? ", boolean " + strictParam : "");
+
         List<Binding> bindings = resolveBindings(method, parameterType);
         if (bindings.isEmpty()) {
+            if (serializedInput && hasParserOverload && !isResult) {
+                return new MethodPlan(MethodPlan.Kind.ADAPTER, method, resultName, inputBackend, null, false,
+                        null, value, strictParam, parameterDeclaration, isBoolean, isVoid, null, null,
+                        Collections.emptyList(), Collections.emptyList());
+            }
             fail(generated, method, "missing @ValidJsonSchema on method, parameter or parameter type");
             return null;
         }
@@ -123,13 +135,6 @@ final class SchemaMethodCompiler {
             plans.add(fallbacks.bind(snapshot, binding.annotation,
                     binding.annotationExpression));
         }
-
-        String type = parameterType.toString();
-        String value = parserInput ? "parser" : input ? "_input" : method.getParameters().get(0).getSimpleName().toString();
-        String strictParam = parameterCount == 2
-                ? (input ? "_strictFormat" : method.getParameters().get(1).getSimpleName().toString()) : "false";
-        String parameterDeclaration = (parserInput ? "org.sjf4j.binding.StreamingParser" : type)
-                + " " + value + (parameterCount == 2 ? ", boolean " + strictParam : "");
 
         // Each inherited type binding is an independent assertion. Compile all
         // bindings before emitting anything: a single unsupported schema means
@@ -205,7 +210,7 @@ final class SchemaMethodCompiler {
     }
 
     static final class MethodPlan {
-        enum Kind { CONSTANT, COMPILED, RUNTIME }
+        enum Kind { ADAPTER, CONSTANT, COMPILED, RUNTIME }
 
         final Kind kind;
         final ExecutableElement method;
