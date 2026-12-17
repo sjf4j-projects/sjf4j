@@ -91,6 +91,7 @@ dependencies {
     jmhImplementation("io.github.vishwakarma:zjsonpatch:0.6.4")
     // External JSON Schema baseline using Jackson 2 (not a production dependency).
     jmhImplementation("com.networknt:json-schema-validator:2.0.5")
+    jmhImplementation("io.github.corvus-dotnet:corvus-json-schema:0.1.6")
 
 }
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+cd "$(dirname "$0")/.."
 PROFILE="${1:-quick}"
 case "$PROFILE" in
   smoke) ARGS=(-f 0 -wi 0 -i 1 -r 50ms) ;;
@@ -30,7 +31,7 @@ mkdir -p "$OUT"
   "$JAVA_BIN" -version 2>&1
 } > "$OUT/runner.txt"
 
-"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.SchemaStreamingBenchmark\.' \
+"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.SchemaStreamingBenchmark\.jackson2_' \
   -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" \
   2>&1 | tee "$OUT/benchmark.log"
 
@@ -79,6 +80,51 @@ print("|---|---:|---:|---:|---:|---:|")
 for name, label in zip(names, ("Jackson2 + NetworkNT", "Jackson2 + SJF4J Runtime", "Jackson2 + SJF4J Streaming", "Jackson2 + SJF4J Dynamic Streaming")):
     print(f"| {label} | {scores[name]:.3f} | {scores['jackson2_networknt']/scores[name]:.2f}x | {scores['jackson2_runtime']/scores[name]:.2f}x | {scores['jackson2_streaming']/scores[name]:.2f}x | {allocs[name]:.0f} |")
 print("\nAll methods consume the same Jackson2-serialized Creek byte array. Parsing and validation are timed; schema/validator initialization is not.")
+PY
+
+"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.SchemaStreamingBenchmark\.realworld_' -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/realworld-results.json" 2>&1 | tee "$OUT/realworld-benchmark.log"
+
+python3 - "$OUT/realworld-results.json" "$PROFILE" <<'PY' | tee -a "$OUT/report.md"
+import json, math, sys
+rows = json.load(open(sys.argv[1], encoding="utf-8"))
+profile = sys.argv[2]
+datasets = ("stylecop", "gitpod-configuration", "ansible-meta", "openapi")
+names = ("networknt", "corvus", "runtime", "compiled", "streaming")
+results = {}
+for row in rows:
+    name = row["benchmark"].rsplit(".realworld_", 1)[1]
+    dataset = row["params"]["dataset"]
+    key = (dataset, name)
+    assert dataset in datasets and name in names and key not in results
+    metric = row["primaryMetric"]
+    assert metric["scoreUnit"] == "us/op" and math.isfinite(metric["score"]) and metric["score"] > 0
+    if profile != "smoke":
+        forks, iterations = (3, 5) if profile == "full" else (1, 2)
+        assert len(metric["rawData"]) == forks and all(len(f) == iterations for f in metric["rawData"])
+        alloc = row["secondaryMetrics"]["gc.alloc.rate.norm"]
+        assert alloc["scoreUnit"] == "B/op" and math.isfinite(alloc["score"]) and alloc["score"] >= 0
+    results[key] = row
+assert set(results) == {(d, n) for d in datasets for n in names}
+print("\n## Domain-inspired schema streaming / " + profile + ": 20 cases")
+if profile == "smoke":
+    print("Smoke validates all fixtures and benchmark wiring only.")
+    sys.exit()
+def latency(row):
+    metric = row["primaryMetric"]
+    if profile != "full":
+        return metric["score"]
+    means = [sum(fork) / len(fork) for fork in metric["rawData"]]
+    return sum(sorted(means)[:2]) / 2
+print("One operation is a full dataset pass; parsing and validation are timed.")
+for dataset in datasets:
+    print("\n### " + dataset)
+    print("| Implementation | Latency (µs/op) | NetworkNT / implementation | Corvus / implementation | Allocation (B/op) |")
+    print("|---|---:|---:|---:|---:|")
+    for name in names:
+        row = results[dataset, name]
+        score = latency(row)
+        alloc = row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+        print(f"| {name} | {score:.3f} | {latency(results[dataset, 'networknt'])/score:.2f}x | {latency(results[dataset, 'corvus'])/score:.2f}x | {alloc:.0f} |")
 PY
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

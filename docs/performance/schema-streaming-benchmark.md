@@ -229,3 +229,34 @@ report and runner metadata as an artifact.
 - For regression claims, rerun baseline and candidate with the same fixture,
   JDK, JMH profile and comparable hardware; inspect per-fork latency and
   allocation as well as the aggregate score.
+
+
+## Domain-inspired datasets
+
+Four original synthetic workloads are bundled under
+`sjf4j-testbench/src/jmh/resources/schema/realworld/`. They are inspired by
+StyleCop, Gitpod, Ansible and OpenAPI document shapes, but are not official
+schemas or sampled upstream documents. They contain no copied upstream
+instances. All fixtures are loaded locally from the classpath.
+
+| Dataset | Dialect | Documents |
+|---|---|---:|
+| stylecop | Draft 7 | 100 |
+| gitpod-configuration | Draft 7 | 100 |
+| ansible-meta | Draft 7 | 100 |
+| openapi | Draft 2020-12 | 20 |
+
+Total fixture size is 1,714,848 bytes, uncompressed. OpenAPI-inspired documents
+vary from 4 to 480 paths, with recursive model definitions and conditional
+parameter constraints.
+
+Run `bash scripts/benchmark-schema-streaming.sh quick` from the repository
+root (JDK 25). The existing four Creek cases and 20 additional cases run
+without downloading benchmark fixtures.
+
+The additional methods compare NetworkNT, Corvus Java 0.1.6, SJF4J Runtime,
+Dynamic Compiled Node and Dynamic Compiled Streaming. All consume the same
+UTF-8 bytes, and each operation parses and validates every instance in the
+selected dataset. Schema compilation and fixture verification are outside
+measurement. Both dynamic SJF4J validators permit fallback. Results are
+reported separately per dataset.
