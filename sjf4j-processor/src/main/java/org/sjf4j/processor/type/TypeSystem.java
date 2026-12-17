@@ -223,6 +223,11 @@ public final class TypeSystem {
      * --------------------------------------------------------------
      */
 
+    /** Identifies the public parser-based streaming validation input contract. */
+    public boolean isStreamingParser(TypeMirror type) {
+        return isSameErasure(type, requiredType("org.sjf4j.binding.StreamingParser"));
+    }
+
     /** Reader and InputStream parameters imply serialized input, including subtypes. */
     public boolean isStreamInput(TypeMirror type) {
         return typeUtils.isAssignable(type, requiredType(java.io.InputStream.class.getName()))

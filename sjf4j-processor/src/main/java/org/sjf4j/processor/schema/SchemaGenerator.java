@@ -5,7 +5,6 @@ import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.discovery.RegexEngineResolver;
 import org.sjf4j.processor.code.GeneratedClass;
-import org.sjf4j.processor.method.ResolvedMethod;
 
 import javax.lang.model.element.TypeElement;
 
@@ -35,13 +34,10 @@ public final class SchemaGenerator {
         String engine = RegexEngineResolver.resolve(context, iface, RegexEngineResolver.SCHEMA_DEFAULT);
         if (engine == null) return;
         CompiledValidator options = iface.getAnnotation(CompiledValidator.class);
-        // A fresh method generator per interface preserves plan sharing within
-        // that interface without leaking metadata across generated classes.
+        // Keep schema-resource and fallback state scoped to this generated interface.
         CompiledMetadata metadata = context.metadata;
         SchemaMethodGenerator methods = new SchemaMethodGenerator(context, generated, metadata, engine, options.defaultDialect());
-        for (ResolvedMethod method : context.methods.abstractMethods(iface)) {
-            methods.generate(method, generated, options.fallback());
-        }
+        methods.generateAll(context.methods.abstractMethods(iface), generated, options.fallback());
 
         if (!generated.isValid()) return;
         methods.emitFallbacks(generated);

@@ -65,6 +65,11 @@ final class SchemaMethodCompiler {
             return null;
         }
 
+        if (context.types.isStreamingParser(signature.getParameterTypes().get(0)) && isResult) {
+            fail(generated, method, "StreamingParser validator methods must return boolean or void");
+            return null;
+        }
+
         // Aggregated diagnostics intentionally use the runtime SchemaPlan.
         // An explicit fallback=true is required for this return type.
         if (isResult && !allowFallback) {
@@ -79,13 +84,19 @@ final class SchemaMethodCompiler {
             fail(generated, method, "@Input is only allowed on the first parameter");
             return null;
         }
-        boolean input = method.getParameters().get(0).getAnnotation(Input.class) != null
+        boolean parserInput = context.types.isStreamingParser(parameterType);
+        boolean serializedInput = method.getParameters().get(0).getAnnotation(Input.class) != null
                 || context.types.isStreamInput(parameterType);
-        if (input && !context.types.isDocumentInput(parameterType)) {
+        boolean input = parserInput || serializedInput;
+        if (parserInput && method.getParameters().get(0).getAnnotation(Input.class) != null) {
+            fail(generated, method, "StreamingParser parameters must not use @Input");
+            return null;
+        }
+        if (serializedInput && !context.types.isDocumentInput(parameterType)) {
             fail(generated, method, "@Input must be String, byte[], InputStream, or Reader");
             return null;
         }
-        if (input && inputBackend == null) {
+        if (input && !parserInput && inputBackend == null) {
             CompiledValidator options = generated.origin().getAnnotation(CompiledValidator.class);
             try {
                 inputBackend = new BackendResolver(context).resolve(options.format(), options.backend());
@@ -114,11 +125,11 @@ final class SchemaMethodCompiler {
         }
 
         String type = parameterType.toString();
-        String value = input ? "_input" : method.getParameters().get(0).getSimpleName().toString();
+        String value = parserInput ? "parser" : input ? "_input" : method.getParameters().get(0).getSimpleName().toString();
         String strictParam = parameterCount == 2
                 ? (input ? "_strictFormat" : method.getParameters().get(1).getSimpleName().toString()) : "false";
-        String parameterDeclaration = type + " " + value + (parameterCount == 2
-                ? ", boolean " + strictParam : "");
+        String parameterDeclaration = (parserInput ? "org.sjf4j.binding.StreamingParser" : type)
+                + " " + value + (parameterCount == 2 ? ", boolean " + strictParam : "");
 
         // Each inherited type binding is an independent assertion. Compile all
         // bindings before emitting anything: a single unsupported schema means
@@ -186,7 +197,7 @@ final class SchemaMethodCompiler {
                 return null;
             }
         }
-        return new MethodPlan(kind, method, resultName, input ? inputBackend : null, streaming,
+        return new MethodPlan(kind, method, resultName, serializedInput ? inputBackend : null, streaming, parserInput,
                 kind == MethodPlan.Kind.COMPILED && !input ? SchemaValue.of(context, parameterType) : null, value, strictParam,
                 parameterDeclaration, isBoolean, isVoid, booleanLiteral,
                 bound == null ? null : bound.snapshot.selectedUri.split("#", 2)[0],
@@ -201,6 +212,7 @@ final class SchemaMethodCompiler {
         final String resultName;
         final BackendDescriptor backend;
         final InputSchemaPlan streaming;
+        final boolean streamingParser;
         final SchemaValue subject;
         final String value;
         final String strictParam;
@@ -213,13 +225,14 @@ final class SchemaMethodCompiler {
         final List<SchemaCheck> checks;
 
         MethodPlan(Kind kind, ExecutableElement method, String resultName,
-                   BackendDescriptor backend, InputSchemaPlan streaming, SchemaValue subject,
+                   BackendDescriptor backend, InputSchemaPlan streaming, boolean streamingParser, SchemaValue subject,
                    String value, String strictParam, String parameterDeclaration, boolean isBoolean,
                    boolean isVoid, String literal, String falseSchemaUri,
                    List<SchemaFallbackEmitter.Plan> bindings, List<SchemaCheck> checks) {
             this.kind = kind;
             this.backend = backend;
             this.streaming = streaming;
+            this.streamingParser = streamingParser;
             this.method = method;
             this.resultName = resultName;
             this.subject = subject;

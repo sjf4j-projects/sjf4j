@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Added streaming document validation to `@CompiledValidator` for `@Input String`, `@Input byte[]`, `Reader` and `InputStream`, with optional local materialization for compiled node checks.
+- Added streaming document validation to `@CompiledValidator` for `@Input String`, `@Input byte[]`, `Reader` and `InputStream`, with optional local materialization; `StreamingParser` overloads expose the shared validation entry point and serialized-input overloads delegate to it.
 - Add OBNT equality and hash contracts to `ExternalNode`, with configuration-aware defaults and native recursive implementations for Jackson 2/3 and Gson; cross-representation comparisons retain generic semantics.
 - Added bounded Myers array alignment as `DiffStrategy.MYERS`, and `JsonPatch.validate()` plus custom `OperationHandler.validate()` for target-independent validation.
 - Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject()`; named object reads honor explicit property codecs without changing stored-value access. ValueRaw access methods retain presence and the selected logical node kind; array elements use ordinary indexed access followed by ValueRaw conversion.
