@@ -12,6 +12,7 @@ import org.sjf4j.processor.schema.SchemaMethodCompiler.MethodPlan;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /** Coordinates method compilation and renders its resolved execution strategy. */
@@ -37,23 +38,58 @@ final class SchemaMethodGenerator {
     }
 
     void generateAll(List<ResolvedMethod> methods, GeneratedClass generated, boolean allowFallback) {
-        Set<String> parserOverloads = new HashSet<>();
+        Set<MethodKey> parserOverloads = new HashSet<>();
         for (ResolvedMethod method : methods) {
             if (!method.type().getParameterTypes().isEmpty()
                     && context.types.isStreamingParser(method.type().getParameterTypes().get(0))) {
-                parserOverloads.add(overloadKey(method));
+                parserOverloads.add(MethodKey.of(method));
             }
         }
         for (ResolvedMethod resolved : methods) {
             MethodPlan method = compiler.compile(resolved, generated, allowFallback,
-                    !parserOverloads.isEmpty() && parserOverloads.contains(overloadKey(resolved)));
+                    !parserOverloads.isEmpty() && parserOverloads.contains(MethodKey.of(resolved)));
             if (method != null) emit(method, generated);
         }
     }
 
-    private String overloadKey(ResolvedMethod method) {
-        return method.declaration().getSimpleName() + "|" + method.type().getReturnType()
-                + "|" + method.type().getParameterTypes().size();
+    /**
+     * Identifies serialized-input overloads that delegate to a StreamingParser
+     * method. The first parameter is intentionally normalized; every trailing
+     * parameter remains part of the signature.
+     */
+    private static final class MethodKey {
+        private final String name;
+        private final String returnType;
+        private final List<String> trailingParameterTypes;
+
+        private MethodKey(ResolvedMethod method) {
+            this.name = method.declaration().getSimpleName().toString();
+            this.returnType = method.type().getReturnType().toString();
+            this.trailingParameterTypes = new ArrayList<>();
+            List<? extends javax.lang.model.type.TypeMirror> parameters =
+                    method.type().getParameterTypes();
+            for (int i = 1; i < parameters.size(); i++) {
+                trailingParameterTypes.add(parameters.get(i).toString());
+            }
+        }
+
+        static MethodKey of(ResolvedMethod method) {
+            return new MethodKey(method);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof MethodKey)) return false;
+            MethodKey that = (MethodKey) other;
+            return name.equals(that.name) && returnType.equals(that.returnType)
+                    && trailingParameterTypes.equals(that.trailingParameterTypes);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(name, returnType, trailingParameterTypes);
+        }
     }
 
     private void emit(MethodPlan method, GeneratedClass generated) {
