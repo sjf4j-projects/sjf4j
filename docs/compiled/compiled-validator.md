@@ -107,9 +107,9 @@ public interface UserValidator {
 
 The `StreamingParser` overload contains the shared validation implementation.
 A serialized-input overload with the same method name, return type and
-parameter count delegates to it after creating a parser if it has no Schema
-binding of its own. An overload with a method, parameter or input-type binding
-continues to validate against its own Schema. Runtime-compiled
+trailing parameter types delegates to it after creating a parser if it has no
+Schema binding of its own. An overload with a method, parameter or input-type
+binding continues to validate against its own Schema. Runtime-compiled
 `DynamicStreamingValidator` instances generate one parser implementation per
 requested operation, with adapters for all four serialized input types.
 
