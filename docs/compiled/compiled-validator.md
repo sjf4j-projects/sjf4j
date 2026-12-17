@@ -127,10 +127,10 @@ The parser created by a serialized-input overload is closed by the validator,
 while caller-owned streams remain open. A failed assertion may stop before
 the remaining bytes are parsed.
 
-A successful call consumes one document and checks its end. Parse errors encountered during
-validation propagate as exceptions. Use unique object member names for
-parity with node validation. Direct traversal checks and counts each
-member occurrence, while materialized objects follow backend key handling.
+Parse errors encountered during validation propagate as exceptions.
+Use unique object member names for parity with node validation. Direct
+traversal checks and counts each member occurrence, while materialized
+objects follow backend key handling.
 
 | Execution | Scope |
 | --- | --- |
