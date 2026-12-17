@@ -30,8 +30,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -148,11 +148,17 @@ public class SchemaStreamingBenchmark {
         return state.dynamicStreaming.isValid(state.json);
     }
 
-    /** Real-world fixtures are prepared explicitly, never downloaded in a fork. */
+    /** Original domain-inspired fixtures are bundled as classpath resources. */
     @State(Scope.Thread)
     public static class RealWorldState {
         @Param({"stylecop", "gitpod-configuration", "ansible-meta", "openapi"})
         public String dataset;
+
+        private static InputStream resource(String path) {
+            InputStream input = SchemaStreamingBenchmark.class.getResourceAsStream(path);
+            if (input == null) throw new IllegalStateException("Missing fixture: " + path);
+            return input;
+        }
 
         private byte[][] documents;
         private SchemaPlan runtime;
@@ -163,12 +169,17 @@ public class SchemaStreamingBenchmark {
 
         @Setup(Level.Trial)
         public void setup() throws IOException {
-            Path directory = Path.of("build/performance/schema-fixtures", dataset);
-            String schema = Files.readString(directory.resolve("schema.json"));
-            documents = Files.readAllLines(directory.resolve("instances.jsonl")).stream()
-                    .filter(line -> !line.isBlank())
-                    .map(line -> line.getBytes(StandardCharsets.UTF_8))
-                    .toArray(byte[][]::new);
+            String directory = "/schema/realworld/" + dataset + "/";
+            String schema;
+            try (InputStream input = resource(directory + "schema.json")) {
+                schema = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    resource(directory + "instances.jsonl"), StandardCharsets.UTF_8))) {
+                documents = reader.lines().filter(line -> !line.isBlank())
+                        .map(line -> line.getBytes(StandardCharsets.UTF_8))
+                        .toArray(byte[][]::new);
+            }
             if (documents.length == 0) {
                 throw new IllegalStateException("Empty dataset: " + dataset);
             }
