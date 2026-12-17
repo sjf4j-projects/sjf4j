@@ -21,7 +21,6 @@ import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.schema.SchemaRegistry;
 import org.sjf4j.testbench.model.creek.ModelState;
 
-import io.github.corvusdotnet.jsonschema.JsonDocument;
 import io.github.corvusdotnet.jsonschema.Validator;
 import org.sjf4j.compiler.validator.DynamicValidator;
 
@@ -47,7 +46,7 @@ public class SchemaStreamingBenchmark {
     private static final ObjectMapper JACKSON = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
-    private static final Sjf4j SJF4J = Sjf4j.builder()
+    static final Sjf4j SJF4J = Sjf4j.builder()
             .jsonProvider(new Jackson2BinderProvider())
             .exactNumbers(true)
             .build();
@@ -107,13 +106,13 @@ public class SchemaStreamingBenchmark {
             return input;
         }
 
-        private byte[][] documents;
-        private SchemaPlan runtime;
+        byte[][] documents;
+        SchemaPlan runtime;
         private com.networknt.schema.Schema networknt;
-        private DynamicValidator compiled;
-        private DynamicStreamingValidator streaming;
+        DynamicValidator compiled;
+        DynamicStreamingValidator streaming;
         private StreamingValidator apt;
-        private Validator corvus;
+        Validator corvus;
 
         @Setup(Level.Trial)
         public void setup(ModelState modelState) throws IOException {
@@ -170,7 +169,7 @@ public class SchemaStreamingBenchmark {
                         || !compiled.isValid(node)
                         || !streaming.isValid(bytes)
                         || !apt.isValid(bytes)
-                        || !corvus.isValid(JsonDocument.parse(bytes))) {
+                        || !corvus.isValid(bytes)) {
                     throw new IllegalStateException("Invalid fixture: " + dataset + " #" + i);
                 }
             }
@@ -218,7 +217,7 @@ public class SchemaStreamingBenchmark {
     public boolean corvus(DatasetState state) {
         boolean valid = true;
         for (byte[] bytes : state.documents) {
-            valid &= state.corvus.isValid(JsonDocument.parse(bytes));
+            valid &= state.corvus.isValid(bytes);
         }
         return valid;
     }
