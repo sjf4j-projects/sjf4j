@@ -19,6 +19,7 @@ dependencies {
 
     testImplementation(platform("org.junit:junit-bom:5.10.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation(project(":sjf4j-backend-jackson2"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // Benchmark-only dependencies; never included in the published dynamic compiler jar.
