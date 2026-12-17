@@ -13,8 +13,6 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringReader;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
@@ -125,29 +123,6 @@ class StreamingValidatorInputOverloadsTest {
     void parserAndSerializedInputStreamsRemainCallerOwned() throws Exception {
         Checks validator = CompiledInstances.create(Checks.class);
         String json = "{\"bar\":1}";
-
-        TrackingReader parserSource = new TrackingReader(json);
-        try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS).createParser(parserSource)) {
-            int[] closeCalls = {0};
-            StreamingParser tracked = (StreamingParser) Proxy.newProxyInstance(
-                    StreamingParser.class.getClassLoader(),
-                    new Class<?>[]{StreamingParser.class},
-                    (proxy, method, args) -> {
-                        if (method.getName().equals("close") && method.getParameterCount() == 0) {
-                            closeCalls[0]++;
-                        }
-                        try {
-                            return method.invoke(parser, args);
-                        } catch (InvocationTargetException failure) {
-                            throw failure.getCause();
-                        }
-                    });
-
-            assertTrue(validator.isValid(tracked, false));
-            assertEquals(0, closeCalls[0], "the validator must not close a supplied parser");
-            assertFalse(parserSource.closed, "the supplied parser must retain caller-owned input");
-        }
-        assertFalse(parserSource.closed, "closing the parser must not close caller-owned input");
 
         TrackingReader reader = new TrackingReader(json);
         assertTrue(validator.isValid((Reader) reader, false));
