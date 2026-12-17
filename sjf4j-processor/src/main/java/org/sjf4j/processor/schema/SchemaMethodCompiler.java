@@ -147,7 +147,7 @@ final class SchemaMethodCompiler {
             for (int i = 0; i < plans.size(); i++) {
                 SchemaFallbackEmitter.Plan plan = plans.get(i);
                 SchemaCompiler compiler = new SchemaCompiler(context, metadata, input,
-                        input && allowFallback && plans.size() == 1);
+                        input && allowFallback && plans.size() == 1, isBoolean);
                 SchemaCheck compiled = compiler.compileRoot(input ? context.types.objectType() : parameterType, plan.snapshot);
                 if (compiled == null || compiled.hasFallback()) {
                     fallbackReason = "schema binding " + bindings.get(i).ownerName
@@ -191,7 +191,7 @@ final class SchemaMethodCompiler {
         if (input && !fallback) {
             SchemaCheck root = directBindings.size() == 1 ? directBindings.get(0) : new SchemaCheck.AllCheck(directBindings);
             try {
-                streaming = new InputSchemaPlan(root, plans.get(0).snapshot.selectedUri);
+                streaming = new InputSchemaPlan(root, plans.get(0).snapshot.selectedUri, isBoolean);
             } catch (IllegalArgumentException e) {
                 fail(generated, method, e.getMessage());
                 return null;

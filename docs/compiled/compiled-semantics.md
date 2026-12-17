@@ -874,18 +874,29 @@ complete the document. Caller-owned sources stay open.
 
 | ID | Serialized input validation | Mode and boundary |
 | --- | --- | --- |
-| V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Standalone scalar `const`/`enum` compare typed reads directly; numeric checks use exact reads. |
+| V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Standalone scalar `const`/`enum` and boolean scalar literal intersections compare typed reads directly; numeric checks use exact reads. |
 | V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Only required and dependency names need presence bits. |
 | V03 | Array bounds, prefix and suffix | D/Y one pass with per-item child plans. |
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
 | V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E, except V12. |
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
 | V07 | Bound references | D/Y inline acyclic targets. Recursive edges use a boolean helper that consumes one pending value and forwards strictFormat. Reject non-progressing helper cycles. |
-| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04. |
+| V08 | anyOf / oneOf | Y select a unique candidate by recursively inferred token shape, including compatible sibling assertions in boolean methods. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04. |
 | V09 | Compatible allOf branches and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
 | V10 | Static evaluated coverage, including nested references and allOf | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. For competing patterns, Y select applicable checks and F read only the selected member with fallback enabled. |
 | V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
 | V12 | Dynamic evaluated coverage inside a boolean or throwing document method | With fallback enabled and a single binding without dynamic references, F evaluate the complete local subschema using its cached registry plan. Throwing validation can recover diagnostics on failure by reevaluating the same node at its enclosing instance path. Outer coverage is never inferred from this predicate. Aggregated diagnostics and dynamic reference contexts use V05. |
+
+Boolean compiled methods can normalize same-instance type intersections,
+compatible string lengths and numeric bounds across conjunctions. Serialized
+boolean methods also intersect scalar const/enum candidates and filter them
+by explicit type; arbitrary Java node representations retain their original
+literal predicates. Throwing methods retain the original assertion locations.
+Type-domain inference tracks integer separately from non-integral number
+until token dispatch (both are NUMBER tokens); a shape-specific assertion
+alone never excludes other shapes. A unique container candidate can read
+directly; overlapping candidates retain the complete original predicate and
+oneOf still requires exactly one match.
 
 The input contract assumes unique member names for node equivalence.
 `InputValidatorProcessorTest` checks these boundaries in generated source

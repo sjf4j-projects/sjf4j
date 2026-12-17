@@ -29,24 +29,26 @@ final class InputSchemaPlan {
     InputSchemaPlan pattern;
     boolean patternMembers;
     private final Map<SchemaCheck, InputSchemaPlan> references;
+    private final boolean normalizeAssertions;
     InputSchemaPlan target;
     Map<InputSchemaPlan, EnumSet<JsonType>> dispatch;
     boolean scalarPredicate;
     boolean materialize;
     String obstacle;
 
-    InputSchemaPlan(SchemaCheck check, String uri) {
-        this(check, uri, new IdentityHashMap<>());
+    InputSchemaPlan(SchemaCheck check, String uri, boolean normalizeAssertions) {
+        this(check, uri, new IdentityHashMap<>(), normalizeAssertions);
     }
 
-    private InputSchemaPlan(SchemaCheck check, String uri, Map<SchemaCheck, InputSchemaPlan> references) {
+    private InputSchemaPlan(SchemaCheck check, String uri, Map<SchemaCheck, InputSchemaPlan> references, boolean normalizeAssertions) {
         this.check = check;
+        this.normalizeAssertions = normalizeAssertions;
         this.references = references;
         if (check.kind == SchemaCheck.Kind.REFERENCE) {
             SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
             // Only recursive edges survive SchemaCompiler's static inlining.
             references.put(ref, this);
-            target = new InputSchemaPlan(checkedTarget(ref), ref.uri, references);
+            target = new InputSchemaPlan(checkedTarget(ref), ref.uri, references, normalizeAssertions);
             obstacle = target.obstacle;
             return;
         }
@@ -55,6 +57,7 @@ final class InputSchemaPlan {
                     : ((SchemaCheck.GenericOneOfCheck) check).branches, uri);
             return;
         }
+        if (normalizeAssertions && siblingChoice(uri)) return;
         collect(check, uri);
         if (materialize && shapes(check).stream().allMatch(JsonType::isValue)) {
             // The original predicate can evaluate all siblings on the same scalar.
@@ -172,7 +175,8 @@ final class InputSchemaPlan {
         if (check == null) return null;
         InputSchemaPlan bound = references.get(check);
         if (bound != null) return bound;
-        InputSchemaPlan child = new InputSchemaPlan(check, SchemaCompiler.keywordUri(uri, keyword), references);
+        InputSchemaPlan child = new InputSchemaPlan(normalizeAssertions ? SchemaAssertions.normalize(check, true) : check,
+                SchemaCompiler.keywordUri(uri, keyword), references, normalizeAssertions);
         // A child boundary never forces the parent to buffer its siblings.
         if (obstacle == null) obstacle = child.obstacle;
         return child;
@@ -225,61 +229,76 @@ final class InputSchemaPlan {
         return false;
     }
 
+    // Distribute same-instance siblings only when they remove container
+    // ambiguity. Scalar overlaps still evaluate the original complete predicate.
+    private boolean siblingChoice(String uri) {
+        if (check.kind != SchemaCheck.Kind.ALL && check.kind != SchemaCheck.Kind.ALL_OF) return false;
+        List<SchemaCheck> shared = new ArrayList<>();
+        SchemaAssertions.flatten(check, shared);
+        SchemaCheck choice = null;
+        for (SchemaCheck part : shared) {
+            if (part.kind == SchemaCheck.Kind.ANY_OF || part.kind == SchemaCheck.Kind.GENERIC_ONE_OF) {
+                if (choice != null) return false;
+                choice = part;
+            }
+        }
+        if (choice == null || shared.size() < 2) return false;
+        shared.remove(choice);
+        EnumSet<JsonType> allowed = shapes(new SchemaCheck.AllCheck(shared));
+        List<SchemaCheck> branches = choice.kind == SchemaCheck.Kind.ANY_OF
+                ? ((SchemaCheck.ApplicatorCheck) choice).branches : ((SchemaCheck.GenericOneOfCheck) choice).branches;
+        EnumSet<JsonType> seen = EnumSet.noneOf(JsonType.class);
+        for (SchemaCheck branch : branches) {
+            EnumSet<JsonType> types = shapes(branch);
+            types.retainAll(allowed);
+            for (JsonType type : types) {
+                if (!seen.add(type) && !type.isValue()) return false;
+            }
+        }
+        // Conjoining each candidate with the shared siblings is valid for
+        // both anyOf and oneOf. A false sibling makes every candidate false.
+        List<SchemaCheck> combined = new ArrayList<>();
+        for (SchemaCheck branch : branches) {
+            List<SchemaCheck> parts = new ArrayList<>(shared);
+            parts.add(branch);
+            combined.add(SchemaAssertions.normalize(new SchemaCheck.AllCheck(parts), true));
+        }
+        choices(combined, uri, choice.diagnostic);
+        return true;
+    }
+
     // A container needs a unique candidate before consumption. Overlapping
     // scalar candidates reuse the original anyOf/oneOf predicate on one read.
     private void choices(List<SchemaCheck> branches, String uri) {
-        Map<SchemaCheck, EnumSet<JsonType>> candidates = new LinkedHashMap<>();
+        choices(branches, uri, check.diagnostic);
+    }
+
+    private void choices(List<SchemaCheck> branches, String uri, SchemaCheck.Diagnostic diagnostic) {
+        List<EnumSet<JsonType>> candidates = new ArrayList<>();
         EnumSet<JsonType> seen = EnumSet.noneOf(JsonType.class);
         EnumSet<JsonType> overlap = EnumSet.noneOf(JsonType.class);
         for (SchemaCheck branch : branches) {
             EnumSet<JsonType> types = shapes(branch);
-            candidates.put(branch, types);
+            candidates.add(types);
             for (JsonType type : types) if (!seen.add(type)) overlap.add(type);
         }
         if (overlap.contains(JsonType.OBJECT) || overlap.contains(JsonType.ARRAY)) {
-            buffer(check.diagnostic, uri, check.diagnostic.keyword);
+            buffer(diagnostic, uri, diagnostic.keyword);
             return;
         }
         dispatch = new LinkedHashMap<>();
-        int index = 0;
-        for (Map.Entry<SchemaCheck, EnumSet<JsonType>> entry : candidates.entrySet()) {
-            EnumSet<JsonType> types = entry.getValue();
+        for (int i = 0; i < branches.size(); i++) {
+            EnumSet<JsonType> types = candidates.get(i);
             types.removeAll(overlap);
             if (!types.isEmpty()) {
-                dispatch.put(child(entry.getKey(), uri, check.diagnostic.keyword + "/" + index), types);
+                dispatch.put(child(branches.get(i), uri, diagnostic.keyword + "/" + i), types);
             }
-            index++;
         }
         if (!overlap.isEmpty()) dispatch.put(null, overlap);
     }
 
-    /** Only explicit exclusions narrow the set. Shape-specific keywords are conditional. */
     static EnumSet<JsonType> shapes(SchemaCheck check) {
-        EnumSet<JsonType> types = EnumSet.noneOf(JsonType.class);
-        switch (check.kind) {
-            case REJECT:
-                return types;
-            case REFERENCE:
-                return shapes(checkedTarget((SchemaCheck.ReferenceCheck) check));
-            case TYPE:
-                for (String name : ((SchemaCheck.TypeCheck) check).types) {
-                    JsonType type = JsonType.ofSchema(name);
-                    types.add(type == JsonType.INTEGER ? JsonType.NUMBER : type);
-                }
-                return types;
-            case LITERAL:
-                for (Object value : ((SchemaCheck.LiteralCheck) check).values) types.add(JsonType.of(value));
-                return types;
-            default:
-                types.addAll(EnumSet.of(JsonType.OBJECT, JsonType.ARRAY, JsonType.STRING,
-                        JsonType.NUMBER, JsonType.BOOLEAN, JsonType.NULL));
-                if (check.kind == SchemaCheck.Kind.ALL || check.kind == SchemaCheck.Kind.ALL_OF) {
-                    List<SchemaCheck> parts = check.kind == SchemaCheck.Kind.ALL
-                            ? ((SchemaCheck.AllCheck) check).checks : ((SchemaCheck.ApplicatorCheck) check).branches;
-                    for (SchemaCheck part : parts) types.retainAll(shapes(part));
-                }
-                return types;
-        }
+        return SchemaTypeDomain.shapes(check);
     }
 
     private void collect(SchemaCheck part, String uri) {

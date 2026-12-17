@@ -79,11 +79,13 @@ final class SchemaCompiler {
     }
 
     private final boolean input;
+    private final boolean normalizeAssertions;
     private final boolean localCoverageFallback;
 
     SchemaCompiler(CompilationContext context, CompiledMetadata metadata,
-                   boolean input, boolean localCoverageFallback) {
+                   boolean input, boolean localCoverageFallback, boolean normalizeAssertions) {
         this.input = input;
+        this.normalizeAssertions = normalizeAssertions;
         this.localCoverageFallback = localCoverageFallback;
         this.context = context;
         this.metadata = metadata;
@@ -130,7 +132,8 @@ final class SchemaCompiler {
             if ((compiled == null || compiled.hasFallback()) && fallbackReason == null) {
                 unsupported("schema at " + uri + " cannot be fully compiled with this Java value projection");
             }
-            return compiled;
+            return normalizeAssertions && compiled != null && !compiled.hasFallback() && value.externalAdapter == null
+                    ? SchemaAssertions.normalize(compiled, input) : compiled;
         } finally {
             leaveScope(entered);
         }

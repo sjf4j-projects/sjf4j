@@ -268,6 +268,82 @@ class InputValidatorProcessorTest {
     }
 
     @Test
+    void fusesSameInstanceScalarAssertions() throws Exception {
+        String numeric = """
+                {"allOf":[{"type":"number","minimum":1,"maximum":10},
+                          {"type":"integer","exclusiveMinimum":2,"exclusiveMaximum":8}]}
+                """;
+        String text = """
+                {"allOf":[{"minLength":2,"maxLength":8},{"minLength":3,"maxLength":4}]}
+                """;
+        String literal = """
+                {"type":"integer","enum":[1,2.0,3.5,"x"],"allOf":[{"enum":[2,3.5,"x"]}]}
+                """;
+        try (Fixture f = compile(false, schema(numeric) + "boolean valid(@Input String s);"
+                + schema(text) + "boolean text(@Input String s);"
+                + schema(literal) + "boolean literal(@Input String s);")) {
+            assertFalse(f.source.contains("Object raw"), f.source);
+            assertFalse(f.source.contains("org.sjf4j.Nodes.equals("), f.source);
+            assertTrue(f.valid("3.0"));
+            assertFalse(f.valid("2"));
+            assertFalse(f.valid("8"));
+            assertFalse(f.valid("3.1"));
+            assertFalse(f.valid("\"3\""));
+            assertTrue(f.call("text", "\"abc\""));
+            assertFalse(f.call("text", "\"ab\""));
+            assertFalse(f.call("text", "\"abcde\""));
+            assertTrue(f.call("text", "123"));
+            assertTrue(f.call("literal", "2.00"));
+            assertFalse(f.call("literal", "3.5"));
+            assertFalse(f.call("literal", "\"x\""));
+            assertFalse(f.call("literal", "1"));
+        }
+        // requireValid keeps the original failing keyword location.
+        try (Fixture f = compile(true, schema(numeric) + "void check(Reader reader);")) {
+            ValidationException e = assertThrows(ValidationException.class,
+                    () -> f.call("check", Reader.class, new StringReader("2")));
+            assertEquals("/allOf/1/exclusiveMinimum", e.getResult().getLastError().getKeywordPs().rootedPointerExpr());
+        }
+    }
+
+    @Test
+    void dispatchesNestedApplicatorsWithSharedAssertions() throws Exception {
+        String choice = """
+                {"type":["object","array"],
+                 "anyOf":[{"anyOf":[{"type":"object","required":["id"]},{"type":"string"}]},
+                          {"type":"array","minItems":1},{"type":"number"}]}
+                """;
+        String one = """
+                {"type":"array","minItems":2,
+                 "oneOf":[{"type":"array","maxItems":3},{"type":"object"},{"type":"string"}]}
+                """;
+        try (Fixture f = compile(false, schema(choice) + "boolean valid(@Input String s);"
+                + schema(one) + "boolean one(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{\"id\":1}"));
+            assertTrue(f.valid("[1]"));
+            assertFalse(f.valid("{}"));
+            assertFalse(f.valid("[]"));
+            assertFalse(f.valid("\"x\""));
+            assertFalse(f.valid("1"));
+            assertTrue(f.call("one", "[1,2]"));
+            assertFalse(f.call("one", "[1]"));
+            assertFalse(f.call("one", "[1,2,3,4]"));
+        }
+        String overlap = """
+                {"type":"number","minimum":0,
+                 "oneOf":[{"type":"integer"},{"type":"number","maximum":2}]}
+                """;
+        try (Fixture f = compile(false, schema(overlap) + "boolean valid(@Input String s);")) {
+            assertFalse(f.valid("1.0"));
+            assertTrue(f.valid("1.5"));
+            assertTrue(f.valid("3"));
+            assertFalse(f.valid("-3"));
+            assertFalse(f.valid("3.5"));
+        }
+    }
+
+    @Test
     void overlappingObjectBranchesRequireOnlyAnItemRead() throws Exception {
         String schema = """
                 {"items":{"anyOf":[{"required":["left"]},{"required":["right"]}]}}
