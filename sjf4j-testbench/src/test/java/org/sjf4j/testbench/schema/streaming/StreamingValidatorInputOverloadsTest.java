@@ -5,6 +5,7 @@ import org.sjf4j.CompiledInstances;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.backend.jackson2.binding.Jackson2Parser;
 import org.sjf4j.annotation.Input;
 import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
@@ -127,7 +128,9 @@ class StreamingValidatorInputOverloadsTest {
         TrackingReader parserSource = new TrackingReader(json);
         try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS).createParser(parserSource)) {
             assertTrue(validator.isValid(parser, false));
-            assertFalse(parserSource.closed, "the validator must not close a supplied parser");
+            assertFalse(((Jackson2Parser) parser).nativeParser().isClosed(),
+                    "the validator must not close a supplied parser");
+            assertFalse(parserSource.closed, "the supplied parser must retain caller-owned input");
         }
         assertFalse(parserSource.closed, "closing the parser must not close caller-owned input");
 
