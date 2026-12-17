@@ -56,6 +56,8 @@ class StreamingValidatorBackendTest {
         @ValidJsonSchema(CONTAINS) boolean contains(@Input String input);
         @ValidJsonSchema("{\"type\":\"string\",\"format\":\"date\"}")
         boolean format(@Input String input, boolean strictFormat);
+        @ValidJsonSchema("{\"enum\":[null,false,true,\"ok\",1.00000000000000001,9223372036854775808]}")
+        boolean literal(@Input String input);
         @ValidJsonSchema("true") boolean any(@Input String input);
     }
 
@@ -102,6 +104,13 @@ class StreamingValidatorBackendTest {
             assertTrue(validator.format("\"invalid\"", false), backend);
             assertFalse(validator.format("\"invalid\"", true), backend);
             assertTrue(validator.format("\"2024-02-29\"", true), backend);
+            for (String literal : List.of("null", "false", "true", "\"o\\u006b\"", "1.000000000000000010",
+                    "9223372036854775808")) {
+                assertTrue(validator.literal(literal), backend + " / " + literal);
+            }
+            for (String literal : List.of("\"false\"", "[]", "1.0", "9223372036854775809")) {
+                assertFalse(validator.literal(literal), backend + " / " + literal);
+            }
             assertTrue(validator.any("null"), backend);
         }
     }

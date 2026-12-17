@@ -90,9 +90,60 @@ class InputValidatorProcessorTest {
             assertTrue(f.call("presence", "{\"unknown\":[{},[1]],\"k\":null}"));
             assertTrue(f.call("presence", "false"));
             assertFalse(f.call("presence", "{}"));
+            assertTrue(f.source.contains("= FormatValidator.of(\"email\");"), f.source);
+            assertTrue(f.source.contains("&& !FORMAT.validate("), f.source);
             var format = f.impl.getClass().getMethod("format", String.class, boolean.class);
             assertEquals(true, format.invoke(f.impl, "\"bad\"", false));
             assertEquals(false, format.invoke(f.impl, "\"bad\"", true));
+        }
+    }
+
+    @Test
+    void cachesRepeatedFormatChecksWithoutShadowingParameters() throws Exception {
+        String schema = """
+                {"properties":{"a":{"format":"email"},"b":{"format":"email"}}}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(java.util.Map<String,String> FORMAT, boolean strict);")) {
+            String initializer = "FormatValidator.of(\"email\")";
+            int index = f.source.indexOf(initializer);
+            assertTrue(index >= 0, f.source);
+            assertEquals(index, f.source.lastIndexOf(initializer), f.source);
+            var valid = f.impl.getClass().getMethod("valid", Map.class, boolean.class);
+            assertEquals(true, valid.invoke(f.impl, Map.of("a", "bad", "b", "bad"), false));
+            assertEquals(false, valid.invoke(f.impl, Map.of("a", "bad"), true));
+            assertEquals(false, valid.invoke(f.impl, Map.of("b", "bad"), true));
+            assertEquals(true, valid.invoke(f.impl, Map.of("a", "a@example.com", "b", "b@example.com"), true));
+        }
+    }
+
+    @Test
+    void comparesScalarLiteralsWithTypedReadsAndPreservesFailures() throws Exception {
+        String longLiteral = "a".repeat(7000);
+        try (Fixture f = compile(false, schema("{\"enum\":[null,false,\"ok\",1.00000000000000001]}")
+                + "boolean valid(@Input String s);"
+                + schema("{\"const\":\"" + longLiteral + "\"}") + "boolean longLiteral(@Input String s);"
+                + schema("{\"items\":{\"const\":false}}") + "void check(@Input String s);")) {
+            assertTrue(f.source.contains("parser.readIfNull();"), f.source);
+            assertTrue(f.source.contains("parser.readBooleanValue()"), f.source);
+            assertTrue(f.source.contains("parser.readString()"), f.source);
+            assertTrue(f.source.contains("parser.readNumberExact()"), f.source);
+            assertFalse(f.source.contains("Nodes.equals("), f.source);
+            assertTrue(f.source.contains("private static final String STRING_LITERAL = new StringBuilder("));
+            assertTrue(f.call("longLiteral", "\"" + longLiteral + "\""));
+            assertFalse(f.call("longLiteral", "\"" + longLiteral + "b\""));
+
+            for (String input : new String[]{"null", "false", "\"o\\u006b\"", "1.000000000000000010"}) {
+                assertTrue(f.valid(input), input);
+            }
+            for (String input : new String[]{"true", "\"false\"", "[]", "{}", "1.0"}) {
+                assertFalse(f.valid(input), input);
+            }
+            assertThrows(BindingException.class, () -> f.valid("false true"));
+            assertThrows(BindingException.class, () -> f.call("check", "[\"\\q\"]"));
+            ValidationException failure = assertThrows(ValidationException.class, () -> f.call("check", "[false,true]"));
+            ValidationResult.Detail detail = failure.getResult().getLastError();
+            assertEquals("/1", detail.getInstancePs().rootedPointerExpr());
+            assertEquals("/items/const", detail.getKeywordPs().rootedPointerExpr());
         }
     }
 

@@ -75,6 +75,10 @@ final class InputSchemaEmitter {
             dispatch(plan);
             return;
         }
+        if (plan.check.kind == SchemaCheck.Kind.LITERAL && !plan.materialize && !plan.literal.values.isEmpty()) {
+            scalarLiteral(plan.literal);
+            return;
+        }
         if (plan.materialize || plan.literal != null || plan.scalarPredicate) {
             if (!plan.materialize) {
                 SchemaCheck.Diagnostic guard = plan.type != null ? plan.type.diagnostic
@@ -152,6 +156,63 @@ final class InputSchemaEmitter {
         String raw = locals.newName("raw");
         line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
         append(nodes.emitRoot(plan.check, SchemaValue.dynamic(), raw, strict, failure));
+    }
+
+    private void scalarLiteral(SchemaCheck.LiteralCheck literal) {
+        Map<JsonType, List<Object>> candidates = new LinkedHashMap<>();
+        for (Object value : literal.values) {
+            candidates.computeIfAbsent(JsonType.of(value), ignored -> new ArrayList<>()).add(value);
+        }
+
+        String type = locals.newName("type");
+        line("org.sjf4j.JsonType " + type + " = parser.peek();");
+        String branch = "if";
+        for (Map.Entry<JsonType, List<Object>> entry : candidates.entrySet()) {
+            JsonType shape = entry.getKey();
+            open(branch + " (" + type + " == org.sjf4j.JsonType." + shape.name() + ")");
+            compareScalarLiteral(shape, entry.getValue(), literal.diagnostic);
+            close();
+            branch = "else if";
+        }
+        open("else");
+        // Match the generic predicate's parsing errors for unexpected scalar input.
+        line("if (" + type + ".isValue()) parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+        line(fail(literal.diagnostic));
+        close();
+    }
+
+    private void compareScalarLiteral(JsonType shape, List<Object> candidates, SchemaCheck.Diagnostic diagnostic) {
+        switch (shape) {
+            case NULL:
+                line("parser.readIfNull();");
+                return;
+            case BOOLEAN:
+                if (candidates.contains(Boolean.TRUE) && candidates.contains(Boolean.FALSE)) {
+                    line("parser.readBooleanValue();");
+                } else {
+                    String mismatch = Boolean.TRUE.equals(candidates.get(0)) ? "!" : "";
+                    line("if (" + mismatch + "parser.readBooleanValue()) " + fail(diagnostic));
+                }
+                return;
+            case STRING:
+            case NUMBER:
+                String value = locals.newName("value");
+                line((shape == JsonType.STRING ? "String " : "Number ") + value
+                        + " = parser." + (shape == JsonType.STRING ? "readString" : "readNumberExact") + "();");
+                StringJoiner mismatches = new StringJoiner(" && ");
+                for (Object candidate : candidates) {
+                    if (shape == JsonType.STRING) {
+                        mismatches.add("!" + nodes.stringLiteralRef((String) candidate) + ".equals(" + value + ")");
+                    } else {
+                        mismatches.add("org.sjf4j.util.Numbers.compare(" + nodes.decimalConstantRef((Number) candidate)
+                                + ", " + value + ") != 0");
+                    }
+                }
+                line("if (" + mismatches + ") " + fail(diagnostic));
+                return;
+            default:
+                throw new IllegalStateException("Unexpected literal shape: " + shape);
+        }
     }
 
     private void emitShape(InputSchemaPlan plan, JsonType shape, boolean integer) {

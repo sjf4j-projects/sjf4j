@@ -861,6 +861,8 @@ plans contribute once.
 Coverage describes successful branches; their assertions remain intact. Local
 additionalProperties/items boundaries are never expanded by projected coverage.
 Unproved cross-schema coverage in node validation retains whole-method fallback. The serialized-input exceptions are listed below. Mandatory format assertions continue to fall back.
+Compiled string checks resolve each format validator once per emitted schema
+binding and invoke it only when `strictFormat` is enabled.
 
 Serialized input uses the same parameter rules as input Navigator. Only
 document methods resolve a backend. The processor groups compiled checks
@@ -870,7 +872,7 @@ complete the document. Caller-owned sources stay open.
 
 | ID | Serialized input validation | Mode and boundary |
 | --- | --- | --- |
-| V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Exact numeric reads for integer and numeric predicates. |
+| V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Standalone scalar `const`/`enum` compare typed reads directly; numeric checks use exact reads. |
 | V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Only required and dependency names need presence bits. |
 | V03 | Array bounds, prefix and suffix | D/Y one pass with per-item child plans. |
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |

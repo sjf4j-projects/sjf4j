@@ -30,6 +30,7 @@ final class SchemaEmitter {
     SchemaFallbackEmitter.Plan inputFallback;
     private final String helperPrefix;
     private final String engine;
+    private final NameAllocator methodLocals;
     private NameAllocator locals;
     // Reuse the caller's scratch Access in applicator predicates. Snapshot
     // each selected kind before nested reads can overwrite the holder.
@@ -37,7 +38,9 @@ final class SchemaEmitter {
     private String access;
     private Map<String, String> rawKinds = new LinkedHashMap<String, String>();
     private static final String DEFAULT_CONFIG = "org.sjf4j.NodeConfig.DEFAULT";
+    private static final int STRING_LITERAL_CHUNK = 6000;
     private final Map<String, String> decimalConstants = new LinkedHashMap<String, String>();
+    private final Map<String, String> formatConstants = new LinkedHashMap<>();
     private int helperCount;
     private final Map<TypeKind, String> uniqueArrayHelpers = new LinkedHashMap<TypeKind, String>();
     private final Map<String, String> failureHelpers = new LinkedHashMap<String, String>();
@@ -50,6 +53,7 @@ final class SchemaEmitter {
         this.engine = engine;
         this.generated = generated;
         this.helperPrefix = helperPrefix;
+        this.methodLocals = locals;
         this.locals = locals;
     }
 
@@ -1136,15 +1140,9 @@ final class SchemaEmitter {
                         + " && !org.sjf4j.schema.FormatValidator.validateUri(" + expression
                         + ", " + "uri".equals(check.format) + ")) "
                         + fail(onFailure, check.formatDiagnostic));
-            } else if ("regex".equals(check.format)) {
-                String holder = generated.names().field("REGEX_FORMAT");
-                generated.addMemberGroup(out -> out.line("private static final org.sjf4j.schema.FormatValidator "
-                        + holder + " = org.sjf4j.schema.FormatValidator.of(\"regex\", " + engine + ");"));
-                lines.add("if (" + strictFormat + " && !" + holder + ".validate(" + text + ")) "
-                        + fail(onFailure, check.formatDiagnostic));
             } else {
-                lines.add("if (" + strictFormat + " && !org.sjf4j.schema.FormatValidator.of("
-                        + literal(check.format) + ").validate(" + text + ")) "
+                String holder = formatConstants.computeIfAbsent(check.format, this::emitFormatConstant);
+                lines.add("if (" + strictFormat + " && !" + holder + ".validate(" + text + ")) "
                         + fail(onFailure, check.formatDiagnostic));
             }
         }
@@ -1158,6 +1156,20 @@ final class SchemaEmitter {
             if (condition.length() == 0) lines.add(fail(onFailure, check.enumDiagnostic));
             else lines.add("if (" + condition + ") " + fail(onFailure, check.enumDiagnostic));
         }
+    }
+
+    private String emitFormatConstant(String format) {
+        boolean regex = "regex".equals(format);
+        String hint = regex ? "REGEX_FORMAT" : "FORMAT";
+        String field = generated.names().field(hint);
+        while (methodLocals.isUsed(field) || locals.isUsed(field)) field = generated.names().field(hint);
+        methodLocals.reserve(field);
+        locals.reserve(field);
+        String holder = field;
+        String arguments = literal(format) + (regex ? ", " + engine : "");
+        generated.addMemberGroup(out -> out.line("private static final org.sjf4j.schema.FormatValidator "
+                + holder + " = org.sjf4j.schema.FormatValidator.of(" + arguments + ");"));
+        return holder;
     }
 
     private void emitNumber(List<String> lines, SchemaCheck.NumberCheck check,
@@ -1251,7 +1263,7 @@ final class SchemaEmitter {
     }
 
     /** Reuse decimal constants across checks in one generated validator method. */
-    private String decimalConstantRef(Number number) {
+    String decimalConstantRef(Number number) {
         String expression = decimalConstant(number);
         if (expression.equals("java.math.BigDecimal.ZERO")
                 || expression.equals("java.math.BigDecimal.ONE")) return expression;
@@ -1262,6 +1274,14 @@ final class SchemaEmitter {
         decimalConstants.put(key, field);
         generated.addMemberGroup(out -> out.line("private static final java.math.BigDecimal "
                 + field + " = " + expression + ";"));
+        return field;
+    }
+
+    String stringLiteralRef(String value) {
+        String expression = javaLiteral(value);
+        if (value.length() <= STRING_LITERAL_CHUNK) return expression;
+        String field = generated.names().field("STRING_LITERAL");
+        generated.addMemberGroup(out -> out.line("private static final String " + field + " = " + expression + ";"));
         return field;
     }
 
@@ -1588,7 +1608,7 @@ final class SchemaEmitter {
 
     static String javaLiteral(String value) {
         StringBuilder sb = new StringBuilder();
-        int limit = 6000;
+        int limit = STRING_LITERAL_CHUNK;
         boolean longValue = value.length() > limit;
         if (longValue) sb.append("new StringBuilder(").append(value.length()).append(")");
         for (int start = 0; start < value.length(); start += limit) {
