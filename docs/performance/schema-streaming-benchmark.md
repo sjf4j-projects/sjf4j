@@ -31,3 +31,18 @@ bash scripts/benchmark-schema-streaming.sh full
 Smoke verifies all 30 cases. Quick is diagnostic; Full uses the fastest two
 of three fork means for latency and untrimmed allocation. Results are reported
 per dataset in µs/op and B/op; an operation is a complete dataset pass.
+
+Corvus uses its direct `Validator.isValid(byte[])` API, which reuses parsing buffers.
+
+For diagnostic parsing and validation breakdown (not part of the regular workflow):
+
+```bash
+./gradlew :sjf4j-testbench:jmhJar
+java -jar sjf4j-testbench/build/libs/*-jmh.jar '.*SchemaValidationBreakdownBenchmark.*' -p dataset=stylecop,openapi -prof gc
+```
+
+The diagnostic compares standalone parsing, pre-parsed validation, explicit
+parse + validation, and direct byte validation. Each operation processes the
+whole dataset. Pre-parsed documents are prepared outside measurement. Direct
+Corvus parsing uses reusable buffers, so its cost cannot be inferred by simply
+subtracting standalone parse timings.
