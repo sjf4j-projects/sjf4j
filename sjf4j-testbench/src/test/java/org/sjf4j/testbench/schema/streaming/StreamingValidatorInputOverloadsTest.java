@@ -29,6 +29,34 @@ class StreamingValidatorInputOverloadsTest {
             }
             """;
 
+    private static final class TrackingReader extends StringReader {
+        private boolean closed;
+
+        TrackingReader(String value) {
+            super(value);
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+            super.close();
+        }
+    }
+
+    private static final class TrackingInputStream extends ByteArrayInputStream {
+        private boolean closed;
+
+        TrackingInputStream(byte[] value) {
+            super(value);
+        }
+
+        @Override
+        public void close() throws java.io.IOException {
+            closed = true;
+            super.close();
+        }
+    }
+
     @CompiledValidator(fallback = false)
     public interface Checks {
         @ValidJsonSchema(SCHEMA)
@@ -89,6 +117,27 @@ class StreamingValidatorInputOverloadsTest {
         assertFalse(validator.isValid("1".getBytes(StandardCharsets.UTF_8)));
         assertTrue(validator.isValid(new TextReader("\"text\"")));
         assertFalse(validator.isValid(new TextReader("1")));
+    }
+
+    @Test
+    void parserAndSerializedInputStreamsRemainCallerOwned() throws Exception {
+        Checks validator = CompiledInstances.create(Checks.class);
+        String json = "{\\"bar\\":1}";
+
+        TrackingReader parserSource = new TrackingReader(json);
+        try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS).createParser(parserSource)) {
+            assertTrue(validator.isValid(parser, false));
+            assertFalse(parserSource.closed, "the validator must not close a supplied parser");
+        }
+        assertFalse(parserSource.closed, "closing the parser must not close caller-owned input");
+
+        TrackingReader reader = new TrackingReader(json);
+        assertTrue(validator.isValid((Reader) reader, false));
+        assertFalse(reader.closed, "the validator must not close a caller-owned Reader");
+
+        TrackingInputStream input = new TrackingInputStream(json.getBytes(StandardCharsets.UTF_8));
+        assertTrue(validator.isValid((InputStream) input, false));
+        assertFalse(input.closed, "the validator must not close a caller-owned InputStream");
     }
 
     @Test
