@@ -83,7 +83,7 @@ public class SchemaStreamingBenchmark {
         networknt.initializeValidators();
         streaming = CompiledInstances.create(StreamingValidator.class);
         dynamicStreaming = DynamicCompiler.compileStreamingValidator(
-                schema, null, SchemaDialect.DRAFT_2020_12, Backend.JACKSON2, true);
+                schema, "", SchemaDialect.DRAFT_2020_12, Backend.JACKSON2, true);
 
         TestModel model = modelState.model;
         json = JACKSON.writeValueAsBytes(model);
