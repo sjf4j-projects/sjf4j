@@ -229,3 +229,33 @@ report and runner metadata as an artifact.
 - For regression claims, rerun baseline and candidate with the same fixture,
   JDK, JMH profile and comparable hardware; inspect per-fork latency and
   allocation as well as the aggregate score.
+
+
+## Real-world datasets
+
+The same `SchemaStreamingBenchmark` also includes four real-world datasets from
+[sourcemeta-research/jsonschema-benchmark](https://github.com/sourcemeta-research/jsonschema-benchmark/tree/4e25ddef8a72527defc24eb939af0e2b5f362023/schemas).
+The preparation script pins that revision and caches the original schema and
+JSONL files under `build/performance/schema-fixtures`. The data is not
+redistributed in this repository. No fixture download occurs inside JMH.
+
+| Dataset | Dialect |
+|---|---|
+| stylecop | Draft 7 |
+| gitpod-configuration | Draft 7 |
+| ansible-meta | Draft 7 |
+| openapi | Draft 2020-12 |
+
+Run `bash scripts/benchmark-schema-streaming.sh quick` from the repository
+root (JDK 25). The script prepares the fixtures and runs the existing four
+Creek cases plus 20 real-world cases. For direct JMH invocation, first run
+`bash scripts/prepare-schema-fixtures.sh`.
+
+Real-world methods compare NetworkNT, Corvus Java 0.1.6, SJF4J Runtime,
+Dynamic Compiled Node, and Dynamic Compiled Streaming. All consume the same
+UTF-8 bytes, and each operation parses and validates every instance in the
+selected dataset. Schema compilation and fixture verification are outside
+measurement. Both dynamic SJF4J validators permit fallback. The existing
+Creek APT comparison is retained unchanged; the external datasets use
+runtime compilation to avoid requiring external fixtures during ordinary builds.
+Results are reported separately per dataset, not compared across datasets.
