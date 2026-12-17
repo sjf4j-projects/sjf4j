@@ -2,12 +2,19 @@ package org.sjf4j.compiler;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.annotation.Backend;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.annotation.schema.ValidJsonSchema;
+import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.compiler.validator.DynamicValidator;
+import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.schema.ValidationException;
 
 import java.io.ByteArrayInputStream;
 import java.io.StringReader;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,7 +45,7 @@ class ValidatorCompilerTest {
     }
 
     @Test
-    void streamingOperationsSupportAllSerializedInputs() {
+    void streamingOperationsSupportAllSerializedInputs() throws NoSuchMethodException {
         DynamicStreamingValidator validator = DynamicCompiler.compileStreamingValidator(SCHEMA, Backend.SIMPLE);
         String valid = "{\"id\":2}";
         byte[] bytes = valid.getBytes(UTF_8);
@@ -52,7 +59,10 @@ class ValidatorCompilerTest {
         assertFalse(validator.isValid(invalid.getBytes(UTF_8)));
         assertFalse(validator.isValid(new StringReader(invalid)));
         assertFalse(validator.isValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
-        assertEquals(4, validator.getClass().getInterfaces()[0].getDeclaredMethods().length);
+        Class<?> declaration = validator.getClass().getInterfaces()[0];
+        assertEquals(5, declaration.getDeclaredMethods().length);
+        assertNotNull(declaration.getDeclaredMethod("isValid", StreamingParser.class, boolean.class)
+                .getAnnotation(ValidJsonSchema.class));
         assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
         assertThrows(UnsupportedOperationException.class, () -> validator.requireValid(valid));
     }
@@ -74,5 +84,42 @@ class ValidatorCompilerTest {
         assertThrows(ValidationException.class,
                 () -> validator.requireValid(new ByteArrayInputStream(invalid.getBytes(UTF_8))));
         assertThrows(UnsupportedOperationException.class, () -> validator.isValid(valid));
+    }
+
+    @Test
+    void generatedParserEntryPointUsesExternalBindingsDuringFallback() throws Exception {
+        String schema = "{\"$ref\":\"https://example.test/evaluated\"}";
+        String external = "{\"https://example.test/evaluated\":{"
+                + "\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
+                + "\"unevaluatedProperties\":false}}";
+        DynamicStreamingValidator validator = DynamicCompiler.compileStreamingRequireValidator(
+                schema, external, SchemaDialect.DRAFT_2020_12, Backend.SIMPLE, true);
+        Method parserEntry = validator.getClass().getMethod(
+                "requireValid", StreamingParser.class, boolean.class);
+
+        try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS)
+                .createParser("{\"a\":1}".getBytes(UTF_8))) {
+            assertDoesNotThrow(() -> parserEntry.invoke(validator, parser, false));
+        }
+
+        try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS)
+                .createParser("{\"c\":1}".getBytes(UTF_8))) {
+            InvocationTargetException failure = assertThrows(InvocationTargetException.class,
+                    () -> parserEntry.invoke(validator, parser, false));
+            assertInstanceOf(ValidationException.class, failure.getCause());
+        }
+    }
+
+    @Test
+    void sharedStreamingParserRetainsExternalBindingsInFallback() {
+        String schema = "{\"$ref\":\"https://example.test/evaluated\"}";
+        String external = "{\"https://example.test/evaluated\":{"
+                + "\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
+                + "\"unevaluatedProperties\":false}}";
+        DynamicStreamingValidator validator = DynamicCompiler.compileStreamingRequireValidator(
+                schema, external, SchemaDialect.DRAFT_2020_12, Backend.SIMPLE, true);
+
+        assertDoesNotThrow(() -> validator.requireValid(new StringReader("{\"a\":1}")));
+        assertThrows(ValidationException.class, () -> validator.requireValid("{\"c\":1}".getBytes(UTF_8)));
     }
 }

@@ -87,13 +87,47 @@ Use `org.sjf4j.annotation.Input` on the first parameter for a serialized
 `String` or `byte[]`. Unmarked strings and byte arrays remain node values.
 `Reader` and `InputStream` (including subtypes) imply document input.
 The processor resolves `format` (default JSON) and `backend` (default AUTO)
-only for document methods. A Java null input is an error. The document
+only for serialized-input methods. A Java null input is an error. The document
 `null` is an ordinary JSON instance.
 
-A successful call consumes one document and checks its end. The parser
-is closed and caller-owned streams stay open. A failed assertion may stop
-before the remaining bytes are parsed. Parse errors encountered during
-validation propagate as exceptions. Use unique object member names for
+### StreamingParser entry point
+
+A validator can expose its streaming execution method directly by accepting
+`StreamingParser` as the first parameter:
+
+```java
+@CompiledValidator
+public interface UserValidator {
+    @ValidJsonSchema(ref = "classpath:/schemas/user.json")
+    boolean isValid(StreamingParser parser, boolean strictFormat);
+
+    boolean isValid(@Input byte[] json, boolean strictFormat);
+}
+```
+
+The `StreamingParser` overload contains the shared validation implementation.
+A serialized-input overload with the same method name, return type and
+trailing parameter types delegates to it after creating a parser if it has no
+Schema binding of its own. An overload with a method, parameter or input-type
+binding continues to validate against its own Schema. Runtime-compiled
+`DynamicStreamingValidator` instances generate one parser implementation per
+requested operation, with adapters for all four serialized input types.
+
+The parser overload consumes one complete document and verifies its end.
+It does not close the supplied parser: parser ownership remains with the
+caller. Pass a fresh parser before `beginDocument()`; the validator manages
+the document boundary itself. The parser may use any backend implementing
+the `StreamingParser` contract. Create it with `NodeConfig.EXACT_NUMBERS`
+to preserve exact numeric validation semantics across backends.
+Only the `boolean` and `void` contracts are supported for
+`StreamingParser` methods. Use a node or independently bound serialized-input
+method with `fallback = true` for an aggregated `ValidationResult`.
+
+The parser created by a serialized-input overload is closed by the validator,
+while caller-owned streams remain open. A failed assertion may stop before
+the remaining bytes are parsed.
+
+Parse errors encountered during validation propagate as exceptions. Use unique object member names for
 parity with node validation. Direct traversal checks and counts each
 member occurrence, while materialized objects follow backend key handling.
 

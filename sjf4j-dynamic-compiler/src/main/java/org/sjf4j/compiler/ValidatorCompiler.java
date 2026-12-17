@@ -134,10 +134,13 @@ final class ValidatorCompiler {
         if (streaming) {
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
             String result = operation == Operation.IS_VALID ? "boolean" : "void";
-            appendStreamingMethod(source, method, result, "java.lang.String", "@org.sjf4j.annotation.Input ", external);
-            appendStreamingMethod(source, method, result, "byte[]", "@org.sjf4j.annotation.Input ", external);
-            appendStreamingMethod(source, method, result, "java.io.Reader", "", external);
-            appendStreamingMethod(source, method, result, "java.io.InputStream", "", external);
+            appendSchemaAnnotation(source, external);
+            source.append("  ").append(result).append(' ').append(method)
+                    .append("(org.sjf4j.binding.StreamingParser parser, boolean strictFormat);\n");
+            appendStreamingAdapter(source, method, result, "java.lang.String", "@org.sjf4j.annotation.Input ");
+            appendStreamingAdapter(source, method, result, "byte[]", "@org.sjf4j.annotation.Input ");
+            appendStreamingAdapter(source, method, result, "java.io.Reader", "");
+            appendStreamingAdapter(source, method, result, "java.io.InputStream", "");
         } else {
             String method = operation == Operation.IS_VALID ? "isValid" : "requireValid";
             String result = operation == Operation.IS_VALID ? "boolean" : "void";
@@ -157,9 +160,8 @@ final class ValidatorCompiler {
         }
     }
 
-    private static void appendStreamingMethod(StringBuilder source, String method, String result,
-            String parameterType, String inputAnnotation, String external) {
-        appendSchemaAnnotation(source, external);
+    private static void appendStreamingAdapter(StringBuilder source, String method, String result,
+            String parameterType, String inputAnnotation) {
         source.append("  @Override ").append(result).append(' ').append(method).append('(')
                 .append(inputAnnotation).append(parameterType).append(" input, boolean strictFormat);\n");
     }

@@ -865,7 +865,9 @@ Compiled string checks resolve each format validator once per emitted schema
 binding and invoke it only when `strictFormat` is enabled.
 
 Serialized input uses the same parameter rules as input Navigator. Only
-document methods resolve a backend. The processor groups compiled checks
+methods that create a parser resolve a backend. A `StreamingParser` overload
+operates on the caller's parser; matching serialized-input methods without
+their own schema binding delegate to it. The processor groups compiled checks
 by pending value before consuming it. Each successful step consumes exactly
 one value. A terminal failure may leave the suffix unread. Successful calls
 complete the document. Caller-owned sources stay open.
