@@ -5,7 +5,7 @@ on:
     paths:
       - ".github/workflows/schema-streaming-benchmark.yml"
       - "scripts/benchmark-schema-streaming.sh"
-      - "scripts/prepare-schema-fixtures.sh"
+      - "sjf4j-testbench/src/jmh/resources/schema/realworld/**"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/SchemaStreamingBenchmark.java"
       - "sjf4j-testbench/src/main/java/org/sjf4j/testbench/model/creek/**"
       - "sjf4j-testbench/src/jmh/resources/schema/creek-2020-12.json"
