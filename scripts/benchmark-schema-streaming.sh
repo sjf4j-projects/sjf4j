@@ -38,9 +38,9 @@ python3 - "$OUT/results.json" "$PROFILE" <<'PY' | tee "$OUT/report.md"
 import json, math, sys
 path, profile = sys.argv[1:]
 rows = json.load(open(path, encoding="utf-8"))
-expected = {"jackson2_networknt", "jackson2_runtime", "jackson2_streaming"}
+expected = {"jackson2_networknt", "jackson2_runtime", "jackson2_streaming", "jackson2_dynamic_streaming"}
 prefix = "org.sjf4j.testbench.schema.SchemaStreamingBenchmark."
-assert len(rows) == 3
+assert len(rows) == 4
 results = {}
 for row in rows:
     name = row["benchmark"].removeprefix(prefix)
@@ -55,7 +55,7 @@ for row in rows:
     results[name] = row
 assert results.keys() == expected, expected - results.keys()
 
-print(f"## Streaming Validating / {profile}: 3 Creek cases")
+print(f"## Streaming Validating / {profile}: 4 Creek cases")
 if profile == "smoke":
     print("Smoke validates fixture equivalence and benchmark wiring only; no timing report.")
     sys.exit()
@@ -70,14 +70,14 @@ def latency(name):
 def allocation(name):
     return results[name]["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
 
-names = ("jackson2_networknt", "jackson2_runtime", "jackson2_streaming")
+names = ("jackson2_networknt", "jackson2_runtime", "jackson2_streaming", "jackson2_dynamic_streaming")
 scores = {name: latency(name) for name in names}
 allocs = {name: allocation(name) for name in names}
 print(("Best 2 Mean (fastest two of three fork means)" if profile == "full" else "JMH mean (Quick diagnostic)") + " (µs/op); allocation is untrimmed B/op.")
-print("| Implementation | Latency (µs/op) | NetworkNT / implementation | Runtime / implementation | Allocation (B/op) |")
-print("|---|---:|---:|---:|---:|")
-for name, label in zip(names, ("Jackson2 + NetworkNT", "Jackson2 + SJF4J Runtime", "Jackson2 + SJF4J Streaming")):
-    print(f"| {label} | {scores[name]:.3f} | {scores['jackson2_networknt']/scores[name]:.2f}x | {scores['jackson2_runtime']/scores[name]:.2f}x | {allocs[name]:.0f} |")
+print("| Implementation | Latency (µs/op) | NetworkNT / implementation | Runtime / implementation | APT Streaming / implementation | Allocation (B/op) |")
+print("|---|---:|---:|---:|---:|---:|")
+for name, label in zip(names, ("Jackson2 + NetworkNT", "Jackson2 + SJF4J Runtime", "Jackson2 + SJF4J Streaming", "Jackson2 + SJF4J Dynamic Streaming")):
+    print(f"| {label} | {scores[name]:.3f} | {scores['jackson2_networknt']/scores[name]:.2f}x | {scores['jackson2_runtime']/scores[name]:.2f}x | {scores['jackson2_streaming']/scores[name]:.2f}x | {allocs[name]:.0f} |")
 print("\nAll methods consume the same Jackson2-serialized Creek byte array. Parsing and validation are timed; schema/validator initialization is not.")
 PY
 

@@ -1,12 +1,13 @@
 # Schema Streaming Benchmark
 
 End-to-end JSON Schema validation of the Creek model using Draft 2020-12.
-This focused benchmark compares three implementations with the same
+This focused benchmark compares four implementations with the same
 Jackson2-serialized input:
 
 - **Jackson2 + NetworkNT**
 - **Jackson2 + SJF4J Runtime**
 - **Jackson2 + SJF4J Streaming**
+- **Jackson2 + SJF4J Dynamic Streaming**
 
 The benchmark reuses the existing Creek `TestModel`, `ModelState` and
 `creek-2020-12.json` fixture from
@@ -26,6 +27,7 @@ outside timing.
 | Jackson2 + NetworkNT | Jackson2 `readTree(bytes)` → NetworkNT validation |
 | Jackson2 + SJF4J Runtime | `Sjf4j.fromJson(bytes)` to `Object` → Runtime `SchemaPlan.isValid` |
 | Jackson2 + SJF4J Streaming | Compiled Streaming Validator reads the original `byte[]` |
+| Jackson2 + SJF4J Dynamic Streaming | Runtime-generated Streaming Validator reads the original `byte[]` |
 
 The NetworkNT implementation validates a Jackson2 `JsonNode`. Runtime uses
 SJF4J's Jackson2 binder to materialize the OBNT `Object` representation
@@ -42,7 +44,7 @@ The Creek schema contains polymorphic `oneOf` references and UUID formats.
 The Streaming Validator therefore uses `fallback=true`; any localized
 fallback required by those constraints is included in the measured Streaming
 operation. Runtime uses non-strict format handling, matching the existing
-Creek schema benchmark. Trial setup verifies that all three implementations
+Creek schema benchmark. Trial setup verifies that all four implementations
 accept the same fixture before measurement.
 
 ## Code examples
@@ -92,12 +94,25 @@ public boolean jackson2_streaming() {
 }
 ```
 
+**Jackson2 + SJF4J Dynamic Streaming**
+
+```java
+// Trial setup (not timed)
+dynamicStreaming = DynamicCompiler.compileStreamingValidator(
+        schema, null, SchemaDialect.DRAFT_2020_12, Backend.JACKSON2, true);
+
+@Benchmark
+public boolean jackson2_dynamic_streaming() {
+    return dynamicStreaming.isValid(json);
+}
+```
+
 ## Workload and timing boundaries
 
 - **Data:** the existing `ModelState.TEST_MODEL` Creek fixture.
 - **Schema:** `classpath:/schema/creek-2020-12.json`, Draft 2020-12.
 - **Serialization:** Jackson2 with `USE_BIG_DECIMAL_FOR_FLOATS`; one byte array is
-  created during trial setup and reused by all three methods.
+  created during trial setup and reused by all four methods.
 - **NetworkNT parsing:** Jackson2 `readTree(bytes)` is timed together with
   NetworkNT validation.
 - **Runtime parsing:** `Sjf4j.fromJson(byte[])` to `Object` is timed together
@@ -105,14 +120,16 @@ public boolean jackson2_streaming() {
 - **Streaming:** parser traversal, validation and any localized fallback are
   timed; no complete OBNT tree is materialized.
 - **Excluded:** fixture serialization, schema loading/planning, NetworkNT
-  validator initialization, Compiled Validator generation and correctness
+  validator initialization, APT and dynamic validator generation and correctness
   checks.
-- **Correctness:** setup checks the three validation results and exact decimal
+- **Correctness:** setup checks the four validation results and exact decimal
   preservation before JMH measurement.
 
 ## JVM — Temurin JDK 25
 
 ### Results — 2026-12-16
+
+Historical three-method baseline; Dynamic Streaming was added after this run.
 
 **JDK 25.0.5.1 · JMH 1.37 · Ubuntu 24.04 GitHub-hosted runner · 3 forks ·
 5 × 1s warmup / 5 × 1s measurement · Best 2 Mean.**
@@ -194,12 +211,12 @@ Smoke validates fixture equivalence and benchmark wiring; it is not a
 performance baseline. Quick is diagnostic. Full is the accepted comparison
 profile. The
 [GitHub Actions workflow](../../.github/workflows/schema-streaming-benchmark.yml)
-runs the three methods in one job and retains the raw JMH JSON, log, generated
+runs the four methods in one job and retains the raw JMH JSON, log, generated
 report and runner metadata as an artifact.
 
 ## Baseline policy
 
-- Compare only the three implementations in this benchmark; do not mix these
+- Compare only the implementations in this benchmark; do not mix these
   results with the multi-backend Schema Streaming Backends workload.
 - Preserve the exact Creek fixture, Draft 2020-12 schema, Jackson2
   serialization configuration and byte array.
