@@ -122,7 +122,7 @@ class StreamingValidatorInputOverloadsTest {
     @Test
     void parserAndSerializedInputStreamsRemainCallerOwned() throws Exception {
         Checks validator = CompiledInstances.create(Checks.class);
-        String json = "{\\"bar\\":1}";
+        String json = "{\"bar\":1}";
 
         TrackingReader parserSource = new TrackingReader(json);
         try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS).createParser(parserSource)) {
