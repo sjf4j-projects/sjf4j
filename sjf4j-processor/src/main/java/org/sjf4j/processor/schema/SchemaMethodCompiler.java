@@ -147,7 +147,7 @@ final class SchemaMethodCompiler {
             for (int i = 0; i < plans.size(); i++) {
                 SchemaFallbackEmitter.Plan plan = plans.get(i);
                 SchemaCompiler compiler = new SchemaCompiler(context, metadata, input,
-                        input && isBoolean && allowFallback && plans.size() == 1);
+                        input && allowFallback && plans.size() == 1);
                 SchemaCheck compiled = compiler.compileRoot(input ? context.types.objectType() : parameterType, plan.snapshot);
                 if (compiled == null || compiled.hasFallback()) {
                     fallbackReason = "schema binding " + bindings.get(i).ownerName

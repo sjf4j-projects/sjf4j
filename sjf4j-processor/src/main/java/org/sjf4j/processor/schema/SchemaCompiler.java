@@ -291,7 +291,7 @@ final class SchemaCompiler {
             else if (contains && !(input && unevaluatedArray && !unevaluatedObject)) interfering = "contains";
             else if (unevaluatedObject && unevaluatedArray) interfering = "unevaluatedItems";
             if ((!input && depth != 0) || interfering != null) {
-                // A boolean predicate can delegate a complete subschema
+                // A predicate can delegate a complete subschema
                 // without exporting evaluated locations. The enclosing
                 // coverage proof rejects any unproved same-instance coverage.
                 // Dynamic references require the original outer scope.

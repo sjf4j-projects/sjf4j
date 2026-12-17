@@ -64,6 +64,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // jmh
+    jmhImplementation(project(":sjf4j-dynamic-compiler"))
     jmhImplementation("org.openjdk.jmh:jmh-core:1.37")
     jmhCompileOnly("org.projectlombok:lombok:1.18.38")
     jmhAnnotationProcessor("org.projectlombok:lombok:1.18.38")
