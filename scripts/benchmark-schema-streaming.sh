@@ -82,8 +82,6 @@ for name, label in zip(names, ("Jackson2 + NetworkNT", "Jackson2 + SJF4J Runtime
 print("\nAll methods consume the same Jackson2-serialized Creek byte array. Parsing and validation are timed; schema/validator initialization is not.")
 PY
 
-# Prepare once outside JMH; subsequent runs reuse the pinned local files.
-bash scripts/prepare-schema-fixtures.sh
 "$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.SchemaStreamingBenchmark\.realworld_' -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/realworld-results.json" 2>&1 | tee "$OUT/realworld-benchmark.log"
 
 python3 - "$OUT/realworld-results.json" "$PROFILE" <<'PY' | tee -a "$OUT/report.md"
@@ -107,7 +105,7 @@ for row in rows:
         assert alloc["scoreUnit"] == "B/op" and math.isfinite(alloc["score"]) and alloc["score"] >= 0
     results[key] = row
 assert set(results) == {(d, n) for d in datasets for n in names}
-print("\n## Real-world schema streaming / " + profile + ": 20 cases")
+print("\n## Domain-inspired schema streaming / " + profile + ": 20 cases")
 if profile == "smoke":
     print("Smoke validates all fixtures and benchmark wiring only.")
     sys.exit()
