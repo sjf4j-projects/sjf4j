@@ -17,7 +17,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.LinkedHashMap;
@@ -41,43 +40,87 @@ import static org.junit.jupiter.api.Assertions.fail;
 public final class OfficialCompiledTest {
 
     /**
-     * Explicit fallbacks verified against the unified upstream suite
-     * (revision b0180fcd, December 2026). All cases below failed direct
-     * compilation with a specific unsupported cross-schema evaluated-location
-     * tracking, adjacent references or custom-vocabulary diagnostic. Unknown groups always remain direct,
-     * and the runner probes each fallback for stale entries.
+     * Identify explicit fallbacks by file and group description so inserting an
+     * upstream group cannot transfer a fallback to a different schema. Add an
+     * entry only after confirming a specific direct compilation limitation.
+     * The runner probes every fallback for stale entries.
      */
-    private static Set<String> fallbackGroups(String draft) {
+    private static Set<String> fallbackDescriptions(String draft) {
         Set<String> groups = new LinkedHashSet<>();
-        if ("draft7".equals(draft)) return Collections.emptySet();
+        if ("draft7".equals(draft)) return groups;
+        fallback(groups, "not.json", "collect annotations inside a 'not', even if collection is disabled");
+        fallback(groups, "ref.json", "ref creates new scope when adjacent to keywords");
+        fallback(groups, "unevaluatedItems.json", "unevaluatedItems with nested items");
+        fallback(groups, "unevaluatedProperties.json",
+                "unevaluatedProperties with nested unevaluatedProperties",
+                "unevaluatedProperties with anyOf",
+                "unevaluatedProperties with oneOf",
+                "unevaluatedProperties with if/then/else",
+                "unevaluatedProperties with if/then/else, then not defined",
+                "unevaluatedProperties with if/then/else, else not defined",
+                "unevaluatedProperties with dependentSchemas",
+                "unevaluatedProperties can't see inside cousins",
+                "unevaluatedProperties can't see inside cousins (reverse order)",
+                "nested unevaluatedProperties, outer false, inner true, properties outside",
+                "nested unevaluatedProperties, outer false, inner true, properties inside",
+                "nested unevaluatedProperties, outer true, inner false, properties outside",
+                "nested unevaluatedProperties, outer true, inner false, properties inside",
+                "cousin unevaluatedProperties, true and false, true with properties",
+                "cousin unevaluatedProperties, true and false, false with properties",
+                "property is evaluated in an uncle schema to unevaluatedProperties",
+                "in-place applicator siblings, allOf has unevaluated",
+                "in-place applicator siblings, anyOf has unevaluated",
+                "unevaluatedProperties + single cyclic ref",
+                "unevaluatedProperties + ref inside allOf / oneOf",
+                "dynamic evaluation inside nested refs",
+                "unevaluatedProperties can see annotations from if without then and else",
+                "dependentSchemas with unevaluatedProperties",
+                "unevaluatedProperties alongside unevaluatedItems");
         if ("draft2019-09".equals(draft)) {
-            fallback(groups, "not.json", 8);
-            fallback(groups, "ref.json", 13);
-            // Normalized tuple and ignored additionalItems coverage (11, 12, 15) is direct.
             fallback(groups, "unevaluatedItems.json",
-                    13, 17, 19, 21, 25, 33, 35, 37, 45);
-            // Group 46 combines unevaluatedItems and unevaluatedProperties.
+                    "unevaluatedItems with nested unevaluatedItems",
+                    "unevaluatedItems with anyOf",
+                    "unevaluatedItems with oneOf",
+                    "unevaluatedItems with if/then/else",
+                    "unevaluatedItems with $recursiveRef",
+                    "unevaluatedItems can't see inside cousins",
+                    "item is evaluated in an uncle schema to unevaluatedItems",
+                    "unevaluatedItems can see annotations from if without then and else");
             fallback(groups, "unevaluatedProperties.json",
-                    10, 11, 12, 14, 15, 16, 17, 23, 24, 25, 26, 27,
-                    28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42, 46);
-            fallback(groups, "vocabulary.json", 0, 1);
-            return Collections.unmodifiableSet(groups);
+                    "unevaluatedProperties with $recursiveRef");
+            fallback(groups, "vocabulary.json",
+                    "schema that uses custom metaschema with no validation vocabulary (recursive anchor)",
+                    "ignore unrecognized optional vocabulary");
+            return groups;
         }
         if ("draft2020-12".equals(draft)) {
             // Adjacent $ref and $dynamicRef assertions require runtime evaluation.
-            fallback(groups, "dynamicRef.json", 11, 35);
-            fallback(groups, "not.json", 8);
-            fallback(groups, "ref.json", 13);
+            fallback(groups, "dynamicRef.json",
+                    "strict-tree schema, guards against misspelled properties (2020)",
+                    "$dynamicRef alongside $ref (2020)");
             fallback(groups, "unevaluatedItems.json",
-                    13, 16, 18, 20, 24, 32, 34, 36, 38, 39, 40, 41, 44);
-            // Group 46 combines unevaluatedItems and unevaluatedProperties.
+                    "unevaluatedItems with nested unevaluatedItems (prefixItems)",
+                    "unevaluatedItems with anyOf (prefixItems)",
+                    "unevaluatedItems with oneOf (prefixItems)",
+                    "unevaluatedItems with if/then/else (prefixItems)",
+                    "unevaluatedItems with $dynamicRef (2020-12)",
+                    "unevaluatedItems can't see inside cousins (prefixItems)",
+                    "item is evaluated in an uncle schema to unevaluatedItems (prefixItems)",
+                    "unevaluatedItems depends on adjacent contains",
+                    "unevaluatedItems depends on multiple nested contains",
+                    "unevaluatedItems and contains interact to control item dependency relationship",
+                    "unevaluatedItems with minContains = 0",
+                    "unevaluatedItems can see annotations from if without then and else (prefixItems)");
             fallback(groups, "unevaluatedProperties.json",
-                    10, 11, 12, 14, 15, 16, 17, 22, 24, 25, 26, 27,
-                    28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 41, 42, 46);
-            fallback(groups, "vocabulary.json", 2, 3);
+                    "unevaluatedProperties with $dynamicRef (2020)");
+            fallback(groups, "vocabulary.json",
+                    "schema that uses custom metaschema with no validation vocabulary",
+                    "ignore unrecognized optional vocabulary (dynamic anchor)");
             // Custom metaschema vocabulary interpretation is currently runtime-only.
-            fallback(groups, OfficialTestPolicy.FORMAT_VOCABULARY, 0, 1);
-            return Collections.unmodifiableSet(groups);
+            fallback(groups, OfficialTestPolicy.FORMAT_VOCABULARY,
+                    "schema that uses custom metaschema with format-assertion: false",
+                    "schema that uses custom metaschema with format-assertion: true");
+            return groups;
         }
         throw new IllegalArgumentException("Unsupported official draft: " + draft);
     }
@@ -87,18 +130,10 @@ public final class OfficialCompiledTest {
     private static final List<String> ALL_DRAFTS = List.of(
             "draft7", "draft2019-09", "draft2020-12");
 
-    /**
-     * Explicit exceptions for official schema groups that cannot yet
-     * compile with fallback=false. New groups are always direct by default.
-     *
-     * <p>Add an entry only after checking the direct javac diagnostic and
-     * confirming the missing compiler support. Do not auto-populate this list.
-     * Existing entries were initially collected by a direct-compile probe;
-     * they still need individual review before being considered permanent.
-     */
     private String draft;
     private boolean streaming;
     private final List<OfficialCompiledTest> runs = new ArrayList<>();
+    private boolean initialized;
 
     private List<String> selectedDrafts() {
         String selected = mainDialect == null ? "all" : mainDialect;
@@ -109,11 +144,11 @@ public final class OfficialCompiledTest {
         return List.of(selected);
     }
 
-    private static void fallback(Set<String> groups, String file, int... indices) {
-        for (int index : indices) {
-            String key = file + "#" + index;
-            if (index < 0 || !groups.add(key)) {
-                throw new IllegalArgumentException("Invalid or duplicate fallback group: " + key);
+    private static void fallback(Set<String> groups, String file, String... descriptions) {
+        for (String description : descriptions) {
+            String key = file + ": " + description;
+            if (!groups.add(key)) {
+                throw new IllegalArgumentException("Duplicate fallback group: " + key);
             }
         }
     }
@@ -233,6 +268,7 @@ public final class OfficialCompiledTest {
             runs.add(test);
             drafts.add(DynamicContainer.dynamicContainer(selected, test.officialDraft()));
         }
+        initialized = true;
         return drafts.stream();
     }
 
@@ -247,17 +283,6 @@ public final class OfficialCompiledTest {
         }
 
         selection = streaming ? draft + " / streaming (SIMPLE)" : draft;
-        List<OfficialCaseRunner.Spec> allSpecs = OfficialCaseRunner.readIndex(generated,
-                streaming ? Collections.emptySet() : fallbackGroups(draft));
-        List<OfficialCaseRunner.Spec> specs = new ArrayList<>();
-        Map<String, List<OfficialCaseRunner.Spec>> byFile = new LinkedHashMap<>();
-        for (OfficialCaseRunner.Spec spec : allSpecs) {
-            if ((mainFile != null && !mainFile.equals(spec.file))
-                    || (mainGroup >= 0 && mainGroup != spec.group)) continue;
-            specs.add(spec);
-            byFile.computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
-        }
-
         List<Path> jsonFiles;
         try (Stream<Path> entries = Files.walk(officialDir)) {
             jsonFiles = new ArrayList<>(entries
@@ -279,6 +304,17 @@ public final class OfficialCompiledTest {
                     : org.sjf4j.schema.SchemaDialect.DRAFT_2020_12;
         Set<String> expectedKeys = new LinkedHashSet<>();
         Set<String> expectedFiles = new LinkedHashSet<>();
+        Set<String> missingFallbacks = streaming ? new LinkedHashSet<>() : fallbackDescriptions(draft);
+        Set<String> fallbacks = new LinkedHashSet<>(missingFallbacks);
+        // These groups were added after b0180fcd and may be absent in pinned suites.
+        if (!streaming && !"draft7".equals(draft)) {
+            fallback(fallbacks, "unevaluatedProperties.json",
+                    "unevaluatedProperties with $ref and if/then, then not taken");
+            fallback(fallbacks, "vocabulary.json", "draft2019-09".equals(draft)
+                    ? "$schema after $defs still applies to $defs (recursive anchor)"
+                    : "$schema after $defs still applies to $defs");
+        }
+        Map<String, String> matchedFallbacks = new LinkedHashMap<>();
         int expectedAssertions = 0;
         for (Path file : jsonFiles) {
             String fileName = officialDir.relativize(file).toString().replace('\\', '/');
@@ -288,15 +324,35 @@ public final class OfficialCompiledTest {
                 if (!OfficialCompatibility.matches(group.getString("compatibility"), dialect)) continue;
                 OfficialTestPolicy.formatAssertion(group.getJsonArray("tags"));
                 String key = fileName + "#" + i;
+                String descriptionKey = fileName + ": " + group.getString("description");
+                if (fallbacks.contains(descriptionKey)) {
+                    if (matchedFallbacks.putIfAbsent(descriptionKey, key) != null) {
+                        throw new IllegalStateException(draft + ": ambiguous explicit fallback group: " + descriptionKey);
+                    }
+                }
                 expectedKeys.add(key);
                 expectedFiles.add(fileName);
                 expectedAssertions += group.getJsonArray("tests").size();
             }
         }
+        missingFallbacks.removeAll(matchedFallbacks.keySet());
+        if (!missingFallbacks.isEmpty()) {
+            throw new IllegalStateException(draft + ": unknown explicit fallback groups: " + missingFallbacks);
+        }
+        List<OfficialCaseRunner.Spec> allSpecs = OfficialCaseRunner.readIndex(generated,
+                new LinkedHashSet<>(matchedFallbacks.values()));
         Set<String> indexedKeys = new LinkedHashSet<>();
         for (OfficialCaseRunner.Spec spec : allSpecs) indexedKeys.add(spec.key());
         assertEquals(expectedKeys, indexedKeys,
                 "Official compiled manifest must include exactly every compatible SJF4J-required group");
+        List<OfficialCaseRunner.Spec> specs = new ArrayList<>();
+        Map<String, List<OfficialCaseRunner.Spec>> byFile = new LinkedHashMap<>();
+        for (OfficialCaseRunner.Spec spec : allSpecs) {
+            if ((mainFile != null && !mainFile.equals(spec.file))
+                    || (mainGroup >= 0 && mainGroup != spec.group)) continue;
+            specs.add(spec);
+            byFile.computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
+        }
         jsonFiles.removeIf(p -> !byFile.containsKey(officialDir.relativize(p).toString().replace('\\', '/')));
         if (specs.isEmpty()) {
             throw new IllegalArgumentException("No official cases matched: draft="
@@ -387,7 +443,7 @@ public final class OfficialCompiledTest {
                         // A known fallback is never allowed to regress to an
                         // uninformative root-level failure. The processor must
                         // identify the keyword/combination or runtime-only mode.
-                        if (directError != null && !spec.optional) {
+                        if (directError != null && spec.fallback && !spec.optional) {
                             assertTrue(!directError.contains("unsupported schema construct or Java value projection")
                                             && !directError.contains("no complete direct predicate is available")
                                             && !directError.contains("unsupported schema construct requires runtime evaluation"),
@@ -447,6 +503,7 @@ public final class OfficialCompiledTest {
     void writeReport() throws Exception {
         List<OfficialSuiteSummary.Row> rows = new ArrayList<>();
         try {
+            if (!initialized) return;
             for (OfficialCompiledTest run : runs) {
                 run.writeSingleReport();
                 OfficialCaseReport result = run.report;
@@ -456,7 +513,7 @@ public final class OfficialCompiledTest {
                     rows.add(OfficialSuiteSummary.row(draftLabel(run.draft),
                             required ? "REQUIRED" : "OPTIONAL",
                             result.expectedFiles(required), result.expectedGroups(required), expected,
-                            run.streaming ? 0 : result.fallbackGroups(required),
+                             result.fallbackGroups(required),
                             result.passed(required), result.failed(required),
                             result.errors(required) + expected - recorded));
                 }

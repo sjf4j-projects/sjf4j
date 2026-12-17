@@ -184,7 +184,7 @@ Node methods and document methods outside the local runtime coverage boundary us
 
 **Local ExternalNode:** the processor uses the interface-scoped adapter directly when the input type or child type is statically known, preserving its native JSON null semantics. Type assertions, scalar constraints and literals, object traversal, and array traversal use the existing adapter operations. Dynamic values (including children declared as `Object` and POJO properties reached through a dynamic projection) use ordinary runtime registration. A local adapter is not automatically available there or in a runtime fallback. Unsupported adapter operations throw as specified by the SPI; no adapter is registered globally by the processor.
 
-For the exact official test-suite groups currently requiring fallback, see [`OfficialCompiledTest.fallbackGroups()`](../../sjf4j-testbench/src/test/java/org/sjf4j/testbench/schema/official/OfficialCompiledTest.java). The test suite rejects stale fallback allowances and unexpected direct-compilation failures.
+For the exact official test-suite groups currently requiring fallback, see [`OfficialCompiledTest`](../../sjf4j-testbench/src/test/java/org/sjf4j/testbench/schema/official/OfficialCompiledTest.java). The test suite rejects stale fallback allowances and unexpected direct-compilation failures.
 
 ## Official JSON Schema tests
 
@@ -206,7 +206,7 @@ Official fixtures live in `../../sjf4j-testbench/build/official-json-schema-test
 
 `officialCompiledTest` runs all SJF4J-required validation cases for **Draft-07, Draft 2019-09 and Draft 2020-12** against the upstream unified `validation/tests/` directory, including `optional/format-assertion.json`. The compiled validator receives the group-specific strict format flag; the vocabulary fixture uses the existing explicit runtime fallback for custom dialects without forcing the flag. The test runner applies each group's `compatibility` and `tags` without modifying the official fixtures. Each compatible group produces an independent generated validator and classpath resources. The official runner compiles file-sized batches in memory through `sjf4j-dynamic-compiler` and invokes `DynamicValidator` directly; both `isValid` and `requireValid` must agree for each assertion. Failed batches are bisected to isolate individual compile errors. Generated fixtures use `@ValidJsonSchema.externalSchemasRef` with a per-group JSON mapping resource, without an internal javac option. Runtime fallbacks load the same mapping resources. The generated test copies add an explicit `$schema` only for older drafts when missing from the original Schema. No public `@CompiledValidator` annotation attributes are added.
 
-Gradle/JUnit always run all required drafts and groups; use `OfficialCompiledMain` positional arguments for a filtered run. The generated validators default to `fallback=false`; only the **explicit, per-draft fallback groups** in `OfficialCompiledTest.fallbackGroups()` use `fallback=true`. These groups are audited against the unified suite, including cross-schema `unevaluated*` coverage, dynamic/recursive references and custom vocabularies. Each fallback group is also probed with `fallback=false`; a stale allowance fails the suite. Unexpected compile errors or assertion mismatches are never silently skipped. Every assertion, including JSON null, is recorded in `sjf4j-testbench/build/reports/officialCompiled/<draft>/all/`:
+Gradle/JUnit always run all required drafts and groups; use `OfficialCompiledMain` positional arguments for a filtered run. Required groups default to `fallback=false`; the **explicit, per-draft fallback groups** in `OfficialCompiledTest` are identified by fixture path and group description. These groups are audited against the unified suite, including cross-schema `unevaluated*` coverage, dynamic/recursive references and custom vocabularies. Each fallback group is also probed with `fallback=false`; a stale allowance fails the suite. Unexpected errors or mismatches in required cases fail the suite. Every assertion, including JSON null, is recorded in `sjf4j-testbench/build/reports/officialCompiled/<draft>/all/`:
 
 - `summary.json`: overall and category counts
 - `groups.json`, `gaps.json`: compilation mode and unresolved groups
@@ -228,12 +228,12 @@ For example: `draft2019-09 unevaluatedItems.json 0 1`, or `draft2020-12 ref.json
 
 `officialStreamingTest` uses the same generated schema resources, compatibility rules,
 strict-format tags, external references and required cases across all three drafts.
-It generates separate `*Streaming.java` bindings for the Simple JSON backend and
-checks both `isValid(@Input String, boolean)` and `requireValid(Reader, boolean)`
-against each expected result, including serialized JSON null and exact numeric
-values. Streaming bindings enable fallback so that both direct and hybrid
-execution are covered. Their report uses the `STREAMING` mode, not a claimed
-direct/fallback coverage ratio. The Node suite retains its explicit fallback allowlist.
+It checks `isValid(@Input String, boolean)` on the Simple JSON backend against
+each expected result, including serialized JSON null and exact numeric values.
+Each group starts with `fallback=false` (`STREAMING` in the report). If the
+compiler explicitly requires fallback, the runner retries with `fallback=true`
+and reports `FALLBACK` and the original diagnostic. `FALLBACK` covers both local
+materialization and whole-document delegation. The Node suite retains its explicit fallback allowlist.
 Reports are under `build/reports/officialStreaming/<draft>/`; run
 `OfficialStreamingTest` in JUnit or `OfficialStreamingMain` as an Application with
 the same positional arguments as `OfficialCompiledMain`.

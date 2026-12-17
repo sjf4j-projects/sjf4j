@@ -119,63 +119,29 @@ final class OfficialCaseRunner implements AutoCloseable {
             }
             return;
         }
-        if (streaming) {
-            Map<String, List<Spec>> byFile = new LinkedHashMap<>();
-            for (Spec spec : specs) {
-                byFile.computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
-            }
-            for (List<Spec> batch : byFile.values()) {
-                compileBatch(batch, false, outcomes);
-            }
-            if (outcomes.size() != specs.size()) {
-                throw new IllegalStateException("Compiled case accounting mismatch: "
-                        + outcomes.size() + " vs " + specs.size());
-            }
-            return;
-        }
-
         Map<String, List<Spec>> requiredByFile = new LinkedHashMap<>();
-        Map<String, List<Spec>> optionalByFile = new LinkedHashMap<>();
+        Map<String, List<Spec>> probeByFile = new LinkedHashMap<>();
         for (Spec spec : specs) {
-            (spec.optional ? optionalByFile : requiredByFile)
+            (streaming || spec.optional ? probeByFile : requiredByFile)
                     .computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
         }
         for (List<Spec> batch : requiredByFile.values()) {
             compileBatch(batch, false, outcomes);
         }
 
-        // Optional cases are diagnostic: try direct compilation first, then
-        // retry only unsupported groups with fallback enabled.
-        Map<String, Outcome> optionalDirect = new LinkedHashMap<>();
-        for (List<Spec> batch : optionalByFile.values()) {
-            compileBatch(batch, true, optionalDirect);
-        }
-        Map<String, List<Spec>> optionalFallbackByFile = new LinkedHashMap<>();
-        for (Spec spec : specs) {
-            if (!spec.optional) continue;
-            Outcome direct = optionalDirect.get(spec.key());
-            if (direct == null) throw new IllegalStateException("Missing optional compilation: " + spec.key());
-            if (direct.invoker != null) {
-                outcomes.put(spec.key(), direct);
-            } else {
-                optionalFallbackByFile.computeIfAbsent(spec.file, unused -> new ArrayList<>()).add(spec);
+        for (List<Spec> batch : probeByFile.values()) {
+            compileBatch(batch, true, outcomes);
+            List<Spec> retry = new ArrayList<>();
+            for (Spec spec : batch) {
+                Outcome direct = outcomes.get(spec.key());
+                if (direct.invoker == null && (!streaming
+                        || direct.error.contains("set @CompiledValidator(fallback=true) to enable runtime fallback")
+                        || direct.error.contains("requires materialization; use @CompiledValidator(fallback=true)"))) {
+                    retry.add(spec);
+                    directFailures.put(spec.key(), direct.error);
+                }
             }
-        }
-        Map<String, Outcome> optionalFallback = new LinkedHashMap<>();
-        for (List<Spec> batch : optionalFallbackByFile.values()) {
-            compileBatch(batch, false, optionalFallback);
-        }
-        for (Spec spec : specs) {
-            if (!spec.optional) continue;
-            Outcome direct = optionalDirect.get(spec.key());
-            if (direct.invoker != null) continue;
-            Outcome fallback = optionalFallback.get(spec.key());
-            if (fallback != null) {
-                outcomes.put(spec.key(), fallback);
-                directFailures.put(spec.key(), direct.error);
-            } else {
-                outcomes.put(spec.key(), direct);
-            }
+            compileBatch(retry, false, outcomes);
         }
 
         if (probeDirect) {
@@ -236,9 +202,13 @@ final class OfficialCaseRunner implements AutoCloseable {
                 : outcome.invoker.nodeValidator().isValid(data, strictFormat);
     }
 
+    private boolean usesFallback(Spec spec, boolean direct) {
+        return !direct && (streaming || spec.fallback || spec.optional);
+    }
+
     private String variant(Spec spec, boolean direct) {
-        return spec.className + (streaming ? "Streaming"
-                : (spec.fallback || spec.optional) && !direct ? "Fallback" : "");
+        return spec.className + (streaming ? "Streaming" : "")
+                + (usesFallback(spec, direct) ? "Fallback" : "");
     }
 
     private Invoker invoker(Class<?> type) {
@@ -289,7 +259,7 @@ final class OfficialCaseRunner implements AutoCloseable {
                 Class<?> type = Class.forName(PACKAGE + "." + variant(spec, direct), true, loader);
                 Invoker validator = invoker(type);
                 destination.put(spec.key(), new Outcome(validator, null,
-                        streaming ? "STREAMING" : (spec.fallback || spec.optional) && !direct ? "FALLBACK" : "DIRECT"));
+                        usesFallback(spec, direct) ? "FALLBACK" : streaming ? "STREAMING" : "DIRECT"));
             } catch (ClassNotFoundException | RuntimeException | LinkageError e) {
                 destination.put(spec.key(), new Outcome(null,
                         "Generated validator load failed: " + e, "COMPILE_ERROR"));

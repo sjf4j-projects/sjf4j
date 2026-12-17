@@ -37,7 +37,7 @@ final class OfficialCompiledGeneratorTest {
                 """);
         Files.writeString(optional.resolve("diagnostic.json"),
                 """
-                {"tests":[{"schema":{"type":"string"},"tests":[{"data":"ok","valid":true}]}]}
+                {"tests":[{"schema":{"const":["ok"]},"tests":[{"data":["ok"],"valid":true}]}]}
                 """);
 
         Path output = directory.resolve("generated");
@@ -75,7 +75,9 @@ final class OfficialCompiledGeneratorTest {
             assertTrue(strict.contains("boolean isValid("));
             assertFalse(strict.contains("void requireValid("));
             String streaming = Files.readString(java.resolve("OfficialNumbersG000Streaming.java"));
-            assertTrue(streaming.contains("@CompiledValidator(backend = Backend.SIMPLE, fallback = true)"));
+            assertTrue(streaming.contains("@CompiledValidator(backend = Backend.SIMPLE, fallback = false)"));
+            String streamingFallback = Files.readString(java.resolve("OfficialNumbersG000StreamingFallback.java"));
+            assertTrue(streamingFallback.contains("@CompiledValidator(backend = Backend.SIMPLE, fallback = true)"));
             assertTrue(streaming.contains("isValid(@Input String input, boolean strictFormat)"));
             assertFalse(streaming.contains("requireValid("));
             assertTrue(streaming.contains("externalSchemasRef = \"classpath:/official/" + draft
@@ -92,7 +94,7 @@ final class OfficialCompiledGeneratorTest {
                     }
                     if ("optional/diagnostic.json".equals(spec.file)) {
                         assertTrue(spec.optional);
-                        assertTrue(runner.validate(spec, "ok", false));
+                        assertTrue(runner.validate(spec, List.of("ok"), false));
                     }
                 }
             }
@@ -100,7 +102,15 @@ final class OfficialCompiledGeneratorTest {
                 runner.compileAll(specs, false);
                 for (OfficialCaseRunner.Spec spec : specs) {
                     assertNull(runner.compilationError(spec), spec.key());
+                    if ("optional/diagnostic.json".equals(spec.file)) {
+                        assertEquals("FALLBACK", runner.compilationMode(spec));
+                        assertTrue(runner.directCompilationError(spec).contains("requires materialization"));
+                        assertTrue(runner.validate(spec, List.of("ok"), false));
+                        assertFalse(runner.validate(spec, List.of("other"), false));
+                        continue;
+                    }
                     assertEquals("STREAMING", runner.compilationMode(spec));
+                    assertNull(runner.directCompilationError(spec));
                     if ("numbers.json".equals(spec.file) && spec.group == 0) {
                         assertTrue(runner.validate(spec, new BigDecimal("1.00000000000000001"), false));
                         assertFalse(runner.validate(spec, new BigDecimal("1.00000000000000002"), false));
