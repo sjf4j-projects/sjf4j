@@ -422,14 +422,21 @@ class InputValidatorProcessorTest {
             assertFalse(f.valid("[{\"a\":1,\"b\":0}]"));
             assertFalse(f.valid("[{\"b\":\"x\"},{\"extra\":1}]"));
         }
-        // Diagnostic aggregation and throwing validation retain the original
-        // runtime root so paths are accurate across the delegated subtree.
-        try (Fixture f = compile(true, schema(schema) + "void check(Reader reader);")) {
-            assertFalse(f.source.contains("SUBPLAN_0"));
-            assertFalse(f.source.contains("parser.nextElement()"));
+        String throwingMethod = schema(schema) + "void check(Reader reader);";
+        assertFalse(process(false, throwingMethod).success);
+        try (Fixture f = compile(true, throwingMethod)) {
+            assertTrue(f.source.contains("SUBPLAN_0"), f.source);
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextElement()"));
+            int probe = f.source.indexOf(".isValid(");
+            int diagnostic = f.source.indexOf("SchemaSupport.requireValid(");
+            assertTrue(probe >= 0 && probe < diagnostic && diagnostic < f.source.indexOf("parser.endDocument()"), f.source);
+            assertDoesNotThrow(() -> f.call("check", Reader.class, new StringReader("[{\"a\":1},{\"b\":\"ok\"}]")));
+            // An invalid child is reported without parsing the malformed suffix.
             ValidationException e = assertThrows(ValidationException.class,
-                    () -> f.call("check", Reader.class, new StringReader("[{\"a\":1,\"bad\":2}]")));
-            assertTrue(e.getResult().getLastError().getInstancePs().rootedPointerExpr().startsWith("/0"));
+                    () -> f.call("check", Reader.class, new StringReader("[{\"b\":\"ok\"},{\"a\":1,\"bad/key~\":2},broken")));
+            ValidationResult.Detail detail = e.getResult().getLastError();
+            assertEquals("/1/bad~1key~0", detail.getInstancePs().rootedPointerExpr());
+            assertEquals("/items/unevaluatedProperties", detail.getKeywordPs().rootedPointerExpr());
         }
     }
 
@@ -440,10 +447,13 @@ class InputValidatorProcessorTest {
                  "type":"object","properties":{"children":{"type":"array","items":{"$dynamicRef":"#node"}}},
                  "anyOf":[{"properties":{"label":true}}],"unevaluatedProperties":false}
                 """;
-        try (Fixture f = compile(true, schema(schema) + "boolean valid(@Input String s);")) {
+        try (Fixture f = compile(true, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "void check(Reader reader);")) {
             assertFalse(f.source.contains("SUBPLAN_"));
             assertTrue(f.valid("{\"children\":[{\"label\":1}]}"));
             assertFalse(f.valid("{\"children\":[{\"other\":1}]}"));
+            assertThrows(ValidationException.class,
+                    () -> f.call("check", Reader.class, new StringReader("{\"children\":[{\"other\":1}]}")));
         }
     }
 

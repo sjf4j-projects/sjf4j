@@ -101,8 +101,8 @@ member occurrence, while materialized objects follow backend key handling.
 | --- | --- |
 | Streaming by default | Boolean schemas, type unions, scalar literals, string and numeric predicates, property and item counts, `required`, `dependentRequired`, `propertyNames`, `properties`, a single pattern without competing value checks, `additionalProperties`, `prefixItems`, `items`, provable evaluated coverage and simple `contains` probes |
 | Local read with `fallback = true` | A compiled predicate that needs repeated access, such as `uniqueItems`, structured literals and competing applicators. Complex `contains` candidates and overlapping property selectors read only the selected item/member. A same-instance predicate may require the entire container. |
-| Local runtime coverage with `fallback = true` | A boolean document method with a single binding and no dynamic references can read a complete coverage-dependent subschema and evaluate its registry-resolved `SchemaPlan`. |
-| Whole document with `fallback = true` | Remaining runtime-only semantics, coverage requiring the outer dynamic scope, throwing methods requiring runtime coverage diagnostics, and `ValidationResult`. |
+| Local runtime coverage with `fallback = true` | Boolean and throwing document methods with a single binding and no dynamic references can read a complete coverage-dependent subschema and evaluate its registry-resolved `SchemaPlan`. On failure, throwing validation can recover diagnostics from the same value using its enclosing instance path. |
+| Whole document with `fallback = true` | Remaining runtime-only semantics, coverage requiring the outer dynamic scope, and `ValidationResult`. |
 
 Acyclic references reuse their compiled targets. Recursive object properties
 and array items call generated helpers on the same parser. Each recursive

@@ -606,11 +606,24 @@ final class SchemaEmitter {
                         + (rawKind == null ? "" : ", " + rawKind) + ", " + strictFormat
                         + ")) " + fail(onFailure, reference.diagnostic));
                 return;
-            case RUNTIME_COVERAGE:
+            case RUNTIME_COVERAGE: {
                 SchemaCheck.RuntimeCoverage local = (SchemaCheck.RuntimeCoverage) check;
-                lines.add("if (!" + inputFallback.subplanReference(local.uri) + ".isValid("
-                        + expression + ", " + strictFormat + ")) " + fail(onFailure, local.diagnostic));
+                String subplan = inputFallback.subplanReference(local.uri);
+                String invalid = "if (!" + subplan + ".isValid(" + expression + ", " + strictFormat + "))";
+                if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
+                    // Reuse the materialized input; build the enclosing path only on failure.
+                    lines.add(invalid + " {");
+                    lines.add("    org.sjf4j.schema.SchemaSupport.requireValid(" + subplan + ", " + expression
+                            + ", org.sjf4j.path.JsonPointer.parse(" + instancePath.pointer + ").tail(), "
+                            + strictFormat + ");");
+                    // Retain the first verdict even if a user-defined check changes on reevaluation.
+                    lines.add("    " + fail(onFailure, local.diagnostic));
+                    lines.add("}");
+                } else {
+                    lines.add(invalid + " " + onFailure);
+                }
                 return;
+            }
             case FALLBACK:
                 throw new IllegalStateException("Incomplete schema check reached direct emission");
             case STRING:
