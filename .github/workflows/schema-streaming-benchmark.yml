@@ -27,6 +27,10 @@ env:
 
 jobs:
   benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: ${{ fromJSON((inputs.profile == 'quick' || inputs.profile == 'full') && '["creek","stylecop","gitpod-configuration","ansible-meta","openapi"]' || '["all"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -39,11 +43,59 @@ jobs:
       - name: Validate benchmark script
         run: bash -n scripts/benchmark-schema-streaming.sh
       - name: Build and run
-        run: bash scripts/benchmark-schema-streaming.sh "$PROFILE"
+        env:
+          DATASET: ${{ matrix.dataset }}
+        run: bash scripts/benchmark-schema-streaming.sh "$PROFILE" "$DATASET"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schema-streaming-${{ env.PROFILE }}-${{ github.run_id }}
+          name: schema-streaming-${{ env.PROFILE }}-${{ github.run_id }}-${{ matrix.dataset }}
           path: build/performance/schema-streaming/
           if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    if: inputs.profile == 'quick' || inputs.profile == 'full'
+    needs: benchmark
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: schema-streaming-${{ env.PROFILE }}-${{ github.run_id }}-*
+          path: shards
+      - name: Aggregate dataset reports
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          profile = os.environ["PROFILE"]
+          run = os.environ["GITHUB_RUN_ID"]
+          datasets = ("creek", "stylecop", "gitpod-configuration", "ansible-meta", "openapi")
+          names = ("networknt", "corvus", "runtime", "dynamic_node", "dynamic_streaming", "compiled_streaming")
+          out = Path("build/performance/schema-streaming")
+          out.mkdir(parents=True, exist_ok=True)
+          rows = []
+          sections = [f"# Schema streaming / {profile}: 30 cases",
+                      "Each dataset uses a separate runner; compare implementations within a dataset only."]
+          for dataset in datasets:
+              shard = Path("shards") / f"schema-streaming-{profile}-{run}-{dataset}"
+              data = json.loads((shard / "results.json").read_text())
+              keys = [(r["params"]["dataset"], r["benchmark"].rsplit(".", 1)[1]) for r in data]
+              assert len(keys) == len(names) and set(keys) == {(dataset, n) for n in names}, keys
+              rows.extend(data)
+              report = (shard / "report.md").read_text()
+              sections.append(report[report.index("### " + dataset):].strip())
+              (out / f"runner-{dataset}.txt").write_text((shard / "runner.txt").read_text())
+          (out / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
+          report = "\n\n".join(sections) + "\n"
+          (out / "report.md").write_text(report)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(report)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schema-streaming-${{ env.PROFILE }}-${{ github.run_id }}-aggregate
+          path: build/performance/schema-streaming/
+          if-no-files-found: error
           retention-days: 30
