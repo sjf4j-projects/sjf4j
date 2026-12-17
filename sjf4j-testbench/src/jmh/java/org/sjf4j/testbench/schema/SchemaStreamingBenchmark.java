@@ -20,7 +20,6 @@ import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.schema.SchemaRegistry;
 import org.sjf4j.testbench.model.creek.ModelState;
-import org.sjf4j.testbench.model.creek.TestModel;
 
 import io.github.corvusdotnet.jsonschema.JsonDocument;
 import io.github.corvusdotnet.jsonschema.Validator;
@@ -35,15 +34,7 @@ import java.io.InputStreamReader;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/**
- * End-to-end Creek JSON Schema validation from the same Jackson2-serialized
- * bytes, comparing NetworkNT, SJF4J Runtime, APT Streaming and Dynamic Streaming.
- *
- * <p>Runtime parses the bytes to an Object/OBNT value through SJF4J's Jackson2
- * binder. All four timed methods include parsing and validation. Schema
- * compilation, NetworkNT validator initialization and generated validator
- * construction are performed during trial setup.
- */
+/** End-to-end parsing and validation across five datasets. */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 @Warmup(iterations = 5, time = 1)
@@ -65,93 +56,49 @@ public class SchemaStreamingBenchmark {
         org.openjdk.jmh.Main.main(new String[]{SchemaStreamingBenchmark.class.getName()});
     }
 
-    @State(Scope.Thread)
-    public static class CreekState {
-        private SchemaPlan runtime;
-        private com.networknt.schema.Schema networknt;
-        private StreamingValidator streaming;
-        private DynamicStreamingValidator dynamicStreaming;
-        private byte[] json;
-
-        @Setup(Level.Trial)
-        public void setup(ModelState modelState) throws IOException {
-            String schema;
-            try (InputStream input = getClass().getResourceAsStream("/schema/creek-2020-12.json")) {
-                if (input == null) {
-                    throw new IllegalStateException("Creek JSON Schema fixture not found");
-                }
-                schema = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-            }
-
-            runtime = JsonSchema.fromJson(schema)
-                    .formulate(new SchemaRegistry(SchemaDialect.DRAFT_2020_12));
-            networknt = com.networknt.schema.SchemaRegistry
-                    .withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
-                    .getSchema(JACKSON.readTree(schema));
-            networknt.initializeValidators();
-            streaming = CompiledInstances.create(StreamingValidator.class);
-            dynamicStreaming = DynamicCompiler.compileStreamingValidator(
-                    schema, "", SchemaDialect.DRAFT_2020_12, Backend.JACKSON2, true);
-
-            TestModel model = modelState.model;
-            json = JACKSON.writeValueAsBytes(model);
-            JsonNode jacksonNode = JACKSON.readTree(json);
-            Object objectNode = SJF4J.fromJson(json);
-
-            // Keep the same exact-number and non-strict-format semantics as the
-            // existing Creek schema benchmark, and fail before measurement on drift.
-            if (!runtime.isValid(objectNode, false)
-                    || !networknt.validate(jacksonNode, OutputFormat.BOOLEAN)
-                    || !streaming.isValid(json)
-                    || !dynamicStreaming.isValid(json)) {
-                throw new IllegalStateException("Creek validators disagree on the shared JSON fixture");
-            }
-            if (!(objectNode instanceof Map<?, ?> map)
-                    || !(map.get("decimal") instanceof BigDecimal decimal)
-                    || model.getDecimal().compareTo(decimal) != 0
-                    || jacksonNode.get("decimal") == null
-                    || !jacksonNode.get("decimal").isBigDecimal()
-                    || model.getDecimal().compareTo(jacksonNode.get("decimal").decimalValue()) != 0) {
-                throw new IllegalStateException("Creek fixture lost exact decimal precision");
-            }
-        }
-
+    public interface StreamingValidator {
+        boolean isValid(byte[] json);
     }
 
     @CompiledValidator(backend = Backend.JACKSON2, fallback = true)
-    public interface StreamingValidator {
+    public interface CreekStreaming extends StreamingValidator {
+        @Override
         @ValidJsonSchema(ref = "classpath:/schema/creek-2020-12.json")
         boolean isValid(@Input byte[] json);
     }
 
-    /** Jackson2 parses the full document to JsonNode before NetworkNT validation. */
-    @Benchmark
-    public boolean jackson2_networknt(CreekState state) throws IOException {
-        return state.networknt.validate(JACKSON.readTree(state.json), OutputFormat.BOOLEAN);
+    @CompiledValidator(backend = Backend.JACKSON2, fallback = true)
+    public interface StyleCopStreaming extends StreamingValidator {
+        @Override
+        @ValidJsonSchema(ref = "classpath:/schema/realworld/stylecop/schema.json")
+        boolean isValid(@Input byte[] json);
     }
 
-    /** SJF4J's Jackson2 binder parses the full document to Object/OBNT before Runtime validation. */
-    @Benchmark
-    public boolean jackson2_runtime(CreekState state) {
-        return state.runtime.isValid(SJF4J.fromJson(state.json), false);
+    @CompiledValidator(backend = Backend.JACKSON2, fallback = true)
+    public interface GitpodStreaming extends StreamingValidator {
+        @Override
+        @ValidJsonSchema(ref = "classpath:/schema/realworld/gitpod-configuration/schema.json")
+        boolean isValid(@Input byte[] json);
     }
 
-    /** SJF4J Compiled Streaming validates the serialized bytes without a full OBNT tree. */
-    @Benchmark
-    public boolean jackson2_streaming(CreekState state) {
-        return state.streaming.isValid(state.json);
+    @CompiledValidator(backend = Backend.JACKSON2, fallback = true)
+    public interface AnsibleStreaming extends StreamingValidator {
+        @Override
+        @ValidJsonSchema(ref = "classpath:/schema/realworld/ansible-meta/schema.json")
+        boolean isValid(@Input byte[] json);
     }
 
-    /** Runtime-generated Streaming validator; compilation is outside measurement. */
-    @Benchmark
-    public boolean jackson2_dynamic_streaming(CreekState state) {
-        return state.dynamicStreaming.isValid(state.json);
+    @CompiledValidator(backend = Backend.JACKSON2, fallback = true)
+    public interface OpenApiStreaming extends StreamingValidator {
+        @Override
+        @ValidJsonSchema(ref = "classpath:/schema/realworld/openapi/schema.json")
+        boolean isValid(@Input byte[] json);
     }
 
     /** Original domain-inspired fixtures are bundled as classpath resources. */
     @State(Scope.Thread)
-    public static class RealWorldState {
-        @Param({"stylecop", "gitpod-configuration", "ansible-meta", "openapi"})
+    public static class DatasetState {
+        @Param({"creek", "stylecop", "gitpod-configuration", "ansible-meta", "openapi"})
         public String dataset;
 
         private static InputStream resource(String path) {
@@ -165,16 +112,28 @@ public class SchemaStreamingBenchmark {
         private com.networknt.schema.Schema networknt;
         private DynamicValidator compiled;
         private DynamicStreamingValidator streaming;
+        private StreamingValidator apt;
         private Validator corvus;
 
         @Setup(Level.Trial)
-        public void setup() throws IOException {
+        public void setup(ModelState modelState) throws IOException {
             String directory = "/schema/realworld/" + dataset + "/";
             String schema;
-            try (InputStream input = resource(directory + "schema.json")) {
+            try (InputStream input = resource(dataset.equals("creek") ? "/schema/creek-2020-12.json" : directory + "schema.json")) {
                 schema = new String(input.readAllBytes(), StandardCharsets.UTF_8);
             }
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+            if (dataset.equals("creek")) {
+                documents = new byte[][]{JACKSON.writeValueAsBytes(modelState.model)};
+                Object node = SJF4J.fromJson(documents[0]);
+                JsonNode tree = JACKSON.readTree(documents[0]);
+                if (!(node instanceof Map<?, ?> map)
+                        || !(map.get("decimal") instanceof BigDecimal decimal)
+                        || modelState.model.getDecimal().compareTo(decimal) != 0
+                        || !tree.get("decimal").isBigDecimal()
+                        || modelState.model.getDecimal().compareTo(tree.get("decimal").decimalValue()) != 0) {
+                    throw new IllegalStateException("Creek fixture lost exact decimal precision");
+                }
+            } else try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                     resource(directory + "instances.jsonl"), StandardCharsets.UTF_8))) {
                 documents = reader.lines().filter(line -> !line.isBlank())
                         .map(line -> line.getBytes(StandardCharsets.UTF_8))
@@ -183,9 +142,9 @@ public class SchemaStreamingBenchmark {
             if (documents.length == 0) {
                 throw new IllegalStateException("Empty dataset: " + dataset);
             }
-            SchemaDialect dialect = dataset.equals("openapi")
+            SchemaDialect dialect = (dataset.equals("openapi") || dataset.equals("creek"))
                     ? SchemaDialect.DRAFT_2020_12 : SchemaDialect.DRAFT_07;
-            SpecificationVersion version = dataset.equals("openapi")
+            SpecificationVersion version = (dataset.equals("openapi") || dataset.equals("creek"))
                     ? SpecificationVersion.DRAFT_2020_12 : SpecificationVersion.DRAFT_7;
             runtime = JsonSchema.fromJson(schema).formulate(new SchemaRegistry(dialect));
             networknt = com.networknt.schema.SchemaRegistry.withDefaultDialect(version)
@@ -194,6 +153,14 @@ public class SchemaStreamingBenchmark {
             compiled = DynamicCompiler.compileValidator(schema, "", dialect, true);
             streaming = DynamicCompiler.compileStreamingValidator(
                     schema, "", dialect, Backend.JACKSON2, true);
+            apt = switch (dataset) {
+                case "creek" -> CompiledInstances.create(CreekStreaming.class);
+                case "stylecop" -> CompiledInstances.create(StyleCopStreaming.class);
+                case "gitpod-configuration" -> CompiledInstances.create(GitpodStreaming.class);
+                case "ansible-meta" -> CompiledInstances.create(AnsibleStreaming.class);
+                case "openapi" -> CompiledInstances.create(OpenApiStreaming.class);
+                default -> throw new IllegalArgumentException(dataset);
+            };
             corvus = Validator.compile(schema);
             for (int i = 0; i < documents.length; i++) {
                 byte[] bytes = documents[i];
@@ -202,6 +169,7 @@ public class SchemaStreamingBenchmark {
                         || !networknt.validate(JACKSON.readTree(bytes), OutputFormat.BOOLEAN)
                         || !compiled.isValid(node)
                         || !streaming.isValid(bytes)
+                        || !apt.isValid(bytes)
                         || !corvus.isValid(JsonDocument.parse(bytes))) {
                     throw new IllegalStateException("Invalid fixture: " + dataset + " #" + i);
                 }
@@ -211,7 +179,7 @@ public class SchemaStreamingBenchmark {
 
     // One operation is a complete pass over the dataset. All methods include parsing.
     @Benchmark
-    public boolean realworld_networknt(RealWorldState state) throws IOException {
+    public boolean networknt(DatasetState state) throws IOException {
         boolean valid = true;
         for (byte[] bytes : state.documents) {
             valid &= state.networknt.validate(JACKSON.readTree(bytes), OutputFormat.BOOLEAN);
@@ -220,7 +188,7 @@ public class SchemaStreamingBenchmark {
     }
 
     @Benchmark
-    public boolean realworld_runtime(RealWorldState state) {
+    public boolean runtime(DatasetState state) {
         boolean valid = true;
         for (byte[] bytes : state.documents) {
             valid &= state.runtime.isValid(SJF4J.fromJson(bytes), false);
@@ -229,7 +197,7 @@ public class SchemaStreamingBenchmark {
     }
 
     @Benchmark
-    public boolean realworld_compiled(RealWorldState state) {
+    public boolean dynamic_node(DatasetState state) {
         boolean valid = true;
         for (byte[] bytes : state.documents) {
             valid &= state.compiled.isValid(SJF4J.fromJson(bytes));
@@ -238,7 +206,7 @@ public class SchemaStreamingBenchmark {
     }
 
     @Benchmark
-    public boolean realworld_streaming(RealWorldState state) {
+    public boolean dynamic_streaming(DatasetState state) {
         boolean valid = true;
         for (byte[] bytes : state.documents) {
             valid &= state.streaming.isValid(bytes);
@@ -247,10 +215,18 @@ public class SchemaStreamingBenchmark {
     }
 
     @Benchmark
-    public boolean realworld_corvus(RealWorldState state) {
+    public boolean corvus(DatasetState state) {
         boolean valid = true;
         for (byte[] bytes : state.documents) {
             valid &= state.corvus.isValid(JsonDocument.parse(bytes));
+        }
+        return valid;
+    }
+    @Benchmark
+    public boolean compiled_streaming(DatasetState state) {
+        boolean valid = true;
+        for (byte[] bytes : state.documents) {
+            valid &= state.apt.isValid(bytes);
         }
         return valid;
     }
