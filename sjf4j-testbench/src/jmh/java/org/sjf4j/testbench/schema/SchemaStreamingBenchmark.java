@@ -13,6 +13,8 @@ import org.sjf4j.annotation.Input;
 import org.sjf4j.annotation.schema.CompiledValidator;
 import org.sjf4j.annotation.schema.ValidJsonSchema;
 import org.sjf4j.backend.jackson2.binding.Jackson2BinderProvider;
+import org.sjf4j.compiler.DynamicCompiler;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.schema.JsonSchema;
 import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.schema.SchemaPlan;
@@ -29,10 +31,10 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * End-to-end Creek JSON Schema validation from the same Jackson2-serialized
- * bytes, comparing NetworkNT, SJF4J Runtime and SJF4J Compiled Streaming.
+ * bytes, comparing NetworkNT, SJF4J Runtime, APT Streaming and Dynamic Streaming.
  *
  * <p>Runtime parses the bytes to an Object/OBNT value through SJF4J's Jackson2
- * binder. All three timed methods include parsing and validation. Schema
+ * binder. All four timed methods include parsing and validation. Schema
  * compilation, NetworkNT validator initialization and generated validator
  * construction are performed during trial setup.
  */
@@ -56,6 +58,7 @@ public class SchemaStreamingBenchmark {
     private SchemaPlan runtime;
     private com.networknt.schema.Schema networknt;
     private StreamingValidator streaming;
+    private DynamicStreamingValidator dynamicStreaming;
     private byte[] json;
 
     public static void main(String[] args) throws Exception {
@@ -79,6 +82,8 @@ public class SchemaStreamingBenchmark {
                 .getSchema(JACKSON.readTree(schema));
         networknt.initializeValidators();
         streaming = CompiledInstances.create(StreamingValidator.class);
+        dynamicStreaming = DynamicCompiler.compileStreamingValidator(
+                schema, null, SchemaDialect.DRAFT_2020_12, Backend.JACKSON2, true);
 
         TestModel model = modelState.model;
         json = JACKSON.writeValueAsBytes(model);
@@ -89,7 +94,8 @@ public class SchemaStreamingBenchmark {
         // existing Creek schema benchmark, and fail before measurement on drift.
         if (!runtime.isValid(objectNode, false)
                 || !networknt.validate(jacksonNode, OutputFormat.BOOLEAN)
-                || !streaming.isValid(json)) {
+                || !streaming.isValid(json)
+                || !dynamicStreaming.isValid(json)) {
             throw new IllegalStateException("Creek validators disagree on the shared JSON fixture");
         }
         if (!(objectNode instanceof Map<?, ?> map)
@@ -124,5 +130,11 @@ public class SchemaStreamingBenchmark {
     @Benchmark
     public boolean jackson2_streaming() {
         return streaming.isValid(json);
+    }
+
+    /** Runtime-generated Streaming validator; compilation is outside measurement. */
+    @Benchmark
+    public boolean jackson2_dynamic_streaming() {
+        return dynamicStreaming.isValid(json);
     }
 }
