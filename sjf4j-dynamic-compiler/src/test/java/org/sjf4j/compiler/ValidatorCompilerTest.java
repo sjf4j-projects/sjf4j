@@ -88,22 +88,22 @@ class ValidatorCompilerTest {
 
     @Test
     void generatedParserEntryPointUsesExternalBindingsDuringFallback() throws Exception {
-        String schema = "{\\"$ref\\":\\"https://example.test/evaluated\\"}";
-        String external = "{\\"https://example.test/evaluated\\":{"
-                + "\\"anyOf\\":[{\\"properties\\":{\\"a\\":true}},{\\"properties\\":{\\"b\\":true}}],"
-                + "\\"unevaluatedProperties\\":false}}";
+        String schema = "{\"$ref\":\"https://example.test/evaluated\"}";
+        String external = "{\"https://example.test/evaluated\":{"
+                + "\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}],"
+                + "\"unevaluatedProperties\":false}}";
         DynamicStreamingValidator validator = DynamicCompiler.compileStreamingRequireValidator(
                 schema, external, SchemaDialect.DRAFT_2020_12, Backend.SIMPLE, true);
         Method parserEntry = validator.getClass().getMethod(
                 "requireValid", StreamingParser.class, boolean.class);
 
         try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS)
-                .createParser("{\\"a\\":1}".getBytes(UTF_8))) {
+                .createParser("{\"a\":1}".getBytes(UTF_8))) {
             assertDoesNotThrow(() -> parserEntry.invoke(validator, parser, false));
         }
 
         try (StreamingParser parser = new Jackson2Binder(NodeConfig.EXACT_NUMBERS)
-                .createParser("{\\"c\\":1}".getBytes(UTF_8))) {
+                .createParser("{\"c\":1}".getBytes(UTF_8))) {
             InvocationTargetException failure = assertThrows(InvocationTargetException.class,
                     () -> parserEntry.invoke(validator, parser, false));
             assertInstanceOf(ValidationException.class, failure.getCause());
