@@ -231,31 +231,32 @@ report and runner metadata as an artifact.
   allocation as well as the aggregate score.
 
 
-## Real-world datasets
+## Domain-inspired datasets
 
-The same `SchemaStreamingBenchmark` also includes four real-world datasets from
-[sourcemeta-research/jsonschema-benchmark](https://github.com/sourcemeta-research/jsonschema-benchmark/tree/4e25ddef8a72527defc24eb939af0e2b5f362023/schemas).
-The preparation script pins that revision and caches the original schema and
-JSONL files under `build/performance/schema-fixtures`. The data is not
-redistributed in this repository. No fixture download occurs inside JMH.
+Four original synthetic workloads are bundled under
+`sjf4j-testbench/src/jmh/resources/schema/realworld/`. They are inspired by
+StyleCop, Gitpod, Ansible and OpenAPI document shapes, but are not official
+schemas or sampled upstream documents. They contain no copied upstream
+instances. All fixtures are loaded locally from the classpath.
 
-| Dataset | Dialect |
-|---|---|
-| stylecop | Draft 7 |
-| gitpod-configuration | Draft 7 |
-| ansible-meta | Draft 7 |
-| openapi | Draft 2020-12 |
+| Dataset | Dialect | Documents |
+|---|---|---:|
+| stylecop | Draft 7 | 100 |
+| gitpod-configuration | Draft 7 | 100 |
+| ansible-meta | Draft 7 | 100 |
+| openapi | Draft 2020-12 | 20 |
+
+Total fixture size is 1,714,848 bytes, uncompressed. OpenAPI-inspired documents
+vary from 4 to 480 paths, with recursive model definitions and conditional
+parameter constraints.
 
 Run `bash scripts/benchmark-schema-streaming.sh quick` from the repository
-root (JDK 25). The script prepares the fixtures and runs the existing four
-Creek cases plus 20 real-world cases. For direct JMH invocation, first run
-`bash scripts/prepare-schema-fixtures.sh`.
+root (JDK 25). The existing four Creek cases and 20 additional cases run
+without downloading benchmark fixtures.
 
-Real-world methods compare NetworkNT, Corvus Java 0.1.6, SJF4J Runtime,
-Dynamic Compiled Node, and Dynamic Compiled Streaming. All consume the same
+The additional methods compare NetworkNT, Corvus Java 0.1.6, SJF4J Runtime,
+Dynamic Compiled Node and Dynamic Compiled Streaming. All consume the same
 UTF-8 bytes, and each operation parses and validates every instance in the
 selected dataset. Schema compilation and fixture verification are outside
-measurement. Both dynamic SJF4J validators permit fallback. The existing
-Creek APT comparison is retained unchanged; the external datasets use
-runtime compilation to avoid requiring external fixtures during ordinary builds.
-Results are reported separately per dataset, not compared across datasets.
+measurement. Both dynamic SJF4J validators permit fallback. Results are
+reported separately per dataset.
