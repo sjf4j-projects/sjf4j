@@ -3,11 +3,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 PROFILE="${1:-quick}"
+DATASET="${2:-all}"
+case "$DATASET" in
+  all) DATASET_ARGS=() ;;
+  creek|stylecop|gitpod-configuration|ansible-meta|openapi) DATASET_ARGS=(-p "dataset=$DATASET") ;;
+  *) echo "Unknown dataset: $DATASET" >&2; exit 2 ;;
+esac
 case "$PROFILE" in
   smoke) ARGS=(-f 0 -wi 0 -i 1 -r 50ms) ;;
   quick) ARGS=(-f 1 -wi 2 -i 2 -w 200ms -r 200ms -prof gc) ;;
   full)  ARGS=(-f 3 -wi 5 -i 5 -w 1s -r 1s -prof gc) ;;
-  *) echo "Usage: $0 <smoke|quick|full>" >&2; exit 2 ;;
+  *) echo "Usage: $0 <smoke|quick|full> [dataset|all]" >&2; exit 2 ;;
 esac
 
 JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
@@ -24,6 +30,7 @@ OUT="build/performance/schema-streaming"
 mkdir -p "$OUT"
 {
   echo "Profile: $PROFILE"
+  echo "Dataset: $DATASET"
   echo "Run: ${GITHUB_RUN_ID:-local} (attempt ${GITHUB_RUN_ATTEMPT:-local})"
   echo "Commit: $(git rev-parse HEAD)"
   uname -a
@@ -31,13 +38,16 @@ mkdir -p "$OUT"
   "$JAVA_BIN" -version 2>&1
 } > "$OUT/runner.txt"
 
-"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.SchemaStreamingBenchmark\.' -t 1 "${ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" 2>&1 | tee "$OUT/benchmark.log"
+"$JAVA_BIN" -jar "$JAR" '^org\.sjf4j\.testbench\.schema\.SchemaStreamingBenchmark\.' -t 1 "${ARGS[@]}" "${DATASET_ARGS[@]}" -foe true -rf json -rff "$OUT/results.json" 2>&1 | tee "$OUT/benchmark.log"
 
-python3 - "$OUT/results.json" "$PROFILE" <<'PY' | tee "$OUT/report.md"
+python3 - "$OUT/results.json" "$PROFILE" "$DATASET" <<'PY' | tee "$OUT/report.md"
 import json, math, sys
 rows = json.load(open(sys.argv[1], encoding="utf-8"))
 profile = sys.argv[2]
 datasets = ("creek", "stylecop", "gitpod-configuration", "ansible-meta", "openapi")
+if sys.argv[3] != "all":
+    assert sys.argv[3] in datasets
+    datasets = (sys.argv[3],)
 names = ("networknt", "corvus", "runtime", "dynamic_node", "dynamic_streaming", "compiled_streaming")
 results = {}
 for row in rows:
@@ -54,9 +64,9 @@ for row in rows:
         assert alloc["scoreUnit"] == "B/op" and math.isfinite(alloc["score"]) and alloc["score"] >= 0
     results[key] = row
 assert set(results) == {(d, n) for d in datasets for n in names}
-print("\n## Schema streaming / " + profile + ": 30 cases")
+print(f"\n## Schema streaming / {profile}: {len(results)} cases")
 if profile == "smoke":
-    print("Smoke validates all fixtures and benchmark wiring only.")
+    print("Smoke validates selected fixtures and benchmark wiring only.")
     sys.exit()
 def latency(row):
     metric = row["primaryMetric"]
