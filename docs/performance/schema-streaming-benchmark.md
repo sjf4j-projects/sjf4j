@@ -28,7 +28,7 @@ bash scripts/benchmark-schema-streaming.sh quick
 bash scripts/benchmark-schema-streaming.sh full
 ```
 
-Smoke verifies all 30 cases. Quick is diagnostic; Full uses the fastest two
+Smoke verifies all 30 cases in one job. GitHub Actions Quick and Full run five dataset jobs in parallel, with six implementations serially on each runner. A final job aggregates all 30 results and preserves per-dataset runner metadata. Compare implementations within each dataset, not absolute timings across runners. Local runs default to all datasets; pass a second argument (e.g. `full openapi`) to select one dataset. Quick is diagnostic; Full uses the fastest two
 of three fork means for latency and untrimmed allocation. Results are reported
 per dataset in µs/op and B/op; an operation is a complete dataset pass.
 
