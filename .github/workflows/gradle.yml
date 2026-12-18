@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  verification:
     runs-on: ubuntu-latest
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
@@ -30,11 +30,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./gradlew :sjf4j-testbench:downloadOfficialSchemaTests
 
-      - name: Build, test and compile JMH
-        run: ./gradlew build :sjf4j-testbench:jmhJar
-
-      - name: Binding correctness smoke
-        run: bash scripts/ci-binding-smoke.sh
+      # JMH compilation and its smoke checks run independently in the binding-smoke job.
+      - name: Build and test
+        run: ./gradlew build -x :sjf4j-testbench:jmhJar --parallel --max-workers=4
 
       - name: Upload coverage
         if: ${{ always() && hashFiles('sjf4j-testbench/build/reports/jacoco/test/jacocoTestReport.xml') != '' && env.CODECOV_TOKEN != '' }}
@@ -43,6 +41,24 @@ jobs:
           token: ${{ env.CODECOV_TOKEN }}
           files: sjf4j-testbench/build/reports/jacoco/test/jacocoTestReport.xml
           fail_ci_if_error: true
+
+  binding-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Compile JMH
+        run: ./gradlew :sjf4j-testbench:jmhJar --parallel --max-workers=4
+
+      - name: Binding correctness smoke
+        run: bash scripts/ci-binding-smoke.sh
 
   dependency-submission:
     # Publish snapshots only from the trusted default branch.
