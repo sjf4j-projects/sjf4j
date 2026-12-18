@@ -278,9 +278,12 @@ abstract class SchemaCheck {
     static final class RuntimeCoverage extends SchemaCheck {
         final String uri;
 
-        RuntimeCoverage(String uri, Diagnostic diagnostic) {
+        final List<String> scope;
+
+        RuntimeCoverage(String uri, Diagnostic diagnostic, List<String> scope) {
             super(Kind.RUNTIME_COVERAGE, diagnostic);
             this.uri = uri;
+            this.scope = scope;
         }
     }
 

@@ -44,10 +44,31 @@ public final class SchemaSupport {
      */
     public static void requireValid(SchemaPlan plan, Object node,
                                     PathSegment instancePs, boolean strictFormat) {
-        ValidationContext ctx = new ValidationContext(true, strictFormat, false);
+        requireValid(plan, node, instancePs, strictFormat, null);
+    }
+
+    /** Evaluates a local fallback with its original enclosing dynamic scope. */
+    public static boolean isValid(SchemaPlan plan, Object node, boolean strictFormat,
+                                  SchemaPlan[] scope) {
+        return plan.evaluate(node, null, scopedContext(strictFormat, true, scope));
+    }
+
+    /** Diagnostic counterpart of scoped local fallback. */
+    public static void requireValid(SchemaPlan plan, Object node, PathSegment instancePs,
+                                    boolean strictFormat, SchemaPlan[] scope) {
+        ValidationContext ctx = scopedContext(strictFormat, false, scope);
         if (!plan.evaluate(node, instancePs, ctx)) {
             throw new ValidationException(ctx.toResult(false));
         }
+    }
+
+    private static ValidationContext scopedContext(boolean strictFormat, boolean booleanOnly,
+                                                   SchemaPlan[] scope) {
+        ValidationContext ctx = new ValidationContext(true, strictFormat, booleanOnly);
+        if (scope != null) {
+            for (SchemaPlan enclosing : scope) ctx.pushPlan(enclosing);
+        }
+        return ctx;
     }
 
 }

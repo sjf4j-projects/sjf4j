@@ -35,7 +35,7 @@ final class SchemaCompiler {
     private final Map<String, SchemaCheck.ReferenceCheck> boundReferences = new HashMap<String, SchemaCheck.ReferenceCheck>();
     private String fallbackReason;
     private int activeReferences;
-    // Only present during annotation processing. Never emitted into runtime code.
+    // Tracks the outer-to-inner resource scope during compilation.
     private final LinkedHashMap<String, SchemaPlan> scope =
             new LinkedHashMap<String, SchemaPlan>();
     private final Set<String> specializedReferences = new HashSet<String>();
@@ -297,8 +297,12 @@ final class SchemaCompiler {
                 // without exporting evaluated locations. The enclosing
                 // coverage proof rejects any unproved same-instance coverage.
                 // Dynamic references require the original outer scope.
-                if (localCoverageFallback && depth != 0 && !dynamicScopeEnabled) {
-                    return new SchemaCheck.RuntimeCoverage(schemaUri, diagnostic(schemaUri, keyword));
+                if (localCoverageFallback && depth != 0) {
+                    List<String> outerScope = new ArrayList<>();
+                    if (scope.size() > 1) {
+                        for (SchemaPlan scoped : scope.values()) outerScope.add(scoped.schemaUri().toString());
+                    }
+                    return new SchemaCheck.RuntimeCoverage(schemaUri, diagnostic(schemaUri, keyword), outerScope);
                 }
                 String parent = interfering == null ? enclosingKeyword(schemaUri) : interfering;
                 if (parent == null && activeReferences > 0) parent = "$ref";
