@@ -69,7 +69,7 @@ class CompiledValidatorConditionalProcessorTest {
         for (String schema : new String[]{
                 "{\"if\":{\"type\":\"object\",\"unevaluatedProperties\":false},"
                         + "\"then\":{\"required\":[\"x\"]}}",
-                "{\"if\":{\"required\":[\"x\"]},\"then\":{\"properties\":{\"x\":true}},"
+                "{\"if\":{\"required\":[\"x\"]},\"then\":{\"patternProperties\":{\"^x\":true}},"
                         + "\"unevaluatedProperties\":false}"
         }) {
             NavigatorTestCompiler.Result result = compile(schema, false);

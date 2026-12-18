@@ -82,11 +82,13 @@ final class SchemaCompiler {
     private final boolean input;
     private final boolean localCoverageFallback;
     private final boolean reuseReferences;
+    private final boolean guardedCoverage;
 
     SchemaCompiler(CompilationContext context, CompiledMetadata metadata,
-                   boolean input, boolean localCoverageFallback, boolean reuseReferences) {
+                   boolean input, boolean localCoverageFallback, boolean reuseReferences, boolean defaultRegex) {
         this.input = input;
         this.reuseReferences = reuseReferences;
+        this.guardedCoverage = reuseReferences && defaultRegex;
         this.localCoverageFallback = localCoverageFallback;
         this.context = context;
         this.metadata = metadata;
@@ -274,7 +276,7 @@ final class SchemaCompiler {
         // at nested instance boundaries in both compiled modes.
         StaticCoverage coverage = unevaluated != null
                 && (input || depth == 0 || unevaluated.unevaluatedPropertiesPlan() != null)
-                ? StaticCoverage.project(semanticPlan) : null;
+                ? StaticCoverage.project(semanticPlan, guardedCoverage && value.externalAdapter == null) : null;
         if (coverage != null && coverage.kind == StaticCoverage.Kind.DYNAMIC) coverage = null;
         // Unproved nested node coverage retains the whole-method fallback.
         boolean unevaluatedObject = unevaluated != null && unevaluated.unevaluatedPropertiesPlan() != null
