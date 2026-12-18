@@ -55,10 +55,6 @@ public final class OfficialCompiledTest {
                 "unevaluatedProperties with nested unevaluatedProperties",
                 "unevaluatedProperties with anyOf",
                 "unevaluatedProperties with oneOf",
-                "unevaluatedProperties with if/then/else",
-                "unevaluatedProperties with if/then/else, then not defined",
-                "unevaluatedProperties with if/then/else, else not defined",
-                "unevaluatedProperties with dependentSchemas",
                 "unevaluatedProperties can't see inside cousins",
                 "unevaluatedProperties can't see inside cousins (reverse order)",
                 "nested unevaluatedProperties, outer false, inner true, properties outside",
@@ -74,7 +70,6 @@ public final class OfficialCompiledTest {
                 "unevaluatedProperties + ref inside allOf / oneOf",
                 "dynamic evaluation inside nested refs",
                 "unevaluatedProperties can see annotations from if without then and else",
-                "dependentSchemas with unevaluatedProperties",
                 "unevaluatedProperties alongside unevaluatedItems");
         if ("draft2019-09".equals(draft)) {
             fallback(groups, "unevaluatedItems.json",
@@ -307,8 +302,6 @@ public final class OfficialCompiledTest {
         Set<String> fallbacks = new LinkedHashSet<>(missingFallbacks);
         // These groups were added after b0180fcd and may be absent in pinned suites.
         if (!streaming && !"draft7".equals(draft)) {
-            fallback(fallbacks, "unevaluatedProperties.json",
-                    "unevaluatedProperties with $ref and if/then, then not taken");
             fallback(fallbacks, "vocabulary.json", "draft2019-09".equals(draft)
                     ? "$schema after $defs still applies to $defs (recursive anchor)"
                     : "$schema after $defs still applies to $defs");

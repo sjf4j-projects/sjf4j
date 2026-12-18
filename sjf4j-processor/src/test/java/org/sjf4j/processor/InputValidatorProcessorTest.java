@@ -886,10 +886,67 @@ class InputValidatorProcessorTest {
             }
         }
         String unequal = """
-                {"if":{"properties":{"a":true}},"then":{"properties":{"b":true}},
+                {"if":{"properties":{"a":true}},"then":{"patternProperties":{"^b":true}},
                  "else":{"properties":{"b":true}},"unevaluatedProperties":false}
                 """;
         assertFalse(process(false, schema(unequal) + "boolean node(Object value);").success);
+    }
+
+    @Test
+    void conditionalNamedCoverageUsesTheSelectedPathsOnly() throws Exception {
+        String schema = """
+                {"properties":{"kind":true,"trigger":true},
+                 "patternProperties":{"^x-":true},
+                 "allOf":[{"if":{"properties":{"kind":{"const":"x"}},"required":["kind"]},
+                           "then":{"properties":{"n":{"type":"integer"},"x-extra":true}},
+                           "else":{"properties":{"other":true}}},
+                          {"dependentSchemas":{"trigger":{"properties":{"n":true},
+                             "if":{"properties":{"kind":{"const":"y"}},"required":["kind"]},
+                             "then":{"properties":{"nested":true}}}}}],
+                 "unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.source.contains("SchemaPlan"), f.source);
+            org.sjf4j.schema.SchemaPlan runtime = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+            for (String json : new String[]{"{}", "{\"kind\":\"x\",\"n\":1}", "{\"n\":1,\"kind\":\"x\"}",
+                    "{\"kind\":\"x\",\"n\":false}", "{\"kind\":\"y\",\"n\":1}",
+                    "{\"n\":1,\"trigger\":null,\"kind\":\"y\"}",
+                    "{\"trigger\":null,\"kind\":\"x\",\"n\":false}",
+                    "{\"kind\":\"y\",\"nested\":1,\"trigger\":null}",
+                    "{\"kind\":\"x\",\"nested\":1,\"trigger\":null}",
+                    "{\"kind\":\"y\",\"nested\":1}", "{\"kind\":\"x\",\"other\":1}",
+                    "{\"kind\":\"y\",\"other\":1}", "{\"x-extra\":1}", "{\"unknown\":1}", "null", "[]"}) {
+                Object value = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = runtime.isValid(value);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, value), json);
+            }
+        }
+        String conditionOnly = """
+                {"if":{"properties":{"a":{"const":1}}},"unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(conditionOnly) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{}"));
+            assertTrue(f.valid("{\"a\":1}"));
+            assertFalse(f.valid("{\"a\":2}"));
+        }
+        String legacy = """
+                {"$schema":"https://json-schema.org/draft/2019-09/schema",
+                 "properties":{"a":true},"dependencies":{"a":{"properties":{"b":true}}},
+                 "unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(legacy) + "boolean valid(@Input String s);")) {
+            assertTrue(f.valid("{\"a\":null,\"b\":2}"));
+            assertFalse(f.valid("{\"b\":2}"));
+        }
+        // Non-false unevaluated assertions still need to evaluate the selected
+        // uncovered value, and throwing diagnostics retain their old boundary.
+        assertFalse(process(false, schema(schema.replace("\"unevaluatedProperties\":false",
+                "\"unevaluatedProperties\":{\"type\":\"string\"}")) + "boolean valid(@Input String s);").success);
+        assertFalse(process(false, schema(schema) + "void check(Reader reader);").success);
     }
 
     private static String schema(String json) {

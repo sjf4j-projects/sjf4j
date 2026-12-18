@@ -20,6 +20,7 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.type.TypeKind;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.Collections;
@@ -88,6 +89,7 @@ final class ObjectCompiler {
                 else {
                     coveredNames = new LinkedHashSet<>(coveredNames);
                     coveredNames.addAll(coverage.names);
+                    coveredNames.addAll(coverage.guardedNames.keySet());
                     coveredPatterns = new LinkedHashSet<>(coveredPatterns);
                     coveredPatterns.addAll(coverage.patterns);
                 }
@@ -96,6 +98,8 @@ final class ObjectCompiler {
         }
         boolean rejectAdditional = additional != null && additional.schema() instanceof BooleanSchema
                 && !((BooleanSchema) additional.schema()).booleanValue();
+        if (coverage != null && !coverage.guardedNames.isEmpty()
+                && (!dynamic || owner.externalAdapter != null || type != null)) return null;
         if (!dynamic && hasHiddenNodeMembers(type)) return null;
         if (!dynamic && (!coveredPatterns.isEmpty() || propertyNames != null
                 || dependent != null || legacy != null
@@ -117,6 +121,8 @@ final class ObjectCompiler {
                 dependentValue, depth, dependentSchemaChecks)) return null;
         if (legacy != null && !compileDependentSchemas(legacy.dependentPlans(),
                 dependentValue, depth, dependentSchemaChecks)) return null;
+        if (coverage != null && !coverage.guardedNames.isEmpty()
+                && !compileGuardedCoverage(coverage, rootUri, depth, dependentSchemaChecks)) return null;
         // JOJO is open even when its Java class is final. Only its proven
         // declared members can use the ordinary static property projection.
         boolean staticJojo = dynamic && type != null
@@ -242,6 +248,47 @@ final class ObjectCompiler {
                 rejectAdditional
                         ? SchemaCompiler.diagnostic(rootUri, additionalKeyword) : null,
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
+    }
+
+    /** A conditionally covered name is admissible only when at least one
+     * of its coverage paths is active. Reuse dependent-schema lowering. */
+    private boolean compileGuardedCoverage(StaticCoverage coverage, String uri, int depth,
+                                           List<SchemaCheck.DependentSchema> checks) {
+        Map<StaticCoverage.Guard, SchemaCheck> guards = new IdentityHashMap<>();
+        SchemaCheck.Diagnostic diagnostic = SchemaCompiler.diagnostic(uri, "unevaluatedProperties");
+        for (Map.Entry<String, List<List<StaticCoverage.Guard>>> entry : coverage.guardedNames.entrySet()) {
+            List<SchemaCheck> alternatives = new ArrayList<>();
+            for (List<StaticCoverage.Guard> path : entry.getValue()) {
+                List<SchemaCheck> conjunction = new ArrayList<>();
+                for (StaticCoverage.Guard guard : path) {
+                    SchemaCheck check = guards.get(guard);
+                    if (check == null) {
+                        check = guard.condition == null ? requiredGuard(guard.trigger, diagnostic)
+                                : schemaCompiler.compileValue(guard.condition, SchemaValue.dynamic(), depth + 1);
+                        if (check == null || check.hasFallback()) return false;
+                        if (guard.negated) check = new SchemaCheck.ApplicatorCheck(SchemaCheck.Kind.NOT,
+                                diagnostic, Collections.singletonList(check));
+                        guards.put(guard, check);
+                    }
+                    conjunction.add(check);
+                }
+                alternatives.add(conjunction.size() == 1 ? conjunction.get(0) : new SchemaCheck.AllCheck(conjunction));
+            }
+            SchemaCheck predicate = alternatives.size() == 1 ? alternatives.get(0)
+                    : new SchemaCheck.ApplicatorCheck(SchemaCheck.Kind.ANY_OF, diagnostic, alternatives);
+            checks.add(new SchemaCheck.DependentSchema(entry.getKey(), predicate));
+        }
+        return true;
+    }
+
+    private static SchemaCheck requiredGuard(String name, SchemaCheck.Diagnostic diagnostic) {
+        SchemaValue value = SchemaValue.dynamic();
+        SchemaCheck.ObjectCheck object = new SchemaCheck.ObjectCheck(true, false, false,
+                false, null, Collections.emptyList(), null, Collections.emptyList(),
+                value, null, null, -1, Collections.emptyList(),
+                Collections.singletonList(new SchemaCheck.Required(name)), Collections.emptyList(),
+                Collections.emptyList(), null, null, null, diagnostic, null, null);
+        return new SchemaCheck.ShapeGuard("OBJECT", value, object);
     }
 
     private boolean compileDependentSchemas(Map<String, SchemaPlan> plans, SchemaValue value,

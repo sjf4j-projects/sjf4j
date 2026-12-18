@@ -216,10 +216,10 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
-    void legacySchemaDependenciesWithUnevaluatedRequireFallback() throws Exception {
+    void legacyPatternSchemaDependenciesWithUnevaluatedRequireFallback() throws Exception {
         String schema = "{\"$schema\":\"https://json-schema.org/draft/2019-09/schema\","
                 + "\"properties\":{\"a\":true},"
-                + "\"dependencies\":{\"a\":{\"properties\":{\"b\":true}}},"
+                + "\"dependencies\":{\"a\":{\"patternProperties\":{\"^b\":true}}},"
                 + "\"unevaluatedProperties\":false}";
         NavigatorTestCompiler.Result result = compile(
                 "@CompiledValidator(fallback=false) public interface Check { "

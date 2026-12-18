@@ -75,6 +75,13 @@ final class InputSchemaPlan {
         if (objects.isEmpty() && !predicates.isEmpty()) planObject(uri);
         if (!objects.isEmpty()) {
             SchemaCheck.ObjectCheck first = objects.get(0);
+            // Coverage-only selectors can share the named-member dispatch
+            // with observed conditional properties (no competing value read).
+            if (!patternMembers && !first.patternProperties.isEmpty()
+                    && first.patternProperties.stream().allMatch(pattern -> pattern.check.kind == SchemaCheck.Kind.PASS)
+                    && predicates.stream().anyMatch(predicate -> !predicate.values.isEmpty())) {
+                patternMembers = true;
+            }
             if (patternMembers) {
                 planPatternedObject(uri);
             } else if (first.patternProperties.isEmpty()) planObject(uri);
