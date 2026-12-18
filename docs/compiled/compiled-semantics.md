@@ -898,6 +898,17 @@ skip the container. Structural value predicates, competing member selectors,
 regex and format value predicates retain the original materialization boundary.
 Node methods retain lazy compiled value predicates. Throwing methods retain the
 original applicator diagnostic path.
+For representation-neutral boolean validators under the default regex engine,
+same-instance object assertions can exclude impossible anyOf/oneOf branches
+before emission. Required names conflict with false named properties or
+pattern-free closed property scopes only when the combined assertions require
+an object. Pairwise contradictions also prove oneOf alternatives mutually
+exclusive; the generated predicate then short-circuits on the first success
+instead of counting matches. Overlapping alternatives retain exactly-one
+counting, and coverage is proved independently before branch simplification.
+The proof adds no runtime state or lookups. It does not select a Streaming
+container branch before consumption: remaining competing structural assertions
+still use V04.
 Coverage describes successful branches; their assertions remain intact. A literal
 false property or pattern predicate cannot cover a present member on a successful
 path, so its contribution to a static conditional coverage proof is empty. Local
@@ -925,7 +936,7 @@ complete the document. Caller-owned sources stay open.
 | V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E, except V12. |
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
 | V07 | Bound references | D/Y inline acyclic targets for same-instance composition. Repeated standalone structural targets and recursive edges use shared boolean helpers that consume one pending value and forward strictFormat. Reject non-progressing recursive helper cycles. |
-| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04, except admitted object predicates (V09). |
+| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Object contradictions may prune impossible alternatives or prove oneOf mutually exclusive. Overlapping scalar candidates use the compiled predicate on one scalar read. Competing container candidates use V04, except admitted object predicates (V09). |
 | V09 | Compatible allOf branches, presence-only, named scalar property and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
 | V10 | Proven evaluated coverage, including nested references, allOf, equal-coverage object applicators and guarded object names | D/Y compose named and positional child checks. Boolean literal unevaluatedProperties:false may admit guarded names using dependent-schema predicates; complex branches use V04. Preserve each scope's additionalProperties/items boundary. Coverage-only patterns do not compete for a value: named checks with statically known applicability and single remaining value assertions consume directly. For competing value assertions, Y select applicable checks and F read only the selected member with fallback enabled. |
 | V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |

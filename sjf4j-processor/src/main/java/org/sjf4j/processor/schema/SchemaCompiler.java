@@ -356,7 +356,7 @@ final class SchemaCompiler {
         if (one != null) {
             SchemaCheck check = oneOf.compile(one.plans(), value, schemaUri, depth);
             if (check == null || check.hasFallback()) return null;
-            checks.add(check);
+            checks.add(pruneObjectBranches(value, siblings, check));
         }
         if (conditional != null && conditional.ifPlan() != null
                 && (conditional.thenPlan() != null || conditional.elsePlan() != null)) {
@@ -372,7 +372,7 @@ final class SchemaCompiler {
         if (any != null) {
             SchemaCheck check = compileBranches(any.plans(), SchemaCheck.Kind.ANY_OF, value, schemaUri, depth);
             if (check == null) return null;
-            checks.add(check);
+            checks.add(pruneObjectBranches(value, siblings, check));
         }
         if (not != null) {
             SchemaCheck child = compileValue(not.plan(), value, depth + 1);
@@ -386,6 +386,13 @@ final class SchemaCompiler {
         checks.removeIf(check -> check.kind == SchemaCheck.Kind.PASS);
         if (checks.isEmpty()) return new SchemaCheck.Pass();
         return checks.size() == 1 ? checks.get(0) : new SchemaCheck.AllCheck(checks);
+    }
+
+    private SchemaCheck pruneObjectBranches(SchemaValue value, SchemaCheck siblings, SchemaCheck choice) {
+        // Keep throwing diagnostics, custom regex evaluation and typed
+        // projections on their original paths.
+        return guardedCoverage && value.shape == SchemaValue.Shape.DYNAMIC && value.externalAdapter == null
+                ? ObjectBranchPruning.prune(siblings, choice) : choice;
     }
 
     private SchemaCheck compileReference(SchemaPlan target, SchemaValue value,
