@@ -421,7 +421,7 @@ class CompiledValidatorArchitectureTest {
         String parent = "{\"type\":\"object\",\"properties\":{\"name\":{\"minLength\":2}}}";
         String child = "{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\","
                 + "\"items\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
-                + "\"allOf\":[{\"properties\":{\"name\":{\"type\":\"string\"}}}],"
+                + "\"anyOf\":[{\"properties\":{\"name\":{\"type\":\"string\"}}},{\"properties\":{\"other\":true}}],"
                 + "\"unevaluatedProperties\":false}}}}";
         String base = "package fixture; import org.sjf4j.annotation.schema.ValidJsonSchema; "
                 + "@ValidJsonSchema(" + JavaWriter.stringLiteral(parent) + ") public class Base { "

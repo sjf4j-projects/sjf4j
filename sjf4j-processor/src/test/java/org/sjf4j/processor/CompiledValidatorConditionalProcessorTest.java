@@ -40,7 +40,7 @@ class CompiledValidatorConditionalProcessorTest {
     @Test
     void constantAndAbsentConditionsIgnoreUnselectedOrInertBranches() throws Exception {
         for (String schema : new String[]{
-                "{\"if\":true,\"then\":{\"required\":[\"x\"]},"
+                "{\"if\":{\"required\":[\"x\"]},\"then\":{\"properties\":{\"x\":true}},"
                         + "\"else\":{\"type\":\"integer\",\"multipleOf\":2}}",
                 "{\"if\":false,\"then\":{\"type\":\"integer\",\"multipleOf\":2},"
                         + "\"else\":{\"required\":[\"x\"]}}",
@@ -69,7 +69,7 @@ class CompiledValidatorConditionalProcessorTest {
         for (String schema : new String[]{
                 "{\"if\":{\"type\":\"object\",\"unevaluatedProperties\":false},"
                         + "\"then\":{\"required\":[\"x\"]}}",
-                "{\"if\":true,\"then\":{\"required\":[\"x\"]},"
+                "{\"if\":{\"required\":[\"x\"]},\"then\":{\"properties\":{\"x\":true}},"
                         + "\"unevaluatedProperties\":false}"
         }) {
             NavigatorTestCompiler.Result result = compile(schema, false);

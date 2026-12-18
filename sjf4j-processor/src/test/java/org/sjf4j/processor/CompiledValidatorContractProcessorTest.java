@@ -232,7 +232,7 @@ class CompiledValidatorContractProcessorTest {
 
     @Test
     void rejectsUnsupportedSchemaWhenFallbackDisabled() throws Exception {
-        String schema = "{\"type\":\"object\",\"allOf\":[{\"anyOf\":[{\"properties\":{\"name\":true}}]}],"
+        String schema = "{\"type\":\"object\",\"allOf\":[{\"anyOf\":[{\"properties\":{\"name\":true}},{\"properties\":{\"other\":true}}]}],"
                 + "\"unevaluatedProperties\":false}";
         NavigatorTestCompiler.Result result = compile(
                 "@CompiledValidator(fallback=false) public interface Check { "
@@ -337,7 +337,7 @@ class CompiledValidatorContractProcessorTest {
 
     @Test
     void defaultFallbackRejectsUnsupportedChecks() throws Exception {
-        String schema = "{\"anyOf\":[true],\"unevaluatedProperties\":false}";
+        String schema = "{\"anyOf\":[true,{\"properties\":{\"name\":true}}],\"unevaluatedProperties\":false}";
         NavigatorTestCompiler.Result result = compile(
                 "@CompiledValidator public interface Check { "
                         + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema) + ") "

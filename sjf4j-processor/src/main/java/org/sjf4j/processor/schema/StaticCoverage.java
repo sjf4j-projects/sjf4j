@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Compilation-only projection of same-instance allOf and static reference
+ * Compilation-only projection of proven same-instance applicator
  * coverage into a local unevaluated* check. Original assertions remain in
  * place: projected coverage is valid only on the successful schema path.
  *
@@ -48,13 +48,14 @@ final class StaticCoverage {
             else if (evaluator instanceof Evaluator.ItemsEvaluator)
                 items = (Evaluator.ItemsEvaluator) evaluator;
         }
-        if (unevaluated == null || (all == null && ref == null)) return null;
+        if (unevaluated == null) return null;
         boolean object = unevaluated.unevaluatedPropertiesPlan() != null;
         boolean array = unevaluated.unevaluatedItemsPlan() != null;
         if (object == array) return null;
-        // Never change the applicability of local additionalProperties/items.
-        if (object && properties != null && properties.additionalPropertiesPlan() != null) return null;
-        if (array && items != null && items.itemsPlan() != null) return null;
+        if (object) return projectObject(plan, properties);
+        if (all == null && ref == null) return null;
+        // Never change the applicability of local items.
+        if (items != null && items.itemsPlan() != null) return null;
 
         StaticCoverage coverage = new StaticCoverage(object);
         // FALSE = active on the DFS path; TRUE = already collected. A shared
@@ -71,6 +72,125 @@ final class StaticCoverage {
             coverage.kind = Kind.STATIC;
         }
         return coverage;
+    }
+
+    /** Cover only sibling applicators; local properties are handled by ObjectCompiler. */
+    private static StaticCoverage projectObject(SchemaPlan plan, Evaluator.PropertiesEvaluator properties) {
+        if (properties != null && properties.additionalPropertiesPlan() != null) return null;
+        StaticCoverage result = new StaticCoverage(true);
+        Map<SchemaPlan, Boolean> active = new IdentityHashMap<>();
+        active.put(plan, Boolean.TRUE);
+        boolean cross = false;
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (evaluator instanceof Evaluator.RefEvaluator || evaluator instanceof Evaluator.AllOfEvaluator
+                    || evaluator instanceof Evaluator.AnyOfEvaluator || evaluator instanceof Evaluator.OneOfEvaluator
+                    || evaluator instanceof Evaluator.IfThenElseEvaluator
+                    || evaluator instanceof Evaluator.DependentSchemasEvaluator
+                    || evaluator instanceof Evaluator.DependenciesEvaluator
+                    || evaluator instanceof Evaluator.DynamicRefEvaluator) {
+                cross = true;
+                if (!result.objectApplicator(evaluator, active)) {
+                    result.kind = Kind.DYNAMIC;
+                    return result;
+                }
+            }
+        }
+        return cross ? result : null;
+    }
+
+    private static StaticCoverage objectCoverage(SchemaPlan plan, Map<SchemaPlan, Boolean> active) {
+        StaticCoverage result = new StaticCoverage(true);
+        if (plan == null) return result; // absent conditional arm: no coverage
+        if (active.put(plan, Boolean.TRUE) != null) return null;
+        try {
+            for (Evaluator evaluator : plan.evaluators()) {
+                if (evaluator instanceof Evaluator.PropertiesEvaluator) {
+                    Evaluator.PropertiesEvaluator props = (Evaluator.PropertiesEvaluator) evaluator;
+                    result.names.addAll(props.properties().keySet());
+                    result.patterns.addAll(props.patternProperties().keySet());
+                    if (props.additionalPropertiesPlan() != null) result.kind = Kind.ALL;
+                    else if (result.kind != Kind.ALL && (!result.names.isEmpty() || !result.patterns.isEmpty()))
+                        result.kind = Kind.STATIC;
+                } else if (evaluator instanceof Evaluator.UnevaluatedEvaluator) {
+                    // Nested unevaluated keywords keep their own scope.
+                    return null;
+                } else if (!result.objectApplicator(evaluator, active)) return null;
+            }
+            return result;
+        } finally {
+            active.remove(plan);
+        }
+    }
+
+    private boolean objectApplicator(Evaluator evaluator, Map<SchemaPlan, Boolean> active) {
+        if (evaluator instanceof Evaluator.RefEvaluator) {
+            return merge(objectCoverage(((Evaluator.RefEvaluator) evaluator).target(), active));
+        } else if (evaluator instanceof Evaluator.AllOfEvaluator) {
+            for (SchemaPlan branch : ((Evaluator.AllOfEvaluator) evaluator).plans())
+                if (!merge(objectCoverage(branch, active))) return false;
+            return true;
+        } else if (evaluator instanceof Evaluator.AnyOfEvaluator || evaluator instanceof Evaluator.OneOfEvaluator) {
+            SchemaPlan[] branches = evaluator instanceof Evaluator.AnyOfEvaluator
+                    ? ((Evaluator.AnyOfEvaluator) evaluator).plans() : ((Evaluator.OneOfEvaluator) evaluator).plans();
+            StaticCoverage common = null;
+            for (SchemaPlan branch : branches) {
+                StaticCoverage next = objectCoverage(branch, active);
+                if (next == null || common != null && !common.same(next)) return false;
+                common = next;
+            }
+            return common == null || merge(common);
+        } else if (evaluator instanceof Evaluator.IfThenElseEvaluator) {
+            Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) evaluator;
+            if (c.ifPlan() == null) return true;
+            StaticCoverage yes = objectCoverage(c.ifPlan(), active);
+            StaticCoverage no = objectCoverage(c.elsePlan(), active);
+            // Successful if contributes coverage on the then path only.
+            return yes != null && no != null && yes.merge(objectCoverage(c.thenPlan(), active))
+                    && yes.same(no) && merge(yes);
+        } else if (evaluator instanceof Evaluator.DependentSchemasEvaluator
+                || evaluator instanceof Evaluator.DependenciesEvaluator) {
+            Map<String, SchemaPlan> plans = evaluator instanceof Evaluator.DependentSchemasEvaluator
+                    ? ((Evaluator.DependentSchemasEvaluator) evaluator).dependentPlans()
+                    : ((Evaluator.DependenciesEvaluator) evaluator).dependentPlans();
+            for (SchemaPlan branch : plans.values()) {
+                StaticCoverage next = objectCoverage(branch, active);
+                // A trigger can be absent: only a neutral branch is static.
+                if (next == null || next.kind != Kind.NONE) return false;
+            }
+            return true;
+        }
+        // Only recognized annotation-neutral assertions (and array-only
+        // keywords) may be ignored for object coverage.
+        return evaluator instanceof Evaluator.TypeEvaluator
+                || evaluator instanceof Evaluator.ConstEvaluator
+                || evaluator instanceof Evaluator.EnumEvaluator
+                || evaluator instanceof Evaluator.NumberEvaluator
+                || evaluator instanceof Evaluator.MultipleOfEvaluator
+                || evaluator instanceof Evaluator.StringEvaluator
+                || evaluator instanceof Evaluator.PatternEvaluator
+                || evaluator instanceof Evaluator.FormatEvaluator
+                || evaluator instanceof Evaluator.ContentEvaluator
+                || evaluator instanceof Evaluator.ObjectEvaluator
+                || evaluator instanceof Evaluator.RequiredEvaluator
+                || evaluator instanceof Evaluator.PropertyNamesEvaluator
+                || evaluator instanceof Evaluator.ArrayEvaluator
+                || evaluator instanceof Evaluator.ItemsEvaluator
+                || evaluator instanceof Evaluator.ContainsEvaluator
+                || evaluator instanceof Evaluator.NotEvaluator;
+    }
+
+    private boolean merge(StaticCoverage other) {
+        if (other == null) return false;
+        names.addAll(other.names);
+        patterns.addAll(other.patterns);
+        if (kind == Kind.ALL || other.kind == Kind.ALL) kind = Kind.ALL;
+        else if (kind == Kind.STATIC || other.kind == Kind.STATIC) kind = Kind.STATIC;
+        return true;
+    }
+
+    private boolean same(StaticCoverage other) {
+        return kind == other.kind && (kind == Kind.ALL
+                || names.equals(other.names) && patterns.equals(other.patterns));
     }
 
     private boolean collect(SchemaPlan[] plans, Map<SchemaPlan, Boolean> visited) {

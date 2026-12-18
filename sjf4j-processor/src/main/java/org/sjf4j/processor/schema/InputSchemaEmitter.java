@@ -93,7 +93,11 @@ final class InputSchemaEmitter {
         line("org.sjf4j.JsonType " + type + " = parser.peek();");
         boolean integer = plan.type != null && plan.type.types.contains("integer") && !plan.type.types.contains("number");
         EnumSet<JsonType> checks = EnumSet.noneOf(JsonType.class);
-        if (!plan.objects.isEmpty()) checks.add(JsonType.OBJECT);
+        if (!plan.objects.isEmpty() || !plan.presence.isEmpty()) checks.add(JsonType.OBJECT);
+        for (PresencePredicate predicate : plan.presence) {
+            if ("false".equals(predicate.test(false, names -> "true", names -> "true")))
+                line("if (" + type + " != org.sjf4j.JsonType.OBJECT) " + fail(predicate.check.diagnostic));
+        }
         if (!plan.arrays.isEmpty()) checks.add(JsonType.ARRAY);
         if (plan.string != null) checks.add(JsonType.STRING);
         if (plan.number != null || integer) checks.add(JsonType.NUMBER);
@@ -247,7 +251,7 @@ final class InputSchemaEmitter {
     }
 
     private void object(InputSchemaPlan plan) {
-        SchemaCheck.ObjectCheck first = plan.objects.get(0);
+        SchemaCheck.ObjectCheck first = plan.objects.isEmpty() ? null : plan.objects.get(0);
         line("parser.beginObject();");
         boolean counted = plan.objects.stream().anyMatch(object -> object.minProperties != null || object.maxProperties != null);
         String count = counted ? locals.newName("count") : null;
@@ -260,6 +264,10 @@ final class InputSchemaEmitter {
                 for (String name : dep.dependencies) seen.put(name, null);
             }
         }
+        for (PresencePredicate predicate : plan.presence)
+            for (String name : predicate.names) seen.putIfAbsent(name, null);
+        Map<String, String> words = new LinkedHashMap<>();
+        Map<String, Long> masks = new LinkedHashMap<>();
         // Allocate bits only for presence-sensitive names, in groups of 64.
         Map<String, String> mark = new LinkedHashMap<>();
         int bit = 0;
@@ -269,7 +277,10 @@ final class InputSchemaEmitter {
                 word = locals.newName("present");
                 line("long " + word + " = 0L;");
             }
-            String mask = (1L << (bit++ & 63)) + "L";
+            long bits = 1L << (bit++ & 63);
+            words.put(entry.getKey(), word);
+            masks.put(entry.getKey(), bits);
+            String mask = bits + "L";
             entry.setValue(word + " & " + mask);
             mark.put(entry.getKey(), word + " |= " + mask + ";");
         }
@@ -353,6 +364,22 @@ final class InputSchemaEmitter {
                 line("if ((" + seen.get(dep.trigger) + ") != 0 && (" + missing + ")) " + fail(dep.diagnostic));
             }
         }
+        for (PresencePredicate predicate : plan.presence) {
+            String test = predicate.test(true, names -> presenceTest(names, words, masks, true),
+                    names -> presenceTest(names, words, masks, false));
+            if (!"true".equals(test)) line("if (!(" + test + ")) " + fail(predicate.check.diagnostic));
+        }
+    }
+
+    private static String presenceTest(List<String> names, Map<String, String> words,
+                                       Map<String, Long> masks, boolean all) {
+        Map<String, Long> grouped = new LinkedHashMap<>();
+        for (String name : names) grouped.merge(words.get(name), masks.get(name), (a, b) -> a | b);
+        StringJoiner terms = new StringJoiner(all ? " && " : " || ");
+        for (Map.Entry<String, Long> entry : grouped.entrySet())
+            terms.add("(" + entry.getKey() + " & " + entry.getValue() + "L)"
+                    + (all ? " == " + entry.getValue() + "L" : " != 0L"));
+        return grouped.isEmpty() ? Boolean.toString(all) : "(" + terms + ")";
     }
 
     /** Preserve each scope's name coverage; materialize a selected member once. */

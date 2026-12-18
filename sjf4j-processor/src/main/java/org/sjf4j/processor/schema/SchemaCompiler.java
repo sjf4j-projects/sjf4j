@@ -266,13 +266,14 @@ final class SchemaCompiler {
         if (ref != null && dialect == SchemaDialect.DRAFT_07) {
             return compileReference(ref.target(), value, schemaUri, "$ref", depth);
         }
-        // Project successful same-instance allOf and static reference coverage
-        // into the local unevaluated* check, retaining the original assertions.
-        StaticCoverage coverage = (input || depth == 0) && (all != null || ref != null) && unevaluated != null
+        // Project proven same-instance coverage into the local unevaluated*
+        // check, retaining the original assertions. Object proofs are safe
+        // at nested instance boundaries in both compiled modes.
+        StaticCoverage coverage = unevaluated != null
+                && (input || depth == 0 || unevaluated.unevaluatedPropertiesPlan() != null)
                 ? StaticCoverage.project(semanticPlan) : null;
         if (coverage != null && coverage.kind == StaticCoverage.Kind.DYNAMIC) coverage = null;
-        // Input validation can consume a proven local projection at any
-        // instance boundary. Preserve the existing node compiler contract.
+        // Unproved nested node coverage retains the whole-method fallback.
         boolean unevaluatedObject = unevaluated != null && unevaluated.unevaluatedPropertiesPlan() != null
                 && !(coverage != null && coverage.object && coverage.kind == StaticCoverage.Kind.ALL);
         boolean unevaluatedArray = unevaluated != null && unevaluated.unevaluatedItemsPlan() != null
@@ -280,17 +281,18 @@ final class SchemaCompiler {
         if (unevaluatedObject || unevaluatedArray) {
             String keyword = unevaluatedObject ? "unevaluatedProperties" : "unevaluatedItems";
             String interfering = null;
-            if (unevaluatedObject && schemaDependencies) interfering = "dependencies";
+            boolean provenObject = unevaluatedObject && coverage != null && coverage.object;
+            if (unevaluatedObject && schemaDependencies && !provenObject) interfering = "dependencies";
             else if (all != null && coverage == null && !isTrivialTrueAllOf(all)) interfering = "allOf";
-            else if (any != null) interfering = "anyOf";
-            else if (one != null) interfering = "oneOf";
-            else if (conditional != null && conditional.ifPlan() != null) interfering = "if";
+            else if (any != null && !provenObject) interfering = "anyOf";
+            else if (one != null && !provenObject) interfering = "oneOf";
+            else if (conditional != null && conditional.ifPlan() != null && !provenObject) interfering = "if";
             else if (ref != null && coverage == null) interfering = "$ref";
             else if (dynamicRef != null) interfering = dynamicRef.keyword();
-            else if (dependentSchemas) interfering = "dependentSchemas";
-            else if (contains && !(input && unevaluatedArray && !unevaluatedObject)) interfering = "contains";
+            else if (dependentSchemas && !provenObject) interfering = "dependentSchemas";
+            else if (contains && !provenObject && !(input && unevaluatedArray && !unevaluatedObject)) interfering = "contains";
             else if (unevaluatedObject && unevaluatedArray) interfering = "unevaluatedItems";
-            if ((!input && depth != 0) || interfering != null) {
+            if ((!input && depth != 0 && !provenObject) || interfering != null) {
                 // A predicate can delegate a complete subschema
                 // without exporting evaluated locations. The enclosing
                 // coverage proof rejects any unproved same-instance coverage.

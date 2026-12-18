@@ -270,7 +270,7 @@ class InputValidatorProcessorTest {
     @Test
     void overlappingObjectBranchesRequireOnlyAnItemRead() throws Exception {
         String schema = """
-                {"items":{"anyOf":[{"required":["left"]},{"required":["right"]}]}}
+                {"items":{"anyOf":[{"required":["left"],"properties":{"left":{"type":"integer"}}},{"required":["right"],"properties":{"right":{"type":"integer"}}}]}}
                 """;
         String method = schema(schema) + "boolean valid(@Input String s);";
         var rejected = process(false, method);
@@ -455,6 +455,82 @@ class InputValidatorProcessorTest {
             assertThrows(ValidationException.class,
                     () -> f.call("check", Reader.class, new StringReader("{\"children\":[{\"other\":1}]}")));
         }
+    }
+
+    @Test
+    void presenceApplicatorsReuseObjectTraversalInBothModes() throws Exception {
+        String choice = """
+                {"type":"object","properties":{"a":{"type":"integer"},"b":true,"c":true},
+                 "anyOf":[{"required":["a"]},{"required":["b"]},{"required":["c"]}],
+                 "oneOf":[{"required":["a"]},{"required":["b"]}],
+                 "not":{"required":["a","c"]},
+                 "if":{"required":["b"]},"then":{"required":["c"]},
+                 "unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(choice) + "boolean valid(@Input String s);"
+                + schema(choice) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.source.contains("matchCount"), f.source);
+            assertFalse(f.source.contains("SchemaPlan"), f.source);
+            for (String json : new String[]{"{\"a\":1}", "{\"b\":null,\"c\":0}",
+                    "{}", "{\"a\":1,\"b\":2}", "{\"a\":1,\"c\":0}",
+                    "{\"b\":null}", "{\"a\":1,\"extra\":0}", "{\"a\":\"x\"}", "[]", "null"}) {
+                Object value = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = org.sjf4j.schema.JsonSchema.fromJson(choice).formulate().isValid(value);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, value), json);
+            }
+        }
+        // Required is vacuously true on scalars; both oneOf arms then match.
+        String one = """
+                {"oneOf":[{"required":["a"]},{"required":["b"]}]}
+                """;
+        try (Fixture f = compile(false, schema(one) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{\"a\":null}"));
+            assertFalse(f.valid("{\"a\":1,\"b\":2}"));
+            assertFalse(f.valid("[]"));
+            assertFalse(f.valid("null"));
+        }
+        // Masks can span multiple words.
+        String many = "{\"anyOf\":[" + IntStream.range(0, 70)
+                .mapToObj(n -> "{\"required\":[\"p" + n + "\"]}").collect(Collectors.joining(",")) + "]}";
+        try (Fixture f = compile(false, schema(many) + "boolean valid(@Input String s);")) {
+            assertTrue(f.valid("{\"p69\":null}"));
+            assertFalse(f.valid("{}"));
+            assertTrue(f.valid("false"));
+            assertFalse(f.source.contains("readRaw("), f.source);
+        }
+    }
+
+    @Test
+    void staticObjectCoverageRequiresEqualSuccessfulPaths() throws Exception {
+        String equal = """
+                {"properties":{"kind":true},
+                 "anyOf":[{"properties":{"a":{"type":"string"}}},{"properties":{"a":{"type":"integer"}}}],
+                 "if":{"properties":{"kind":{"const":"x"}}},
+                 "then":{"properties":{"b":true}},
+                 "else":{"properties":{"b":true,"kind":true}},
+                 "dependentSchemas":{"a":{"required":["b"]}},
+                 "unevaluatedProperties":false}
+                """;
+        // General competing value predicates still need a shared node.
+        try (Fixture f = compile(true, schema(equal) + "boolean valid(@Input String s);"
+                + schema(equal) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("SchemaPlan"), f.source);
+            for (String json : new String[]{"{}", "{\"a\":1,\"b\":null}", "{\"kind\":\"x\",\"b\":false}",
+                    "{\"a\":true,\"b\":1}", "{\"a\":1}", "{\"extra\":1}"}) {
+                Object value = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = org.sjf4j.schema.JsonSchema.fromJson(equal).formulate().isValid(value);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, value), json);
+            }
+        }
+        String unequal = """
+                {"if":{"properties":{"a":true}},"then":{"properties":{"b":true}},
+                 "else":{"properties":{"b":true}},"unevaluatedProperties":false}
+                """;
+        assertFalse(process(false, schema(unequal) + "boolean node(Object value);").success);
     }
 
     private static String schema(String json) {
