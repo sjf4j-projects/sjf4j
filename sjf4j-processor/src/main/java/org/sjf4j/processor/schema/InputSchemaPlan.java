@@ -22,7 +22,7 @@ final class InputSchemaPlan {
     SchemaCheck.StringCheck string;
     SchemaCheck.NumberCheck number;
     final List<SchemaCheck.ObjectCheck> objects = new ArrayList<>();
-    final List<PresencePredicate> presence = new ArrayList<>();
+    final List<ObjectPredicate> predicates = new ArrayList<>();
     private final boolean booleanMethod;
     private final boolean patternPresence;
     final List<SchemaCheck.ArrayCheck> arrays = new ArrayList<>();
@@ -59,7 +59,7 @@ final class InputSchemaPlan {
             return;
         }
         if ((check.kind == SchemaCheck.Kind.ANY_OF || check.kind == SchemaCheck.Kind.GENERIC_ONE_OF)
-                && !(booleanMethod && usablePresence(PresencePredicate.of(check)))) {
+                && !(booleanMethod && usablePredicate(ObjectPredicate.of(check, true)))) {
             choices(check.kind == SchemaCheck.Kind.ANY_OF ? ((SchemaCheck.ApplicatorCheck) check).branches
                     : ((SchemaCheck.GenericOneOfCheck) check).branches, uri);
             return;
@@ -72,7 +72,7 @@ final class InputSchemaPlan {
             obstacle = null;
         }
         if (materialize || scalarPredicate || literal != null) return;
-        if (objects.isEmpty() && !presence.isEmpty()) planObject(uri);
+        if (objects.isEmpty() && !predicates.isEmpty()) planObject(uri);
         if (!objects.isEmpty()) {
             SchemaCheck.ObjectCheck first = objects.get(0);
             if (patternMembers) {
@@ -87,6 +87,23 @@ final class InputSchemaPlan {
             }
         }
         if (!arrays.isEmpty()) planArray(uri);
+        // A watched member shares one scalar read with its ordinary checks.
+        // Competing value-bearing patterns and structural siblings retain the
+        // original local materialization boundary.
+        for (ObjectPredicate predicate : predicates) {
+            for (SchemaCheck.PropertyCheck property : predicate.values) {
+                InputSchemaPlan ordinary = observedMember(property.name);
+                if (pattern != null || patternMembers && !properties.containsKey(property.name)
+                        || ordinary != null && !ObjectPredicate.scalar(ordinary.check)) {
+                    buffer(null, uri, "conditional member " + property.name);
+                    return;
+                }
+            }
+        }
+    }
+
+    InputSchemaPlan observedMember(String name) {
+        return properties.containsKey(name) ? properties.get(name) : additional;
     }
 
     private void planPatternedObject(String uri) {
@@ -320,7 +337,7 @@ final class InputSchemaPlan {
         }
     }
 
-    private boolean usablePresence(PresencePredicate predicate) {
+    private boolean usablePredicate(ObjectPredicate predicate) {
         // A custom regex engine can reject a match at runtime. Do not eagerly
         // probe names from an unselected branch with such an engine.
         return predicate != null && (patternPresence || predicate.patterns.isEmpty());
@@ -328,10 +345,10 @@ final class InputSchemaPlan {
 
     private void collect(SchemaCheck part, String uri) {
         if (materialize) return;
-        if (booleanMethod && PresencePredicate.applicator(part)) {
-            PresencePredicate predicate = PresencePredicate.of(part);
-            if (usablePresence(predicate)) {
-                presence.add(predicate);
+        if (booleanMethod && ObjectPredicate.applicator(part)) {
+            ObjectPredicate predicate = ObjectPredicate.of(part, true);
+            if (usablePredicate(predicate)) {
+                predicates.add(predicate);
                 return;
             }
         }
@@ -384,9 +401,9 @@ final class InputSchemaPlan {
                         }
                         objects.add(object);
                         for (SchemaCheck.DependentSchema dependency : object.dependentSchemas) {
-                            PresencePredicate predicate = booleanMethod ? PresencePredicate.ofDependency(dependency) : null;
-                            if (!usablePresence(predicate)) buffer(null, uri, "dependentSchemas");
-                            else presence.add(predicate);
+                            ObjectPredicate predicate = booleanMethod ? ObjectPredicate.ofDependency(dependency) : null;
+                            if (!usablePredicate(predicate)) buffer(null, uri, "dependentSchemas");
+                            else predicates.add(predicate);
                         }
                         // Multiple selectors may select the same member.
                         // Switch to a shared read at that member boundary.

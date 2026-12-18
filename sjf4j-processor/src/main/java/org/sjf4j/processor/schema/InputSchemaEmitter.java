@@ -95,9 +95,9 @@ final class InputSchemaEmitter {
         line("org.sjf4j.JsonType " + type + " = parser.peek();");
         boolean integer = plan.type != null && plan.type.types.contains("integer") && !plan.type.types.contains("number");
         EnumSet<JsonType> checks = EnumSet.noneOf(JsonType.class);
-        if (!plan.objects.isEmpty() || !plan.presence.isEmpty()) checks.add(JsonType.OBJECT);
-        for (PresencePredicate predicate : plan.presence) {
-            if ("false".equals(predicate.test(false, names -> "true", names -> "true", pattern -> "false")))
+        if (!plan.objects.isEmpty() || !plan.predicates.isEmpty()) checks.add(JsonType.OBJECT);
+        for (ObjectPredicate predicate : plan.predicates) {
+            if ("false".equals(predicate.test(false, names -> "true", names -> "true", pattern -> "false", member -> "true")))
                 line("if (" + type + " != org.sjf4j.JsonType.OBJECT) " + fail(predicate.check.diagnostic));
         }
         if (!plan.arrays.isEmpty()) checks.add(JsonType.ARRAY);
@@ -277,7 +277,7 @@ final class InputSchemaEmitter {
                 for (String name : dep.dependencies) seen.put(name, null);
             }
         }
-        for (PresencePredicate predicate : plan.presence)
+        for (ObjectPredicate predicate : plan.predicates)
             for (String name : predicate.names) seen.putIfAbsent(name, null);
         Map<String, String> words = new LinkedHashMap<>();
         Map<String, Long> masks = new LinkedHashMap<>();
@@ -298,12 +298,24 @@ final class InputSchemaEmitter {
             mark.put(entry.getKey(), word + " |= " + mask + ";");
         }
         Map<String, String> patternSeen = new LinkedHashMap<>();
-        for (PresencePredicate predicate : plan.presence) {
+        for (ObjectPredicate predicate : plan.predicates) {
             for (String pattern : predicate.patterns) {
                 if (patternSeen.containsKey(pattern)) continue;
                 String flag = locals.newName("patternPresent");
                 patternSeen.put(pattern, flag);
                 line("boolean " + flag + " = false;");
+            }
+        }
+        Map<String, List<SchemaCheck.PropertyCheck>> observed = new LinkedHashMap<>();
+        Map<SchemaCheck.PropertyCheck, String> outcomes = new IdentityHashMap<>();
+        for (ObjectPredicate predicate : plan.predicates) {
+            for (SchemaCheck.PropertyCheck property : predicate.values) {
+                if (outcomes.containsKey(property)) continue;
+                observed.computeIfAbsent(property.name, ignored -> new ArrayList<>()).add(property);
+                String flag = locals.newName("memberValid");
+                outcomes.put(property, flag);
+                // properties applies only when present; missing is successful.
+                line("boolean " + flag + " = true;");
             }
         }
         String key = locals.newName("name");
@@ -332,13 +344,17 @@ final class InputSchemaEmitter {
             for (String name : first.allowedNames) cases.putIfAbsent(name, null);
         }
         for (String name : seen.keySet()) cases.putIfAbsent(name, null);
+        for (String name : observed.keySet()) cases.putIfAbsent(name, null);
         if (!cases.isEmpty()) {
             open("switch (" + key + ")");
             for (Map.Entry<String, InputSchemaPlan> entry : cases.entrySet()) {
                 String name = entry.getKey();
                 open("case " + stringLiteral(name) + ":");
                 if (mark.containsKey(name)) line(mark.get(name));
-                if (entry.getValue() != null || (plan.pattern == null && plan.properties.containsKey(name))) {
+                if (observed.containsKey(name)) {
+                    observedMember(plan.observedMember(name), observed.get(name), outcomes);
+                    line("continue;");
+                } else if (entry.getValue() != null || (plan.pattern == null && plan.properties.containsKey(name))) {
                     nodes.instancePath = parent;
                     nodes.instancePath = nodes.namePath(key, name, diagnostic);
                     member(entry.getValue(), parent);
@@ -390,10 +406,37 @@ final class InputSchemaEmitter {
                 line("if ((" + seen.get(dep.trigger) + ") != 0 && (" + missing + ")) " + fail(dep.diagnostic));
             }
         }
-        for (PresencePredicate predicate : plan.presence) {
+        for (ObjectPredicate predicate : plan.predicates) {
             String test = predicate.test(true, names -> presenceTest(names, words, masks, true),
-                    names -> presenceTest(names, words, masks, false), patternSeen::get);
+                    names -> presenceTest(names, words, masks, false), patternSeen::get, outcomes::get);
             if (!"true".equals(test)) line("if (!(" + test + ")) " + fail(predicate.check.diagnostic));
+        }
+    }
+
+    /** Consume a watched member once. Structural values need only their shape;
+     * the admitted scalar checks cannot inspect their contents. */
+    private void observedMember(InputSchemaPlan ordinary, List<SchemaCheck.PropertyCheck> tests,
+                                Map<SchemaCheck.PropertyCheck, String> outcomes) {
+        String raw = locals.newName("member");
+        line("Object " + raw + ";");
+        open("switch (parser.peek())");
+        line("case STRING: " + raw + " = parser.readString(); break;");
+        line("case NUMBER: " + raw + " = parser.readNumberExact(); break;");
+        line("case BOOLEAN: " + raw + " = parser.readBooleanValue(); break;");
+        line("case NULL: parser.readIfNull(); " + raw + " = null; break;");
+        line("case OBJECT: parser.skip(); " + raw + " = java.util.Collections.emptyMap(); break;");
+        line("case ARRAY: parser.skip(); " + raw + " = java.util.Collections.emptyList(); break;");
+        line("default: throw new IllegalStateException(\"Unexpected JSON member token\");");
+        close();
+        if (ordinary != null) append(nodes.emitRoot(ordinary.check, SchemaValue.dynamic(), raw, strict, failure));
+        for (SchemaCheck.PropertyCheck test : tests) {
+            String flag = outcomes.get(test);
+            String label = locals.newName("memberPredicate");
+            line(flag + " = true;");
+            open(label + ":");
+            append(nodes.emitRoot(test.check, SchemaValue.dynamic(), raw, strict,
+                    "{ " + flag + " = false; break " + label + "; }"));
+            close();
         }
     }
 

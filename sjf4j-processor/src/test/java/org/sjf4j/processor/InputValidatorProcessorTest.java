@@ -773,9 +773,9 @@ class InputValidatorProcessorTest {
                 assertEquals(expected, f.<Boolean>call("node", Object.class, value), json);
             }
         }
-        // Conditions selecting real value assertions are not presence-only.
+        // Conditions requiring structural child assertions are still not scalar predicates.
         String valueDriven = """
-                {"if":{"properties":{"a":{"const":1}}},"then":{"required":["b"]}}
+                {"if":{"properties":{"a":{"const":{"nested":1}}}},"then":{"required":["b"]}}
                 """;
         assertFalse(process(false, schema(valueDriven) + "boolean valid(@Input String s);").success);
         // A condition with successful coverage of real members is not neutral.
@@ -784,6 +784,72 @@ class InputValidatorProcessorTest {
                  "unevaluatedProperties":false}
                 """;
         assertFalse(process(false, schema(covered) + "boolean valid(@Input String s);").success);
+    }
+
+    @Test
+    void scalarConditionsShareMemberReadsAndLocalCoverage() throws Exception {
+        String schema = """
+                {"$defs":{"extension":{"patternProperties":{"^x-":true}}},
+                 "$ref":"#/$defs/extension",
+                 "properties":{"kind":{"enum":["x","y",null]},"x":true,"y":true,"n":true},
+                 "if":{"properties":{"kind":{"const":"x"}},"required":["kind"]},
+                 "then":{"properties":{"x":{"type":"integer","minimum":2}},"required":["x"]},
+                 "else":{"properties":{"y":{"enum":[null,false,1]}},"required":["y"]},
+                 "dependentSchemas":{"n":{"properties":{"n":{"type":"number","maximum":10}}}},
+                 "unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.source.contains("SchemaPlan"), f.source);
+            assertTrue(f.source.contains("memberValid"), f.source);
+            org.sjf4j.schema.SchemaPlan runtime = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+            for (String json : new String[]{"{\"kind\":\"x\",\"x\":2}", "{\"x\":2.0,\"kind\":\"x\"}",
+                    "{\"x\":2.000000000000000001,\"kind\":\"x\"}", "{\"kind\":\"x\",\"x\":[2]}",
+                    "{\"kind\":\"x\",\"x\":2,\"y\":{\"nested\":0}}", "{\"kind\":\"y\",\"y\":false}",
+                    "{\"kind\":null,\"y\":null}", "{\"y\":1}", "{\"y\":1,\"n\":11}", "{\"y\":1,\"n\":10}",
+                    "{\"y\":1,\"x-extension\":[1]}", "{\"y\":1,\"unknown\":0}", "{}", "null", "[]"}) {
+                Object value = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = runtime.isValid(value);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, value), json);
+            }
+        }
+        String optional = """
+                {"if":{"properties":{"a":{"const":1}}},"then":{"required":["b"]}}
+                """;
+        try (Fixture f = compile(false, schema(optional) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.valid("{}"));
+            assertFalse(f.valid("{\"a\":1}"));
+            assertTrue(f.valid("{\"b\":null,\"a\":1.0}"));
+            assertTrue(f.valid("{\"a\":{}}"));
+            assertTrue(f.valid("{\"a\":null}"));
+            // Conditional observations retain the last occurrence, as did the
+            // previous materialized predicate.
+            assertTrue(f.valid("{\"a\":1,\"a\":2}"));
+            assertFalse(f.valid("{\"a\":2,\"a\":1}"));
+        }
+        String shape = """
+                {"if":{"properties":{"a":{"type":"array"}},"required":["a"]},
+                 "then":{"properties":{"b":{"type":"object"}},"required":["b"]}}
+                """;
+        try (Fixture f = compile(false, schema(shape) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{\"b\":{\"deep\":[1,2]},\"a\":[{},null]}"));
+            assertFalse(f.valid("{\"a\":[],\"b\":[]}"));
+        }
+        // Speculative checks must not introduce regex/format work on an
+        // unselected arm or bypass an ordinary structural sibling.
+        for (String unsupported : new String[]{
+                "{\"if\":{\"properties\":{\"a\":{\"pattern\":\"^x\"}}},\"then\":{\"required\":[\"b\"]}}",
+                "{\"properties\":{\"a\":{\"items\":{\"type\":\"integer\"}}},"
+                        + "\"if\":{\"properties\":{\"a\":{\"type\":\"array\"}}},\"then\":{\"required\":[\"b\"]}}",
+                "{\"patternProperties\":{\"^a\":{\"type\":\"integer\"}},"
+                        + "\"if\":{\"properties\":{\"a\":{\"const\":1}}},\"then\":{\"required\":[\"b\"]}}"}) {
+            assertFalse(process(false, schema(unsupported) + "boolean valid(@Input String s);").success);
+        }
+        assertFalse(process(false, schema(optional) + "void check(Reader reader);").success);
     }
 
     @Test
@@ -797,8 +863,8 @@ class InputValidatorProcessorTest {
                  "dependentSchemas":{"a":{"required":["b"]}},
                  "unevaluatedProperties":false}
                 """;
-        // General competing value predicates still need a shared node.
-        try (Fixture f = compile(true, schema(equal) + "boolean valid(@Input String s);"
+        // Equal successful coverage is statically projected in both modes.
+        try (Fixture f = compile(false, schema(equal) + "boolean valid(@Input String s);"
                 + schema(equal) + "boolean node(Object value);")) {
             assertFalse(f.source.contains("SchemaPlan"), f.source);
             for (String json : new String[]{"{}", "{\"a\":1,\"b\":null}", "{\"kind\":\"x\",\"b\":false}",
