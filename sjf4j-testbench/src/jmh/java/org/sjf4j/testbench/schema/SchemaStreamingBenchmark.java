@@ -94,7 +94,7 @@ public class SchemaStreamingBenchmark {
         boolean isValid(@Input byte[] json);
     }
 
-    /** Original domain-inspired fixtures are bundled as classpath resources. */
+    /** Synthetic and pinned upstream fixtures are prepared as classpath resources. */
     @State(Scope.Thread)
     public static class DatasetState {
         @Param({"creek", "stylecop", "gitpod-configuration", "ansible-meta", "openapi"})
@@ -137,6 +137,9 @@ public class SchemaStreamingBenchmark {
                 documents = reader.lines().filter(line -> !line.isBlank())
                         .map(line -> line.getBytes(StandardCharsets.UTF_8))
                         .toArray(byte[][]::new);
+            }
+            if (dataset.equals("openapi") && documents.length != 107) {
+                throw new IllegalStateException("Expected 107 upstream OpenAPI documents, got " + documents.length);
             }
             if (documents.length == 0) {
                 throw new IllegalStateException("Empty dataset: " + dataset);

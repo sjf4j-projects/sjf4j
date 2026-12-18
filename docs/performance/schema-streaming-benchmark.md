@@ -8,12 +8,21 @@ Five datasets share the same six end-to-end parsing and validation methods.
 | StyleCop | Draft 7 | 100 |
 | Gitpod | Draft 7 | 100 |
 | Ansible Meta | Draft 7 | 100 |
-| OpenAPI | Draft 2020-12 | 20 |
+| OpenAPI | Draft 2020-12 | 107 |
 
-Creek uses the existing serialized model. The four additional domain-inspired
-workloads are original synthetic schemas and documents, not official schemas
-or sampled upstream instances. They occupy 1,714,848 bytes uncompressed and
-are bundled as classpath resources; no fixture downloads are needed.
+Creek uses the existing serialized model. StyleCop, Gitpod and Ansible Meta
+remain original domain-inspired synthetic workloads.
+
+OpenAPI uses the unmodified schema and all 107 instances from
+[Sourcemeta JSON Schema Benchmark](https://github.com/sourcemeta-research/jsonschema-benchmark/tree/4e25ddef8a72527defc24eb939af0e2b5f362023/schemas/openapi)
+(pinned revision `4e25ddef8a72527defc24eb939af0e2b5f362023`, OpenAPI 3.1 schema
+2022-10-07; 17,809,343 bytes uncompressed). The Gradle task
+`downloadOpenApiBenchmarkFixtures` fetches both original files, verifies their
+SHA-256 hashes and caches them under the testbench build directory. JMH resource
+preparation invokes it automatically; ordinary tests do not need the corpus.
+The first JMH build after a clean checkout needs network access. This replaces
+the earlier simplified OpenAPI workload, so its timings are not comparable
+with the earlier dataset.
 
 Each operation parses and validates the entire selected dataset using identical
 UTF-8 bytes. The six implementations are NetworkNT, Corvus Java 0.1.6,

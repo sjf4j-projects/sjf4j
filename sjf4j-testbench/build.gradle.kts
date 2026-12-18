@@ -2,6 +2,9 @@ import org.graalvm.buildtools.gradle.tasks.BuildNativeImageTask
 import org.gradle.api.tasks.testing.Test
 import java.io.BufferedInputStream
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 plugins {
@@ -108,7 +111,71 @@ tasks.named<JavaCompile>("compileTestJava") {
     classpath += files(layout.buildDirectory.dir("resources/test"))
 }
 
-// CompiledValidator's annotation processor reads Creek schemas from jmh resources.
+// Pin the original OpenAPI benchmark corpus without redistributing its third-party
+// documents in this repository. Only JMH resource preparation downloads it.
+val openApiBenchmarkRevision = "4e25ddef8a72527defc24eb939af0e2b5f362023"
+val openApiBenchmarkDirectory = layout.buildDirectory.dir("generated/openapiBenchmark")
+val openApiBenchmarkHashes = mapOf(
+    "schema.json" to "0168dd5fdda780daf644145a282bbbc0ce4828aa6060e7a2610dc70e2052fa4e",
+    "instances.jsonl" to "9a93367c39914345d43ec142e210a3e447d2e19a4146beb9ff0bcf57ccb833de"
+)
+
+fun sha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use {
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = it.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+val downloadOpenApiBenchmarkFixtures = tasks.register("downloadOpenApiBenchmarkFixtures") {
+    group = "benchmark"
+    description = "Downloads and verifies the pinned upstream OpenAPI schema and instances."
+    inputs.property("revision", openApiBenchmarkRevision)
+    inputs.property("sha256", openApiBenchmarkHashes)
+    outputs.dir(openApiBenchmarkDirectory)
+    val directory = openApiBenchmarkDirectory.map { it.dir("schema/realworld/openapi") }
+    outputs.upToDateWhen {
+        openApiBenchmarkHashes.all { (name, hash) ->
+            val file = directory.get().file(name).asFile
+            file.isFile && sha256(file) == hash
+        }
+    }
+    doLast {
+        val targetDir = directory.get().asFile
+        targetDir.mkdirs()
+        for ((name, hash) in openApiBenchmarkHashes) {
+            val target = targetDir.resolve(name)
+            if (target.isFile && sha256(target) == hash) continue
+            val temporary = Files.createTempFile(targetDir.toPath(), name, ".download")
+            try {
+                val url = "https://raw.githubusercontent.com/sourcemeta-research/jsonschema-benchmark/" +
+                    "$openApiBenchmarkRevision/schemas/openapi/$name"
+                githubStream(url).use { input ->
+                    Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING)
+                }
+                check(sha256(temporary.toFile()) == hash) { "Unexpected OpenAPI benchmark checksum: $name" }
+                Files.move(temporary, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                Files.deleteIfExists(temporary)
+            }
+        }
+    }
+}
+
+sourceSets.named("jmh") {
+    resources.srcDir(openApiBenchmarkDirectory)
+}
+tasks.named("processJmhResources") {
+    dependsOn(downloadOpenApiBenchmarkFixtures)
+}
+
+// CompiledValidator's annotation processor reads schemas from jmh resources.
 tasks.named<JavaCompile>("compileJmhJava") {
     dependsOn(tasks.named("processJmhResources"))
     classpath += files(layout.buildDirectory.dir("resources/jmh"))
