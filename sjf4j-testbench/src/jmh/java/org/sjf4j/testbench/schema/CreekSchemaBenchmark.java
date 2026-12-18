@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.schema.OutputFormat;
+import io.github.corvusdotnet.jsonschema.JsonDocument;
+import io.github.corvusdotnet.jsonschema.Validator;
 
 import com.networknt.schema.SpecificationVersion;
 import org.openjdk.jmh.Main;
@@ -75,6 +77,8 @@ public class CreekSchemaBenchmark {
     private JsonNode jsonNode;
     private com.networknt.schema.Schema networkntSchema;
     private byte[] jsonBytes;
+    private Validator corvus;
+    private JsonDocument corvusDocument;
 
     public static void main(String[] args) throws Exception {
         Main.main(new String[]{CreekSchemaBenchmark.class.getName()});
@@ -94,6 +98,7 @@ public class CreekSchemaBenchmark {
                     .withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
                     .getSchema(JACKSON.readTree(schema));
             networkntSchema.initializeValidators();
+            corvus = Validator.compile(schema);
         }
 
         model = modelState.model;
@@ -101,6 +106,7 @@ public class CreekSchemaBenchmark {
         deserializedModel = JACKSON.readValue(jsonBytes, TestModel.class);
         mapNode = JACKSON.readValue(jsonBytes, new TypeReference<Map<String, Object>>() {});
         jsonNode = JACKSON.readTree(jsonBytes);
+        corvusDocument = JsonDocument.parse(jsonBytes);
         verifyExactInputs();
 
         // Fail before measurement if the POJO/Map representations or JSON round trip
@@ -118,7 +124,9 @@ public class CreekSchemaBenchmark {
                 || !CreekValidator.INSTANCE.isValid(deserializedModel, false)
                 || !CreekValidator.INSTANCE.isValid(mapNode)
                 || !plan.isValid(jsonNode, false)
-                || !networkntSchema.validate(jsonNode, OutputFormat.BOOLEAN)) {
+                || !networkntSchema.validate(jsonNode, OutputFormat.BOOLEAN)
+                || !corvus.isValid(corvusDocument)
+                || !corvus.isValid(jsonBytes)) {
             throw new IllegalStateException("Compiled Creek validation disagrees with the schema plan");
         }
         if (!model.equals(deserializedModel)
@@ -249,6 +257,24 @@ public class CreekSchemaBenchmark {
     }
 
     @Benchmark
+    public TestModel roundtrip_isValid_networknt() throws IOException {
+        byte[] bytes = JACKSON.writeValueAsBytes(model);
+        if (!networkntSchema.validate(JACKSON.readTree(bytes), OutputFormat.BOOLEAN)) {
+            throw new IllegalStateException("NetworkNT round-trip schema validation failed");
+        }
+        return JACKSON.readValue(bytes, TestModel.class);
+    }
+
+    @Benchmark
+    public TestModel roundtrip_isValid_corvus() throws IOException {
+        byte[] bytes = JACKSON.writeValueAsBytes(model);
+        if (!corvus.isValid(bytes)) {
+            throw new IllegalStateException("Corvus round-trip schema validation failed");
+        }
+        return JACKSON.readValue(bytes, TestModel.class);
+    }
+
+    @Benchmark
     public TestModel roundtrip_isValid_runtime() throws IOException {
         byte[] bytes = JACKSON.writeValueAsBytes(model);
         TestModel result = JACKSON.readValue(bytes, TestModel.class);
@@ -294,6 +320,11 @@ public class CreekSchemaBenchmark {
     @Benchmark
     public boolean jsonNode_isValid_networknt() {
         return networkntSchema.validate(jsonNode, OutputFormat.BOOLEAN);
+    }
+
+    @Benchmark
+    public boolean jsonDocument_isValid_corvus() {
+        return corvus.isValid(corvusDocument);
     }
 
     @Benchmark
