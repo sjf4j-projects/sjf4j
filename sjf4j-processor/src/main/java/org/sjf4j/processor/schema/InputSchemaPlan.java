@@ -23,6 +23,7 @@ final class InputSchemaPlan {
     SchemaCheck.NumberCheck number;
     final List<SchemaCheck.ObjectCheck> objects = new ArrayList<>();
     final List<ObjectPredicate> predicates = new ArrayList<>();
+    final Map<String, InputPredicatePlan> projections = new LinkedHashMap<>();
     private final boolean booleanMethod;
     private final boolean patternPresence;
     final List<SchemaCheck.ArrayCheck> arrays = new ArrayList<>();
@@ -94,22 +95,42 @@ final class InputSchemaPlan {
             }
         }
         if (!arrays.isEmpty()) planArray(uri);
-        // A watched member shares a single read with its ordinary checks.
-        // Deferred structural assertions need only the member value, not its
-        // containing object. Competing ordinary structural/pattern selectors
-        // retain their original boundary.
+        planObservedMembers(uri);
+    }
+
+    private void planObservedMembers(String uri) {
+        Map<String, List<SchemaCheck>> selected = new LinkedHashMap<>();
         for (ObjectPredicate predicate : predicates) {
-            for (SchemaCheck.PropertyCheck property : predicate.values) {
-                InputSchemaPlan ordinary = observedMember(property.name);
-                if (pattern != null || patternMembers && !properties.containsKey(property.name)
-                        || ordinary != null && !ObjectPredicate.scalar(ordinary.check)) {
-                    buffer(null, uri, "conditional member " + property.name);
-                    return;
-                }
-                if (!ObjectPredicate.scalar(property.check, true) && obstacle == null)
-                    obstacle = "conditional member at " + SchemaCompiler.keywordUri(uri,
-                            "properties/" + property.name.replace("~", "~0").replace("/", "~1"));
+            for (SchemaCheck.PropertyCheck property : predicate.values)
+                selected.computeIfAbsent(property.name, ignored -> new ArrayList<>()).add(property.check);
+        }
+        for (Map.Entry<String, List<SchemaCheck>> entry : selected.entrySet()) {
+            String name = entry.getKey();
+            InputSchemaPlan ordinary = observedMember(name);
+            if (pattern != null || patternMembers && !properties.containsKey(name)) {
+                buffer(null, uri, "conditional member " + name);
+                return;
             }
+            List<SchemaCheck> checks = entry.getValue();
+            boolean structural = checks.stream().anyMatch(check -> !ObjectPredicate.scalar(check, true));
+            boolean ordinaryStructural = ordinary != null && !ObjectPredicate.scalar(ordinary.check);
+            if (patternPresence && (structural || ordinaryStructural)) {
+                if (ordinary != null) checks.add(ordinary.check);
+                InputPredicatePlan projection = InputPredicatePlan.project(checks);
+                if (projection != null && projection.structural()) {
+                    projections.put(name, projection);
+                    continue;
+                }
+            }
+            // Competing selectors and unproved structural checks retain the
+            // previous boundary. A deferred member never buffers its siblings.
+            if (ordinaryStructural) {
+                buffer(null, uri, "conditional member " + name);
+                return;
+            }
+            if (structural && obstacle == null)
+                obstacle = "conditional member at " + SchemaCompiler.keywordUri(uri,
+                        "properties/" + name.replace("~", "~0").replace("/", "~1"));
         }
     }
 
