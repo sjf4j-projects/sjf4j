@@ -43,6 +43,22 @@ per dataset in µs/op and B/op; an operation is a complete dataset pass.
 
 Corvus uses its direct `Validator.isValid(byte[])` API, which reuses parsing buffers.
 
+## Full baseline — 2026-12-18
+
+[Detailed Full report](schema-streaming/2026-12-18-v1.5.5-snapshot.md) · [GitHub Actions #50330588746](https://github.com/sjf4j-projects/sjf4j/actions/runs/50330588746)
+
+| Dataset | CPU | NetworkNT / APT Streaming | Corvus / APT Streaming |
+| --- | --- | ---: | ---: |
+| Creek | AMD EPYC 9V45 | 5.68x | 0.58x |
+| StyleCop | Intel Xeon 6975P-C | 2.78x | 0.64x |
+| Gitpod Configuration | AMD EPYC 9V74 | 4.15x | 0.71x |
+| Ansible Meta | AMD EPYC 9V45 | 4.57x | 0.62x |
+| OpenAPI | AMD EPYC 7763 | 3.18x | 0.70x |
+
+Higher is better for SJF4J. The detailed report retains all six implementations,
+fork means, latency and allocation for all 30 cases. Each dataset establishes
+its own CPU-specific rolling baseline; these are not cross-CPU comparisons.
+
 For diagnostic parsing and validation breakdown (not part of the regular workflow):
 
 ```bash
