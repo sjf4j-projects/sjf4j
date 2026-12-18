@@ -2,9 +2,9 @@ package org.sjf4j.processor.schema;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.code.NameAllocator;
 import org.sjf4j.processor.schema.InputPredicatePlan.Probe;
 import org.sjf4j.processor.schema.InputSelectorPlan.Scope;
-import org.sjf4j.processor.code.NameAllocator;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.Function;
 
 import static org.sjf4j.processor.code.JavaWriter.stringLiteral;
 
@@ -771,13 +772,52 @@ final class InputSchemaEmitter {
                                 Map<Probe, String> guards) {
         Map<String, String> assignments = new LinkedHashMap<>();
         for (Map.Entry<Probe, String> entry : results.entrySet()) {
-            String test = InputPredicatePlan.verdict(entry.getKey(), shape,
+            String test = projectionVerdict(entry.getKey(), shape,
                     check -> nodes.inputPredicate(check, raw, strict), guards);
             assignments.put(entry.getValue(), test);
         }
         append(nodes.inputPredicateSetup());
         for (Map.Entry<String, String> entry : assignments.entrySet())
             line(entry.getKey() + " = " + entry.getValue() + ";");
+    }
+
+    /** A null shape denotes a scalar already read by the caller. */
+    private static String projectionVerdict(Probe probe, JsonType shape, Function<SchemaCheck, String> scalar,
+                                            Map<Probe, String> guards) {
+        SchemaCheck check = probe == null ? null : probe.check;
+        if (check == null || check.kind == SchemaCheck.Kind.PASS) return "true";
+        if (check.kind == SchemaCheck.Kind.REJECT) return "false";
+        if (shape == null && ObjectPredicate.scalar(check)) return scalar.apply(check);
+        switch (check.kind) {
+            case REFERENCE:
+                return projectionVerdict(new Probe(((SchemaCheck.ReferenceCheck) check).target, probe.ordinary), shape, scalar, guards);
+            case TYPE:
+                return Boolean.toString(((SchemaCheck.TypeCheck) check).types.contains(shape == JsonType.OBJECT
+                        ? "object" : "array"));
+            case LITERAL:
+                // Only scalar literals are admitted.
+                return "false";
+            case SHAPE_GUARD:
+                SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
+                return shape != null && shape.name().equals(guard.jsonType) ? guards.get(probe) : "true";
+            case NOT:
+                return "!(" + projectionVerdict(new Probe(ObjectPredicate.children(check).get(0), false), shape, scalar, guards) + ")";
+            case IF_THEN_ELSE:
+                SchemaCheck.ConditionalCheck c = (SchemaCheck.ConditionalCheck) check;
+                return "(" + projectionVerdict(new Probe(c.condition, false), shape, scalar, guards) + " ? "
+                        + projectionVerdict(c.thenCheck == null ? null : new Probe(c.thenCheck, false), shape, scalar, guards) + " : "
+                        + projectionVerdict(c.elseCheck == null ? null : new Probe(c.elseCheck, false), shape, scalar, guards) + ")";
+            default:
+                boolean one = check.kind == SchemaCheck.Kind.GENERIC_ONE_OF;
+                boolean any = check.kind == SchemaCheck.Kind.ANY_OF;
+                StringJoiner terms = new StringJoiner(one ? " + " : any ? " || " : " && ");
+                for (SchemaCheck child : ObjectPredicate.children(check)) {
+                    String term = projectionVerdict(new Probe(child, probe.ordinary), shape, scalar, guards);
+                    terms.add(one ? "(" + term + " ? 1 : 0)" : term);
+                }
+                if (terms.length() == 0) return Boolean.toString(!one && !any);
+                return "(" + terms + (one ? " == 1" : "") + ")";
+        }
     }
 
     private Map<Probe, String> projectedArray(InputPredicatePlan projection) {

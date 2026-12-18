@@ -965,6 +965,18 @@ by pending value before consuming it. Each successful step consumes exactly
 one value. A terminal failure may leave the suffix unread. Successful calls
 complete the document. Caller-owned sources stay open.
 
+The shared `SchemaCompiler` produces `SchemaCheck` for both compiled modes.
+For serialized input, `InputSchemaCompiler` selects direct consumption,
+dispatch, and materialization boundaries, and owns the per-compilation reference
+bindings. `InputPredicateCompiler` admits independent verdicts and builds
+their recursive member, selector and positional projection graphs. The
+`InputSchemaPlan`, `InputPredicatePlan` and `InputSelectorPlan` nodes describe
+those decisions; they do not retain compiler configuration or graph-building
+caches. Nodes are linked during compilation, then read by `InputSchemaEmitter`,
+which emits consumption and verdict expressions using the shared node emitter
+where needed. Neither compiler generates Java source or introduces a runtime
+execution layer.
+
 | ID | Serialized input validation | Mode and boundary |
 | --- | --- | --- |
 | V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Standalone scalar `const`/`enum` compare typed reads directly; numeric checks use exact reads. |

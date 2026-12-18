@@ -201,7 +201,7 @@ final class SchemaMethodCompiler {
         if (input && !fallback) {
             SchemaCheck root = directBindings.size() == 1 ? directBindings.get(0) : new SchemaCheck.AllCheck(directBindings);
             try {
-                streaming = new InputSchemaPlan(root, plans.get(0).snapshot.selectedUri, isBoolean, patternPresence);
+                streaming = InputSchemaCompiler.compile(root, plans.get(0).snapshot.selectedUri, isBoolean, patternPresence);
             } catch (IllegalArgumentException e) {
                 fail(generated, method, e.getMessage());
                 return null;
