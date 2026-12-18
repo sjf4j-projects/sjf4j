@@ -10,7 +10,7 @@ The primary workload is
 
 **SJF4J version:** `v1.5.5-SNAPSHOT`.
 
-Declared versions for the upcoming Full benchmark:
+Declared versions for the [Full benchmark commit](https://github.com/sjf4j-projects/sjf4j/commit/8c67754e2f3c1cc460e24574bf53a98dd438946a):
 
 | Component | Version | Role |
 | --- | --- | --- |
@@ -76,43 +76,50 @@ The Creek schema and TestModel originate from
 
 ## JVM — Temurin JDK 25
 
-### Results — v1.5.5-SNAPSHOT (pending Full)
+### Results — v1.5.5-SNAPSHOT (2026-12-18)
 
-**JDK 25 · JMH · 3 forks · Best 2 Mean · µs/op (lower is better)**
+**Full JMH · 3 independent forks · Best 2 Mean · 5 × 1s warmup / 5 × 1s measurement · 1 thread.**
+All **12** cases completed in [GitHub Actions run #50344353621](https://github.com/sjf4j-projects/sjf4j/actions/runs/50344353621) at commit `8c67754e2f3c`. Ubuntu 24.04 x86_64, Temurin **25.0.5.1+2-LTS**.
+
+**Runner CPUs:** Validation: Intel Xeon 6975P-C; Roundtrip: Intel Xeon Platinum 8573C. These are separate GitHub-hosted runners; compare methods **within the same group**, not absolute times across groups or historical releases.
 
 #### Validation
 
-Only validation of prebuilt inputs is timed.
+Only validation of **prebuilt inputs** is timed. The POJO, Map, Jackson2 JsonNode, and Corvus JsonDocument cases use different input representations; only compare equivalent cases.
+
+**Latency (µs/op, lower is better).** Ratios divide the left implementation by the right using unrounded Best 2 means; above 1× favors the right.
 
 | Input | NetworkNT | Corvus | Runtime | NetworkNT / Runtime | Compiled | Runtime / Compiled |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| POJO | — | — | TBD | — | TBD | TBD |
-| Map | — | — | TBD | — | TBD | TBD |
-| Jackson2 JsonNode | TBD | — | TBD | TBD | — | — |
-| Corvus JsonDocument | — | TBD | — | — | — | — |
+| POJO | — | — | 2.172 | — | **0.049** | **44.42×** |
+| Map | — | — | 1.583 | — | **0.280** | **5.65×** |
+| Jackson2 JsonNode | 7.165 | — | **2.869** | **2.50×** | — | — |
+| Corvus JsonDocument | — | **0.122** | — | — | — | — |
 
-TBD indicates a pending Full measurement; a dash indicates an unmeasured combination.
-Ratios compare equivalent input representations only.
+**Allocation (B/op, lower is better).** Untrimmed JMH `gc.alloc.rate.norm`.
+
+| Input | NetworkNT | Corvus | Runtime | Compiled |
+| --- | ---: | ---: | ---: | ---: |
+| POJO | — | — | 2,152 | 0 |
+| Map | — | — | 840 | 64 |
+| Jackson2 JsonNode | 23,768 | — | 840 | — |
+| Corvus JsonDocument | — | 0 | — | — |
 
 #### Roundtrip
 
-Each method serializes the same Creek POJO to JSON bytes and deserializes
-those bytes back to a POJO. NetworkNT validates a Jackson2 JsonNode parsed
-from the serialized bytes before Jackson2 deserialization. Corvus validates
-the serialized bytes directly before Jackson2 deserialization.
-CompiledBinder + CompiledValidator validates the deserialized POJO.
-The first two methods perform no validation.
+Each method serializes the **same Creek POJO** to fresh JSON bytes and deserializes the bytes back to a POJO. NetworkNT parses a JsonNode from the serialized bytes and validates it **before** Jackson2 deserialization; Corvus directly validates the bytes before Jackson2 deserialization. CompiledBinder + CompiledValidator validates the POJO **after** compiled deserialization. The first two implementations do not validate.
 
 | Implementation | µs/op | B/op |
 | --- | ---: | ---: |
-| Jackson2 (without validation) | TBD | TBD |
-| CompiledBinder (without validation) | TBD | TBD |
-| Jackson2 + NetworkNT | TBD | TBD |
-| Jackson2 + Corvus | TBD | TBD |
-| CompiledBinder + CompiledValidator | TBD | TBD |
+| Jackson2 (without validation) | 5.764 | 8,080 |
+| CompiledBinder (without validation) | 4.768 | 6,760 |
+| Jackson2 + NetworkNT | 19.202 | 39,736 |
+| Jackson2 + Corvus | 7.369 | 8,272 |
+| **CompiledBinder + CompiledValidator** | **4.942** | **6,760** |
 
-The new Full results are pending. Historical measurements remain in the
-[original v1.5.0 report](schema/2026-11-09-v1.5.0.md).
+**Key result:** CompiledBinder + CompiledValidator completes the roundtrip **with validation** at **1.17×** Jackson2 without validation, **1.49×** the Jackson2 + Corvus pipeline, and **3.89×** the Jackson2 + NetworkNT pipeline. These are complete roundtrip comparisons, not isolated validation speedups. Its allocation equals CompiledBinder without validation in this workload.
+
+**[Full report with per-fork measurements](schema/2026-12-18-v1.5.5-snapshot.md)** · **[Raw JMH JSON and runner metadata](https://github.com/sjf4j-projects/sjf4j/actions/runs/50344353621/artifacts/17249365309)**. The previous [v1.5.0 report](schema/2026-11-09-v1.5.0.md) remains available as historical data; the JMH timing protocol and dependencies differ.
 
 ## Baseline policy
 
@@ -153,7 +160,7 @@ Quick and Full save per-group JMH JSON, logs and metadata under `build/performan
 
 The workflow builds a shared JMH jar, runs Validation and Roundtrip Full in independent GitHub-hosted Ubuntu 24.04 jobs, and publishes both per-group raw artifacts and a combined report. Pull requests run Smoke checks only.
 
-The published v1.5.0 results are from [Actions run #42543397629](https://github.com/sjf4j-projects/sjf4j/actions/runs/42543397629). Validation and Roundtrip used separate runner jobs; interpret direct comparisons within the same group.
+The current Full results come from [Actions run #50344353621](https://github.com/sjf4j-projects/sjf4j/actions/runs/50344353621). Validation and Roundtrip used separate CPU models; interpret direct comparisons within the same group. The [historical v1.5.0 run](https://github.com/sjf4j-projects/sjf4j/actions/runs/42543397629) is retained for reference.
 
 ## Maintaining history in the repository
 
@@ -166,12 +173,13 @@ The published v1.5.0 results are from [Actions run #42543397629](https://github.
 
 | Release | Commit | JDK | Metric | Results |
 | --- | --- | --- | --- | --- |
+| v1.5.5-SNAPSHOT (2026-12-18; GitHub Actions, exploratory) | [`8c67754e2f3c`](https://github.com/sjf4j-projects/sjf4j/commit/8c67754e2f3c1cc460e24574bf53a98dd438946a) | 25.0.5.1+2 | Best 2 Mean, 1s | [Creek Full report](schema/2026-12-18-v1.5.5-snapshot.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/50344353621) |
 | v1.5.0 (GitHub Actions; exploratory) | [`c1d380c6327a`](https://github.com/sjf4j-projects/sjf4j/commit/c1d380c6327a32d8302d16738cb63dbd5fd2be5f) | 25.0.5 | Original 3-fork JMH mean, 400ms | [Creek Full report](schema/2026-11-09-v1.5.0.md) · [Actions run](https://github.com/sjf4j-projects/sjf4j/actions/runs/42543397629) |
 
 ## Reporting and ranking results
 
 - **Current Full metric: Best 2 Mean**, calculated independently for every exact benchmark method. Average the five measurement iterations **within each fork**, discard that method's slowest fork, then average the remaining two. Do not share excluded forks across methods or implementations.
-- The **historical v1.5.0 report use original 3-fork JMH mean**, not Best 2. Preserve their published numbers and aggregation label.
+- The **historical v1.5.0 report uses the original 3-fork JMH mean**, not Best 2. Preserve its published numbers and aggregation label.
 - Report AverageTime in **µs/op** (lower is better). Ratios use unrounded baseline / candidate latency; above 1× indicates a faster candidate. Use a dash when no equivalent result was measured.
 - Preserve all three fork means, original JMH score and score error. The JMH error is **not** a Best 2 Mean confidence interval.
 - Report **B/op** using the untrimmed `gc.alloc.rate.norm` score, not allocation values selected by the latency fork ranking.
