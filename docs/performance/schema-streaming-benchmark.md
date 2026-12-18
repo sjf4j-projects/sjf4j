@@ -10,10 +10,19 @@ Five datasets share the same six end-to-end parsing and validation methods.
 | Ansible Meta | Draft 7 | 100 |
 | OpenAPI | Draft 2020-12 | 20 |
 
-Creek uses the existing serialized model. The four additional domain-inspired
-workloads are original synthetic schemas and documents, not official schemas
-or sampled upstream instances. They occupy 1,714,848 bytes uncompressed and
-are bundled as classpath resources; no fixture downloads are needed.
+Creek uses the existing serialized model. StyleCop, Gitpod and Ansible Meta
+remain original domain-inspired synthetic workloads.
+
+OpenAPI uses the complete, unmodified schema and a fixed 20-document subset of the 107 instances from
+[Sourcemeta JSON Schema Benchmark](https://github.com/sourcemeta-research/jsonschema-benchmark/tree/4e25ddef8a72527defc24eb939af0e2b5f362023/schemas/openapi)
+(pinned revision `4e25ddef8a72527defc24eb939af0e2b5f362023`, OpenAPI 3.1 schema
+2022-10-07). The subset retains size diversity and every root/component member
+observed in the full corpus; original documents and ordering are preserved.
+It occupies 2,651,199 bytes (2,684,480 bytes including the schema) uncompressed.
+Both files are bundled as classpath resources; no fixture downloads are needed.
+This replaces
+the earlier simplified OpenAPI workload, so its timings are not comparable
+with the earlier dataset.
 
 Each operation parses and validates the entire selected dataset using identical
 UTF-8 bytes. The six implementations are NetworkNT, Corvus Java 0.1.6,
