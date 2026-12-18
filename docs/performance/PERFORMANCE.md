@@ -53,7 +53,11 @@ For Binding, start with [JVM](binding-benchmark.md#cpu-baseline-index) and [Nati
 | Path — JsonNode | AMD EPYC 9V74 | [2026-11-11](path/2026-11-11-v1.5.0.md) |
 | Path Streaming — Jackson2 | Intel Xeon 6975P-C | [2026-12-15](path-streaming/2026-12-15-v1.5.5-snapshot.md) |
 | Schema | CPU not recorded in report | [2026-11-09](schema/2026-11-09-v1.5.0.md) — historical only |
-| Schema Streaming — Creek | GitHub-hosted runner (CPU not recorded) | [2026-12-16](schema-streaming-benchmark.md) |
+| Schema Streaming — Creek | AMD EPYC 9V45 | [2026-12-18](schema-streaming/2026-12-18-v1.5.5-snapshot.md) |
+| Schema Streaming — StyleCop | Intel Xeon 6975P-C | [2026-12-18](schema-streaming/2026-12-18-v1.5.5-snapshot.md) |
+| Schema Streaming — Gitpod Configuration | AMD EPYC 9V74 | [2026-12-18](schema-streaming/2026-12-18-v1.5.5-snapshot.md) |
+| Schema Streaming — Ansible Meta | AMD EPYC 9V45 | [2026-12-18](schema-streaming/2026-12-18-v1.5.5-snapshot.md) |
+| Schema Streaming — OpenAPI | AMD EPYC 7763 | [2026-12-18](schema-streaming/2026-12-18-v1.5.5-snapshot.md) |
 | Schema Streaming Backends | Backend-specific CPUs (see report) | [2026-12-16](schema-streaming-backends.md) |
 | Path Streaming | AMD EPYC 7763 | [2026-12-15](path-streaming-benchmark.md) |
 | Path Streaming Backends | Backend-specific CPUs (see report) | [2026-12-15](path-streaming-backends.md) |
