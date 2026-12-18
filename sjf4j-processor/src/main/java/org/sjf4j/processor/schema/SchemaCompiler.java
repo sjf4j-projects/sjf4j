@@ -33,6 +33,7 @@ final class SchemaCompiler {
     private final ArrayCompiler arrays;
     private final OneOfCompiler oneOf;
     private final Map<String, SchemaCheck.ReferenceCheck> boundReferences = new HashMap<String, SchemaCheck.ReferenceCheck>();
+    private final Map<String, SchemaCheck> completedReferences = new HashMap<>();
     private String fallbackReason;
     private int activeReferences;
     // Tracks the outer-to-inner resource scope during compilation.
@@ -80,10 +81,12 @@ final class SchemaCompiler {
 
     private final boolean input;
     private final boolean localCoverageFallback;
+    private final boolean reuseReferences;
 
     SchemaCompiler(CompilationContext context, CompiledMetadata metadata,
-                   boolean input, boolean localCoverageFallback) {
+                   boolean input, boolean localCoverageFallback, boolean reuseReferences) {
         this.input = input;
+        this.reuseReferences = reuseReferences;
         this.localCoverageFallback = localCoverageFallback;
         this.context = context;
         this.metadata = metadata;
@@ -399,6 +402,19 @@ final class SchemaCompiler {
             if (reference.binding) reference.recursive = true;
             return reference;
         }
+        // Only share representation-neutral boolean predicates. Diagnostic
+        // methods keep reference-site paths; typed projections keep their
+        // caller-specific representation and nullability specialization.
+        boolean reusable = reuseReferences && value.shape == SchemaValue.Shape.DYNAMIC
+                && value.externalAdapter == null && value.nullable
+                && (value.type == null || context.types.isObject(value.type));
+        if (reusable) {
+            SchemaCheck completed = completedReferences.get(referenceKey);
+            if (completed != null) {
+                if (!completed.sharedReference && structuralReference(completed)) completed.sharedReference = true;
+                return completed;
+            }
+        }
         if (dynamicScopeEnabled && specializedReferences.add(referenceKey)
                 && specializedReferences.size() > MAX_SPECIALIZED_REFERENCES) {
             unsupported("$dynamicRef specialization exceeds "
@@ -413,11 +429,43 @@ final class SchemaCompiler {
         } finally {
             activeReferences--;
             reference.binding = false;
-            // Only active bindings are shared; preserve reference-site diagnostics.
+            // Active recursion and completed boolean targets have separate lifetimes.
             boundReferences.remove(referenceKey);
         }
         if (reference.target == null || reference.target.hasFallback()) return null;
-        return reference.recursive ? reference : reference.target;
+        SchemaCheck result = reference.recursive ? reference : reference.target;
+        if (reusable) completedReferences.put(referenceKey, result);
+        return result;
+    }
+
+    /** Keep small scalar and constant checks inline even when referenced repeatedly. */
+    private static boolean structuralReference(SchemaCheck check) {
+        switch (check.kind) {
+            case SHAPE_GUARD:
+                SchemaCheck child = ((SchemaCheck.ShapeGuard) check).child;
+                return child.kind == SchemaCheck.Kind.OBJECT || child.kind == SchemaCheck.Kind.ARRAY;
+            case ALL:
+                for (SchemaCheck part : ((SchemaCheck.AllCheck) check).checks)
+                    if (structuralReference(part)) return true;
+                return false;
+            case ALL_OF:
+            case ANY_OF:
+            case NOT:
+                for (SchemaCheck branch : ((SchemaCheck.ApplicatorCheck) check).branches)
+                    if (structuralReference(branch)) return true;
+                return false;
+            case GENERIC_ONE_OF:
+                for (SchemaCheck branch : ((SchemaCheck.GenericOneOfCheck) check).branches)
+                    if (structuralReference(branch)) return true;
+                return false;
+            case IF_THEN_ELSE:
+                SchemaCheck.ConditionalCheck condition = (SchemaCheck.ConditionalCheck) check;
+                return structuralReference(condition.condition)
+                        || condition.thenCheck != null && structuralReference(condition.thenCheck)
+                        || condition.elseCheck != null && structuralReference(condition.elseCheck);
+            default:
+                return false;
+        }
     }
 
     /**

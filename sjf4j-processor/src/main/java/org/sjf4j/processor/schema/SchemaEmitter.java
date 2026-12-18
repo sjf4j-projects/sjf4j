@@ -49,6 +49,19 @@ final class SchemaEmitter {
     private final Map<SchemaCheck.ReferenceCheck, String> rawReferenceHelpers =
             new IdentityHashMap<SchemaCheck.ReferenceCheck, String>();
 
+    private final Map<SchemaCheck, SharedPredicate> sharedPredicates = new IdentityHashMap<>();
+    private final Map<SchemaCheck, SharedPredicate> rawSharedPredicates = new IdentityHashMap<>();
+
+    private static final class SharedPredicate {
+        final String method;
+        final boolean needsAccess;
+
+        SharedPredicate(String method, boolean needsAccess) {
+            this.method = method;
+            this.needsAccess = needsAccess;
+        }
+    }
+
     SchemaEmitter(GeneratedClass generated, String helperPrefix, NameAllocator locals, String engine) {
         this.engine = engine;
         this.generated = generated;
@@ -543,6 +556,21 @@ final class SchemaEmitter {
     private void emitValue(List<String> lines, SchemaCheck check, SchemaValue value, String expression,
                            String planName, String strictFormat, int depth,
                            String onFailure) {
+        if (sharedPredicateEligible(check, value) && !DIAGNOSTIC_FAILURE.equals(onFailure)) {
+            lines.add("if (!" + branchPredicate(check, value, expression, strictFormat) + ") " + onFailure);
+            return;
+        }
+        emitValueInline(lines, check, value, expression, planName, strictFormat, depth, onFailure);
+    }
+
+    private static boolean sharedPredicateEligible(SchemaCheck check, SchemaValue value) {
+        return check.sharedReference && value.shape == SchemaValue.Shape.DYNAMIC
+                && value.externalAdapter == null
+                && (value.type == null || "java.lang.Object".equals(value.type.toString()));
+    }
+
+    private void emitValueInline(List<String> lines, SchemaCheck check, SchemaValue value, String expression,
+                                 String planName, String strictFormat, int depth, String onFailure) {
         // Flatten pure presence applicators for dynamic nodes without changing
         // the order of short-circuit property lookups or throwing diagnostics.
         if ("return false;".equals(onFailure) && value.shape == SchemaValue.Shape.DYNAMIC
@@ -904,10 +932,18 @@ final class SchemaEmitter {
                                    SchemaValue value, String expression, String strictFormat) {
         if (branch.kind == SchemaCheck.Kind.PASS) return "true";
         if (branch.kind == SchemaCheck.Kind.REJECT) return "false";
+        String rawKind = rawKinds.get(expression);
+        boolean shared = sharedPredicateEligible(branch, value);
+        Map<SchemaCheck, SharedPredicate> cache = rawKind == null ? sharedPredicates : rawSharedPredicates;
+        if (shared) {
+            SharedPredicate cached = cache.get(branch);
+            if (cached != null) return predicateCall(cached, expression, rawKind, strictFormat);
+            // The shared target must not inherit the first caller's null facts.
+            value = value.declaredNullability();
+        }
         String helper = generated.names().helperMethod("matchesSchema");
         List<String> body = new ArrayList<String>();
         // A nested boolean helper owns an independent method-level namespace.
-        String rawKind = rawKinds.get(expression);
         NameAllocator parentLocals = locals;
         String parentAccess = access;
         Map<String, String> parentKinds = rawKinds;
@@ -917,7 +953,7 @@ final class SchemaEmitter {
         if (rawKind != null) rawKinds.put("value", "valueKind");
         String helperAccess;
         try {
-            emitValue(body, branch, value, "value", helper, "strictFormat", 0,
+            emitValueInline(body, branch, value, "value", helper, "strictFormat", 0,
                     "return false;");
             helperAccess = access;
         } finally {
@@ -928,7 +964,6 @@ final class SchemaEmitter {
         if (body.isEmpty()) return "true";
         // A branch that performs dynamic reads borrows its caller's holder.
         // The generated local node and kind snapshots survive nested probes.
-        if (helperAccess != null && access == null) access = locals.newName("access");
         boolean alwaysRejects = "return false;".equals(body.get(body.size() - 1));
         String parameterType = value.type == null ? "Object" : value.type.toString();
         generated.addHelper(helper, out -> {
@@ -941,9 +976,16 @@ final class SchemaEmitter {
             if (!alwaysRejects) out.line("return true;");
             out.endBlock();
         });
-        return helper + "(" + expression
+        SharedPredicate predicate = new SharedPredicate(helper, helperAccess != null);
+        if (shared) cache.put(branch, predicate);
+        return predicateCall(predicate, expression, rawKind, strictFormat);
+    }
+
+    private String predicateCall(SharedPredicate predicate, String expression, String rawKind, String strictFormat) {
+        if (predicate.needsAccess && access == null) access = locals.newName("access");
+        return predicate.method + "(" + expression
                 + (rawKind == null ? "" : ", " + rawKind)
-                + (helperAccess == null ? "" : ", " + access) + ", " + strictFormat + ")";
+                + (predicate.needsAccess ? ", " + access : "") + ", " + strictFormat + ")";
     }
 
     /** Native JSON null and Java null have the same schema shape; never pass Java null to an adapter. */

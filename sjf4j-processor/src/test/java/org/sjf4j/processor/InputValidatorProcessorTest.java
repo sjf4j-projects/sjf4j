@@ -406,6 +406,103 @@ class InputValidatorProcessorTest {
     }
 
     @Test
+    void repeatedStructuralReferencesSharePredicatesWithoutLosingStreamingComposition() throws Exception {
+        String schema = """
+                {"$defs":{"record":{"type":"object","required":["id"],
+                  "properties":{"id":{"type":"integer"}}}},
+                 "type":"object","properties":{
+                   "a":{"$ref":"#/$defs/record"},
+                   "b":{"$ref":"#/$defs/record"},
+                   "c":{"$ref":"#/$defs/record","properties":{"extra":{"type":"string"}}}},
+                 "additionalProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            // The standalone a/b references share a streaming helper; c
+            // must still compose its reference and adjacent property assertion.
+            assertEquals(1, f.source.lines().filter(line -> line.contains("private static boolean _validateReference")).count(), f.source);
+            assertEquals(1, f.source.lines().filter(line -> line.contains("private static boolean _matchesSchema")).count(), f.source);
+            for (String json : new String[]{"{\"a\":{\"id\":1},\"b\":{\"id\":2},\"c\":{\"id\":3,\"extra\":\"ok\"}}",
+                    "{\"a\":{}}", "{\"b\":{\"id\":null}}", "{\"c\":{\"id\":1,\"extra\":false}}",
+                    "{\"c\":{\"extra\":\"ok\"}}", "{\"a\":null}", "{}"}) {
+                Object node = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(node);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, node), json);
+            }
+        }
+        // Throwing calls still report the original target and current instance.
+        try (Fixture f = compile(false, schema(schema) + "void check(Reader reader);")) {
+            ValidationException e = assertThrows(ValidationException.class,
+                    () -> f.call("check", Reader.class, new StringReader("{\"b\":{\"id\":false}}")));
+            assertEquals("/b/id", e.getResult().getLastError().getInstancePs().rootedPointerExpr());
+            assertEquals("/$defs/record/properties/id/type", e.getResult().getLastError().getKeywordPs().rootedPointerExpr());
+        }
+    }
+
+    @Test
+    void sharedReferenceKeepsDynamicScopeAndRecursiveDescent() throws Exception {
+        String schema = """
+                {"$id":"https://example.org/root","type":"object",
+                 "$defs":{
+                   "base":{"$id":"https://example.org/base","$dynamicAnchor":"node",
+                     "type":"object","properties":{"children":{"type":"array","items":{"$dynamicRef":"#node"}}}},
+                   "strict":{"$id":"https://example.org/strict","$dynamicAnchor":"node",
+                     "$ref":"https://example.org/base","required":["id"],
+                     "properties":{"id":{"type":"integer"}}}},
+                 "properties":{"a":{"$ref":"https://example.org/base"},
+                   "b":{"$ref":"https://example.org/base"},
+                   "c":{"$ref":"https://example.org/strict"},
+                   "d":{"$ref":"https://example.org/strict"}}}
+                """;
+        try (Fixture f = compile(true, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertTrue(f.source.contains("_validateReference("), f.source);
+            assertFalse(f.source.contains(".ROOT.isValid("), f.source);
+            for (String json : new String[]{
+                    "{\"a\":{\"children\":[{}]},\"b\":{}}",
+                    "{\"c\":{\"id\":1,\"children\":[{\"id\":2}]},\"d\":{\"id\":3}}",
+                    "{\"a\":{\"children\":[null]}}",
+                    "{\"c\":{\"id\":1,\"children\":[{}]}}",
+                    "{\"d\":{\"id\":1,\"children\":[{\"id\":false}]}}",
+                    "{\"d\":{}}"}) {
+                Object node = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(node);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, node), json);
+            }
+        }
+    }
+
+    @Test
+    void repeatedReferencesKeepOneOfMultiplicityAndSmallScalarsInline() throws Exception {
+        String scalar = """
+                {"$defs":{"text":{"type":"string","minLength":2}},
+                 "properties":{"a":{"$ref":"#/$defs/text"},"b":{"$ref":"#/$defs/text"}}}
+                """;
+        try (Fixture f = compile(false, schema(scalar) + "boolean valid(@Input String s);"
+                + schema(scalar) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("_validateReference("), f.source);
+            assertFalse(f.source.contains("_matchesSchema("), f.source);
+            assertTrue(f.valid("{\"a\":\"ab\",\"b\":\"cd\"}"));
+            assertFalse(f.valid("{\"a\":\"a\"}"));
+        }
+        String duplicate = """
+                {"$defs":{"record":{"type":"object","required":["id"]}},
+                 "oneOf":[{"$ref":"#/$defs/record"},{"$ref":"#/$defs/record"}]}
+                """;
+        try (Fixture f = compile(true, schema(duplicate) + "boolean valid(@Input String s);"
+                + schema(duplicate) + "boolean node(Object value);")) {
+            for (String json : new String[]{"{\"id\":1}", "{}", "null"}) {
+                assertFalse(f.valid(json));
+                assertFalse(f.<Boolean>call("node", Object.class,
+                        org.sjf4j.schema.SchemaSupport.readJsonValue(json)));
+            }
+        }
+    }
+
+    @Test
     void coverageOnlyPatternsDoNotMaterializeNamedMembers() throws Exception {
         String schema = """
                 {"$defs":{"extensions":{"patternProperties":{"^x-":true}}},

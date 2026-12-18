@@ -51,6 +51,14 @@ final class InputSchemaEmitter {
     }
 
     private void consume(InputSchemaPlan plan) {
+        if (plan != null && plan.check.sharedReference && plan.target == null) {
+            callReference(plan, plan);
+            return;
+        }
+        consumeInline(plan);
+    }
+
+    private void consumeInline(InputSchemaPlan plan) {
         if (plan == null || plan.check.kind == SchemaCheck.Kind.PASS) {
             line("parser.skip();");
             return;
@@ -62,13 +70,7 @@ final class InputSchemaEmitter {
             return;
         }
         if (plan.target != null) {
-            String method = helpers.get(plan);
-            if (method == null) {
-                method = nodes.generated.names().helperMethod("validateReference");
-                helpers.put(plan, method);
-                emitReference(method, plan.target);
-            }
-            line("if (!" + method + "(parser, " + strict + ")) " + fail(plan.check.diagnostic));
+            callReference(plan, plan.target);
             return;
         }
         if (plan.dispatch != null) {
@@ -122,11 +124,22 @@ final class InputSchemaEmitter {
         line(otherwise + "parser.skip();");
     }
 
+    private void callReference(InputSchemaPlan plan, InputSchemaPlan target) {
+        String method = helpers.get(plan);
+        if (method == null) {
+            method = nodes.generated.names().helperMethod("validateReference");
+            helpers.put(plan, method);
+            emitReference(method, target);
+        }
+        line("if (!" + method + "(parser, " + strict + ")) " + fail(plan.check.diagnostic));
+    }
+
     private void emitReference(String method, InputSchemaPlan target) {
-        // Match the node validator's reference-site diagnostic. The helper
-        // owns one pending value, never the parser or the document boundary.
-        List<String> body = new InputSchemaEmitter(target, nodes, locals, "strictFormat",
-                "return false;", text, helpers).emit();
+        // A helper owns one pending value, never the parser or document boundary.
+        InputSchemaEmitter emitter = new InputSchemaEmitter(target, nodes, locals, "strictFormat",
+                "return false;", text, helpers);
+        emitter.consumeInline(target);
+        List<String> body = emitter.lines;
         nodes.generated.addHelper(method, out -> {
             out.beginBlock("private static boolean " + method
                     + "(org.sjf4j.binding.StreamingParser parser, boolean strictFormat) throws java.io.IOException");

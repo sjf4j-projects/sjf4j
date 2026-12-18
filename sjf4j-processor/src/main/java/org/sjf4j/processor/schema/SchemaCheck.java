@@ -15,6 +15,8 @@ abstract class SchemaCheck {
 
     final Kind kind;
     final Diagnostic diagnostic;
+    // A repeated, representation-neutral reference target may share its emitted predicate.
+    boolean sharedReference;
 
     SchemaCheck(Kind kind) {
         this(kind, null);
