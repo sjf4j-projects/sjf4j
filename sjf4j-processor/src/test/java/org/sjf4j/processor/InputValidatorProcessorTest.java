@@ -711,6 +711,82 @@ class InputValidatorProcessorTest {
     }
 
     @Test
+    void nameDrivenDependenciesSharePresenceStateWithOrdinaryProperties() throws Exception {
+        String schema = """
+                {"type":"object","properties":{
+                    "name":{"type":"string"},"identifier":true,"url":true,"other":true},
+                 "required":["name"],
+                 "dependentSchemas":{"identifier":{"not":{"required":["url"]}},
+                    "other":{"dependentRequired":{"identifier":["name"]}}},
+                 "unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.source.contains("SchemaPlan"), f.source);
+            for (String json : new String[]{"{\"name\":\"MIT\",\"identifier\":null}",
+                    "{\"url\":null,\"name\":\"MIT\"}", "{\"name\":\"MIT\",\"url\":null,\"identifier\":null}",
+                    "{\"identifier\":\"MIT\",\"name\":\"MIT\",\"other\":{}}",
+                    "{\"name\":false}", "{\"name\":\"MIT\",\"unknown\":0}", "null"}) {
+                Object value = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(value);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, value), json);
+            }
+        }
+        String nested = """
+                {"anyOf":[{"dependentSchemas":{"a":{"not":{"required":["b"]}}}},
+                           {"required":["c"]}]}
+                """;
+        try (Fixture f = compile(false, schema(nested) + "boolean valid(@Input String s);"
+                + schema(nested) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.valid("{\"a\":null,\"b\":null}"));
+            assertTrue(f.valid("{\"a\":null,\"b\":null,\"c\":null}"));
+            assertTrue(f.valid("null"));
+            assertFalse(f.<Boolean>call("node", Object.class,
+                    org.sjf4j.schema.SchemaSupport.readJsonValue("{\"a\":null,\"b\":null}")));
+        }
+    }
+
+    @Test
+    void forbiddenNamesInConditionsHaveNeutralSuccessfulCoverage() throws Exception {
+        String schema = """
+                {"$defs":{"extension":{"patternProperties":{"^x-":true}}},
+                 "properties":{"default":true,"never":true},
+                 "patternProperties":{"^[1-5][0-9]{2}$":true},
+                 "$ref":"#/$defs/extension",
+                 "if":{"patternProperties":{"^[1-5][0-9]{2}$":false},"properties":{"never":false}},
+                 "then":{"required":["default"]},"unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.source.contains("SchemaPlan"), f.source);
+            assertTrue(f.source.contains("patternPresent"), f.source);
+            for (String json : new String[]{"{}", "{\"default\":null}", "{\"200\":{}}",
+                    "{\"never\":null}", "{\"x-extra\":true}", "{\"default\":null,\"x-extra\":{}}",
+                    "{\"200\":{},\"invalid\":0}", "{\"x-extra\":{},\"204\":null}", "null", "[]"}) {
+                Object value = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(value);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, value), json);
+            }
+        }
+        // Conditions selecting real value assertions are not presence-only.
+        String valueDriven = """
+                {"if":{"properties":{"a":{"const":1}}},"then":{"required":["b"]}}
+                """;
+        assertFalse(process(false, schema(valueDriven) + "boolean valid(@Input String s);").success);
+        // A condition with successful coverage of real members is not neutral.
+        String covered = """
+                {"if":{"patternProperties":{"^x":true}},"then":{"required":["b"]},
+                 "unevaluatedProperties":false}
+                """;
+        assertFalse(process(false, schema(covered) + "boolean valid(@Input String s);").success);
+    }
+
+    @Test
     void staticObjectCoverageRequiresEqualSuccessfulPaths() throws Exception {
         String equal = """
                 {"properties":{"kind":true},

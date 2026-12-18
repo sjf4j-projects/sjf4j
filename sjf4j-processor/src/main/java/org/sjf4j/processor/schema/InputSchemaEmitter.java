@@ -97,7 +97,7 @@ final class InputSchemaEmitter {
         EnumSet<JsonType> checks = EnumSet.noneOf(JsonType.class);
         if (!plan.objects.isEmpty() || !plan.presence.isEmpty()) checks.add(JsonType.OBJECT);
         for (PresencePredicate predicate : plan.presence) {
-            if ("false".equals(predicate.test(false, names -> "true", names -> "true")))
+            if ("false".equals(predicate.test(false, names -> "true", names -> "true", pattern -> "false")))
                 line("if (" + type + " != org.sjf4j.JsonType.OBJECT) " + fail(predicate.check.diagnostic));
         }
         if (!plan.arrays.isEmpty()) checks.add(JsonType.ARRAY);
@@ -297,6 +297,15 @@ final class InputSchemaEmitter {
             entry.setValue(word + " & " + mask);
             mark.put(entry.getKey(), word + " |= " + mask + ";");
         }
+        Map<String, String> patternSeen = new LinkedHashMap<>();
+        for (PresencePredicate predicate : plan.presence) {
+            for (String pattern : predicate.patterns) {
+                if (patternSeen.containsKey(pattern)) continue;
+                String flag = locals.newName("patternPresent");
+                patternSeen.put(pattern, flag);
+                line("boolean " + flag + " = false;");
+            }
+        }
         String key = locals.newName("name");
         line("String " + key + ";");
         open("while ((" + key + " = parser.nextName()) != null)");
@@ -304,6 +313,10 @@ final class InputSchemaEmitter {
             if (object.maxProperties != null) line("if (" + count + " >= " + object.maxProperties + ") " + fail(object.maxPropertiesDiagnostic));
         }
         if (count != null) line(count + "++;");
+        for (Map.Entry<String, String> entry : patternSeen.entrySet()) {
+            String flag = entry.getValue();
+            line("if (!" + flag + " && " + nodes.propertyPattern(entry.getKey()) + ".find(" + key + ")) " + flag + " = true;");
+        }
         SchemaEmitter.InstancePath parent = nodes.instancePath;
         boolean diagnostic = SchemaEmitter.DIAGNOSTIC_FAILURE.equals(failure);
         SchemaEmitter.InstancePath member = nodes.namePath(key, null, diagnostic);
@@ -379,7 +392,7 @@ final class InputSchemaEmitter {
         }
         for (PresencePredicate predicate : plan.presence) {
             String test = predicate.test(true, names -> presenceTest(names, words, masks, true),
-                    names -> presenceTest(names, words, masks, false));
+                    names -> presenceTest(names, words, masks, false), patternSeen::get);
             if (!"true".equals(test)) line("if (!(" + test + ")) " + fail(predicate.check.diagnostic));
         }
     }

@@ -30,13 +30,15 @@ final class SchemaMethodCompiler {
     private final SchemaResourceResolver resources;
     private final SchemaFallbackEmitter fallbacks;
     private BackendDescriptor inputBackend;
+    private final boolean patternPresence;
 
     SchemaMethodCompiler(CompilationContext context, CompiledMetadata metadata,
-                         SchemaResourceResolver resources, SchemaFallbackEmitter fallbacks) {
+                         SchemaResourceResolver resources, SchemaFallbackEmitter fallbacks, boolean patternPresence) {
         this.context = context;
         this.metadata = metadata;
         this.resources = resources;
         this.fallbacks = fallbacks;
+        this.patternPresence = patternPresence;
     }
 
     /** Compiles all bindings before any method body is emitted. */
@@ -191,7 +193,7 @@ final class SchemaMethodCompiler {
         if (input && !fallback) {
             SchemaCheck root = directBindings.size() == 1 ? directBindings.get(0) : new SchemaCheck.AllCheck(directBindings);
             try {
-                streaming = new InputSchemaPlan(root, plans.get(0).snapshot.selectedUri, isBoolean);
+                streaming = new InputSchemaPlan(root, plans.get(0).snapshot.selectedUri, isBoolean, patternPresence);
             } catch (IllegalArgumentException e) {
                 fail(generated, method, e.getMessage());
                 return null;

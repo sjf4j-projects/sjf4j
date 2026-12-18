@@ -1,5 +1,6 @@
 package org.sjf4j.processor.schema;
 
+import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
 
@@ -106,8 +107,15 @@ final class StaticCoverage {
             for (Evaluator evaluator : plan.evaluators()) {
                 if (evaluator instanceof Evaluator.PropertiesEvaluator) {
                     Evaluator.PropertiesEvaluator props = (Evaluator.PropertiesEvaluator) evaluator;
-                    result.names.addAll(props.properties().keySet());
-                    result.patterns.addAll(props.patternProperties().keySet());
+                    // A false member schema can never cover a present
+                    // member on a successful path. In particular an if
+                    // testing absence via patternProperties:false is neutral.
+                    props.properties().forEach((name, child) -> {
+                        if (!rejectsEveryValue(child)) result.names.add(name);
+                    });
+                    props.patternProperties().forEach((pattern, child) -> {
+                        if (!rejectsEveryValue(child)) result.patterns.add(pattern);
+                    });
                     if (props.additionalPropertiesPlan() != null) result.kind = Kind.ALL;
                     else if (result.kind != Kind.ALL && (!result.names.isEmpty() || !result.patterns.isEmpty()))
                         result.kind = Kind.STATIC;
@@ -120,6 +128,10 @@ final class StaticCoverage {
         } finally {
             active.remove(plan);
         }
+    }
+
+    private static boolean rejectsEveryValue(SchemaPlan plan) {
+        return plan.schema() instanceof BooleanSchema && !((BooleanSchema) plan.schema()).booleanValue();
     }
 
     private boolean objectApplicator(Evaluator evaluator, Map<SchemaPlan, Boolean> active) {

@@ -30,7 +30,7 @@ final class SchemaMethodGenerator {
         this.engine = engine;
         this.fallbacks = new SchemaFallbackEmitter(generated.names(), engine);
         this.compiler = new SchemaMethodCompiler(context, metadata,
-                new SchemaResourceResolver(context, RegexEngineResolver.parsingEngine(engine), defaultDialect), fallbacks);
+                new SchemaResourceResolver(context, RegexEngineResolver.parsingEngine(engine), defaultDialect), fallbacks, RegexEngineResolver.SCHEMA_DEFAULT.equals(engine));
     }
 
     void emitFallbacks(GeneratedClass generated) {
