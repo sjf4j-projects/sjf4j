@@ -2,6 +2,8 @@ package org.sjf4j.processor.schema;
 
 import org.sjf4j.JsonType;
 import org.sjf4j.processor.CompilationContext;
+import org.sjf4j.processor.schema.InputPredicatePlan.Probe;
+import org.sjf4j.processor.schema.InputSelectorPlan.Scope;
 import org.sjf4j.processor.code.NameAllocator;
 
 import java.util.ArrayList;
@@ -81,7 +83,7 @@ final class InputSchemaEmitter {
         if (plan.referenceProjection != null) {
             String verdict = locals.newName("referenceValid");
             line("boolean " + verdict + ";");
-            project(plan.referenceProjection, Collections.singletonMap(plan.check, verdict));
+            project(plan.referenceProjection, Collections.singletonMap(new Probe(plan.check, false), verdict));
             line("if (!" + verdict + ") " + fail(plan.check.diagnostic));
             return;
         }
@@ -513,9 +515,16 @@ final class InputSchemaEmitter {
                                 List<ObjectPredicate> predicates, Map<ObjectPredicate, String> results,
                                 String count, Map<String, String> seen, Map<String, String> words,
                                 Map<String, Long> masks, Map<String, String> mark) {
-        Map<SchemaCheck.ObjectCheck, String> invalid = new LinkedHashMap<>();
-        for (SchemaCheck.ObjectCheck scope : selectors.scopes) {
-            if (ordinary.contains(scope)) continue;
+        Map<Scope, String> invalid = new LinkedHashMap<>();
+        Map<Scope, String> ordinaryValid = new LinkedHashMap<>();
+        for (Scope scope : selectors.scopes) {
+            if (scope.ordinary && ordinary.contains(scope.check)) continue;
+            if (scope.ordinary) {
+                String flag = locals.newName("ordinaryValid");
+                ordinaryValid.put(scope, flag);
+                line("boolean " + flag + " = true;");
+                continue;
+            }
             String flag = locals.newName("invalidNames");
             invalid.put(scope, flag);
             // No map of member values and no per-name state on the success
@@ -537,7 +546,8 @@ final class InputSchemaEmitter {
         }
         Map<String, String> patterns = new LinkedHashMap<>();
         Map<String, String> names = new LinkedHashMap<>();
-        for (SchemaCheck.ObjectCheck scope : selectors.scopes) {
+        for (Scope binding : selectors.scopes) {
+            SchemaCheck.ObjectCheck scope = binding.check;
             for (String name : scope.allowedNames) {
                 if (names.containsKey(name)) continue;
                 String flag = locals.newName("named");
@@ -564,29 +574,30 @@ final class InputSchemaEmitter {
             }
             close();
         }
-        Map<SchemaCheck, String> flags = new LinkedHashMap<>();
-        for (SchemaCheck check : selectors.value.checks) {
+        Map<Probe, String> flags = new LinkedHashMap<>();
+        for (Probe check : selectors.value.checks) {
             String flag = locals.newName("selectedValid");
             flags.put(check, flag);
             line("boolean " + flag + ";");
         }
-        Map<SchemaCheck.ObjectCheck, String> verdicts = new LinkedHashMap<>();
+        Map<Scope, String> verdicts = new LinkedHashMap<>();
         Set<String> selections = new LinkedHashSet<>();
-        for (SchemaCheck.ObjectCheck scope : selectors.scopes) {
+        for (Scope binding : selectors.scopes) {
+            SchemaCheck.ObjectCheck scope = binding.check;
             StringJoiner covered = new StringJoiner(" || ");
             StringJoiner terms = new StringJoiner(" && ");
             for (String name : scope.allowedNames) covered.add(names.get(name));
             for (SchemaCheck.PropertyCheck property : scope.properties)
-                selectorTerm(terms, selections, names.get(property.name), flags.get(property.check));
+                selectorTerm(terms, selections, names.get(property.name), flags.get(new Probe(property.check, binding.ordinary)));
             for (SchemaCheck.PatternProperty pattern : scope.patternProperties) {
                 String match = patterns.get(pattern.expression);
                 covered.add(match);
-                selectorTerm(terms, selections, match, flags.get(pattern.check));
+                selectorTerm(terms, selections, match, flags.get(new Probe(pattern.check, binding.ordinary)));
             }
             String unmatched = covered.length() == 0 ? "true" : "!(" + covered + ")";
             if (scope.additionalPropertiesFalse) terms.add("!(" + unmatched + ")");
-            else selectorTerm(terms, selections, unmatched, flags.get(scope.additionalPropertiesCheck));
-            verdicts.put(scope, terms.length() == 0 ? "true" : terms.toString());
+            else selectorTerm(terms, selections, unmatched, scope.additionalPropertiesCheck == null ? null : flags.get(new Probe(scope.additionalPropertiesCheck, binding.ordinary)));
+            verdicts.put(binding, terms.length() == 0 ? "true" : terms.toString());
         }
         if (selections.isEmpty()) line("parser.skip();");
         else if (selections.contains("true")) project(selectors.value, flags);
@@ -600,12 +611,14 @@ final class InputSchemaEmitter {
             for (String flag : flags.values()) line(flag + " = true;");
             close();
         }
-        for (Map.Entry<SchemaCheck.ObjectCheck, String> entry : verdicts.entrySet()) {
+        for (Map.Entry<Scope, String> entry : verdicts.entrySet()) {
             String test = entry.getValue();
             if ("true".equals(test)) continue;
             String flag = invalid.get(entry.getKey());
-            if (flag == null) {
-                line("if (!(" + test + ")) " + fail(entry.getKey().diagnostic));
+            if (ordinaryValid.containsKey(entry.getKey())) {
+                line(ordinaryValid.get(entry.getKey()) + " &= (" + test + ");");
+            } else if (flag == null) {
+                line("if (!(" + test + ")) " + fail(entry.getKey().check.diagnostic));
             } else {
                 open("if (!(" + test + "))");
                 line("if (" + flag + " == null) " + flag + " = new java.util.HashSet<>();");
@@ -620,8 +633,12 @@ final class InputSchemaEmitter {
         for (ObjectPredicate predicate : predicates) {
             String test = predicate.test(true, namesList -> presenceTest(namesList, words, masks, true),
                     namesList -> presenceTest(namesList, words, masks, false), null, null, null, null,
-                    scope -> invalid.containsKey(scope) ? "(" + invalid.get(scope) + " == null || "
-                            + invalid.get(scope) + ".isEmpty())" : "true");
+                    scope -> {
+                        Scope binding = selectors.scope(predicate, scope);
+                        if (ordinaryValid.containsKey(binding)) return ordinaryValid.get(binding);
+                        String flag = invalid.get(binding);
+                        return flag == null ? "true" : "(" + flag + " == null || " + flag + ".isEmpty())";
+                    });
             if (results != null) line(results.get(predicate) + " = " + test + ";");
             else if (!"true".equals(test)) line("if (!(" + test + ")) " + fail(predicate.check.diagnostic));
         }
@@ -636,27 +653,27 @@ final class InputSchemaEmitter {
     private void projectedMember(InputPredicatePlan projection, InputSchemaPlan ordinary,
                                  List<SchemaCheck.PropertyCheck> tests,
                                  Map<SchemaCheck.PropertyCheck, String> outcomes) {
-        Map<SchemaCheck, String> flags = new LinkedHashMap<>();
+        Map<Probe, String> flags = new LinkedHashMap<>();
         for (SchemaCheck.PropertyCheck test : tests) {
             // Multiple properties/branches can share a compiled check. One
             // result is sufficient; copy it to every independently kept slot.
-            flags.putIfAbsent(test.check, outcomes.get(test));
+            flags.putIfAbsent(new Probe(test.check, false), outcomes.get(test));
         }
-        if (ordinary != null && !flags.containsKey(ordinary.check)) {
+        if (ordinary != null && !flags.containsKey(new Probe(ordinary.check, true))) {
             String flag = locals.newName("ordinaryValid");
             line("boolean " + flag + ";");
-            flags.put(ordinary.check, flag);
+            flags.put(new Probe(ordinary.check, true), flag);
         }
         project(projection, flags);
-        if (ordinary != null) line("if (!" + flags.get(ordinary.check) + ") " + fail(ordinary.check.diagnostic));
+        if (ordinary != null) line("if (!" + flags.get(new Probe(ordinary.check, true)) + ") " + fail(ordinary.check.diagnostic));
         for (SchemaCheck.PropertyCheck test : tests) {
-            String flag = outcomes.get(test), shared = flags.get(test.check);
+            String flag = outcomes.get(test), shared = flags.get(new Probe(test.check, false));
             if (!flag.equals(shared)) line(flag + " = " + shared + ";");
         }
     }
 
     /** Consume a complete pending value even when every independent result fails. */
-    private void project(InputPredicatePlan projection, Map<SchemaCheck, String> results) {
+    private void project(InputPredicatePlan projection, Map<Probe, String> results) {
         if (projection.helper) {
             callProjection(projection, results);
             return;
@@ -664,7 +681,7 @@ final class InputSchemaEmitter {
         projectInline(projection, results);
     }
 
-    private void callProjection(InputPredicatePlan projection, Map<SchemaCheck, String> results) {
+    private void callProjection(InputPredicatePlan projection, Map<Probe, String> results) {
         String method = projectionHelpers.get(projection);
         if (method == null) {
             method = nodes.generated.names().helperMethod("projectReference");
@@ -686,8 +703,8 @@ final class InputSchemaEmitter {
     private void emitProjection(String method, InputPredicatePlan projection) {
         InputSchemaEmitter emitter = new InputSchemaEmitter(root, nodes, locals, "strictFormat",
                 "throw new IllegalStateException();", text, helpers, projectionHelpers);
-        Map<SchemaCheck, String> results = new LinkedHashMap<>();
-        for (SchemaCheck check : projection.checks) {
+        Map<Probe, String> results = new LinkedHashMap<>();
+        for (Probe check : projection.checks) {
             String flag = locals.newName("projectedValid");
             emitter.line("boolean " + flag + ";");
             results.put(check, flag);
@@ -714,7 +731,7 @@ final class InputSchemaEmitter {
         });
     }
 
-    private void projectInline(InputPredicatePlan projection, Map<SchemaCheck, String> results) {
+    private void projectInline(InputPredicatePlan projection, Map<Probe, String> results) {
         if (results.isEmpty()) {
             line("parser.skip();");
             return;
@@ -723,11 +740,11 @@ final class InputSchemaEmitter {
             String shape = locals.newName("type");
             line("org.sjf4j.JsonType " + shape + " = parser.peek();");
             open("if (" + shape + " == org.sjf4j.JsonType.OBJECT)");
-            Map<SchemaCheck, String> guards = new LinkedHashMap<>();
+            Map<Probe, String> guards = new LinkedHashMap<>();
             if (projection.objects.isEmpty()) line("parser.skip();");
             else {
                 Map<ObjectPredicate, String> objectResults = new LinkedHashMap<>();
-                for (Map.Entry<SchemaCheck, ObjectPredicate> entry : projection.objects.entrySet()) {
+                for (Map.Entry<Probe, ObjectPredicate> entry : projection.objects.entrySet()) {
                     String flag = locals.newName("objectValid");
                     line("boolean " + flag + ";");
                     objectResults.put(entry.getValue(), flag);
@@ -750,10 +767,10 @@ final class InputSchemaEmitter {
         if (projection.structural()) close();
     }
 
-    private void projectResults(Map<SchemaCheck, String> results, JsonType shape, String raw,
-                                Map<SchemaCheck, String> guards) {
+    private void projectResults(Map<Probe, String> results, JsonType shape, String raw,
+                                Map<Probe, String> guards) {
         Map<String, String> assignments = new LinkedHashMap<>();
-        for (Map.Entry<SchemaCheck, String> entry : results.entrySet()) {
+        for (Map.Entry<Probe, String> entry : results.entrySet()) {
             String test = InputPredicatePlan.verdict(entry.getKey(), shape,
                     check -> nodes.inputPredicate(check, raw, strict), guards);
             assignments.put(entry.getValue(), test);
@@ -763,25 +780,26 @@ final class InputSchemaEmitter {
             line(entry.getKey() + " = " + entry.getValue() + ";");
     }
 
-    private Map<SchemaCheck, String> projectedArray(InputPredicatePlan projection) {
-        Map<SchemaCheck, String> guards = new LinkedHashMap<>();
+    private Map<Probe, String> projectedArray(InputPredicatePlan projection) {
+        Map<Probe, String> guards = new LinkedHashMap<>();
         if (projection.arrays.isEmpty()) {
             line("parser.skip();");
             return guards;
         }
-        Map<SchemaCheck.ArrayCheck, String> valid = new LinkedHashMap<>();
-        Map<SchemaCheck.ArrayCheck, String> matches = new LinkedHashMap<>();
+        Map<Probe, String> valid = new LinkedHashMap<>();
+        Map<Probe, String> matches = new LinkedHashMap<>();
         line("parser.beginArray();");
         String index = locals.newName("index");
         line("long " + index + " = 0L;");
-        for (SchemaCheck.ArrayCheck array : projection.arrays.values()) {
-            if (valid.containsKey(array)) continue;
+        for (Map.Entry<Probe, SchemaCheck.ArrayCheck> entry : projection.arrays.entrySet()) {
+            Probe probe = entry.getKey();
+            SchemaCheck.ArrayCheck array = entry.getValue();
             String flag = locals.newName("arrayValid");
-            valid.put(array, flag);
+            valid.put(probe, flag);
             line("boolean " + flag + " = true;");
             if (array.contains != null) {
                 String count = locals.newName("containsCount");
-                matches.put(array, count);
+                matches.put(probe, count);
                 line("long " + count + " = 0L;");
             }
         }
@@ -793,45 +811,45 @@ final class InputSchemaEmitter {
             open("switch ((int) Math.min(" + index + ", " + (size - 1) + "L))");
             for (int i = 0; i < size; i++) {
                 open("case " + i + ":");
-                projectedElement(projection.positions.get(i), i, valid, matches);
+                projectedElement(projection, projection.positions.get(i), i, valid, matches);
                 line("break;");
                 close();
             }
             close();
-        } else projectedElement(projection.positions.get(0), 0, valid, matches);
+        } else projectedElement(projection, projection.positions.get(0), 0, valid, matches);
         line(index + "++;");
         close();
-        for (Map.Entry<SchemaCheck, SchemaCheck.ArrayCheck> entry : projection.arrays.entrySet()) {
+        for (Map.Entry<Probe, SchemaCheck.ArrayCheck> entry : projection.arrays.entrySet()) {
             SchemaCheck.ArrayCheck array = entry.getValue();
             StringJoiner terms = new StringJoiner(" && ");
-            terms.add(valid.get(array));
+            terms.add(valid.get(entry.getKey()));
             if (array.minItems != null) terms.add(index + " >= " + array.minItems);
             if (array.maxItems != null) terms.add(index + " <= " + array.maxItems);
             if (array.contains != null) {
-                terms.add(matches.get(array) + " >= " + array.minContains);
-                if (array.maxContains != null) terms.add(matches.get(array) + " <= " + array.maxContains);
+                terms.add(matches.get(entry.getKey()) + " >= " + array.minContains);
+                if (array.maxContains != null) terms.add(matches.get(entry.getKey()) + " <= " + array.maxContains);
             }
             guards.put(entry.getKey(), "(" + terms + ")");
         }
         return guards;
     }
 
-    private void projectedElement(InputPredicatePlan element, int position,
-                                  Map<SchemaCheck.ArrayCheck, String> valid,
-                                  Map<SchemaCheck.ArrayCheck, String> matches) {
-        Map<SchemaCheck, String> flags = new LinkedHashMap<>();
-        for (SchemaCheck check : element.checks) {
+    private void projectedElement(InputPredicatePlan projection, InputPredicatePlan element, int position,
+                                  Map<Probe, String> valid,
+                                  Map<Probe, String> matches) {
+        Map<Probe, String> flags = new LinkedHashMap<>();
+        for (Probe check : element.checks) {
             String flag = locals.newName("elementValid");
             line("boolean " + flag + ";");
             flags.put(check, flag);
         }
         project(element, flags);
-        for (Map.Entry<SchemaCheck.ArrayCheck, String> entry : valid.entrySet()) {
-            SchemaCheck.ArrayCheck array = entry.getKey();
+        for (Map.Entry<Probe, String> entry : valid.entrySet()) {
+            SchemaCheck.ArrayCheck array = projection.arrays.get(entry.getKey());
             SchemaCheck item = InputPredicatePlan.itemAt(array, position);
-            if (item != null) line(entry.getValue() + " &= " + flags.get(item) + ";");
+            if (item != null) line(entry.getValue() + " &= " + flags.get(new Probe(item, entry.getKey().ordinary)) + ";");
             if (array.contains != null)
-                line("if (" + flags.get(array.contains) + ") " + matches.get(array) + "++;");
+                line("if (" + flags.get(new Probe(array.contains, false)) + ") " + matches.get(entry.getKey()) + "++;");
         }
     }
 
@@ -1043,15 +1061,15 @@ final class InputSchemaEmitter {
         if (contains.maxContains == null) condition = matches + " < " + contains.minContains + " && (" + condition + ")";
         open("if (" + condition + ")");
         if (projection != null) {
-            Map<SchemaCheck, String> results = new LinkedHashMap<>();
-            for (SchemaCheck check : projection.checks) {
+            Map<Probe, String> results = new LinkedHashMap<>();
+            for (Probe check : projection.checks) {
                 String flag = locals.newName("candidateValid");
                 line("boolean " + flag + ";");
                 results.put(check, flag);
             }
             project(projection, results);
-            line("if (" + results.get(predicate) + ") " + matches + "++;");
-            if (item != null) line("if (!" + results.get(item.check) + ") " + fail(item.check.diagnostic));
+            line("if (" + results.get(new Probe(predicate, false)) + ") " + matches + "++;");
+            if (item != null) line("if (!" + results.get(new Probe(item.check, true)) + ") " + fail(item.check.diagnostic));
         } else {
             String raw = locals.newName("candidate");
             line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
