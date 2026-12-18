@@ -98,10 +98,10 @@ needed. Earlier simplified OpenAPI results are not comparable.
 
 **Latency (µs/op, lower is better).** Each operation processes the complete
 dataset. Both ratios use Dynamic Compiled Streaming as the denominator
-(`Dynamic Streaming` in the tables). Above 1× means Dynamic Streaming is faster. Ratios use
+(`Streaming` in the tables). Above 1× means Dynamic Streaming is faster. Ratios use
 unrounded Best 2 means.
 
-| Dataset | Corvus | NetworkNT | Runtime | Dynamic Node | Dynamic Streaming | Corvus / Dynamic Streaming | NetworkNT / Dynamic Streaming |
+| Dataset | Corvus | NetworkNT | Runtime | Dynamic Node | Streaming | Corvus / Streaming | NetworkNT / Streaming |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Creek | 0.865 | 8.490 | 3.134 | 2.032 | 1.488 | 0.58× | 5.71× |
 | StyleCop | 108.235 | 467.524 | 250.996 | 219.795 | 164.444 | 0.66× | 2.84× |
@@ -112,7 +112,7 @@ unrounded Best 2 means.
 **Allocation (B/op, lower is better).** Untrimmed JMH `gc.alloc.rate.norm`
 across all three forks.
 
-| Dataset | Corvus | NetworkNT | Runtime | Dynamic Node | Dynamic Streaming |
+| Dataset | Corvus | NetworkNT | Runtime | Dynamic Node | Streaming |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Creek | 0 | 35,176 | 7,328 | 6,349 | 1,736 |
 | StyleCop | 1 | 1,510,643 | 643,106 | 597,772 | 368,401 |
