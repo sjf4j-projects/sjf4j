@@ -268,7 +268,7 @@ class InputValidatorProcessorTest {
     }
 
     @Test
-    void overlappingObjectBranchesShareScalarReadsOrMaterializeOnlyTheItem() throws Exception {
+    void overlappingObjectBranchesShareScalarAndStructuralReads() throws Exception {
         String schema = """
                 {"items":{"anyOf":[{"required":["left"],"properties":{"left":{"type":"integer"}}},{"required":["right"],"properties":{"right":{"type":"integer"}}}]}}
                 """;
@@ -283,11 +283,8 @@ class InputValidatorProcessorTest {
                   {"required":["right"],"properties":{"right":{"type":"integer"}}}]}}
                 """;
         String method = schema(structural) + "boolean valid(@Input String s);";
-        var rejected = process(false, method);
-        assertFalse(rejected.success);
-        assertTrue(rejected.diagnostics().contains("items/properties/left"), rejected.diagnostics());
-        try (Fixture f = compile(true, method)) {
-            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextName()"));
+        try (Fixture f = compile(false, method)) {
+            assertFalse(f.source.contains("parser.readRaw("), f.source);
             assertTrue(f.valid("[{\"left\":{\"id\":1}},{\"right\":2}]"));
             assertFalse(f.valid("[{\"left\":{}},{}]"));
         }
@@ -352,14 +349,46 @@ class InputValidatorProcessorTest {
                 {"if":{"required":["a"]},"then":{"properties":{"v":{"type":"object","required":["id"]}}},
                  "else":{"properties":{"v":{"type":"array","items":{"type":"integer"}}}}}
                 """;
-        try (Fixture f = compile(true, schema(schema) + "boolean valid(@Input String s);"
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
                 + schema(schema) + "boolean node(Object value);")) {
-            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextName()"), f.source);
+            assertFalse(f.source.contains("parser.readRaw("), f.source);
             assertObjectChoiceMatchesRuntime(f, schema, "{\"v\":{\"id\":null},\"a\":null}",
                     "{\"v\":[1,2],\"unrelated\":{\"deep\":[{},null]}}", "{\"v\":[false]}",
                     "{\"a\":null,\"v\":{}}", "{\"a\":null}", "[]");
             assertTrue(f.valid("{\"a\":null,\"v\":{},\"v\":{\"id\":null}}"));
             assertFalse(f.valid("{\"a\":null,\"v\":{\"id\":null},\"v\":{}}"));
+        }
+    }
+
+    @Test
+    void recursiveMemberProjectionKeepsIndependentArrayAndObjectVerdicts() throws Exception {
+        String schema = """
+                {"oneOf":[
+                  {"required":["v"],"properties":{"v":{"type":"array","minItems":1,
+                    "prefixItems":[{"type":"object","required":["id"]}],
+                    "items":{"type":"integer"},"contains":{"type":"integer"},"minContains":1,"maxContains":2}}},
+                  {"required":["v"],"properties":{"v":{"type":"array","maxItems":3,
+                    "items":{"anyOf":[{"type":"object","properties":{"id":{"type":"integer"}}},
+                                     {"type":"number","minimum":2}]}}}}]}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema, "{\"v\":[{\"id\":1},2]}", "{\"v\":[{\"id\":false},1]}",
+                    "{\"v\":[{\"id\":1},1,2,3]}", "{\"v\":[{\"id\":1},1,2]}",
+                    "{\"v\":[{},2]}", "{\"v\":[{\"id\":1},false]}", "{\"v\":[]}", "{\"v\":null}", "{}", "null",
+                    "{\"v\":[{\"id\":false},2],\"tail\":{\"nested\":[1,2]}}");
+            assertTrue(f.valid("{\"v\":[{\"id\":1},2],\"v\":[{\"id\":false},1]}"));
+            assertFalse(f.valid("{\"v\":[{\"id\":false},1],\"v\":[{\"id\":1},2]}"));
+        }
+        String unsupported = """
+                {"if":{"required":["a"]},"then":{"properties":{"v":{"uniqueItems":true}}}}
+                """;
+        assertFalse(process(false, schema(unsupported) + "boolean valid(@Input String s);").success);
+        try (Fixture f = compile(true, schema(unsupported) + "boolean valid(@Input String s);")) {
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextName()"), f.source);
+            assertTrue(f.valid("{\"a\":null,\"v\":[1,2]}"));
+            assertFalse(f.valid("{\"a\":null,\"v\":[1,1]}"));
         }
     }
 
@@ -1008,15 +1037,21 @@ class InputValidatorProcessorTest {
             assertTrue(f.valid("{\"b\":{\"deep\":[1,2]},\"a\":[{},null]}"));
             assertFalse(f.valid("{\"a\":[],\"b\":[]}"));
         }
-        // Competing ordinary structural/pattern assertions still cannot
-        // share an observed member's consuming operation.
-        for (String unsupported : new String[]{
-                "{\"properties\":{\"a\":{\"items\":{\"type\":\"integer\"}}},"
-                        + "\"if\":{\"properties\":{\"a\":{\"type\":\"array\"}}},\"then\":{\"required\":[\"b\"]}}",
-                "{\"patternProperties\":{\"^a\":{\"type\":\"integer\"}},"
-                        + "\"if\":{\"properties\":{\"a\":{\"const\":1}}},\"then\":{\"required\":[\"b\"]}}"}) {
-            assertFalse(process(false, schema(unsupported) + "boolean valid(@Input String s);").success);
+        String ordinary = """
+                {"properties":{"a":{"items":{"type":"integer"}}},
+                 "if":{"properties":{"a":{"type":"array"}}},"then":{"required":["b"]}}
+                """;
+        try (Fixture f = compile(false, schema(ordinary) + "boolean valid(@Input String s);"
+                + schema(ordinary) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertObjectChoiceMatchesRuntime(f, ordinary, "{\"a\":[1,2],\"b\":null}",
+                    "{\"a\":[false],\"b\":null}", "{\"a\":[]}", "{\"a\":null}", "{}");
         }
+        String unsupported = """
+                {"patternProperties":{"^a":{"type":"integer"}},
+                 "if":{"properties":{"a":{"const":1}}},"then":{"required":["b"]}}
+                """;
+        assertFalse(process(false, schema(unsupported) + "boolean valid(@Input String s);").success);
         assertFalse(process(false, schema(optional) + "void check(Reader reader);").success);
     }
 

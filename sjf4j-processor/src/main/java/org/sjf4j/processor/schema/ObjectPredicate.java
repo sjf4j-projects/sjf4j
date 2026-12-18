@@ -128,7 +128,7 @@ final class ObjectPredicate {
         }
     }
 
-    private static List<SchemaCheck> children(SchemaCheck part) {
+    static List<SchemaCheck> children(SchemaCheck part) {
         if (part.kind == SchemaCheck.Kind.ALL) return ((SchemaCheck.AllCheck) part).checks;
         if (part.kind == SchemaCheck.Kind.GENERIC_ONE_OF) return ((SchemaCheck.GenericOneOfCheck) part).branches;
         return ((SchemaCheck.ApplicatorCheck) part).branches;
