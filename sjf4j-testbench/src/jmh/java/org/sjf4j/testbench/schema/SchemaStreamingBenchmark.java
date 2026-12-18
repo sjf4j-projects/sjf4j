@@ -94,7 +94,7 @@ public class SchemaStreamingBenchmark {
         boolean isValid(@Input byte[] json);
     }
 
-    /** Synthetic and pinned upstream fixtures are prepared as classpath resources. */
+    /** Synthetic and pinned upstream fixtures are bundled as classpath resources. */
     @State(Scope.Thread)
     public static class DatasetState {
         @Param({"creek", "stylecop", "gitpod-configuration", "ansible-meta", "openapi"})

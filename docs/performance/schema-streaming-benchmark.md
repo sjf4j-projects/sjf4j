@@ -19,11 +19,8 @@ OpenAPI uses the complete, unmodified schema and a fixed 20-document subset of t
 2022-10-07). The subset retains size diversity and every root/component member
 observed in the full corpus; original documents and ordering are preserved.
 It occupies 2,651,199 bytes (2,684,480 bytes including the schema) uncompressed.
-The Gradle task `downloadOpenApiBenchmarkFixtures` fetches and verifies both
-original files, then selects the pinned line numbers, verifies the sample hash
-and caches only the schema and sample under the testbench build directory. JMH resource
-preparation invokes it automatically; ordinary tests do not need the corpus.
-The first JMH build after a clean checkout needs network access. This replaces
+Both files are bundled as classpath resources; no fixture downloads are needed.
+This replaces
 the earlier simplified OpenAPI workload, so its timings are not comparable
 with the earlier dataset.
 

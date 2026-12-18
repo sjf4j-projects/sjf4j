@@ -2,9 +2,6 @@ import org.graalvm.buildtools.gradle.tasks.BuildNativeImageTask
 import org.gradle.api.tasks.testing.Test
 import java.io.BufferedInputStream
 import java.net.URI
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 plugins {
@@ -111,107 +108,7 @@ tasks.named<JavaCompile>("compileTestJava") {
     classpath += files(layout.buildDirectory.dir("resources/test"))
 }
 
-// Pin the original OpenAPI benchmark corpus without redistributing its third-party
-// documents in this repository. Only JMH resource preparation downloads it.
-val openApiBenchmarkRevision = "4e25ddef8a72527defc24eb939af0e2b5f362023"
-val openApiBenchmarkDirectory = layout.buildDirectory.dir("generated/openapiBenchmark")
-val openApiBenchmarkSourceHashes = mapOf(
-    "schema.json" to "0168dd5fdda780daf644145a282bbbc0ce4828aa6060e7a2610dc70e2052fa4e",
-    "instances.jsonl" to "9a93367c39914345d43ec142e210a3e447d2e19a4146beb9ff0bcf57ccb833de"
-)
-
-// 17 size-stratified representatives, adjusted to cover every observed root
-// and components member, in original upstream order (one-based line numbers).
-val openApiBenchmarkLines = setOf(1, 2, 6, 9, 13, 14, 15, 17, 25, 35, 36, 57, 69, 70, 74, 76, 83, 92, 101, 103)
-val openApiBenchmarkHashes = openApiBenchmarkSourceHashes + (
-    "instances.jsonl" to "1f810c42ed0a4b82969b763d28fcdf825403293df2dc2de92fb4f6d2ce637ef4"
-)
-
-fun sha256(file: File): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    file.inputStream().buffered().use {
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = it.read(buffer)
-            if (count < 0) break
-            digest.update(buffer, 0, count)
-        }
-    }
-    return digest.digest().joinToString("") { "%02x".format(it) }
-}
-
-val downloadOpenApiBenchmarkFixtures = tasks.register("downloadOpenApiBenchmarkFixtures") {
-    group = "benchmark"
-    description = "Downloads, verifies and samples the pinned upstream OpenAPI corpus."
-    inputs.property("revision", openApiBenchmarkRevision)
-    inputs.property("sourceSha256", openApiBenchmarkSourceHashes)
-    inputs.property("sha256", openApiBenchmarkHashes)
-    inputs.property("lines", openApiBenchmarkLines.sorted())
-    outputs.dir(openApiBenchmarkDirectory)
-    val directory = openApiBenchmarkDirectory.map { it.dir("schema/realworld/openapi") }
-    outputs.upToDateWhen {
-        openApiBenchmarkHashes.all { (name, hash) ->
-            val file = directory.get().file(name).asFile
-            file.isFile && sha256(file) == hash
-        }
-    }
-    doLast {
-        val targetDir = directory.get().asFile
-        targetDir.mkdirs()
-        for ((name, hash) in openApiBenchmarkHashes) {
-            val target = targetDir.resolve(name)
-            if (target.isFile && sha256(target) == hash) continue
-            val temporary = Files.createTempFile(targetDir.toPath(), name, ".download")
-            try {
-                val url = "https://raw.githubusercontent.com/sourcemeta-research/jsonschema-benchmark/" +
-                    "$openApiBenchmarkRevision/schemas/openapi/$name"
-                githubStream(url).use { input ->
-                    Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING)
-                }
-                check(sha256(temporary.toFile()) == openApiBenchmarkSourceHashes.getValue(name)) {
-                    "Unexpected upstream OpenAPI benchmark checksum: $name"
-                }
-                if (name == "instances.jsonl") {
-                    val sample = Files.createTempFile(targetDir.toPath(), name, ".sample")
-                    try {
-                        Files.newBufferedWriter(sample).use { writer ->
-                            temporary.toFile().useLines { lines ->
-                                lines.forEachIndexed { index, line ->
-                                    if (index + 1 in openApiBenchmarkLines) {
-                                        writer.write(line)
-                                        writer.write("\n")
-                                    }
-                                }
-                            }
-                        }
-                        check(sha256(sample.toFile()) == hash) {
-                            "Unexpected OpenAPI benchmark sample"
-                        }
-                        Files.move(sample, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                    } finally {
-                        Files.deleteIfExists(sample)
-                    }
-                } else {
-                    Files.move(temporary, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                }
-            } finally {
-                Files.deleteIfExists(temporary)
-            }
-        }
-        check(openApiBenchmarkHashes.keys.sumOf { targetDir.resolve(it).length() } <= 3_000_000) {
-            "OpenAPI benchmark fixtures exceed 3 MB"
-        }
-    }
-}
-
-sourceSets.named("jmh") {
-    resources.srcDir(openApiBenchmarkDirectory)
-}
-tasks.named("processJmhResources") {
-    dependsOn(downloadOpenApiBenchmarkFixtures)
-}
-
-// CompiledValidator's annotation processor reads schemas from jmh resources.
+// CompiledValidator's annotation processor reads Creek schemas from jmh resources.
 tasks.named<JavaCompile>("compileJmhJava") {
     dependsOn(tasks.named("processJmhResources"))
     classpath += files(layout.buildDirectory.dir("resources/jmh"))
