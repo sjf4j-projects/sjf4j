@@ -96,7 +96,6 @@ public final class OfficialCompiledTest {
         if ("draft2020-12".equals(draft)) {
             // Adjacent $ref and $dynamicRef assertions require runtime evaluation.
             fallback(groups, "dynamicRef.json",
-                    "strict-tree schema, guards against misspelled properties (2020)",
                     "$dynamicRef alongside $ref (2020)");
             fallback(groups, "unevaluatedItems.json",
                     "unevaluatedItems with nested unevaluatedItems (prefixItems)",
