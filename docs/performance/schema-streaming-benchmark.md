@@ -12,9 +12,9 @@ The primary workload is
 
 | Component | Version | Role |
 | --- | --- | --- |
-| Corvus Java (`corvus-json-schema`) | `0.1.6` | Direct byte-array parsing and validation |
-| NetworkNT JSON Schema Validator | `2.0.5` | Jackson JsonNode-based validation |
 | Jackson2 Databind | `2.22.4` | Shared tree parser and SJF4J backend |
+| NetworkNT JSON Schema Validator | `2.0.5` | Jackson JsonNode-based validation |
+| Corvus Java (`corvus-json-schema`) | `0.1.6` | Direct byte-array parsing and validation |
 | JMH | `1.37` | Benchmark harness |
 
 Versions are declared in [`sjf4j-testbench/build.gradle.kts`](../../sjf4j-testbench/build.gradle.kts)
@@ -62,7 +62,7 @@ boolean valid = validator.isValid(bytes);
 
 The compile calls above occur during setup, not measurement.
 NetworkNT, Runtime and Dynamic Node parse into a node representation; Corvus
-and Streaming accept serialized input directly. Corvus reuses parsing buffers.
+and Dynamic Streaming accept serialized input directly. Corvus reuses parsing buffers.
 
 ## Workloads
 
@@ -74,8 +74,11 @@ and Streaming accept serialized input directly. Corvus reuses parsing buffers.
 | Ansible Meta | Draft 7 | 100 |
 | OpenAPI | Draft 2020-12 | 20 |
 
-Creek uses the existing serialized model. StyleCop, Gitpod and Ansible Meta
-use original domain-inspired synthetic workloads.
+Creek uses the Draft 2020-12 schema and `TestModel` from the
+[Creek Service JSON Schema Validation Comparison](https://github.com/creek-service/json-schema-validation-comparison)
+(Apache License 2.0). The benchmark serializes the local `ModelState` fixture
+with Jackson2 during setup and uses the resulting UTF-8 bytes for all implementations.
+StyleCop, Gitpod and Ansible Meta use original domain-inspired synthetic workloads.
 
 OpenAPI uses the complete, unmodified OpenAPI 3.1 schema (2022-10-07) and a
 fixed 20-document subset of the 107 instances from
@@ -95,10 +98,10 @@ needed. Earlier simplified OpenAPI results are not comparable.
 
 **Latency (µs/op, lower is better).** Each operation processes the complete
 dataset. Both ratios use Dynamic Compiled Streaming as the denominator
-(`Streaming` in the tables). Above 1× means Streaming is faster. Ratios use
+(`Dynamic Streaming` in the tables). Above 1× means Dynamic Streaming is faster. Ratios use
 unrounded Best 2 means.
 
-| Dataset | Corvus | NetworkNT | Runtime | Dynamic Node | Streaming | Corvus / Streaming | NetworkNT / Streaming |
+| Dataset | Corvus | NetworkNT | Runtime | Dynamic Node | Dynamic Streaming | Corvus / Dynamic Streaming | NetworkNT / Dynamic Streaming |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Creek | 0.865 | 8.490 | 3.134 | 2.032 | 1.488 | 0.58× | 5.71× |
 | StyleCop | 108.235 | 467.524 | 250.996 | 219.795 | 164.444 | 0.66× | 2.84× |
@@ -109,7 +112,7 @@ unrounded Best 2 means.
 **Allocation (B/op, lower is better).** Untrimmed JMH `gc.alloc.rate.norm`
 across all three forks.
 
-| Dataset | Corvus | NetworkNT | Runtime | Dynamic Node | Streaming |
+| Dataset | Corvus | NetworkNT | Runtime | Dynamic Node | Dynamic Streaming |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Creek | 0 | 35,176 | 7,328 | 6,349 | 1,736 |
 | StyleCop | 1 | 1,510,643 | 643,106 | 597,772 | 368,401 |
@@ -119,7 +122,7 @@ across all three forks.
 
 The comparison includes all parsing and validation work, not only validation
 of pre-parsed nodes. Corvus has the lowest latency and near-zero measured
-allocation across these datasets. Streaming avoids materializing a complete
+allocation across these datasets. Dynamic Streaming avoids materializing a complete
 node representation on supported paths.
 
 **[Full results, fork means and CPU metadata](schema-streaming/2026-12-18-v1.5.5-snapshot.md)** ·
