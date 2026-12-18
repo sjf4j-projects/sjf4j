@@ -233,6 +233,18 @@ final class SchemaEmitter {
         return lines;
     }
 
+    /** Lazy member predicates share a scratch access in the containing object. */
+    String inputPredicate(SchemaCheck check, String raw, String strict) {
+        return branchPredicate(check, SchemaValue.dynamic(), raw, strict);
+    }
+
+    List<String> inputPredicateSetup() {
+        List<String> lines = new ArrayList<>();
+        declareAccess(lines);
+        access = null;
+        return lines;
+    }
+
     List<String> emitRoot(SchemaCheck check, SchemaValue value, String variable,
                           String strictFormat,
                           String onFailure) {
@@ -581,8 +593,8 @@ final class SchemaEmitter {
             if (predicate != null && predicate.patterns.isEmpty()) {
                 java.util.function.Function<List<String>, String> all = names -> presenceTest(names, expression, true);
                 java.util.function.Function<List<String>, String> any = names -> presenceTest(names, expression, false);
-                String object = predicate.test(true, all, any, pattern -> "false", member -> "true");
-                String other = predicate.test(false, all, any, pattern -> "false", member -> "true");
+                String object = predicate.test(true, all, any, pattern -> "false", member -> "true", closed -> "true", null);
+                String other = predicate.test(false, all, any, pattern -> "false", member -> "true", closed -> "true", null);
                 if (object.equals(other)) {
                     if (!"true".equals(object)) lines.add("if (!(" + object + ")) " + onFailure);
                 } else {
