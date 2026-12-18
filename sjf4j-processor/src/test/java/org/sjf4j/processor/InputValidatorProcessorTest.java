@@ -237,6 +237,138 @@ class InputValidatorProcessorTest {
     }
 
     @Test
+    void recursiveReferenceAlternativesShareCompleteConsumption() throws Exception {
+        String schema = """
+                {"$defs":{
+                   "left":{"type":"object","required":["id"],"properties":{
+                       "id":{"type":"integer"},"next":{"$ref":"#/$defs/left"}}},
+                   "right":{"type":"object","required":["name"],"properties":{
+                       "name":{"type":"string"},"next":{"$ref":"#/$defs/right"}}}},
+                 "properties":{"tail":{"type":"integer"}},
+                 "oneOf":[{"required":["v"],"properties":{"v":{"$ref":"#/$defs/left"}}},
+                          {"required":["v"],"properties":{"v":{"$ref":"#/$defs/right"}}}]}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.source.contains("private static long _projectReference"), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema,
+                    "{\"v\":{\"id\":1,\"next\":{\"id\":2}},\"tail\":1}",
+                    "{\"v\":{\"name\":\"a\",\"next\":{\"name\":\"b\"}},\"tail\":2}",
+                    "{\"v\":{\"id\":1,\"name\":\"a\",\"next\":{\"id\":2,\"name\":\"b\"}}}",
+                    "{\"v\":{\"id\":1,\"name\":\"a\",\"next\":{\"name\":\"b\"}}}",
+                    "{\"v\":{\"id\":1,\"next\":{\"id\":false}}}", "{\"v\":null}", "{}",
+                    "{\"v\":{\"name\":\"ok\"},\"tail\":false}", "null");
+            assertTrue(f.valid("{\"v\":{\"id\":false,\"id\":1,\"next\":{\"id\":2}}}"));
+            assertFalse(f.valid("{\"v\":{\"id\":1,\"next\":{\"id\":2,\"id\":false}}}"));
+            String nested = "{\"id\":1}";
+            for (int i = 0; i < 20; i++) nested = "{\"id\":1,\"next\":" + nested + "}";
+            assertTrue(f.valid("{\"v\":" + nested + "}"));
+        }
+    }
+
+    @Test
+    void recursiveArrayAlternativesAndAdjacentReferenceAssertions() throws Exception {
+        String schema = """
+                {"$defs":{
+                  "numbers":{"anyOf":[{"type":"integer"},{"type":"array","items":{"$ref":"#/$defs/numbers"}}]},
+                  "strings":{"anyOf":[{"type":"string"},{"type":"array","items":{"$ref":"#/$defs/strings"}}]}},
+                 "type":"array","oneOf":[{"$ref":"#/$defs/numbers"},{"$ref":"#/$defs/strings"}],
+                 "minItems":1}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.source.contains("_projectReference"), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema, "[1,[2,[3]]]", "[\"a\",[\"b\"]]", "[[],[]]", "[]",
+                    "[1,\"a\"]", "[[false]]", "null", "1");
+        }
+        String unsupported = """
+                {"$defs":{"r":{"type":"object","properties":{
+                    "value":{"pattern":"^a$"},"next":{"$ref":"#/$defs/r"}}}},
+                 "if":{"required":["mode"]},"then":{"properties":{"v":{"$ref":"#/$defs/r"}}}}
+                """;
+        assertFalse(process(false, schema(unsupported) + "boolean valid(@Input String s);").success);
+        try (Fixture f = compile(true, schema(unsupported) + "boolean valid(@Input String s);")) {
+            assertTrue(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{\"v\":{\"value\":\"bad\"}}"));
+            assertFalse(f.valid("{\"mode\":null,\"v\":{\"next\":{\"value\":\"bad\"}}}"));
+        }
+    }
+
+    @Test
+    void recursiveContainsAndItemsShareTheCandidate() throws Exception {
+        String schema = """
+                {"$defs":{
+                   "item":{"type":"object","properties":{"next":{"$ref":"#/$defs/item"},"id":{"type":"integer"}}},
+                   "match":{"type":"object","required":["id"],"properties":{"next":{"$ref":"#/$defs/match"}}}},
+                 "type":"array","items":{"$ref":"#/$defs/item"},
+                 "contains":{"$ref":"#/$defs/match"},"minContains":1,"maxContains":2}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.source.contains("_projectReference"), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema, "[{}, {\"id\":1,\"next\":{\"id\":2}}]",
+                    "[{\"id\":1,\"next\":{}}, {\"id\":2}]", "[{\"id\":false}]", "[{},{}]",
+                    "[{\"id\":1},{\"id\":2},{\"id\":3}]", "[]", "[{\"id\":1},false]");
+        }
+    }
+
+    @Test
+    void recursiveReferenceProjectionPreservesWideVerdictsAndMultiplicity() throws Exception {
+        StringBuilder defs = new StringBuilder(), choices = new StringBuilder();
+        for (int i = 0; i < 65; i++) {
+            if (i != 0) { defs.append(','); choices.append(','); }
+            defs.append(("\"r%d\":{\"type\":\"object\",\"required\":[\"p%d\"],"
+                    + "\"properties\":{\"next\":{\"$ref\":\"#/$defs/r%d\"}}}").formatted(i, i, i));
+            choices.append(("{\"required\":[\"v\"],\"properties\":{\"v\":{\"$ref\":\"#/$defs/r%d\"}}}").formatted(i));
+        }
+        String schema = "{\"$defs\":{" + defs + "},\"oneOf\":[" + choices + "]}";
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.source.contains("private static long[] _projectReference"), f.source);
+            assertTrue(f.valid("{\"v\":{\"p63\":null,\"next\":{\"p63\":null}}}"));
+            assertTrue(f.valid("{\"v\":{\"p64\":null,\"next\":{\"p64\":null}}}"));
+            assertFalse(f.valid("{\"v\":{\"p63\":null,\"p64\":null,\"next\":{\"p63\":null,\"p64\":null}}}"));
+            assertFalse(f.valid("{\"v\":{\"p64\":null,\"next\":{\"p63\":null}}}"));
+        }
+        String duplicate = """
+                {"$defs":{"r":{"type":"object","properties":{"next":{"$ref":"#/$defs/r"}}}},
+                 "oneOf":[{"properties":{"v":{"$ref":"#/$defs/r"}}},
+                          {"properties":{"v":{"$ref":"#/$defs/r"}}}]}
+                """;
+        try (Fixture f = compile(false, schema(duplicate) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.valid("{\"v\":{\"next\":{}}}"));
+            assertFalse(f.valid("{\"v\":null}"));
+        }
+    }
+
+    @Test
+    void recursiveSelectorProjectionHandlesMutualReferences() throws Exception {
+        String schema = """
+                {"$defs":{
+                    "a":{"type":"object","patternProperties":{"^x":{"$ref":"#/$defs/b"}},
+                         "additionalProperties":{"type":"integer"}},
+                    "b":{"type":"array","items":{"$ref":"#/$defs/a"}}},
+                 "if":{"required":["mode"]},
+                 "then":{"patternProperties":{"^v":{"$ref":"#/$defs/a"}}},
+                 "else":{"patternProperties":{"^v":{"type":"object","required":["ok"]}}}}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.source.contains("_projectReference"), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema,
+                    "{\"mode\":true,\"v\":{\"n\":1,\"x\":[{\"x\":[{\"n\":2}]}]}}",
+                    "{\"mode\":true,\"v\":{\"x\":[{\"n\":false}]}}",
+                    "{\"mode\":true,\"v\":{\"x\":1}}", "{\"v\":{\"ok\":true}}", "{\"v\":{}}",
+                    "{\"mode\":true,\"v\":{\"x\":[]}}", "{}", "null");
+        }
+    }
+
+    @Test
     void dispatchesByShapeAndCountsOverlappingScalarBranches() throws Exception {
         String choice = """
                 {"oneOf":[{"type":"array","minItems":1},{"type":"object","required":["x"]},

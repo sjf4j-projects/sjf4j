@@ -3,6 +3,7 @@ package org.sjf4j.processor.schema;
 import org.sjf4j.JsonType;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -25,10 +26,12 @@ final class InputSchemaPlan {
     final List<ObjectPredicate> predicates = new ArrayList<>();
     final Map<String, InputPredicatePlan> projections = new LinkedHashMap<>();
     InputSelectorPlan selectors;
+    InputPredicatePlan referenceProjection;
     private final boolean booleanMethod;
     private final boolean patternPresence;
     final List<SchemaCheck.ArrayCheck> arrays = new ArrayList<>();
     SchemaCheck.ArrayCheck contains;
+    Map<InputSchemaPlan, InputPredicatePlan> containsProjections;
     Map<String, InputSchemaPlan> properties;
     List<InputSchemaPlan> prefix;
     InputSchemaPlan items;
@@ -64,6 +67,7 @@ final class InputSchemaPlan {
                 && !(booleanMethod && usablePredicate(ObjectPredicate.of(check, true)))) {
             choices(check.kind == SchemaCheck.Kind.ANY_OF ? ((SchemaCheck.ApplicatorCheck) check).branches
                     : ((SchemaCheck.GenericOneOfCheck) check).branches, uri);
+            tryReferenceProjection();
             return;
         }
         collect(check, uri);
@@ -73,7 +77,10 @@ final class InputSchemaPlan {
             scalarPredicate = true;
             obstacle = null;
         }
-        if (materialize || scalarPredicate || literal != null) return;
+        if (materialize || scalarPredicate || literal != null) {
+            tryReferenceProjection();
+            return;
+        }
         boolean branchSelectors = predicates.stream().anyMatch(ObjectPredicate::hasSelectors);
         boolean competingSelectors = (patternMembers || predicates.stream().anyMatch(predicate -> !predicate.values.isEmpty()))
                 && objects.stream().anyMatch(object -> object.patternProperties.stream()
@@ -86,6 +93,7 @@ final class InputSchemaPlan {
             }
             if (branchSelectors) {
                 buffer(null, uri, "object selector predicate");
+                tryReferenceProjection();
                 return;
             }
         }
@@ -112,6 +120,19 @@ final class InputSchemaPlan {
         }
         if (!arrays.isEmpty()) planArray(uri);
         planObservedMembers(uri);
+        tryReferenceProjection();
+    }
+
+    // A same-instance reference plus adjacent assertions, or competing
+    // recursive candidates, cannot use a fail-fast single-result helper.
+    // Recover the entire pure verdict only if an existing boundary failed.
+    private void tryReferenceProjection() {
+        if (!materialize || obstacle == null || !booleanMethod || !patternPresence) return;
+        InputPredicatePlan projection = InputPredicatePlan.project(Collections.singletonList(check));
+        if (projection == null || !projection.usesReferences || !projection.structural()) return;
+        referenceProjection = projection;
+        materialize = false;
+        obstacle = null;
     }
 
     private void planObservedMembers(String uri) {
@@ -236,10 +257,28 @@ final class InputSchemaPlan {
             else prefix.add(item);
         }
         if (contains != null && !tokenPredicate(contains.contains)) {
-            if (containerCandidate(items) || prefix.stream().anyMatch(this::containerCandidate)) {
+            List<InputSchemaPlan> candidates = new ArrayList<>(prefix);
+            candidates.add(items);
+            for (InputSchemaPlan item : candidates) {
+                if (!containerCandidate(item)) continue;
+                if (booleanMethod && patternPresence) {
+                    List<SchemaCheck> checks = new ArrayList<>();
+                    checks.add(contains.contains);
+                    if (item != null) checks.add(item.check);
+                    InputPredicatePlan projection = InputPredicatePlan.project(checks);
+                    if (projection != null && projection.usesReferences && projection.structural()) {
+                        if (containsProjections == null) containsProjections = new IdentityHashMap<>();
+                        containsProjections.put(item, projection);
+                        continue;
+                    }
+                }
                 if (obstacle == null) obstacle = "contains candidate at " + SchemaCompiler.keywordUri(uri, "contains");
             }
         }
+    }
+
+    InputPredicatePlan containsProjection(InputSchemaPlan item) {
+        return containsProjections == null ? null : containsProjections.get(item);
     }
 
     private boolean containerCandidate(InputSchemaPlan item) {
@@ -289,7 +328,7 @@ final class InputSchemaPlan {
         return ref.target;
     }
 
-    private static boolean sameInstance(SchemaCheck part, Map<SchemaCheck, Boolean> active) {
+    static boolean sameInstance(SchemaCheck part, Map<SchemaCheck, Boolean> active) {
         List<SchemaCheck> branches;
         switch (part.kind) {
             case REFERENCE:
