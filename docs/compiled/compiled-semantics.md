@@ -868,7 +868,7 @@ end. Neither path assumes any property order. Throwing methods retain the
 original applicator diagnostic path.
 Coverage describes successful branches; their assertions remain intact. Local
 additionalProperties/items boundaries are never expanded by projected coverage.
-Unproved cross-schema coverage in node validation retains whole-method fallback. The serialized-input exceptions are listed below. Mandatory format assertions continue to fall back.
+Unproved cross-schema coverage at the root retains whole-method fallback. Both boolean and throwing Node and Streaming validators may delegate an independent nested subschema as described in V12. Mandatory format assertions continue to fall back.
 Compiled string checks resolve each format validator once per emitted schema
 binding and invoke it only when `strictFormat` is enabled.
 
@@ -893,7 +893,7 @@ complete the document. Caller-owned sources stay open.
 | V09 | Compatible allOf branches, presence-only and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
 | V10 | Static evaluated coverage, including nested references, allOf and equal-coverage object applicators | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. For competing patterns, Y select applicable checks and F read only the selected member with fallback enabled. |
 | V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
-| V12 | Dynamic evaluated coverage inside a boolean or throwing document method | With fallback enabled and a single binding without dynamic references, F evaluate the complete local subschema using its cached registry plan. Throwing validation can recover diagnostics on failure by reevaluating the same node at its enclosing instance path. Outer coverage is never inferred from this predicate. Aggregated diagnostics and dynamic reference contexts use V05. |
+| V12 | Dynamic evaluated coverage inside a boolean or throwing method | With fallback enabled and a single binding, F evaluate the complete local subschema using its cached registry plan. Throwing validation can recover diagnostics on failure by reevaluating the same node at its enclosing instance path. Outer coverage is never inferred from this predicate. For cross-resource dynamic references, cache the original outer-to-inner resource scope and restore it only on local evaluation. Aggregated diagnostics and unproved root coverage use V05. |
 
 The input contract assumes unique member names for node equivalence.
 `InputValidatorProcessorTest` checks these boundaries in generated source
@@ -992,7 +992,7 @@ cached Runtime writer.
 | X08 | ExternalNode + descendant find | D/Y homogeneous local child type; E heterogeneous local traversal |
 | X09 | ExternalNode + deep JSON equality in Validator (container const/enum, uniqueItems) | F/E whole method |
 | X10 | Schema oneOf + known Java CURRENT key candidates | D typed specialization if available; D/Y generic branch count; F/E if complete predicate cannot compile |
-| X11 | Schema unevaluatedProperties/items + cross-schema evaluated-location state | F/E whole method, except supported statically provable/local coverage and the serialized-input boundary V12 |
+| X11 | Schema unevaluatedProperties/items + cross-schema evaluated-location state | F/E whole method, except supported statically provable/local coverage and the local boundary V12 |
 | X12 | Schema dynamic/recursive refs + unresolved scope, adjacent assertions or specialization limit | F/E whole method; supported references use D helper calls |
 | X13 | Schema custom vocabularies / unsupported active dialect assertions | F/E whole method |
 | X14 | Inherited schema bindings + unsupported child check | F/E whole method |

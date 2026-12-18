@@ -115,15 +115,16 @@ final class SchemaMethodGenerator {
         List<String> emitted = null;
         if (method.streaming != null) {
             SchemaEmitter nodes = new SchemaEmitter(generated, "M" + methodSerial++, locals, engine);
-            if (plans.size() == 1) nodes.inputFallback = plans.get(0);
+            if (plans.size() == 1) nodes.fallbackPlan = plans.get(0);
             emitted = new InputSchemaEmitter(context, method.streaming, nodes, locals, strictParam, failure).emit();
         } else if (method.kind == MethodPlan.Kind.COMPILED) {
             emitted = new ArrayList<String>();
             SchemaValue subject = method.subject;
             for (int i = 0; i < method.checks.size(); i++) {
                 SchemaCheck check = method.checks.get(i);
-                emitted.addAll(new SchemaEmitter(generated, "M" + methodSerial++, locals, engine).emitRoot(
-                        check, subject, value, strictParam, failure));
+                SchemaEmitter nodes = new SchemaEmitter(generated, "M" + methodSerial++, locals, engine);
+                nodes.fallbackPlan = plans.get(i);
+                emitted.addAll(nodes.emitRoot(check, subject, value, strictParam, failure));
                 if (check.rejectsNull()) subject = subject.nonNull();
             }
         }

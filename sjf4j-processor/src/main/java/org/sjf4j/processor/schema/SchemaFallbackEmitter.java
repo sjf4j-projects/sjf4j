@@ -60,6 +60,12 @@ final class SchemaFallbackEmitter {
                             + " = " + registry + ".resolve(java.net.URI.create("
                             + SchemaEmitter.javaLiteral(subplan.getKey()) + "));");
                 }
+                for (Map.Entry<List<String>, String> scope : plan.scopes.entrySet()) {
+                    List<String> fields = new ArrayList<>();
+                    for (String uri : scope.getKey()) fields.add(plan.subplans.get(uri));
+                    out.line("static final org.sjf4j.schema.SchemaPlan[] " + scope.getValue()
+                            + " = new org.sjf4j.schema.SchemaPlan[]{" + String.join(", ", fields) + "};");
+                }
                 out.beginBlock("private static org.sjf4j.schema.SchemaPlan _load()");
                 out.beginBlock("try");
                 boolean externalMappings = !plan.annotation.externalSchemas().isEmpty()
@@ -114,6 +120,7 @@ final class SchemaFallbackEmitter {
         private final String annotationExpression;
         private boolean rootUsed;
         private final Map<String, String> subplans = new LinkedHashMap<>();
+        private final Map<List<String>, String> scopes = new LinkedHashMap<>();
 
         private Plan(String fallbackType, String name, SchemaResourceResolver.Snapshot snapshot,
                      ValidJsonSchema annotation, String annotationExpression) {
@@ -134,6 +141,13 @@ final class SchemaFallbackEmitter {
 
         String subplanReference(String uri) {
             String field = subplans.computeIfAbsent(uri, key -> "SUBPLAN_" + subplans.size());
+            return fallbackType + "." + name + "." + field;
+        }
+
+        String scopeReference(List<String> scope) {
+            if (scope.isEmpty()) return null;
+            for (String uri : scope) subplanReference(uri);
+            String field = scopes.computeIfAbsent(scope, key -> "SCOPE_" + scopes.size());
             return fallbackType + "." + name + "." + field;
         }
 

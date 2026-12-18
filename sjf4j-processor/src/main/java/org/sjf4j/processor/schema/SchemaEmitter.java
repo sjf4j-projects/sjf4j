@@ -27,7 +27,7 @@ final class SchemaEmitter {
     InstancePath instancePath = new InstancePath("\"\"", "");
     private String pointerEscaper;
     final GeneratedClass generated;
-    SchemaFallbackEmitter.Plan inputFallback;
+    SchemaFallbackEmitter.Plan fallbackPlan;
     private final String helperPrefix;
     private final String engine;
     private final NameAllocator methodLocals;
@@ -627,14 +627,18 @@ final class SchemaEmitter {
                 return;
             case RUNTIME_COVERAGE: {
                 SchemaCheck.RuntimeCoverage local = (SchemaCheck.RuntimeCoverage) check;
-                String subplan = inputFallback.subplanReference(local.uri);
-                String invalid = "if (!" + subplan + ".isValid(" + expression + ", " + strictFormat + "))";
+                String subplan = fallbackPlan.subplanReference(local.uri);
+                String scope = fallbackPlan.scopeReference(local.scope);
+                String suffix = scope == null ? "" : ", " + scope;
+                String predicate = scope == null ? subplan + ".isValid(" :
+                        "org.sjf4j.schema.SchemaSupport.isValid(" + subplan + ", ";
+                String invalid = "if (!" + predicate + expression + ", " + strictFormat + suffix + "))";
                 if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
                     // Reuse the materialized input; build the enclosing path only on failure.
                     lines.add(invalid + " {");
                     lines.add("    org.sjf4j.schema.SchemaSupport.requireValid(" + subplan + ", " + expression
                             + ", org.sjf4j.path.JsonPointer.parse(" + instancePath.pointer + ").tail(), "
-                            + strictFormat + ");");
+                            + strictFormat + suffix + ");");
                     // Retain the first verdict even if a user-defined check changes on reevaluation.
                     lines.add("    " + fail(onFailure, local.diagnostic));
                     lines.add("}");

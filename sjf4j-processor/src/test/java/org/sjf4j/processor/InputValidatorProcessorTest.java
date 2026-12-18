@@ -458,6 +458,43 @@ class InputValidatorProcessorTest {
     }
 
     @Test
+    void localCoveragePreservesCrossResourceDynamicScope() throws Exception {
+        String schema = """
+                {"$id":"https://example.org/root","type":"object",
+                 "$defs":{
+                   "outer":{"$dynamicAnchor":"target","const":"outer"},
+                   "child":{"$id":"https://example.org/child","type":"object",
+                     "$defs":{"inner":{"$dynamicAnchor":"target","const":"inner"}},
+                     "properties":{"v":{"$dynamicRef":"#target"}},
+                     "anyOf":[{"properties":{"a":true},"required":["a"]},
+                              {"properties":{"b":true},"required":["b"]}],
+                     "unevaluatedProperties":false}},
+                 "properties":{"child":{"$ref":"https://example.org/child"},"sibling":{"type":"integer"}}}
+                """;
+        try (Fixture f = compile(true, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object node);"
+                + schema(schema) + "void check(Reader reader);")) {
+            assertTrue(f.source.contains("SCOPE_0"), f.source);
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextName()"), f.source);
+            for (String json : new String[]{
+                    "{\"child\":{\"v\":\"outer\",\"a\":1},\"sibling\":1}",
+                    "{\"child\":{\"v\":\"inner\",\"a\":1},\"sibling\":1}",
+                    "{\"child\":{\"v\":\"outer\",\"b\":1,\"extra\":1}}",
+                    "{\"child\":{\"v\":\"outer\",\"b\":1},\"sibling\":false}"}) {
+                Object node = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(node);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, node), json);
+                if (expected) assertDoesNotThrow(() -> f.call("check", Reader.class, new StringReader(json)));
+                else assertThrows(ValidationException.class,
+                        () -> f.call("check", Reader.class, new StringReader(json)), json);
+            }
+            assertTrue(f.valid("{\"child\":{\"v\":\"outer\",\"a\":1}}"));
+            assertFalse(f.valid("{\"child\":{\"v\":\"inner\",\"a\":1}}"));
+        }
+    }
+
+    @Test
     void presenceApplicatorsReuseObjectTraversalInBothModes() throws Exception {
         String choice = """
                 {"type":"object","properties":{"a":{"type":"integer"},"b":true,"c":true},
