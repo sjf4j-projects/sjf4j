@@ -203,8 +203,12 @@ final class InputSchemaPlan {
     private InputSchemaPlan child(SchemaCheck check, String uri, String keyword) {
         if (check == null) return null;
         InputSchemaPlan bound = references.get(check);
-        if (bound != null) return bound;
+        if (bound != null) {
+            if (obstacle == null) obstacle = bound.obstacle;
+            return bound;
+        }
         InputSchemaPlan child = new InputSchemaPlan(check, SchemaCompiler.keywordUri(uri, keyword), references, booleanMethod);
+        if (check.sharedReference) references.put(check, child);
         // A child boundary never forces the parent to buffer its siblings.
         if (obstacle == null) obstacle = child.obstacle;
         return child;

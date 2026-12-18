@@ -848,6 +848,11 @@ are not assertions. Unknown active evaluator kinds fail closed. Lowering failure
 are recorded at the actual unsupported evaluator or Java projection boundary.
 Reference targets and applicator branches are consumed directly from the
 bound Evaluators and child SchemaPlans, including dynamic scope selection.
+Boolean representation-neutral references reuse completed compiled targets within
+a binding, keyed by schema, Java projection and enclosing dynamic resource scope.
+Repeated structural targets share emitted predicates; simple scalar targets remain
+inline. Node predicates reuse caller scratch access, with separate raw-kind
+variants. Throwing and typed-specialized paths retain their original lowering.
 OneOf discriminator proofs use the same planned type, required, property
 and enum constraints. No synthetic sibling or isolated oneOf schema is built.
 Array and object constraints likewise lower planned evaluator parameters and
@@ -890,7 +895,7 @@ complete the document. Caller-owned sources stay open.
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
 | V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E, except V12. |
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
-| V07 | Bound references | D/Y inline acyclic targets. Recursive edges use a boolean helper that consumes one pending value and forwards strictFormat. Reject non-progressing helper cycles. |
+| V07 | Bound references | D/Y inline acyclic targets for same-instance composition. Repeated standalone structural targets and recursive edges use shared boolean helpers that consume one pending value and forward strictFormat. Reject non-progressing recursive helper cycles. |
 | V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04, except pure presence predicates (V09). |
 | V09 | Compatible allOf branches, presence-only and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
 | V10 | Static evaluated coverage, including nested references, allOf and equal-coverage object applicators | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. Coverage-only patterns do not compete for a value: named checks with statically known applicability and single remaining value assertions consume directly. For competing value assertions, Y select applicable checks and F read only the selected member with fallback enabled. |
