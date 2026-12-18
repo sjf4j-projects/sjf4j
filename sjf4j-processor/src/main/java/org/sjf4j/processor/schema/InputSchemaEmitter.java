@@ -9,8 +9,10 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 
 import static org.sjf4j.processor.code.JavaWriter.stringLiteral;
@@ -264,13 +266,13 @@ final class InputSchemaEmitter {
     }
 
     private void object(InputSchemaPlan plan) {
-        object(plan, plan.predicates, plan.projections, null);
+        object(plan, plan.predicates, plan.projections, plan.selectors, null);
     }
 
     /** The projected form consumes the same object but assigns independent
      * results instead of failing the enclosing method. */
     private void object(InputSchemaPlan plan, List<ObjectPredicate> predicates,
-                        Map<String, InputPredicatePlan> projections, Map<ObjectPredicate, String> results) {
+                        Map<String, InputPredicatePlan> projections, InputSelectorPlan selectors, Map<ObjectPredicate, String> results) {
         List<SchemaCheck.ObjectCheck> objects = plan == null ? Collections.emptyList() : plan.objects;
         SchemaCheck.ObjectCheck first = objects.isEmpty() ? null : objects.get(0);
         line("parser.beginObject();");
@@ -289,7 +291,7 @@ final class InputSchemaEmitter {
         for (ObjectPredicate predicate : predicates) {
             for (String name : predicate.names) seen.putIfAbsent(name, null);
             for (SchemaCheck.PropertyCheck property : predicate.values) {
-                if (!projections.containsKey(property.name) && !ObjectPredicate.scalar(property.check)) {
+                if (selectors == null && !projections.containsKey(property.name) && !ObjectPredicate.scalar(property.check)) {
                     deferred.putIfAbsent(property.name, null);
                     seen.putIfAbsent(property.name, null);
                 }
@@ -312,6 +314,10 @@ final class InputSchemaEmitter {
             String mask = bits + "L";
             entry.setValue(word + " & " + mask);
             mark.put(entry.getKey(), word + " |= " + mask + ";");
+        }
+        if (selectors != null) {
+            selectorObject(selectors, objects, predicates, results, count, seen, words, masks, mark);
+            return;
         }
         Map<String, String> patternSeen = new LinkedHashMap<>();
         for (ObjectPredicate predicate : predicates) {
@@ -455,18 +461,7 @@ final class InputSchemaEmitter {
         }
         nodes.instancePath = parent;
         close();
-        for (SchemaCheck.ObjectCheck object : objects) {
-            minimum(count, object.minProperties, object.minPropertiesDiagnostic);
-            for (SchemaCheck.Required required : object.required) {
-                line("if ((" + seen.get(required.name) + ") == 0) " + fail(object.requiredDiagnostic));
-            }
-            for (SchemaCheck.DependentRequired dep : object.dependentRequired) {
-                if (dep.dependencies.isEmpty()) continue;
-                StringJoiner missing = new StringJoiner(" || ");
-                for (String name : dep.dependencies) missing.add("(" + seen.get(name) + ") == 0");
-                line("if ((" + seen.get(dep.trigger) + ") != 0 && (" + missing + ")) " + fail(dep.diagnostic));
-            }
-        }
+        objectRequirements(objects, count, seen);
         for (Map.Entry<String, String> entry : deferred.entrySet()) {
             String name = entry.getKey();
             for (SchemaCheck.PropertyCheck property : observed.get(name)) {
@@ -483,6 +478,149 @@ final class InputSchemaEmitter {
             if (results != null) line(results.get(predicate) + " = " + test + ";");
             else if (!"true".equals(test)) line("if (!(" + test + ")) " + fail(predicate.check.diagnostic));
         }
+    }
+
+    private void objectRequirements(List<SchemaCheck.ObjectCheck> objects, String count, Map<String, String> seen) {
+        for (SchemaCheck.ObjectCheck object : objects) {
+            minimum(count, object.minProperties, object.minPropertiesDiagnostic);
+            for (SchemaCheck.Required required : object.required) {
+                line("if ((" + seen.get(required.name) + ") == 0) " + fail(object.requiredDiagnostic));
+            }
+            for (SchemaCheck.DependentRequired dep : object.dependentRequired) {
+                if (dep.dependencies.isEmpty()) continue;
+                StringJoiner missing = new StringJoiner(" || ");
+                for (String name : dep.dependencies) missing.add("(" + seen.get(name) + ") == 0");
+                line("if ((" + seen.get(dep.trigger) + ") != 0 && (" + missing + ")) " + fail(dep.diagnostic));
+            }
+        }
+    }
+
+    /**
+     * Selector conditions belong to their original object scope, but all
+     * selected value predicates share the same consuming projection.
+     */
+    private void selectorObject(InputSelectorPlan selectors, List<SchemaCheck.ObjectCheck> ordinary,
+                                List<ObjectPredicate> predicates, Map<ObjectPredicate, String> results,
+                                String count, Map<String, String> seen, Map<String, String> words,
+                                Map<String, Long> masks, Map<String, String> mark) {
+        Map<SchemaCheck.ObjectCheck, String> invalid = new LinkedHashMap<>();
+        for (SchemaCheck.ObjectCheck scope : selectors.scopes) {
+            if (ordinary.contains(scope)) continue;
+            String flag = locals.newName("invalidNames");
+            invalid.put(scope, flag);
+            // No map of member values and no per-name state on the success
+            // path. Only failing names need tracking for last-value semantics.
+            line("java.util.Set<String> " + flag + " = null;");
+        }
+        String key = locals.newName("name");
+        line("String " + key + ";");
+        open("while ((" + key + " = parser.nextName()) != null)");
+        for (SchemaCheck.ObjectCheck scope : ordinary) {
+            if (scope.maxProperties != null)
+                line("if (" + count + " >= " + scope.maxProperties + ") " + fail(scope.maxPropertiesDiagnostic));
+        }
+        if (count != null) line(count + "++;");
+        SchemaEmitter.InstancePath parent = nodes.instancePath;
+        for (SchemaCheck.ObjectCheck scope : ordinary) {
+            if (scope.propertyNamesCheck != null)
+                append(nodes.emitRoot(scope.propertyNamesCheck, SchemaValue.dynamic(), key, strict, fail(scope.propertyNamesDiagnostic)));
+        }
+        Map<String, String> patterns = new LinkedHashMap<>();
+        Map<String, String> names = new LinkedHashMap<>();
+        for (SchemaCheck.ObjectCheck scope : selectors.scopes) {
+            for (String name : scope.allowedNames) {
+                if (names.containsKey(name)) continue;
+                String flag = locals.newName("named");
+                names.put(name, flag);
+                line("boolean " + flag + " = false;");
+            }
+            for (SchemaCheck.PatternProperty pattern : scope.patternProperties) {
+                if (patterns.containsKey(pattern.expression)) continue;
+                String flag = locals.newName("matched");
+                patterns.put(pattern.expression, flag);
+                line("boolean " + flag + " = " + nodes.propertyPattern(pattern.expression) + ".find(" + key + ");");
+            }
+        }
+        Set<String> namedCases = new LinkedHashSet<>(names.keySet());
+        namedCases.addAll(mark.keySet());
+        if (!namedCases.isEmpty()) {
+            open("switch (" + key + ")");
+            for (String name : namedCases) {
+                open("case " + stringLiteral(name) + ":");
+                if (names.containsKey(name)) line(names.get(name) + " = true;");
+                if (mark.containsKey(name)) line(mark.get(name));
+                line("break;");
+                close();
+            }
+            close();
+        }
+        Map<SchemaCheck, String> flags = new LinkedHashMap<>();
+        for (SchemaCheck check : selectors.value.checks) {
+            String flag = locals.newName("selectedValid");
+            flags.put(check, flag);
+            line("boolean " + flag + ";");
+        }
+        Map<SchemaCheck.ObjectCheck, String> verdicts = new LinkedHashMap<>();
+        Set<String> selections = new LinkedHashSet<>();
+        for (SchemaCheck.ObjectCheck scope : selectors.scopes) {
+            StringJoiner covered = new StringJoiner(" || ");
+            StringJoiner terms = new StringJoiner(" && ");
+            for (String name : scope.allowedNames) covered.add(names.get(name));
+            for (SchemaCheck.PropertyCheck property : scope.properties)
+                selectorTerm(terms, selections, names.get(property.name), flags.get(property.check));
+            for (SchemaCheck.PatternProperty pattern : scope.patternProperties) {
+                String match = patterns.get(pattern.expression);
+                covered.add(match);
+                selectorTerm(terms, selections, match, flags.get(pattern.check));
+            }
+            String unmatched = covered.length() == 0 ? "true" : "!(" + covered + ")";
+            if (scope.additionalPropertiesFalse) terms.add("!(" + unmatched + ")");
+            else selectorTerm(terms, selections, unmatched, flags.get(scope.additionalPropertiesCheck));
+            verdicts.put(scope, terms.length() == 0 ? "true" : terms.toString());
+        }
+        if (selections.isEmpty()) line("parser.skip();");
+        else if (selections.contains("true")) project(selectors.value, flags);
+        else {
+            open("if (" + String.join(" || ", selections) + ")");
+            project(selectors.value, flags);
+            close();
+            open("else");
+            line("parser.skip();");
+            // No value check is selected; definite assignment only.
+            for (String flag : flags.values()) line(flag + " = true;");
+            close();
+        }
+        for (Map.Entry<SchemaCheck.ObjectCheck, String> entry : verdicts.entrySet()) {
+            String test = entry.getValue();
+            if ("true".equals(test)) continue;
+            String flag = invalid.get(entry.getKey());
+            if (flag == null) {
+                line("if (!(" + test + ")) " + fail(entry.getKey().diagnostic));
+            } else {
+                open("if (!(" + test + "))");
+                line("if (" + flag + " == null) " + flag + " = new java.util.HashSet<>();");
+                line(flag + ".add(" + key + ");");
+                close();
+                line("else if (" + flag + " != null) " + flag + ".remove(" + key + ");");
+            }
+        }
+        nodes.instancePath = parent;
+        close();
+        objectRequirements(ordinary, count, seen);
+        for (ObjectPredicate predicate : predicates) {
+            String test = predicate.test(true, namesList -> presenceTest(namesList, words, masks, true),
+                    namesList -> presenceTest(namesList, words, masks, false), null, null, null, null,
+                    scope -> invalid.containsKey(scope) ? "(" + invalid.get(scope) + " == null || "
+                            + invalid.get(scope) + ".isEmpty())" : "true");
+            if (results != null) line(results.get(predicate) + " = " + test + ";");
+            else if (!"true".equals(test)) line("if (!(" + test + ")) " + fail(predicate.check.diagnostic));
+        }
+    }
+
+    private static void selectorTerm(StringJoiner terms, Set<String> selections, String condition, String flag) {
+        if (flag == null) return;
+        selections.add(condition);
+        terms.add("(!(" + condition + ") || " + flag + ")");
     }
 
     private void projectedMember(InputPredicatePlan projection, InputSchemaPlan ordinary,
@@ -527,7 +665,7 @@ final class InputSchemaEmitter {
                     objectResults.put(entry.getValue(), flag);
                     guards.put(entry.getKey(), flag);
                 }
-                object(null, new ArrayList<>(projection.objects.values()), projection.members, objectResults);
+                object(null, new ArrayList<>(projection.objects.values()), projection.members, projection.selectors, objectResults);
             }
             projectResults(results, JsonType.OBJECT, null, guards);
             close();

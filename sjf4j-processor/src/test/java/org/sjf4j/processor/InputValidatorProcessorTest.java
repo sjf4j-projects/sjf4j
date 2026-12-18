@@ -1047,12 +1047,90 @@ class InputValidatorProcessorTest {
             assertObjectChoiceMatchesRuntime(f, ordinary, "{\"a\":[1,2],\"b\":null}",
                     "{\"a\":[false],\"b\":null}", "{\"a\":[]}", "{\"a\":null}", "{}");
         }
-        String unsupported = """
+        String competing = """
                 {"patternProperties":{"^a":{"type":"integer"}},
                  "if":{"properties":{"a":{"const":1}}},"then":{"required":["b"]}}
                 """;
-        assertFalse(process(false, schema(unsupported) + "boolean valid(@Input String s);").success);
+        try (Fixture f = compile(false, schema(competing) + "boolean valid(@Input String s);"
+                + schema(competing) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertObjectChoiceMatchesRuntime(f, competing, "{}", "{\"a\":1}", "{\"a\":2}",
+                    "{\"a\":1,\"b\":null}", "{\"ax\":false,\"b\":null}", "{\"a\":1,\"ax\":2,\"b\":null}");
+        }
         assertFalse(process(false, schema(optional) + "void check(Reader reader);").success);
+    }
+
+    @Test
+    void branchSelectorsPreserveIndependentCoverageAndLastValues() throws Exception {
+        String schema = """
+                {"oneOf":[
+                  {"type":"object","required":["ax"],"properties":{"ax":{"type":"integer"}},
+                   "patternProperties":{"^a":{"minimum":2},"x$":{"maximum":4}},
+                   "additionalProperties":{"type":"boolean"}},
+                  {"type":"object","required":["ax"],"patternProperties":{"^a":{"type":"integer"}},
+                   "additionalProperties":false}]}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema, "{\"ax\":3}", "{\"ax\":1}", "{\"ax\":5}",
+                    "{\"ax\":3,\"extra\":true}", "{\"ax\":3,\"extra\":null}",
+                    "{\"ax\":3,\"x\":2}", "{\"ax\":3,\"a2\":2}", "{\"ax\":false}", "{}", "null", "[]");
+            // Both named and unknown matched names can replace earlier failures.
+            assertTrue(f.valid("{\"ax\":1,\"ax\":3,\"extra\":false}"));
+            assertFalse(f.valid("{\"ax\":3,\"ax\":1,\"extra\":false}"));
+            assertTrue(f.valid("{\"ax\":3,\"extra\":null,\"extra\":false}"));
+            assertFalse(f.valid("{\"ax\":3,\"extra\":false,\"extra\":null}"));
+        }
+    }
+
+    @Test
+    void intersectingOrdinarySelectorScopesShareProjection() throws Exception {
+        String schema = """
+                {"allOf":[
+                  {"properties":{"a":{"type":"integer"}},"patternProperties":{"^x":{"type":"integer"}},
+                   "additionalProperties":{"type":"boolean"}},
+                  {"patternProperties":{"^x":{"minimum":2},"z$":{"type":"number"}},
+                   "properties":{"a":true},"additionalProperties":{"type":"boolean"}}]}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema, "{}", "{\"a\":2,\"xz\":3,\"other\":false}",
+                    "{\"a\":false}", "{\"xz\":1}", "{\"z\":2}", "{\"other\":true}",
+                    "{\"other\":null}", "{\"xz\":2.5}", "null");
+            // Ordinary assertions retain fail-fast per-occurrence semantics.
+            assertFalse(f.valid("{\"xz\":1,\"xz\":3}"));
+        }
+    }
+
+    @Test
+    void nestedStructuralSelectorsShareOneMemberProjection() throws Exception {
+        String schema = """
+                {"if":{"required":["mode"]},
+                 "then":{"patternProperties":{"^x":{"type":"array","items":{
+                   "type":"object","patternProperties":{"^n":{"type":"integer"}},"additionalProperties":false}}},
+                   "additionalProperties":true},
+                 "else":{"patternProperties":{"x$":{"type":"array","contains":{"type":"object","required":["n"]}}},
+                   "additionalProperties":{"type":"boolean"}}}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema, "{\"mode\":true,\"xx\":[{\"n\":1}]}",
+                    "{\"xx\":[{\"n\":false}],\"mode\":true}", "{\"xx\":[{\"n\":false}]}",
+                    "{\"xx\":[{\"other\":1}]}", "{\"xx\":[{\"other\":1}],\"mode\":true}",
+                    "{\"xx\":[null],\"tail\":true}", "{\"tail\":false}", "{\"tail\":null}", "{}", "null");
+        }
+        String deferred = """
+                {"if":{"required":["mode"]},"then":{"patternProperties":{"^x":{"pattern":"^ok$"}}}}
+                """;
+        assertFalse(process(false, schema(deferred) + "boolean valid(@Input String s);").success);
+        try (Fixture f = compile(true, schema(deferred) + "boolean valid(@Input String s);")) {
+            assertTrue(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{\"x\":\"bad\"}"));
+            assertFalse(f.valid("{\"mode\":null,\"x\":\"bad\"}"));
+        }
     }
 
     @Test

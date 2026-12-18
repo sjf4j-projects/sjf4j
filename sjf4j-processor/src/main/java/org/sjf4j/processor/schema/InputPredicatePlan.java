@@ -21,6 +21,7 @@ final class InputPredicatePlan {
     final Map<SchemaCheck, ObjectPredicate> objects = new LinkedHashMap<>();
     final Map<SchemaCheck, SchemaCheck.ArrayCheck> arrays = new LinkedHashMap<>();
     final Map<String, InputPredicatePlan> members = new LinkedHashMap<>();
+    InputSelectorPlan selectors;
     final List<InputPredicatePlan> positions = new ArrayList<>();
 
     private InputPredicatePlan(List<SchemaCheck> checks) {
@@ -30,15 +31,23 @@ final class InputPredicatePlan {
     static InputPredicatePlan project(List<SchemaCheck> checks) {
         InputPredicatePlan plan = new InputPredicatePlan(checks);
         for (SchemaCheck check : plan.checks) if (!plan.collect(check)) return null;
-        Map<String, List<SchemaCheck>> selected = new LinkedHashMap<>();
-        for (ObjectPredicate predicate : plan.objects.values()) {
-            for (SchemaCheck.PropertyCheck property : predicate.values)
-                selected.computeIfAbsent(property.name, ignored -> new ArrayList<>()).add(property.check);
-        }
-        for (Map.Entry<String, List<SchemaCheck>> entry : selected.entrySet()) {
-            InputPredicatePlan child = project(entry.getValue());
-            if (child == null) return null;
-            if (child.structural()) plan.members.put(entry.getKey(), child);
+        boolean selectors = plan.objects.values().stream().anyMatch(predicate -> predicate.hasSelectors()
+                || !predicate.patterns.isEmpty()
+                || predicate.closed.stream().anyMatch(scope -> !scope.patternProperties.isEmpty()));
+        if (selectors) {
+            plan.selectors = InputSelectorPlan.project(java.util.Collections.emptyList(), plan.objects.values());
+            if (plan.selectors == null) return null;
+        } else {
+            Map<String, List<SchemaCheck>> selected = new LinkedHashMap<>();
+            for (ObjectPredicate predicate : plan.objects.values()) {
+                for (SchemaCheck.PropertyCheck property : predicate.values)
+                    selected.computeIfAbsent(property.name, ignored -> new ArrayList<>()).add(property.check);
+            }
+            for (Map.Entry<String, List<SchemaCheck>> entry : selected.entrySet()) {
+                InputPredicatePlan child = project(entry.getValue());
+                if (child == null) return null;
+                if (child.structural()) plan.members.put(entry.getKey(), child);
+            }
         }
         if (!plan.arrays.isEmpty()) {
             int prefixes = 0;
@@ -78,8 +87,7 @@ final class InputPredicatePlan {
                     ObjectPredicate predicate = ObjectPredicate.of(check, true);
                     // Do not eagerly run regex/format, runtime coverage or
                     // other potentially throwing probes of unselected arms.
-                    if (predicate == null || !predicate.patterns.isEmpty()
-                            || predicate.closed.stream().anyMatch(scope -> !scope.patternProperties.isEmpty())) return false;
+                    if (predicate == null) return false;
                     objects.put(check, predicate);
                     return true;
                 }

@@ -24,6 +24,7 @@ final class InputSchemaPlan {
     final List<SchemaCheck.ObjectCheck> objects = new ArrayList<>();
     final List<ObjectPredicate> predicates = new ArrayList<>();
     final Map<String, InputPredicatePlan> projections = new LinkedHashMap<>();
+    InputSelectorPlan selectors;
     private final boolean booleanMethod;
     private final boolean patternPresence;
     final List<SchemaCheck.ArrayCheck> arrays = new ArrayList<>();
@@ -73,6 +74,21 @@ final class InputSchemaPlan {
             obstacle = null;
         }
         if (materialize || scalarPredicate || literal != null) return;
+        boolean branchSelectors = predicates.stream().anyMatch(ObjectPredicate::hasSelectors);
+        boolean competingSelectors = (patternMembers || predicates.stream().anyMatch(predicate -> !predicate.values.isEmpty()))
+                && objects.stream().anyMatch(object -> object.patternProperties.stream()
+                .anyMatch(pattern -> pattern.check.kind != SchemaCheck.Kind.PASS));
+        if (patternPresence && booleanMethod && (branchSelectors || competingSelectors)) {
+            selectors = InputSelectorPlan.project(objects, predicates);
+            if (selectors != null) {
+                if (!arrays.isEmpty()) planArray(uri);
+                return;
+            }
+            if (branchSelectors) {
+                buffer(null, uri, "object selector predicate");
+                return;
+            }
+        }
         if (objects.isEmpty() && !predicates.isEmpty()) planObject(uri);
         if (!objects.isEmpty()) {
             SchemaCheck.ObjectCheck first = objects.get(0);
@@ -372,7 +388,7 @@ final class InputSchemaPlan {
     private boolean usablePredicate(ObjectPredicate predicate) {
         // A custom regex engine can reject a match at runtime. Do not eagerly
         // probe names or widen deferred value boundaries with such an engine.
-        return predicate != null && (patternPresence || predicate.patterns.isEmpty()
+        return predicate != null && (patternPresence || !predicate.hasSelectors() && predicate.patterns.isEmpty()
                 && predicate.closed.stream().allMatch(object -> object.patternProperties.isEmpty())
                 && predicate.values.stream().allMatch(property -> ObjectPredicate.scalar(property.check)));
     }
@@ -384,7 +400,7 @@ final class InputSchemaPlan {
             // Conjunctive structural checks already have a direct consuming
             // plan. Only alternatives/guards need deferred branch results.
             if (usablePredicate(predicate) && (part.kind != SchemaCheck.Kind.ALL_OF
-                    || predicate.closed.isEmpty() && predicate.values.stream()
+                    || !predicate.hasSelectors() && predicate.closed.isEmpty() && predicate.values.stream()
                     .allMatch(property -> ObjectPredicate.scalar(property.check)))) {
                 predicates.add(predicate);
                 return;
