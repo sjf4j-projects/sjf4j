@@ -4,10 +4,12 @@ import org.sjf4j.JsonType;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Groups existing compiled checks by the single parser operation that can
@@ -30,6 +32,7 @@ final class InputSchemaPlan {
     InputSchemaPlan additional;
     InputSchemaPlan pattern;
     boolean patternMembers;
+    InputSchemaPlan patternedValue;
     private final Map<SchemaCheck, InputSchemaPlan> references;
     InputSchemaPlan target;
     Map<InputSchemaPlan, EnumSet<JsonType>> dispatch;
@@ -71,15 +74,7 @@ final class InputSchemaPlan {
         if (!objects.isEmpty()) {
             SchemaCheck.ObjectCheck first = objects.get(0);
             if (patternMembers) {
-                // Match all selectors before reading their shared value.
-                // A coverage-only pattern never needs a node.
-                for (SchemaCheck.ObjectCheck object : objects) {
-                    if (!object.properties.isEmpty() || object.additionalPropertiesCheck != null
-                            || object.patternProperties.stream().anyMatch(pattern -> pattern.check.kind != SchemaCheck.Kind.PASS)) {
-                        if (obstacle == null) obstacle = "patternProperties member at " + uri;
-                    }
-                }
-                properties = new LinkedHashMap<>();
+                planPatternedObject(uri);
             } else if (first.patternProperties.isEmpty()) planObject(uri);
             else {
                 properties = new LinkedHashMap<>();
@@ -92,6 +87,33 @@ final class InputSchemaPlan {
         if (!arrays.isEmpty()) planArray(uri);
     }
 
+    private void planPatternedObject(String uri) {
+        // Only value-bearing patterns can compete with a named assertion.
+        // Coverage-only patterns matter solely to their local unmatched check.
+        boolean coverageOnly = objects.stream().allMatch(object -> object.patternProperties.stream()
+                .allMatch(pattern -> pattern.check.kind == SchemaCheck.Kind.PASS));
+        if (coverageOnly) planObject(uri);
+        else properties = new LinkedHashMap<>();
+
+        List<SchemaCheck> remaining = new ArrayList<>();
+        for (SchemaCheck.ObjectCheck object : objects) {
+            for (SchemaCheck.PropertyCheck property : object.properties) {
+                if (!properties.containsKey(property.name)) remaining.add(property.check);
+            }
+            for (SchemaCheck.PatternProperty pattern : object.patternProperties) {
+                if (pattern.check.kind != SchemaCheck.Kind.PASS) remaining.add(pattern.check);
+            }
+            if (object.additionalPropertiesCheck != null
+                    && object.additionalPropertiesCheck.kind != SchemaCheck.Kind.PASS)
+                remaining.add(object.additionalPropertiesCheck);
+        }
+        if (remaining.size() == 1) {
+            patternedValue = child(remaining.get(0), uri, "patternProperties");
+        } else if (remaining.size() > 1 && obstacle == null) {
+            obstacle = "patternProperties member at " + uri;
+        }
+    }
+
     private void planObject(String uri) {
         properties = new LinkedHashMap<>();
         // Each scope keeps its own additionalProperties boundary. A projected
@@ -101,13 +123,17 @@ final class InputSchemaPlan {
             for (String name : object.allowedNames) selected.putIfAbsent(name, new ArrayList<>());
         }
         List<SchemaCheck> unmatched = new ArrayList<>();
+        Set<String> conditional = new HashSet<>();
         for (SchemaCheck.ObjectCheck object : objects) {
             SchemaCheck other = object.additionalPropertiesFalse
                     ? new SchemaCheck.Reject(object.additionalPropertiesDiagnostic) : object.additionalPropertiesCheck;
             if (other != null) unmatched.add(other);
             for (Map.Entry<String, List<SchemaCheck>> entry : selected.entrySet()) {
                 if (!object.allowedNames.contains(entry.getKey())) {
-                    if (other != null) entry.getValue().add(other);
+                    if (other != null) {
+                        if (object.patternProperties.isEmpty()) entry.getValue().add(other);
+                        else conditional.add(entry.getKey());
+                    }
                 }
             }
             for (SchemaCheck.PropertyCheck property : object.properties) {
@@ -116,13 +142,14 @@ final class InputSchemaPlan {
         }
         for (Map.Entry<String, List<SchemaCheck>> entry : selected.entrySet()) {
             String name = entry.getKey();
+            if (conditional.contains(name)) continue;
             SchemaCheck member = conjunction(entry.getValue());
-            if (member != null || !unmatched.isEmpty()) {
+            if (patternMembers || member != null || !unmatched.isEmpty()) {
                 properties.put(name, child(member, uri,
                         "properties/" + name.replace("~", "~0").replace("/", "~1")));
             }
         }
-        additional = child(conjunction(unmatched), uri, "additionalProperties");
+        if (!patternMembers) additional = child(conjunction(unmatched), uri, "additionalProperties");
     }
 
     private void planArray(String uri) {

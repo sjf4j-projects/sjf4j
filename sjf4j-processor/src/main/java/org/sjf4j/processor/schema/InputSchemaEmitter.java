@@ -389,8 +389,11 @@ final class InputSchemaEmitter {
         SchemaEmitter.InstancePath member = nodes.instancePath;
         for (SchemaCheck.ObjectCheck object : plan.objects) {
             StringJoiner covered = new StringJoiner(" || ");
-            for (String name : object.allowedNames) covered.add(key + ".equals(" + stringLiteral(name) + ")");
+            for (String name : object.allowedNames) {
+                if (!plan.properties.containsKey(name)) covered.add(key + ".equals(" + stringLiteral(name) + ")");
+            }
             for (SchemaCheck.PropertyCheck property : object.properties) {
+                if (plan.properties.containsKey(property.name)) continue;
                 checks.add(property.check);
                 conditions.add(key + ".equals(" + stringLiteral(property.name) + ")");
             }
@@ -415,6 +418,15 @@ final class InputSchemaEmitter {
         }
         if (checks.isEmpty()) {
             line("parser.skip();");
+            return;
+        }
+        if (plan.patternedValue != null) {
+            open("if (" + conditions.get(0) + ")");
+            member(plan.patternedValue, parent);
+            close();
+            open("else");
+            line("parser.skip();");
+            close();
             return;
         }
         List<String> selected = new ArrayList<>();

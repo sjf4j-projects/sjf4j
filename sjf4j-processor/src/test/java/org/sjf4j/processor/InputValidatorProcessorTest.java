@@ -406,6 +406,79 @@ class InputValidatorProcessorTest {
     }
 
     @Test
+    void coverageOnlyPatternsDoNotMaterializeNamedMembers() throws Exception {
+        String schema = """
+                {"$defs":{"extensions":{"patternProperties":{"^x-":true}}},
+                 "$ref":"#/$defs/extensions",
+                 "properties":{"records":{"type":"array","items":{"type":"object",
+                   "required":["id"],"properties":{"id":{"type":"integer"}}}}},
+                 "unevaluatedProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "void check(Reader reader);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.source.contains("parser.nextElement()"), f.source);
+            for (String json : new String[]{"{\"records\":[{\"id\":1}],\"x-ext\":{\"any\":true}}",
+                    "{\"x-ext\":[1,{}]}", "{\"records\":[{\"id\":false}]}",
+                    "{\"records\":[{}]}", "{\"other\":0}", "null"}) {
+                Object node = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+                boolean expected = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(node);
+                assertEquals(expected, f.valid(json), json);
+                assertEquals(expected, f.<Boolean>call("node", Object.class, node), json);
+            }
+            ValidationException e = assertThrows(ValidationException.class,
+                    () -> f.call("check", Reader.class, new StringReader("{\"records\":[{\"id\":false}]}")));
+            assertEquals("/records/0/id", e.getResult().getLastError().getInstancePs().rootedPointerExpr());
+        }
+        // No local unmatched assertion means a successful pattern is not a
+        // predicate at all, even for a Node validator.
+        try (Fixture f = compile(false, schema("{\"patternProperties\":{\"^x-\":true},\"required\":[\"id\"]}")
+                + "boolean valid(@Input String s);"
+                + schema("{\"patternProperties\":{\"^x-\":true},\"required\":[\"id\"]}")
+                + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("compileRegex("), f.source);
+            assertTrue(f.valid("{\"id\":0,\"x-extension\":{}}"));
+            assertFalse(f.valid("{\"x-extension\":0}"));
+        }
+    }
+
+    @Test
+    void coveragePatternsPreserveIndependentUnmatchedChecks() throws Exception {
+        String schema = """
+                {"allOf":[{"patternProperties":{"^x":true},"additionalProperties":false},
+                           {"properties":{"x-id":{"type":"integer"},"bad":{"type":"integer"}}}]}
+                """;
+        try (Fixture f = compile(true, schema(schema) + "boolean valid(@Input String s);")) {
+            assertTrue(f.valid("{\"x-id\":1,\"x-extra\":{}}"));
+            assertFalse(f.valid("{\"x-id\":false}"));
+            // A named property in another schema cannot bypass local coverage.
+            assertFalse(f.valid("{\"bad\":1}"));
+        }
+        String additional = """
+                {"properties":{"records":{"type":"array","items":{"type":"integer"}}},
+                 "patternProperties":{"^x":true,"^y":true},
+                 "additionalProperties":{"type":"object","required":["id"]}}
+                """;
+        try (Fixture f = compile(false, schema(additional) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{\"records\":[1,2],\"x\":null,\"extra\":{\"id\":true}}"));
+            assertFalse(f.valid("{\"extra\":{}}"));
+            assertFalse(f.valid("{\"records\":[false]}"));
+        }
+        String pattern = """
+                {"patternProperties":{"^x":true,"x$":{"type":"array","items":{"type":"integer"}}},
+                 "additionalProperties":false}
+                """;
+        try (Fixture f = compile(false, schema(pattern) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{\"x\":[1,2],\"xy\":{}}"));
+            assertFalse(f.valid("{\"x\":[false]}"));
+            assertFalse(f.valid("{\"other\":1}"));
+        }
+    }
+
+    @Test
     void delegatesDynamicCoverageAtTheIndependentChildBoundary() throws Exception {
         String schema = """
                 {"type":"array","items":{"anyOf":[
