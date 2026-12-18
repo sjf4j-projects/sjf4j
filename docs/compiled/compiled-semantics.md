@@ -853,11 +853,19 @@ and enum constraints. No synthetic sibling or isolated oneOf schema is built.
 Array and object constraints likewise lower planned evaluator parameters and
 child plans, including normalized legacy tuples and dependencies. Static
 POJO/JOJO, ExternalNode and property-codec projection remain compiler decisions.
-Static cross-schema coverage is derived only from planned evaluators along
-same-instance allOf and bound static-reference edges and passed as compile-time
-NONE/STATIC/ALL/DYNAMIC metadata rather than synthetic subschemas. Active
-reference cycles and unproved dynamic coverage remain fallback; shared completed
-plans contribute once.
+Static cross-schema coverage is derived from planned evaluators along
+same-instance applicator and bound static-reference edges and passed as
+compile-time NONE/STATIC/ALL/DYNAMIC metadata rather than synthetic subschemas.
+Object coverage additionally accepts anyOf/oneOf with identical coverage on
+each successful branch, if/then/else when successful if + then and else
+coverage agree, and coverage-neutral dependent schemas. The original assertions
+are retained. Active reference cycles and unproved dynamic coverage remain
+fallback; array coverage retains its original allOf/static-reference boundary.
+Boolean dynamic Node methods lower pure required-based applicators to direct
+presence predicates with one shape guard; boolean Streaming methods share
+presence bits with sibling object checks and defer the predicate until object
+end. Neither path assumes any property order. Throwing methods retain the
+original applicator diagnostic path.
 Coverage describes successful branches; their assertions remain intact. Local
 additionalProperties/items boundaries are never expanded by projected coverage.
 Unproved cross-schema coverage in node validation retains whole-method fallback. The serialized-input exceptions are listed below. Mandatory format assertions continue to fall back.
@@ -875,15 +883,15 @@ complete the document. Caller-owned sources stay open.
 | ID | Serialized input validation | Mode and boundary |
 | --- | --- | --- |
 | V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Standalone scalar `const`/`enum` compare typed reads directly; numeric checks use exact reads. |
-| V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Only required and dependency names need presence bits. |
+| V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Required/dependency names and pure boolean presence applicators share presence bits. |
 | V03 | Array bounds, prefix and suffix | D/Y one pass with per-item child plans. |
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
 | V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E, except V12. |
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
 | V07 | Bound references | D/Y inline acyclic targets. Recursive edges use a boolean helper that consumes one pending value and forwards strictFormat. Reject non-progressing helper cycles. |
-| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04. |
-| V09 | Compatible allOf branches and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
-| V10 | Static evaluated coverage, including nested references and allOf | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. For competing patterns, Y select applicable checks and F read only the selected member with fallback enabled. |
+| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04, except pure presence predicates (V09). |
+| V09 | Compatible allOf branches, presence-only and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
+| V10 | Static evaluated coverage, including nested references, allOf and equal-coverage object applicators | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. For competing patterns, Y select applicable checks and F read only the selected member with fallback enabled. |
 | V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
 | V12 | Dynamic evaluated coverage inside a boolean or throwing document method | With fallback enabled and a single binding without dynamic references, F evaluate the complete local subschema using its cached registry plan. Throwing validation can recover diagnostics on failure by reevaluating the same node at its enclosing instance path. Outer coverage is never inferred from this predicate. Aggregated diagnostics and dynamic reference contexts use V05. |
 

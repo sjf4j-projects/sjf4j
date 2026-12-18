@@ -20,6 +20,8 @@ final class InputSchemaPlan {
     SchemaCheck.StringCheck string;
     SchemaCheck.NumberCheck number;
     final List<SchemaCheck.ObjectCheck> objects = new ArrayList<>();
+    final List<PresencePredicate> presence = new ArrayList<>();
+    private final boolean booleanMethod;
     final List<SchemaCheck.ArrayCheck> arrays = new ArrayList<>();
     SchemaCheck.ArrayCheck contains;
     Map<String, InputSchemaPlan> properties;
@@ -35,22 +37,24 @@ final class InputSchemaPlan {
     boolean materialize;
     String obstacle;
 
-    InputSchemaPlan(SchemaCheck check, String uri) {
-        this(check, uri, new IdentityHashMap<>());
+    InputSchemaPlan(SchemaCheck check, String uri, boolean booleanMethod) {
+        this(check, uri, new IdentityHashMap<>(), booleanMethod);
     }
 
-    private InputSchemaPlan(SchemaCheck check, String uri, Map<SchemaCheck, InputSchemaPlan> references) {
+    private InputSchemaPlan(SchemaCheck check, String uri, Map<SchemaCheck, InputSchemaPlan> references, boolean booleanMethod) {
+        this.booleanMethod = booleanMethod;
         this.check = check;
         this.references = references;
         if (check.kind == SchemaCheck.Kind.REFERENCE) {
             SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
             // Only recursive edges survive SchemaCompiler's static inlining.
             references.put(ref, this);
-            target = new InputSchemaPlan(checkedTarget(ref), ref.uri, references);
+            target = new InputSchemaPlan(checkedTarget(ref), ref.uri, references, booleanMethod);
             obstacle = target.obstacle;
             return;
         }
-        if (check.kind == SchemaCheck.Kind.ANY_OF || check.kind == SchemaCheck.Kind.GENERIC_ONE_OF) {
+        if ((check.kind == SchemaCheck.Kind.ANY_OF || check.kind == SchemaCheck.Kind.GENERIC_ONE_OF)
+                && !(booleanMethod && PresencePredicate.of(check) != null)) {
             choices(check.kind == SchemaCheck.Kind.ANY_OF ? ((SchemaCheck.ApplicatorCheck) check).branches
                     : ((SchemaCheck.GenericOneOfCheck) check).branches, uri);
             return;
@@ -63,6 +67,7 @@ final class InputSchemaPlan {
             obstacle = null;
         }
         if (materialize || scalarPredicate || literal != null) return;
+        if (objects.isEmpty() && !presence.isEmpty()) planObject(uri);
         if (!objects.isEmpty()) {
             SchemaCheck.ObjectCheck first = objects.get(0);
             if (patternMembers) {
@@ -172,7 +177,7 @@ final class InputSchemaPlan {
         if (check == null) return null;
         InputSchemaPlan bound = references.get(check);
         if (bound != null) return bound;
-        InputSchemaPlan child = new InputSchemaPlan(check, SchemaCompiler.keywordUri(uri, keyword), references);
+        InputSchemaPlan child = new InputSchemaPlan(check, SchemaCompiler.keywordUri(uri, keyword), references, booleanMethod);
         // A child boundary never forces the parent to buffer its siblings.
         if (obstacle == null) obstacle = child.obstacle;
         return child;
@@ -284,6 +289,13 @@ final class InputSchemaPlan {
 
     private void collect(SchemaCheck part, String uri) {
         if (materialize) return;
+        if (booleanMethod && PresencePredicate.applicator(part)) {
+            PresencePredicate predicate = PresencePredicate.of(part);
+            if (predicate != null) {
+                presence.add(predicate);
+                return;
+            }
+        }
         switch (part.kind) {
             case PASS:
             case REJECT:

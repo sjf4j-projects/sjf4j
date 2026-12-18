@@ -204,8 +204,8 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     @Test
     void conditionalCoverageStillRequiresFallback() throws Exception {
         for (String schema : new String[]{
-                "{\"anyOf\":[{\"properties\":{\"foo\":true}}],\"unevaluatedProperties\":false}",
-                "{\"allOf\":[{\"anyOf\":[{\"properties\":{\"foo\":true}}]}],\"unevaluatedProperties\":false}",
+                "{\"anyOf\":[{\"properties\":{\"foo\":true}},{\"properties\":{\"bar\":true}}],\"unevaluatedProperties\":false}",
+                "{\"allOf\":[{\"anyOf\":[{\"properties\":{\"foo\":true}},{\"properties\":{\"bar\":true}}]}],\"unevaluatedProperties\":false}",
                 "{\"allOf\":[{\"contains\":{\"type\":\"string\"}}],\"unevaluatedItems\":false}",
                 "{\"items\":false,\"allOf\":[{\"prefixItems\":[true]}],\"unevaluatedItems\":false}",
                 "{\"allOf\":[{\"unevaluatedProperties\":true}],\"unevaluatedProperties\":false}"
@@ -244,9 +244,9 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     @Test
     void combinationsRequiringEvaluationTrackingReportExactReason() throws Exception {
         for (String[] input : new String[][]{
-                {"{\"allOf\":[{\"anyOf\":[{\"properties\":{\"a\":true}}]}],\"unevaluatedProperties\":false}",
+                {"{\"allOf\":[{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}]}],\"unevaluatedProperties\":false}",
                         "allOf + unevaluatedProperties"},
-                {"{\"$ref\":\"#/$defs/A\",\"$defs\":{\"A\":{\"anyOf\":[{\"properties\":{\"a\":true}}]}},\"unevaluatedProperties\":false}",
+                {"{\"$ref\":\"#/$defs/A\",\"$defs\":{\"A\":{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}]}},\"unevaluatedProperties\":false}",
                         "$ref + unevaluatedProperties"},
                 {"{\"contains\":{\"type\":\"integer\"},\"unevaluatedItems\":false}",
                         "contains + unevaluatedItems"},
@@ -261,7 +261,7 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     }
     @Test
     void fallbackTrueDoesNotEmitWarning() throws Exception {
-        String schema = "{\"allOf\":[{\"anyOf\":[{\"properties\":{\"a\":true}}]}],\"unevaluatedProperties\":false}";
+        String schema = "{\"allOf\":[{\"anyOf\":[{\"properties\":{\"a\":true}},{\"properties\":{\"b\":true}}]}],\"unevaluatedProperties\":false}";
         String source = "package fixture; import org.sjf4j.annotation.schema.*; "
                 + "@CompiledValidator(fallback=true) public interface Validator { "
                 + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "

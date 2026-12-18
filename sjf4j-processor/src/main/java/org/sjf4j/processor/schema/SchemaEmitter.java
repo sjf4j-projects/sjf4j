@@ -543,6 +543,25 @@ final class SchemaEmitter {
     private void emitValue(List<String> lines, SchemaCheck check, SchemaValue value, String expression,
                            String planName, String strictFormat, int depth,
                            String onFailure) {
+        // Flatten pure presence applicators for dynamic nodes without changing
+        // the order of short-circuit property lookups or throwing diagnostics.
+        if ("return false;".equals(onFailure) && value.shape == SchemaValue.Shape.DYNAMIC
+                && value.externalAdapter == null && PresencePredicate.applicator(check)) {
+            PresencePredicate predicate = PresencePredicate.of(check);
+            if (predicate != null) {
+                java.util.function.Function<List<String>, String> all = names -> presenceTest(names, expression, true);
+                java.util.function.Function<List<String>, String> any = names -> presenceTest(names, expression, false);
+                String object = predicate.test(true, all, any);
+                String other = predicate.test(false, all, any);
+                if (object.equals(other)) {
+                    if (!"true".equals(object)) lines.add("if (!(" + object + ")) " + onFailure);
+                } else {
+                    String shape = jsonShape(value, expression) + " == org.sjf4j.JsonType.OBJECT";
+                    lines.add("if (!(" + shape + " ? " + object + " : " + other + ")) " + onFailure);
+                }
+                return;
+            }
+        }
         switch (check.kind) {
             case UNWRAPPED:
                 emitUnwrapped(lines, (SchemaCheck.Unwrapped) check, value, expression,
@@ -730,6 +749,14 @@ final class SchemaEmitter {
             default:
                 throw new IllegalStateException("unsupported compiled value kind: " + check.kind);
         }
+    }
+
+    private static String presenceTest(List<String> names, String expression, boolean all) {
+        List<String> terms = new ArrayList<>();
+        for (String name : new java.util.LinkedHashSet<>(names))
+            terms.add("org.sjf4j.node.NodeWalker.containsInObject(" + expression + ", " + literal(name) + ")");
+        return terms.isEmpty() ? Boolean.toString(all)
+                : "(" + String.join(all ? " && " : " || ", terms) + ")";
     }
 
     private static boolean hasNumericGuard(List<SchemaCheck> checks) {
