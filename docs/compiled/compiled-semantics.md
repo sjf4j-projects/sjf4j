@@ -868,6 +868,8 @@ end. Neither path assumes any property order. Throwing methods retain the
 original applicator diagnostic path.
 Coverage describes successful branches; their assertions remain intact. Local
 additionalProperties/items boundaries are never expanded by projected coverage.
+Coverage-only patterns without a local unmatched assertion are removed from
+compiled predicates; this does not remove their semantic evaluated coverage.
 Unproved cross-schema coverage at the root retains whole-method fallback. Both boolean and throwing Node and Streaming validators may delegate an independent nested subschema as described in V12. Mandatory format assertions continue to fall back.
 Compiled string checks resolve each format validator once per emitted schema
 binding and invoke it only when `strictFormat` is enabled.
@@ -891,7 +893,7 @@ complete the document. Caller-owned sources stay open.
 | V07 | Bound references | D/Y inline acyclic targets. Recursive edges use a boolean helper that consumes one pending value and forwards strictFormat. Reject non-progressing helper cycles. |
 | V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04, except pure presence predicates (V09). |
 | V09 | Compatible allOf branches, presence-only and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
-| V10 | Static evaluated coverage, including nested references, allOf and equal-coverage object applicators | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. For competing patterns, Y select applicable checks and F read only the selected member with fallback enabled. |
+| V10 | Static evaluated coverage, including nested references, allOf and equal-coverage object applicators | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. Coverage-only patterns do not compete for a value: named checks with statically known applicability and single remaining value assertions consume directly. For competing value assertions, Y select applicable checks and F read only the selected member with fallback enabled. |
 | V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
 | V12 | Dynamic evaluated coverage inside a boolean or throwing method | With fallback enabled and a single binding, F evaluate the complete local subschema using its cached registry plan. Throwing validation can recover diagnostics on failure by reevaluating the same node at its enclosing instance path. Outer coverage is never inferred from this predicate. For cross-resource dynamic references, cache the original outer-to-inner resource scope and restore it only on local evaluation. Aggregated diagnostics and unproved root coverage use V05. |
 

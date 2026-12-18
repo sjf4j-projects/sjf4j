@@ -150,6 +150,12 @@ final class ObjectCompiler {
                 if (additionalCheck == null || additionalCheck.hasFallback()) return null;
             }
         }
+        // The semantic coverage is already computed from SchemaPlans. A
+        // successful pattern with no local additional restriction has no
+        // assertion to perform and needs no name scan in either compiled mode.
+        if (additionalCheck != null && additionalCheck.kind == SchemaCheck.Kind.PASS) additionalCheck = null;
+        if (!rejectAdditional && additionalCheck == null)
+            patternChecks.removeIf(pattern -> pattern.check.kind == SchemaCheck.Kind.PASS);
         if (!dynamic) {
             for (Property property : javaProperties.values()) {
                 if (property.read() == null ||
