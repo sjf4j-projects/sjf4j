@@ -8,17 +8,20 @@ Five datasets share the same six end-to-end parsing and validation methods.
 | StyleCop | Draft 7 | 100 |
 | Gitpod | Draft 7 | 100 |
 | Ansible Meta | Draft 7 | 100 |
-| OpenAPI | Draft 2020-12 | 107 |
+| OpenAPI | Draft 2020-12 | 20 |
 
 Creek uses the existing serialized model. StyleCop, Gitpod and Ansible Meta
 remain original domain-inspired synthetic workloads.
 
-OpenAPI uses the unmodified schema and all 107 instances from
+OpenAPI uses the complete, unmodified schema and a fixed 20-document subset of the 107 instances from
 [Sourcemeta JSON Schema Benchmark](https://github.com/sourcemeta-research/jsonschema-benchmark/tree/4e25ddef8a72527defc24eb939af0e2b5f362023/schemas/openapi)
 (pinned revision `4e25ddef8a72527defc24eb939af0e2b5f362023`, OpenAPI 3.1 schema
-2022-10-07; 17,809,343 bytes uncompressed). The Gradle task
-`downloadOpenApiBenchmarkFixtures` fetches both original files, verifies their
-SHA-256 hashes and caches them under the testbench build directory. JMH resource
+2022-10-07). The subset retains size diversity and every root/component member
+observed in the full corpus; original documents and ordering are preserved.
+It occupies 2,651,199 bytes (2,684,480 bytes including the schema) uncompressed.
+The Gradle task `downloadOpenApiBenchmarkFixtures` fetches and verifies both
+original files, then selects the pinned line numbers, verifies the sample hash
+and caches only the schema and sample under the testbench build directory. JMH resource
 preparation invokes it automatically; ordinary tests do not need the corpus.
 The first JMH build after a clean checkout needs network access. This replaces
 the earlier simplified OpenAPI workload, so its timings are not comparable

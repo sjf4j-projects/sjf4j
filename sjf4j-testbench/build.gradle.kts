@@ -115,9 +115,16 @@ tasks.named<JavaCompile>("compileTestJava") {
 // documents in this repository. Only JMH resource preparation downloads it.
 val openApiBenchmarkRevision = "4e25ddef8a72527defc24eb939af0e2b5f362023"
 val openApiBenchmarkDirectory = layout.buildDirectory.dir("generated/openapiBenchmark")
-val openApiBenchmarkHashes = mapOf(
+val openApiBenchmarkSourceHashes = mapOf(
     "schema.json" to "0168dd5fdda780daf644145a282bbbc0ce4828aa6060e7a2610dc70e2052fa4e",
     "instances.jsonl" to "9a93367c39914345d43ec142e210a3e447d2e19a4146beb9ff0bcf57ccb833de"
+)
+
+// 17 size-stratified representatives, adjusted to cover every observed root
+// and components member, in original upstream order (one-based line numbers).
+val openApiBenchmarkLines = setOf(1, 2, 6, 9, 13, 14, 15, 17, 25, 35, 36, 57, 69, 70, 74, 76, 83, 92, 101, 103)
+val openApiBenchmarkHashes = openApiBenchmarkSourceHashes + (
+    "instances.jsonl" to "1f810c42ed0a4b82969b763d28fcdf825403293df2dc2de92fb4f6d2ce637ef4"
 )
 
 fun sha256(file: File): String {
@@ -135,9 +142,11 @@ fun sha256(file: File): String {
 
 val downloadOpenApiBenchmarkFixtures = tasks.register("downloadOpenApiBenchmarkFixtures") {
     group = "benchmark"
-    description = "Downloads and verifies the pinned upstream OpenAPI schema and instances."
+    description = "Downloads, verifies and samples the pinned upstream OpenAPI corpus."
     inputs.property("revision", openApiBenchmarkRevision)
+    inputs.property("sourceSha256", openApiBenchmarkSourceHashes)
     inputs.property("sha256", openApiBenchmarkHashes)
+    inputs.property("lines", openApiBenchmarkLines.sorted())
     outputs.dir(openApiBenchmarkDirectory)
     val directory = openApiBenchmarkDirectory.map { it.dir("schema/realworld/openapi") }
     outputs.upToDateWhen {
@@ -159,11 +168,38 @@ val downloadOpenApiBenchmarkFixtures = tasks.register("downloadOpenApiBenchmarkF
                 githubStream(url).use { input ->
                     Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING)
                 }
-                check(sha256(temporary.toFile()) == hash) { "Unexpected OpenAPI benchmark checksum: $name" }
-                Files.move(temporary, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                check(sha256(temporary.toFile()) == openApiBenchmarkSourceHashes.getValue(name)) {
+                    "Unexpected upstream OpenAPI benchmark checksum: $name"
+                }
+                if (name == "instances.jsonl") {
+                    val sample = Files.createTempFile(targetDir.toPath(), name, ".sample")
+                    try {
+                        Files.newBufferedWriter(sample).use { writer ->
+                            temporary.toFile().useLines { lines ->
+                                lines.forEachIndexed { index, line ->
+                                    if (index + 1 in openApiBenchmarkLines) {
+                                        writer.write(line)
+                                        writer.write("\n")
+                                    }
+                                }
+                            }
+                        }
+                        check(sha256(sample.toFile()) == hash) {
+                            "Unexpected OpenAPI benchmark sample"
+                        }
+                        Files.move(sample, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    } finally {
+                        Files.deleteIfExists(sample)
+                    }
+                } else {
+                    Files.move(temporary, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
             } finally {
                 Files.deleteIfExists(temporary)
             }
+        }
+        check(openApiBenchmarkHashes.keys.sumOf { targetDir.resolve(it).length() } <= 3_000_000) {
+            "OpenAPI benchmark fixtures exceed 3 MB"
         }
     }
 }

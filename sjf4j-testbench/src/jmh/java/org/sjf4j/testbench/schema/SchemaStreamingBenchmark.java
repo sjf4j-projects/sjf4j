@@ -138,8 +138,8 @@ public class SchemaStreamingBenchmark {
                         .map(line -> line.getBytes(StandardCharsets.UTF_8))
                         .toArray(byte[][]::new);
             }
-            if (dataset.equals("openapi") && documents.length != 107) {
-                throw new IllegalStateException("Expected 107 upstream OpenAPI documents, got " + documents.length);
+            if (dataset.equals("openapi") && documents.length != 20) {
+                throw new IllegalStateException("Expected 20 upstream OpenAPI documents, got " + documents.length);
             }
             if (documents.length == 0) {
                 throw new IllegalStateException("Empty dataset: " + dataset);
