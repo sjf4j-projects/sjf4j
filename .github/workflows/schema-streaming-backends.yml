@@ -6,7 +6,7 @@ on:
       - ".github/workflows/schema-streaming-backends.yml"
       - "scripts/benchmark-schema-streaming-backends.sh"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/SchemaStreamingBackends.java"
-      - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/InputSchema*.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/Input*.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaMethod*.java"
   workflow_dispatch:
     inputs:

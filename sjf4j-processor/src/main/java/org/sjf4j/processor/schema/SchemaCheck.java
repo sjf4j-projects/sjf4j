@@ -27,6 +27,13 @@ abstract class SchemaCheck {
         this.diagnostic = diagnostic;
     }
 
+    /** Ordered children of a conjunction or logical applicator (excluding conditionals). */
+    static List<SchemaCheck> logicalChildren(SchemaCheck part) {
+        if (part.kind == SchemaCheck.Kind.ALL) return ((SchemaCheck.AllCheck) part).checks;
+        if (part.kind == SchemaCheck.Kind.GENERIC_ONE_OF) return ((SchemaCheck.GenericOneOfCheck) part).branches;
+        return ((SchemaCheck.ApplicatorCheck) part).branches;
+    }
+
     /**
      * Source location for one assertion represented by a compiled check.
      *
