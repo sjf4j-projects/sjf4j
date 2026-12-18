@@ -574,15 +574,15 @@ final class SchemaEmitter {
         // Flatten pure presence applicators for dynamic nodes without changing
         // the order of short-circuit property lookups or throwing diagnostics.
         if ("return false;".equals(onFailure) && value.shape == SchemaValue.Shape.DYNAMIC
-                && value.externalAdapter == null && PresencePredicate.applicator(check)) {
-            PresencePredicate predicate = PresencePredicate.of(check);
+                && value.externalAdapter == null && ObjectPredicate.applicator(check)) {
+            ObjectPredicate predicate = ObjectPredicate.of(check, false);
             // A Node already supports direct key scans; keep those compiled
             // checks rather than introducing eager regex scans into short-circuit predicates.
             if (predicate != null && predicate.patterns.isEmpty()) {
                 java.util.function.Function<List<String>, String> all = names -> presenceTest(names, expression, true);
                 java.util.function.Function<List<String>, String> any = names -> presenceTest(names, expression, false);
-                String object = predicate.test(true, all, any, pattern -> "false");
-                String other = predicate.test(false, all, any, pattern -> "false");
+                String object = predicate.test(true, all, any, pattern -> "false", member -> "true");
+                String other = predicate.test(false, all, any, pattern -> "false", member -> "true");
                 if (object.equals(other)) {
                     if (!"true".equals(object)) lines.add("if (!(" + object + ")) " + onFailure);
                 } else {

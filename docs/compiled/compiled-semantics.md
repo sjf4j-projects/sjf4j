@@ -863,7 +863,8 @@ same-instance applicator and bound static-reference edges and passed as
 compile-time NONE/STATIC/ALL/DYNAMIC metadata rather than synthetic subschemas.
 Object coverage additionally accepts anyOf/oneOf with identical coverage on
 each successful branch, if/then/else when successful if + then and else
-coverage agree, and coverage-neutral dependent schemas. The original assertions
+coverage agree, and coverage-neutral dependent schemas. Only coverage beyond
+local unconditional property names needs to agree. The original assertions
 are retained. Active reference cycles and unproved dynamic coverage remain
 fallback; array coverage retains its original allOf/static-reference boundary.
 Boolean dynamic Node methods lower pure required-based applicators to direct
@@ -875,7 +876,16 @@ For the default regex engine, forbidden patterns in boolean Streaming predicates
 record whether any name matches; no member value needs to be read. Custom regex
 engines retain the existing conditional execution boundary. Node regex checks
 retain their direct compiled name scans. Neither path assumes any property order.
-Throwing methods retain the original applicator diagnostic path.
+Boolean Streaming predicates also admit named scalar member checks (type,
+scalar const/enum, length and numeric constraints). Shared reads evaluate the
+ordinary member assertion and record independent boolean results for the
+conditional branches; missing members initially satisfy properties. A repeated
+observed name replaces its previous conditional result, preserving the materialized
+predicate's last-value semantics. When the checks only need container shape,
+skip the container. Structural value predicates, competing member selectors,
+regex and format value predicates retain the original materialization boundary.
+Node methods retain lazy compiled value predicates. Throwing methods retain the
+original applicator diagnostic path.
 Coverage describes successful branches; their assertions remain intact. A literal
 false property or pattern predicate cannot cover a present member on a successful
 path, so its contribution to a static conditional coverage proof is empty. Local
@@ -897,14 +907,14 @@ complete the document. Caller-owned sources stay open.
 | ID | Serialized input validation | Mode and boundary |
 | --- | --- | --- |
 | V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Standalone scalar `const`/`enum` compare typed reads directly; numeric checks use exact reads. |
-| V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Required/dependency names and pure boolean presence applicators share presence bits; forbidden patterns record a name-match flag under the default engine. |
+| V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Required/dependency names and boolean object applicators share presence bits; forbidden patterns record a name-match flag under the default engine. Supported scalar member predicates share one scalar read and record branch results. |
 | V03 | Array bounds, prefix and suffix | D/Y one pass with per-item child plans. |
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
 | V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E, except V12. |
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
 | V07 | Bound references | D/Y inline acyclic targets for same-instance composition. Repeated standalone structural targets and recursive edges use shared boolean helpers that consume one pending value and forward strictFormat. Reject non-progressing recursive helper cycles. |
-| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04, except pure presence predicates (V09). |
-| V09 | Compatible allOf branches, presence-only and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
+| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Overlapping scalar candidates use the compiled predicate on one scalar read. Overlapping container candidates use V04, except admitted object predicates (V09). |
+| V09 | Compatible allOf branches, presence-only, named scalar property and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
 | V10 | Static evaluated coverage, including nested references, allOf and equal-coverage object applicators | D/Y compose named and positional child checks. Preserve each scope's additionalProperties/items boundary. Coverage-only patterns do not compete for a value: named checks with statically known applicability and single remaining value assertions consume directly. For competing value assertions, Y select applicable checks and F read only the selected member with fallback enabled. |
 | V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
 | V12 | Dynamic evaluated coverage inside a boolean or throwing method | With fallback enabled and a single binding, F evaluate the complete local subschema using its cached registry plan. Throwing validation can recover diagnostics on failure by reevaluating the same node at its enclosing instance path. Outer coverage is never inferred from this predicate. For cross-resource dynamic references, cache the original outer-to-inner resource scope and restore it only on local evaluation. Aggregated diagnostics and unproved root coverage use V05. |

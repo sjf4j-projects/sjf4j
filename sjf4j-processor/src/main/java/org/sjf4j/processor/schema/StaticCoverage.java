@@ -4,6 +4,7 @@ import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -81,6 +82,9 @@ final class StaticCoverage {
         StaticCoverage result = new StaticCoverage(true);
         Map<SchemaPlan, Boolean> active = new IdentityHashMap<>();
         active.put(plan, Boolean.TRUE);
+        // Local properties contribute unconditionally on every successful
+        // object path. Only additional coverage must agree across branches.
+        Set<String> localNames = properties == null ? Collections.emptySet() : properties.properties().keySet();
         boolean cross = false;
         for (Evaluator evaluator : plan.evaluators()) {
             if (evaluator instanceof Evaluator.RefEvaluator || evaluator instanceof Evaluator.AllOfEvaluator
@@ -90,7 +94,7 @@ final class StaticCoverage {
                     || evaluator instanceof Evaluator.DependenciesEvaluator
                     || evaluator instanceof Evaluator.DynamicRefEvaluator) {
                 cross = true;
-                if (!result.objectApplicator(evaluator, active)) {
+                if (!result.objectApplicator(evaluator, active, localNames)) {
                     result.kind = Kind.DYNAMIC;
                     return result;
                 }
@@ -99,7 +103,7 @@ final class StaticCoverage {
         return cross ? result : null;
     }
 
-    private static StaticCoverage objectCoverage(SchemaPlan plan, Map<SchemaPlan, Boolean> active) {
+    private static StaticCoverage objectCoverage(SchemaPlan plan, Map<SchemaPlan, Boolean> active, Set<String> localNames) {
         StaticCoverage result = new StaticCoverage(true);
         if (plan == null) return result; // absent conditional arm: no coverage
         if (active.put(plan, Boolean.TRUE) != null) return null;
@@ -111,7 +115,7 @@ final class StaticCoverage {
                     // member on a successful path. In particular an if
                     // testing absence via patternProperties:false is neutral.
                     props.properties().forEach((name, child) -> {
-                        if (!rejectsEveryValue(child)) result.names.add(name);
+                        if (!localNames.contains(name) && !rejectsEveryValue(child)) result.names.add(name);
                     });
                     props.patternProperties().forEach((pattern, child) -> {
                         if (!rejectsEveryValue(child)) result.patterns.add(pattern);
@@ -122,7 +126,7 @@ final class StaticCoverage {
                 } else if (evaluator instanceof Evaluator.UnevaluatedEvaluator) {
                     // Nested unevaluated keywords keep their own scope.
                     return null;
-                } else if (!result.objectApplicator(evaluator, active)) return null;
+                } else if (!result.objectApplicator(evaluator, active, localNames)) return null;
             }
             return result;
         } finally {
@@ -134,19 +138,19 @@ final class StaticCoverage {
         return plan.schema() instanceof BooleanSchema && !((BooleanSchema) plan.schema()).booleanValue();
     }
 
-    private boolean objectApplicator(Evaluator evaluator, Map<SchemaPlan, Boolean> active) {
+    private boolean objectApplicator(Evaluator evaluator, Map<SchemaPlan, Boolean> active, Set<String> localNames) {
         if (evaluator instanceof Evaluator.RefEvaluator) {
-            return merge(objectCoverage(((Evaluator.RefEvaluator) evaluator).target(), active));
+            return merge(objectCoverage(((Evaluator.RefEvaluator) evaluator).target(), active, localNames));
         } else if (evaluator instanceof Evaluator.AllOfEvaluator) {
             for (SchemaPlan branch : ((Evaluator.AllOfEvaluator) evaluator).plans())
-                if (!merge(objectCoverage(branch, active))) return false;
+                if (!merge(objectCoverage(branch, active, localNames))) return false;
             return true;
         } else if (evaluator instanceof Evaluator.AnyOfEvaluator || evaluator instanceof Evaluator.OneOfEvaluator) {
             SchemaPlan[] branches = evaluator instanceof Evaluator.AnyOfEvaluator
                     ? ((Evaluator.AnyOfEvaluator) evaluator).plans() : ((Evaluator.OneOfEvaluator) evaluator).plans();
             StaticCoverage common = null;
             for (SchemaPlan branch : branches) {
-                StaticCoverage next = objectCoverage(branch, active);
+                StaticCoverage next = objectCoverage(branch, active, localNames);
                 if (next == null || common != null && !common.same(next)) return false;
                 common = next;
             }
@@ -154,10 +158,10 @@ final class StaticCoverage {
         } else if (evaluator instanceof Evaluator.IfThenElseEvaluator) {
             Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) evaluator;
             if (c.ifPlan() == null) return true;
-            StaticCoverage yes = objectCoverage(c.ifPlan(), active);
-            StaticCoverage no = objectCoverage(c.elsePlan(), active);
+            StaticCoverage yes = objectCoverage(c.ifPlan(), active, localNames);
+            StaticCoverage no = objectCoverage(c.elsePlan(), active, localNames);
             // Successful if contributes coverage on the then path only.
-            return yes != null && no != null && yes.merge(objectCoverage(c.thenPlan(), active))
+            return yes != null && no != null && yes.merge(objectCoverage(c.thenPlan(), active, localNames))
                     && yes.same(no) && merge(yes);
         } else if (evaluator instanceof Evaluator.DependentSchemasEvaluator
                 || evaluator instanceof Evaluator.DependenciesEvaluator) {
@@ -165,7 +169,7 @@ final class StaticCoverage {
                     ? ((Evaluator.DependentSchemasEvaluator) evaluator).dependentPlans()
                     : ((Evaluator.DependenciesEvaluator) evaluator).dependentPlans();
             for (SchemaPlan branch : plans.values()) {
-                StaticCoverage next = objectCoverage(branch, active);
+                StaticCoverage next = objectCoverage(branch, active, localNames);
                 // A trigger can be absent: only a neutral branch is static.
                 if (next == null || next.kind != Kind.NONE) return false;
             }
