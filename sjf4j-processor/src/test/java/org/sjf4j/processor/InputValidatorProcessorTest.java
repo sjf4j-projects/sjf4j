@@ -268,18 +268,28 @@ class InputValidatorProcessorTest {
     }
 
     @Test
-    void overlappingObjectBranchesRequireOnlyAnItemRead() throws Exception {
+    void overlappingObjectBranchesShareScalarReadsOrMaterializeOnlyTheItem() throws Exception {
         String schema = """
                 {"items":{"anyOf":[{"required":["left"],"properties":{"left":{"type":"integer"}}},{"required":["right"],"properties":{"right":{"type":"integer"}}}]}}
                 """;
-        String method = schema(schema) + "boolean valid(@Input String s);";
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("parser.readRaw("), f.source);
+            assertTrue(f.valid("[{\"left\":1},{\"right\":2}]"));
+            assertTrue(f.valid("[{\"left\":false,\"right\":2}]"));
+            assertFalse(f.valid("[{\"left\":1},{}]"));
+        }
+        String structural = """
+                {"items":{"anyOf":[{"required":["left"],"properties":{"left":{"type":"object","required":["id"]}}},
+                  {"required":["right"],"properties":{"right":{"type":"integer"}}}]}}
+                """;
+        String method = schema(structural) + "boolean valid(@Input String s);";
         var rejected = process(false, method);
         assertFalse(rejected.success);
         assertTrue(rejected.diagnostics().contains("items/anyOf"), rejected.diagnostics());
         try (Fixture f = compile(true, method)) {
             assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextElement()"));
-            assertTrue(f.valid("[{\"left\":1},{\"right\":2}]"));
-            assertFalse(f.valid("[{\"left\":1},{}]"));
+            assertTrue(f.valid("[{\"left\":{\"id\":1}},{\"right\":2}]"));
+            assertFalse(f.valid("[{\"left\":{}},{}]"));
         }
     }
 
