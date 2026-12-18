@@ -973,9 +973,14 @@ their recursive member, selector and positional projection graphs. The
 `InputSchemaPlan`, `InputPredicatePlan` and `InputSelectorPlan` nodes describe
 those decisions; they do not retain compiler configuration or graph-building
 caches. Nodes are linked during compilation, then read by `InputSchemaEmitter`,
-which emits consumption and verdict expressions using the shared node emitter
-where needed. Neither compiler generates Java source or introduces a runtime
-execution layer.
+which owns the pending-value dispatch, scalar consumption and helper emission
+context. `InputObjectEmitter` and `InputArrayEmitter` emit their respective
+container traversals for both ordinary assertions and projected verdicts.
+`InputPredicateEmitter` emits independent results, shared observations and
+packed recursive projection helpers. All use the same emission context and the
+shared node emitter where needed; recursive helpers fork the output scope while
+retaining helper bindings and name allocation. Neither compiler generates Java
+source or introduces a runtime execution layer.
 
 | ID | Serialized input validation | Mode and boundary |
 | --- | --- | --- |
