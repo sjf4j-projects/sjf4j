@@ -237,6 +237,57 @@ class InputValidatorProcessorTest {
     }
 
     @Test
+    void finalizedProjectionDeterminesFallbackEligibility() throws Exception {
+        String projected = """
+                {"properties":{"v":{"anyOf":[{"type":"array","items":{"type":"integer"}},
+                                             {"type":"array","items":{"type":"string"}}]}},
+                 "if":{"properties":{"v":{"type":"array"}}},"then":{"required":["v"]}}
+                """;
+        try (Fixture f = compile(false, schema(projected) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.valid("{\"v\":[1,2]}"));
+            assertFalse(f.valid("{\"v\":[1,\"a\"]}"));
+        }
+        String unsupported = projected.replace("\"properties\":{\"v\"",
+                "\"properties\":{\"tail\":{\"uniqueItems\":true},\"v\"");
+        var rejected = process(false, schema(unsupported) + "boolean valid(@Input String s);");
+        assertFalse(rejected.success);
+        assertTrue(rejected.diagnostics().contains("tail"), rejected.diagnostics());
+    }
+
+    @Test
+    void projectedOrdinaryAndCandidateScopesKeepIndependentOccurrenceSemantics() throws Exception {
+        String projected = """
+                {"properties":{"v":{"type":"object","properties":{"id":{"type":"integer"}}}},
+                 "if":{"properties":{"v":{"type":"object","properties":{"kind":{"const":1}}}}},
+                 "then":{"required":["needed"]}}
+                """;
+        try (Fixture f = compile(false, schema(projected) + "boolean valid(@Input String s);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertFalse(f.valid("{\"v\":{\"id\":false,\"id\":1},\"needed\":true}"));
+            assertFalse(f.valid("{\"v\":{\"id\":1,\"id\":false},\"needed\":true}"));
+            assertTrue(f.valid("{\"v\":{\"id\":1,\"id\":2},\"needed\":true}"));
+            assertFalse(f.valid("{\"v\":{\"id\":1,\"kind\":0,\"kind\":1}}"));
+            assertTrue(f.valid("{\"v\":{\"id\":1,\"kind\":1,\"kind\":0}}"));
+        }
+    }
+
+    @Test
+    void nonProgressingReferencesAreRejectedBeforeDeferredEmission() throws Exception {
+        String cyclic = """
+                {"$defs":{"loop":{"$ref":"#/$defs/loop"}},
+                 "if":{"required":["mode"]},"then":{"properties":{"v":{"$ref":"#/$defs/loop"}}}}
+                """;
+        for (boolean fallback : new boolean[]{false, true}) {
+            for (String method : new String[]{"boolean valid(@Input String s);", "boolean node(Object value);"}) {
+                var result = process(fallback, schema(cyclic) + method);
+                assertFalse(result.success);
+                assertTrue(result.diagnostics().contains("without instance descent"), result.diagnostics());
+            }
+        }
+    }
+
+    @Test
     void recursiveReferenceAlternativesShareCompleteConsumption() throws Exception {
         String schema = """
                 {"$defs":{

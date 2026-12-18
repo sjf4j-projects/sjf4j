@@ -59,8 +59,7 @@ final class InputSchemaPlan {
             SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
             // Only recursive edges survive SchemaCompiler's static inlining.
             references.put(ref, this);
-            target = new InputSchemaPlan(checkedTarget(ref), ref.uri, references, booleanMethod, patternPresence);
-            obstacle = target.obstacle;
+            target = new InputSchemaPlan(ref.target, ref.uri, references, booleanMethod, patternPresence);
             return;
         }
         if ((check.kind == SchemaCheck.Kind.ANY_OF || check.kind == SchemaCheck.Kind.GENERIC_ONE_OF)
@@ -128,7 +127,7 @@ final class InputSchemaPlan {
     // Recover the entire pure verdict only if an existing boundary failed.
     private void tryReferenceProjection() {
         if (!materialize || obstacle == null || !booleanMethod || !patternPresence) return;
-        InputPredicatePlan projection = InputPredicatePlan.project(Collections.singletonList(check));
+        InputPredicatePlan projection = InputPredicatePlan.project(Collections.singletonList(new InputPredicatePlan.Probe(check, false)));
         if (projection == null || !projection.usesReferences || !projection.structural()) return;
         referenceProjection = projection;
         materialize = false;
@@ -152,8 +151,10 @@ final class InputSchemaPlan {
             boolean structural = checks.stream().anyMatch(check -> !ObjectPredicate.scalar(check, true));
             boolean ordinaryStructural = ordinary != null && !ObjectPredicate.scalar(ordinary.check);
             if (patternPresence && (structural || ordinaryStructural)) {
-                if (ordinary != null) checks.add(ordinary.check);
-                InputPredicatePlan projection = InputPredicatePlan.project(checks);
+                List<InputPredicatePlan.Probe> probes = new ArrayList<>();
+                for (SchemaCheck candidate : checks) probes.add(new InputPredicatePlan.Probe(candidate, false));
+                if (ordinary != null) probes.add(new InputPredicatePlan.Probe(ordinary.check, true));
+                InputPredicatePlan projection = InputPredicatePlan.project(probes);
                 if (projection != null && projection.structural()) {
                     projections.put(name, projection);
                     continue;
@@ -262,9 +263,9 @@ final class InputSchemaPlan {
             for (InputSchemaPlan item : candidates) {
                 if (!containerCandidate(item)) continue;
                 if (booleanMethod && patternPresence) {
-                    List<SchemaCheck> checks = new ArrayList<>();
-                    checks.add(contains.contains);
-                    if (item != null) checks.add(item.check);
+                    List<InputPredicatePlan.Probe> checks = new ArrayList<>();
+                    checks.add(new InputPredicatePlan.Probe(contains.contains, false));
+                    if (item != null) checks.add(new InputPredicatePlan.Probe(item.check, true));
                     InputPredicatePlan projection = InputPredicatePlan.project(checks);
                     if (projection != null && projection.usesReferences && projection.structural()) {
                         if (containsProjections == null) containsProjections = new IdentityHashMap<>();
@@ -309,62 +310,39 @@ final class InputSchemaPlan {
     private InputSchemaPlan child(SchemaCheck check, String uri, String keyword) {
         if (check == null) return null;
         InputSchemaPlan bound = references.get(check);
-        if (bound != null) {
-            if (obstacle == null) obstacle = bound.obstacle;
-            return bound;
-        }
+        if (bound != null) return bound;
         InputSchemaPlan child = new InputSchemaPlan(check, SchemaCompiler.keywordUri(uri, keyword), references, booleanMethod, patternPresence);
         if (check.sharedReference) references.put(check, child);
-        // A child boundary never forces the parent to buffer its siblings.
-        if (obstacle == null) obstacle = child.obstacle;
         return child;
     }
 
-    // A recursive helper must consume a child before calling itself again.
-    private static SchemaCheck checkedTarget(SchemaCheck.ReferenceCheck ref) {
-        if (sameInstance(ref.target, new IdentityHashMap<>())) {
-            throw new IllegalArgumentException("Recursive reference without instance descent at " + ref.uri);
-        }
-        return ref.target;
+    /** Inspect only the finalized, reachable consuming plans. */
+    String firstObstacle() {
+        return firstObstacle(Collections.newSetFromMap(new IdentityHashMap<InputSchemaPlan, Boolean>()));
     }
 
-    static boolean sameInstance(SchemaCheck part, Map<SchemaCheck, Boolean> active) {
-        List<SchemaCheck> branches;
-        switch (part.kind) {
-            case REFERENCE:
-                if (active.put(part, Boolean.TRUE) != null) return true;
-                boolean cyclic = sameInstance(((SchemaCheck.ReferenceCheck) part).target, active);
-                active.remove(part);
-                return cyclic;
-            case ALL:
-                branches = ((SchemaCheck.AllCheck) part).checks;
-                break;
-            case GENERIC_ONE_OF:
-                branches = ((SchemaCheck.GenericOneOfCheck) part).branches;
-                break;
-            case ALL_OF:
-            case ANY_OF:
-            case NOT:
-                branches = ((SchemaCheck.ApplicatorCheck) part).branches;
-                break;
-            case SHAPE_GUARD:
-                SchemaCheck assertion = ((SchemaCheck.ShapeGuard) part).child;
-                if (assertion.kind == SchemaCheck.Kind.OBJECT) {
-                    for (SchemaCheck.DependentSchema dep : ((SchemaCheck.ObjectCheck) assertion).dependentSchemas) {
-                        if (sameInstance(dep.check, active)) return true;
-                    }
-                }
-                return false;
-            case IF_THEN_ELSE:
-                SchemaCheck.ConditionalCheck condition = (SchemaCheck.ConditionalCheck) part;
-                return sameInstance(condition.condition, active)
-                        || condition.thenCheck != null && sameInstance(condition.thenCheck, active)
-                        || condition.elseCheck != null && sameInstance(condition.elseCheck, active);
-            default:
-                return false;
+    private String firstObstacle(Set<InputSchemaPlan> visited) {
+        if (!visited.add(this) || referenceProjection != null || scalarPredicate) return null;
+        if (obstacle != null) return obstacle;
+        List<InputSchemaPlan> children = new ArrayList<>();
+        if (target != null) children.add(target);
+        else if (dispatch != null) children.addAll(dispatch.keySet());
+        else {
+            if (properties != null) {
+                for (Map.Entry<String, InputSchemaPlan> entry : properties.entrySet())
+                    if (!projections.containsKey(entry.getKey())) children.add(entry.getValue());
+            }
+            children.add(additional);
+            children.add(pattern);
+            children.add(patternedValue);
+            if (prefix != null) children.addAll(prefix);
+            children.add(items);
         }
-        for (SchemaCheck branch : branches) if (sameInstance(branch, active)) return true;
-        return false;
+        for (InputSchemaPlan child : children) {
+            String reason = child == null ? null : child.firstObstacle(visited);
+            if (reason != null) return reason;
+        }
+        return null;
     }
 
     // A container needs a unique candidate before consumption. Overlapping
@@ -402,7 +380,7 @@ final class InputSchemaPlan {
             case REJECT:
                 return types;
             case REFERENCE:
-                return shapes(checkedTarget((SchemaCheck.ReferenceCheck) check));
+                return shapes(((SchemaCheck.ReferenceCheck) check).target);
             case TYPE:
                 for (String name : ((SchemaCheck.TypeCheck) check).types) {
                     JsonType type = JsonType.ofSchema(name);

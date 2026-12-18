@@ -151,6 +151,14 @@ final class SchemaMethodCompiler {
                 SchemaCompiler compiler = new SchemaCompiler(context, metadata, input,
                         allowFallback && plans.size() == 1, isBoolean, patternPresence);
                 SchemaCheck compiled = compiler.compileRoot(input ? context.types.objectType() : parameterType, plan.snapshot);
+                if (compiled != null) {
+                    try {
+                        SchemaCheckGraph.requireProgress(compiled);
+                    } catch (IllegalArgumentException e) {
+                        fail(generated, method, e.getMessage());
+                        return null;
+                    }
+                }
                 if (compiled == null || compiled.hasFallback()) {
                     fallbackReason = "schema binding " + bindings.get(i).ownerName
                             + " (" + plan.snapshot.selectedUri + ") requires runtime fallback: "
@@ -198,8 +206,9 @@ final class SchemaMethodCompiler {
                 fail(generated, method, e.getMessage());
                 return null;
             }
-            if (!allowFallback && streaming.obstacle != null) {
-                fail(generated, method, "Streaming validation of " + streaming.obstacle
+            String obstacle = allowFallback ? null : streaming.firstObstacle();
+            if (obstacle != null) {
+                fail(generated, method, "Streaming validation of " + obstacle
                         + " requires materialization; use @CompiledValidator(fallback=true)");
                 return null;
             }
