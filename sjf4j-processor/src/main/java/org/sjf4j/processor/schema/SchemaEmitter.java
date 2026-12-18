@@ -576,11 +576,13 @@ final class SchemaEmitter {
         if ("return false;".equals(onFailure) && value.shape == SchemaValue.Shape.DYNAMIC
                 && value.externalAdapter == null && PresencePredicate.applicator(check)) {
             PresencePredicate predicate = PresencePredicate.of(check);
-            if (predicate != null) {
+            // A Node already supports direct key scans; keep those compiled
+            // checks rather than introducing eager regex scans into short-circuit predicates.
+            if (predicate != null && predicate.patterns.isEmpty()) {
                 java.util.function.Function<List<String>, String> all = names -> presenceTest(names, expression, true);
                 java.util.function.Function<List<String>, String> any = names -> presenceTest(names, expression, false);
-                String object = predicate.test(true, all, any);
-                String other = predicate.test(false, all, any);
+                String object = predicate.test(true, all, any, pattern -> "false");
+                String other = predicate.test(false, all, any, pattern -> "false");
                 if (object.equals(other)) {
                     if (!"true".equals(object)) lines.add("if (!(" + object + ")) " + onFailure);
                 } else {

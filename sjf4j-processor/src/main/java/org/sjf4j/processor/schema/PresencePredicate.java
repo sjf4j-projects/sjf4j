@@ -1,6 +1,7 @@
 package org.sjf4j.processor.schema;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -10,12 +11,23 @@ import java.util.function.Function;
 final class PresencePredicate {
     final SchemaCheck check;
     final Set<String> names = new LinkedHashSet<>();
+    final Set<String> patterns = new LinkedHashSet<>();
+    private String trigger;
 
     private PresencePredicate(SchemaCheck check) { this.check = check; }
 
     static PresencePredicate of(SchemaCheck check) {
         PresencePredicate predicate = new PresencePredicate(check);
-        return predicate.collect(check) && !predicate.names.isEmpty() ? predicate : null;
+        return predicate.collect(check) && (!predicate.names.isEmpty() || !predicate.patterns.isEmpty()) ? predicate : null;
+    }
+
+    /** A triggered schema is a predicate of the containing object's presence state. */
+    static PresencePredicate ofDependency(SchemaCheck.DependentSchema dependency) {
+        PresencePredicate predicate = new PresencePredicate(dependency.check);
+        if (!predicate.collect(dependency.check)) return null;
+        predicate.trigger = dependency.trigger;
+        predicate.names.add(dependency.trigger);
+        return predicate;
     }
 
     static boolean applicator(SchemaCheck check) {
@@ -40,11 +52,26 @@ final class PresencePredicate {
                 if (guard.child.kind != SchemaCheck.Kind.OBJECT || guard.value.externalAdapter != null) return false;
                 SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) guard.child;
                 if (!object.dynamic || object.typeRequired || object.additionalPropertiesFalse
-                        || object.additionalPropertiesCheck != null || !object.patternProperties.isEmpty()
-                        || object.propertyNamesCheck != null || !object.dependentSchemas.isEmpty()
-                        || !object.dependentRequired.isEmpty() || !object.properties.isEmpty()
+                        || object.additionalPropertiesCheck != null || object.propertyNamesCheck != null
                         || object.minProperties != null || object.maxProperties != null) return false;
                 for (SchemaCheck.Required name : object.required) names.add(name.name);
+                for (SchemaCheck.PropertyCheck property : object.properties) {
+                    if (property.check.kind != SchemaCheck.Kind.REJECT) return false;
+                    names.add(property.name);
+                }
+                for (SchemaCheck.PatternProperty pattern : object.patternProperties) {
+                    if (pattern.check.kind == SchemaCheck.Kind.PASS) continue;
+                    if (pattern.check.kind != SchemaCheck.Kind.REJECT) return false;
+                    patterns.add(pattern.expression);
+                }
+                for (SchemaCheck.DependentRequired dependency : object.dependentRequired) {
+                    names.add(dependency.trigger);
+                    names.addAll(dependency.dependencies);
+                }
+                for (SchemaCheck.DependentSchema dependency : object.dependentSchemas) {
+                    names.add(dependency.trigger);
+                    if (!collect(dependency.check)) return false;
+                }
                 return true;
             case IF_THEN_ELSE:
                 SchemaCheck.ConditionalCheck conditional = (SchemaCheck.ConditionalCheck) part;
@@ -63,25 +90,45 @@ final class PresencePredicate {
         return ((SchemaCheck.ApplicatorCheck) part).branches;
     }
 
-    String test(boolean object, Function<List<String>, String> all, Function<List<String>, String> any) {
-        return test(check, object, all, any);
+    String test(boolean object, Function<List<String>, String> all, Function<List<String>, String> any,
+                Function<String, String> patternMatched) {
+        if (trigger != null && !object) return "true";
+        String verdict = test(check, object, all, any, patternMatched);
+        return trigger == null ? verdict : implies(all.apply(Collections.singletonList(trigger)), verdict);
     }
 
     private static String test(SchemaCheck part, boolean object, Function<List<String>, String> all,
-                               Function<List<String>, String> any) {
+                               Function<List<String>, String> any, Function<String, String> patternMatched) {
         if (part == null || part.kind == SchemaCheck.Kind.PASS) return "true";
         switch (part.kind) {
             case REJECT: return "false";
             case TYPE: return Boolean.toString(object);
             case SHAPE_GUARD:
                 if (!object) return "true";
-                return all.apply(required(part));
+                SchemaCheck.ObjectCheck assertion = objectCheck(part);
+                List<String> conjuncts = new ArrayList<>();
+                conjuncts.add(all.apply(required(part)));
+                for (SchemaCheck.PropertyCheck property : assertion.properties)
+                    conjuncts.add(negate(all.apply(Collections.singletonList(property.name))));
+                for (SchemaCheck.PatternProperty pattern : assertion.patternProperties) {
+                    if (pattern.check.kind == SchemaCheck.Kind.REJECT)
+                        conjuncts.add(negate(patternMatched.apply(pattern.expression)));
+                }
+                for (SchemaCheck.DependentRequired dependency : assertion.dependentRequired)
+                    conjuncts.add(implies(all.apply(Collections.singletonList(dependency.trigger)),
+                            all.apply(dependency.dependencies)));
+                for (SchemaCheck.DependentSchema dependency : assertion.dependentSchemas)
+                    conjuncts.add(implies(all.apply(Collections.singletonList(dependency.trigger)),
+                            test(dependency.check, true, all, any, patternMatched)));
+                conjuncts.removeIf("true"::equals);
+                return conjuncts.isEmpty() ? "true" : conjuncts.size() == 1 ? conjuncts.get(0)
+                        : "(" + String.join(" && ", conjuncts) + ")";
             case NOT:
-                return negate(test(children(part).get(0), object, all, any));
+                return negate(test(children(part).get(0), object, all, any, patternMatched));
             case IF_THEN_ELSE:
                 SchemaCheck.ConditionalCheck c = (SchemaCheck.ConditionalCheck) part;
-                String condition = test(c.condition, object, all, any);
-                String yes = test(c.thenCheck, object, all, any), no = test(c.elseCheck, object, all, any);
+                String condition = test(c.condition, object, all, any, patternMatched);
+                String yes = test(c.thenCheck, object, all, any, patternMatched), no = test(c.elseCheck, object, all, any, patternMatched);
                 if ("true".equals(condition)) return yes;
                 if ("false".equals(condition)) return no;
                 return "(" + condition + " ? " + yes + " : " + no + ")";
@@ -89,7 +136,7 @@ final class PresencePredicate {
                 List<SchemaCheck> branches = children(part);
                 boolean disjunction = part.kind == SchemaCheck.Kind.ANY_OF;
                 boolean exactlyOne = part.kind == SchemaCheck.Kind.GENERIC_ONE_OF;
-                if (object && !exactlyOne && branches.stream().allMatch(b -> b.kind == SchemaCheck.Kind.SHAPE_GUARD
+                if (object && !exactlyOne && branches.stream().allMatch(b -> requiredOnly(b)
                         && (!disjunction || required(b).size() == 1))) {
                     List<String> names = new ArrayList<>();
                     for (SchemaCheck branch : branches) names.addAll(required(branch));
@@ -98,7 +145,7 @@ final class PresencePredicate {
                 List<String> terms = new ArrayList<>();
                 int matches = 0;
                 for (SchemaCheck branch : branches) {
-                    String term = test(branch, object, all, any);
+                    String term = test(branch, object, all, any, patternMatched);
                     if (exactlyOne) {
                         if ("true".equals(term)) matches++;
                         else if (!"false".equals(term)) terms.add("(" + term + " ? 1 : 0)");
@@ -117,11 +164,29 @@ final class PresencePredicate {
         }
     }
 
+    private static SchemaCheck.ObjectCheck objectCheck(SchemaCheck guard) {
+        return (SchemaCheck.ObjectCheck) ((SchemaCheck.ShapeGuard) guard).child;
+    }
+
+    private static boolean requiredOnly(SchemaCheck check) {
+        if (check.kind != SchemaCheck.Kind.SHAPE_GUARD) return false;
+        SchemaCheck.ObjectCheck object = objectCheck(check);
+        return object.properties.isEmpty() && object.patternProperties.isEmpty()
+                && object.dependentSchemas.isEmpty() && object.dependentRequired.isEmpty();
+    }
+
     private static List<String> required(SchemaCheck guard) {
         List<String> names = new ArrayList<>();
-        for (SchemaCheck.Required name : ((SchemaCheck.ObjectCheck) ((SchemaCheck.ShapeGuard) guard).child).required)
+        for (SchemaCheck.Required name : objectCheck(guard).required)
             names.add(name.name);
         return names;
+    }
+
+    private static String implies(String premise, String verdict) {
+        if ("true".equals(verdict) || "false".equals(premise)) return "true";
+        if ("true".equals(premise)) return verdict;
+        if ("false".equals(verdict)) return negate(premise);
+        return "(" + negate(premise) + " || " + verdict + ")";
     }
 
     private static String negate(String term) {

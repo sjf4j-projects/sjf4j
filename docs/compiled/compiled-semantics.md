@@ -869,9 +869,16 @@ fallback; array coverage retains its original allOf/static-reference boundary.
 Boolean dynamic Node methods lower pure required-based applicators to direct
 presence predicates with one shape guard; boolean Streaming methods share
 presence bits with sibling object checks and defer the predicate until object
-end. Neither path assumes any property order. Throwing methods retain the
-original applicator diagnostic path.
-Coverage describes successful branches; their assertions remain intact. Local
+end. Presence-only dependent schemas, dependent required checks, and forbidden
+member names are supported as implications or negative presence predicates.
+For the default regex engine, forbidden patterns in boolean Streaming predicates
+record whether any name matches; no member value needs to be read. Custom regex
+engines retain the existing conditional execution boundary. Node regex checks
+retain their direct compiled name scans. Neither path assumes any property order.
+Throwing methods retain the original applicator diagnostic path.
+Coverage describes successful branches; their assertions remain intact. A literal
+false property or pattern predicate cannot cover a present member on a successful
+path, so its contribution to a static conditional coverage proof is empty. Local
 additionalProperties/items boundaries are never expanded by projected coverage.
 Coverage-only patterns without a local unmatched assertion are removed from
 compiled predicates; this does not remove their semantic evaluated coverage.
@@ -890,7 +897,7 @@ complete the document. Caller-owned sources stay open.
 | ID | Serialized input validation | Mode and boundary |
 | --- | --- | --- |
 | V01 | Type, scalar constraints and scalar literals | D/Y token dispatch, skip or one scalar read. Standalone scalar `const`/`enum` compare typed reads directly; numeric checks use exact reads. |
-| V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Required/dependency names and pure boolean presence applicators share presence bits. |
+| V02 | Object member dispatch, counts, presence and name predicates | D/Y one pass over member occurrences. Required/dependency names and pure boolean presence applicators share presence bits; forbidden patterns record a name-match flag under the default engine. |
 | V03 | Array bounds, prefix and suffix | D/Y one pass with per-item child plans. |
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
 | V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E, except V12. |

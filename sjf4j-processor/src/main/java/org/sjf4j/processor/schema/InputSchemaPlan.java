@@ -24,6 +24,7 @@ final class InputSchemaPlan {
     final List<SchemaCheck.ObjectCheck> objects = new ArrayList<>();
     final List<PresencePredicate> presence = new ArrayList<>();
     private final boolean booleanMethod;
+    private final boolean patternPresence;
     final List<SchemaCheck.ArrayCheck> arrays = new ArrayList<>();
     SchemaCheck.ArrayCheck contains;
     Map<String, InputSchemaPlan> properties;
@@ -40,24 +41,25 @@ final class InputSchemaPlan {
     boolean materialize;
     String obstacle;
 
-    InputSchemaPlan(SchemaCheck check, String uri, boolean booleanMethod) {
-        this(check, uri, new IdentityHashMap<>(), booleanMethod);
+    InputSchemaPlan(SchemaCheck check, String uri, boolean booleanMethod, boolean patternPresence) {
+        this(check, uri, new IdentityHashMap<>(), booleanMethod, patternPresence);
     }
 
-    private InputSchemaPlan(SchemaCheck check, String uri, Map<SchemaCheck, InputSchemaPlan> references, boolean booleanMethod) {
+    private InputSchemaPlan(SchemaCheck check, String uri, Map<SchemaCheck, InputSchemaPlan> references, boolean booleanMethod, boolean patternPresence) {
         this.booleanMethod = booleanMethod;
+        this.patternPresence = patternPresence;
         this.check = check;
         this.references = references;
         if (check.kind == SchemaCheck.Kind.REFERENCE) {
             SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
             // Only recursive edges survive SchemaCompiler's static inlining.
             references.put(ref, this);
-            target = new InputSchemaPlan(checkedTarget(ref), ref.uri, references, booleanMethod);
+            target = new InputSchemaPlan(checkedTarget(ref), ref.uri, references, booleanMethod, patternPresence);
             obstacle = target.obstacle;
             return;
         }
         if ((check.kind == SchemaCheck.Kind.ANY_OF || check.kind == SchemaCheck.Kind.GENERIC_ONE_OF)
-                && !(booleanMethod && PresencePredicate.of(check) != null)) {
+                && !(booleanMethod && usablePresence(PresencePredicate.of(check)))) {
             choices(check.kind == SchemaCheck.Kind.ANY_OF ? ((SchemaCheck.ApplicatorCheck) check).branches
                     : ((SchemaCheck.GenericOneOfCheck) check).branches, uri);
             return;
@@ -207,7 +209,7 @@ final class InputSchemaPlan {
             if (obstacle == null) obstacle = bound.obstacle;
             return bound;
         }
-        InputSchemaPlan child = new InputSchemaPlan(check, SchemaCompiler.keywordUri(uri, keyword), references, booleanMethod);
+        InputSchemaPlan child = new InputSchemaPlan(check, SchemaCompiler.keywordUri(uri, keyword), references, booleanMethod, patternPresence);
         if (check.sharedReference) references.put(check, child);
         // A child boundary never forces the parent to buffer its siblings.
         if (obstacle == null) obstacle = child.obstacle;
@@ -318,11 +320,17 @@ final class InputSchemaPlan {
         }
     }
 
+    private boolean usablePresence(PresencePredicate predicate) {
+        // A custom regex engine can reject a match at runtime. Do not eagerly
+        // probe names from an unselected branch with such an engine.
+        return predicate != null && (patternPresence || predicate.patterns.isEmpty());
+    }
+
     private void collect(SchemaCheck part, String uri) {
         if (materialize) return;
         if (booleanMethod && PresencePredicate.applicator(part)) {
             PresencePredicate predicate = PresencePredicate.of(part);
-            if (predicate != null) {
+            if (usablePresence(predicate)) {
                 presence.add(predicate);
                 return;
             }
@@ -375,7 +383,11 @@ final class InputSchemaPlan {
                             patternMembers = true;
                         }
                         objects.add(object);
-                        if (!object.dependentSchemas.isEmpty()) buffer(null, uri, "dependentSchemas");
+                        for (SchemaCheck.DependentSchema dependency : object.dependentSchemas) {
+                            PresencePredicate predicate = booleanMethod ? PresencePredicate.ofDependency(dependency) : null;
+                            if (!usablePresence(predicate)) buffer(null, uri, "dependentSchemas");
+                            else presence.add(predicate);
+                        }
                         // Multiple selectors may select the same member.
                         // Switch to a shared read at that member boundary.
                         if (object.patternProperties.size() > 1 ||
