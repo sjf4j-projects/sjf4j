@@ -134,7 +134,7 @@ final class InputPredicateEmitter {
         SchemaCheck check = probe == null ? null : probe.check;
         if (check == null || check.kind == SchemaCheck.Kind.PASS) return "true";
         if (check.kind == SchemaCheck.Kind.REJECT) return "false";
-        if (shape == null && ObjectPredicate.scalar(check)) return scalar.apply(check);
+        if (shape == null && InputPredicatePlan.scalarOrShape(check)) return scalar.apply(check);
         switch (check.kind) {
             case REFERENCE:
                 return projectionVerdict(new Probe(((SchemaCheck.ReferenceCheck) check).target, probe.ordinary), shape, scalar, guards);
@@ -148,7 +148,7 @@ final class InputPredicateEmitter {
                 SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
                 return shape != null && shape.name().equals(guard.jsonType) ? guards.get(probe) : "true";
             case NOT:
-                return "!(" + projectionVerdict(new Probe(ObjectPredicate.children(check).get(0), false), shape, scalar, guards) + ")";
+                return "!(" + projectionVerdict(new Probe(SchemaCheck.logicalChildren(check).get(0), false), shape, scalar, guards) + ")";
             case IF_THEN_ELSE:
                 SchemaCheck.ConditionalCheck c = (SchemaCheck.ConditionalCheck) check;
                 return "(" + projectionVerdict(new Probe(c.condition, false), shape, scalar, guards) + " ? "
@@ -158,7 +158,7 @@ final class InputPredicateEmitter {
                 boolean one = check.kind == SchemaCheck.Kind.GENERIC_ONE_OF;
                 boolean any = check.kind == SchemaCheck.Kind.ANY_OF;
                 StringJoiner terms = new StringJoiner(one ? " + " : any ? " || " : " && ");
-                for (SchemaCheck child : ObjectPredicate.children(check)) {
+                for (SchemaCheck child : SchemaCheck.logicalChildren(check)) {
                     String term = projectionVerdict(new Probe(child, probe.ordinary), shape, scalar, guards);
                     terms.add(one ? "(" + term + " ? 1 : 0)" : term);
                 }

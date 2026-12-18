@@ -133,8 +133,8 @@ final class InputSchemaCompiler {
                 return;
             }
             List<SchemaCheck> checks = entry.getValue();
-            boolean structural = checks.stream().anyMatch(check -> !ObjectPredicate.scalar(check, true));
-            boolean ordinaryStructural = ordinary != null && !ObjectPredicate.scalar(ordinary.check);
+            boolean structural = checks.stream().anyMatch(check -> !InputPredicatePlan.scalarOrShape(check, true));
+            boolean ordinaryStructural = ordinary != null && !InputPredicatePlan.scalarOrShape(ordinary.check);
             if (patternPresence && (structural || ordinaryStructural)) {
                 List<Probe> probes = new ArrayList<>();
                 for (SchemaCheck candidate : checks) probes.add(new Probe(candidate, false));
@@ -313,7 +313,7 @@ final class InputSchemaCompiler {
         // probe names or widen deferred value boundaries with such an engine.
         return predicate != null && (patternPresence || !predicate.hasSelectors() && predicate.patterns.isEmpty()
                 && predicate.closed.stream().allMatch(object -> object.patternProperties.isEmpty())
-                && predicate.values.stream().allMatch(property -> ObjectPredicate.scalar(property.check)));
+                && predicate.values.stream().allMatch(property -> InputPredicatePlan.scalarOrShape(property.check)));
     }
 
     private void collect(InputSchemaPlan plan, SchemaCheck part, String uri) {
@@ -324,7 +324,7 @@ final class InputSchemaCompiler {
             // plan. Only alternatives/guards need deferred branch results.
             if (usablePredicate(predicate) && (part.kind != SchemaCheck.Kind.ALL_OF
                     || !predicate.hasSelectors() && predicate.closed.isEmpty() && predicate.values.stream()
-                    .allMatch(property -> ObjectPredicate.scalar(property.check)))) {
+                    .allMatch(property -> InputPredicatePlan.scalarOrShape(property.check)))) {
                 plan.predicates.add(predicate);
                 return;
             }

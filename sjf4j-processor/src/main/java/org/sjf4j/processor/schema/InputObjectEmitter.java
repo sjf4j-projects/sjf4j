@@ -49,7 +49,7 @@ final class InputObjectEmitter {
         for (ObjectPredicate predicate : predicates) {
             for (String name : predicate.names) seen.putIfAbsent(name, null);
             for (SchemaCheck.PropertyCheck property : predicate.values) {
-                if (selectors == null && !projections.containsKey(property.name) && !ObjectPredicate.scalar(property.check)) {
+                if (selectors == null && !projections.containsKey(property.name) && !InputPredicatePlan.scalarOrShape(property.check)) {
                     deferred.putIfAbsent(property.name, null);
                     seen.putIfAbsent(property.name, null);
                 }
@@ -137,7 +137,7 @@ final class InputObjectEmitter {
                     } else if (deferred.containsKey(name)) {
                         String raw = deferred.get(name);
                         boolean structural = observed.get(name).stream()
-                                .anyMatch(property -> !ObjectPredicate.scalar(property.check, true));
+                                .anyMatch(property -> !InputPredicatePlan.scalarOrShape(property.check, true));
                         input.predicates.readObserved(raw, structural);
                         if (ordinary != null)
                             input.append(input.nodes.emitRoot(ordinary.check, SchemaValue.dynamic(), raw, input.strict, input.failure));

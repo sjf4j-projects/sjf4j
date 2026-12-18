@@ -103,7 +103,7 @@ final class InputPredicateCompiler {
 
     private boolean collect(InputPredicatePlan plan, Probe probe) {
         SchemaCheck check = probe.check;
-        if (ObjectPredicate.scalar(check)) return true;
+        if (InputPredicatePlan.scalarOrShape(check)) return true;
         switch (check.kind) {
             case REFERENCE:
                 SchemaCheck.ReferenceCheck reference = (SchemaCheck.ReferenceCheck) check;
@@ -130,7 +130,7 @@ final class InputPredicateCompiler {
                 }
                 return false;
             case ALL: case ALL_OF: case ANY_OF: case GENERIC_ONE_OF: case NOT:
-                for (SchemaCheck child : ObjectPredicate.children(check)) if (!collect(plan, new Probe(child, probe.ordinary))) return false;
+                for (SchemaCheck child : SchemaCheck.logicalChildren(check)) if (!collect(plan, new Probe(child, probe.ordinary))) return false;
                 return true;
             case IF_THEN_ELSE:
                 SchemaCheck.ConditionalCheck conditional = (SchemaCheck.ConditionalCheck) check;

@@ -30,7 +30,7 @@ final class SchemaCheckGraph {
                 visit(ref.target, ref.uri);
                 break;
             case ALL: case ALL_OF: case ANY_OF: case NOT: case GENERIC_ONE_OF:
-                for (SchemaCheck child : ObjectPredicate.children(check)) visit(child, referenceUri);
+                for (SchemaCheck child : SchemaCheck.logicalChildren(check)) visit(child, referenceUri);
                 break;
             case IF_THEN_ELSE:
                 SchemaCheck.ConditionalCheck condition = (SchemaCheck.ConditionalCheck) check;

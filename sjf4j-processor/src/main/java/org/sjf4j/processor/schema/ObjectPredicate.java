@@ -1,7 +1,5 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.JsonType;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -93,7 +91,7 @@ final class ObjectPredicate {
                 SchemaCheck.ConditionalCheck conditional = (SchemaCheck.ConditionalCheck) part;
                 return collect(conditional.condition) && collect(conditional.thenCheck) && collect(conditional.elseCheck);
             case ALL: case ALL_OF: case ANY_OF: case GENERIC_ONE_OF: case NOT:
-                for (SchemaCheck child : children(part)) if (!collect(child)) return false;
+                for (SchemaCheck child : SchemaCheck.logicalChildren(part)) if (!collect(child)) return false;
                 return true;
             default:
                 return false;
@@ -104,43 +102,6 @@ final class ObjectPredicate {
         return scopes.stream().anyMatch(scope -> scope.additionalPropertiesCheck != null
                 || scope.patternProperties.stream().anyMatch(pattern -> pattern.check.kind != SchemaCheck.Kind.PASS
                         && pattern.check.kind != SchemaCheck.Kind.REJECT));
-    }
-
-    /** Only checks that can be evaluated on a scalar or a container shape.
-     * No speculative regex, format, deep equality or container traversal. */
-    static boolean scalar(SchemaCheck check) {
-        return scalar(check, false);
-    }
-
-    /** Deferred scalar predicates may use regex/format without inspecting containers. */
-    static boolean scalar(SchemaCheck check, boolean deferred) {
-        switch (check.kind) {
-            case PASS: case REJECT: case TYPE:
-                return true;
-            case LITERAL:
-                return ((SchemaCheck.LiteralCheck) check).values.stream().allMatch(v -> JsonType.of(v).isValue());
-            case SHAPE_GUARD:
-                SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
-                if (guard.value.externalAdapter != null) return false;
-                if (guard.child.kind == SchemaCheck.Kind.NUMBER) return true;
-                if (guard.child.kind != SchemaCheck.Kind.STRING) return false;
-                SchemaCheck.StringCheck string = (SchemaCheck.StringCheck) guard.child;
-                return deferred || string.pattern == null && string.format == null;
-            case ALL: case ALL_OF: case ANY_OF: case GENERIC_ONE_OF: case NOT:
-                return children(check).stream().allMatch(child -> scalar(child, deferred));
-            case IF_THEN_ELSE:
-                SchemaCheck.ConditionalCheck c = (SchemaCheck.ConditionalCheck) check;
-                return scalar(c.condition, deferred) && (c.thenCheck == null || scalar(c.thenCheck, deferred))
-                        && (c.elseCheck == null || scalar(c.elseCheck, deferred));
-            default:
-                return false;
-        }
-    }
-
-    static List<SchemaCheck> children(SchemaCheck part) {
-        if (part.kind == SchemaCheck.Kind.ALL) return ((SchemaCheck.AllCheck) part).checks;
-        if (part.kind == SchemaCheck.Kind.GENERIC_ONE_OF) return ((SchemaCheck.GenericOneOfCheck) part).branches;
-        return ((SchemaCheck.ApplicatorCheck) part).branches;
     }
 
     String test(boolean object, Function<List<String>, String> all, Function<List<String>, String> any,
@@ -195,7 +156,7 @@ final class ObjectPredicate {
                 return conjuncts.isEmpty() ? "true" : conjuncts.size() == 1 ? conjuncts.get(0)
                         : "(" + String.join(" && ", conjuncts) + ")";
             case NOT:
-                return negate(test(children(part).get(0), object, all, any, patternMatched, valueMatched, closedMatched, countMatches, scopeMatched));
+                return negate(test(SchemaCheck.logicalChildren(part).get(0), object, all, any, patternMatched, valueMatched, closedMatched, countMatches, scopeMatched));
             case IF_THEN_ELSE:
                 SchemaCheck.ConditionalCheck c = (SchemaCheck.ConditionalCheck) part;
                 String condition = test(c.condition, object, all, any, patternMatched, valueMatched, closedMatched, countMatches, scopeMatched);
@@ -204,7 +165,7 @@ final class ObjectPredicate {
                 if ("false".equals(condition)) return no;
                 return "(" + condition + " ? " + yes + " : " + no + ")";
             default:
-                List<SchemaCheck> branches = children(part);
+                List<SchemaCheck> branches = SchemaCheck.logicalChildren(part);
                 boolean disjunction = part.kind == SchemaCheck.Kind.ANY_OF;
                 boolean exactlyOne = part.kind == SchemaCheck.Kind.GENERIC_ONE_OF;
                 if (object && !exactlyOne && branches.stream().allMatch(b -> requiredOnly(b)
