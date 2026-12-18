@@ -904,7 +904,7 @@ and boolean results; array scopes preserve separate prefix/items results,
 length bounds and contains counts. This also admits a compatible ordinary
 structural assertion on the same member. A failed candidate does not prevent
 the remaining candidates from consuming the value. No container nodes are
-retained by this projection. Value regex, format, uniqueness, reference edges and
+retained by this projection. Value regex, format, uniqueness, unresolved references and
 other unproved predicates retain the previous deferred member boundary: keep
 only the last observed value and invoke the compiled predicate lazily when the
 enclosing logical branch is selected. Structural checks requiring the member
@@ -923,6 +923,19 @@ immediately. Unsupported competing selectors, branch-local propertyNames,
 object counts, and checks that cannot be projected retain the existing
 fallback boundary. Node methods and
 throwing methods retain their original applicator emission.
+A pure projection can follow a statically bound reference target (including
+a statically specialized dynamic-reference context). The compiler binds
+projection nodes by their independent check set before descending into child
+values; recursive back edges reuse generated helpers. Same-instance cycles
+are not admitted. These helpers return all verdicts after consuming one
+complete value, even on failure, using a packed long for up to 64 checks
+and a long array only for wider result sets. Distinct reference contexts
+remain distinct checks, and repeated oneOf branches retain their multiplicity.
+Competing recursive container candidates and adjacent reference assertions
+can replace an otherwise materialized pure predicate. Compatible recursive
+contains and positional item predicates share the same local candidate
+projection without removing the ordinary contains short-circuit. Existing
+single-result fail-fast reference helpers remain on their direct path.
 For representation-neutral boolean validators under the default regex engine,
 same-instance object assertions can exclude impossible anyOf/oneOf branches
 before emission. Required names conflict with false named properties or
@@ -960,11 +973,11 @@ complete the document. Caller-owned sources stay open.
 | V04 | Repeated access to the same value, including deep equality, overlapping patterns and remaining applicators | E by default. With fallback enabled, read that value once and run D/Y compiled node checks. Parent traversal resumes at the next sibling. |
 | V05 | Runtime-only semantics or aggregated errors | F whole document with fallback enabled, otherwise E, except V12. |
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
-| V07 | Bound references | D/Y inline acyclic targets for same-instance composition. Repeated standalone structural targets and recursive edges use shared boolean helpers that consume one pending value and forward strictFormat. Reject non-progressing recursive helper cycles. |
-| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Object contradictions may prune impossible alternatives or prove oneOf mutually exclusive. Overlapping scalar candidates use the compiled predicate on one scalar read. Competing container candidates use V04, except admitted object predicates (V09). |
+| V07 | Bound references | D/Y inline acyclic targets for same-instance composition. Repeated standalone structural targets and recursive edges use shared boolean helpers that consume one pending value and forward strictFormat. Pure competing reference checks share complete-consumption projection helpers with independent packed verdicts; reject non-progressing recursive helper cycles. |
+| V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Object contradictions may prune impossible alternatives or prove oneOf mutually exclusive. Overlapping scalar candidates use the compiled predicate on one scalar read. Competing container candidates use V04, except admitted object predicates (V09) and pure recursive reference projections (V07). |
 | V09 | Compatible allOf branches, object presence, closed scopes and named-member applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. Boolean alternatives and guards retain independent local coverage and member predicates; compatible pure structural member predicates recursively share one traversal, including branch-local named, pattern and additional selectors. F materialize only a needed structural member, or use V04 for unproved selectors and unsupported object scopes. |
 | V10 | Proven evaluated coverage, including nested references, allOf, equal-coverage object applicators and guarded object names | D/Y compose named and positional child checks. Boolean literal unevaluatedProperties:false may admit guarded names using dependent-schema predicates; complex branches use V04. Preserve each scope's additionalProperties/items boundary. Coverage-only patterns do not compete for a value: named checks with statically known applicability and single remaining value assertions consume directly. For competing value assertions, Y select applicable checks and F read only the selected member with fallback enabled. |
-| V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
+| V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. Pure recursive contains and positional predicates can share one consuming projection (V07). F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
 | V12 | Dynamic evaluated coverage inside a boolean or throwing method | With fallback enabled and a single binding, F evaluate the complete local subschema using its cached registry plan. Throwing validation can recover diagnostics on failure by reevaluating the same node at its enclosing instance path. Outer coverage is never inferred from this predicate. For cross-resource dynamic references, cache the original outer-to-inner resource scope and restore it only on local evaluation. Aggregated diagnostics and unproved root coverage use V05. |
 
 The input contract assumes unique member names for node equivalence.

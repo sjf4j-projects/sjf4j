@@ -23,6 +23,7 @@ final class InputSchemaEmitter {
     private final SchemaEmitter nodes;
     private final NameAllocator locals;
     private final Map<InputSchemaPlan, String> helpers;
+    private final Map<InputPredicatePlan, String> projectionHelpers;
     private final String strict;
     private String failure;
     private final SchemaValue text;
@@ -33,13 +34,15 @@ final class InputSchemaEmitter {
                        NameAllocator locals, String strict, String failure) {
         this(root, nodes, locals, strict, failure,
                 SchemaValue.of(context, context.elements.getTypeElement(String.class.getName()).asType()).nonNull(),
-                new IdentityHashMap<>());
+                new IdentityHashMap<>(), new IdentityHashMap<>());
     }
 
     private InputSchemaEmitter(InputSchemaPlan root, SchemaEmitter nodes, NameAllocator locals,
-                               String strict, String failure, SchemaValue text, Map<InputSchemaPlan, String> helpers) {
+                               String strict, String failure, SchemaValue text, Map<InputSchemaPlan, String> helpers,
+                               Map<InputPredicatePlan, String> projectionHelpers) {
         this.root = root;
         this.helpers = helpers;
+        this.projectionHelpers = projectionHelpers;
         this.nodes = nodes;
         this.locals = locals;
         this.strict = strict;
@@ -73,6 +76,13 @@ final class InputSchemaEmitter {
         }
         if (plan.target != null) {
             callReference(plan, plan.target);
+            return;
+        }
+        if (plan.referenceProjection != null) {
+            String verdict = locals.newName("referenceValid");
+            line("boolean " + verdict + ";");
+            project(plan.referenceProjection, Collections.singletonMap(plan.check, verdict));
+            line("if (!" + verdict + ") " + fail(plan.check.diagnostic));
             return;
         }
         if (plan.dispatch != null) {
@@ -139,7 +149,7 @@ final class InputSchemaEmitter {
     private void emitReference(String method, InputSchemaPlan target) {
         // A helper owns one pending value, never the parser or document boundary.
         InputSchemaEmitter emitter = new InputSchemaEmitter(target, nodes, locals, "strictFormat",
-                "return false;", text, helpers);
+                "return false;", text, helpers, projectionHelpers);
         emitter.consumeInline(target);
         List<String> body = emitter.lines;
         nodes.generated.addHelper(method, out -> {
@@ -647,6 +657,64 @@ final class InputSchemaEmitter {
 
     /** Consume a complete pending value even when every independent result fails. */
     private void project(InputPredicatePlan projection, Map<SchemaCheck, String> results) {
+        if (projection.helper) {
+            callProjection(projection, results);
+            return;
+        }
+        projectInline(projection, results);
+    }
+
+    private void callProjection(InputPredicatePlan projection, Map<SchemaCheck, String> results) {
+        String method = projectionHelpers.get(projection);
+        if (method == null) {
+            method = nodes.generated.names().helperMethod("projectReference");
+            // Bind before emitting the body: a child can call this method.
+            projectionHelpers.put(projection, method);
+            emitProjection(method, projection);
+        }
+        boolean wide = projection.checks.size() > Long.SIZE;
+        String mask = locals.newName("referenceMask");
+        line((wide ? "long[] " : "long ") + mask + " = " + method + "(parser, " + strict + ");");
+        for (int i = 0; i < projection.checks.size(); i++) {
+            String flag = results.get(projection.checks.get(i));
+            if (flag == null) continue;
+            String word = wide ? mask + "[" + (i / Long.SIZE) + "]" : mask;
+            line(flag + " = (" + word + " & " + (1L << (i % Long.SIZE)) + "L) != 0L;");
+        }
+    }
+
+    private void emitProjection(String method, InputPredicatePlan projection) {
+        InputSchemaEmitter emitter = new InputSchemaEmitter(root, nodes, locals, "strictFormat",
+                "throw new IllegalStateException();", text, helpers, projectionHelpers);
+        Map<SchemaCheck, String> results = new LinkedHashMap<>();
+        for (SchemaCheck check : projection.checks) {
+            String flag = locals.newName("projectedValid");
+            emitter.line("boolean " + flag + ";");
+            results.put(check, flag);
+        }
+        emitter.projectInline(projection, results);
+        List<String> words = new ArrayList<>();
+        StringJoiner word = new StringJoiner(" | ");
+        int i = 0;
+        for (String flag : results.values()) {
+            word.add("(" + flag + " ? " + (1L << (i % Long.SIZE)) + "L : 0L)");
+            if (++i % Long.SIZE == 0) {
+                words.add(word.toString());
+                word = new StringJoiner(" | ");
+            }
+        }
+        if (word.length() > 0) words.add(word.toString());
+        boolean wide = words.size() > 1;
+        emitter.line("return " + (wide ? "new long[]{" + String.join(", ", words) + "}" : words.get(0)) + ";");
+        nodes.generated.addHelper(method, out -> {
+            out.beginBlock("private static " + (wide ? "long[] " : "long ") + method
+                    + "(org.sjf4j.binding.StreamingParser parser, boolean strictFormat) throws java.io.IOException");
+            for (String statement : emitter.lines) out.line(statement);
+            out.endBlock();
+        });
+    }
+
+    private void projectInline(InputPredicatePlan projection, Map<SchemaCheck, String> results) {
         if (results.isEmpty()) {
             line("parser.skip();");
             return;
@@ -930,17 +998,17 @@ final class InputSchemaEmitter {
         SchemaEmitter.InstancePath parent = nodes.instancePath;
         nodes.instancePath = nodes.indexPath(index);
         if (plan.prefix.isEmpty()) {
-            item(plan.items, plan.contains, matches);
+            item(plan.items, plan.contains, matches, plan.containsProjection(plan.items));
         } else {
             open("switch (" + index + ")");
             for (int i = 0; i < plan.prefix.size(); i++) {
                 open("case " + i + ":");
-                item(plan.prefix.get(i), plan.contains, matches);
+                item(plan.prefix.get(i), plan.contains, matches, plan.containsProjection(plan.prefix.get(i)));
                 line("break;");
                 close();
             }
             open("default:");
-            item(plan.items, plan.contains, matches);
+            item(plan.items, plan.contains, matches, plan.containsProjection(plan.items));
             close();
             close();
         }
@@ -956,7 +1024,7 @@ final class InputSchemaEmitter {
         }
     }
 
-    private void item(InputSchemaPlan item, SchemaCheck.ArrayCheck contains, String matches) {
+    private void item(InputSchemaPlan item, SchemaCheck.ArrayCheck contains, String matches, InputPredicatePlan projection) {
         if (contains == null) {
             consume(item);
             return;
@@ -974,10 +1042,22 @@ final class InputSchemaEmitter {
         String condition = matchesShape(InputSchemaPlan.candidateShapes(predicate, item), "parser.peek()");
         if (contains.maxContains == null) condition = matches + " < " + contains.minContains + " && (" + condition + ")";
         open("if (" + condition + ")");
-        String raw = locals.newName("candidate");
-        line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
-        append(nodes.emitInputMatch(predicate, raw, strict, matches + "++;"));
-        if (item != null) append(nodes.emitRoot(item.check, SchemaValue.dynamic(), raw, strict, failure));
+        if (projection != null) {
+            Map<SchemaCheck, String> results = new LinkedHashMap<>();
+            for (SchemaCheck check : projection.checks) {
+                String flag = locals.newName("candidateValid");
+                line("boolean " + flag + ";");
+                results.put(check, flag);
+            }
+            project(projection, results);
+            line("if (" + results.get(predicate) + ") " + matches + "++;");
+            if (item != null) line("if (!" + results.get(item.check) + ") " + fail(item.check.diagnostic));
+        } else {
+            String raw = locals.newName("candidate");
+            line("Object " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS);");
+            append(nodes.emitInputMatch(predicate, raw, strict, matches + "++;"));
+            if (item != null) append(nodes.emitRoot(item.check, SchemaValue.dynamic(), raw, strict, failure));
+        }
         close();
         open("else");
         consume(item);

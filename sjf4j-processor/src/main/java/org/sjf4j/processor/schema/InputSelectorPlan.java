@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 /** Compile-time union of member predicates with independently scoped name selection. */
 final class InputSelectorPlan {
@@ -16,6 +17,11 @@ final class InputSelectorPlan {
     }
 
     static InputSelectorPlan project(List<SchemaCheck.ObjectCheck> ordinary, Iterable<ObjectPredicate> predicates) {
+        return project(ordinary, predicates, InputPredicatePlan::project);
+    }
+
+    static InputSelectorPlan project(List<SchemaCheck.ObjectCheck> ordinary, Iterable<ObjectPredicate> predicates,
+                                     Function<List<SchemaCheck>, InputPredicatePlan> project) {
         Set<SchemaCheck.ObjectCheck> scopes = new LinkedHashSet<>(ordinary);
         for (ObjectPredicate predicate : predicates) scopes.addAll(predicate.scopes);
         List<SchemaCheck> checks = new ArrayList<>();
@@ -24,7 +30,7 @@ final class InputSelectorPlan {
             for (SchemaCheck.PatternProperty pattern : scope.patternProperties) add(checks, pattern.check);
             add(checks, scope.additionalPropertiesCheck);
         }
-        InputPredicatePlan value = InputPredicatePlan.project(checks);
+        InputPredicatePlan value = project.apply(checks);
         return value == null ? null : new InputSelectorPlan(scopes, value);
     }
 
