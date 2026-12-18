@@ -285,11 +285,81 @@ class InputValidatorProcessorTest {
         String method = schema(structural) + "boolean valid(@Input String s);";
         var rejected = process(false, method);
         assertFalse(rejected.success);
-        assertTrue(rejected.diagnostics().contains("items/anyOf"), rejected.diagnostics());
+        assertTrue(rejected.diagnostics().contains("items/properties/left"), rejected.diagnostics());
         try (Fixture f = compile(true, method)) {
-            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextElement()"));
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextName()"));
             assertTrue(f.valid("[{\"left\":{\"id\":1}},{\"right\":2}]"));
             assertFalse(f.valid("[{\"left\":{}},{}]"));
+        }
+    }
+
+    @Test
+    void closedObjectBranchesShareOneTraversalAndDeferSelectedChecks() throws Exception {
+        String schema = """
+                {"oneOf":[
+                  {"type":"object","required":["kind","id"],
+                   "properties":{"kind":{"const":"a"},"id":{"type":"string","format":"uuid"}},
+                   "additionalProperties":false},
+                  {"type":"object","required":["kind","n"],
+                   "properties":{"kind":{"const":"b"},"n":{"type":"integer"}},
+                   "patternProperties":{"^x-":true},"additionalProperties":false}]}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertTrue(f.source.contains("closedValid"), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema,
+                    "{\"id\":\"00000000-0000-0000-0000-000000000000\",\"kind\":\"a\"}",
+                    "{\"kind\":\"b\",\"x-extra\":{},\"n\":1}",
+                    "{\"kind\":\"b\",\"n\":1,\"id\":null}", "{\"kind\":\"a\",\"id\":0}",
+                    "{\"kind\":\"a\",\"id\":\"bad\"}", "{\"kind\":\"b\",\"n\":1,\"extra\":null}",
+                    "{}", "null", "[]");
+        }
+        String conditional = """
+                {"if":{"properties":{"mode":{"const":"a"}},"required":["mode"]},
+                 "then":{"properties":{"v":{"pattern":"^a$"}}},
+                 "else":{"properties":{"v":{"format":"uuid"}}}}
+                """;
+        try (Fixture f = compile(false, schema(conditional) + "boolean valid(@Input String s);"
+                + schema(conditional) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertObjectChoiceMatchesRuntime(f, conditional, "{\"v\":\"a\",\"mode\":\"a\"}",
+                    "{\"v\":\"b\",\"mode\":\"a\"}", "{\"v\":\"00000000-0000-0000-0000-000000000000\",\"mode\":\"b\"}",
+                    "{\"v\":\"a\",\"mode\":\"b\"}", "{\"v\":null}", "{}");
+            assertTrue(f.valid("{\"mode\":\"a\",\"v\":\"b\",\"v\":\"a\"}"));
+            assertFalse(f.valid("{\"mode\":\"a\",\"v\":\"a\",\"v\":\"b\"}"));
+        }
+    }
+
+    @Test
+    void conjunctiveStructuralBranchesKeepDirectConsumption() throws Exception {
+        String schema = """
+                {"allOf":[
+                  {"properties":{"v":{"type":"object","required":["id"]}}},
+                  {"properties":{"v":{"properties":{"id":{"type":"integer"}}}}}]}
+                """;
+        try (Fixture f = compile(false, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("readRaw("), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema, "{\"v\":{\"id\":1}}", "{\"v\":{\"id\":false}}",
+                    "{\"v\":{}}", "{\"v\":null}", "{}", "null");
+        }
+    }
+
+    @Test
+    void structuralBranchChecksReadOnlyTheSelectedMemberAndKeepLastValue() throws Exception {
+        String schema = """
+                {"if":{"required":["a"]},"then":{"properties":{"v":{"type":"object","required":["id"]}}},
+                 "else":{"properties":{"v":{"type":"array","items":{"type":"integer"}}}}}
+                """;
+        try (Fixture f = compile(true, schema(schema) + "boolean valid(@Input String s);"
+                + schema(schema) + "boolean node(Object value);")) {
+            assertTrue(f.source.indexOf("parser.readRaw(") > f.source.indexOf("parser.nextName()"), f.source);
+            assertObjectChoiceMatchesRuntime(f, schema, "{\"v\":{\"id\":null},\"a\":null}",
+                    "{\"v\":[1,2],\"unrelated\":{\"deep\":[{},null]}}", "{\"v\":[false]}",
+                    "{\"a\":null,\"v\":{}}", "{\"a\":null}", "[]");
+            assertTrue(f.valid("{\"a\":null,\"v\":{},\"v\":{\"id\":null}}"));
+            assertFalse(f.valid("{\"a\":null,\"v\":{\"id\":null},\"v\":{}}"));
         }
     }
 
@@ -938,10 +1008,9 @@ class InputValidatorProcessorTest {
             assertTrue(f.valid("{\"b\":{\"deep\":[1,2]},\"a\":[{},null]}"));
             assertFalse(f.valid("{\"a\":[],\"b\":[]}"));
         }
-        // Speculative checks must not introduce regex/format work on an
-        // unselected arm or bypass an ordinary structural sibling.
+        // Competing ordinary structural/pattern assertions still cannot
+        // share an observed member's consuming operation.
         for (String unsupported : new String[]{
-                "{\"if\":{\"properties\":{\"a\":{\"pattern\":\"^x\"}}},\"then\":{\"required\":[\"b\"]}}",
                 "{\"properties\":{\"a\":{\"items\":{\"type\":\"integer\"}}},"
                         + "\"if\":{\"properties\":{\"a\":{\"type\":\"array\"}}},\"then\":{\"required\":[\"b\"]}}",
                 "{\"patternProperties\":{\"^a\":{\"type\":\"integer\"}},"

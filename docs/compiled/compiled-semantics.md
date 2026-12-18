@@ -894,10 +894,20 @@ ordinary member assertion and record independent boolean results for the
 conditional branches; missing members initially satisfy properties. A repeated
 observed name replaces its previous conditional result, preserving the materialized
 predicate's last-value semantics. When the checks only need container shape,
-skip the container. Structural value predicates, competing member selectors,
-regex and format value predicates retain the original materialization boundary.
-Node methods retain lazy compiled value predicates. Throwing methods retain the
-original applicator diagnostic path.
+skip the container. Boolean object alternatives and guards can also keep
+branch-local closed-property scopes and, under the default regex engine,
+deferred named-member checks. Each closed scope records independently whether all observed names are covered;
+coverage-only patterns use the default engine. For a named member with
+regex, format or structural assertions, retain only its last observed value and
+invoke its compiled predicate lazily when the enclosing logical branch is
+selected. Scalar/shape-only checks still read once without materialization.
+Structural checks requiring the member node use V04 at that member (not the
+containing object), with fallback enabled. Deferred oneOf stops after a second
+success. Compatible conjunctive structural allOf plans keep their direct
+consuming path. Competing ordinary structural or value-bearing pattern
+selectors, branch-local value-bearing additional/pattern schemas, propertyNames
+and branch-local object counts retain the existing boundary. Node methods and
+throwing methods retain their original applicator emission.
 For representation-neutral boolean validators under the default regex engine,
 same-instance object assertions can exclude impossible anyOf/oneOf branches
 before emission. Required names conflict with false named properties or
@@ -908,7 +918,7 @@ instead of counting matches. Overlapping alternatives retain exactly-one
 counting, and coverage is proved independently before branch simplification.
 The proof adds no runtime state or lookups. It does not select a Streaming
 container branch before consumption: remaining competing structural assertions
-still use V04.
+use V04 at their planned boundary.
 Coverage describes successful branches; their assertions remain intact. A literal
 false property or pattern predicate cannot cover a present member on a successful
 path, so its contribution to a static conditional coverage proof is empty. Local
@@ -937,7 +947,7 @@ complete the document. Caller-owned sources stay open.
 | V06 | Invalid input type or misplaced `@Input` | E regardless of fallback. |
 | V07 | Bound references | D/Y inline acyclic targets for same-instance composition. Repeated standalone structural targets and recursive edges use shared boolean helpers that consume one pending value and forward strictFormat. Reject non-progressing recursive helper cycles. |
 | V08 | Standalone anyOf / oneOf | Y select a unique candidate by token shape. Object contradictions may prune impossible alternatives or prove oneOf mutually exclusive. Overlapping scalar candidates use the compiled predicate on one scalar read. Competing container candidates use V04, except admitted object predicates (V09). |
-| V09 | Compatible allOf branches, presence-only, named scalar property and scalar-constrained applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. V04 applies to competing container traversals. |
+| V09 | Compatible allOf branches, object presence, closed scopes and named-member applicators | D/Y combine compatible checks in one pass or evaluate the complete scalar predicate. Boolean alternatives and guards retain independent local coverage and lazy member predicates; F materialize only a needed structural member, or use V04 for competing selectors and unsupported object scopes. |
 | V10 | Proven evaluated coverage, including nested references, allOf, equal-coverage object applicators and guarded object names | D/Y compose named and positional child checks. Boolean literal unevaluatedProperties:false may admit guarded names using dependent-schema predicates; complex branches use V04. Preserve each scope's additionalProperties/items boundary. Coverage-only patterns do not compete for a value: named checks with statically known applicability and single remaining value assertions consume directly. For competing value assertions, Y select applicable checks and F read only the selected member with fallback enabled. |
 | V11 | contains and adjacent unevaluatedItems | D/Y count token/scalar matches and check the remaining suffix using the existing compiled predicates. F read one candidate if container matching needs its node; competing contains counts and unproved sibling coverage retain their larger boundaries. |
 | V12 | Dynamic evaluated coverage inside a boolean or throwing method | With fallback enabled and a single binding, F evaluate the complete local subschema using its cached registry plan. Throwing validation can recover diagnostics on failure by reevaluating the same node at its enclosing instance path. Outer coverage is never inferred from this predicate. For cross-resource dynamic references, cache the original outer-to-inner resource scope and restore it only on local evaluation. Aggregated diagnostics and unproved root coverage use V05. |

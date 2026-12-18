@@ -97,7 +97,7 @@ final class InputSchemaEmitter {
         EnumSet<JsonType> checks = EnumSet.noneOf(JsonType.class);
         if (!plan.objects.isEmpty() || !plan.predicates.isEmpty()) checks.add(JsonType.OBJECT);
         for (ObjectPredicate predicate : plan.predicates) {
-            if ("false".equals(predicate.test(false, names -> "true", names -> "true", pattern -> "false", member -> "true")))
+            if ("false".equals(predicate.test(false, names -> "true", names -> "true", pattern -> "false", member -> "true", closed -> "true", null)))
                 line("if (" + type + " != org.sjf4j.JsonType.OBJECT) " + fail(predicate.check.diagnostic));
         }
         if (!plan.arrays.isEmpty()) checks.add(JsonType.ARRAY);
@@ -277,8 +277,16 @@ final class InputSchemaEmitter {
                 for (String name : dep.dependencies) seen.put(name, null);
             }
         }
-        for (ObjectPredicate predicate : plan.predicates)
+        Map<String, String> deferred = new LinkedHashMap<>();
+        for (ObjectPredicate predicate : plan.predicates) {
             for (String name : predicate.names) seen.putIfAbsent(name, null);
+            for (SchemaCheck.PropertyCheck property : predicate.values) {
+                if (!ObjectPredicate.scalar(property.check)) {
+                    deferred.putIfAbsent(property.name, null);
+                    seen.putIfAbsent(property.name, null);
+                }
+            }
+        }
         Map<String, String> words = new LinkedHashMap<>();
         Map<String, Long> masks = new LinkedHashMap<>();
         // Allocate bits only for presence-sensitive names, in groups of 64.
@@ -306,16 +314,39 @@ final class InputSchemaEmitter {
                 line("boolean " + flag + " = false;");
             }
         }
+        Map<SchemaCheck.ObjectCheck, String> closed = new LinkedHashMap<>();
+        Map<String, String> closedPatterns = new LinkedHashMap<>();
+        for (ObjectPredicate predicate : plan.predicates) {
+            for (SchemaCheck.ObjectCheck scope : predicate.closed) {
+                if (closed.containsKey(scope)) continue;
+                String flag = locals.newName("closedValid");
+                closed.put(scope, flag);
+                for (SchemaCheck.PatternProperty pattern : scope.patternProperties)
+                    closedPatterns.computeIfAbsent(pattern.expression, nodes::propertyPattern);
+                line("boolean " + flag + " = true;");
+            }
+        }
+        for (Map.Entry<String, String> entry : deferred.entrySet()) {
+            String raw = locals.newName("member");
+            entry.setValue(raw);
+            line("Object " + raw + " = null;");
+        }
         Map<String, List<SchemaCheck.PropertyCheck>> observed = new LinkedHashMap<>();
         Map<SchemaCheck.PropertyCheck, String> outcomes = new IdentityHashMap<>();
         for (ObjectPredicate predicate : plan.predicates) {
             for (SchemaCheck.PropertyCheck property : predicate.values) {
                 if (outcomes.containsKey(property)) continue;
                 observed.computeIfAbsent(property.name, ignored -> new ArrayList<>()).add(property);
-                String flag = locals.newName("memberValid");
-                outcomes.put(property, flag);
-                // properties applies only when present; missing is successful.
-                line("boolean " + flag + " = true;");
+                if (deferred.containsKey(property.name)) {
+                    // Preserve last-value semantics and evaluate the check only
+                    // if its logical branch is reached after the object ends.
+                    outcomes.put(property, null);
+                } else {
+                    String flag = locals.newName("memberValid");
+                    outcomes.put(property, flag);
+                    // properties applies only when present; missing is successful.
+                    line("boolean " + flag + " = true;");
+                }
             }
         }
         String key = locals.newName("name");
@@ -345,14 +376,25 @@ final class InputSchemaEmitter {
         }
         for (String name : seen.keySet()) cases.putIfAbsent(name, null);
         for (String name : observed.keySet()) cases.putIfAbsent(name, null);
+        for (SchemaCheck.ObjectCheck scope : closed.keySet())
+            for (String name : scope.allowedNames) cases.putIfAbsent(name, null);
         if (!cases.isEmpty()) {
             open("switch (" + key + ")");
             for (Map.Entry<String, InputSchemaPlan> entry : cases.entrySet()) {
                 String name = entry.getKey();
                 open("case " + stringLiteral(name) + ":");
                 if (mark.containsKey(name)) line(mark.get(name));
+                closedName(closed, closedPatterns, key, name);
                 if (observed.containsKey(name)) {
-                    observedMember(plan.observedMember(name), observed.get(name), outcomes);
+                    if (deferred.containsKey(name)) {
+                        String raw = deferred.get(name);
+                        boolean structural = observed.get(name).stream()
+                                .anyMatch(property -> !ObjectPredicate.scalar(property.check, true));
+                        readObserved(raw, structural);
+                        InputSchemaPlan ordinary = plan.observedMember(name);
+                        if (ordinary != null)
+                            append(nodes.emitRoot(ordinary.check, SchemaValue.dynamic(), raw, strict, failure));
+                    } else observedMember(plan.observedMember(name), observed.get(name), outcomes);
                     line("continue;");
                 } else if (entry.getValue() != null || (plan.pattern == null && plan.properties.containsKey(name))) {
                     nodes.instancePath = parent;
@@ -365,8 +407,14 @@ final class InputSchemaEmitter {
                 }
                 close();
             }
+            if (!closed.isEmpty()) {
+                open("default:");
+                closedName(closed, closedPatterns, key, null);
+                line("break;");
+                close();
+            }
             close();
-        }
+        } else closedName(closed, closedPatterns, key, null);
         if (plan.patternMembers) {
             patternedMember(plan, key, parent);
         } else {
@@ -406,28 +454,71 @@ final class InputSchemaEmitter {
                 line("if ((" + seen.get(dep.trigger) + ") != 0 && (" + missing + ")) " + fail(dep.diagnostic));
             }
         }
+        for (Map.Entry<String, String> entry : deferred.entrySet()) {
+            String name = entry.getKey();
+            for (SchemaCheck.PropertyCheck property : observed.get(name)) {
+                String test = nodes.inputPredicate(property.check, entry.getValue(), strict);
+                outcomes.put(property, "((" + seen.get(name) + ") == 0 || " + test + ")");
+            }
+        }
+        append(nodes.inputPredicateSetup());
         for (ObjectPredicate predicate : plan.predicates) {
             String test = predicate.test(true, names -> presenceTest(names, words, masks, true),
-                    names -> presenceTest(names, words, masks, false), patternSeen::get, outcomes::get);
+                    names -> presenceTest(names, words, masks, false), patternSeen::get, outcomes::get, closed::get,
+                    predicate.values.stream().anyMatch(property -> deferred.containsKey(property.name))
+                            ? this::countMatches : null);
             if (!"true".equals(test)) line("if (!(" + test + ")) " + fail(predicate.check.diagnostic));
         }
     }
 
-    /** Consume a watched member once. Structural values need only their shape;
-     * the admitted scalar checks cannot inspect their contents. */
-    private void observedMember(InputSchemaPlan ordinary, List<SchemaCheck.PropertyCheck> tests,
-                                Map<SchemaCheck.PropertyCheck, String> outcomes) {
-        String raw = locals.newName("member");
-        line("Object " + raw + ";");
+    /** Stop a deferred oneOf as soon as two branches have succeeded. */
+    private String countMatches(List<String> terms) {
+        String counter = locals.newName("matchCount");
+        line("int " + counter + " = 0;");
+        StringJoiner test = new StringJoiner(" && ");
+        for (String term : terms) test.add("(!(" + term + ") || ++" + counter + " <= 1)");
+        test.add(counter + " == 1");
+        return "(" + test + ")";
+    }
+
+    /** Each closed scope has its own coverage; a known name is resolved at generation time. */
+    private void closedName(Map<SchemaCheck.ObjectCheck, String> closed, Map<String, String> patternsByName,
+                            String key, String name) {
+        for (Map.Entry<SchemaCheck.ObjectCheck, String> entry : closed.entrySet()) {
+            SchemaCheck.ObjectCheck scope = entry.getKey();
+            if (name != null && scope.allowedNames.contains(name)) continue;
+            String flag = entry.getValue();
+            StringJoiner patterns = new StringJoiner(" || ");
+            for (SchemaCheck.PatternProperty pattern : scope.patternProperties)
+                patterns.add(patternsByName.get(pattern.expression) + ".find(" + key + ")");
+            if (patterns.length() == 0) line(flag + " = false;");
+            else line("if (" + flag + " && !(" + patterns + ")) " + flag + " = false;");
+        }
+    }
+
+    /** Read the member once. Shape-only checks do not inspect container contents. */
+    private void readObserved(String raw, boolean structural) {
         open("switch (parser.peek())");
         line("case STRING: " + raw + " = parser.readString(); break;");
         line("case NUMBER: " + raw + " = parser.readNumberExact(); break;");
         line("case BOOLEAN: " + raw + " = parser.readBooleanValue(); break;");
         line("case NULL: parser.readIfNull(); " + raw + " = null; break;");
-        line("case OBJECT: parser.skip(); " + raw + " = java.util.Collections.emptyMap(); break;");
-        line("case ARRAY: parser.skip(); " + raw + " = java.util.Collections.emptyList(); break;");
+        if (structural) {
+            line("case OBJECT:");
+            line("case ARRAY: " + raw + " = parser.readRaw(org.sjf4j.NodeConfig.EXACT_NUMBERS); break;");
+        } else {
+            line("case OBJECT: parser.skip(); " + raw + " = java.util.Collections.emptyMap(); break;");
+            line("case ARRAY: parser.skip(); " + raw + " = java.util.Collections.emptyList(); break;");
+        }
         line("default: throw new IllegalStateException(\"Unexpected JSON member token\");");
         close();
+    }
+
+    private void observedMember(InputSchemaPlan ordinary, List<SchemaCheck.PropertyCheck> tests,
+                                Map<SchemaCheck.PropertyCheck, String> outcomes) {
+        String raw = locals.newName("member");
+        line("Object " + raw + ";");
+        readObserved(raw, false);
         if (ordinary != null) append(nodes.emitRoot(ordinary.check, SchemaValue.dynamic(), raw, strict, failure));
         for (SchemaCheck.PropertyCheck test : tests) {
             String flag = outcomes.get(test);

@@ -94,9 +94,10 @@ final class InputSchemaPlan {
             }
         }
         if (!arrays.isEmpty()) planArray(uri);
-        // A watched member shares one scalar read with its ordinary checks.
-        // Competing value-bearing patterns and structural siblings retain the
-        // original local materialization boundary.
+        // A watched member shares a single read with its ordinary checks.
+        // Deferred structural assertions need only the member value, not its
+        // containing object. Competing ordinary structural/pattern selectors
+        // retain their original boundary.
         for (ObjectPredicate predicate : predicates) {
             for (SchemaCheck.PropertyCheck property : predicate.values) {
                 InputSchemaPlan ordinary = observedMember(property.name);
@@ -105,6 +106,9 @@ final class InputSchemaPlan {
                     buffer(null, uri, "conditional member " + property.name);
                     return;
                 }
+                if (!ObjectPredicate.scalar(property.check, true) && obstacle == null)
+                    obstacle = "conditional member at " + SchemaCompiler.keywordUri(uri,
+                            "properties/" + property.name.replace("~", "~0").replace("/", "~1"));
             }
         }
     }
@@ -346,15 +350,21 @@ final class InputSchemaPlan {
 
     private boolean usablePredicate(ObjectPredicate predicate) {
         // A custom regex engine can reject a match at runtime. Do not eagerly
-        // probe names from an unselected branch with such an engine.
-        return predicate != null && (patternPresence || predicate.patterns.isEmpty());
+        // probe names or widen deferred value boundaries with such an engine.
+        return predicate != null && (patternPresence || predicate.patterns.isEmpty()
+                && predicate.closed.stream().allMatch(object -> object.patternProperties.isEmpty())
+                && predicate.values.stream().allMatch(property -> ObjectPredicate.scalar(property.check)));
     }
 
     private void collect(SchemaCheck part, String uri) {
         if (materialize) return;
         if (booleanMethod && ObjectPredicate.applicator(part)) {
             ObjectPredicate predicate = ObjectPredicate.of(part, true);
-            if (usablePredicate(predicate)) {
+            // Conjunctive structural checks already have a direct consuming
+            // plan. Only alternatives/guards need deferred branch results.
+            if (usablePredicate(predicate) && (part.kind != SchemaCheck.Kind.ALL_OF
+                    || predicate.closed.isEmpty() && predicate.values.stream()
+                    .allMatch(property -> ObjectPredicate.scalar(property.check)))) {
                 predicates.add(predicate);
                 return;
             }
