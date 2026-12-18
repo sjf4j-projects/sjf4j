@@ -50,7 +50,7 @@ if [[ "$GROUP" == "all" ]]; then
     echo "=== Schema $PROFILE / $group ==="
     SCHEMA_SKIP_BUILD=1 bash "$0" "$PROFILE" "$group" "$OUT_ROOT/$group"
   done
-  echo "Schema $PROFILE / all: all 10 JMH cases passed."
+  echo "Schema $PROFILE / all: all 12 JMH cases passed."
   exit 0
 fi
 
@@ -63,17 +63,17 @@ if [[ -z "$JAR" ]]; then
   exit 1
 fi
 
-# Keep the JMH workload tightly scoped to the 10 agreed Creek methods.
+# Keep the JMH workload tightly scoped to the 12 agreed Creek methods.
 # Other methods in CreekSchemaBenchmark remain available for local profiling.
 BASE='org.sjf4j.testbench.schema.CreekSchemaBenchmark.'
 case "$GROUP" in
   validation)
-    METHODS='(pojo_isValid_runtime|pojo_isValid_compiled|map_isValid_runtime|map_isValid_compiled|jsonNode_isValid_runtime|jsonNode_isValid_networknt)'
-    EXPECTED=6
+    METHODS='(pojo_isValid_runtime|pojo_isValid_compiled|map_isValid_runtime|map_isValid_compiled|jsonNode_isValid_runtime|jsonNode_isValid_networknt|jsonDocument_isValid_corvus)'
+    EXPECTED=7
     ;;
   roundtrip)
-    METHODS='(roundtrip_jackson|roundtrip_compiled|roundtrip_isValid_runtime|roundtrip_isValid_compiled)'
-    EXPECTED=4
+    METHODS='(roundtrip_jackson|roundtrip_compiled|roundtrip_isValid_networknt|roundtrip_isValid_corvus|roundtrip_isValid_compiled)'
+    EXPECTED=5
     ;;
 esac
 
@@ -137,9 +137,9 @@ path, expected, profile, group = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys
 methods = {
     "validation": {"pojo_isValid_runtime", "pojo_isValid_compiled",
                    "map_isValid_runtime", "map_isValid_compiled",
-                   "jsonNode_isValid_runtime", "jsonNode_isValid_networknt"},
+                   "jsonNode_isValid_runtime", "jsonNode_isValid_networknt", "jsonDocument_isValid_corvus"},
     "roundtrip": {"roundtrip_jackson", "roundtrip_compiled",
-                  "roundtrip_isValid_runtime", "roundtrip_isValid_compiled"},
+                  "roundtrip_isValid_networknt", "roundtrip_isValid_corvus", "roundtrip_isValid_compiled"},
 }[group]
 with open(path, encoding="utf-8") as source:
     rows = json.load(source)
