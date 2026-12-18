@@ -721,6 +721,95 @@ class InputValidatorProcessorTest {
     }
 
     @Test
+    void prunesImpossibleObjectApplicatorBranchesBeforeStreamingPlanning() throws Exception {
+        for (String keyword : new String[]{"anyOf", "oneOf"}) {
+            String choice = """
+                    {"type":"object","properties":{"blocked":false},
+                     "$defs":{"dead":{"required":["blocked"],"properties":{"discardedMarker":{"type":"object"}}}},
+                     "%s":[{"$ref":"#/$defs/dead"},
+                           {"required":["payload"],"properties":{"payload":{"type":"object","required":["id"]}}}]}
+                    """.formatted(keyword);
+            try (Fixture f = compile(false, schema(choice) + "boolean valid(@Input String s);"
+                    + schema(choice) + "boolean node(Object value);")) {
+                assertFalse(f.source.contains("readRaw("), f.source);
+                assertFalse(f.source.contains("discardedMarker"), f.source);
+                assertObjectChoiceMatchesRuntime(f, choice, "{\"payload\":{\"id\":null}}",
+                        "{\"payload\":{}}", "{\"payload\":{\"id\":1},\"blocked\":null}",
+                        "{}", "null", "[]");
+            }
+        }
+    }
+
+    @Test
+    void keepsOverlappingSurvivorsAndNonObjectCandidates() throws Exception {
+        String choice = """
+                {"type":"object","required":["a"],"properties":{"a":true,"b":true},
+                 "additionalProperties":false,
+                 "oneOf":[
+                   {"required":["a"],"properties":{"a":{"type":"integer"}}},
+                   {"required":["a"],"properties":{"a":{"minimum":1}}},
+                   {"required":["discardedName"]},
+                   {"properties":{"a":false}}]}
+                """;
+        try (Fixture f = compile(false, schema(choice) + "boolean valid(@Input String s);"
+                + schema(choice) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("discardedName"), f.source);
+            assertObjectChoiceMatchesRuntime(f, choice, "{\"a\":0}", "{\"a\":1}",
+                    "{\"a\":1.5}", "{\"a\":null}", "{\"a\":1,\"discardedName\":0}", "{}", "null");
+        }
+        // The conflicting property constraints do not forbid successful
+        // scalar candidates when neither schema requires an object.
+        String nonObject = """
+                {"properties":{"a":false},"anyOf":[{"required":["a"]},{"required":["b"]}]}
+                """;
+        try (Fixture f = compile(false, schema(nonObject) + "boolean valid(@Input String s);"
+                + schema(nonObject) + "boolean node(Object value);")) {
+            assertObjectChoiceMatchesRuntime(f, nonObject, "{\"a\":null}", "{\"b\":null}", "{}", "null", "[]");
+        }
+    }
+
+    @Test
+    void mutuallyExclusiveObjectBranchesShortCircuitOneOf() throws Exception {
+        String choice = """
+                {"oneOf":[
+                  {"type":"object","required":["a"],"properties":{"a":{"type":"object","required":["id"]}},
+                   "additionalProperties":false},
+                  {"type":"object","required":["b"],"properties":{"b":{"type":"object","required":["id"]}},
+                   "additionalProperties":false}]}
+                """;
+        try (Fixture f = compile(true, schema(choice) + "boolean valid(@Input String s);"
+                + schema(choice) + "boolean node(Object value);")) {
+            assertFalse(f.source.contains("matchCount"), f.source);
+            assertObjectChoiceMatchesRuntime(f, choice, "{\"a\":{\"id\":1}}", "{\"b\":{\"id\":null}}",
+                    "{\"a\":{}}", "{\"a\":{\"id\":1},\"b\":{\"id\":1}}", "{}", "null", "[]");
+        }
+        // Without an explicit object constraint both branches accept scalars.
+        // With an overlapping pattern the closed scope cannot exclude b.
+        for (String overlapping : new String[]{
+                choice.replace("\"type\":\"object\",\"required\"", "\"required\""),
+                choice.replace("\"additionalProperties\":false",
+                        "\"patternProperties\":{\"^[ab]$\":true},\"additionalProperties\":false")}) {
+            try (Fixture f = compile(true, schema(overlapping) + "boolean valid(@Input String s);"
+                    + schema(overlapping) + "boolean node(Object value);")) {
+                assertTrue(f.source.contains("matchCount"), f.source);
+                assertObjectChoiceMatchesRuntime(f, overlapping, "{\"a\":{\"id\":1}}",
+                        "{\"a\":{\"id\":1},\"b\":{\"id\":1}}", "{}", "null", "[]");
+            }
+        }
+    }
+
+    private static void assertObjectChoiceMatchesRuntime(Fixture f, String schema, String... instances)
+            throws Exception {
+        org.sjf4j.schema.SchemaPlan runtime = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+        for (String json : instances) {
+            Object value = org.sjf4j.schema.SchemaSupport.readJsonValue(json);
+            boolean expected = runtime.isValid(value);
+            assertEquals(expected, f.valid(json), json);
+            assertEquals(expected, f.<Boolean>call("node", Object.class, value), json);
+        }
+    }
+
+    @Test
     void nameDrivenDependenciesSharePresenceStateWithOrdinaryProperties() throws Exception {
         String schema = """
                 {"type":"object","properties":{
