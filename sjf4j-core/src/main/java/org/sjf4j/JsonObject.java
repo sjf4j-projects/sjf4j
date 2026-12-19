@@ -141,8 +141,8 @@ public class JsonObject extends JsonContainer {
         int hash = dynamicMembers == null ? 0 : dynamicMembers.hashCode();
         if (pi != null) {
             for (PropertyInfo propertyInfo : pi.gettableProperties){
-                hash += Objects.hashCode(propertyInfo.name) ^
-                        Objects.hashCode(propertyInfo.invokeGetter(this));
+                Object value = propertyInfo.invokeGetter(this);
+                if (propertyInfo.isPresent(value)) hash += Objects.hashCode(propertyInfo.name) ^ Objects.hashCode(value);
             }
         }
         return hash;
@@ -178,7 +178,7 @@ public class JsonObject extends JsonContainer {
      * Returns the number of gettable declared properties and dynamic members.
      */
     public int size() {
-        return (pi == null ? 0 : pi.gettableProperties.length) +
+        return (pi == null ? 0 : pi.memberCount(this)) +
                 (dynamicMembers == null ? 0 : dynamicMembers.size());
     }
 
@@ -196,7 +196,7 @@ public class JsonObject extends JsonContainer {
         if (key == null) return false;
         if (pi != null) {
             PropertyInfo propertyInfo = pi.getPropertyNoAlias(key);
-            if (propertyInfo != null && propertyInfo.gettable) return true;
+            if (propertyInfo != null && propertyInfo.gettable) return propertyInfo.isPresentIn(this);
         }
         return dynamicMembers != null && dynamicMembers.containsKey(key);
     }
@@ -221,7 +221,7 @@ public class JsonObject extends JsonContainer {
             return dynamicMembers == null ? Collections.emptySet() : dynamicMembers.keySet();
         }
 
-        if (dynamicMembers == null) {
+        if (dynamicMembers == null && pi.optionalProperties.length == 0) {
             return pi.gettablePropertyNameSet();
         }
 
@@ -230,20 +230,20 @@ public class JsonObject extends JsonContainer {
             @Override
             public Iterator<String> iterator() {
                 return new Iterator<String>() {
-                    private int propertyIndex;
+                    private final Iterator<String> declared = pi.memberNameIterator(JsonObject.this);
                     private final Iterator<String> dynamicIterator = dynamicMembers == null
                             ? Collections.<String>emptySet().iterator()
                             : dynamicMembers.keySet().iterator();
 
                     @Override
                     public boolean hasNext() {
-                        return propertyIndex < pi.gettableProperties.length || dynamicIterator.hasNext();
+                        return declared.hasNext() || dynamicIterator.hasNext();
                     }
 
                     @Override
                     public String next() {
-                        if (propertyIndex < pi.gettableProperties.length) {
-                            return pi.gettableProperties[propertyIndex++].name;
+                        if (declared.hasNext()) {
+                            return declared.next();
                         }
                         return dynamicIterator.next();
                     }
@@ -252,7 +252,7 @@ public class JsonObject extends JsonContainer {
 
             @Override
             public int size() {
-                return pi.gettableProperties.length + (dynamicMembers == null ? 0 : dynamicMembers.size());
+                return pi.memberCount(JsonObject.this) + (dynamicMembers == null ? 0 : dynamicMembers.size());
             }
 
             @Override
@@ -279,22 +279,20 @@ public class JsonObject extends JsonContainer {
             @Override
             public Iterator<Map.Entry<String, Object>> iterator() {
                 return new Iterator<Map.Entry<String, Object>>() {
-                    private int propertyIndex;
+                    private final Iterator<Map.Entry<String, Object>> declared = pi.memberIterator(JsonObject.this);
                     private final Iterator<Map.Entry<String, Object>> dynamicIterator = dynamicMembers == null
                             ? Collections.<Map.Entry<String, Object>>emptySet().iterator()
                             : dynamicMembers.entrySet().iterator();
 
                     @Override
                     public boolean hasNext() {
-                        return propertyIndex < pi.gettableProperties.length || dynamicIterator.hasNext();
+                        return declared.hasNext() || dynamicIterator.hasNext();
                     }
 
                     @Override
                     public Map.Entry<String, Object> next() {
-                        if (propertyIndex < pi.gettableProperties.length) {
-                            PropertyInfo property = pi.gettableProperties[propertyIndex++];
-                            return new AbstractMap.SimpleImmutableEntry<>(property.name,
-                                    property.invokeGetter(JsonObject.this));
+                        if (declared.hasNext()) {
+                            return declared.next();
                         }
                         return dynamicIterator.next();
                     }
@@ -303,7 +301,7 @@ public class JsonObject extends JsonContainer {
 
             @Override
             public int size() {
-                return pi.gettableProperties.length + (dynamicMembers == null ? 0 : dynamicMembers.size());
+                return pi.memberCount(JsonObject.this) + (dynamicMembers == null ? 0 : dynamicMembers.size());
             }
         };
     }
@@ -315,7 +313,8 @@ public class JsonObject extends JsonContainer {
         Asserts.notNull(visitor, "visitor");
         if (pi != null) {
             for (PropertyInfo propertyInfo : pi.gettableProperties){
-                visitor.accept(propertyInfo.name, propertyInfo.invokeGetter(this));
+                Object value = propertyInfo.invokeGetter(this);
+                if (propertyInfo.isPresent(value)) visitor.accept(propertyInfo.name, value);
             }
         }
         if (dynamicMembers != null) {
@@ -332,7 +331,8 @@ public class JsonObject extends JsonContainer {
         Asserts.notNull(predicate, "predicate");
         if (pi != null) {
             for (PropertyInfo propertyInfo : pi.gettableProperties){
-                if (predicate.test(propertyInfo.name, propertyInfo.invokeGetter(this))) {
+                Object value = propertyInfo.invokeGetter(this);
+                if (propertyInfo.isPresent(value) && predicate.test(propertyInfo.name, value)) {
                     return true;
                 }
             }
@@ -362,9 +362,10 @@ public class JsonObject extends JsonContainer {
                     continue;
                 }
                 Object oldValue = propertyInfo.invokeGetter(this);
+                if (!propertyInfo.isPresent(oldValue)) continue;
                 Object newValue = mapper.apply(propertyInfo.name, oldValue);
                 if (newValue != oldValue) {
-                    propertyInfo.invokeSetter(this, newValue);
+                    propertyInfo.writeMember(this, newValue);
                     changed = true;
                 }
             }
@@ -391,7 +392,8 @@ public class JsonObject extends JsonContainer {
         Map<String, Object> merged = new LinkedHashMap<>();
         if (pi != null) {
             for (PropertyInfo propertyInfo : pi.gettableProperties){
-                merged.put(propertyInfo.name, propertyInfo.invokeGetter(this));
+                Object value = propertyInfo.invokeGetter(this);
+                if (propertyInfo.isPresent(value)) merged.put(propertyInfo.name, value);
             }
         }
         if (dynamicMembers != null) {
@@ -1027,7 +1029,7 @@ public class JsonObject extends JsonContainer {
             PropertyInfo fi = pi.getPropertyNoAlias(key);
             if (fi != null) {
                 if (fi.settable) {
-                    fi.invokeSetter(this, object);
+                    fi.writeMember(this, object);
                     return null;
                 }
                 throw new NodeException("property '" + key + "' is not settable");
@@ -1085,7 +1087,13 @@ public class JsonObject extends JsonContainer {
      */
     public Object remove(String key) {
         Asserts.notNull(key, "key");
-        if (pi != null && pi.getPropertyNoAlias(key) != null) {
+        PropertyInfo property = pi == null ? null : pi.getPropertyNoAlias(key);
+        if (property != null) {
+            if (property.optionalKind != null && property.settable) {
+                Object previous = property.gettable ? property.invokeGetter(this) : null;
+                property.invokeSetter(this, null);
+                return previous;
+            }
             throw new NodeException("cannot remove declared property '" + key + "' from JOJO '" +
                     getClass().getName() + "'; only dynamic members are removable");
         }
@@ -1100,10 +1108,18 @@ public class JsonObject extends JsonContainer {
      */
     public boolean removeIf(Predicate<Map.Entry<String, Object>> filter) {
         Asserts.notNull(filter, "filter");
-        if (dynamicMembers != null) {
-            return dynamicMembers.entrySet().removeIf(filter);
+        boolean changed = false;
+        if (pi != null) {
+            for (PropertyInfo property : pi.optionalProperties) {
+                if (!property.settable) continue;
+                Object value = property.invokeGetter(this);
+                if (value != null && filter.test(new AbstractMap.SimpleImmutableEntry<>(property.name, value))) {
+                    property.invokeSetter(this, null);
+                    changed = true;
+                }
+            }
         }
-        return false;
+        return (dynamicMembers != null && dynamicMembers.entrySet().removeIf(filter)) || changed;
     }
 
     /**

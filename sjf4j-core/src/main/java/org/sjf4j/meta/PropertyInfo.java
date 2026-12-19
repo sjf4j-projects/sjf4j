@@ -1,6 +1,8 @@
 package org.sjf4j.meta;
 
 import org.sjf4j.binding.PropertyParser;
+import org.sjf4j.NodeKind;
+import org.sjf4j.util.Optionals;
 import org.sjf4j.util.Asserts;
 import org.sjf4j.util.Invokers;
 import org.sjf4j.util.Types;
@@ -29,6 +31,7 @@ public final class PropertyInfo {
     public final Type type;
     public final boolean genericDependent;
     public final Class<?> boxed;
+    public final NodeKind optionalKind;
     /** Lazily resolved declared type metadata, when runtime registration is useful. */
     public final LazyTypeInfo typeInfo;
 
@@ -69,6 +72,7 @@ public final class PropertyInfo {
         this.type = type;
         this.genericDependent = genericDependent;
         this.boxed = boxed;
+        this.optionalKind = Optionals.kindOf(boxed);
         this.typeInfo = genericDependent ? null : LazyTypeInfo.of(boxed);
 
         Type contentType = null;
@@ -102,6 +106,21 @@ public final class PropertyInfo {
 
         this.parser = PropertyParser.create(name, type, boxed, genericDependent, explicitOneOfInfo,
                 setterHandle, setterLambda, valueInfo, contentType, contentBoxed, typeInfo, contentTypeInfo, lookup);
+    }
+
+    /** Tests member presence using an already-read physical value. */
+    public boolean isPresent(Object value) {
+        return value != null || optionalKind == null;
+    }
+
+    /** Tests readable member presence without reading ordinary properties. */
+    public boolean isPresentIn(Object receiver) {
+        return gettable && (optionalKind == null || invokeGetter(receiver) != null);
+    }
+
+    /** Writes a present member, preserving explicit null for Optional declarations. */
+    public void writeMember(Object receiver, Object value) {
+        invokeSetter(receiver, value == null && optionalKind != null ? Optionals.wrap(null, optionalKind) : value);
     }
 
     /**

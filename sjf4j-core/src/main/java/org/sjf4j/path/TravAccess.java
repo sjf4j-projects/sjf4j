@@ -94,7 +94,8 @@ public final class TravAccess extends NodeWalker.Access {
             info.externalNode.forEachObject(container, consumer);
         } else {
             for (PropertyInfo propertyInfo : info.pojoInfo.gettableProperties) {
-                consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(container));
+                Object value = propertyInfo.invokeGetter(container);
+                if (propertyInfo.isPresent(value)) consumer.accept(propertyInfo.name, value);
             }
         }
     }
@@ -130,7 +131,7 @@ public final class TravAccess extends NodeWalker.Access {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
             if (property != null && property.gettable) {
                 node = property.invokeGetter(container);
-                present = true;
+                present = property.isPresent(node);
             } else if (ti.pojoInfo.isJojo) {
                 JsonObject jo = (JsonObject) container;
                 node = jo.getNode(key);

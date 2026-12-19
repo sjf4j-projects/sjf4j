@@ -87,7 +87,8 @@ public final class NodeWalker {
         }
         if (ti.pojoInfo != null) {
             for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
-                consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(node));
+                Object value = propertyInfo.invokeGetter(node);
+                if (propertyInfo.isPresent(value)) consumer.accept(propertyInfo.name, value);
             }
             return;
         }
@@ -126,7 +127,7 @@ public final class NodeWalker {
         if (ti.pojoInfo != null) {
             for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
                 Object value = propertyInfo.invokeGetter(node);
-                if (predicate.test(propertyInfo.name, value)) {
+                if (propertyInfo.isPresent(value) && predicate.test(propertyInfo.name, value)) {
                     return true;
                 }
             }
@@ -177,9 +178,10 @@ public final class NodeWalker {
             for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
                 if (!propertyInfo.settable) continue;
                 Object oldValue = propertyInfo.invokeGetter(node);
+                if (!propertyInfo.isPresent(oldValue)) continue;
                 Object newValue = replacer.apply(propertyInfo.name, oldValue);
                 if (oldValue != newValue) {
-                    propertyInfo.invokeSetter(node, newValue);
+                    propertyInfo.writeMember(node, newValue);
                     changed = true;
                 }
             }
@@ -220,7 +222,16 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
-            return false;
+            boolean changed = false;
+            for (PropertyInfo property : ti.pojoInfo.optionalProperties) {
+                if (!property.settable) continue;
+                Object value = property.invokeGetter(node);
+                if (value != null && predicate.test(property.name, value)) {
+                    property.invokeSetter(node, null);
+                    changed = true;
+                }
+            }
+            return changed;
         }
         if (ti.optionalKind != null) {
             return removeIfInObject(Optionals.unwrap(node, ti.optionalKind), predicate);
@@ -353,7 +364,7 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
-            return ti.pojoInfo.gettableProperties.length;
+            return ti.pojoInfo.memberCount(node);
         }
         if (ti.optionalKind != null) {
             return sizeInObject(Optionals.unwrap(node, ti.optionalKind));
@@ -416,28 +427,16 @@ public final class NodeWalker {
         if (ti.pojoInfo != null) {
             PojoInfo pi = ti.pojoInfo;
             if (pi.gettableProperties.length == 0) return Collections.emptySet();
+            if (pi.optionalProperties.length == 0) return pi.gettablePropertyNameSet();
             return new AbstractSet<String>() {
                 @Override
                 public Iterator<String> iterator() {
-                    return new Iterator<String>() {
-                        private int index;
-
-                        @Override
-                        public boolean hasNext() {
-                            return index < pi.gettableProperties.length;
-                        }
-
-                        @Override
-                        public String next() {
-                            if (!hasNext()) throw new NoSuchElementException();
-                            return pi.gettableProperties[index++].name;
-                        }
-                    };
+                    return pi.memberNameIterator(node);
                 }
 
                 @Override
                 public int size() {
-                    return pi.gettableProperties.length;
+                    return pi.memberCount(node);
                 }
 
                 @Override
@@ -447,7 +446,7 @@ public final class NodeWalker {
                     }
 
                     PropertyInfo property = pi.getPropertyNoAlias((String) key);
-                    return property != null && property.gettable;
+                    return property != null && property.isPresentIn(node);
                 }
             };
 
@@ -489,26 +488,12 @@ public final class NodeWalker {
             return new AbstractSet<Map.Entry<String, Object>>() {
                 @Override
                 public Iterator<Map.Entry<String, Object>> iterator() {
-                    return new Iterator<Map.Entry<String, Object>>() {
-                        private int index;
-                        @Override
-                        public boolean hasNext() {
-                            return index < pi.gettableProperties.length;
-                        }
-                        @Override
-                        public Map.Entry<String, Object> next() {
-                            if (!hasNext()) {
-                                throw new NoSuchElementException();
-                            }
-                            PropertyInfo propertyInfo = pi.gettableProperties[index++];
-                            return new AbstractMap.SimpleImmutableEntry<>(propertyInfo.name, propertyInfo.invokeGetter(node));
-                        }
-                    };
+                    return pi.memberIterator(node);
                 }
 
                 @Override
                 public int size() {
-                    return pi.gettableProperties.length;
+                    return pi.memberCount(node);
                 }
             };
         }
@@ -581,7 +566,7 @@ public final class NodeWalker {
         }
         if (ti.pojoInfo != null) {
             PropertyInfo propertyInfo = ti.pojoInfo.getPropertyNoAlias(key);
-            return propertyInfo != null && propertyInfo.gettable;
+            return propertyInfo != null && propertyInfo.isPresentIn(node);
         }
         if (ti.optionalKind != null) {
             return containsInObject(Optionals.unwrap(node, ti.optionalKind), key);
@@ -733,6 +718,7 @@ public final class NodeWalker {
                 PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
                 if (property != null && property.gettable) {
                     value = property.invokeGetter(node);
+                    if (!property.isPresent(value)) return null;
                     if (out != null) out.present = true;
                     return NodeMapper.toValueRaw(value, property.valueInfo, out, config);
                 }
@@ -956,7 +942,7 @@ public final class NodeWalker {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
             if (property != null && property.gettable) {
                 out.node = property.invokeGetter(node);
-                out.present = true;
+                out.present = property.isPresent(out.node);
             } else if (ti.pojoInfo.isJojo) {
                 JsonObject jo = (JsonObject) node;
                 out.node = jo.getNode(key);
@@ -1357,7 +1343,7 @@ public final class NodeWalker {
             PropertyInfo fi = ti.pojoInfo.getPropertyNoAlias(key);
             if (fi != null) {
                 if (fi.settable) {
-                    fi.invokeSetter(node, value);
+                    fi.writeMember(node, value);
                     return null;
                 }
                 throw new NodeException("property '" + key + "' is not settable");
@@ -1398,6 +1384,12 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
+            PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
+            if (property != null && property.optionalKind != null && property.settable) {
+                Object previous = property.gettable ? property.invokeGetter(node) : null;
+                property.invokeSetter(node, null);
+                return previous;
+            }
             throw new NodeException("cannot remove field '" + key + "' from POJO '" +
                     node.getClass().getName() + "'");
         }
@@ -2106,9 +2098,10 @@ public final class NodeWalker {
             sb.append("@").append(rawClazz.getSimpleName()).append("{");
             int idx = 0;
             for (PropertyInfo propertyInfo : pi.gettableProperties) {
+                Object v = propertyInfo.invokeGetter(node);
+                if (!propertyInfo.isPresent(v)) continue;
                 if (idx++ > 0) sb.append(", ");
                 sb.append("*").append(propertyInfo.name).append("=");
-                Object v = propertyInfo.invokeGetter(node);
                 _inspect(v, sb, shapeOnly, config);
             }
             sb.append("}");

@@ -10,6 +10,8 @@ import org.sjf4j.binding.PropertyParser;
 import org.sjf4j.binding.PropertyGenerator;
 
 import java.util.AbstractSet;
+import java.util.AbstractMap;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -40,6 +42,7 @@ public final class PojoInfo {
     public final PropertyParser[] propertyParsers;
 
     public final PropertyInfo[] gettableProperties;
+    public final PropertyInfo[] optionalProperties;
     public final PropertyGenerator[] propertyGenerators;
 
     /** Returns the constructor metadata required by object-creating operations. */
@@ -85,6 +88,8 @@ public final class PojoInfo {
         this.hasParentScopeOneOf = hasParentScopeOneOf;
         this.propertyLookup = propertyLookup;
         this.gettableProperties = gettableProperties;
+        this.optionalProperties = Arrays.stream(gettableProperties)
+                .filter(property -> property.optionalKind != null).toArray(PropertyInfo[]::new);
         this.settableProperties = settableProperties;
         this.propertyParsers = propertyParsers;
         this.propertyGenerators = propertyGenerators;
@@ -119,6 +124,68 @@ public final class PojoInfo {
         }
     }
 
+
+    /** Counts present declared members; ordinary properties need no getter calls. */
+    public int memberCount(Object receiver) {
+        int count = gettableProperties.length;
+        for (PropertyInfo property : optionalProperties) {
+            if (property.invokeGetter(receiver) == null) count--;
+        }
+        return count;
+    }
+
+    /** Iterates present declared members in declaration order. */
+    public Iterator<Map.Entry<String, Object>> memberIterator(Object receiver) {
+        return new Iterator<Map.Entry<String, Object>>() {
+            private int index;
+            private Map.Entry<String, Object> next;
+
+            @Override
+            public boolean hasNext() {
+                while (next == null && index < gettableProperties.length) {
+                    PropertyInfo property = gettableProperties[index++];
+                    Object value = property.invokeGetter(receiver);
+                    if (property.isPresent(value)) {
+                        next = new AbstractMap.SimpleImmutableEntry<>(property.name, value);
+                    }
+                }
+                return next != null;
+            }
+
+            @Override
+            public Map.Entry<String, Object> next() {
+                if (!hasNext()) throw new NoSuchElementException();
+                Map.Entry<String, Object> result = next;
+                next = null;
+                return result;
+            }
+        };
+    }
+
+    /** Iterates present names without reading ordinary property values. */
+    public Iterator<String> memberNameIterator(Object receiver) {
+        return new Iterator<String>() {
+            private int index;
+            private String next;
+
+            @Override
+            public boolean hasNext() {
+                while (next == null && index < gettableProperties.length) {
+                    PropertyInfo property = gettableProperties[index++];
+                    if (property.isPresentIn(receiver)) next = property.name;
+                }
+                return next != null;
+            }
+
+            @Override
+            public String next() {
+                if (!hasNext()) throw new NoSuchElementException();
+                String result = next;
+                next = null;
+                return result;
+            }
+        };
+    }
 
     /**
      * Returns a read-only key view of declared gettable property names.
