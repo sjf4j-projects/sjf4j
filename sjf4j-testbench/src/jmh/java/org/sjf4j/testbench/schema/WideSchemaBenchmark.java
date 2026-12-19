@@ -2,6 +2,7 @@ package org.sjf4j.testbench.schema;
 
 import org.openjdk.jmh.annotations.*;
 import org.sjf4j.annotation.schema.*;
+import org.sjf4j.CompiledInstances;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
@@ -23,7 +24,7 @@ public class WideSchemaBenchmark {
 
     @Setup
     public void setup() {
-        checks = new Checks_Impl();
+        checks = CompiledInstances.create(Checks.class);
         Map<String, Object> child = new LinkedHashMap<>();
         for (int i = 0; i < 32; i++) child.put("p" + i, "value");
         wide = Map.of("child", child, "items", List.of(child, child, child, child));
