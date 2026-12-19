@@ -922,8 +922,12 @@ class NodeWalkerTest {
         assertTrue(NodeWalker.replaceAllInObject(owner, (key, child) ->
                 key.equals("number") ? OptionalInt.empty() : child));
         assertFalse(bean.number.isPresent());
+        assertEquals(OptionalInt.empty(), NodeWalker.removeInObject(owner, "number"));
+        assertNull(bean.number);
+        NodeWalker.putInObject(owner, "number", replacement);
+        assertTrue(NodeWalker.removeIfInObject(owner, (key, child) -> true));
+        assertNull(bean.number);
         assertFalse(NodeWalker.removeIfInObject(owner, (key, child) -> true));
-        assertThrows(NodeException.class, () -> NodeWalker.removeInObject(owner, "number"));
     }
 
     @Test
