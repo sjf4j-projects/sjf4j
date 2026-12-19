@@ -58,13 +58,7 @@ jobs:
           JAR=$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)
           test -n "$JAR"
           grep -q WIDE_CONTAINER_THRESHOLD "$EMITTER"
-          java -jar "$JAR" 'AnsibleMetaSchemaBenchmark.map_isValid_compiled
-        if: always()
-        with:
-          name: ansible-meta-schema-results
-          path: results/
-          if-no-files-found: warn
- -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/split.json | tee results/split.log
+          java -jar "$JAR" 'AnsibleMetaSchemaBenchmark.map_isValid_compiled$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/split.json | tee results/split.log
           python3 - "$EMITTER" <<'PY'
           import pathlib, sys
           p = pathlib.Path(sys.argv[1])
@@ -76,13 +70,7 @@ jobs:
           p.write_text(s)
           PY
           ./gradlew :sjf4j-testbench:jmhJar
-          java -jar "$JAR" 'AnsibleMetaSchemaBenchmark.map_isValid_compiled
-        if: always()
-        with:
-          name: ansible-meta-schema-results
-          path: results/
-          if-no-files-found: warn
- -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/inline.json | tee results/inline.log
+          java -jar "$JAR" 'AnsibleMetaSchemaBenchmark.map_isValid_compiled$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/inline.json | tee results/inline.log
           git restore -- "$EMITTER"
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, statistics
