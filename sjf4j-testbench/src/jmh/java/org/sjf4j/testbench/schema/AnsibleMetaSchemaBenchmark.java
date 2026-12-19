@@ -72,12 +72,16 @@ public class AnsibleMetaSchemaBenchmark {
     public interface Checks {
         @ValidJsonSchema(ref = SCHEMA)
         boolean isValid(Meta value);
+    }
 
+    @CompiledValidator
+    public interface RawChecks {
         @ValidJsonSchema(ref = SCHEMA)
         boolean isValid(Map<String, Object> value);
     }
 
     private Checks compiled;
+    private RawChecks rawCompiled;
     private SchemaPlan runtime;
     private Validator corvus;
     private com.networknt.schema.Schema networknt;
@@ -100,6 +104,7 @@ public class AnsibleMetaSchemaBenchmark {
         }
         runtime = JsonSchema.fromJson(schema).formulate();
         compiled = CompiledInstances.create(Checks.class);
+        rawCompiled = CompiledInstances.create(RawChecks.class);
         corvus = Validator.compile(schema);
         networknt = com.networknt.schema.SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_7)
                 .getSchema(JACKSON.readTree(schema));
@@ -131,7 +136,7 @@ public class AnsibleMetaSchemaBenchmark {
                 }
                 JsonDocument document = JsonDocument.parse(bytes);
                 if (!runtime.isValid(pojo, false) || !runtime.isValid(map, false)
-                        || !compiled.isValid(pojo) || !compiled.isValid(map)
+                        || !compiled.isValid(pojo) || !rawCompiled.isValid(map)
                         || !networknt.validate(tree, OutputFormat.BOOLEAN) || !corvus.isValid(document)) {
                     throw new IllegalStateException("Invalid fixture #" + pojos.size());
                 }
@@ -172,7 +177,7 @@ public class AnsibleMetaSchemaBenchmark {
     @Benchmark
     public boolean map_isValid_compiled() {
         boolean valid = true;
-        for (Map<String, Object> value : maps) valid &= compiled.isValid(value);
+        for (Map<String, Object> value : maps) valid &= rawCompiled.isValid(value);
         return valid;
     }
 
