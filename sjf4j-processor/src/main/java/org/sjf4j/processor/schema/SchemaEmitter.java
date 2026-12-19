@@ -942,6 +942,9 @@ final class SchemaEmitter {
         if (branches.size() < 3 || value.externalAdapter != null
                 || (value.shape != SchemaValue.Shape.DYNAMIC && value.shape != SchemaValue.Shape.OBJECT
                     && value.shape != SchemaValue.Shape.OTHER)) return false;
+        String subjectType = value.type == null ? "java.lang.Object" : value.type.toString();
+        boolean declaredMap = subjectType.equals("java.util.Map") || subjectType.startsWith("java.util.Map<");
+        if (!declaredMap && !subjectType.equals("java.lang.Object")) return false;
         List<Map<String, String>> candidates = new ArrayList<>();
         List<SchemaCheck> active = new ArrayList<>();
         for (SchemaCheck branch : branches) {
@@ -977,9 +980,9 @@ final class SchemaEmitter {
         lines.add("boolean " + dispatched + " = false;");
         // Plain Map members need neither shape classification nor an Access
         // probe. Other representations retain the original branch predicates.
-        lines.add("if ((Object) " + expression + " instanceof java.util.Map) {");
-        lines.add("    Object " + raw + " = ((java.util.Map<?, ?>) (Object) " + expression + ").get("
-                + literal(key) + ");");
+        lines.add("if (" + expression + (declaredMap ? " != null" : " instanceof java.util.Map") + ") {");
+        String map = declaredMap ? expression : "((java.util.Map<?, ?>) " + expression + ")";
+        lines.add("    Object " + raw + " = " + map + ".get(" + literal(key) + ");");
         lines.add("    if (" + raw + " instanceof String) {");
         lines.add("        String " + tag + " = (String) " + raw + ";");
         lines.add("        " + dispatched + " = true;");
