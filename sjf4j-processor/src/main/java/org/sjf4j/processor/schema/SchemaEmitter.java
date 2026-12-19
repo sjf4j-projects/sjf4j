@@ -271,6 +271,22 @@ final class SchemaEmitter {
         List<String> statements = new ArrayList<String>();
         String adapter = owner == null ? null : owner.externalAdapter;
         String count = objectSize(check, adapter, variable);
+        Map<String, String> presence = new LinkedHashMap<>();
+        for (Map.Entry<String, org.sjf4j.processor.property.PropertyAccess> entry : check.nullablePresence.entrySet()) {
+            String present = locals.newName("present");
+            statements.add("boolean " + present + " = "
+                    + NodeReadEmitter.property(entry.getValue(), variable) + " != null;");
+            presence.put(entry.getKey(), present);
+            count += " - (" + present + " ? 0 : 1)";
+        }
+        count = "(" + count + ")";
+        if (!check.dynamic) {
+            for (SchemaCheck.Required member : check.required) {
+                String present = presence.get(member.name);
+                if (present != null) statements.add("if (!" + present + ") "
+                        + fail(onFailure, check.requiredDiagnostic));
+            }
+        }
         if ((check.minProperties != null && check.minProperties > 0)
                 || check.maxProperties != null) {
             if (check.minProperties != null && check.minProperties > 0) {
@@ -436,7 +452,8 @@ final class SchemaEmitter {
                 }
             }
             boolean reads = property.check.kind != SchemaCheck.Kind.REJECT;
-            boolean conditional = check.dynamic && property.staticAccess == null && !required;
+            boolean conditional = (check.dynamic && property.staticAccess == null && !required)
+                    || presence.containsKey(property.name);
             String key = literal(property.name);
             if (reads && rawRead) {
                 // ValueRaw already resolves physical presence. Snapshot the
@@ -444,7 +461,8 @@ final class SchemaEmitter {
                 emitObjectRead(statements, "", adapter, owner, variable, key, local);
             }
             if (conditional) {
-                String present = reads && rawRead ? access + ".present"
+                String present = presence.get(property.name);
+                if (present == null) present = reads && rawRead ? access + ".present"
                         : objectContains(check, adapter, variable, key);
                 statements.add("if (" + present + ") {");
             }
