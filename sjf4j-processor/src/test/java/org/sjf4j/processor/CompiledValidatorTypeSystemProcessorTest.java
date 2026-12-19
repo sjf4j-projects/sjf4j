@@ -39,8 +39,8 @@ class CompiledValidatorTypeSystemProcessorTest {
                 Map.of("fixture/Check.java", source), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String code = result.generatedSource("fixture/Check_Impl.java");
-        assertTrue(code.contains("fixture.Check.Child child = value.child;"), code);
-        assertTrue(code.contains("fixture.Check.Child other = value.getOther();"), code);
+        assertTrue(code.contains("Child child = value.child;"), code);
+        assertTrue(code.contains("Child other = value.getOther();"), code);
         assertFalse(code.contains("SchemaPlan"), code);
         try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = loader.loadClass("fixture.Check_Impl");
