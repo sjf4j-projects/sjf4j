@@ -8,46 +8,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+## [1.5.5] - 2026.12.19
+
 ### Added
-- Added streaming document validation to `@CompiledValidator` for `@Input String`, `@Input byte[]`, `Reader` and `InputStream`, with optional local materialization. `StreamingParser` overloads can share the validation body with serialized-input overloads that have no schema binding of their own.
-- Add OBNT equality and hash contracts to `ExternalNode`, with configuration-aware defaults and native recursive implementations for Jackson 2/3 and Gson; cross-representation comparisons retain generic semantics.
-- Added bounded Myers array alignment as `DiffStrategy.MYERS`, and `JsonPatch.validate()` plus custom `OperationHandler.validate()` for target-independent validation.
-- Added non-recursive `NodeMapper.toValueRaw()` and `NodeWalker.valueRawInObject()`; named object reads honor explicit property codecs without changing stored-value access. ValueRaw access methods retain presence and the selected logical node kind; array elements use ordinary indexed access followed by ValueRaw conversion.
+- Added streaming JSONPath and JSON Pointer navigation to `@CompiledNavigator`, with typed Get/Find results, early termination, and opt-in subtree materialization for unsupported selectors.
+- Added streaming JSON Schema validation to `@CompiledValidator` for `String`, `byte[]`, `Reader`, `InputStream`, and `StreamingParser`, with direct validation and optional local fallback.
+- Added the optional `sjf4j-dynamic-compiler` module for in-memory compilation of Node and Streaming validators using the existing annotation processor.
+- Expanded support for `Optional`, `OptionalInt`, `OptionalLong`, and `OptionalDouble` across Runtime and Compiled APIs.
+- Added bounded Myers array diff, target-independent `JsonPatch.validate()`, and custom operation validation.
+- Added configuration-aware OBNT equality and hashing to `ExternalNode`, and non-recursive ValueRaw access for codec-aware structural processing.
 
 ### Changed
-- Use bounded Myers array alignment as the default for `Patches.diff(source, target)`; explicit `DiffStrategy.INDEXED` retains positional array comparison, and Myers falls back to Indexed when its search budget is exceeded.
-- Consolidate patch algorithms in `Patches`: `diff(...)` now returns `JsonPatch` and replaces `JsonPatch.diff(...)`; replace `Patches.ArrayDiff` with the top-level `DiffStrategy` enum, `mergePatch(...)` to `merge(...)`, and `indexedMerge(...)` to `mergeIndexed(...)` (including the `JsonContainer` instance method). The former signatures are removed; merge and diff semantics are unchanged.
-- Align JSON Patch with RFC 6902 required members, decoded pointer tokens and JSON-facing test semantics. Keep explicit null distinct from missing required values; ignore irrelevant built-in fields consistently. Document root replacement, copy isolation and representation-specific mutation limits.
-- Runtime Schema instances share the selected codec's encoding and cached `ValueInfo.nodeKind` with ValueRaw conversion, preserving declared metadata and encoded-child reuse.
-- `NodeKind.plainOf()` and `NodeKind.of()` distinguish Character and Enum from String without changing their JSON string shape.
-- Align OBNT equality, hashing and duplicate detection with selected property/type-level ValueRaw codecs; atomic Map/List and null codec encodings compare only within the same codec kind. Path shares kind-aware equality and carries raw values plus their resolved kinds directly through runtime and generated filters, without encoded-value wrappers.
-- Make `Nodes` a default-configuration facade: move structural equality/hash, duplicate detection and inspection to `NodeWalker` with `NodeConfig`, and shallow copy and numeric conversions to `NodeMapper`. Runtime Path, Patch and Schema consume the implementation layer directly; existing `Nodes` APIs remain unchanged.
-- Use one identity sentinel, `NodeWalker.MISSING`, for missing path selections in runtime and generated filters; `NodeKind.MISSING` distinguishes absent ValueRaw selections from present `UNKNOWN` and `VALUE_NULL` values. `JsonType` and ordinary access semantics are unchanged.
-- Narrow ValueRaw to codec encoding and Optional unwrapping; preserve non-codec node representations, including native external nulls and unknown values.
-- Expand native CompiledBinder reads for Jackson 2/3 and Fastjson2 to supported scalar roots, collections, raw OBNT graphs, POJO/creator plans and guarded built-in UUID/temporal codecs. Keep Portable and semantic fallbacks.
-- Optimize native compiled writes for Fastjson2 and JSON-P; retain Jackson 2/3's measured faster concrete generator strategy with prepared names and encoded enums.
-- Use Portable compiled binding for Gson in both implementation modes; retain optimized raw reads in the runtime parser. Previously generated Gson Native binders must be regenerated and recompiled with the upgraded processor/backend, including binders shipped in dependencies.
-- Prune unused CompiledBinder static metadata (name matchers, prepared names, packed-name guards and per-output enum encodings); share built-in native codec selection between read and write planning.
-- Fix Fastjson2 member-name hash collisions and exact enum-name matching, validate array element boundaries, and preserve null-returning codec encodings.
-- Reuse lazily compiled global schema plans in a fixed global planning environment.
-- Optimize dynamic CompiledNavigator reads and Ensure creation; existing-container Ensure avoids Access allocation and missing-container creation uses a single metadata traversal.
+- Unified Runtime and Compiled JSON Schema planning, reference resolution, and validation semantics; optimized generated predicates, evaluated coverage, and streaming traversal.
+- Consolidated Portable streaming reads and writes across compiled components, and isolated backend-native binding strategies.
+- Expanded native compiled binding for Jackson 2/3 and Fastjson2; optimized Fastjson2 and JSON-P writes and generated binding metadata. Gson uses Portable compiled binding.
+- Made bounded Myers the default array diff strategy, with Indexed fallback when its search budget is exceeded; optimized patch traversal, equality, and copying.
+- Unified codec-aware equality, hashing, path filters, and schema instance semantics; distinguished missing selections from explicit nulls.
+- Simplified structural access and conversion internals while retaining `Nodes` as the default-configuration facade.
+- Expanded official JSON Schema conformance tests and performance benchmarks, including streaming navigation and validation, dynamic compilation, and real-world schema workloads.
+
+### Fixed
+- Improved JSON Patch RFC 6902 conformance, including required members, decoded pointer tokens, explicit nulls, and JSON-facing test semantics.
+- Fixed Fastjson2 member-name hash collisions, enum matching, array element boundaries, and null-returning codec encodings.
+- Improved schema reference resolution, including explicit JSON Pointer targets, inherited validator options, and recursive streaming reference handling.
 
 ### Breaking Changes
-- `OperationRegistry.register()` now rejects existing operation names (built-in or custom) instead of replacing handlers. Use a new custom name. Built-in operations no longer retain irrelevant `from` or `value` fields.
-- Removed `SchemaSupport.scalarValueInObject()`; generated validators reuse `NodeWalker.accessForValueRawInObject()` and retain the selected kind for JSON shape tests. Regenerate and recompile affected CompiledValidator implementations, including those shipped in dependencies.
-- Replace `Instance.converted()` with `Instance.kind().isValueCodec()`; schema instances expose the resolved logical NodeKind.
-- Moved the generated RFC 9535 regex helpers (`compileRegex`, `match`, `search`) from `PathSupport` to `FunctionRegistry`. Regenerate and recompile affected CompiledNavigator implementations (including those shipped in dependencies); existing binaries invoking the removed helpers can fail with `NoSuchMethodError`. `PathSupport` retains only selector-based `value` and `valueRaw` access.
-- Unified the generated filter `PathSupport` selector helpers; regenerate CompiledNavigator implementations that use the removed `indexedValue`, `indexedValueRaw`, `projectValue`, `exists`, `missing` or old named-path overloads, including the four-argument `PathSupport.value` (now takes an exclusive end index). Filter expressions expose `evalValueRaw` for ValueRaw evaluation. Filters now pass explicit kinds to `FilterExpr.compare`, `truth` and built-in regex helpers; regenerate previously generated filters. The old standalone filter comparison helpers are replaced by the kind-aware comparison contract. Single-node ValueRaw conversion now uses `NodeMapper.toValueRaw(node, null, access, config)` (which returns the converted value), not `PathSupport.valueRaw(node, access)`. `FunctionRegistry.invoke` now requires an explicit target kind (`null` for an ordinary stored node); the three-argument overload is removed.
-- Removed redundant `NodeMapper.projectValue()` and `NodeWalker.tryAccessForValueInObject()`; use `toValueRaw()` and `tryAccessForValueRawInObject()` instead. ValueRaw no longer extracts non-codec scalar representations; use strict scalar conversions or recursive Raw conversion when needed.
-- Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamics()`. Update mapper annotations and imports before regenerating; conversion semantics and defaults are unchanged.
-- Removed the unpublished `sjf4j` aggregate Gradle subproject. Depend on individual modules and use `./gradlew test` to run all module tests.
-- Jackson 2/3 compiled reads now use Portable or native read strategies. Removed `Jackson2Parser`/`Jackson3Parser.reuseCurrentToken()` and `readCurrentString()`, and `Jackson2NameMatcher.matchNext()`. Previously generated binders that call these methods are binary-incompatible with the new backend jars and can fail with `NoSuchMethodError`. Regenerate and recompile affected CompiledBinder implementations, including those packaged in dependencies, when upgrading the backend jars.
-- Structural path Ensure and conditional writes distinguish Java null/empty Optional from native JSON null. Native null is an existing scalar; Ensure does not replace it automatically. JSON encoding, mapping, validation and RFC patch null semantics remain unchanged.
-- Removed `ExternalNode.convertContainer()`; mapping cannot construct immutable external containers.
-- Removed `ExternalNode.getAccessInObject/Array` and `putAccessInObject/Array`. Adapters provide native reads, key membership, array size and `childType()` instead; NodeWalker owns access metadata.
-- Renamed NodeWalker `getAccessIn*`, `tryAccessIn*` and `putAccessIn*` to `accessForGetIn*`, `tryAccessForGetIn*` and `accessForPutIn*`. Regenerate CompiledNavigator implementations.
-- Removed `SchemaRegistry.contains()`; global schemas resolve their static references exclusively against global resources.
+- Consolidated patch algorithms in `Patches`: use `Patches.diff()`, `merge()`, and `mergeIndexed()` instead of `JsonPatch.diff()`, `mergePatch()`, and `indexedMerge()`.
+- `OperationRegistry.register()` rejects duplicate operation names; built-in operations no longer retain irrelevant fields.
+- Renamed `RawPolicy` to `DynamicPolicy` and `@MappingOptions.raws()` to `dynamics()`.
+- Updated the streaming parser/generator SPI around logical value traversal and explicit `beginDocument()` / `endDocument()` boundaries. Removed obsolete Jackson native cursor helpers.
+- Removed `ExternalNode.convertContainer()` and adapter access-metadata methods; adapters now provide native reads, membership, size, and child type information.
+- Structural path Ensure and conditional writes no longer treat native JSON null as an absent container.
+- Reworked generated-code support APIs in `NodeWalker`, `NodeMapper`, `PathSupport`, `FunctionRegistry`, and `SchemaSupport`.
+- Removed `SchemaRegistry.contains()`; global schema references resolve against global resources.
+- Moved schema annotations to `sjf4j-schema` without changing their Java package.
+- Removed the unpublished `sjf4j` aggregate Gradle subproject.
 
+**Migration:** Align all SJF4J module versions, update affected patch and mapping APIs, custom adapters and streaming integrations, and regenerate and recompile all affected Compiled implementations (including those shipped in dependencies). Previously generated code may be binary-incompatible with the new runtime and backend jars.
 
 
 ## [1.5.3] - 2026.11.30
