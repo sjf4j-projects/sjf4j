@@ -133,6 +133,7 @@ final class SchemaCompiler {
     private SchemaNullability.Scope projectionScope;
     private boolean projectionUnsupported;
     private final Map<SchemaNullability.Scope, Integer> projectionScopes = new HashMap<>();
+    private final Map<SchemaNullability.Scope, SchemaNullability.Projection> projectionRules = new HashMap<>();
 
     SchemaNullability.Projection propertyProjection(SchemaPlan local) {
         if (input) return null;
@@ -143,7 +144,7 @@ final class SchemaCompiler {
                     + " requires whole-method runtime projection");
             return null;
         }
-        SchemaNullability.Projection rule = current.projection();
+        SchemaNullability.Projection rule = projectionRules.computeIfAbsent(current, SchemaNullability.Scope::projection);
         return rule.isEmpty() ? null : rule;
     }
 

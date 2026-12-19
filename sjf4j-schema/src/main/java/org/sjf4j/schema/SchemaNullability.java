@@ -430,14 +430,27 @@ public final class SchemaNullability {
         }
     }
 
+    private static org.sjf4j.meta.PojoInfo declaredPojo(Object node) {
+        if (node == null || node instanceof Map || node.getClass() == org.sjf4j.JsonObject.class) return null;
+        org.sjf4j.NodeKind kind = org.sjf4j.NodeKind.of(node);
+        if (kind != org.sjf4j.NodeKind.OBJECT_JOJO && kind != org.sjf4j.NodeKind.OBJECT_POJO) return null;
+        return org.sjf4j.meta.TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo;
+    }
+
+    /** Presence for a name already proved non-nullable by the shared projection. */
+    public static boolean containsProjectedProperty(Object node, String name) {
+        if (node instanceof Map) return ((Map<?, ?>) node).containsKey(name);
+        if (node != null && node.getClass() == org.sjf4j.JsonObject.class)
+            return ((org.sjf4j.JsonObject) node).containsKey(name);
+        org.sjf4j.meta.PojoInfo pojo = declaredPojo(node);
+        if (pojo != null) for (org.sjf4j.meta.PropertyInfo property : pojo.gettableProperties)
+            if (property.name.equals(name)) return property.invokeGetter(node) != null;
+        return org.sjf4j.node.NodeWalker.containsInObject(node, name);
+    }
+
     /** Only declared, physically null members can be removed; explicit tree nulls remain present. */
     public static Set<String> missingDeclaredProperties(Object node, Predicate<String> projection) {
-        if (node == null || node instanceof Map || node.getClass() == org.sjf4j.JsonObject.class)
-            return Collections.emptySet();
-        org.sjf4j.NodeKind kind = org.sjf4j.NodeKind.of(node);
-        if (kind != org.sjf4j.NodeKind.OBJECT_JOJO
-                && kind != org.sjf4j.NodeKind.OBJECT_POJO) return Collections.emptySet();
-        org.sjf4j.meta.PojoInfo pojo = org.sjf4j.meta.TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo;
+        org.sjf4j.meta.PojoInfo pojo = declaredPojo(node);
         if (pojo == null) return Collections.emptySet();
         Set<String> missing = null;
         for (org.sjf4j.meta.PropertyInfo property : pojo.gettableProperties) {

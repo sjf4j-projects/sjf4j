@@ -704,8 +704,8 @@ final class SchemaEmitter {
             // A Node already supports direct key scans; keep those compiled
             // checks rather than introducing eager regex scans into short-circuit predicates.
             if (predicate != null && predicate.patterns.isEmpty()) {
-                java.util.function.Function<List<String>, String> all = names -> presenceTest(names, expression, true);
-                java.util.function.Function<List<String>, String> any = names -> presenceTest(names, expression, false);
+                java.util.function.Function<List<String>, String> all = names -> presenceTest(names, expression, true, predicate.projection);
+                java.util.function.Function<List<String>, String> any = names -> presenceTest(names, expression, false, predicate.projection);
                 String object = predicate.test(true, all, any, pattern -> "false", member -> "true", closed -> "true", null);
                 String other = predicate.test(false, all, any, pattern -> "false", member -> "true", closed -> "true", null);
                 if (object.equals(other)) {
@@ -910,10 +910,14 @@ final class SchemaEmitter {
         }
     }
 
-    private static String presenceTest(List<String> names, String expression, boolean all) {
+    private static String presenceTest(List<String> names, String expression, boolean all,
+                                       org.sjf4j.schema.SchemaNullability.Projection projection) {
         List<String> terms = new ArrayList<>();
         for (String name : new java.util.LinkedHashSet<>(names))
-            terms.add("org.sjf4j.node.NodeWalker.containsInObject(" + expression + ", " + literal(name) + ")");
+            terms.add((projection != null && projection.test(name)
+                    ? "org.sjf4j.schema.SchemaNullability.containsProjectedProperty("
+                    : "org.sjf4j.node.NodeWalker.containsInObject(")
+                    + expression + ", " + literal(name) + ")");
         return terms.isEmpty() ? Boolean.toString(all)
                 : "(" + String.join(all ? " && " : " || ", terms) + ")";
     }
