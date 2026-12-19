@@ -50,11 +50,22 @@ public final class SchemaNullability {
         return new Analysis(path, 0).visit(plan) != Verdict.REJECT;
     }
 
+    /** Explicit non-nullable member candidates at the current object location. */
+    public static java.util.Set<String> nonNullableNames(SchemaPlan plan) {
+        Projection projection = plan.nullabilityProjection;
+        if (projection == null) projection = prepare(plan);
+        if (projection == null) return java.util.Collections.emptySet();
+        java.util.Set<String> result = new java.util.LinkedHashSet<>();
+        for (Map.Entry<String, Boolean> entry : projection.names.entrySet())
+            if (!entry.getValue()) result.add(entry.getKey());
+        return result;
+    }
+
     /** True only for a physically null declared member of a Java object. */
     public static boolean isDeclaredNull(Object node, String name) {
         if (node == null) return false;
-        org.sjf4j.NodeKind kind = org.sjf4j.NodeKind.plainOf(node.getClass());
-        if (kind != org.sjf4j.NodeKind.UNKNOWN && kind != org.sjf4j.NodeKind.OBJECT_JOJO
+        org.sjf4j.NodeKind kind = org.sjf4j.NodeKind.of(node);
+        if (kind != org.sjf4j.NodeKind.OBJECT_JOJO
                 && kind != org.sjf4j.NodeKind.OBJECT_POJO) return false;
         org.sjf4j.meta.PojoInfo pojo = org.sjf4j.meta.TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo;
         if (pojo == null) return false;
