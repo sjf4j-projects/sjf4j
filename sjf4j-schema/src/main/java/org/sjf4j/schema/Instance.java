@@ -92,6 +92,7 @@ public final class Instance {
     void initializeProjection(SchemaPlan scope) {
         if (projectionInitialized || (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO)) return;
         projectionInitialized = true;
+        if (scope.nullabilityProjection == null) return;
         PojoInfo pojo = typeInfo().pojoInfo;
         if (pojo != null) projection = ObjectProjection.of(scope, raw, pojo);
     }
