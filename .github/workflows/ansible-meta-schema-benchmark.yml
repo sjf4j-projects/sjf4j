@@ -4,7 +4,8 @@ on:
   pull_request:
     paths:
       - ".github/workflows/ansible-meta-schema-benchmark.yml"
-      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/AnsibleMetaSchemaBenchmark.java"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/AnsibleMeta*.java"
+      - "sjf4j-testbench/src/jmh/resources/schema/realworld/ansible-meta-full/**"
   workflow_dispatch:
 
 permissions:
@@ -36,15 +37,15 @@ jobs:
           python3 - <<'PY'
           import json, os, statistics
           rows = json.load(open("results/jmh.json"))
-          assert len(rows) == 7
+          assert len(rows) == 5
           scores = {}
           for row in rows:
               forks = row["primaryMetric"]["rawData"]
               assert len(forks) == 3 and all(len(f) == 5 for f in forks)
               scores[row["benchmark"].rsplit(".", 1)[1]] = statistics.mean(sorted(map(statistics.mean, forks))[:2])
-          baseline = scores["pojo_isValid_compiled"]
+          baseline = scores["pojo_isValid_manual"]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
-              print("| Method | us / 100 documents | / Typed Compiled |", file=out)
+              print("| Method | us / 333 documents | / Manual POJO |", file=out)
               print("|---|---:|---:|", file=out)
               for name, score in sorted(scores.items(), key=lambda x: x[1]):
                   print(f"| {name} | {score:.3f} | {score / baseline:.2f}x |", file=out)
