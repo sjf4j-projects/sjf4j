@@ -239,7 +239,7 @@ public final class GeneratedClass {
             out.blank();
         }
 
-        out.beginBlock("public final class " + simpleName + " implements " + originName);
+        out.beginBlock("public class " + simpleName + " implements " + originName);
 
         writeMembers(out);
 
