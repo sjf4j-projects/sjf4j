@@ -306,6 +306,8 @@ public final class SchemaPlan {
         return initial;
     }
 
+    SchemaNullability.Projection nullabilityProjection;
+
     final URI resourceUri;
     final PathSegment keywordPs;
     final Evaluator[] evaluators;
