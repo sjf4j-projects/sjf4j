@@ -36,7 +36,7 @@ jobs:
           python3 - <<'PY'
           import json, os, statistics
           rows = json.load(open("results/jmh.json"))
-          assert len(rows) == 6
+          assert len(rows) == 7
           scores = {}
           for row in rows:
               forks = row["primaryMetric"]["rawData"]
