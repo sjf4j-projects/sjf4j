@@ -134,6 +134,7 @@ public class AnsibleMetaSchemaBenchmark {
                     throw new IllegalStateException("Typed JOJO does not preserve fixture #" + pojos.size());
                 }
                 if (!runtime.isValid(bound, false) || !typed.isValid(bound)
+                        || !AnsibleMetaManualValidator.isValidTyped(bound)
                         || !streaming.isValid(bytes) || !runtime.isValid(RAW.fromJson(bytes), false)) {
                     throw new IllegalStateException("Typed/streaming validator disagrees on fixture #" + pojos.size());
                 }
@@ -165,6 +166,18 @@ public class AnsibleMetaSchemaBenchmark {
         if (!dependency.containsKey("custom"))
             throw new IllegalStateException("Dynamic dependency property lost explicit null");
         checkProjection("{\"galaxy_info\":{\"standalone\":true,\"description\":\"d\"}}", false);
+        // Additional negative probes on the shared model: unknown dynamic keys,
+        // mismatched discriminators and enum items, and missing discriminator paths.
+        String prefix = "{\"galaxy_info\":{\"standalone\":true,\"description\":\"d\","
+                + "\"author\":\"a\",\"license\":\"l\",\"min_ansible_version\":\"1\",";
+        checkProjection(prefix + "\"unknown\":true}}", false);
+        checkProjection(prefix + "\"platforms\":[{\"name\":\"Alpine\",\"versions\":[\"all\"]}]}}", true);
+        checkProjection(prefix + "\"platforms\":[{\"name\":\"Alpine\",\"versions\":[\"20\"]}]}}", false);
+        checkProjection(prefix + "\"platforms\":[{\"name\":\"unknown\"}]}}", false);
+        checkProjection(prefix + "\"platforms\":[{\"versions\":[\"all\"]}]}}", true);
+        checkProjection(prefix + "\"platforms\":[{\"versions\":[\"unknown\"]}]}}", false);
+        checkProjection("{\"dependencies\":[{\"role\":\"r\",\"scm\":\"invalid\"}]}", false);
+        checkProjection("{\"dependencies\":[{\"role\":\"r\",\"tags\":[true]}]}", false);
 
         AnsibleMetaTypedModel.Meta empty = new AnsibleMetaTypedModel.Meta();
         if (!typed.isValid(empty) || !runtime.isValid(empty, false))
@@ -189,7 +202,8 @@ public class AnsibleMetaSchemaBenchmark {
         if (runtime.isValid(RAW.fromJson(bytes), false) != expected || streaming.isValid(bytes) != expected)
             throw new IllegalStateException("Raw schema verdict mismatch: " + json);
         AnsibleMetaTypedModel.Meta value = binder.read(bytes);
-        if (typed.isValid(value) != expected || runtime.isValid(value, false) != expected)
+        if (typed.isValid(value) != expected || runtime.isValid(value, false) != expected
+                || AnsibleMetaManualValidator.isValidTyped(value) != expected)
             throw new IllegalStateException("Typed projection verdict mismatch: " + json);
     }
 
@@ -236,6 +250,14 @@ public class AnsibleMetaSchemaBenchmark {
     public boolean pojo_isValid_compiled() {
         boolean valid = true;
         for (AnsibleMetaTypedModel.Meta value : typedPojos) valid &= typed.isValid(value);
+        return valid;
+    }
+
+    @Benchmark
+    public boolean jojo_isValid_manual() {
+        boolean valid = true;
+        for (AnsibleMetaTypedModel.Meta value : typedPojos)
+            valid &= AnsibleMetaManualValidator.isValidTyped(value);
         return valid;
     }
 
