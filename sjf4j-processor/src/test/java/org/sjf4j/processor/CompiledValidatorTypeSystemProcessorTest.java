@@ -55,6 +55,42 @@ class CompiledValidatorTypeSystemProcessorTest {
     }
 
     @Test
+    void discriminatorSpecializationDoesNotChangeSharedReferences() throws Exception {
+        String defs = java.util.stream.IntStream.range(0, 3)
+                .mapToObj(i -> "\"b" + i + "\":{\"type\":\"object\",\"properties\":{\"tag\":{\"const\":\"t"
+                        + i + "\"},\"n\":{\"const\":" + i + "}}}")
+                .collect(java.util.stream.Collectors.joining(","));
+        String refs = java.util.stream.IntStream.range(0, 3)
+                .mapToObj(i -> "{\"$ref\":\"#/definitions/b" + i + "\"}")
+                .collect(java.util.stream.Collectors.joining(","));
+        String schema = "{\"definitions\":{" + defs + "},\"allOf\":[{\"anyOf\":[" + refs
+                + "]},{\"$ref\":\"#/definitions/b0\"}]}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + method("valid", "Object", schema) + method("typed", "Bean", schema)
+                + " public static final class Bean { public String tag; public int n; } }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", Object.class);
+            assertEquals(true, valid.invoke(check, Map.of("tag", "t0", "n", 0)));
+            assertEquals(false, valid.invoke(check, Map.of("tag", "t1", "n", 1)));
+            assertEquals(false, valid.invoke(check, Map.of("tag", "t0", "n", 1)));
+            Class<?> bean = loader.loadClass("fixture.Check$Bean");
+            Object value = bean.getConstructor().newInstance();
+            java.lang.reflect.Method typed = impl.getMethod("typed", bean);
+            bean.getField("tag").set(value, "t0");
+            assertEquals(true, typed.invoke(check, value));
+            bean.getField("tag").set(value, "t1");
+            bean.getField("n").setInt(value, 1);
+            assertEquals(false, typed.invoke(check, value));
+        }
+    }
+
+    @Test
     void wideNestedObjectsUseIndependentPredicates() throws Exception {
         String properties = java.util.stream.IntStream.range(0, 8)
                 .mapToObj(i -> "\"p" + i + "\":{\"type\":\"string\",\"minLength\":2}")
