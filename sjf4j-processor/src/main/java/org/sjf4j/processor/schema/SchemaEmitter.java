@@ -455,8 +455,7 @@ final class SchemaEmitter {
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
                         : adapter != null ? owner.childType.toString()
-                        : check.dynamic && property.staticAccess != null && property.value.shape == SchemaValue.Shape.OBJECT
-                            ? property.value.type.toString() : property.value.localType();
+                        : property.value.localType();
                 statements.add((conditional ? "    " : "") + localType + " " + local + " = " + read + ";");
             }
             for (String line : lines) {

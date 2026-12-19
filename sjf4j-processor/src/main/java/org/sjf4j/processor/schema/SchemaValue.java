@@ -190,7 +190,7 @@ final class SchemaValue {
     }
 
     String localType() {
-        return externalAdapter != null || shape == Shape.STRING || shape == Shape.NUMBER
+        return externalAdapter != null || shape == Shape.OBJECT || shape == Shape.STRING || shape == Shape.NUMBER
                 || shape == Shape.BOOLEAN || shape == Shape.OPTIONAL || isArrayLike()
                 ? type.toString() : "Object";
     }

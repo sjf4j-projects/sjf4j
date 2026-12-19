@@ -18,6 +18,50 @@ class CompiledValidatorTypeSystemProcessorTest {
     }
 
     @Test
+    void nestedObjectPropertiesRetainTheirJavaProjection() throws Exception {
+        String schema = """
+                {"type":"object","properties":{
+                  "child":{"type":"object","properties":{"name":{"type":"string","minLength":2}}},
+                  "other":{"$ref":"#/$defs/child"},
+                  "json":{"type":"object","required":["name"]}
+                },"$defs":{"child":{"type":"object","properties":{"name":{"type":"string","minLength":2}}}}}
+                """;
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "public final class Child { public String name = \"ok\"; } "
+                + "public final class Parent { public Child child = new Child(); "
+                + "public Child getOther() { return child; } "
+                + "public org.sjf4j.JsonObject json = org.sjf4j.JsonObject.of(\"name\", \"ok\"); } "
+                + method("typed", "Parent", schema)
+                + method("raw", "java.util.Map<String,Object>", schema)
+                + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(code.contains("fixture.Check.Child child = value.child;"), code);
+        assertTrue(code.contains("fixture.Check.Child other = value.getOther();"), code);
+        assertFalse(code.contains("SchemaPlan"), code);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            Class<?> parent = loader.loadClass("fixture.Check$Parent");
+            Object bean = parent.getConstructor().newInstance();
+            java.lang.reflect.Method typed = impl.getMethod("typed", parent);
+            java.lang.reflect.Method raw = impl.getMethod("raw", Map.class);
+            assertEquals(true, typed.invoke(check, bean));
+            assertEquals(true, raw.invoke(check, Map.of("child", Map.of("name", "ok"),
+                    "other", Map.of("name", "ok"), "json", Map.of("name", "ok"))));
+            Object child = parent.getField("child").get(bean);
+            child.getClass().getField("name").set(child, "x");
+            assertEquals(false, typed.invoke(check, bean));
+            assertEquals(false, raw.invoke(check, Map.of("child", Map.of("name", "x"))));
+            parent.getField("child").set(bean, null);
+            assertEquals(false, typed.invoke(check, bean));
+        }
+    }
+
+    @Test
     void collectionChildrenUseSharedReadableTypes() throws Exception {
         String strings = "{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":2}}";
         String numbers = "{\"type\":\"array\",\"items\":{\"type\":\"integer\",\"minimum\":2}}";
