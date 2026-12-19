@@ -139,6 +139,12 @@ final class SchemaCompiler {
         return org.sjf4j.schema.SchemaNullability.isPathNullable(projectionRoot, path);
     }
 
+    private String projectionLocationKey() {
+        StringBuilder key = new StringBuilder();
+        for (String name : projectionPath) key.append(name.length()).append(':').append(name);
+        return key.toString();
+    }
+
     SchemaCheck compileItem(SchemaPlan plan, SchemaValue value, int depth) {
         SchemaPlan previousRoot = projectionRoot;
         List<String> previousPath = new ArrayList<>(projectionPath);
@@ -459,7 +465,7 @@ final class SchemaCompiler {
         // locations. Active recursion still uses the structural reference key.
         String completedKey = input ? referenceKey : referenceKey + "\\u0000"
                 + (projectionRoot == null ? "" : projectionRoot.schemaUri())
-                + "\\u0000" + projectionPath;
+                + "\\u0000" + projectionLocationKey();
         if (reusable) {
             SchemaCheck completed = completedReferences.get(completedKey);
             if (completed != null) {
