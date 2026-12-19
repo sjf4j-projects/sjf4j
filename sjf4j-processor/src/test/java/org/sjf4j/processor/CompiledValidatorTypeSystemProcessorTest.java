@@ -32,7 +32,7 @@ class CompiledValidatorTypeSystemProcessorTest {
                 Map.of("fixture/Check.java", source), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String code = result.generatedSource("fixture/Check_Impl.java");
-        assertTrue(code.contains("private static boolean matchesSchema"), code);
+        assertTrue(code.contains("private static boolean _matchesSchema"), code);
         assertFalse(code.contains("SchemaPlan"), code);
         try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
             Class<?> impl = loader.loadClass("fixture.Check_Impl");
