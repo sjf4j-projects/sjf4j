@@ -18,6 +18,36 @@ class CompiledValidatorTypeSystemProcessorTest {
     }
 
     @Test
+    void wideNestedObjectsUseIndependentPredicates() throws Exception {
+        String properties = java.util.stream.IntStream.range(0, 8)
+                .mapToObj(i -> "\"p" + i + "\":{\"type\":\"string\",\"minLength\":2}")
+                .collect(java.util.stream.Collectors.joining(","));
+        String child = "{\"type\":\"object\",\"properties\":{" + properties + "}}";
+        String schema = "{\"type\":\"object\",\"properties\":{\"child\":" + child
+                + ",\"items\":{\"type\":\"array\",\"items\":" + child + "}}}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + method("valid", "java.util.Map<String,Object>", schema) + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(code.contains("private static boolean _matchesSchema"), code);
+        assertFalse(code.contains("SchemaPlan"), code);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method valid = impl.getMethod("valid", Map.class);
+            assertEquals(true, valid.invoke(check, Map.of()));
+            assertEquals(true, valid.invoke(check, Map.of("child", Map.of("p7", "ok"),
+                    "items", List.of(Map.of("p0", "ok")))));
+            assertEquals(false, valid.invoke(check, Map.of("child", Map.of("p7", "x"))));
+            assertEquals(false, valid.invoke(check, Map.of("items", List.of(Map.of("p0", "x")))));
+            assertEquals(false, valid.invoke(check, Map.of("child", "wrong shape")));
+        }
+    }
+
+    @Test
     void collectionChildrenUseSharedReadableTypes() throws Exception {
         String strings = "{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":2}}";
         String numbers = "{\"type\":\"array\",\"items\":{\"type\":\"integer\",\"minimum\":2}}";

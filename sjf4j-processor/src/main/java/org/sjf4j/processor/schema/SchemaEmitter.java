@@ -422,7 +422,7 @@ final class SchemaEmitter {
             InstancePath parentPath = instancePath;
             instancePath = namePath(literal(property.name), property.name,
                     DIAGNOSTIC_FAILURE.equals(onFailure));
-            emitValue(lines, property.check, property.value, local,
+            emitNestedValue(lines, property.check, property.value, local,
                     prefix + "SUB_" + index++, strictFormat, 0, onFailure);
             instancePath = parentPath;
             // Type-known checks may fold to no assertions. Do not read a
@@ -563,6 +563,40 @@ final class SchemaEmitter {
                 : OptionalEmitter.unwrap(check.wrapperKind, expression, !value.nullable);
         lines.add(check.content.type + " " + content + " = " + projection + ";");
         lines.addAll(body);
+    }
+
+    // Keep small checks inline; isolate wide nested containers so their
+    // callers do not accumulate the bytecode of every child assertion.
+    private static final int WIDE_CONTAINER_THRESHOLD = 8;
+
+    private static boolean wideContainer(SchemaCheck check) {
+        if (check.kind == SchemaCheck.Kind.SHAPE_GUARD) {
+            return wideContainer(((SchemaCheck.ShapeGuard) check).child);
+        }
+        if (check.kind == SchemaCheck.Kind.ALL) {
+            for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks) {
+                if (wideContainer(child)) return true;
+            }
+        }
+        if (check.kind == SchemaCheck.Kind.OBJECT) {
+            SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
+            return object.properties.size() >= WIDE_CONTAINER_THRESHOLD
+                    || object.required.size() >= WIDE_CONTAINER_THRESHOLD;
+        }
+        if (check.kind == SchemaCheck.Kind.ARRAY) {
+            return ((SchemaCheck.ArrayCheck) check).prefixItems.size() >= WIDE_CONTAINER_THRESHOLD;
+        }
+        return false;
+    }
+
+    private void emitNestedValue(List<String> lines, SchemaCheck check, SchemaValue value, String expression,
+                                 String planName, String strictFormat, int depth, String onFailure) {
+        if ("return false;".equals(onFailure) && wideContainer(check)) {
+            String predicate = branchPredicate(check, value, expression, strictFormat);
+            if (!"true".equals(predicate)) lines.add("if (!(" + predicate + ")) " + onFailure);
+            return;
+        }
+        emitValue(lines, check, value, expression, planName, strictFormat, depth, onFailure);
     }
 
     private void emitValue(List<String> lines, SchemaCheck check, SchemaValue value, String expression,
@@ -1500,7 +1534,7 @@ final class SchemaEmitter {
             SchemaCheck prefix = check.prefixItems.get(i);
             List<String> child = new ArrayList<String>();
             if (diagnostic) instancePath = indexPath(Integer.toString(i));
-            emitValue(child, prefix, check.itemValue, itemVar,
+            emitNestedValue(child, prefix, check.itemValue, itemVar,
                     planName + "_PREFIX_" + i, strictFormat, depth + 1, onFailure);
             instancePath = parentPath;
             prefixes.add(child);
@@ -1516,7 +1550,7 @@ final class SchemaEmitter {
         List<String> suffix = new ArrayList<String>();
         if (check.items != null) {
             if (diagnostic) instancePath = indexPath(indexVar);
-            emitValue(suffix, check.items, check.itemValue, itemVar,
+            emitNestedValue(suffix, check.items, check.itemValue, itemVar,
                     planName + "_ITEM", strictFormat, depth + 1, onFailure);
             if (!suffix.isEmpty()) {
                 if (check.items.kind != SchemaCheck.Kind.REJECT) {
