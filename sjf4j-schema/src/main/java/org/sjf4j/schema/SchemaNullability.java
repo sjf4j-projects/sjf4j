@@ -31,7 +31,7 @@ public final class SchemaNullability {
 
     /** Whether null is accepted or cannot be proved to be rejected. */
     public static boolean isNullable(SchemaPlan plan) {
-        return new Analysis(null).visit(plan) != Verdict.REJECT;
+        return new Analysis((String) null).visit(plan) != Verdict.REJECT;
     }
 
     /**
@@ -42,6 +42,12 @@ public final class SchemaNullability {
     public static boolean isPropertyNullable(SchemaPlan plan, String name) {
         if (name == null) throw new NullPointerException("name");
         return new Analysis(name).visit(plan) != Verdict.REJECT;
+    }
+
+    /** Queries a nested member without selecting an applicator branch. */
+    public static boolean isPathNullable(SchemaPlan plan, String... path) {
+        if (path.length == 0) return isNullable(plan);
+        return new Analysis(path, 0).visit(plan) != Verdict.REJECT;
     }
 
     /** Finite explicit-name index; patterns and additional schemas remain name-dependent. */
@@ -93,10 +99,20 @@ public final class SchemaNullability {
 
     private static final class Analysis {
         final String name;
+        final String[] path;
+        final int offset;
         final Map<SchemaPlan, Boolean> active = new IdentityHashMap<>();
 
         Analysis(String name) {
             this.name = name;
+            this.path = null;
+            this.offset = 0;
+        }
+
+        Analysis(String[] path, int offset) {
+            this.path = path;
+            this.offset = offset;
+            this.name = offset == path.length ? null : path[offset];
         }
 
         Verdict visit(SchemaPlan plan) {
