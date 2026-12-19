@@ -50,6 +50,19 @@ public final class SchemaNullability {
         return new Analysis(path, 0).visit(plan) != Verdict.REJECT;
     }
 
+    /** True only for a physically null declared member of a Java object. */
+    public static boolean isDeclaredNull(Object node, String name) {
+        if (node == null) return false;
+        org.sjf4j.NodeKind kind = org.sjf4j.NodeKind.plainOf(node.getClass());
+        if (kind != org.sjf4j.NodeKind.UNKNOWN && kind != org.sjf4j.NodeKind.OBJECT_JOJO
+                && kind != org.sjf4j.NodeKind.OBJECT_POJO) return false;
+        org.sjf4j.meta.PojoInfo pojo = org.sjf4j.meta.TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo;
+        if (pojo == null) return false;
+        for (org.sjf4j.meta.PropertyInfo property : pojo.gettableProperties)
+            if (property.name.equals(name)) return property.invokeGetter(node) == null;
+        return false;
+    }
+
     /** Finite explicit-name index; patterns and additional schemas remain name-dependent. */
     static final class Projection {
         final Map<String, Boolean> names;
