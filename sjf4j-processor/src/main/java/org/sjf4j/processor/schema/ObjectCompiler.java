@@ -263,6 +263,7 @@ final class ObjectCompiler {
                         ? SchemaCompiler.diagnostic(rootUri, additionalKeyword) : null,
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
         if (dynamic && owner.externalAdapter == null && !jsonObject) {
+            result.dynamicProjectionNames.addAll(schemaCompiler.rootProjectionNames());
             for (String name : propertyMap.keySet())
                 if (schemaCompiler.propertyNullable(plan, name) == false)
                     result.dynamicProjectionNames.add(name);
