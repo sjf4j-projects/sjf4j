@@ -139,6 +139,20 @@ final class SchemaCompiler {
         return org.sjf4j.schema.SchemaNullability.isPathNullable(projectionRoot, path);
     }
 
+    SchemaCheck compileItem(SchemaPlan plan, SchemaValue value, int depth) {
+        SchemaPlan previousRoot = projectionRoot;
+        List<String> previousPath = new ArrayList<>(projectionPath);
+        projectionRoot = plan;
+        projectionPath.clear();
+        try {
+            return compileValue(plan, value, depth);
+        } finally {
+            projectionRoot = previousRoot;
+            projectionPath.clear();
+            projectionPath.addAll(previousPath);
+        }
+    }
+
     SchemaCheck compileMember(String name, SchemaPlan plan, SchemaValue value, int depth) {
         projectionPath.add(name);
         try {
