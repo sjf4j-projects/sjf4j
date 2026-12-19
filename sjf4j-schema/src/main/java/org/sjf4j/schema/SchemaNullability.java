@@ -112,7 +112,7 @@ public final class SchemaNullability {
             return new Projection(Op.PATTERN, null, pattern, null, null);
         }
 
-        private Projection negate() {
+        private Projection complement() {
             return this == NONE ? ALL : this == ALL ? NONE : new Projection(Op.NOT, null, null, this, null);
         }
 
@@ -132,71 +132,289 @@ public final class SchemaNullability {
     }
 
     public static Projection projection(SchemaPlan plan, String... path) {
-        return new PropertyAnalysis(path, 0).visit(plan);
+        Scope scope = Scope.of(plan);
+        for (String name : path) scope = scope.member(name);
+        return scope.projection();
     }
 
     static Projection prepare(SchemaPlan plan) {
-        Projection result = projection(plan);
-        return result.isEmpty() ? null : result;
+        return new PropertyAnalysis().visit(plan);
     }
 
-    private static final class PropertyAnalysis {
-        final String[] path;
-        final int offset;
-        final Map<SchemaPlan, Boolean> active = new IdentityHashMap<>();
+    /**
+     * The unconditional constraints applicable at one instance location.
+     * Conjunction and alternatives are normalized as sets of bound plans;
+     * descending through a member or item transforms this scope independently
+     * of the branch currently being evaluated. In particular, a recursive
+     * reference can return to an equal scope without retaining a growing path.
+     */
+    public static final class Scope {
+        private enum Op { NONE, UNKNOWN, PLAN, ALL, ANY }
+        private static final Scope NONE = new Scope(Op.NONE, null, Collections.emptySet());
+        private static final Scope UNKNOWN = new Scope(Op.UNKNOWN, null, Collections.emptySet());
+        private final Op op;
+        private final SchemaPlan plan;
+        private final Set<Scope> children;
 
-        PropertyAnalysis(String[] path, int offset) {
-            this.path = path;
-            this.offset = offset;
+        private Scope(Op op, SchemaPlan plan, Set<Scope> children) {
+            this.op = op;
+            this.plan = plan;
+            this.children = children;
         }
 
-        Projection visit(SchemaPlan plan) {
-            if (plan == null || plan.booleanSchema || active.put(plan, Boolean.TRUE) != null)
-                return Projection.NONE;
+        public static Scope of(SchemaPlan plan) {
+            return plan == null || plan.booleanSchema ? NONE
+                    : new Scope(Op.PLAN, plan, Collections.emptySet());
+        }
+
+        /** An unproved variable selector must not be compiled as a fixed scope. */
+        public boolean isUnknown() { return this == UNKNOWN; }
+
+        public Projection projection() {
+            switch (op) {
+                case NONE: return Projection.NONE;
+                case UNKNOWN: throw new IllegalStateException("unresolved projection scope");
+                case PLAN:
+                    Projection prepared = plan.nullabilityProjection;
+                    return prepared == null ? prepare(plan) : prepared;
+                case ALL: case ANY:
+                    Projection result = op == Op.ALL ? Projection.NONE : Projection.ALL;
+                    for (Scope child : children) result = op == Op.ALL
+                            ? result.or(child.projection()) : result.and(child.projection());
+                    return result;
+                default: throw new AssertionError(op);
+            }
+        }
+
+        public Scope member(String name) { return select(new Descend(name, -1)); }
+
+        public Scope item(int index) { return select(new Descend(null, index)); }
+
+        private Scope select(SameInstance<Scope> selector) {
+            switch (op) {
+                case NONE: case UNKNOWN: return this;
+                case PLAN: return selector.visit(plan);
+                case ALL: case ANY:
+                    Set<Scope> next = new LinkedHashSet<>();
+                    for (Scope child : children) next.add(child.select(selector));
+                    return combine(op, next);
+                default: throw new AssertionError(op);
+            }
+        }
+
+        /** A suffix can share a predicate only when every possible index has the same scope. */
+        public Scope itemsFrom(int start) {
+            if (this == UNKNOWN) return UNKNOWN;
+            Set<Integer> boundaries = new LinkedHashSet<>();
+            Set<SchemaPlan> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            visitPlans(plan -> {
+                for (Evaluator e : plan.evaluators) if (e instanceof Evaluator.ItemsEvaluator) {
+                    SchemaPlan[] prefix = ((Evaluator.ItemsEvaluator) e).prefixItemsPlans;
+                    if (prefix != null) for (int i = start; i <= prefix.length; i++) boundaries.add(i);
+                }
+            }, seen);
+            Scope first = item(start);
+            for (int boundary : boundaries) if (!first.equals(item(boundary))) return UNKNOWN;
+            return first;
+        }
+
+        /** A variable member selection is exact only if its name cannot change the scope. */
+        public Scope dynamicMember(Evaluator.PropertiesEvaluator owner, SchemaPlan selected, boolean additional) {
+            return select(new DynamicDescend(owner, selected, additional));
+        }
+
+        private void visitPlans(java.util.function.Consumer<SchemaPlan> visitor, Set<SchemaPlan> seen) {
+            if (op == Op.PLAN) visitPlans(plan, visitor, seen);
+            else for (Scope child : children) child.visitPlans(visitor, seen);
+        }
+
+        private static void visitPlans(SchemaPlan plan, java.util.function.Consumer<SchemaPlan> visitor,
+                                       Set<SchemaPlan> seen) {
+            if (plan == null || plan.booleanSchema || !seen.add(plan)) return;
+            visitor.accept(plan);
+            for (Evaluator e : plan.evaluators) {
+                if (e instanceof Evaluator.RefEvaluator) visitPlans(((Evaluator.RefEvaluator) e).plan, visitor, seen);
+                else if (e instanceof Evaluator.DynamicRefEvaluator) {
+                    Evaluator.DynamicRefEvaluator ref = (Evaluator.DynamicRefEvaluator) e;
+                    if (ref.dynamicAnchorName == null) visitPlans(ref.initialPlan, visitor, seen);
+                } else if (e instanceof Evaluator.AllOfEvaluator)
+                    for (SchemaPlan p : ((Evaluator.AllOfEvaluator) e).allOfPlans) visitPlans(p, visitor, seen);
+                else if (e instanceof Evaluator.AnyOfEvaluator)
+                    for (SchemaPlan p : ((Evaluator.AnyOfEvaluator) e).anyOfPlans) visitPlans(p, visitor, seen);
+                else if (e instanceof Evaluator.OneOfEvaluator)
+                    for (SchemaPlan p : ((Evaluator.OneOfEvaluator) e).oneOfPlans) visitPlans(p, visitor, seen);
+                else if (e instanceof Evaluator.IfThenElseEvaluator) {
+                    Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) e;
+                    visitPlans(c.thenPlan, visitor, seen);
+                    visitPlans(c.elsePlan, visitor, seen);
+                }
+            }
+        }
+
+        private static Scope merge(Op op, Scope a, Scope b) {
+            if (a.equals(b)) return a;
+            if (a == NONE) return op == Op.ALL ? b : NONE;
+            if (b == NONE) return op == Op.ALL ? a : NONE;
+            if (a == UNKNOWN || b == UNKNOWN) return UNKNOWN;
+            return combine(op, new LinkedHashSet<>(java.util.Arrays.asList(a, b)));
+        }
+
+        private static Scope combine(Op op, Set<Scope> scopes) {
+            if (op == Op.ANY && scopes.contains(NONE)) return NONE;
+            Set<Scope> flattened = new LinkedHashSet<>();
+            for (Scope scope : scopes) {
+                if (scope == UNKNOWN) return UNKNOWN;
+                if (scope == NONE) {
+                    if (op == Op.ANY) return NONE;
+                } else if (scope.op == op) flattened.addAll(scope.children);
+                else flattened.add(scope);
+            }
+            if (flattened.isEmpty()) return NONE;
+            if (flattened.size() == 1) return flattened.iterator().next();
+            return new Scope(op, null, flattened);
+        }
+
+        @Override public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof Scope)) return false;
+            Scope s = (Scope) other;
+            return op == s.op && plan == s.plan && children.equals(s.children);
+        }
+
+        @Override public int hashCode() {
+            return 31 * (31 * op.hashCode() + System.identityHashCode(plan)) + children.hashCode();
+        }
+    }
+
+    /**
+     * Shared traversal of bound same-instance assertions. The only difference
+     * between asking for absence rules and descending to a child scope is how
+     * a local evaluator contributes to the result.
+     */
+    private abstract static class SameInstance<T> {
+        private final Map<SchemaPlan, Boolean> active = new IdentityHashMap<>();
+
+        abstract T none();
+        abstract T all(T a, T b);
+        abstract T any(T a, T b);
+        abstract T local(Evaluator evaluator);
+
+        T visit(SchemaPlan plan) {
+            if (plan == null || plan.booleanSchema || active.put(plan, Boolean.TRUE) != null) return none();
             try {
-                Projection result = Projection.NONE;
-                for (Evaluator e : plan.evaluators) result = result.or(check(e));
+                T result = none();
+                for (Evaluator e : plan.evaluators) result = all(result, check(e));
                 return result;
             } finally {
                 active.remove(plan);
             }
         }
 
-        Projection combine(SchemaPlan[] plans, boolean all) {
-            Projection result = all ? Projection.NONE : Projection.ALL;
-            for (SchemaPlan child : plans) result = all ? result.or(visit(child)) : result.and(visit(child));
+        T combine(SchemaPlan[] plans, boolean conjunctive) {
+            if (plans.length == 0) return none();
+            T result = visit(plans[0]);
+            for (int i = 1; i < plans.length; i++)
+                result = conjunctive ? all(result, visit(plans[i])) : any(result, visit(plans[i]));
             return result;
         }
 
-        Projection check(Evaluator e) {
+        private T check(Evaluator e) {
             if (e instanceof Evaluator.RefEvaluator) return visit(((Evaluator.RefEvaluator) e).plan);
             if (e instanceof Evaluator.DynamicRefEvaluator) {
                 Evaluator.DynamicRefEvaluator ref = (Evaluator.DynamicRefEvaluator) e;
-                return ref.dynamicAnchorName == null ? visit(ref.initialPlan) : Projection.NONE;
+                return ref.dynamicAnchorName == null ? visit(ref.initialPlan) : none();
             }
             if (e instanceof Evaluator.AllOfEvaluator) return combine(((Evaluator.AllOfEvaluator) e).allOfPlans, true);
             if (e instanceof Evaluator.AnyOfEvaluator) return combine(((Evaluator.AnyOfEvaluator) e).anyOfPlans, false);
             if (e instanceof Evaluator.OneOfEvaluator) return combine(((Evaluator.OneOfEvaluator) e).oneOfPlans, false);
             if (e instanceof Evaluator.IfThenElseEvaluator) {
                 Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) e;
-                return visit(c.thenPlan).and(visit(c.elsePlan));
+                return any(visit(c.thenPlan), visit(c.elsePlan));
             }
+            return local(e);
+        }
+    }
+
+    private static final class Descend extends SameInstance<Scope> {
+        final String name;
+        final int index;
+
+        Descend(String name, int index) { this.name = name; this.index = index; }
+        @Override Scope none() { return Scope.NONE; }
+        @Override Scope all(Scope a, Scope b) { return Scope.merge(Scope.Op.ALL, a, b); }
+        @Override Scope any(Scope a, Scope b) { return Scope.merge(Scope.Op.ANY, a, b); }
+
+        @Override Scope local(Evaluator e) {
+            if (name == null) {
+                if (!(e instanceof Evaluator.ItemsEvaluator)) return Scope.NONE;
+                Evaluator.ItemsEvaluator items = (Evaluator.ItemsEvaluator) e;
+                return Scope.of(items.prefixItemsPlans != null && index < items.prefixItemsPlans.length
+                        ? items.prefixItemsPlans[index] : items.itemsPlan);
+            }
+            if (!(e instanceof Evaluator.PropertiesEvaluator)) return Scope.NONE;
+            Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
+            SchemaPlan explicit = p.property(name);
+            boolean matched = explicit != null;
+            Scope result = Scope.of(explicit);
+            if (p.patterns != null) for (int i = 0; i < p.patterns.length; i++) {
+                if (p.patterns[i].find(name)) {
+                    matched = true;
+                    result = all(result, Scope.of(p.patternPlans[i]));
+                }
+            }
+            return matched ? result : Scope.of(p.additionalPropertiesPlan);
+        }
+    }
+
+    private static final class DynamicDescend extends SameInstance<Scope> {
+        final Evaluator.PropertiesEvaluator owner;
+        final SchemaPlan selected;
+        final boolean additional;
+
+        DynamicDescend(Evaluator.PropertiesEvaluator owner, SchemaPlan selected, boolean additional) {
+            this.owner = owner;
+            this.selected = selected;
+            this.additional = additional;
+        }
+
+        @Override Scope none() { return Scope.NONE; }
+        @Override Scope all(Scope a, Scope b) { return Scope.merge(Scope.Op.ALL, a, b); }
+        @Override Scope any(Scope a, Scope b) { return Scope.merge(Scope.Op.ANY, a, b); }
+
+        @Override Scope local(Evaluator e) {
+            if (!(e instanceof Evaluator.PropertiesEvaluator)) return Scope.NONE;
+            Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
+            if (p == owner) {
+                // An additional match excludes all named and pattern matches
+                // in its own evaluator. A single pattern with no matching
+                // explicit names is likewise unambiguous.
+                if (additional && p.additionalPropertiesPlan == selected) return Scope.of(selected);
+                if (!additional && p.patternPlans != null && p.patternPlans.length == 1
+                        && p.patternPlans[0] == selected) {
+                    for (String name : p.properties().keySet())
+                        if (p.patterns[0].find(name)) return Scope.UNKNOWN;
+                    return Scope.of(selected);
+                }
+            }
+            // In a different evaluator only a name-independent selection is
+            // known without a concrete key. Otherwise require runtime scope.
+            Scope result = Scope.of(p.additionalPropertiesPlan);
+            for (SchemaPlan child : p.properties().values())
+                if (!result.equals(Scope.of(child))) return Scope.UNKNOWN;
+            if (p.patternPlans != null) for (SchemaPlan child : p.patternPlans)
+                if (!result.equals(Scope.of(child))) return Scope.UNKNOWN;
+            return result;
+        }
+    }
+
+    private static final class PropertyAnalysis extends SameInstance<Projection> {
+        @Override Projection none() { return Projection.NONE; }
+        @Override Projection all(Projection a, Projection b) { return a.or(b); }
+        @Override Projection any(Projection a, Projection b) { return a.and(b); }
+
+        @Override Projection local(Evaluator e) {
             if (!(e instanceof Evaluator.PropertiesEvaluator)) return Projection.NONE;
             Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
-            if (offset < path.length) {
-                String name = path[offset];
-                PropertyAnalysis child = new PropertyAnalysis(path, offset + 1);
-                SchemaPlan explicit = p.property(name);
-                boolean matched = explicit != null;
-                Projection result = child.visit(explicit);
-                if (p.patterns != null) for (int i = 0; i < p.patterns.length; i++) {
-                    if (p.patterns[i].find(name)) {
-                        matched = true;
-                        result = result.or(child.visit(p.patternPlans[i]));
-                    }
-                }
-                return matched ? result : child.visit(p.additionalPropertiesPlan);
-            }
             Set<String> rejected = new LinkedHashSet<>();
             Map<String, SchemaPlan> properties = p.properties();
             for (Map.Entry<String, SchemaPlan> entry : properties.entrySet())
@@ -208,7 +426,7 @@ public final class SchemaNullability {
                 covered = covered.or(pattern);
                 if (!isNullable(p.patternPlans[i])) result = result.or(pattern);
             }
-            return isNullable(p.additionalPropertiesPlan) ? result : result.or(covered.negate());
+            return isNullable(p.additionalPropertiesPlan) ? result : result.or(covered.complement());
         }
     }
 

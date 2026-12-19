@@ -98,4 +98,39 @@ class ObjectProjectionTest {
         assertTrue(p.isValid(new Jojo()));
         assertFalse(p.isValid(Collections.singletonMap("x", null)));
     }
+
+    @Test
+    void arrayBranchesShareItemScope() {
+        SchemaPlan p = JsonSchema.fromJson("{\"allOf\":[{\"items\":{\"properties\":{\"x\":{\"type\":\"string\"}}}},{\"items\":{\"maxProperties\":0}}]}").formulate();
+        assertTrue(p.isValid(Collections.singletonList(new Pojo())));
+        assertFalse(p.isValid(Collections.singletonList(Collections.singletonMap("x", null))));
+        assertTrue(SchemaNullability.Scope.of(p).item(0).projection().test("x"));
+        assertFalse(SchemaNullability.Scope.of(p).itemsFrom(0).isUnknown());
+    }
+
+    public static class Recursive {
+        public String x;
+        public Recursive next;
+    }
+
+    @Test
+    void recursiveChildScopeDoesNotInheritParentOnlyAssertions() {
+        SchemaPlan p = JsonSchema.fromJson("{\"$defs\":{\"node\":{\"properties\":{\"x\":{\"type\":\"string\"},\"next\":{\"$ref\":\"#/$defs/node\"}}}},\"$ref\":\"#/$defs/node\"}").formulate();
+        Recursive root = new Recursive();
+        root.next = new Recursive();
+        assertTrue(p.isValid(root));
+        SchemaNullability.Scope first = SchemaNullability.Scope.of(p).member("next");
+        assertEquals(first, first.member("next"));
+        assertTrue(first.projection().test("x"));
+    }
+
+    @Test
+    void heterogeneousSuffixNeedsVariableProjection() {
+        SchemaPlan p = JsonSchema.fromJson("{\"prefixItems\":[{\"properties\":{\"x\":{\"type\":\"string\"}}}],\"items\":{\"properties\":{\"x\":{\"type\":\"null\"}}}}").formulate();
+        SchemaNullability.Scope scope = SchemaNullability.Scope.of(p);
+        assertTrue(scope.item(0).projection().test("x"));
+        assertFalse(scope.item(1).projection().test("x"));
+        assertTrue(scope.itemsFrom(0).isUnknown());
+        assertFalse(scope.itemsFrom(1).isUnknown());
+    }
 }

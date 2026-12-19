@@ -20,9 +20,7 @@ final class ObjectProjection {
         this.missing = missing;
     }
 
-    static ObjectProjection of(SchemaPlan scope, String[] path, Object node, PojoInfo pojo) {
-        SchemaNullability.Projection metadata = path == null ? scope.nullabilityProjection
-                : SchemaNullability.projection(scope, path);
+    static ObjectProjection of(SchemaNullability.Projection metadata, Object node, PojoInfo pojo) {
         if (metadata == null || metadata.isEmpty()) return null;
         BitSet missing = null;
         int index = 0;

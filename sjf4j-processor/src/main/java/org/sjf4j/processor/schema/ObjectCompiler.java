@@ -109,7 +109,7 @@ final class ObjectCompiler {
         for (String expression : coveredPatterns) {
             SchemaPlan child = patternMap.get(expression);
             SchemaCheck check = child == null ? new SchemaCheck.Pass()
-                    : schemaCompiler.compileValue(child, elementValue, depth + 1);
+                    : schemaCompiler.compileDynamicMember(propertyEvaluator, child, elementValue, depth + 1, false);
             if (check == null || check.hasFallback()) return null;
             patternChecks.add(new SchemaCheck.PatternProperty(expression, check));
         }
@@ -167,7 +167,7 @@ final class ObjectCompiler {
                             return missingObjectConstraint(rootUri, additionalKeyword);
                 }
             } else {
-                additionalCheck = schemaCompiler.compileValue(additional, elementValue, depth + 1);
+                additionalCheck = schemaCompiler.compileDynamicMember(propertyEvaluator, additional, elementValue, depth + 1, true);
                 if (additionalCheck == null || additionalCheck.hasFallback()) return null;
             }
         }

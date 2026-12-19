@@ -38,7 +38,8 @@ public final class Instance {
     private TypeInfo typeInfo;
     private ObjectProjection projection;
     private boolean projectionInitialized;
-    private SchemaPlan projectionRoot;
+    private SchemaPlan projectionPlan;
+    private SchemaNullability.Scope projectionScope;
 
     private Map<Object, Instance> subInstanceCache;
     private Instance pathParent;
@@ -93,23 +94,22 @@ public final class Instance {
     void initializeProjection(SchemaPlan scope) {
         if (projectionInitialized) return;
         projectionInitialized = true;
-        projectionRoot = pathParent != null && !pathByIndex && pathParent.projectionRoot != null
-                ? pathParent.projectionRoot : scope;
+        projectionPlan = scope;
         if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO) return;
         PojoInfo pojo = typeInfo().pojoInfo;
-        if (pojo != null) projection = ObjectProjection.of(projectionRoot, projectionPath(), raw, pojo);
+        if (pojo != null) projection = ObjectProjection.of(projectionScope().projection(), raw, pojo);
     }
 
-    private String[] projectionPath() {
-        int length = 0;
-        for (Instance current = this; current.pathParent != null && !current.pathByIndex;
-                current = current.pathParent) length++;
-        if (length == 0) return null;
-        String[] path = new String[length];
-        Instance current = this;
-        for (int i = length - 1; i >= 0; i--, current = current.pathParent)
-            path[i] = current.pathKey;
-        return path;
+    /** Resolve only for POJO/JOJO descendants; raw Map/List input never builds scopes. */
+    private SchemaNullability.Scope projectionScope() {
+        if (projectionScope == null) {
+            if (pathParent == null) projectionScope = SchemaNullability.Scope.of(projectionPlan);
+            else {
+                SchemaNullability.Scope parent = pathParent.projectionScope();
+                projectionScope = pathByIndex ? parent.item(pathIndex) : parent.member(pathKey);
+            }
+        }
+        return projectionScope;
     }
 
     boolean containsProperty(int index) {
@@ -139,7 +139,8 @@ public final class Instance {
         this.typeInfo = null;
         this.projection = null;
         this.projectionInitialized = false;
-        this.projectionRoot = null;
+        this.projectionPlan = null;
+        this.projectionScope = null;
         this.pathParent = null;
         this.pathKey = null;
         this.pathByIndex = false;
@@ -366,3 +367,4 @@ public final class Instance {
     }
 
 }
+
