@@ -28,34 +28,12 @@ public class DiscriminatorSchemaBenchmark {
         @ValidJsonSchema(PLATFORM_SCHEMA)
         boolean valid(Platform value);
     }
-    @CompiledValidator
-    public interface AnsibleChecks {
-        @ValidJsonSchema(ref = "classpath:/schema/realworld/ansible-meta-full/schema.json")
-        boolean valid(Map<String, Object> value);
-    }
-    private AnsibleChecks ansible;
-    private final List<Map<String, Object>> corpus = new ArrayList<>();
     private Checks checks;
     private Map<String, Object> first, last, missing;
     private Platform pojoFirst, pojoLast;
     @Setup
-    public void setup() throws java.io.IOException {
+    public void setup() {
         checks = CompiledInstances.create(Checks.class);
-        ansible = CompiledInstances.create(AnsibleChecks.class);
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
-                Objects.requireNonNull(getClass().getResourceAsStream("/schema/realworld/ansible-meta-full/instances.jsonl")),
-                java.nio.charset.StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.isBlank()) continue;
-                Map<String, Object> value = mapper.readValue(line,
-                        new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
-                if (!ansible.valid(value)) throw new AssertionError("Invalid fixture " + corpus.size());
-                corpus.add(value);
-            }
-        }
-        if (corpus.size() != 333) throw new AssertionError("Expected 333 fixtures");
         first = Map.of("name", "platform0", "versions", List.of("v0"));
         last = Map.of("name", "platform44", "versions", List.of("v44"));
         missing = Map.of("versions", List.of("v44"));
@@ -68,11 +46,6 @@ public class DiscriminatorSchemaBenchmark {
                 || checks.valid((Platform) null)) throw new AssertionError("POJO discriminator");
         if (!checks.valid(first) || !checks.valid(last) || !checks.valid(missing)
                 || checks.valid(Map.of("name", "unknown"))) throw new AssertionError();
-    }
-    @Benchmark public boolean ansible() {
-        boolean valid = true;
-        for (Map<String, Object> value : corpus) valid &= ansible.valid(value);
-        return valid;
     }
     @Benchmark public boolean pojoFirst() { return checks.valid(pojoFirst); }
     @Benchmark public boolean pojoLast() { return checks.valid(pojoLast); }
