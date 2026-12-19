@@ -11,7 +11,6 @@ import org.sjf4j.binding.PropertyGenerator;
 
 import java.util.AbstractSet;
 import java.util.AbstractMap;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -26,6 +25,7 @@ import java.util.Set;
  * behavior, and whether the framework reader or writer is required.</p>
  */
 public final class PojoInfo {
+    private static final PropertyInfo[] NO_OPTIONAL_PROPERTIES = new PropertyInfo[0];
     public final Class<?> clazz;
     /** Nullable: an existing object can be accessed without a usable constructor. */
     public final CreatorInfo creatorInfo;
@@ -88,8 +88,17 @@ public final class PojoInfo {
         this.hasParentScopeOneOf = hasParentScopeOneOf;
         this.propertyLookup = propertyLookup;
         this.gettableProperties = gettableProperties;
-        this.optionalProperties = Arrays.stream(gettableProperties)
-                .filter(property -> property.optionalKind != null).toArray(PropertyInfo[]::new);
+        int optionalCount = 0;
+        for (PropertyInfo property : gettableProperties) {
+            if (property.optionalKind != null) optionalCount++;
+        }
+        this.optionalProperties = optionalCount == 0 ? NO_OPTIONAL_PROPERTIES : new PropertyInfo[optionalCount];
+        if (optionalCount != 0) {
+            int index = 0;
+            for (PropertyInfo property : gettableProperties) {
+                if (property.optionalKind != null) optionalProperties[index++] = property;
+            }
+        }
         this.settableProperties = settableProperties;
         this.propertyParsers = propertyParsers;
         this.propertyGenerators = propertyGenerators;
