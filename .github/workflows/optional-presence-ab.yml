@@ -1,0 +1,56 @@
+name: Optional Presence A-B (JDK 25)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/optional-presence-ab.yml'
+      - 'sjf4j-core/src/main/java/org/sjf4j/meta/**'
+      - 'sjf4j-core/src/main/java/org/sjf4j/node/NodeWalker.java'
+      - 'sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/OptionalPresenceBenchmark.java'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build both revisions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          ./gradlew :sjf4j-testbench:jmhJar
+          cp sjf4j-testbench/build/libs/*-jmh.jar /tmp/head.jar
+          git fetch origin "$BASE"
+          git worktree add --detach /tmp/baseline "$BASE"
+          cp sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/OptionalPresenceBenchmark.java /tmp/baseline/sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/path/OptionalPresenceBenchmark.java
+          cd /tmp/baseline
+          ./gradlew :sjf4j-testbench:jmhJar
+          cp sjf4j-testbench/build/libs/*-jmh.jar /tmp/base.jar
+      - name: Run same-runner comparison
+        run: |
+          for rev in base head; do
+            java -jar /tmp/$rev.jar OptionalPresenceBenchmark -rf json -rff "$rev.json"
+          done
+          python3 - <<'PY'
+          import json, statistics
+          def scores(path):
+              return {(r['benchmark'].split('.')[-1], r['params']['shape']): statistics.mean(sorted(statistics.mean(f) for f in r['primaryMetric']['rawData'])[:2]) for r in json.load(open(path))}
+          base, head = scores('base.json'), scores('head.json')
+          with open('comparison.md', 'w') as out:
+              print('| Operation | Shape | Base / Head |', '|---|---|---:|', sep='\n', file=out)
+              for k in sorted(base):
+                  print(f'| {k[0]} | {k[1]} | {base[k]/head[k]:.3f}x |', file=out)
+          PY
+          cat comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: optional-presence-ab
+          path: |
+            base.json
+            head.json
+            comparison.md

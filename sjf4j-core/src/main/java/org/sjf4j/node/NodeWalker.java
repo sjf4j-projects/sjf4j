@@ -196,9 +196,8 @@ public final class NodeWalker {
     /**
      * Removes object members that match the predicate.
      * <p>
-     * This operation applies to removable object members only. Declared POJO
-     * properties are not considered removable members and therefore are left
-     * unchanged. For supported backend-native object tree representations,
+     * This operation applies to removable object members only. Writable declared Optional properties are removable; other declared
+     * properties are left unchanged. For supported backend-native object tree representations,
      * matching keys are collected first and removed afterward so live key views
      * remain safe to traverse.
      */
@@ -406,8 +405,7 @@ public final class NodeWalker {
      * Returns the gettable key set for an object node.
      * <p>
      * Map and {@link JsonObject} inputs return their live key views. POJO inputs
-      * return the structural gettable-property key view; callers must treat it as
-     * read-only metadata.
+      * return a read-only view of present declared members.
      */
     @SuppressWarnings("unchecked")
     public static Set<String> keySetInObject(Object node) {
@@ -1363,8 +1361,8 @@ public final class NodeWalker {
     /**
      * Removes a key from an object node and returns the previous value.
      * <p>
-     * Removal is supported for Map/JsonObject. POJO fields are structural and
-     * cannot be removed.
+     * Removal is supported for dynamic members and writable declared Optional
+     * properties. Other declared properties cannot be removed.
      */
     @SuppressWarnings("unchecked")
     public static Object removeInObject(Object node, String key) {
