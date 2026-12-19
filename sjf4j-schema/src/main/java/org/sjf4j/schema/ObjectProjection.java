@@ -21,17 +21,24 @@ final class ObjectProjection {
     }
 
     static ObjectProjection of(SchemaPlan scope, Object node, PojoInfo pojo) {
+        SchemaNullability.Projection metadata = scope.nullabilityProjection;
+        if (metadata == null) return null;
         BitSet missing = null;
         int index = 0;
         for (PropertyInfo property : pojo.gettableProperties) {
             if (property.invokeGetter(node) == null
-                    && !SchemaNullability.isPropertyNullable(scope, property.name)) {
+                    && !isNullable(scope, metadata, property.name)) {
                 if (missing == null) missing = new BitSet();
                 missing.set(index);
             }
             index++;
         }
         return missing == null ? null : new ObjectProjection(missing);
+    }
+
+    private static boolean isNullable(SchemaPlan scope, SchemaNullability.Projection metadata, String name) {
+        Boolean known = metadata.names.get(name);
+        return known != null ? known : !metadata.open || SchemaNullability.isPropertyNullable(scope, name);
     }
 
     boolean contains(int index) {
