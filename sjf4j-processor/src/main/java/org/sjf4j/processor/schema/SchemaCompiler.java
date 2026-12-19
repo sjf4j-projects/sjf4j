@@ -120,8 +120,32 @@ final class SchemaCompiler {
             return null;
         }
         dynamicScopeEnabled = snapshot.hasDynamicRef;
-        SchemaCheck compiled = compileValue(selected, schemaValue(type), 0);
-        return compiled;
+        projectionRoot = selected;
+        try {
+            return compileValue(selected, schemaValue(type), 0);
+        } finally {
+            projectionRoot = null;
+        }
+    }
+
+    private SchemaPlan projectionRoot;
+    private final List<String> projectionPath = new ArrayList<>();
+
+    boolean propertyNullable(SchemaPlan local, String name) {
+        if (input) return true;
+        if (projectionRoot == null) return org.sjf4j.schema.SchemaNullability.isPropertyNullable(local, name);
+        String[] path = projectionPath.toArray(new String[projectionPath.size() + 1]);
+        path[path.length - 1] = name;
+        return org.sjf4j.schema.SchemaNullability.isPathNullable(projectionRoot, path);
+    }
+
+    SchemaCheck compileMember(String name, SchemaPlan plan, SchemaValue value, int depth) {
+        projectionPath.add(name);
+        try {
+            return compileValue(plan, value, depth);
+        } finally {
+            projectionPath.remove(projectionPath.size() - 1);
+        }
     }
 
     SchemaCheck compileValue(SchemaPlan plan, SchemaValue value, int depth) {
