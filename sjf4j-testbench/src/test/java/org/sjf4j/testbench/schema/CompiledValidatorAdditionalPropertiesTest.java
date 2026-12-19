@@ -150,8 +150,8 @@ public class CompiledValidatorAdditionalPropertiesTest {
         assertFalse(check.codecAdditional(value));
         assertFalse(check.codecPattern(value));
         value.millis = null;
-        assertFalse(check.codecAdditional(value)); // explicit type:number rejects null.
-        assertFalse(check.codecPattern(value));
+        assertTrue(check.codecAdditional(value)); // physically null declared member is absent.
+        assertTrue(check.codecPattern(value));
     }
 
     @Test
