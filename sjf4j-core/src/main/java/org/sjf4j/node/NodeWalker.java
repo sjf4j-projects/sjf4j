@@ -86,6 +86,12 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
+            if (ti.pojoInfo.optionalProperties.length == 0) {
+                for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
+                    consumer.accept(propertyInfo.name, propertyInfo.invokeGetter(node));
+                }
+                return;
+            }
             for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
                 Object value = propertyInfo.invokeGetter(node);
                 if (propertyInfo.isPresent(value)) consumer.accept(propertyInfo.name, value);
@@ -125,6 +131,12 @@ public final class NodeWalker {
             }
         }
         if (ti.pojoInfo != null) {
+            if (ti.pojoInfo.optionalProperties.length == 0) {
+                for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
+                    if (predicate.test(propertyInfo.name, propertyInfo.invokeGetter(node))) return true;
+                }
+                return false;
+            }
             for (PropertyInfo propertyInfo : ti.pojoInfo.gettableProperties) {
                 Object value = propertyInfo.invokeGetter(node);
                 if (propertyInfo.isPresent(value) && predicate.test(propertyInfo.name, value)) {
@@ -1385,6 +1397,7 @@ public final class NodeWalker {
             PropertyInfo property = ti.pojoInfo.getPropertyNoAlias(key);
             if (property != null && property.optionalKind != null && property.settable) {
                 Object previous = property.gettable ? property.invokeGetter(node) : null;
+                if (property.gettable && previous == null) return null;
                 property.invokeSetter(node, null);
                 return previous;
             }

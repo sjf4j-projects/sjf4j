@@ -175,7 +175,7 @@ public class JsonObject extends JsonContainer {
     }
 
     /**
-     * Returns the number of gettable declared properties and dynamic members.
+     * Returns the number of present declared properties and dynamic members.
      */
     public int size() {
         return (pi == null ? 0 : pi.memberCount(this)) +
@@ -210,10 +210,10 @@ public class JsonObject extends JsonContainer {
     }
 
     /**
-     * Returns a key view of gettable declared properties and dynamic members.
+     * Returns a key view of present declared properties and dynamic members.
      * When dynamic storage exists, its keys are backed by the underlying map,
      * so removing them through the view also changes this object. Declared JOJO
-     * keys cannot be removed. An object without dynamic storage returns an
+     * keys cannot be removed through this view. An object without dynamic storage returns an
      * empty or declared-only view.
      */
     public Set<String> keySet() {
@@ -312,9 +312,15 @@ public class JsonObject extends JsonContainer {
     public void forEach(BiConsumer<String, Object> visitor) {
         Asserts.notNull(visitor, "visitor");
         if (pi != null) {
-            for (PropertyInfo propertyInfo : pi.gettableProperties){
-                Object value = propertyInfo.invokeGetter(this);
-                if (propertyInfo.isPresent(value)) visitor.accept(propertyInfo.name, value);
+            if (pi.optionalProperties.length == 0) {
+                for (PropertyInfo propertyInfo : pi.gettableProperties) {
+                    visitor.accept(propertyInfo.name, propertyInfo.invokeGetter(this));
+                }
+            } else {
+                for (PropertyInfo propertyInfo : pi.gettableProperties) {
+                    Object value = propertyInfo.invokeGetter(this);
+                    if (propertyInfo.isPresent(value)) visitor.accept(propertyInfo.name, value);
+                }
             }
         }
         if (dynamicMembers != null) {
@@ -330,10 +336,14 @@ public class JsonObject extends JsonContainer {
     public boolean anyMatch(BiPredicate<String, Object> predicate) {
         Asserts.notNull(predicate, "predicate");
         if (pi != null) {
-            for (PropertyInfo propertyInfo : pi.gettableProperties){
-                Object value = propertyInfo.invokeGetter(this);
-                if (propertyInfo.isPresent(value) && predicate.test(propertyInfo.name, value)) {
-                    return true;
+            if (pi.optionalProperties.length == 0) {
+                for (PropertyInfo propertyInfo : pi.gettableProperties) {
+                    if (predicate.test(propertyInfo.name, propertyInfo.invokeGetter(this))) return true;
+                }
+            } else {
+                for (PropertyInfo propertyInfo : pi.gettableProperties) {
+                    Object value = propertyInfo.invokeGetter(this);
+                    if (propertyInfo.isPresent(value) && predicate.test(propertyInfo.name, value)) return true;
                 }
             }
         }
@@ -1091,11 +1101,12 @@ public class JsonObject extends JsonContainer {
         if (property != null) {
             if (property.optionalKind != null && property.settable) {
                 Object previous = property.gettable ? property.invokeGetter(this) : null;
+                if (property.gettable && previous == null) return null;
                 property.invokeSetter(this, null);
                 return previous;
             }
             throw new NodeException("cannot remove declared property '" + key + "' from JOJO '" +
-                    getClass().getName() + "'; only dynamic members are removable");
+                    getClass().getName() + "'; only dynamic members and writable Optional properties are removable");
         }
         if (dynamicMembers != null) {
             return dynamicMembers.remove(key);
@@ -1104,7 +1115,7 @@ public class JsonObject extends JsonContainer {
     }
 
     /**
-     * Removes dynamic members that match the predicate.
+     * Removes dynamic members and present writable Optional properties that match the predicate.
      */
     public boolean removeIf(Predicate<Map.Entry<String, Object>> filter) {
         Asserts.notNull(filter, "filter");

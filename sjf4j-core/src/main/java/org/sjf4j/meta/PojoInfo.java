@@ -137,6 +137,7 @@ public final class PojoInfo {
     /** Counts present declared members; ordinary properties need no getter calls. */
     public int memberCount(Object receiver) {
         int count = gettableProperties.length;
+        if (optionalProperties.length == 0) return count;
         for (PropertyInfo property : optionalProperties) {
             if (property.invokeGetter(receiver) == null) count--;
         }
@@ -145,6 +146,23 @@ public final class PojoInfo {
 
     /** Iterates present declared members in declaration order. */
     public Iterator<Map.Entry<String, Object>> memberIterator(Object receiver) {
+        if (optionalProperties.length == 0) {
+            return new Iterator<Map.Entry<String, Object>>() {
+                private int index;
+
+                @Override
+                public boolean hasNext() {
+                    return index < gettableProperties.length;
+                }
+
+                @Override
+                public Map.Entry<String, Object> next() {
+                    if (!hasNext()) throw new NoSuchElementException();
+                    PropertyInfo property = gettableProperties[index++];
+                    return new AbstractMap.SimpleImmutableEntry<>(property.name, property.invokeGetter(receiver));
+                }
+            };
+        }
         return new Iterator<Map.Entry<String, Object>>() {
             private int index;
             private Map.Entry<String, Object> next;
@@ -173,6 +191,7 @@ public final class PojoInfo {
 
     /** Iterates present names without reading ordinary property values. */
     public Iterator<String> memberNameIterator(Object receiver) {
+        if (optionalProperties.length == 0) return gettablePropertyNameSet().iterator();
         return new Iterator<String>() {
             private int index;
             private String next;
