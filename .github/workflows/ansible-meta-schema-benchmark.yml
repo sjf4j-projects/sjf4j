@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/ansible-meta-schema-benchmark.yml"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/**"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/AnsibleMeta*.java"
       - "sjf4j-testbench/src/jmh/resources/schema/realworld/ansible-meta-full/**"
   workflow_dispatch:
@@ -49,38 +50,6 @@ jobs:
               print("|---|---:|---:|", file=out)
               for name, score in sorted(scores.items(), key=lambda x: x[1]):
                   print(f"| {name} | {score:.3f} | {score / baseline:.2f}x |", file=out)
-          PY
-      - name: Compare before and after nested predicate splitting
-        shell: bash
-        run: |
-          set -euo pipefail
-          EMITTER=sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaEmitter.java
-          JAR=$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)
-          test -n "$JAR"
-          grep -q WIDE_CONTAINER_THRESHOLD "$EMITTER"
-          java -jar "$JAR" 'AnsibleMetaSchemaBenchmark.map_isValid_compiled$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/split.json | tee results/split.log
-          python3 - "$EMITTER" <<'PY'
-          import pathlib, sys
-          p = pathlib.Path(sys.argv[1])
-          s = p.read_text()
-          start = s.index("    // Keep small checks inline; isolate wide nested containers")
-          end = s.index("    private void emitValue(List<String>", start)
-          s = s[:start] + s[end:]
-          s = s.replace("emitNestedValue(", "emitValue(")
-          p.write_text(s)
-          PY
-          ./gradlew :sjf4j-testbench:jmhJar
-          java -jar "$JAR" 'AnsibleMetaSchemaBenchmark.map_isValid_compiled$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/inline.json | tee results/inline.log
-          git restore -- "$EMITTER"
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, statistics
-          def score(name):
-              row, = json.load(open(f"results/{name}.json"))
-              forks = row["primaryMetric"]["rawData"]
-              assert len(forks) == 3 and all(len(f) == 5 for f in forks)
-              return statistics.mean(sorted(map(statistics.mean, forks))[:2])
-          a, b = score("inline"), score("split")
-          print(f"Ansible Meta compiled Map: inline {a:.3f} us/op, split {b:.3f} us/op, inline/split {a/b:.3f}x")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
