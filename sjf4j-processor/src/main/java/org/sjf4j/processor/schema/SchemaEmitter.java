@@ -971,16 +971,17 @@ final class SchemaEmitter {
         // Generate each complete branch once. Do not remove its own assertions.
         List<String> predicates = new ArrayList<>();
         for (SchemaCheck branch : active) predicates.add(branchPredicate(branch, value, expression, strictFormat));
-        if (access == null) access = locals.newName("access");
         String tag = locals.newName("discriminator");
+        String raw = locals.newName("discriminatorValue");
         String dispatched = locals.newName("dispatched");
         lines.add("boolean " + dispatched + " = false;");
-        lines.add("if (" + jsonShape(value, expression) + " == org.sjf4j.JsonType.OBJECT) {");
-        lines.add("    org.sjf4j.node.NodeWalker.accessForValueRawInObject(" + expression + ", "
-                + literal(key) + ", " + access + ", " + DEFAULT_CONFIG + ");");
-        lines.add("    if (" + access + ".present && " + access + ".kind == org.sjf4j.NodeKind.VALUE_STRING"
-                + " && " + access + ".node instanceof String) {");
-        lines.add("        String " + tag + " = (String) " + access + ".node;");
+        // Plain Map members need neither shape classification nor an Access
+        // probe. Other representations retain the original branch predicates.
+        lines.add("if ((Object) " + expression + " instanceof java.util.Map) {");
+        lines.add("    Object " + raw + " = ((java.util.Map<?, ?>) (Object) " + expression + ").get("
+                + literal(key) + ");");
+        lines.add("    if (" + raw + " instanceof String) {");
+        lines.add("        String " + tag + " = (String) " + raw + ";");
         lines.add("        " + dispatched + " = true;");
         lines.add("        switch (" + tag + ") {");
         for (int i = 0; i < tags.size(); i++) {
