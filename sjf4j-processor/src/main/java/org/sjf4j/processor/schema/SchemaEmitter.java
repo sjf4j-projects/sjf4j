@@ -897,24 +897,59 @@ final class SchemaEmitter {
      * Only follow conjunctions and bound references, never alternatives.
      */
     private static void discriminatorProperties(SchemaCheck check, Map<String, String> result,
-                                                int depth) {
+                                                int depth, boolean staticPojo) {
         if (depth > 32) return;
         if (check.kind == SchemaCheck.Kind.REFERENCE) {
             SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
-            if (!ref.recursive && ref.target != null) discriminatorProperties(ref.target, result, depth + 1);
+            if (!ref.recursive && ref.target != null) discriminatorProperties(ref.target, result, depth + 1, staticPojo);
         } else if (check.kind == SchemaCheck.Kind.ALL) {
             for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks)
-                discriminatorProperties(child, result, depth + 1);
+                discriminatorProperties(child, result, depth + 1, staticPojo);
         } else if (check.kind == SchemaCheck.Kind.SHAPE_GUARD) {
             SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
-            if ("OBJECT".equals(guard.jsonType)) discriminatorProperties(guard.child, result, depth + 1);
+            if ("OBJECT".equals(guard.jsonType)) discriminatorProperties(guard.child, result, depth + 1, staticPojo);
         } else if (check.kind == SchemaCheck.Kind.OBJECT) {
-            for (SchemaCheck.PropertyCheck property : ((SchemaCheck.ObjectCheck) check).properties) {
-                if (property.staticAccess != null || property.value.externalAdapter != null) continue;
+            SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
+            if (staticPojo && object.dynamic) return;
+            for (SchemaCheck.PropertyCheck property : object.properties) {
+                if (!discriminatorProperty(property, staticPojo)) continue;
                 String literal = discriminatorLiteral(property.check, 0);
                 if (literal != null) result.put(property.name, literal);
             }
         }
+    }
+
+    private static boolean discriminatorProperty(SchemaCheck.PropertyCheck property, boolean staticPojo) {
+        if (property.value.externalAdapter != null) return false;
+        if (!staticPojo) return property.staticAccess == null;
+        return property.staticAccess != null && property.value.type != null
+                && "java.lang.String".equals(property.value.type.toString());
+    }
+
+    private static String discriminatorRead(SchemaCheck check, String key, String expression, int depth) {
+        if (depth > 32) return null;
+        if (check.kind == SchemaCheck.Kind.REFERENCE) {
+            SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
+            if (!ref.recursive && ref.target != null)
+                return discriminatorRead(ref.target, key, expression, depth + 1);
+        } else if (check.kind == SchemaCheck.Kind.ALL) {
+            for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks) {
+                String read = discriminatorRead(child, key, expression, depth + 1);
+                if (read != null) return read;
+            }
+        } else if (check.kind == SchemaCheck.Kind.SHAPE_GUARD) {
+            SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
+            if ("OBJECT".equals(guard.jsonType))
+                return discriminatorRead(guard.child, key, expression, depth + 1);
+        } else if (check.kind == SchemaCheck.Kind.OBJECT) {
+            SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
+            if (!object.dynamic) for (SchemaCheck.PropertyCheck property : object.properties) {
+                if (property.name.equals(key) && discriminatorProperty(property, true)
+                        && discriminatorLiteral(property.check, 0) != null)
+                    return NodeReadEmitter.property(property.staticAccess, expression);
+            }
+        }
+        return null;
     }
 
     private static String discriminatorLiteral(SchemaCheck check, int depth) {
@@ -955,19 +990,19 @@ final class SchemaEmitter {
      * targets or removing coverage, required, or other property assertions.
      */
     private static SchemaCheck selectedDiscriminatorBranch(SchemaCheck check, String key,
-                                                            String tag, int depth) {
+                                                            String tag, int depth, boolean staticPojo) {
         if (depth > 32) return check;
         if (check.kind == SchemaCheck.Kind.REFERENCE) {
             SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
             if (!ref.recursive && ref.target != null) {
-                SchemaCheck selected = selectedDiscriminatorBranch(ref.target, key, tag, depth + 1);
+                SchemaCheck selected = selectedDiscriminatorBranch(ref.target, key, tag, depth + 1, staticPojo);
                 if (selected != ref.target) return selected;
             }
         } else if (check.kind == SchemaCheck.Kind.ALL) {
             List<SchemaCheck> children = new ArrayList<>();
             boolean changed = false;
             for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks) {
-                SchemaCheck selected = selectedDiscriminatorBranch(child, key, tag, depth + 1);
+                SchemaCheck selected = selectedDiscriminatorBranch(child, key, tag, depth + 1, staticPojo);
                 children.add(selected);
                 changed |= selected != child;
             }
@@ -975,7 +1010,7 @@ final class SchemaEmitter {
         } else if (check.kind == SchemaCheck.Kind.SHAPE_GUARD) {
             SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
             if ("OBJECT".equals(guard.jsonType)) {
-                SchemaCheck selected = selectedDiscriminatorBranch(guard.child, key, tag, depth + 1);
+                SchemaCheck selected = selectedDiscriminatorBranch(guard.child, key, tag, depth + 1, staticPojo);
                 if (selected != guard.child)
                     return new SchemaCheck.ShapeGuard(guard.jsonType, guard.value, selected);
             }
@@ -983,8 +1018,7 @@ final class SchemaEmitter {
             SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
             List<SchemaCheck.PropertyCheck> properties = new ArrayList<>();
             for (SchemaCheck.PropertyCheck property : object.properties) {
-                if (!property.name.equals(key) || property.staticAccess != null
-                        || property.value.externalAdapter != null
+                if (!property.name.equals(key) || !discriminatorProperty(property, staticPojo)
                         || !provenDiscriminator(property.check, tag)) properties.add(property);
             }
             if (properties.size() != object.properties.size()) {
@@ -1012,13 +1046,14 @@ final class SchemaEmitter {
                     && value.shape != SchemaValue.Shape.OTHER)) return false;
         String subjectType = value.type == null ? "java.lang.Object" : value.type.toString();
         boolean declaredMap = subjectType.equals("java.util.Map") || subjectType.startsWith("java.util.Map<");
-        if (!declaredMap && !subjectType.equals("java.lang.Object")) return false;
+        boolean staticPojo = !declaredMap && !subjectType.equals("java.lang.Object");
+        if (staticPojo && value.shape != SchemaValue.Shape.OBJECT) return false;
         List<Map<String, String>> candidates = new ArrayList<>();
         List<SchemaCheck> active = new ArrayList<>();
         for (SchemaCheck branch : branches) {
             if (branch.kind == SchemaCheck.Kind.REJECT) continue;
             Map<String, String> properties = new LinkedHashMap<>();
-            discriminatorProperties(branch, properties, 0);
+            discriminatorProperties(branch, properties, 0, staticPojo);
             if (properties.isEmpty()) return false;
             candidates.add(properties);
             active.add(branch);
@@ -1039,12 +1074,20 @@ final class SchemaEmitter {
             }
         }
         if (key == null) return false;
+        String staticRead = null;
+        if (staticPojo) {
+            for (SchemaCheck branch : active) {
+                String read = discriminatorRead(branch, key, expression, 0);
+                if (read == null || (staticRead != null && !staticRead.equals(read))) return false;
+                staticRead = read;
+            }
+        }
         // Keep complete predicates for the generic path; specialize only the switch cases.
         List<String> predicates = new ArrayList<>();
         for (SchemaCheck branch : active) predicates.add(branchPredicate(branch, value, expression, strictFormat));
         List<String> selected = new ArrayList<>();
         for (int i = 0; i < active.size(); i++) {
-            SchemaCheck branch = selectedDiscriminatorBranch(active.get(i), key, tags.get(i), 0);
+            SchemaCheck branch = selectedDiscriminatorBranch(active.get(i), key, tags.get(i), 0, staticPojo);
             selected.add(branch == active.get(i) ? predicates.get(i)
                     : branchPredicate(branch, value, expression, strictFormat));
         }
@@ -1056,9 +1099,10 @@ final class SchemaEmitter {
         // probe. Other representations retain the original branch predicates.
         String kind = rawKinds.get(expression);
         String mapGuard = kind == null ? "" : kind + " == org.sjf4j.NodeKind.OBJECT_MAP && ";
-        lines.add("if (" + mapGuard + expression + (declaredMap ? " != null" : " instanceof java.util.Map") + ") {");
+        lines.add("if (" + (staticPojo ? expression + " != null" : mapGuard + expression
+                + (declaredMap ? " != null" : " instanceof java.util.Map")) + ") {");
         String map = declaredMap ? expression : "((java.util.Map<?, ?>) " + expression + ")";
-        lines.add("    Object " + raw + " = " + map + ".get(" + literal(key) + ");");
+        lines.add("    Object " + raw + " = " + (staticPojo ? staticRead : map + ".get(" + literal(key) + ")") + ";");
         lines.add("    if (" + raw + " instanceof String) {");
         lines.add("        String " + tag + " = (String) " + raw + ";");
         lines.add("        " + dispatched + " = true;");
