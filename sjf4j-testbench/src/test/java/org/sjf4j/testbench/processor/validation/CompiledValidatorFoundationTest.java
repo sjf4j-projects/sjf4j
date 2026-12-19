@@ -195,7 +195,7 @@ class CompiledValidatorFoundationTest {
         DirectValidator validator = CompiledInstances.create(DirectValidator.class);
         assertTrue(validator.valid(new DirectBean("Alice")));
         assertFalse(validator.valid(new DirectBean("x")));
-        assertFalse(validator.valid(new DirectBean(null)));
+        assertTrue(validator.valid(new DirectBean(null)));
         assertFalse(validator.valid(null));
     }
 

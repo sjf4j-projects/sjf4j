@@ -111,14 +111,11 @@ class CompiledValidatorReadableDiagnosticsTest {
     void knownJavaShapesAndZeroBoundsPreserveFailFastPaths() {
         Validator validator = CompiledInstances.create(Validator.class);
         assertFailure(validator, null, "type", "/type", "");
-        assertFailure(validator, new Model(null, "", List.of()), "type",
-                "/properties/decimal/type", "/decimal");
+        assertDoesNotThrow(() -> validator.requireValid(new Model(null, "", List.of())));
         assertFailure(validator, new Model(BigDecimal.ZERO, "", List.of()),
                 "exclusiveMinimum", "/properties/decimal/exclusiveMinimum", "/decimal");
-        assertFailure(validator, new Model(BigDecimal.ONE, null, List.of()), "type",
-                "/properties/name/type", "/name");
-        assertFailure(validator, new Model(BigDecimal.ONE, "", null), "type",
-                "/properties/list/type", "/list");
+        assertDoesNotThrow(() -> validator.requireValid(new Model(BigDecimal.ONE, null, List.of())));
+        assertDoesNotThrow(() -> validator.requireValid(new Model(BigDecimal.ONE, "", null)));
         assertFailure(validator, new Model(BigDecimal.ONE, "", Arrays.asList("ok", null)),
                 "type", "/properties/list/items/type", "/list/1");
         assertDoesNotThrow(() -> validator.requireValid(

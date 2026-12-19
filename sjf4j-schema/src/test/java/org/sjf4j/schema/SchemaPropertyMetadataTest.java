@@ -62,6 +62,8 @@ class SchemaPropertyMetadataTest {
 
         ((ExtendedAddress) holder.address).zip = 100;
         holder.addressMap.get("primary").city = null;
-        assertFalse(plan.isValid(holder));
+        assertTrue(plan.isValid(holder)); // optional declared member, physically absent
+        assertFalse(plan.isValid(Map.of("addressMap", Map.of("primary",
+                java.util.Collections.singletonMap("city", null)))));
     }
 }

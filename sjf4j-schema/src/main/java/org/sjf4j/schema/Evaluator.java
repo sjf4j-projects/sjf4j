@@ -669,7 +669,7 @@ public interface Evaluator {
             if (instance.jsonType() != JsonType.OBJECT) return true;
 
             Object node = instance.raw();
-            int size = NodeWalker.sizeInObject(node);
+            int size = instance.objectSize();
             if (minProperties >= 0 && size < minProperties) {
                 ctx.addError(instance, ps, minPropertiesKeywordPs, schemaUri, "minProperties",
                         ctx.needsErrorDetail() ? ("expected at least " + minProperties + " properties, found " + size) : null);
@@ -781,6 +781,10 @@ public interface Evaluator {
             boolean result = true;
             int propIdx = 0;
             for (PropertyInfo property : pojo.gettableProperties) {
+                if (!instance.containsProperty(propIdx)) {
+                    propIdx++;
+                    continue;
+                }
                 boolean valid = evaluateProperty(instance, propIdx++, property.name,
                         property.invokeGetter(node), property, ps, ctx);
                 result &= valid;
@@ -900,7 +904,7 @@ public interface Evaluator {
             boolean result = true;
             if (required != null) {
                 for (String key : required) {
-                    if (!NodeWalker.containsInObject(node, key)) {
+                    if (!instance.containsProperty(key)) {
                         ctx.addError(instance, ps, requiredKeywordPs, schemaUri, "required",
                                 ctx.needsErrorDetail() ? ("missing required property '" + key + "'") : null);
                         result = false;
@@ -912,10 +916,10 @@ public interface Evaluator {
             if (dependentRequired != null) {
                 for (Map.Entry<String, String[]> entry : dependentRequired.entrySet()) {
                     String key = entry.getKey();
-                    if (NodeWalker.containsInObject(node, key)) {
+                    if (instance.containsProperty(key)) {
                         String[] required = entry.getValue();
                         for (String property : required) {
-                            if (!NodeWalker.containsInObject(node, property)) {
+                            if (!instance.containsProperty(property)) {
                                 ctx.addError(instance, ps, dependentRequiredKeywordPs, schemaUri, "dependentRequired",
                                         ctx.needsErrorDetail() ? ("missing property '" + property + "' required when '" + key + "' is present") : null);
                                 result = false;
@@ -966,9 +970,9 @@ public interface Evaluator {
             if (dependentRequired != null) {
                 for (Map.Entry<String, String[]> entry : dependentRequired.entrySet()) {
                     String key = entry.getKey();
-                    if (NodeWalker.containsInObject(node, key)) {
+                    if (instance.containsProperty(key)) {
                         for (String property : entry.getValue()) {
-                            if (!NodeWalker.containsInObject(node, property)) {
+                            if (!instance.containsProperty(property)) {
                                 ctx.addError(instance, ps, keywordPs, schemaUri, "dependencies",
                                         ctx.needsErrorDetail() ? ("missing property '" + property + "' required when '" + key + "' is present") : null);
                                 result = false;
@@ -981,7 +985,7 @@ public interface Evaluator {
             if (dependentPlans != null) {
                 for (Map.Entry<String, SchemaPlan> entry : dependentPlans.entrySet()) {
                     String key = entry.getKey();
-                    if (NodeWalker.containsInObject(node, key)) {
+                    if (instance.containsProperty(key)) {
                         boolean subResult = entry.getValue().evaluate(instance, ps, ctx);
                         result = result && subResult;
                         if (!subResult && ctx.isFailFast()) return false;
@@ -1016,7 +1020,7 @@ public interface Evaluator {
             boolean result = true;
             for (Map.Entry<String, SchemaPlan> entry : dependentPlans.entrySet()) {
                 String key = entry.getKey();
-                if (NodeWalker.containsInObject(node, key)) {
+                if (instance.containsProperty(key)) {
                     SchemaPlan plan = dependentPlans.get(key);
                     boolean subResult = plan.evaluate(instance, ps, ctx);
                     result = result && subResult;
@@ -1052,6 +1056,7 @@ public interface Evaluator {
             Object node = instance.raw();
             boolean result = true;
             for (String key : NodeWalker.keySetInObject(node)) {
+                if (!instance.containsProperty(key)) continue;
                 int annotationMark = ctx.isCollectAnnotations() ? ctx.annotationMark() : -1;
                 ctx.pushIgnoreError();
                 boolean probed;
@@ -1727,7 +1732,7 @@ public interface Evaluator {
             boolean result = true;
             int propIdx = 0;
             for (PropertyInfo property : pojo.gettableProperties) {
-                if (!merged.get(propIdx)) {
+                if (instance.containsProperty(propIdx) && !merged.get(propIdx)) {
                     // Avoid invoking getters for properties already evaluated.
                     boolean valid = evaluateProperty(instance, propIdx, property.name,
                             property.invokeGetter(node), property, ps, ctx);

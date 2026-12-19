@@ -43,7 +43,7 @@ final class ArrayCompiler {
         SchemaPlan itemPlan = null;
         if (items != null) {
             for (SchemaPlan prefix : items.prefixItemsPlans())
-                prefixChecks.add(compileChild(prefix, itemValue, depth));
+                prefixChecks.add(compileChild(prefix, itemValue, depth, prefixChecks.size(), false));
             itemPlan = items.itemsPlan();
         }
 
@@ -58,7 +58,7 @@ final class ArrayCompiler {
             }
             itemPlan = unevaluated;
         }
-        SchemaCheck itemCheck = itemPlan == null ? null : compileChild(itemPlan, itemValue, depth);
+        SchemaCheck itemCheck = itemPlan == null ? null : compileChild(itemPlan, itemValue, depth, prefixChecks.size(), true);
 
         SchemaCheck containsCheck = null;
         int minContains = 1;
@@ -68,7 +68,7 @@ final class ArrayCompiler {
             minContains = contains.minContains();
             maxContains = contains.maxContains() < 0 ? null : contains.maxContains();
             explicitMin = contains.explicitMinContains();
-            containsCheck = compileChild(contains.containsPlan(), itemValue, depth);
+            containsCheck = compileChild(contains.containsPlan(), itemValue, depth, 0, true);
         }
         // Adjacent contains marks precisely the matching items. If there is
         // no local items schema, a suffix item is valid when it matches
@@ -99,8 +99,9 @@ final class ArrayCompiler {
     }
 
     private SchemaCheck compileChild(SchemaPlan child,
-                                     SchemaValue value, int depth) {
-        SchemaCheck check = schemaCompiler.compileValue(child, value, depth + 1);
+                                     SchemaValue value, int depth, int index, boolean suffix) {
+        SchemaCheck check = schemaCompiler.compileItem(child, value, depth + 1, index, suffix);
         return check == null ? new SchemaCheck.Fallback(child.schemaUri().toString()) : check;
     }
 }
+

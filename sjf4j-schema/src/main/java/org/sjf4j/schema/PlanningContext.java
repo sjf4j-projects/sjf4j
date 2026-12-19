@@ -58,8 +58,25 @@ final class PlanningContext {
         }
     }
 
+    void prepareProjections() {
+        java.util.Set<SchemaPlan> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (SchemaPlan root : pendingPlans.values()) {
+            if (seen.add(root)) prepareProjection(root);
+            if (root.byPathPlans != null) {
+                for (SchemaPlan child : root.byPathPlans.values())
+                    if (seen.add(child)) prepareProjection(child);
+            }
+        }
+    }
+
+    private static void prepareProjection(SchemaPlan plan) {
+        plan.nullabilityProjection = SchemaNullability.prepare(plan);
+        plan.projectionRelevant = SchemaNullability.prepareRelevant(plan);
+    }
+
     /** Registers completed plan graphs; standalone compilation never calls this method. */
     void register() {
+        prepareProjections();
         registry.registerPlans(pendingPlans);
     }
 
@@ -91,3 +108,4 @@ final class PlanningContext {
         dynamicRefEvaluators.subList(dynamicRefStart, dynamicRefEvaluators.size()).clear();
     }
 }
+

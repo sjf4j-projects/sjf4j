@@ -53,11 +53,15 @@ class CompiledValidatorPropertiesAccessTest {
         assertFalse(checks.dynamic(bean));
         assertFalse(checks.typedPojo(bean));
         bean.when = null;
-        assertFalse(checks.dynamic(bean));
+        assertTrue(checks.dynamic(bean));
+        assertTrue(checks.typedPojo(bean));
         bean.when = Instant.ofEpochMilli(2000);
         bean.name = null;
-        assertFalse(checks.dynamic(bean));
-        ValidationException ex = assertThrows(ValidationException.class, () -> checks.require(bean));
+        assertTrue(checks.dynamic(bean));
+        assertTrue(checks.typedPojo(bean));
+        assertDoesNotThrow(() -> checks.require(bean));
+        ValidationException ex = assertThrows(ValidationException.class,
+                () -> checks.require(java.util.Collections.singletonMap("name", null)));
         assertEquals("/name", ex.getResult().getLastError().getInstancePs().rootedPointerExpr());
     }
 

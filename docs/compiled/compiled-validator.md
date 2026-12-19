@@ -66,7 +66,9 @@ The method's **return type** determines its behavior:
 
 Methods take one value argument and optionally a primitive `boolean strictFormat`. The default is `false` (format-annotation semantics). Additional arguments and type variables are unsupported.
 
-**Node null semantics:** a Java `null` root value represents the JSON `null` instance and is validated against the schema, just like `SchemaPlan`: `false` and `{"type":"object"}` reject it, while `true` and `{"type":"null"}` accept it. Object-only keywords such as `required` do not apply to a null instance unless an enclosing schema requires the object type. An object property explicitly set to `null` is **present**, so it satisfies `required` even when its value schema rejects null.
+**Node null semantics:** a Java `null` root value represents the JSON `null` instance and is validated against the schema, just like `SchemaPlan`: `false` and `{"type":"object"}` reject it, while `true` and `{"type":"null"}` accept it. Object-only keywords such as `required` do not apply to a null instance unless an enclosing schema requires the object type. For Map, JSON tree and serialized input, explicit null members are **present**. For declared POJO/JOJO properties, a physically null Java member is projected as missing only when the enclosing schema proves that its value cannot be JSON null. Nullable or indeterminate members remain present; `Optional.empty()` and JOJO dynamic members retain their ordinary explicit JSON-null semantics. This projection also applies to `required`, property counts and property-name checks. Runtime, compiled and dynamic node validators use the same rule.
+
+The processor specializes projection at each schema scope. When a variable property name or array index cannot be proven to have one invariant projection scope, use `fallback = true` to evaluate that method with the runtime plan rather than silently generating a different projection.
 
 `@ValidJsonSchema` may appear on the method, value parameter, or value type (and ancestors); that is also the lookup precedence. Inline `value` takes precedence over `ref`; similarly, inline `externalSchemas` takes precedence over `externalSchemasRef`. Resources support `classpath:/`, `file:/`, and resolvable JSON Pointer fragments. With neither `value` nor `ref`, conventional schema-file lookup applies.
 
@@ -289,3 +291,4 @@ For standalone strict execution of compatible annotation cases or a filtered fil
 Published modules depend on `officialPublishGate`, which invokes `downloadOfficialSchemaTests` to check upstream `main`, then requires **full Runtime, Compiled Node, Compiled Streaming and Annotation official tests** across the supported drafts to pass. The only remaining relevant Gradle property, `-PjsonSchemaSuiteRef`, controls the upstream suite download revision (not which test cases run); publishing requires upstream `main`.
 
 **Incremental compilation:** changing an external schema resource does not necessarily invalidate Java annotation-processing outputs. Track schema inputs in the build or force recompilation when changing referenced schemas.
+

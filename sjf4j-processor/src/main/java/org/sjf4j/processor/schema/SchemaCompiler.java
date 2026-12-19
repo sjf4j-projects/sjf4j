@@ -4,6 +4,7 @@ import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.schema.SchemaDialect;
+import org.sjf4j.schema.SchemaNullability;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.discovery.CompiledMetadata;
 import org.sjf4j.processor.type.CompiledNodeKind;
@@ -120,8 +121,60 @@ final class SchemaCompiler {
             return null;
         }
         dynamicScopeEnabled = snapshot.hasDynamicRef;
-        SchemaCheck compiled = compileValue(selected, schemaValue(type), 0);
-        return compiled;
+        projectionScope = input ? null : SchemaNullability.Scope.of(selected);
+        try {
+            SchemaCheck result = compileValue(selected, schemaValue(type), 0);
+            return projectionUnsupported ? null : result;
+        } finally {
+            projectionScope = null;
+        }
+    }
+
+    private SchemaNullability.Scope projectionScope;
+    private boolean projectionUnsupported;
+    private final Map<SchemaNullability.Scope, Integer> projectionScopes = new HashMap<>();
+    private final Map<SchemaNullability.Scope, SchemaNullability.Projection> projectionRules = new HashMap<>();
+
+    SchemaNullability.Projection propertyProjection(SchemaPlan local) {
+        if (input) return null;
+        SchemaNullability.Scope current = projectionScope == null ? SchemaNullability.Scope.of(local) : projectionScope;
+        if (current.isUnknown()) {
+            projectionUnsupported = true;
+            unsupported("variable member or array index at " + local.schemaUri()
+                    + " requires whole-method runtime projection");
+            return null;
+        }
+        SchemaNullability.Projection rule = projectionRules.computeIfAbsent(current, SchemaNullability.Scope::projection);
+        return rule.isEmpty() ? null : rule;
+    }
+
+    private String projectionScopeKey() {
+        if (input || projectionScope == null) return "";
+        return Integer.toString(projectionScopes.computeIfAbsent(projectionScope, ignored -> projectionScopes.size()));
+    }
+
+    private SchemaCheck compileAt(SchemaPlan plan, SchemaValue value, int depth, SchemaNullability.Scope next) {
+        SchemaNullability.Scope previous = projectionScope;
+        projectionScope = next;
+        try {
+            return compileValue(plan, value, depth);
+        } finally {
+            projectionScope = previous;
+        }
+    }
+
+    SchemaCheck compileItem(SchemaPlan plan, SchemaValue value, int depth, int index, boolean suffix) {
+        return compileAt(plan, value, depth, input || projectionScope == null ? null
+                : suffix ? projectionScope.itemsFrom(index) : projectionScope.item(index));
+    }
+
+    SchemaCheck compileMember(String name, SchemaPlan plan, SchemaValue value, int depth) {
+        return compileAt(plan, value, depth, input || projectionScope == null ? null : projectionScope.member(name));
+    }
+
+    SchemaCheck compileDynamicMember(Evaluator.PropertiesEvaluator owner, SchemaPlan plan, SchemaValue value, int depth, boolean additional) {
+        return compileAt(plan, value, depth, input || projectionScope == null ? null
+                : projectionScope.dynamicMember(owner, plan, additional));
     }
 
     SchemaCheck compileValue(SchemaPlan plan, SchemaValue value, int depth) {
@@ -405,7 +458,8 @@ final class SchemaCompiler {
         String referenceKey = targetUri + "\\u0000"
                 + (value.type == null ? "Object" : value.type.toString())
                 + "\\u0000" + value.shape
-                + (dynamicScopeEnabled ? "\\u0000" + scopeKey() : "");
+                + (dynamicScopeEnabled ? "\\u0000" + scopeKey() : "")
+                + (input ? "" : "\\u0000" + projectionScopeKey());
         SchemaCheck.ReferenceCheck reference = boundReferences.get(referenceKey);
         if (reference != null) {
             if (reference.binding) reference.recursive = true;
@@ -417,12 +471,20 @@ final class SchemaCompiler {
         boolean reusable = reuseReferences && value.shape == SchemaValue.Shape.DYNAMIC
                 && value.externalAdapter == null && value.nullable
                 && (value.type == null || context.types.isObject(value.type));
+        // Active recursive and completed predicates share the same scope key.
+        // An identical schema reached through different enclosing constraints
+        // is a different projection specialization.
+        String completedKey = referenceKey;
         if (reusable) {
-            SchemaCheck completed = completedReferences.get(referenceKey);
+            SchemaCheck completed = completedReferences.get(completedKey);
             if (completed != null) {
                 if (!completed.sharedReference && structuralReference(completed)) completed.sharedReference = true;
                 return completed;
             }
+        }
+        if (!input && activeReferences >= MAX_SPECIALIZED_REFERENCES) {
+            unsupported("recursive projection specialization exceeds " + MAX_SPECIALIZED_REFERENCES + " active references");
+            return null;
         }
         if (dynamicScopeEnabled && specializedReferences.add(referenceKey)
                 && specializedReferences.size() > MAX_SPECIALIZED_REFERENCES) {
@@ -443,7 +505,7 @@ final class SchemaCompiler {
         }
         if (reference.target == null || reference.target.hasFallback()) return null;
         SchemaCheck result = reference.recursive ? reference : reference.target;
-        if (reusable) completedReferences.put(referenceKey, result);
+        if (reusable) completedReferences.put(completedKey, result);
         return result;
     }
 
@@ -718,3 +780,4 @@ final class SchemaCompiler {
     }
 
 }
+

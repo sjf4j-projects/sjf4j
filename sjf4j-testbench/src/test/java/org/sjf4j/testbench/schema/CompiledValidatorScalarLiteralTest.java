@@ -67,7 +67,7 @@ class CompiledValidatorScalarLiteralTest {
         Direct compiled = CompiledInstances.create(Direct.class);
         assertTrue(compiled.stringConst(value("aa", "1", null)));
         assertFalse(compiled.stringConst(value("ab", "1", null)));
-        assertFalse(compiled.stringConst(value(null, "1", null)));
+        assertTrue(compiled.stringConst(value(null, "1", null))); // omitted optional Java member
         assertTrue(compiled.numberEnum(value("aa", "1.0", null)));
         assertTrue(compiled.numberEnum(value("aa", "2.50", null)));
         assertFalse(compiled.numberEnum(value("aa", "3", null)));
@@ -79,6 +79,7 @@ class CompiledValidatorScalarLiteralTest {
         assertTrue(compiled.bareConst(value("aa", "1", null)));
         assertFalse(compiled.bareConst(value("aa", "1", "non-null")));
         assertFalse(compiled.impossible(value("aa", "1", null)));
+        assertTrue(compiled.impossible(value("aa", null, null)));
     }
 
     @Test

@@ -15,6 +15,7 @@ final class ObjectPredicate {
     final List<SchemaCheck.PropertyCheck> values = new ArrayList<>();
     final List<SchemaCheck.ObjectCheck> closed = new ArrayList<>();
     final List<SchemaCheck.ObjectCheck> scopes = new ArrayList<>();
+    org.sjf4j.schema.SchemaNullability.Projection projection;
     private final boolean streaming;
     private String trigger;
 
@@ -62,6 +63,10 @@ final class ObjectPredicate {
                 if (!object.dynamic || object.typeRequired || (!streaming && object.additionalPropertiesFalse)
                         || (!streaming && object.additionalPropertiesCheck != null) || object.propertyNamesCheck != null
                         || object.minProperties != null || object.maxProperties != null) return false;
+                if (object.dynamicProjection != null) {
+                    if (projection != null && projection != object.dynamicProjection) return false;
+                    projection = object.dynamicProjection;
+                }
                 scopes.add(object);
                 if (object.additionalPropertiesFalse) closed.add(object);
                 for (SchemaCheck.Required name : object.required) names.add(name.name);
@@ -234,3 +239,4 @@ final class ObjectPredicate {
         return "!(" + term + ")";
     }
 }
+
