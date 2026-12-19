@@ -68,7 +68,8 @@ final class DynamicValidatorTest {
             var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
             var compiled = DynamicCompiler.compileValidator(schema);
             var required = DynamicCompiler.compileRequireValidator(schema);
-            for (Object value : new Object[]{new Pojo(), new Jojo(), java.util.Collections.singletonMap("x", null)}) {
+            for (Object value : new Object[]{new Pojo(), new Jojo(), java.util.Optional.of(new Pojo()),
+                    java.util.Optional.of(new Jojo()), java.util.Collections.singletonMap("x", null)}) {
                 boolean expected = plan.isValid(value);
                 org.junit.jupiter.api.Assertions.assertEquals(expected, compiled.isValid(value), schema);
                 if (expected) assertDoesNotThrow(() -> required.requireValid(value));

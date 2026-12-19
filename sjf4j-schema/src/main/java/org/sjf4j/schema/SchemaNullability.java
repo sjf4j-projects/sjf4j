@@ -498,6 +498,7 @@ public final class SchemaNullability {
 
     /** Presence for a name already proved non-nullable by the shared projection. */
     public static boolean containsProjectedProperty(Object node, String name) {
+        if (node instanceof java.util.Optional) node = org.sjf4j.util.Optionals.unwrapAll(node);
         if (node instanceof Map) return ((Map<?, ?>) node).containsKey(name);
         if (node != null && node.getClass() == org.sjf4j.JsonObject.class)
             return ((org.sjf4j.JsonObject) node).containsKey(name);
@@ -509,6 +510,7 @@ public final class SchemaNullability {
 
     /** Only declared, physically null members can be removed; explicit tree nulls remain present. */
     public static Set<String> missingDeclaredProperties(Object node, Predicate<String> projection) {
+        if (node instanceof java.util.Optional) node = org.sjf4j.util.Optionals.unwrapAll(node);
         org.sjf4j.meta.PojoInfo pojo = declaredPojo(node);
         if (pojo == null) return Collections.emptySet();
         Set<String> missing = null;
