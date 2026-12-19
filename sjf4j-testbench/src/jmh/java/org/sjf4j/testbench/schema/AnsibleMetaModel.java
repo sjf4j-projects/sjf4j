@@ -52,7 +52,12 @@ public final class AnsibleMetaModel {
         @JsonSetter(nulls = Nulls.FAIL)
         public List<Object> video_links;
         @JsonIgnore public boolean cloudPresent;
-        public Object cloud_platforms;
+        @JsonIgnore public Object cloud_platforms;
+        @JsonAnyGetter @JsonInclude(value = JsonInclude.Include.ALWAYS, content = JsonInclude.Include.ALWAYS)
+        public Map<String, Object> nullableMembers() {
+            return cloudPresent ? Collections.singletonMap("cloud_platforms", cloud_platforms)
+                    : Collections.emptyMap();
+        }
         @JsonSetter("cloud_platforms") public void cloud(Object value) { cloudPresent = true; cloud_platforms = value; }
     }
     @JsonInclude(JsonInclude.Include.NON_NULL)
