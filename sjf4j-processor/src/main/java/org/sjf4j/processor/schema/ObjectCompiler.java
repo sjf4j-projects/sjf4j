@@ -3,7 +3,6 @@ package org.sjf4j.processor.schema;
 import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
-import org.sjf4j.schema.SchemaNullability;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.NodeProperty;
@@ -137,7 +136,7 @@ final class ObjectCompiler {
             for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
                 PropertyAccess read = entry.getValue().read();
                 if (read != null && !read.type().getKind().isPrimitive()
-                        && !SchemaNullability.isPropertyNullable(plan, entry.getKey()))
+                        && !schemaCompiler.propertyNullable(plan, entry.getKey()))
                     projected.put(entry.getKey(), read);
             }
         }
@@ -199,7 +198,7 @@ final class ObjectCompiler {
                 + (!patternChecks.isEmpty() ? 1 : 0)
                 + (required.length != 0 ? 1 : 0)
                 + (!dependencies.isEmpty() ? 1 : 0)
-                + (dynamic && rejectAdditional ? 1 : 0)
+                + (rejectAdditional ? 1 : 0)
                 + (minProperties != null || maxProperties != null ? 1 : 0);
         for (String name : propertyMap.keySet()) {
             Property property = javaProperties.get(name);
@@ -233,7 +232,7 @@ final class ObjectCompiler {
             SchemaCheck check = explicitCodec
                     ? schemaCompiler.compilePropertyCodec(propertySchema, declared,
                             property.valueFormat(), property.valuePattern(), depth + 1)
-                    : schemaCompiler.compileValue(propertySchema, value, depth + 1);
+                    : schemaCompiler.compileMember(name, propertySchema, value, depth + 1);
             // A fallback on just the child value loses @NodeProperty codec selection.
             if (explicitCodec && (check == null || check.hasFallback())) return null;
             if (check == null) check = new SchemaCheck.Fallback(uri);
