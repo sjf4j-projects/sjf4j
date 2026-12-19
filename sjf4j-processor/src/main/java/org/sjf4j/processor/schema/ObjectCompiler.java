@@ -132,13 +132,14 @@ final class ObjectCompiler {
                 : context.properties.resolve(type);
 
         Map<String, PropertyAccess> projected = new java.util.LinkedHashMap<>();
-        if (!dynamic || staticJojo) {
+        org.sjf4j.schema.SchemaNullability.Projection projection = schemaCompiler.propertyProjection(plan);
+        if (!dynamic && projection != null) {
             for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
                 PropertyAccess read = entry.getValue().read();
                 if (read != null && read.member().getModifiers().contains(Modifier.PUBLIC)
                         && (!read.isMethod() || ((ExecutableElement) read.member()).getThrownTypes().isEmpty())
                         && !read.type().getKind().isPrimitive()
-                        && !schemaCompiler.propertyNullable(plan, entry.getKey()))
+                        && projection.test(entry.getKey()))
                     projected.put(entry.getKey(), read);
             }
         }
@@ -262,15 +263,9 @@ final class ObjectCompiler {
                 rejectAdditional
                         ? SchemaCompiler.diagnostic(rootUri, additionalKeyword) : null,
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
-        if (dynamic && owner.externalAdapter == null && !jsonObject
+        if (dynamic && owner.externalAdapter == null
                 && (type == null || context.types.nodeKind(type) != CompiledNodeKind.OBJECT_MAP)) {
-            result.dynamicProjectionNames.addAll(schemaCompiler.rootProjectionNames());
-            for (String name : propertyMap.keySet())
-                if (schemaCompiler.propertyNullable(plan, name) == false)
-                    result.dynamicProjectionNames.add(name);
-            for (String name : required)
-                if (!schemaCompiler.propertyNullable(plan, name))
-                    result.dynamicProjectionNames.add(name);
+            result.dynamicProjection = projection;
         }
         result.nullablePresence.putAll(projected);
         result.declaredNames.addAll(javaProperties.keySet());
@@ -461,3 +456,4 @@ final class ObjectCompiler {
     }
 
 }
+

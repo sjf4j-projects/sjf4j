@@ -59,7 +59,7 @@ final class ObjectPredicate {
                 SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) part;
                 if (guard.child.kind != SchemaCheck.Kind.OBJECT || guard.value.externalAdapter != null) return false;
                 SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) guard.child;
-                if (!object.dynamic || object.typeRequired || (!streaming && object.additionalPropertiesFalse)
+                if (object.dynamicProjection != null || !object.dynamic || object.typeRequired || (!streaming && object.additionalPropertiesFalse)
                         || (!streaming && object.additionalPropertiesCheck != null) || object.propertyNamesCheck != null
                         || object.minProperties != null || object.maxProperties != null) return false;
                 scopes.add(object);
@@ -234,3 +234,4 @@ final class ObjectPredicate {
         return "!(" + term + ")";
     }
 }
+

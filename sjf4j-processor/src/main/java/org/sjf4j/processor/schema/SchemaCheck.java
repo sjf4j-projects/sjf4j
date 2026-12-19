@@ -325,7 +325,7 @@ abstract class SchemaCheck {
         final Diagnostic additionalPropertiesDiagnostic;
         final Diagnostic propertyNamesDiagnostic;
         final int staticPropertyCount;
-        final java.util.Set<String> dynamicProjectionNames = new java.util.LinkedHashSet<>();
+        org.sjf4j.schema.SchemaNullability.Projection dynamicProjection;
         final java.util.Set<String> declaredNames = new java.util.LinkedHashSet<>();
         final Map<String, PropertyAccess> nullablePresence = new java.util.LinkedHashMap<>();
         final List<String> allowedNames;
@@ -554,3 +554,4 @@ abstract class SchemaCheck {
         }
     }
 }
+

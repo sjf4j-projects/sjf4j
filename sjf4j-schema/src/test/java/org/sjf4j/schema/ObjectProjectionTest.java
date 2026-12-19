@@ -52,7 +52,7 @@ class ObjectProjectionTest {
     @Test
     void nestedBranchesSharePresence() {
         SchemaPlan p = JsonSchema.fromJson("{\"allOf\":[{\"properties\":{\"child\":{\"properties\":{\"x\":{\"type\":\"string\"}}}}},{\"properties\":{\"child\":{\"maxProperties\":0}}}]}").formulate();
-        assertEquals(Collections.singleton("x"), SchemaNullability.nonNullableNames(p, "child"));
+        assertTrue(SchemaNullability.projection(p, "child").test("x"));
         assertFalse(SchemaNullability.isPathNullable(p, "child", "x"));
         assertTrue(p.isValid(new Nested()));
         assertFalse(p.isValid(Collections.singletonMap("child", Collections.singletonMap("x", null))));
@@ -71,9 +71,31 @@ class ObjectProjectionTest {
 
     @Test
     void dynamicDeclaredNullPredicate() {
-        assertTrue(SchemaNullability.isDeclaredNull(new Pojo(), "x"));
-        assertTrue(SchemaNullability.isDeclaredNull(new Jojo(), "x"));
-        assertFalse(SchemaNullability.isDeclaredNull(Collections.singletonMap("x", null), "x"));
-        assertFalse(SchemaNullability.isDeclaredNull(new JsonObject(), "x"));
+        SchemaNullability.Projection projection = SchemaNullability.projection(plan(""));
+        assertEquals(Collections.singleton("x"), SchemaNullability.missingDeclaredProperties(new Pojo(), projection));
+        assertEquals(Collections.singleton("x"), SchemaNullability.missingDeclaredProperties(new Jojo(), projection));
+        assertTrue(SchemaNullability.missingDeclaredProperties(Collections.singletonMap("x", null), projection).isEmpty());
+        assertTrue(SchemaNullability.missingDeclaredProperties(new JsonObject(), projection).isEmpty());
+    }
+
+    public static class OptionalPojo {
+        public java.util.Optional<String> x = java.util.Optional.empty();
+    }
+
+    @Test
+    void optionalEmptyIsNotPhysicalNull() {
+        assertFalse(plan("").isValid(new OptionalPojo()));
+        assertTrue(SchemaNullability.missingDeclaredProperties(new OptionalPojo(),
+                SchemaNullability.projection(plan(""))).isEmpty());
+    }
+
+    @Test
+    void openProjectionUsesSameBranchIndependentRule() {
+        SchemaPlan p = JsonSchema.fromJson("{\"allOf\":[{\"patternProperties\":{\"^x$\":{\"type\":\"string\"}}},{\"maxProperties\":0}]}").formulate();
+        assertTrue(SchemaNullability.projection(p).test("x"));
+        assertFalse(SchemaNullability.projection(p).test("other"));
+        assertTrue(p.isValid(new Pojo()));
+        assertTrue(p.isValid(new Jojo()));
+        assertFalse(p.isValid(Collections.singletonMap("x", null)));
     }
 }

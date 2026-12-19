@@ -131,18 +131,11 @@ final class SchemaCompiler {
     private SchemaPlan projectionRoot;
     private final List<String> projectionPath = new ArrayList<>();
 
-    java.util.Set<String> rootProjectionNames() {
-        return input || projectionRoot == null
-                ? java.util.Collections.emptySet()
-                : org.sjf4j.schema.SchemaNullability.nonNullableNames(projectionRoot, projectionPath.toArray(new String[0]));
-    }
-
-    boolean propertyNullable(SchemaPlan local, String name) {
-        if (input) return true;
-        if (projectionRoot == null) return org.sjf4j.schema.SchemaNullability.isPropertyNullable(local, name);
-        String[] path = projectionPath.toArray(new String[projectionPath.size() + 1]);
-        path[path.length - 1] = name;
-        return org.sjf4j.schema.SchemaNullability.isPathNullable(projectionRoot, path);
+    org.sjf4j.schema.SchemaNullability.Projection propertyProjection(SchemaPlan local) {
+        if (input) return null;
+        org.sjf4j.schema.SchemaNullability.Projection rule = org.sjf4j.schema.SchemaNullability.projection(
+                projectionRoot == null ? local : projectionRoot, projectionPath.toArray(new String[0]));
+        return rule.isEmpty() ? null : rule;
     }
 
     private String projectionLocationKey() {
@@ -773,3 +766,4 @@ final class SchemaCompiler {
     }
 
 }
+

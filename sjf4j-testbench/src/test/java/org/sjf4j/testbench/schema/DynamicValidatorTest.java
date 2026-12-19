@@ -45,5 +45,35 @@ final class DynamicValidatorTest {
                 () -> validator.requireValid(Map.of("id", 1)));
     }
 
+    public static class Pojo {
+        public String x;
+    }
 
+    public static class Jojo extends org.sjf4j.JsonObject {
+        public String x;
+    }
+
+    @Test
+    void projectedPresenceAgreesWithRuntime() {
+        String[] schemas = {
+                "{\"properties\":{\"x\":{\"type\":\"string\"}},\"maxProperties\":0}",
+                "{\"patternProperties\":{\"^x$\":{\"type\":\"string\"}},\"maxProperties\":0}",
+                "{\"additionalProperties\":{\"type\":\"string\"},\"maxProperties\":0}",
+                "{\"allOf\":[{\"properties\":{\"x\":{\"type\":\"string\"}}},{\"required\":[\"x\"]}]}",
+                "{\"allOf\":[{\"properties\":{\"x\":{\"type\":\"string\"}}},{\"propertyNames\":false}]}",
+                "{\"allOf\":[{\"properties\":{\"x\":{\"type\":\"string\"}}},{\"additionalProperties\":false}]}",
+                "{\"properties\":{\"x\":{\"type\":[\"string\",\"null\"]}},\"required\":[\"x\"]}"
+        };
+        for (String schema : schemas) {
+            var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+            var compiled = DynamicCompiler.compileValidator(schema);
+            var required = DynamicCompiler.compileRequireValidator(schema);
+            for (Object value : new Object[]{new Pojo(), new Jojo(), java.util.Collections.singletonMap("x", null)}) {
+                boolean expected = plan.isValid(value);
+                org.junit.jupiter.api.Assertions.assertEquals(expected, compiled.isValid(value), schema);
+                if (expected) assertDoesNotThrow(() -> required.requireValid(value));
+                else assertThrows(ValidationException.class, () -> required.requireValid(value));
+            }
+        }
+    }
 }
