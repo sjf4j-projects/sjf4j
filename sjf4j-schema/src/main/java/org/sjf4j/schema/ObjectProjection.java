@@ -24,8 +24,8 @@ final class ObjectProjection {
         BitSet missing = null;
         int index = 0;
         for (PropertyInfo property : pojo.gettableProperties) {
-            if (!SchemaNullability.isPropertyNullable(scope, property.name)
-                    && property.invokeGetter(node) == null) {
+            if (property.invokeGetter(node) == null
+                    && !SchemaNullability.isPropertyNullable(scope, property.name)) {
                 if (missing == null) missing = new BitSet();
                 missing.set(index);
             }
