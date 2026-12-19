@@ -934,6 +934,74 @@ final class SchemaEmitter {
         return null;
     }
 
+    /** A plain String selected by the switch proves only these assertions. */
+    private static boolean provenDiscriminator(SchemaCheck check, String tag) {
+        if (check.kind == SchemaCheck.Kind.LITERAL) {
+            List<Object> values = ((SchemaCheck.LiteralCheck) check).values;
+            return values.contains(tag);
+        }
+        if (check.kind == SchemaCheck.Kind.TYPE)
+            return ((SchemaCheck.TypeCheck) check).types.contains("string");
+        if (check.kind == SchemaCheck.Kind.ALL) {
+            for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks)
+                if (!provenDiscriminator(child, tag)) return false;
+            return true;
+        }
+        return check.kind == SchemaCheck.Kind.PASS;
+    }
+
+    /**
+     * Specialize only the selected branch, without mutating shared reference
+     * targets or removing coverage, required, or other property assertions.
+     */
+    private static SchemaCheck selectedDiscriminatorBranch(SchemaCheck check, String key,
+                                                            String tag, int depth) {
+        if (depth > 32) return check;
+        if (check.kind == SchemaCheck.Kind.REFERENCE) {
+            SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
+            if (!ref.recursive && ref.target != null) {
+                SchemaCheck selected = selectedDiscriminatorBranch(ref.target, key, tag, depth + 1);
+                if (selected != ref.target) return selected;
+            }
+        } else if (check.kind == SchemaCheck.Kind.ALL) {
+            List<SchemaCheck> children = new ArrayList<>();
+            boolean changed = false;
+            for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks) {
+                SchemaCheck selected = selectedDiscriminatorBranch(child, key, tag, depth + 1);
+                children.add(selected);
+                changed |= selected != child;
+            }
+            if (changed) return new SchemaCheck.AllCheck(children);
+        } else if (check.kind == SchemaCheck.Kind.SHAPE_GUARD) {
+            SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
+            if ("OBJECT".equals(guard.jsonType)) {
+                SchemaCheck selected = selectedDiscriminatorBranch(guard.child, key, tag, depth + 1);
+                if (selected != guard.child)
+                    return new SchemaCheck.ShapeGuard(guard.jsonType, guard.value, selected);
+            }
+        } else if (check.kind == SchemaCheck.Kind.OBJECT) {
+            SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
+            List<SchemaCheck.PropertyCheck> properties = new ArrayList<>();
+            for (SchemaCheck.PropertyCheck property : object.properties) {
+                if (!property.name.equals(key) || property.staticAccess != null
+                        || property.value.externalAdapter != null
+                        || !provenDiscriminator(property.check, tag)) properties.add(property);
+            }
+            if (properties.size() != object.properties.size()) {
+                return new SchemaCheck.ObjectCheck(object.dynamic, object.jsonObject, object.typeRequired,
+                        object.additionalPropertiesFalse, object.additionalPropertiesCheck,
+                        object.patternProperties, object.propertyNamesCheck, object.dependentSchemas,
+                        object.elementValue, object.minProperties, object.maxProperties,
+                        object.staticPropertyCount, object.allowedNames, object.required,
+                        object.dependentRequired, properties, object.typeDiagnostic,
+                        object.minPropertiesDiagnostic, object.maxPropertiesDiagnostic,
+                        object.requiredDiagnostic, object.additionalPropertiesDiagnostic,
+                        object.propertyNamesDiagnostic);
+            }
+        }
+        return check;
+    }
+
     /** Dispatch only plain string members; all other representations keep the original semantics. */
     private boolean emitDiscriminator(List<String> lines, List<SchemaCheck> branches,
                                       SchemaCheck.Diagnostic diagnostic, SchemaValue value,
@@ -971,16 +1039,24 @@ final class SchemaEmitter {
             }
         }
         if (key == null) return false;
-        // Generate each complete branch once. Do not remove its own assertions.
+        // Keep complete predicates for the generic path; specialize only the switch cases.
         List<String> predicates = new ArrayList<>();
         for (SchemaCheck branch : active) predicates.add(branchPredicate(branch, value, expression, strictFormat));
+        List<String> selected = new ArrayList<>();
+        for (int i = 0; i < active.size(); i++) {
+            SchemaCheck branch = selectedDiscriminatorBranch(active.get(i), key, tags.get(i), 0);
+            selected.add(branch == active.get(i) ? predicates.get(i)
+                    : branchPredicate(branch, value, expression, strictFormat));
+        }
         String tag = locals.newName("discriminator");
         String raw = locals.newName("discriminatorValue");
         String dispatched = locals.newName("dispatched");
         lines.add("boolean " + dispatched + " = false;");
         // Plain Map members need neither shape classification nor an Access
         // probe. Other representations retain the original branch predicates.
-        lines.add("if (" + expression + (declaredMap ? " != null" : " instanceof java.util.Map") + ") {");
+        String kind = rawKinds.get(expression);
+        String mapGuard = kind == null ? "" : kind + " == org.sjf4j.NodeKind.OBJECT_MAP && ";
+        lines.add("if (" + mapGuard + expression + (declaredMap ? " != null" : " instanceof java.util.Map") + ") {");
         String map = declaredMap ? expression : "((java.util.Map<?, ?>) " + expression + ")";
         lines.add("    Object " + raw + " = " + map + ".get(" + literal(key) + ");");
         lines.add("    if (" + raw + " instanceof String) {");
@@ -989,7 +1065,8 @@ final class SchemaEmitter {
         lines.add("        switch (" + tag + ") {");
         for (int i = 0; i < tags.size(); i++) {
             lines.add("        case " + literal(tags.get(i)) + ":");
-            lines.add("            if (!(" + predicates.get(i) + ")) " + fail(onFailure, diagnostic));
+            if (!"true".equals(selected.get(i)))
+                lines.add("            if (!(" + selected.get(i) + ")) " + fail(onFailure, diagnostic));
             lines.add("            break;");
         }
         lines.add("        default: " + fail(onFailure, diagnostic));
