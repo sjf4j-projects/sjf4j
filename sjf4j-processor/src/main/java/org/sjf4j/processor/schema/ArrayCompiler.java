@@ -100,7 +100,7 @@ final class ArrayCompiler {
 
     private SchemaCheck compileChild(SchemaPlan child,
                                      SchemaValue value, int depth) {
-        SchemaCheck check = schemaCompiler.compileValue(child, value, depth + 1);
+        SchemaCheck check = schemaCompiler.compileItem(child, value, depth + 1);
         return check == null ? new SchemaCheck.Fallback(child.schemaUri().toString()) : check;
     }
 }
