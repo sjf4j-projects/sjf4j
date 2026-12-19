@@ -38,6 +38,8 @@ public final class Instance {
     private TypeInfo typeInfo;
     private ObjectProjection projection;
     private boolean projectionInitialized;
+    private SchemaPlan projectionRoot;
+    private String[] projectionPath;
 
     private Map<Object, Instance> subInstanceCache;
     private Instance pathParent;
@@ -90,11 +92,20 @@ public final class Instance {
     }
 
     void initializeProjection(SchemaPlan scope) {
-        if (projectionInitialized || (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO)) return;
+        if (projectionInitialized) return;
         projectionInitialized = true;
-        if (scope.nullabilityProjection == null) return;
+        if (pathParent != null && !pathByIndex && pathParent.projectionRoot != null) {
+            projectionRoot = pathParent.projectionRoot;
+            String[] parent = pathParent.projectionPath;
+            int length = parent == null ? 0 : parent.length;
+            projectionPath = parent == null ? new String[1] : java.util.Arrays.copyOf(parent, length + 1);
+            projectionPath[length] = pathKey;
+        } else {
+            projectionRoot = scope;
+        }
+        if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO) return;
         PojoInfo pojo = typeInfo().pojoInfo;
-        if (pojo != null) projection = ObjectProjection.of(scope, raw, pojo);
+        if (pojo != null) projection = ObjectProjection.of(projectionRoot, projectionPath, raw, pojo);
     }
 
     boolean containsProperty(int index) {
@@ -124,6 +135,8 @@ public final class Instance {
         this.typeInfo = null;
         this.projection = null;
         this.projectionInitialized = false;
+        this.projectionRoot = null;
+        this.projectionPath = null;
         return reset();
     }
 
