@@ -131,7 +131,7 @@ public class AnsibleMetaSchemaBenchmark {
                 }
                 JsonDocument document = JsonDocument.parse(bytes);
                 if (!runtime.isValid(pojo, false) || !runtime.isValid(map, false)
-                        || !compiled.isValid(pojo) || !compiled.isValid(map)
+                        || !compiled.isValid(pojo) || !compiled.isValid(map) || !manualIsValid(pojo)
                         || !networknt.validate(tree, OutputFormat.BOOLEAN) || !corvus.isValid(document)) {
                     throw new IllegalStateException("Invalid fixture #" + pojos.size());
                 }
@@ -159,6 +159,55 @@ public class AnsibleMetaSchemaBenchmark {
     public boolean pojo_isValid_compiled() {
         boolean valid = true;
         for (Meta value : pojos) valid &= compiled.isValid(value);
+        return valid;
+    }
+
+    // Static projection of the same schema onto the existing POJO model.
+    // Declared properties are always present; null is a JSON null, not absence.
+    static boolean manualIsValid(Meta value) {
+        if (value == null || value.role == null || value.dependencies == null) return false;
+        Role role = value.role;
+        if (!validRoleName(role.name) || role.platforms == null || !validStrings(role.tags)) return false;
+        for (int i = 0, n = role.platforms.size(); i < n; i++) {
+            Platform platform = role.platforms.get(i);
+            if (platform == null || !("linux".equals(platform.name) || "windows".equals(platform.name)
+                    || "bsd".equals(platform.name)) || !validStrings(platform.versions)) return false;
+        }
+        for (int i = 0, n = value.dependencies.size(); i < n; i++) {
+            Object item = value.dependencies.get(i);
+            if (item instanceof String) continue;
+            if (item instanceof Dependency) {
+                Dependency dependency = (Dependency) item;
+                if (dependency.role == null || !"local".equals(dependency.source)) return false;
+            } else if (item instanceof DetailedDependency) {
+                DetailedDependency dependency = (DetailedDependency) item;
+                if (dependency.role == null || dependency.url == null || dependency.version == null
+                        || !("local".equals(dependency.source) || "remote".equals(dependency.source))) return false;
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean validStrings(List<String> values) {
+        if (values == null) return false;
+        for (int i = 0, n = values.size(); i < n; i++) {
+            if (values.get(i) == null) return false;
+        }
+        return true;
+    }
+
+    private static final java.util.regex.Pattern ROLE_NAME = java.util.regex.Pattern.compile("^[a-z][a-z0-9_]*$");
+
+    private static boolean validRoleName(String name) {
+        return name != null && ROLE_NAME.matcher(name).find();
+    }
+
+    @Benchmark
+    public boolean pojo_isValid_manual() {
+        boolean valid = true;
+        for (Meta value : pojos) valid &= manualIsValid(value);
         return valid;
     }
 
