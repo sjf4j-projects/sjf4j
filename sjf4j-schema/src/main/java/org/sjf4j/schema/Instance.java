@@ -6,6 +6,8 @@ import org.sjf4j.NodeKind;
 import org.sjf4j.value.ValueInfo;
 import org.sjf4j.meta.TypeInfo;
 import org.sjf4j.meta.PropertyInfo;
+import org.sjf4j.meta.PojoInfo;
+import org.sjf4j.node.NodeWalker;
 import org.sjf4j.meta.LazyTypeInfo;
 import org.sjf4j.meta.TypeRegistry;
 import org.sjf4j.path.PathSegment;
@@ -34,6 +36,9 @@ public final class Instance {
     private NodeKind kind;
     // Lazily cached for POJO, JOJO, and external object traversal.
     private TypeInfo typeInfo;
+    private ObjectProjection projection;
+    private boolean projectionInitialized;
+    private SchemaPlan projectionRoot;
 
     private Map<Object, Instance> subInstanceCache;
     private Instance pathParent;
@@ -85,11 +90,59 @@ public final class Instance {
         return info;
     }
 
+    void initializeProjection(SchemaPlan scope) {
+        if (projectionInitialized) return;
+        projectionInitialized = true;
+        projectionRoot = pathParent != null && !pathByIndex && pathParent.projectionRoot != null
+                ? pathParent.projectionRoot : scope;
+        if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO) return;
+        PojoInfo pojo = typeInfo().pojoInfo;
+        if (pojo != null) projection = ObjectProjection.of(projectionRoot, projectionPath(), raw, pojo);
+    }
+
+    private String[] projectionPath() {
+        int length = 0;
+        for (Instance current = this; current.pathParent != null && !current.pathByIndex;
+                current = current.pathParent) length++;
+        if (length == 0) return null;
+        String[] path = new String[length];
+        Instance current = this;
+        for (int i = length - 1; i >= 0; i--, current = current.pathParent)
+            path[i] = current.pathKey;
+        return path;
+    }
+
+    boolean containsProperty(int index) {
+        return projection == null || projection.contains(index);
+    }
+
+    boolean containsProperty(String name) {
+        if (projection != null) {
+            int index = 0;
+            for (PropertyInfo property : typeInfo().pojoInfo.gettableProperties) {
+                if (property.name.equals(name)) return projection.contains(index);
+                index++;
+            }
+        }
+        return NodeWalker.containsInObject(raw, name);
+    }
+
+    int objectSize() {
+        int size = NodeWalker.sizeInObject(raw);
+        return projection == null ? size : projection.size(size);
+    }
+
     Instance reuse(Object node, Object raw, NodeKind kind) {
         this.node = node;
         this.raw = raw;
         this.kind = kind;
         this.typeInfo = null;
+        this.projection = null;
+        this.projectionInitialized = false;
+        this.projectionRoot = null;
+        this.pathParent = null;
+        this.pathKey = null;
+        this.pathByIndex = false;
         return reset();
     }
 

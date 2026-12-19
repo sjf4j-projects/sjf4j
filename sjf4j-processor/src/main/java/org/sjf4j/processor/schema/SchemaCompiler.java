@@ -120,8 +120,58 @@ final class SchemaCompiler {
             return null;
         }
         dynamicScopeEnabled = snapshot.hasDynamicRef;
-        SchemaCheck compiled = compileValue(selected, schemaValue(type), 0);
-        return compiled;
+        projectionRoot = selected;
+        try {
+            return compileValue(selected, schemaValue(type), 0);
+        } finally {
+            projectionRoot = null;
+        }
+    }
+
+    private SchemaPlan projectionRoot;
+    private final List<String> projectionPath = new ArrayList<>();
+
+    java.util.Set<String> rootProjectionNames() {
+        return input || projectionRoot == null
+                ? java.util.Collections.emptySet()
+                : org.sjf4j.schema.SchemaNullability.nonNullableNames(projectionRoot, projectionPath.toArray(new String[0]));
+    }
+
+    boolean propertyNullable(SchemaPlan local, String name) {
+        if (input) return true;
+        if (projectionRoot == null) return org.sjf4j.schema.SchemaNullability.isPropertyNullable(local, name);
+        String[] path = projectionPath.toArray(new String[projectionPath.size() + 1]);
+        path[path.length - 1] = name;
+        return org.sjf4j.schema.SchemaNullability.isPathNullable(projectionRoot, path);
+    }
+
+    private String projectionLocationKey() {
+        StringBuilder key = new StringBuilder();
+        for (String name : projectionPath) key.append(name.length()).append(':').append(name);
+        return key.toString();
+    }
+
+    SchemaCheck compileItem(SchemaPlan plan, SchemaValue value, int depth) {
+        SchemaPlan previousRoot = projectionRoot;
+        List<String> previousPath = new ArrayList<>(projectionPath);
+        projectionRoot = plan;
+        projectionPath.clear();
+        try {
+            return compileValue(plan, value, depth);
+        } finally {
+            projectionRoot = previousRoot;
+            projectionPath.clear();
+            projectionPath.addAll(previousPath);
+        }
+    }
+
+    SchemaCheck compileMember(String name, SchemaPlan plan, SchemaValue value, int depth) {
+        projectionPath.add(name);
+        try {
+            return compileValue(plan, value, depth);
+        } finally {
+            projectionPath.remove(projectionPath.size() - 1);
+        }
     }
 
     SchemaCheck compileValue(SchemaPlan plan, SchemaValue value, int depth) {
@@ -417,8 +467,13 @@ final class SchemaCompiler {
         boolean reusable = reuseReferences && value.shape == SchemaValue.Shape.DYNAMIC
                 && value.externalAdapter == null && value.nullable
                 && (value.type == null || context.types.isObject(value.type));
+        // Completed predicates may only be shared across identical projection
+        // locations. Active recursion still uses the structural reference key.
+        String completedKey = input ? referenceKey : referenceKey + "\\u0000"
+                + (projectionRoot == null ? "" : projectionRoot.schemaUri())
+                + "\\u0000" + projectionLocationKey();
         if (reusable) {
-            SchemaCheck completed = completedReferences.get(referenceKey);
+            SchemaCheck completed = completedReferences.get(completedKey);
             if (completed != null) {
                 if (!completed.sharedReference && structuralReference(completed)) completed.sharedReference = true;
                 return completed;
@@ -443,7 +498,7 @@ final class SchemaCompiler {
         }
         if (reference.target == null || reference.target.hasFallback()) return null;
         SchemaCheck result = reference.recursive ? reference : reference.target;
-        if (reusable) completedReferences.put(referenceKey, result);
+        if (reusable) completedReferences.put(completedKey, result);
         return result;
     }
 

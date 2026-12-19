@@ -131,6 +131,17 @@ final class ObjectCompiler {
         Map<String, Property> javaProperties = dynamic && !staticJojo ? Collections.emptyMap()
                 : context.properties.resolve(type);
 
+        Map<String, PropertyAccess> projected = new java.util.LinkedHashMap<>();
+        if (!dynamic || staticJojo) {
+            for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
+                PropertyAccess read = entry.getValue().read();
+                if (read != null && read.member().getModifiers().contains(Modifier.PUBLIC)
+                        && (!read.isMethod() || ((ExecutableElement) read.member()).getThrownTypes().isEmpty())
+                        && !read.type().getKind().isPrimitive()
+                        && !schemaCompiler.propertyNullable(plan, entry.getKey()))
+                    projected.put(entry.getKey(), read);
+            }
+        }
         Integer minProperties = size == null || size.minProperties() < 0 ? null : size.minProperties();
         Integer maxProperties = size == null || size.maxProperties() < 0 ? null : size.maxProperties();
         String[] required = requiredEvaluator == null ? new String[0] : requiredEvaluator.required();
@@ -141,16 +152,19 @@ final class ObjectCompiler {
         }
         List<SchemaCheck.DependentRequired> dependencies = new ArrayList<>();
         if (requiredEvaluator != null && !compileDependentRequired(requiredEvaluator.dependentRequired(),
-                dynamic, javaProperties, rootUri, "dependentRequired", dependencies))
+                dynamic, javaProperties, projected, rootUri, "dependentRequired", dependencies))
             return missingObjectConstraint(rootUri, "dependentRequired");
         if (legacy != null && !compileDependentRequired(legacy.dependentRequired(),
-                dynamic, javaProperties, rootUri, "dependencies", dependencies))
+                dynamic, javaProperties, projected, rootUri, "dependencies", dependencies))
             return missingObjectConstraint(rootUri, "dependencies");
         SchemaCheck additionalCheck = null;
         if (additional != null) {
             if (additional.schema() instanceof BooleanSchema) {
-                if (!dynamic && rejectAdditional && !coveredNames.containsAll(javaProperties.keySet()))
-                    return missingObjectConstraint(rootUri, additionalKeyword);
+                if (!dynamic && rejectAdditional) {
+                    for (String name : javaProperties.keySet())
+                        if (!coveredNames.contains(name) && !projected.containsKey(name))
+                            return missingObjectConstraint(rootUri, additionalKeyword);
+                }
             } else {
                 additionalCheck = schemaCompiler.compileValue(additional, elementValue, depth + 1);
                 if (additionalCheck == null || additionalCheck.hasFallback()) return null;
@@ -186,7 +200,7 @@ final class ObjectCompiler {
                 + (!patternChecks.isEmpty() ? 1 : 0)
                 + (required.length != 0 ? 1 : 0)
                 + (!dependencies.isEmpty() ? 1 : 0)
-                + (dynamic && rejectAdditional ? 1 : 0)
+                + (rejectAdditional ? 1 : 0)
                 + (minProperties != null || maxProperties != null ? 1 : 0);
         for (String name : propertyMap.keySet()) {
             Property property = javaProperties.get(name);
@@ -220,7 +234,7 @@ final class ObjectCompiler {
             SchemaCheck check = explicitCodec
                     ? schemaCompiler.compilePropertyCodec(propertySchema, declared,
                             property.valueFormat(), property.valuePattern(), depth + 1)
-                    : schemaCompiler.compileValue(propertySchema, value, depth + 1);
+                    : schemaCompiler.compileMember(name, propertySchema, value, depth + 1);
             // A fallback on just the child value loses @NodeProperty codec selection.
             if (explicitCodec && (check == null || check.hasFallback())) return null;
             if (check == null) check = new SchemaCheck.Fallback(uri);
@@ -236,7 +250,7 @@ final class ObjectCompiler {
         // can bypass generic Nodes dispatch while preserving dynamic keys.
         boolean jsonObject = dynamic && type != null && (context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JSON_OBJECT
                 || context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO);
-        return new SchemaCheck.ObjectCheck(dynamic, jsonObject, false,
+        SchemaCheck.ObjectCheck result = new SchemaCheck.ObjectCheck(dynamic, jsonObject, false,
                 rejectAdditional, additionalCheck, patternChecks,
                 propertyNamesCheck, dependentSchemaChecks,
                 elementValue, minProperties, maxProperties, dynamic ? -1 : javaProperties.size(),
@@ -248,6 +262,18 @@ final class ObjectCompiler {
                 rejectAdditional
                         ? SchemaCompiler.diagnostic(rootUri, additionalKeyword) : null,
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
+        if (dynamic && owner.externalAdapter == null && !jsonObject) {
+            result.dynamicProjectionNames.addAll(schemaCompiler.rootProjectionNames());
+            for (String name : propertyMap.keySet())
+                if (schemaCompiler.propertyNullable(plan, name) == false)
+                    result.dynamicProjectionNames.add(name);
+            for (String name : required)
+                if (!schemaCompiler.propertyNullable(plan, name))
+                    result.dynamicProjectionNames.add(name);
+        }
+        result.nullablePresence.putAll(projected);
+        result.declaredNames.addAll(javaProperties.keySet());
+        return result;
     }
 
     /** A conditionally covered name is admissible only when at least one
@@ -303,7 +329,7 @@ final class ObjectCompiler {
     }
 
     private static boolean compileDependentRequired(Map<String, String[]> plans, boolean dynamic,
-                                                   Map<String, Property> javaProperties, String uri,
+                                                   Map<String, Property> javaProperties, Map<String, PropertyAccess> projected, String uri,
                                                    String keyword, List<SchemaCheck.DependentRequired> checks) {
         for (Map.Entry<String, String[]> entry : plans.entrySet()) {
             if (dynamic) {
@@ -311,7 +337,11 @@ final class ObjectCompiler {
                     checks.add(new SchemaCheck.DependentRequired(entry.getKey(), Arrays.asList(entry.getValue()),
                             SchemaCompiler.diagnostic(uri, keyword)));
             } else if (javaProperties.containsKey(entry.getKey())) {
-                for (String name : entry.getValue()) if (!javaProperties.containsKey(name)) return false;
+                for (String name : entry.getValue()) {
+                    if (!javaProperties.containsKey(name) && !projected.containsKey(entry.getKey())) return false;
+                }
+                checks.add(new SchemaCheck.DependentRequired(entry.getKey(), Arrays.asList(entry.getValue()),
+                        SchemaCompiler.diagnostic(uri, keyword)));
             }
         }
         return true;

@@ -149,6 +149,7 @@ public final class SchemaPlan {
      * Executes evaluator pipeline for the current instance branch.
      */
     boolean evaluate(Instance instance, PathSegment instancePs, ValidationContext ctx) {
+        instance.initializeProjection(this);
         ctx.enterEvaluation(this, instance, instancePs);
         try {
             ctx.countEvaluation(this, instance, instancePs);
@@ -304,6 +305,8 @@ public final class SchemaPlan {
         }
         return initial;
     }
+
+    SchemaNullability.Projection nullabilityProjection;
 
     final URI resourceUri;
     final PathSegment keywordPs;

@@ -58,8 +58,20 @@ final class PlanningContext {
         }
     }
 
+    void prepareProjections() {
+        java.util.Set<SchemaPlan> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (SchemaPlan root : pendingPlans.values()) {
+            if (seen.add(root)) root.nullabilityProjection = SchemaNullability.prepare(root);
+            if (root.byPathPlans != null) {
+                for (SchemaPlan child : root.byPathPlans.values())
+                    if (seen.add(child)) child.nullabilityProjection = SchemaNullability.prepare(child);
+            }
+        }
+    }
+
     /** Registers completed plan graphs; standalone compilation never calls this method. */
     void register() {
+        prepareProjections();
         registry.registerPlans(pendingPlans);
     }
 

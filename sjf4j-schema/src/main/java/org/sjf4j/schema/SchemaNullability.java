@@ -31,7 +31,7 @@ public final class SchemaNullability {
 
     /** Whether null is accepted or cannot be proved to be rejected. */
     public static boolean isNullable(SchemaPlan plan) {
-        return new Analysis(null).visit(plan) != Verdict.REJECT;
+        return new Analysis((String) null).visit(plan) != Verdict.REJECT;
     }
 
     /**
@@ -44,12 +44,144 @@ public final class SchemaNullability {
         return new Analysis(name).visit(plan) != Verdict.REJECT;
     }
 
+    /** Queries a nested member without selecting an applicator branch. */
+    public static boolean isPathNullable(SchemaPlan plan, String... path) {
+        if (path.length == 0) return isNullable(plan);
+        return new Analysis(path, 0).visit(plan) != Verdict.REJECT;
+    }
+
+    /** Explicit non-nullable member candidates at a named object location. */
+    public static java.util.Set<String> nonNullableNames(SchemaPlan plan, String... path) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        collectAt(plan, path, 0, names, new IdentityHashMap<>());
+        String[] member = java.util.Arrays.copyOf(path, path.length + 1);
+        names.removeIf(name -> {
+            member[path.length] = name;
+            return isPathNullable(plan, member);
+        });
+        return names;
+    }
+
+    private static void collectAt(SchemaPlan plan, String[] path, int offset,
+                                  java.util.Set<String> names, Map<SchemaPlan, Boolean> active) {
+        if (plan == null || plan.booleanSchema || active.put(plan, Boolean.TRUE) != null) return;
+        try {
+            if (offset == path.length) {
+                collect(plan, names, new IdentityHashMap<>());
+                return;
+            }
+            String name = path[offset];
+            for (Evaluator e : plan.evaluators) {
+                if (e instanceof Evaluator.PropertiesEvaluator) {
+                    Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
+                    SchemaPlan explicit = p.property(name);
+                    boolean matched = explicit != null;
+                    collectAt(explicit, path, offset + 1, names, new IdentityHashMap<>());
+                    if (p.patterns != null) for (int i = 0; i < p.patterns.length; i++) {
+                        if (p.patterns[i].find(name)) {
+                            matched = true;
+                            collectAt(p.patternPlans[i], path, offset + 1, names, new IdentityHashMap<>());
+                        }
+                    }
+                    if (!matched) collectAt(p.additionalPropertiesPlan, path, offset + 1, names, new IdentityHashMap<>());
+                } else if (e instanceof Evaluator.RefEvaluator) {
+                    collectAt(((Evaluator.RefEvaluator) e).plan, path, offset, names, active);
+                } else if (e instanceof Evaluator.AllOfEvaluator) {
+                    for (SchemaPlan child : ((Evaluator.AllOfEvaluator) e).allOfPlans)
+                        collectAt(child, path, offset, names, active);
+                } else if (e instanceof Evaluator.AnyOfEvaluator) {
+                    for (SchemaPlan child : ((Evaluator.AnyOfEvaluator) e).anyOfPlans)
+                        collectAt(child, path, offset, names, active);
+                } else if (e instanceof Evaluator.OneOfEvaluator) {
+                    for (SchemaPlan child : ((Evaluator.OneOfEvaluator) e).oneOfPlans)
+                        collectAt(child, path, offset, names, active);
+                } else if (e instanceof Evaluator.IfThenElseEvaluator) {
+                    Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) e;
+                    collectAt(c.thenPlan, path, offset, names, active);
+                    collectAt(c.elsePlan, path, offset, names, active);
+                }
+            }
+        } finally {
+            active.remove(plan);
+        }
+    }
+
+    /** True only for a physically null declared member of a Java object. */
+    public static boolean isDeclaredNull(Object node, String name) {
+        if (node == null) return false;
+        org.sjf4j.NodeKind kind = org.sjf4j.NodeKind.of(node);
+        if (kind != org.sjf4j.NodeKind.OBJECT_JOJO
+                && kind != org.sjf4j.NodeKind.OBJECT_POJO) return false;
+        org.sjf4j.meta.PojoInfo pojo = org.sjf4j.meta.TypeRegistry.registerTypeInfo(node.getClass()).pojoInfo;
+        if (pojo == null) return false;
+        for (org.sjf4j.meta.PropertyInfo property : pojo.gettableProperties)
+            if (property.name.equals(name)) return property.invokeGetter(node) == null;
+        return false;
+    }
+
+    /** Finite explicit-name index; patterns and additional schemas remain name-dependent. */
+    static final class Projection {
+        final Map<String, Boolean> names;
+        final boolean open;
+        Projection(Map<String, Boolean> names, boolean open) {
+            this.names = names;
+            this.open = open;
+        }
+    }
+
+    static Projection prepare(SchemaPlan plan) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        boolean open = collect(plan, names, new IdentityHashMap<>());
+        if (names.isEmpty() && !open) return null;
+        Map<String, Boolean> verdicts = new java.util.HashMap<>();
+        for (String name : names) verdicts.put(name, isPropertyNullable(plan, name));
+        return new Projection(verdicts, open);
+    }
+
+    private static boolean collect(SchemaPlan plan, java.util.Set<String> names,
+                                   Map<SchemaPlan, Boolean> seen) {
+        if (plan == null || plan.booleanSchema || seen.put(plan, Boolean.TRUE) != null) return false;
+        boolean open = false;
+        for (Evaluator e : plan.evaluators) {
+            if (e instanceof Evaluator.PropertiesEvaluator) {
+                Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
+                names.addAll(p.properties().keySet());
+                open |= p.patterns != null || p.additionalPropertiesPlan != null;
+            } else if (e instanceof Evaluator.RefEvaluator) {
+                open |= collect(((Evaluator.RefEvaluator) e).plan, names, seen);
+            } else if (e instanceof Evaluator.DynamicRefEvaluator) {
+                open |= collect(((Evaluator.DynamicRefEvaluator) e).initialPlan, names, seen);
+            } else if (e instanceof Evaluator.AllOfEvaluator) {
+                for (SchemaPlan child : ((Evaluator.AllOfEvaluator) e).allOfPlans) open |= collect(child, names, seen);
+            } else if (e instanceof Evaluator.AnyOfEvaluator) {
+                for (SchemaPlan child : ((Evaluator.AnyOfEvaluator) e).anyOfPlans) open |= collect(child, names, seen);
+            } else if (e instanceof Evaluator.OneOfEvaluator) {
+                for (SchemaPlan child : ((Evaluator.OneOfEvaluator) e).oneOfPlans) open |= collect(child, names, seen);
+            } else if (e instanceof Evaluator.IfThenElseEvaluator) {
+                Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) e;
+                open |= collect(c.thenPlan, names, seen);
+                open |= collect(c.elsePlan, names, seen);
+            }
+        }
+        return open;
+    }
+
     private static final class Analysis {
         final String name;
+        final String[] path;
+        final int offset;
         final Map<SchemaPlan, Boolean> active = new IdentityHashMap<>();
 
         Analysis(String name) {
             this.name = name;
+            this.path = null;
+            this.offset = 0;
+        }
+
+        Analysis(String[] path, int offset) {
+            this.path = path;
+            this.offset = offset;
+            this.name = offset == path.length ? null : path[offset];
         }
 
         Verdict visit(SchemaPlan plan) {
@@ -138,7 +270,7 @@ public final class SchemaNullability {
         }
 
         Verdict property(Evaluator.PropertiesEvaluator e) {
-            Analysis scalar = new Analysis(null);
+            Analysis scalar = path == null ? new Analysis((String) null) : new Analysis(path, offset + 1);
             SchemaPlan explicit = e.property(name);
             Verdict result = scalar.visit(explicit);
             boolean matched = explicit != null;

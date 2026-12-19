@@ -271,6 +271,54 @@ final class SchemaEmitter {
         List<String> statements = new ArrayList<String>();
         String adapter = owner == null ? null : owner.externalAdapter;
         String count = objectSize(check, adapter, variable);
+        Map<String, String> presence = new LinkedHashMap<>();
+        Map<String, String> projectedValues = new LinkedHashMap<>();
+        for (Map.Entry<String, org.sjf4j.processor.property.PropertyAccess> entry : check.nullablePresence.entrySet()) {
+            String present = locals.newName("present");
+            String value = locals.newName("projected");
+            statements.add(entry.getValue().type() + " " + value + " = "
+                    + NodeReadEmitter.property(entry.getValue(), variable) + ";");
+            projectedValues.put(entry.getKey(), value);
+            statements.add("boolean " + present + " = " + value + " != null;");
+            presence.put(entry.getKey(), present);
+            count += " - (" + present + " ? 0 : 1)";
+        }
+        for (String name : check.dynamicProjectionNames) {
+            String present = locals.newName("present");
+            String missing = locals.newName("projectedMissing");
+            statements.add("boolean " + missing + " = org.sjf4j.schema.SchemaNullability.isDeclaredNull("
+                    + variable + ", " + literal(name) + ");");
+            statements.add("boolean " + present + " = !" + missing + " && "
+                    + objectContains(check, adapter, variable, literal(name)) + ";");
+            presence.put(name, present);
+            count += " - (" + missing + " ? 1 : 0)";
+        }
+        count = "(" + count + ")";
+        if (!check.dynamic) {
+            for (SchemaCheck.Required member : check.required) {
+                String present = presence.get(member.name);
+                if (present != null) statements.add("if (!" + present + ") "
+                        + fail(onFailure, check.requiredDiagnostic));
+            }
+        }
+        if (!check.dynamic) {
+            for (SchemaCheck.DependentRequired dependency : check.dependentRequired) {
+                String trigger = presence.getOrDefault(dependency.trigger, "true");
+                for (String name : dependency.dependencies) {
+                    String present = presence.getOrDefault(name, check.declaredNames.contains(name) ? "true" : "false");
+                    if (!"true".equals(present))
+                        statements.add("if (" + trigger + " && !" + present + ") "
+                                + fail(onFailure, dependency.diagnostic));
+                }
+            }
+            if (check.additionalPropertiesFalse) {
+                for (Map.Entry<String, String> entry : presence.entrySet()) {
+                    if (!check.allowedNames.contains(entry.getKey()))
+                        statements.add("if (" + entry.getValue() + ") "
+                                + fail(onFailure, check.additionalPropertiesDiagnostic));
+                }
+            }
+        }
         if ((check.minProperties != null && check.minProperties > 0)
                 || check.maxProperties != null) {
             if (check.minProperties != null && check.minProperties > 0) {
@@ -288,7 +336,7 @@ final class SchemaEmitter {
                     : "org.sjf4j.Nodes.keySetInObject(" + variable + ")";
             if (check.propertyNamesCheck != null
                     && check.propertyNamesCheck.kind != SchemaCheck.Kind.PASS) {
-                if (check.propertyNamesCheck.kind == SchemaCheck.Kind.REJECT) {
+                if (check.propertyNamesCheck.kind == SchemaCheck.Kind.REJECT && presence.isEmpty()) {
                     // Only the diagnostic path needs the first failing name.
                     if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
                         String keys = locals.newName("propertyNames");
@@ -308,6 +356,7 @@ final class SchemaEmitter {
                             SchemaValue.dynamic(), key, strictFormat);
                     if (!"true".equals(validName)) {
                         statements.add("for (String " + key + " : " + keySet + ") {");
+                        skipProjectedKeys(statements, presence, key);
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         statements.add("    if (!(" + validName + ")) "
@@ -328,14 +377,14 @@ final class SchemaEmitter {
                             (adapter == null ? check.elementValue : owner).nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
-                    branches.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger)) + ") {");
+                    branches.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, literal(dependency.trigger))) + ") {");
                     for (String statement : nested) branches.add("    " + statement);
                     branches.add("}");
                 }
                 statements.addAll(branches);
             }
             for (SchemaCheck.Required required : check.required) {
-                String contains = objectContains(check, adapter, variable, literal(required.name));
+                String contains = presence.getOrDefault(required.name, objectContains(check, adapter, variable, literal(required.name)));
                 statements.add("if (!" + contains + ") " + fail(onFailure, check.requiredDiagnostic));
             }
             if (!check.dependentRequired.isEmpty()) {
@@ -343,9 +392,9 @@ final class SchemaEmitter {
                     StringBuilder missing = new StringBuilder();
                     for (String name : dependency.dependencies) {
                         if (missing.length() != 0) missing.append(" || ");
-                        missing.append("!").append(objectContains(check, adapter, variable, literal(name)));
+                        missing.append("!").append(presence.getOrDefault(name, objectContains(check, adapter, variable, literal(name))));
                     }
-                    statements.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger))
+                    statements.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, literal(dependency.trigger)))
                             + " && (" + missing + ")) " + fail(onFailure, dependency.diagnostic));
                 }
             }
@@ -436,7 +485,8 @@ final class SchemaEmitter {
                 }
             }
             boolean reads = property.check.kind != SchemaCheck.Kind.REJECT;
-            boolean conditional = check.dynamic && property.staticAccess == null && !required;
+            boolean conditional = (check.dynamic && property.staticAccess == null && !required)
+                    || presence.containsKey(property.name);
             String key = literal(property.name);
             if (reads && rawRead) {
                 // ValueRaw already resolves physical presence. Snapshot the
@@ -444,13 +494,15 @@ final class SchemaEmitter {
                 emitObjectRead(statements, "", adapter, owner, variable, key, local);
             }
             if (conditional) {
-                String present = reads && rawRead ? access + ".present"
+                String present = presence.get(property.name);
+                if (present == null) present = reads && rawRead ? access + ".present"
                         : objectContains(check, adapter, variable, key);
                 statements.add("if (" + present + ") {");
             }
             if (reads && !rawRead) {
                 String read = property.staticAccess != null
-                        ? NodeReadEmitter.property(property.staticAccess, variable)
+                        ? (projectedValues.containsKey(property.name) ? projectedValues.get(property.name)
+                            : NodeReadEmitter.property(property.staticAccess, variable))
                         : NodeReadEmitter.externalName(adapter, variable, key);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
@@ -464,6 +516,11 @@ final class SchemaEmitter {
             if (conditional) statements.add("}");
         }
         return statements;
+    }
+
+    private static void skipProjectedKeys(List<String> statements, Map<String, String> presence, String key) {
+        for (Map.Entry<String, String> entry : presence.entrySet())
+            statements.add("    if (!" + entry.getValue() + " && " + key + ".equals(" + literal(entry.getKey()) + ")) continue;");
     }
 
     /** Only a closed, pattern-free scope with every allowed name required admits a size proof. */
@@ -1021,7 +1078,7 @@ final class SchemaEmitter {
                         || !provenDiscriminator(property.check, tag)) properties.add(property);
             }
             if (properties.size() != object.properties.size()) {
-                return new SchemaCheck.ObjectCheck(object.dynamic, object.jsonObject, object.typeRequired,
+                SchemaCheck.ObjectCheck copy = new SchemaCheck.ObjectCheck(object.dynamic, object.jsonObject, object.typeRequired,
                         object.additionalPropertiesFalse, object.additionalPropertiesCheck,
                         object.patternProperties, object.propertyNamesCheck, object.dependentSchemas,
                         object.elementValue, object.minProperties, object.maxProperties,
@@ -1030,6 +1087,9 @@ final class SchemaEmitter {
                         object.minPropertiesDiagnostic, object.maxPropertiesDiagnostic,
                         object.requiredDiagnostic, object.additionalPropertiesDiagnostic,
                         object.propertyNamesDiagnostic);
+                copy.nullablePresence.putAll(object.nullablePresence);
+                copy.declaredNames.addAll(object.declaredNames);
+                return copy;
             }
         }
         return check;
