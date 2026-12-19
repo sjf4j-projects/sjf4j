@@ -1,0 +1,42 @@
+name: Ansible Meta P2 (JDK 25)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ansible-meta-p2.yml"
+      - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/AnsibleMeta*.java"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :sjf4j-testbench:jmhJar
+      - name: Compare validation and end-to-end pipelines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          java -jar sjf4j-testbench/build/libs/*-jmh.jar 'AnsibleMetaSchemaBenchmark\.(pojo_isValid_(manual|compiled)|map_isValid_(runtime|compiled)|bytes_.*)$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/results.json | tee results/jmh.log
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, statistics
+          print("| Benchmark | Best two fork mean (us/op) |")
+          print("|---|---:|")
+          for r in json.load(open("results/results.json")):
+              score = statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2])
+              print(f"| {r['benchmark'].split('.')[-1]} | {score:.3f} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ansible-meta-p2
+          path: results/
