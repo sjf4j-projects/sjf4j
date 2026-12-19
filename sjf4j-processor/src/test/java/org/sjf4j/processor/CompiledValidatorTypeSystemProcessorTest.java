@@ -90,6 +90,50 @@ class CompiledValidatorTypeSystemProcessorTest {
         }
     }
 
+
+    @Test
+    void jojoDiscriminatorPreservesMissingAndDynamicKeys() throws Exception {
+        String branches = java.util.stream.IntStream.range(0, 3)
+                .mapToObj(i -> "{\"type\":\"object\",\"properties\":{\"tag\":{\"const\":\"t" + i
+                        + "\"},\"n\":{\"const\":" + i + "},\"extra\":{}},"
+                        + "\"required\":[\"extra\"],\"additionalProperties\":false}")
+                .collect(java.util.stream.Collectors.joining(","));
+        String any = "{\"anyOf\":[" + branches + "]}";
+        String one = "{\"oneOf\":[" + branches + "]}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "public final class Model extends org.sjf4j.JsonObject { public String tag; public Integer n; } "
+                + method("any", "Model", any) + method("one", "Model", one) + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(code.contains("switch (discriminator"), code);
+        assertTrue(code.contains("value.tag"), code);
+        var anyPlan = org.sjf4j.schema.JsonSchema.fromJson(any).formulate();
+        var onePlan = org.sjf4j.schema.JsonSchema.fromJson(one).formulate();
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            Class<?> model = loader.loadClass("fixture.Check$Model");
+            var a = impl.getMethod("any", model);
+            var o = impl.getMethod("one", model);
+            for (String tag : new String[]{null, "t0", "t1", "t2", "unknown"}) {
+                for (Integer n : new Integer[]{null, 0, 1, 2, 3}) {
+                    for (int extras = 0; extras < 3; extras++) {
+                        org.sjf4j.JsonObject value = (org.sjf4j.JsonObject) model.getConstructor().newInstance();
+                        model.getField("tag").set(value, tag);
+                        model.getField("n").set(value, n);
+                        if (extras != 0) value.put("extra", null);
+                        if (extras == 2) value.put("unknown", true);
+                        assertEquals(anyPlan.isValid(value), a.invoke(check, value));
+                        assertEquals(onePlan.isValid(value), o.invoke(check, value));
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void nestedObjectPropertiesRetainTheirJavaProjection() throws Exception {
         String schema = """

@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -47,43 +49,36 @@ jobs:
                           shown += 1
                           if shown >= 45: break
           PY
-      - name: Sample allocations and CPU for typed and raw validators
+      - name: Build unoptimized P2 baseline
+        shell: bash
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/ansible-base" 4cc98326f5dd7fc2051aad0d69b92b3f405f5f9d
+          (cd "$RUNNER_TEMP/ansible-base" && ./gradlew :sjf4j-testbench:jmhJar)
+          cp "$RUNNER_TEMP"/ansible-base/sjf4j-testbench/build/libs/*-jmh.jar results/base.jar
+      - name: Compare baseline and candidate
         shell: bash
         run: |
           set -euo pipefail
-          for variant in pojo map; do
-            java -jar sjf4j-testbench/build/libs/*-jmh.jar "AnsibleMetaSchemaBenchmark.${variant}_isValid_compiled$" -f 1 -wi 4 -i 4 -w 1s -r 1s -t 1 -foe true -jvmArgsAppend "-XX:StartFlightRecording=filename=$PWD/results/$variant.jfr,settings=profile,dumponexit=true" | tee "results/$variant.log"
-            jfr print --json --stack-depth 64 --events jdk.ObjectAllocationSample,jdk.ExecutionSample "results/$variant.jfr" > "results/$variant-profile.json"
+          cp sjf4j-testbench/build/libs/*-jmh.jar results/head.jar
+          for version in base head; do
+            java -jar "results/$version.jar" 'AnsibleMetaSchemaBenchmark\.(pojo_isValid_compiled|map_isValid_compiled|bytes_pojo_compiled)$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff "results/$version.json" | tee "results/$version.log"
           done
-          python3 - <<'PY'
-          import collections, json
-          for variant in ("pojo", "map"):
-              events = json.load(open(f"results/{variant}-profile.json"))["recording"]["events"]
-              alloc = collections.Counter()
-              cpu = collections.Counter()
-              for event in events:
-                  v = event["values"]
-                  frames = ((v.get("stackTrace") or {}).get("frames") or [])
-                  stack = [f["method"]["type"]["name"].replace("/", ".") + "." + f["method"]["name"] for f in frames]
-                  relevant = [f for f in stack if f.startswith("org.sjf4j.") and "jmh_generated" not in f]
-                  # Exclude setup, Binder, parsing, and harness frames; retain only generated validator stacks.
-                  if not any("Checks_Impl" in f for f in stack):
-                      continue
-                  direct = " <- ".join((relevant or stack)[:3])
-                  if event["type"] == "jdk.ObjectAllocationSample":
-                      obj = (v.get("objectClass") or {}).get("name", "?")
-                      alloc[(obj, direct)] += v.get("weight", 0)
-                  elif event["type"] == "jdk.ExecutionSample":
-                      cpu[direct] += 1
-              print(f"\n=== {variant}: sampled allocation weight ===")
-              for (obj, site), weight in alloc.most_common(15):
-                  print(f"{weight / 1024 / 1024:9.1f} MiB {obj} {site}")
-              print(f"=== {variant}: execution samples ===")
-              for site, count in cpu.most_common(15):
-                  print(count, site)
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, statistics
+          def scores(version):
+              return {r["benchmark"]: statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2]) for r in json.load(open(f"results/{version}.json"))}
+          base, head = scores("base"), scores("head")
+          assert base.keys() == head.keys() and len(base) == 3
+          print("| Benchmark | Base | Head | Base / Head |")
+          print("|---|---:|---:|---:|")
+          for name in base:
+              print(f"| {name.split('.')[-1]} | {base[name]:.3f} | {head[name]:.3f} | {base[name]/head[name]:.3f}x |")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ansible-meta-p2-diagnostics
-          path: results/
+          name: ansible-meta-p2-discriminator
+          path: |
+            results/*.json
+            results/*.log
+            results/*.java

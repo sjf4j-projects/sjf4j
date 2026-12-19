@@ -1012,7 +1012,7 @@ final class SchemaEmitter {
             if ("OBJECT".equals(guard.jsonType)) discriminatorProperties(guard.child, result, depth + 1, staticPojo);
         } else if (check.kind == SchemaCheck.Kind.OBJECT) {
             SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
-            if (staticPojo && object.dynamic) return;
+            // A final JOJO may also expose a proven direct String member.
             for (SchemaCheck.PropertyCheck property : object.properties) {
                 if (!discriminatorProperty(property, staticPojo)) continue;
                 String literal = discriminatorLiteral(property.check, 0);
@@ -1045,7 +1045,7 @@ final class SchemaEmitter {
                 return discriminatorRead(guard.child, key, expression, depth + 1);
         } else if (check.kind == SchemaCheck.Kind.OBJECT) {
             SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
-            if (!object.dynamic) for (SchemaCheck.PropertyCheck property : object.properties) {
+            for (SchemaCheck.PropertyCheck property : object.properties) {
                 if (property.name.equals(key) && discriminatorProperty(property, true)
                         && discriminatorLiteral(property.check, 0) != null)
                     return NodeReadEmitter.property(property.staticAccess, expression);
