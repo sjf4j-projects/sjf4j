@@ -100,7 +100,7 @@ class CompiledValidatorContractProcessorTest {
         assertFalse(generated.contains(".containsKey(\"name\")"), generated);
         assertFalse(generated.contains(".containsKey(\"when\")"), generated);
         assertFalse(generated.contains(".containsKey(\"extra\")"), generated);
-        assertTrue(generated.contains(".present)"), generated);
+        assertTrue(generated.contains(".present && (!"), generated);
         assertTrue(generated.contains("NodeWalker.accessForValueRawInObject(value, \"extra\","), generated);
         assertFalse(generated.contains(".isValid("), generated);
     }

@@ -77,4 +77,32 @@ final class DynamicValidatorTest {
             }
         }
     }
+
+    public static class MixedPojo {
+        public String x;
+        public String y = "present";
+        public java.util.Optional<String> z = java.util.Optional.empty();
+    }
+
+    @Test
+    void projectedPropertyReadsWithEmptyAndNonEmptyMissingSets() {
+        String schema = "{\"properties\":{\"x\":{\"type\":\"string\"},"
+                + "\"y\":{\"type\":\"string\"}}}";
+        var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+        var compiled = DynamicCompiler.compileValidator(schema);
+        var required = DynamicCompiler.compileRequireValidator(schema);
+        MixedPojo bean = new MixedPojo();
+        for (Object value : new Object[]{bean, Map.of("x", "value", "y", "present"),
+                java.util.Collections.singletonMap("x", null)}) {
+            boolean expected = plan.isValid(value);
+            org.junit.jupiter.api.Assertions.assertEquals(expected, compiled.isValid(value));
+            if (expected) assertDoesNotThrow(() -> required.requireValid(value));
+            else assertThrows(ValidationException.class, () -> required.requireValid(value));
+        }
+        bean.x = "value";
+        assertTrue(compiled.isValid(bean));
+        assertDoesNotThrow(() -> required.requireValid(bean));
+        var optional = DynamicCompiler.compileValidator("{\"properties\":{\"z\":{\"type\":\"string\"}}}");
+        assertFalse(optional.isValid(bean)); // Optional.empty is explicit null.
+    }
 }
