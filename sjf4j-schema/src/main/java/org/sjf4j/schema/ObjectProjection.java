@@ -20,14 +20,14 @@ final class ObjectProjection {
         this.missing = missing;
     }
 
-    static ObjectProjection of(SchemaPlan scope, Object node, PojoInfo pojo) {
+    static ObjectProjection of(SchemaPlan scope, String[] path, Object node, PojoInfo pojo) {
         SchemaNullability.Projection metadata = scope.nullabilityProjection;
-        if (metadata == null) return null;
+        if (metadata == null && path == null) return null;
         BitSet missing = null;
         int index = 0;
         for (PropertyInfo property : pojo.gettableProperties) {
             if (property.invokeGetter(node) == null
-                    && !isNullable(scope, metadata, property.name)) {
+                    && !isNullable(scope, path, metadata, property.name)) {
                 if (missing == null) missing = new BitSet();
                 missing.set(index);
             }
@@ -36,7 +36,12 @@ final class ObjectProjection {
         return missing == null ? null : new ObjectProjection(missing);
     }
 
-    private static boolean isNullable(SchemaPlan scope, SchemaNullability.Projection metadata, String name) {
+    private static boolean isNullable(SchemaPlan scope, String[] path, SchemaNullability.Projection metadata, String name) {
+        if (path != null) {
+            String[] member = java.util.Arrays.copyOf(path, path.length + 1);
+            member[path.length] = name;
+            return SchemaNullability.isPathNullable(scope, member);
+        }
         Boolean known = metadata.names.get(name);
         return known != null ? known : !metadata.open || SchemaNullability.isPropertyNullable(scope, name);
     }
