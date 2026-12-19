@@ -39,7 +39,6 @@ public final class Instance {
     private ObjectProjection projection;
     private boolean projectionInitialized;
     private SchemaPlan projectionRoot;
-    private String[] projectionPath;
 
     private Map<Object, Instance> subInstanceCache;
     private Instance pathParent;
@@ -94,18 +93,23 @@ public final class Instance {
     void initializeProjection(SchemaPlan scope) {
         if (projectionInitialized) return;
         projectionInitialized = true;
-        if (pathParent != null && !pathByIndex && pathParent.projectionRoot != null) {
-            projectionRoot = pathParent.projectionRoot;
-            String[] parent = pathParent.projectionPath;
-            int length = parent == null ? 0 : parent.length;
-            projectionPath = parent == null ? new String[1] : java.util.Arrays.copyOf(parent, length + 1);
-            projectionPath[length] = pathKey;
-        } else {
-            projectionRoot = scope;
-        }
+        projectionRoot = pathParent != null && !pathByIndex && pathParent.projectionRoot != null
+                ? pathParent.projectionRoot : scope;
         if (kind != NodeKind.OBJECT_POJO && kind != NodeKind.OBJECT_JOJO) return;
         PojoInfo pojo = typeInfo().pojoInfo;
-        if (pojo != null) projection = ObjectProjection.of(projectionRoot, projectionPath, raw, pojo);
+        if (pojo != null) projection = ObjectProjection.of(projectionRoot, projectionPath(), raw, pojo);
+    }
+
+    private String[] projectionPath() {
+        int length = 0;
+        for (Instance current = this; current.pathParent != null && !current.pathByIndex;
+                current = current.pathParent) length++;
+        if (length == 0) return null;
+        String[] path = new String[length];
+        Instance current = this;
+        for (int i = length - 1; i >= 0; i--, current = current.pathParent)
+            path[i] = current.pathKey;
+        return path;
     }
 
     boolean containsProperty(int index) {
@@ -136,7 +140,9 @@ public final class Instance {
         this.projection = null;
         this.projectionInitialized = false;
         this.projectionRoot = null;
-        this.projectionPath = null;
+        this.pathParent = null;
+        this.pathKey = null;
+        this.pathByIndex = false;
         return reset();
     }
 
