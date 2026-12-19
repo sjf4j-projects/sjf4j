@@ -892,9 +892,124 @@ final class SchemaEmitter {
         }
     }
 
+    /**
+     * Find a necessary string literal constraint on an object property.
+     * Only follow conjunctions and bound references, never alternatives.
+     */
+    private static void discriminatorProperties(SchemaCheck check, Map<String, String> result,
+                                                int depth) {
+        if (depth > 32) return;
+        if (check.kind == SchemaCheck.Kind.REFERENCE) {
+            SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
+            if (!ref.recursive && ref.target != null) discriminatorProperties(ref.target, result, depth + 1);
+        } else if (check.kind == SchemaCheck.Kind.ALL) {
+            for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks)
+                discriminatorProperties(child, result, depth + 1);
+        } else if (check.kind == SchemaCheck.Kind.SHAPE_GUARD) {
+            SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) check;
+            if ("OBJECT".equals(guard.jsonType)) discriminatorProperties(guard.child, result, depth + 1);
+        } else if (check.kind == SchemaCheck.Kind.OBJECT) {
+            for (SchemaCheck.PropertyCheck property : ((SchemaCheck.ObjectCheck) check).properties) {
+                if (property.staticAccess != null || property.value.externalAdapter != null) continue;
+                String literal = discriminatorLiteral(property.check, 0);
+                if (literal != null) result.put(property.name, literal);
+            }
+        }
+    }
+
+    private static String discriminatorLiteral(SchemaCheck check, int depth) {
+        if (depth > 32) return null;
+        if (check.kind == SchemaCheck.Kind.LITERAL) {
+            List<Object> values = ((SchemaCheck.LiteralCheck) check).values;
+            if (values.size() == 1 && values.get(0) instanceof String) return (String) values.get(0);
+        } else if (check.kind == SchemaCheck.Kind.ALL) {
+            for (SchemaCheck child : ((SchemaCheck.AllCheck) check).checks) {
+                String literal = discriminatorLiteral(child, depth + 1);
+                if (literal != null) return literal;
+            }
+        } else if (check.kind == SchemaCheck.Kind.REFERENCE) {
+            SchemaCheck.ReferenceCheck ref = (SchemaCheck.ReferenceCheck) check;
+            if (!ref.recursive && ref.target != null) return discriminatorLiteral(ref.target, depth + 1);
+        }
+        return null;
+    }
+
+    /** Dispatch only plain string members; all other representations keep the original semantics. */
+    private boolean emitDiscriminator(List<String> lines, List<SchemaCheck> branches,
+                                      SchemaCheck.Diagnostic diagnostic, SchemaValue value,
+                                      String expression, String strictFormat, String onFailure,
+                                      boolean oneOf) {
+        if (branches.size() < 3 || value.externalAdapter != null
+                || (value.shape != SchemaValue.Shape.DYNAMIC && value.shape != SchemaValue.Shape.OBJECT
+                    && value.shape != SchemaValue.Shape.OTHER)) return false;
+        List<Map<String, String>> candidates = new ArrayList<>();
+        List<SchemaCheck> active = new ArrayList<>();
+        for (SchemaCheck branch : branches) {
+            if (branch.kind == SchemaCheck.Kind.REJECT) continue;
+            Map<String, String> properties = new LinkedHashMap<>();
+            discriminatorProperties(branch, properties, 0);
+            if (properties.isEmpty()) return false;
+            candidates.add(properties);
+            active.add(branch);
+        }
+        if (active.size() < 3) return false;
+        String key = null;
+        List<String> tags = new ArrayList<>();
+        for (String candidate : candidates.get(0).keySet()) {
+            tags.clear();
+            for (Map<String, String> properties : candidates) {
+                String tag = properties.get(candidate);
+                if (tag == null || tags.contains(tag)) break;
+                tags.add(tag);
+            }
+            if (tags.size() == active.size()) {
+                key = candidate;
+                break;
+            }
+        }
+        if (key == null) return false;
+        // Generate each complete branch once. Do not remove its own assertions.
+        List<String> predicates = new ArrayList<>();
+        for (SchemaCheck branch : active) predicates.add(branchPredicate(branch, value, expression, strictFormat));
+        if (access == null) access = locals.newName("access");
+        String tag = locals.newName("discriminator");
+        String dispatched = locals.newName("dispatched");
+        lines.add("boolean " + dispatched + " = false;");
+        lines.add("if (" + jsonShape(value, expression) + " == org.sjf4j.JsonType.OBJECT) {");
+        lines.add("    org.sjf4j.node.NodeWalker.accessForValueRawInObject(" + expression + ", "
+                + literal(key) + ", " + access + ", " + DEFAULT_CONFIG + ");");
+        lines.add("    if (" + access + ".present && " + access + ".kind == org.sjf4j.NodeKind.VALUE_STRING"
+                + " && " + access + ".node instanceof String) {");
+        lines.add("        String " + tag + " = (String) " + access + ".node;");
+        lines.add("        " + dispatched + " = true;");
+        lines.add("        switch (" + tag + ") {");
+        for (int i = 0; i < tags.size(); i++) {
+            lines.add("        case " + literal(tags.get(i)) + ":");
+            lines.add("            if (!(" + predicates.get(i) + ")) " + fail(onFailure, diagnostic));
+            lines.add("            break;");
+        }
+        lines.add("        default: " + fail(onFailure, diagnostic));
+        lines.add("        }");
+        lines.add("    }");
+        lines.add("}");
+        lines.add("if (!" + dispatched + ") {");
+        if (oneOf) {
+            String matches = locals.newName("matchCount");
+            lines.add("    int " + matches + " = 0;");
+            for (String predicate : predicates)
+                lines.add("    if (" + predicate + " && ++" + matches + " > 1) " + fail(onFailure, diagnostic));
+            lines.add("    if (" + matches + " != 1) " + fail(onFailure, diagnostic));
+        } else {
+            lines.add("    if (!(" + String.join(" || ", predicates) + ")) " + fail(onFailure, diagnostic));
+        }
+        lines.add("}");
+        return true;
+    }
+
     /** Each branch is a normal static predicate; the caller counts successes. */
     private void emitGenericOneOf(List<String> lines, SchemaCheck.GenericOneOfCheck check, SchemaValue value,
                                   String expression, String planName, String strictFormat, String onFailure) {
+        if (emitDiscriminator(lines, check.branches, check.diagnostic, value, expression, strictFormat, onFailure, true)) return;
         String matches = locals.newName("matchCount");
         lines.add("int " + matches + " = 0;");
         for (SchemaCheck branch : check.branches) {
@@ -960,6 +1075,7 @@ final class SchemaEmitter {
             lines.add("if (" + branchPredicate(check.branches.get(0), value,
                     expression, strictFormat) + ") " + fail(onFailure, check.diagnostic));
         } else {
+            if (emitDiscriminator(lines, check.branches, check.diagnostic, value, expression, strictFormat, onFailure, false)) return;
             List<String> predicates = new ArrayList<String>();
             for (SchemaCheck branch : check.branches) {
                 if (branch.kind == SchemaCheck.Kind.PASS) return;
