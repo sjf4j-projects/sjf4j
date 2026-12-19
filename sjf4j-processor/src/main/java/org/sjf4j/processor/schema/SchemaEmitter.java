@@ -283,6 +283,16 @@ final class SchemaEmitter {
             presence.put(entry.getKey(), present);
             count += " - (" + present + " ? 0 : 1)";
         }
+        for (String name : check.dynamicProjectionNames) {
+            String present = locals.newName("present");
+            String missing = locals.newName("projectedMissing");
+            statements.add("boolean " + missing + " = org.sjf4j.schema.SchemaNullability.isDeclaredNull("
+                    + variable + ", " + literal(name) + ");");
+            statements.add("boolean " + present + " = !" + missing + " && "
+                    + objectContains(check, adapter, variable, literal(name)) + ";");
+            presence.put(name, present);
+            count += " - (" + missing + " ? 1 : 0)";
+        }
         count = "(" + count + ")";
         if (!check.dynamic) {
             for (SchemaCheck.Required member : check.required) {
