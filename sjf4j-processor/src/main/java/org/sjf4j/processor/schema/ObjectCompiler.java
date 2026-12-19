@@ -132,10 +132,12 @@ final class ObjectCompiler {
                 : context.properties.resolve(type);
 
         Map<String, PropertyAccess> projected = new java.util.LinkedHashMap<>();
-        if (!dynamic) {
+        if (!dynamic || staticJojo) {
             for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
                 PropertyAccess read = entry.getValue().read();
-                if (read != null && !read.type().getKind().isPrimitive()
+                if (read != null && read.member().getModifiers().contains(Modifier.PUBLIC)
+                        && (!read.isMethod() || ((ExecutableElement) read.member()).getThrownTypes().isEmpty())
+                        && !read.type().getKind().isPrimitive()
                         && !schemaCompiler.propertyNullable(plan, entry.getKey()))
                     projected.put(entry.getKey(), read);
             }
