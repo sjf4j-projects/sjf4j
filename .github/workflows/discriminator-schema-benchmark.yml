@@ -38,35 +38,31 @@ jobs:
           cp -r "$FIXTURE" "$RUNNER_TEMP/schema-base/$(dirname "$FIXTURE")/"
           (cd "$RUNNER_TEMP/schema-base" && ./gradlew :sjf4j-testbench:jmhJar)
           cp "$RUNNER_TEMP"/schema-base/sjf4j-testbench/build/libs/*-jmh.jar results/base.jar
-          git worktree add --detach "$RUNNER_TEMP/schema-v1" 476b24cf65e183e749e7e1c84bd81ac98214ba4f
-          cp "$FILE" "$RUNNER_TEMP/schema-v1/$FILE"
-          cp -r "$FIXTURE" "$RUNNER_TEMP/schema-v1/$(dirname "$FIXTURE")/"
-          (cd "$RUNNER_TEMP/schema-v1" && ./gradlew :sjf4j-testbench:jmhJar)
-          cp "$RUNNER_TEMP"/schema-v1/sjf4j-testbench/build/libs/*-jmh.jar results/v1.jar
-          git worktree add --detach "$RUNNER_TEMP/schema-v2" 197c137162a99e73ab48db2de25fe26efa82b66a
-          (cd "$RUNNER_TEMP/schema-v2" && ./gradlew :sjf4j-testbench:jmhJar)
-          cp "$RUNNER_TEMP"/schema-v2/sjf4j-testbench/build/libs/*-jmh.jar results/v2.jar
+          git worktree add --detach "$RUNNER_TEMP/schema-v3" 970a9028a5f6f4a5019f61a54f83a6f1e1cdaad3
+          cp "$FILE" "$RUNNER_TEMP/schema-v3/$FILE"
+          (cd "$RUNNER_TEMP/schema-v3" && ./gradlew :sjf4j-testbench:jmhJar)
+          cp "$RUNNER_TEMP"/schema-v3/sjf4j-testbench/build/libs/*-jmh.jar results/v3.jar
           ./gradlew :sjf4j-testbench:jmhJar
           cp sjf4j-testbench/build/libs/*-jmh.jar results/head.jar
       - name: Compare baseline and candidate
         shell: bash
         run: |
           set -euo pipefail
-          for version in base v1 v2 head; do
-            java -jar "results/$version.jar" '(DiscriminatorSchemaBenchmark\.(first|last|missing|ansible)|CreekSchemaBenchmark\.(map_isValid_compiled|pojo_isValid_compiled))$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff "results/$version.json" | tee "results/$version.log"
+          for version in base v3 head; do
+            java -jar "results/$version.jar" '(DiscriminatorSchemaBenchmark\.(first|last|missing|ansible|pojoFirst|pojoLast)|CreekSchemaBenchmark\.(map_isValid_compiled|pojo_isValid_compiled))$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff "results/$version.json" | tee "results/$version.log"
           done
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, statistics
           def scores(version):
               rows = json.load(open(f"results/{version}.json"))
-              assert len(rows) == 6
+              assert len(rows) == 8
               return {r["benchmark"]: statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2]) for r in rows}
-          base, v1, v2, head = scores("base"), scores("v1"), scores("v2"), scores("head")
-          assert base.keys() == v1.keys() == v2.keys() == head.keys()
-          print("| Benchmark | Base | V1 | V2 | Head | Base / Head | V2 / Head |")
-          print("|---|---:|---:|---:|---:|---:|---:|")
+          base, v3, head = scores("base"), scores("v3"), scores("head")
+          assert base.keys() == v3.keys() == head.keys()
+          print("| Benchmark | Base | P2.2 | P2.3 | Base / P2.3 | P2.2 / P2.3 |")
+          print("|---|---:|---:|---:|---:|---:|")
           for name in base:
-              print(f"| {name.split('.')[-2]}.{name.split('.')[-1]} | {base[name]:.3f} | {v1[name]:.3f} | {v2[name]:.3f} | {head[name]:.3f} | {base[name]/head[name]:.3f}x | {v2[name]/head[name]:.3f}x |")
+              print(f"| {name.split('.')[-2]}.{name.split('.')[-1]} | {base[name]:.3f} | {v3[name]:.3f} | {head[name]:.3f} | {base[name]/head[name]:.3f}x | {v3[name]/head[name]:.3f}x |")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
