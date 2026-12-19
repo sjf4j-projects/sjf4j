@@ -3,6 +3,7 @@ package org.sjf4j.processor.schema;
 import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
+import org.sjf4j.schema.SchemaNullability;
 import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.NodeProperty;
@@ -131,6 +132,15 @@ final class ObjectCompiler {
         Map<String, Property> javaProperties = dynamic && !staticJojo ? Collections.emptyMap()
                 : context.properties.resolve(type);
 
+        Map<String, PropertyAccess> projected = new java.util.LinkedHashMap<>();
+        if (!dynamic) {
+            for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
+                PropertyAccess read = entry.getValue().read();
+                if (read != null && !read.type().getKind().isPrimitive()
+                        && !SchemaNullability.isPropertyNullable(plan, entry.getKey()))
+                    projected.put(entry.getKey(), read);
+            }
+        }
         Integer minProperties = size == null || size.minProperties() < 0 ? null : size.minProperties();
         Integer maxProperties = size == null || size.maxProperties() < 0 ? null : size.maxProperties();
         String[] required = requiredEvaluator == null ? new String[0] : requiredEvaluator.required();
@@ -236,7 +246,7 @@ final class ObjectCompiler {
         // can bypass generic Nodes dispatch while preserving dynamic keys.
         boolean jsonObject = dynamic && type != null && (context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JSON_OBJECT
                 || context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO);
-        return new SchemaCheck.ObjectCheck(dynamic, jsonObject, false,
+        SchemaCheck.ObjectCheck result = new SchemaCheck.ObjectCheck(dynamic, jsonObject, false,
                 rejectAdditional, additionalCheck, patternChecks,
                 propertyNamesCheck, dependentSchemaChecks,
                 elementValue, minProperties, maxProperties, dynamic ? -1 : javaProperties.size(),
@@ -248,6 +258,8 @@ final class ObjectCompiler {
                 rejectAdditional
                         ? SchemaCompiler.diagnostic(rootUri, additionalKeyword) : null,
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
+        result.nullablePresence.putAll(projected);
+        return result;
     }
 
     /** A conditionally covered name is admissible only when at least one
