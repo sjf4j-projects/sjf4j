@@ -326,7 +326,7 @@ final class SchemaEmitter {
                     : "org.sjf4j.Nodes.keySetInObject(" + variable + ")";
             if (check.propertyNamesCheck != null
                     && check.propertyNamesCheck.kind != SchemaCheck.Kind.PASS) {
-                if (check.propertyNamesCheck.kind == SchemaCheck.Kind.REJECT) {
+                if (check.propertyNamesCheck.kind == SchemaCheck.Kind.REJECT && presence.isEmpty()) {
                     // Only the diagnostic path needs the first failing name.
                     if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
                         String keys = locals.newName("propertyNames");
@@ -346,6 +346,7 @@ final class SchemaEmitter {
                             SchemaValue.dynamic(), key, strictFormat);
                     if (!"true".equals(validName)) {
                         statements.add("for (String " + key + " : " + keySet + ") {");
+                        skipProjectedKeys(statements, presence, key);
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         statements.add("    if (!(" + validName + ")) "
@@ -366,14 +367,14 @@ final class SchemaEmitter {
                             (adapter == null ? check.elementValue : owner).nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
-                    branches.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger)) + ") {");
+                    branches.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, literal(dependency.trigger))) + ") {");
                     for (String statement : nested) branches.add("    " + statement);
                     branches.add("}");
                 }
                 statements.addAll(branches);
             }
             for (SchemaCheck.Required required : check.required) {
-                String contains = objectContains(check, adapter, variable, literal(required.name));
+                String contains = presence.getOrDefault(required.name, objectContains(check, adapter, variable, literal(required.name)));
                 statements.add("if (!" + contains + ") " + fail(onFailure, check.requiredDiagnostic));
             }
             if (!check.dependentRequired.isEmpty()) {
@@ -381,9 +382,9 @@ final class SchemaEmitter {
                     StringBuilder missing = new StringBuilder();
                     for (String name : dependency.dependencies) {
                         if (missing.length() != 0) missing.append(" || ");
-                        missing.append("!").append(objectContains(check, adapter, variable, literal(name)));
+                        missing.append("!").append(presence.getOrDefault(name, objectContains(check, adapter, variable, literal(name))));
                     }
-                    statements.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger))
+                    statements.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, literal(dependency.trigger)))
                             + " && (" + missing + ")) " + fail(onFailure, dependency.diagnostic));
                 }
             }
@@ -505,6 +506,11 @@ final class SchemaEmitter {
             if (conditional) statements.add("}");
         }
         return statements;
+    }
+
+    private static void skipProjectedKeys(List<String> statements, Map<String, String> presence, String key) {
+        for (Map.Entry<String, String> entry : presence.entrySet())
+            statements.add("    if (!" + entry.getValue() + " && " + key + ".equals(" + literal(entry.getKey()) + ")) continue;");
     }
 
     /** Only a closed, pattern-free scope with every allowed name required admits a size proof. */
