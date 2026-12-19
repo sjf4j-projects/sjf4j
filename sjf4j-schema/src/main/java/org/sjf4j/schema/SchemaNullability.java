@@ -95,7 +95,7 @@ public final class SchemaNullability {
 
     private static boolean collect(SchemaPlan plan, java.util.Set<String> names,
                                    Map<SchemaPlan, Boolean> seen) {
-        if (plan == null || seen.put(plan, Boolean.TRUE) != null) return false;
+        if (plan == null || plan.booleanSchema || seen.put(plan, Boolean.TRUE) != null) return false;
         boolean open = false;
         for (Evaluator e : plan.evaluators) {
             if (e instanceof Evaluator.PropertiesEvaluator) {
@@ -225,7 +225,7 @@ public final class SchemaNullability {
         }
 
         Verdict property(Evaluator.PropertiesEvaluator e) {
-            Analysis scalar = new Analysis(null);
+            Analysis scalar = path == null ? new Analysis((String) null) : new Analysis(path, offset + 1);
             SchemaPlan explicit = e.property(name);
             Verdict result = scalar.visit(explicit);
             boolean matched = explicit != null;
