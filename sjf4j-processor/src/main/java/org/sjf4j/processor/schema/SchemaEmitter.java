@@ -1088,6 +1088,7 @@ final class SchemaEmitter {
                         object.requiredDiagnostic, object.additionalPropertiesDiagnostic,
                         object.propertyNamesDiagnostic);
                 copy.nullablePresence.putAll(object.nullablePresence);
+                copy.dynamicProjectionNames.addAll(object.dynamicProjectionNames);
                 copy.declaredNames.addAll(object.declaredNames);
                 return copy;
             }
