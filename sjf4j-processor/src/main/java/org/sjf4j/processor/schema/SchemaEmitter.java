@@ -272,10 +272,14 @@ final class SchemaEmitter {
         String adapter = owner == null ? null : owner.externalAdapter;
         String count = objectSize(check, adapter, variable);
         Map<String, String> presence = new LinkedHashMap<>();
+        Map<String, String> projectedValues = new LinkedHashMap<>();
         for (Map.Entry<String, org.sjf4j.processor.property.PropertyAccess> entry : check.nullablePresence.entrySet()) {
             String present = locals.newName("present");
-            statements.add("boolean " + present + " = "
-                    + NodeReadEmitter.property(entry.getValue(), variable) + " != null;");
+            String value = locals.newName("projected");
+            statements.add(entry.getValue().type() + " " + value + " = "
+                    + NodeReadEmitter.property(entry.getValue(), variable) + ";");
+            projectedValues.put(entry.getKey(), value);
+            statements.add("boolean " + present + " = " + value + " != null;");
             presence.put(entry.getKey(), present);
             count += " - (" + present + " ? 0 : 1)";
         }
@@ -285,6 +289,24 @@ final class SchemaEmitter {
                 String present = presence.get(member.name);
                 if (present != null) statements.add("if (!" + present + ") "
                         + fail(onFailure, check.requiredDiagnostic));
+            }
+        }
+        if (!check.dynamic) {
+            for (SchemaCheck.DependentRequired dependency : check.dependentRequired) {
+                String trigger = presence.getOrDefault(dependency.trigger, "true");
+                for (String name : dependency.dependencies) {
+                    String present = presence.getOrDefault(name, check.declaredNames.contains(name) ? "true" : "false");
+                    if (!"true".equals(present))
+                        statements.add("if (" + trigger + " && !" + present + ") "
+                                + fail(onFailure, dependency.diagnostic));
+                }
+            }
+            if (check.additionalPropertiesFalse) {
+                for (Map.Entry<String, String> entry : presence.entrySet()) {
+                    if (!check.allowedNames.contains(entry.getKey()))
+                        statements.add("if (" + entry.getValue() + ") "
+                                + fail(onFailure, check.additionalPropertiesDiagnostic));
+                }
             }
         }
         if ((check.minProperties != null && check.minProperties > 0)
@@ -468,7 +490,8 @@ final class SchemaEmitter {
             }
             if (reads && !rawRead) {
                 String read = property.staticAccess != null
-                        ? NodeReadEmitter.property(property.staticAccess, variable)
+                        ? (projectedValues.containsKey(property.name) ? projectedValues.get(property.name)
+                            : NodeReadEmitter.property(property.staticAccess, variable))
                         : NodeReadEmitter.externalName(adapter, variable, key);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
@@ -1039,7 +1062,7 @@ final class SchemaEmitter {
                         || !provenDiscriminator(property.check, tag)) properties.add(property);
             }
             if (properties.size() != object.properties.size()) {
-                return new SchemaCheck.ObjectCheck(object.dynamic, object.jsonObject, object.typeRequired,
+                SchemaCheck.ObjectCheck copy = new SchemaCheck.ObjectCheck(object.dynamic, object.jsonObject, object.typeRequired,
                         object.additionalPropertiesFalse, object.additionalPropertiesCheck,
                         object.patternProperties, object.propertyNamesCheck, object.dependentSchemas,
                         object.elementValue, object.minProperties, object.maxProperties,
@@ -1048,6 +1071,9 @@ final class SchemaEmitter {
                         object.minPropertiesDiagnostic, object.maxPropertiesDiagnostic,
                         object.requiredDiagnostic, object.additionalPropertiesDiagnostic,
                         object.propertyNamesDiagnostic);
+                copy.nullablePresence.putAll(object.nullablePresence);
+                copy.declaredNames.addAll(object.declaredNames);
+                return copy;
             }
         }
         return check;
