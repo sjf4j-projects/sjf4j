@@ -18,6 +18,43 @@ class CompiledValidatorTypeSystemProcessorTest {
     }
 
     @Test
+    void stringDiscriminatorPreservesMissingAndOverlappingBranches() throws Exception {
+        String branches = java.util.stream.IntStream.range(0, 3)
+                .mapToObj(i -> "{\"type\":\"object\",\"properties\":{\"tag\":{\"const\":\"t" + i
+                        + "\"},\"n\":{\"const\":" + i + "}}}")
+                .collect(java.util.stream.Collectors.joining(","));
+        String any = "{\"anyOf\":[" + branches + "]}";
+        String one = "{\"oneOf\":[" + branches + "]}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + method("any", "Object", any) + method("one", "Object", one) + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(code.contains("switch (discriminator"), code);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            java.lang.reflect.Method a = impl.getMethod("any", Object.class);
+            java.lang.reflect.Method o = impl.getMethod("one", Object.class);
+            Map<String, Object> explicitNull = new java.util.HashMap<>();
+            explicitNull.put("tag", null);
+            for (Object input : List.of(Map.of("tag", "t2", "n", 2), Map.of("n", 1))) {
+                assertEquals(true, a.invoke(check, input));
+                assertEquals(true, o.invoke(check, input));
+            }
+            for (Object input : List.of(Map.of("tag", "t2", "n", 1), Map.of("tag", "unknown"),
+                    Map.of("tag", 2), explicitNull, List.of())) {
+                assertEquals(false, a.invoke(check, input));
+                assertEquals(false, o.invoke(check, input));
+            }
+            assertEquals(true, a.invoke(check, Map.of()));
+            assertEquals(false, o.invoke(check, Map.of()));
+        }
+    }
+
+    @Test
     void wideNestedObjectsUseIndependentPredicates() throws Exception {
         String properties = java.util.stream.IntStream.range(0, 8)
                 .mapToObj(i -> "\"p" + i + "\":{\"type\":\"string\",\"minLength\":2}")
