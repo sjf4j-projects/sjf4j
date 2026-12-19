@@ -131,6 +131,12 @@ final class SchemaCompiler {
     private SchemaPlan projectionRoot;
     private final List<String> projectionPath = new ArrayList<>();
 
+    java.util.Set<String> rootProjectionNames() {
+        return input || projectionRoot == null || !projectionPath.isEmpty()
+                ? java.util.Collections.emptySet()
+                : org.sjf4j.schema.SchemaNullability.nonNullableNames(projectionRoot);
+    }
+
     boolean propertyNullable(SchemaPlan local, String name) {
         if (input) return true;
         if (projectionRoot == null) return org.sjf4j.schema.SchemaNullability.isPropertyNullable(local, name);
