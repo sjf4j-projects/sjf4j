@@ -21,22 +21,69 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :sjf4j-testbench:jmhJar
-      - name: Compare validation and end-to-end pipelines
+      - name: Inspect generated validators
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p results
-          java -jar sjf4j-testbench/build/libs/*-jmh.jar 'AnsibleMetaSchemaBenchmark\.(pojo_isValid_(manual|compiled)|map_isValid_(runtime|compiled)|bytes_.*)$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/results.json | tee results/jmh.log
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, statistics
-          print("| Benchmark | Best two fork mean (us/op) |")
-          print("|---|---:|")
-          for r in json.load(open("results/results.json")):
-              score = statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2])
-              print(f"| {r['benchmark'].split('.')[-1]} | {score:.3f} |")
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil
+          root = Path("sjf4j-testbench/build/generated")
+          files = sorted(p for p in root.rglob("*.java") if "AnsibleMetaSchemaBenchmark" in p.name and "Checks" in p.name and "_Impl" in p.name)
+          assert files, "No Ansible generated validators found"
+          for p in files:
+              s = p.read_text()
+              shutil.copyfile(p, Path("results") / p.name)
+              name = p.name
+              print(f"\n=== {name}: {len(s.splitlines())} lines ===")
+              for token in ("missingDeclaredProperties(", "containsProjectedProperty(", ".keySet()", "keySetInObject(", "accessForValueRawInObject(", ".name", ".versions", "switch (", "matchesReference"):
+                  print(token, s.count(token))
+              if "TypedChecks" in name:
+                  shown = 0
+                  for i, line in enumerate(s.splitlines(), 1):
+                      if re.search(r"missingDeclaredProperties\(|containsProjectedProperty\(|\.versions\b|\.name\b|\.keySet\(", line):
+                          print(f"{i}: {line[:350]}")
+                          shown += 1
+                          if shown >= 45: break
+          PY
+      - name: Sample allocations and CPU for typed and raw validators
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in pojo map; do
+            java -jar sjf4j-testbench/build/libs/*-jmh.jar "AnsibleMetaSchemaBenchmark.${variant}_isValid_compiled$" -f 1 -wi 4 -i 4 -w 1s -r 1s -t 1 -foe true -jvmArgsAppend "-XX:StartFlightRecording=filename=$PWD/results/$variant.jfr,settings=profile,dumponexit=true" | tee "results/$variant.log"
+            jfr print --json --stack-depth 64 --events jdk.ObjectAllocationSample,jdk.ExecutionSample "results/$variant.jfr" > "results/$variant-profile.json"
+          done
+          python3 - <<'PY'
+          import collections, json
+          for variant in ("pojo", "map"):
+              events = json.load(open(f"results/{variant}-profile.json"))["recording"]["events"]
+              alloc = collections.Counter()
+              cpu = collections.Counter()
+              for event in events:
+                  v = event["values"]
+                  frames = ((v.get("stackTrace") or {}).get("frames") or [])
+                  stack = [f["method"]["type"]["name"].replace("/", ".") + "." + f["method"]["name"] for f in frames]
+                  relevant = [f for f in stack if f.startswith("org.sjf4j.") and "jmh_generated" not in f]
+                  # Exclude setup, Binder, parsing, and harness frames; retain only generated validator stacks.
+                  if not any("Checks_Impl" in f for f in stack):
+                      continue
+                  direct = " <- ".join((relevant or stack)[:3])
+                  if event["type"] == "jdk.ObjectAllocationSample":
+                      obj = (v.get("objectClass") or {}).get("name", "?")
+                      alloc[(obj, direct)] += v.get("weight", 0)
+                  elif event["type"] == "jdk.ExecutionSample":
+                      cpu[direct] += 1
+              print(f"\n=== {variant}: sampled allocation weight ===")
+              for (obj, site), weight in alloc.most_common(15):
+                  print(f"{weight / 1024 / 1024:9.1f} MiB {obj} {site}")
+              print(f"=== {variant}: execution samples ===")
+              for site, count in cpu.most_common(15):
+                  print(count, site)
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ansible-meta-p2
+          name: ansible-meta-p2-diagnostics
           path: results/
