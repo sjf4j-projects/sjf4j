@@ -455,8 +455,13 @@ final class SchemaCompiler {
         boolean reusable = reuseReferences && value.shape == SchemaValue.Shape.DYNAMIC
                 && value.externalAdapter == null && value.nullable
                 && (value.type == null || context.types.isObject(value.type));
+        // Completed predicates may only be shared across identical projection
+        // locations. Active recursion still uses the structural reference key.
+        String completedKey = input ? referenceKey : referenceKey + "\\u0000"
+                + (projectionRoot == null ? "" : projectionRoot.schemaUri())
+                + "\\u0000" + projectionPath;
         if (reusable) {
-            SchemaCheck completed = completedReferences.get(referenceKey);
+            SchemaCheck completed = completedReferences.get(completedKey);
             if (completed != null) {
                 if (!completed.sharedReference && structuralReference(completed)) completed.sharedReference = true;
                 return completed;
@@ -481,7 +486,7 @@ final class SchemaCompiler {
         }
         if (reference.target == null || reference.target.hasFallback()) return null;
         SchemaCheck result = reference.recursive ? reference : reference.target;
-        if (reusable) completedReferences.put(referenceKey, result);
+        if (reusable) completedReferences.put(completedKey, result);
         return result;
     }
 
