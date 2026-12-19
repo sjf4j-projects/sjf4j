@@ -5,6 +5,7 @@ import org.sjf4j.processor.type.CompiledNodeKind;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Semantic output of SchemaCompiler. No Java source code, temporary names or
@@ -324,6 +325,7 @@ abstract class SchemaCheck {
         final Diagnostic additionalPropertiesDiagnostic;
         final Diagnostic propertyNamesDiagnostic;
         final int staticPropertyCount;
+        final Map<String, PropertyAccess> nullablePresence = new java.util.LinkedHashMap<>();
         final List<String> allowedNames;
         final List<Required> required;
         final List<DependentRequired> dependentRequired;
