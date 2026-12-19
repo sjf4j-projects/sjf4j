@@ -50,15 +50,60 @@ public final class SchemaNullability {
         return new Analysis(path, 0).visit(plan) != Verdict.REJECT;
     }
 
-    /** Explicit non-nullable member candidates at the current object location. */
-    public static java.util.Set<String> nonNullableNames(SchemaPlan plan) {
-        Projection projection = plan.nullabilityProjection;
-        if (projection == null) projection = prepare(plan);
-        if (projection == null) return java.util.Collections.emptySet();
-        java.util.Set<String> result = new java.util.LinkedHashSet<>();
-        for (Map.Entry<String, Boolean> entry : projection.names.entrySet())
-            if (!entry.getValue()) result.add(entry.getKey());
-        return result;
+    /** Explicit non-nullable member candidates at a named object location. */
+    public static java.util.Set<String> nonNullableNames(SchemaPlan plan, String... path) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        collectAt(plan, path, 0, names, new IdentityHashMap<>());
+        String[] member = java.util.Arrays.copyOf(path, path.length + 1);
+        names.removeIf(name -> {
+            member[path.length] = name;
+            return isPathNullable(plan, member);
+        });
+        return names;
+    }
+
+    private static void collectAt(SchemaPlan plan, String[] path, int offset,
+                                  java.util.Set<String> names, Map<SchemaPlan, Boolean> active) {
+        if (plan == null || plan.booleanSchema || active.put(plan, Boolean.TRUE) != null) return;
+        try {
+            if (offset == path.length) {
+                collect(plan, names, new IdentityHashMap<>());
+                return;
+            }
+            String name = path[offset];
+            for (Evaluator e : plan.evaluators) {
+                if (e instanceof Evaluator.PropertiesEvaluator) {
+                    Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
+                    SchemaPlan explicit = p.property(name);
+                    boolean matched = explicit != null;
+                    collectAt(explicit, path, offset + 1, names, new IdentityHashMap<>());
+                    if (p.patterns != null) for (int i = 0; i < p.patterns.length; i++) {
+                        if (p.patterns[i].find(name)) {
+                            matched = true;
+                            collectAt(p.patternPlans[i], path, offset + 1, names, new IdentityHashMap<>());
+                        }
+                    }
+                    if (!matched) collectAt(p.additionalPropertiesPlan, path, offset + 1, names, new IdentityHashMap<>());
+                } else if (e instanceof Evaluator.RefEvaluator) {
+                    collectAt(((Evaluator.RefEvaluator) e).plan, path, offset, names, active);
+                } else if (e instanceof Evaluator.AllOfEvaluator) {
+                    for (SchemaPlan child : ((Evaluator.AllOfEvaluator) e).allOfPlans)
+                        collectAt(child, path, offset, names, active);
+                } else if (e instanceof Evaluator.AnyOfEvaluator) {
+                    for (SchemaPlan child : ((Evaluator.AnyOfEvaluator) e).anyOfPlans)
+                        collectAt(child, path, offset, names, active);
+                } else if (e instanceof Evaluator.OneOfEvaluator) {
+                    for (SchemaPlan child : ((Evaluator.OneOfEvaluator) e).oneOfPlans)
+                        collectAt(child, path, offset, names, active);
+                } else if (e instanceof Evaluator.IfThenElseEvaluator) {
+                    Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) e;
+                    collectAt(c.thenPlan, path, offset, names, active);
+                    collectAt(c.elsePlan, path, offset, names, active);
+                }
+            }
+        } finally {
+            active.remove(plan);
+        }
     }
 
     /** True only for a physically null declared member of a Java object. */
