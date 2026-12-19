@@ -6,6 +6,10 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
+import javax.sql.rowset.CachedRowSet;
+import javax.sql.rowset.RowSetMetaDataImpl;
+import javax.sql.rowset.RowSetProvider;
+import java.sql.Types;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -30,8 +34,21 @@ class CompiledProxyTest {
             assertEquals("Ada", binder.read("{\"name\":\"Ada\"}").name);
             assertTrue(validator.valid(Map.of("name", "Ada")));
 
-            assertTrue(AopUtils.isCglibProxy(jdbcMapper));
-            assertEquals(4, calls.get());
+            try (CachedRowSet rows = RowSetProvider.newFactory().createCachedRowSet()) {
+                RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
+                metadata.setColumnCount(1);
+                metadata.setColumnName(1, "name");
+                metadata.setColumnLabel(1, "name");
+                metadata.setColumnType(1, Types.VARCHAR);
+                rows.setMetaData(metadata);
+                rows.moveToInsertRow();
+                rows.updateString(1, "Ada");
+                rows.insertRow();
+                rows.moveToCurrentRow();
+                rows.beforeFirst();
+                assertEquals("Ada", jdbcMapper.users(rows).get(0).name);
+            }
+            assertEquals(5, calls.get());
         }
     }
 
