@@ -133,14 +133,23 @@ final class ObjectCompiler {
 
         Map<String, PropertyAccess> projected = new java.util.LinkedHashMap<>();
         org.sjf4j.schema.SchemaNullability.Projection projection = schemaCompiler.propertyProjection(plan);
-        if (!dynamic && projection != null) {
+        boolean staticProjection = !dynamic || staticJojo;
+        if (staticProjection && projection != null) {
             for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
+                if (!projection.test(entry.getKey())) continue;
                 PropertyAccess read = entry.getValue().read();
-                if (read != null && read.member().getModifiers().contains(Modifier.PUBLIC)
-                        && (!read.isMethod() || ((ExecutableElement) read.member()).getThrownTypes().isEmpty())
-                        && !read.type().getKind().isPrimitive()
-                        && projection.test(entry.getKey()))
+                if (read == null || !read.member().getModifiers().contains(Modifier.PUBLIC)
+                        || (read.isMethod() && !((ExecutableElement) read.member()).getThrownTypes().isEmpty())) {
+                    // Do not mix a partial static projection with the full dynamic
+                    // missing set (which also counts these static members).
+                    if (staticJojo) {
+                        staticProjection = false;
+                        projected.clear();
+                        break;
+                    }
+                } else if (!read.type().getKind().isPrimitive()) {
                     projected.put(entry.getKey(), read);
+                }
             }
         }
         Integer minProperties = size == null || size.minProperties() < 0 ? null : size.minProperties();
@@ -263,7 +272,7 @@ final class ObjectCompiler {
                 rejectAdditional
                         ? SchemaCompiler.diagnostic(rootUri, additionalKeyword) : null,
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
-        if (dynamic && owner.externalAdapter == null
+        if (dynamic && !staticProjection && owner.externalAdapter == null
                 && (type == null || context.types.nodeKind(type) != CompiledNodeKind.OBJECT_MAP)) {
             result.dynamicProjection = projection;
         }

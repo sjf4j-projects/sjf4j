@@ -49,10 +49,10 @@ jobs:
                           shown += 1
                           if shown >= 45: break
           PY
-      - name: Build unoptimized P2 baseline
+      - name: Build P1 baseline
         shell: bash
         run: |
-          git worktree add --detach "$RUNNER_TEMP/ansible-base" 4cc98326f5dd7fc2051aad0d69b92b3f405f5f9d
+          git worktree add --detach "$RUNNER_TEMP/ansible-base" 01a89ccd07d194e2bfe146404fbe662e0a073161
           (cd "$RUNNER_TEMP/ansible-base" && ./gradlew :sjf4j-testbench:jmhJar)
           cp "$RUNNER_TEMP"/ansible-base/sjf4j-testbench/build/libs/*-jmh.jar results/base.jar
       - name: Compare baseline and candidate
@@ -77,7 +77,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ansible-meta-p2-discriminator
+          name: ansible-meta-p2-static-presence
           path: |
             results/*.json
             results/*.log

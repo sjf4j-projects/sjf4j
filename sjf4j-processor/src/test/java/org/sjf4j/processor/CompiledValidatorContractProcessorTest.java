@@ -100,9 +100,61 @@ class CompiledValidatorContractProcessorTest {
         assertFalse(generated.contains(".containsKey(\"name\")"), generated);
         assertFalse(generated.contains(".containsKey(\"when\")"), generated);
         assertFalse(generated.contains(".containsKey(\"extra\")"), generated);
-        assertTrue(generated.contains(".present && (!"), generated);
+        assertTrue(generated.contains(".present)"), generated);
+        assertFalse(generated.contains("missingDeclaredProperties("), generated);
         assertTrue(generated.contains("NodeWalker.accessForValueRawInObject(value, \"extra\","), generated);
         assertFalse(generated.contains(".isValid("), generated);
+    }
+
+
+    @Test
+    void finalJojoProjectsDeclaredNullsWithoutMissingSet() throws Exception {
+        String[] schemas = {
+                "{\"properties\":{\"x\":{\"type\":\"string\"},\"y\":{\"type\":[\"string\",\"null\"]}},\"maxProperties\":1}",
+                "{\"properties\":{\"x\":{\"type\":\"string\"}},\"required\":[\"x\"]}",
+                "{\"properties\":{\"x\":{\"type\":\"string\"}},\"dependentRequired\":{\"x\":[\"extra\"]}}",
+                "{\"properties\":{\"x\":{\"type\":\"string\"},\"y\":{}},\"additionalProperties\":false}",
+                "{\"patternProperties\":{\"^x$\":{\"type\":\"string\"}}}",
+                "{\"properties\":{\"x\":{\"type\":\"string\"}},\"propertyNames\":{\"not\":{\"const\":\"x\"}}}",
+                "{\"properties\":{\"z\":{\"type\":\"string\"}}}"
+        };
+        StringBuilder source = new StringBuilder("package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "public final class Model extends org.sjf4j.JsonObject { public String x; public String y; "
+                + "public java.util.Optional<String> z; } ");
+        for (int i = 0; i < schemas.length; i++) {
+            source.append("@ValidJsonSchema(").append(org.sjf4j.processor.code.JavaWriter.stringLiteral(schemas[i]))
+                    .append(") boolean valid").append(i).append("(Model value); ");
+        }
+        source.append("}");
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source.toString()), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(generated.contains("missingDeclaredProperties("), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            Class<?> model = loader.loadClass("fixture.Check$Model");
+            for (int i = 0; i < schemas.length; i++) {
+                var plan = org.sjf4j.schema.JsonSchema.fromJson(schemas[i]).formulate();
+                var valid = impl.getMethod("valid" + i, model);
+                for (String x : new String[]{null, "ok"}) {
+                    for (String y : new String[]{null, "ok"}) {
+                        for (Object z : new Object[]{null, java.util.Optional.empty(), java.util.Optional.of("ok")}) {
+                            for (int extras = 0; extras < 2; extras++) {
+                                org.sjf4j.JsonObject value = (org.sjf4j.JsonObject) model.getConstructor().newInstance();
+                                model.getField("x").set(value, x);
+                                model.getField("y").set(value, y);
+                                model.getField("z").set(value, z);
+                                if (extras != 0) value.put("extra", null);
+                                assertEquals(plan.isValid(value), valid.invoke(check, value), schemas[i]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test

@@ -60,7 +60,8 @@ final class ObjectPredicate {
                 SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) part;
                 if (guard.child.kind != SchemaCheck.Kind.OBJECT || guard.value.externalAdapter != null) return false;
                 SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) guard.child;
-                if (!object.dynamic || object.typeRequired || (!streaming && object.additionalPropertiesFalse)
+                if (!object.dynamic || object.typeRequired || !object.nullablePresence.isEmpty()
+                        || (!streaming && object.additionalPropertiesFalse)
                         || (!streaming && object.additionalPropertiesCheck != null) || object.propertyNamesCheck != null
                         || object.minProperties != null || object.maxProperties != null) return false;
                 if (object.dynamicProjection != null) {
