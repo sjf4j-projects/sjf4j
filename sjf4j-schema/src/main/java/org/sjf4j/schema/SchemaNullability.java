@@ -44,6 +44,53 @@ public final class SchemaNullability {
         return new Analysis(name).visit(plan) != Verdict.REJECT;
     }
 
+    /** Finite explicit-name index; patterns and additional schemas remain name-dependent. */
+    static final class Projection {
+        final Map<String, Boolean> names;
+        final boolean open;
+        Projection(Map<String, Boolean> names, boolean open) {
+            this.names = names;
+            this.open = open;
+        }
+    }
+
+    static Projection prepare(SchemaPlan plan) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        boolean open = collect(plan, names, new IdentityHashMap<>());
+        if (names.isEmpty() && !open) return null;
+        Map<String, Boolean> verdicts = new java.util.HashMap<>();
+        for (String name : names) verdicts.put(name, isPropertyNullable(plan, name));
+        return new Projection(verdicts, open);
+    }
+
+    private static boolean collect(SchemaPlan plan, java.util.Set<String> names,
+                                   Map<SchemaPlan, Boolean> seen) {
+        if (plan == null || seen.put(plan, Boolean.TRUE) != null) return false;
+        boolean open = false;
+        for (Evaluator e : plan.evaluators) {
+            if (e instanceof Evaluator.PropertiesEvaluator) {
+                Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
+                names.addAll(p.properties().keySet());
+                open |= p.patterns != null || p.additionalPropertiesPlan != null;
+            } else if (e instanceof Evaluator.RefEvaluator) {
+                open |= collect(((Evaluator.RefEvaluator) e).plan, names, seen);
+            } else if (e instanceof Evaluator.DynamicRefEvaluator) {
+                open |= collect(((Evaluator.DynamicRefEvaluator) e).initialPlan, names, seen);
+            } else if (e instanceof Evaluator.AllOfEvaluator) {
+                for (SchemaPlan child : ((Evaluator.AllOfEvaluator) e).allOfPlans) open |= collect(child, names, seen);
+            } else if (e instanceof Evaluator.AnyOfEvaluator) {
+                for (SchemaPlan child : ((Evaluator.AnyOfEvaluator) e).anyOfPlans) open |= collect(child, names, seen);
+            } else if (e instanceof Evaluator.OneOfEvaluator) {
+                for (SchemaPlan child : ((Evaluator.OneOfEvaluator) e).oneOfPlans) open |= collect(child, names, seen);
+            } else if (e instanceof Evaluator.IfThenElseEvaluator) {
+                Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) e;
+                open |= collect(c.thenPlan, names, seen);
+                open |= collect(c.elsePlan, names, seen);
+            }
+        }
+        return open;
+    }
+
     private static final class Analysis {
         final String name;
         final Map<SchemaPlan, Boolean> active = new IdentityHashMap<>();
