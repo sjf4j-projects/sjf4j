@@ -288,6 +288,7 @@ final class SchemaEmitter {
             count += " - (" + present + " ? 0 : 1)";
         }
         String missing = null;
+        String hasMissing = null;
         if (check.dynamicProjection != null) {
             missing = locals.newName("projectedMissing");
             String name = locals.newName("projectedName");
@@ -297,6 +298,10 @@ final class SchemaEmitter {
             statements.add("java.util.Set<String> " + missing
                     + " = org.sjf4j.schema.SchemaNullability.missingDeclaredProperties("
                     + variable + ", " + name + " -> " + predicate + ");");
+            // Most object instances have no projected missing members. Keep
+            // that common case out of the per-property set lookup path.
+            hasMissing = locals.newName("hasProjectedMissing");
+            statements.add("boolean " + hasMissing + " = !" + missing + ".isEmpty();");
             count += " - " + missing + ".size()";
         }
         count = "(" + count + ")";
@@ -504,8 +509,8 @@ final class SchemaEmitter {
             if (conditional) {
                 String present = presence.get(property.name);
                 if (present == null) {
-                    if (reads && rawRead) present = (missing == null ? "" : "!" + missing + ".contains(" + key + ") && ")
-                            + access + ".present";
+                    if (reads && rawRead) present = access + ".present" + (missing == null ? ""
+                            : " && (!" + hasMissing + " || !" + missing + ".contains(" + key + "))");
                     else if (property.staticAccess != null && missing != null) present = "!" + missing + ".contains(" + key + ")";
                     else present = objectContains(check, adapter, variable, missing, key);
                 }
