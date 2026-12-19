@@ -49,36 +49,24 @@ jobs:
                           shown += 1
                           if shown >= 45: break
           PY
-      - name: Build P1 baseline
-        shell: bash
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/ansible-base" 01a89ccd07d194e2bfe146404fbe662e0a073161
-          (cd "$RUNNER_TEMP/ansible-base" && ./gradlew :sjf4j-testbench:jmhJar)
-          cp "$RUNNER_TEMP"/ansible-base/sjf4j-testbench/build/libs/*-jmh.jar results/base.jar
-      - name: Compare baseline and candidate
+      - name: Final full corpus comparison
         shell: bash
         run: |
           set -euo pipefail
-          cp sjf4j-testbench/build/libs/*-jmh.jar results/head.jar
-          for version in base head; do
-            java -jar "results/$version.jar" 'AnsibleMetaSchemaBenchmark\.(pojo_isValid_compiled|map_isValid_compiled|bytes_pojo_compiled)$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff "results/$version.json" | tee "results/$version.log"
-          done
+          java -jar sjf4j-testbench/build/libs/*-jmh.jar 'AnsibleMetaSchemaBenchmark\..*$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/results.json | tee results/jmh.log
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, statistics
-          def scores(version):
-              return {r["benchmark"]: statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2]) for r in json.load(open(f"results/{version}.json"))}
-          base, head = scores("base"), scores("head")
-          assert base.keys() == head.keys() and len(base) == 3
-          print("| Benchmark | Base | Head | Base / Head |")
-          print("|---|---:|---:|---:|")
-          for name in base:
-              print(f"| {name.split('.')[-1]} | {base[name]:.3f} | {head[name]:.3f} | {base[name]/head[name]:.3f}x |")
+          rows = json.load(open("results/results.json"))
+          assert len(rows) == 10, len(rows)
+          print("| Benchmark | Best two fork mean (us/op) | Allocation (B/op) |")
+          print("|---|---:|---:|")
+          for r in rows:
+              score = statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2])
+              alloc = r["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
+              print(f"| {r['benchmark'].split('.')[-1]} | {score:.3f} | {alloc:.1f} |")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ansible-meta-p2-static-presence
-          path: |
-            results/*.json
-            results/*.log
-            results/*.java
+          name: ansible-meta-final
+          path: results/
