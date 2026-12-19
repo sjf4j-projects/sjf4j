@@ -307,6 +307,7 @@ public final class SchemaPlan {
     }
 
     SchemaNullability.Projection nullabilityProjection;
+    Boolean projectionRelevant;
 
     final URI resourceUri;
     final PathSegment keywordPs;
@@ -367,3 +368,4 @@ public final class SchemaPlan {
     }
 
 }
+

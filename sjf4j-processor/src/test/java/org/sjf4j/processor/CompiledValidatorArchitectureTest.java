@@ -194,7 +194,8 @@ class CompiledValidatorArchitectureTest {
             assertTrue(result.success, result.diagnostics());
             String output = result.generatedSource("fixture/Check_Impl.java");
             if (schema.equals(closed)) {
-                assertTrue(output.contains("sizeInObject(value) > 2"), output);
+                assertTrue(output.contains("sizeInObject(value) - "), output);
+                assertTrue(output.contains("> 2"), output);
                 assertFalse(output.contains("keySetInObject("), output);
             } else {
                 assertTrue(output.contains("keySetInObject("), output);
@@ -446,3 +447,4 @@ class CompiledValidatorArchitectureTest {
     }
 
 }
+

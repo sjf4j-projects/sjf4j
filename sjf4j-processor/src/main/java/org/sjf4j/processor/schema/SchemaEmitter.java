@@ -41,6 +41,8 @@ final class SchemaEmitter {
     private static final int STRING_LITERAL_CHUNK = 6000;
     private final Map<String, String> decimalConstants = new LinkedHashMap<String, String>();
     private final Map<String, String> formatConstants = new LinkedHashMap<>();
+    private final Map<String, String> propertyPatterns = new LinkedHashMap<>();
+    private final Map<java.util.Set<String>, String> projectionNameHelpers = new LinkedHashMap<>();
     private int helperCount;
     private final Map<TypeKind, String> uniqueArrayHelpers = new LinkedHashMap<TypeKind, String>();
     private final Map<String, String> failureHelpers = new LinkedHashMap<String, String>();
@@ -212,11 +214,13 @@ final class SchemaEmitter {
     }
 
     String propertyPattern(String expression) {
-        String regex = generated.names().field("PROPERTY_PATTERN");
-        generated.addField(out -> out.line("private static final org.sjf4j.regex.Regex "
-                + regex + " = org.sjf4j.schema.SchemaUtil.compileRegex("
-                + literal(expression) + ", \"patternProperties\", null, null, " + engine + ");"));
-        return regex;
+        return propertyPatterns.computeIfAbsent(expression, pattern -> {
+            String regex = generated.names().field("PROPERTY_PATTERN");
+            generated.addField(out -> out.line("private static final org.sjf4j.regex.Regex "
+                    + regex + " = org.sjf4j.schema.SchemaUtil.compileRegex("
+                    + literal(pattern) + ", \"patternProperties\", null, null, " + engine + ");"));
+            return regex;
+        });
     }
 
     List<String> emitInputNumber(SchemaCheck.NumberCheck check, String number, String failure) {
@@ -275,7 +279,7 @@ final class SchemaEmitter {
         Map<String, String> projectedValues = new LinkedHashMap<>();
         for (Map.Entry<String, org.sjf4j.processor.property.PropertyAccess> entry : check.nullablePresence.entrySet()) {
             String present = locals.newName("present");
-            String value = locals.newName("projected");
+            String value = locals.newName(entry.getKey());
             statements.add(entry.getValue().type() + " " + value + " = "
                     + NodeReadEmitter.property(entry.getValue(), variable) + ";");
             projectedValues.put(entry.getKey(), value);
@@ -467,7 +471,8 @@ final class SchemaEmitter {
 
         int index = 0;
         for (SchemaCheck.PropertyCheck property : check.properties) {
-            String local = locals.newName(property.name);
+            String cached = projectedValues.get(property.name);
+            String local = cached == null ? locals.newName(property.name) : cached;
             boolean rawRead = property.staticAccess == null && adapter == null;
             if (rawRead) rawKinds.put(local, locals.newName(local + "Kind"));
             List<String> lines = new ArrayList<String>();
@@ -501,11 +506,12 @@ final class SchemaEmitter {
                 if (present == null) {
                     if (reads && rawRead) present = (missing == null ? "" : "!" + missing + ".contains(" + key + ") && ")
                             + access + ".present";
+                    else if (property.staticAccess != null && missing != null) present = "!" + missing + ".contains(" + key + ")";
                     else present = objectContains(check, adapter, variable, missing, key);
                 }
                 statements.add("if (" + present + ") {");
             }
-            if (reads && !rawRead) {
+            if (reads && !rawRead && cached == null) {
                 String read = property.staticAccess != null
                         ? (projectedValues.containsKey(property.name) ? projectedValues.get(property.name)
                             : NodeReadEmitter.property(property.staticAccess, variable))
@@ -561,12 +567,20 @@ final class SchemaEmitter {
 
     private String projectionNamesExpression(java.util.Set<String> names, String name) {
         if (names.size() == 1) return name + ".equals(" + literal(names.iterator().next()) + ")";
-        String field = generated.names().field("PROJECTED_NAMES");
-        List<String> literals = new ArrayList<>();
-        for (String member : names) literals.add(literal(member));
-        generated.addField(out -> out.line("private static final java.util.Set<String> " + field
-                + " = new java.util.HashSet<>(java.util.Arrays.asList(" + String.join(", ", literals) + "));"));
-        return field + ".contains(" + name + ")";
+        String helper = projectionNameHelpers.computeIfAbsent(names, members -> {
+            String method = generated.names().helperMethod("projectedName");
+            generated.addHelper(method, out -> {
+                out.beginBlock("private static boolean " + method + "(String name)");
+                out.beginBlock("switch (name)");
+                for (String member : members) out.line("case " + literal(member) + ":");
+                out.line("    return true;");
+                out.line("default: return false;");
+                out.endBlock();
+                out.endBlock();
+            });
+            return method;
+        });
+        return helper + "(" + name + ")";
     }
 
     private static String objectContains(SchemaCheck.ObjectCheck check, String adapter,

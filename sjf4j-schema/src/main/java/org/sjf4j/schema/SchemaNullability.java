@@ -120,6 +120,11 @@ public final class SchemaNullability {
             if (this == NONE || other == NONE) return NONE;
             if (this == ALL) return other;
             if (other == ALL || this == other) return this;
+            if (op == Op.NAMES && other.op == Op.NAMES) {
+                Set<String> intersection = new LinkedHashSet<>(names);
+                intersection.retainAll(other.names);
+                return names(intersection);
+            }
             return new Projection(Op.AND, null, null, this, other);
         }
 
@@ -127,6 +132,11 @@ public final class SchemaNullability {
             if (this == ALL || other == ALL) return ALL;
             if (this == NONE) return other;
             if (other == NONE || this == other) return this;
+            if (op == Op.NAMES && other.op == Op.NAMES) {
+                Set<String> union = new LinkedHashSet<>(names);
+                union.addAll(other.names);
+                return names(union);
+            }
             return new Projection(Op.OR, null, null, this, other);
         }
     }
@@ -163,7 +173,15 @@ public final class SchemaNullability {
         }
 
         public static Scope of(SchemaPlan plan) {
-            return plan == null || plan.booleanSchema ? NONE
+            SchemaPlan original = plan;
+            Set<SchemaPlan> seen = null;
+            while (plan != null && !plan.booleanSchema && plan.evaluators.length == 1
+                    && plan.evaluators[0] instanceof Evaluator.RefEvaluator) {
+                if (seen == null) seen = Collections.newSetFromMap(new IdentityHashMap<>());
+                if (!seen.add(plan)) { plan = original; break; }
+                plan = ((Evaluator.RefEvaluator) plan.evaluators[0]).plan;
+            }
+            return plan == null || plan.booleanSchema || Boolean.FALSE.equals(plan.projectionRelevant) ? NONE
                     : new Scope(Op.PLAN, plan, Collections.emptySet());
         }
 
@@ -298,9 +316,11 @@ public final class SchemaNullability {
         abstract T all(T a, T b);
         abstract T any(T a, T b);
         abstract T local(Evaluator evaluator);
+        T cycle() { return none(); }
 
         T visit(SchemaPlan plan) {
-            if (plan == null || plan.booleanSchema || active.put(plan, Boolean.TRUE) != null) return none();
+            if (plan == null || plan.booleanSchema) return none();
+            if (active.put(plan, Boolean.TRUE) != null) return cycle();
             try {
                 T result = none();
                 for (Evaluator e : plan.evaluators) result = all(result, check(e));
@@ -404,6 +424,45 @@ public final class SchemaNullability {
             if (p.patternPlans != null) for (SchemaPlan child : p.patternPlans)
                 if (!result.equals(Scope.of(child))) return Scope.UNKNOWN;
             return result;
+        }
+    }
+
+    // A plan that cannot project at this or any descendant location is the
+    // identity of conjunction, regardless of its ordinary validation checks.
+    // Cycles are conservatively relevant until proven otherwise.
+    static boolean prepareRelevant(SchemaPlan plan) {
+        return new ProjectionPotential().visit(plan);
+    }
+
+    private static final class ProjectionPotential extends SameInstance<Boolean> {
+        @Override Boolean none() { return false; }
+        @Override Boolean cycle() { return true; }
+        @Override Boolean all(Boolean a, Boolean b) { return a || b; }
+        @Override Boolean any(Boolean a, Boolean b) { return a && b; }
+
+        @Override Boolean visit(SchemaPlan plan) {
+            if (plan != null && plan.projectionRelevant != null) return plan.projectionRelevant;
+            return super.visit(plan);
+        }
+
+        private boolean member(SchemaPlan plan) {
+            return !isNullable(plan) || visit(plan);
+        }
+
+        @Override Boolean local(Evaluator e) {
+            if (e instanceof Evaluator.PropertiesEvaluator) {
+                Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
+                for (SchemaPlan child : p.properties().values()) if (member(child)) return true;
+                if (p.patternPlans != null) for (SchemaPlan child : p.patternPlans) if (member(child)) return true;
+                return member(p.additionalPropertiesPlan);
+            }
+            if (e instanceof Evaluator.ItemsEvaluator) {
+                Evaluator.ItemsEvaluator items = (Evaluator.ItemsEvaluator) e;
+                if (items.prefixItemsPlans != null)
+                    for (SchemaPlan child : items.prefixItemsPlans) if (visit(child)) return true;
+                return visit(items.itemsPlan);
+            }
+            return false;
         }
     }
 
