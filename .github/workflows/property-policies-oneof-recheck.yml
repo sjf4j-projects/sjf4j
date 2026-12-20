@@ -1,0 +1,99 @@
+name: OneOf Quick ABC CBA
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: ['.github/workflows/property-policies-oneof-recheck.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build JMH
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: base
+            ref: 3c74cc1ae4f93ddc3588bac5f81415135fccde9b
+          - label: before
+            ref: fe4057da53f62dcbb4d5a9395e668461e0e398b9
+          - label: after
+            ref: dede4bd68c17b8b4845c6e3c0088ed9e17cca994
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - if: matrix.label == 'base'
+        name: Apply identical benchmark fixture correction
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/mapping/NodeMapperBenchmark.java")
+          s = p.read_text()
+          old = '"name", "Colleague " + index, "close", false, NodeConfig.DEFAULT'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, '"name", "Colleague " + index, "close", false'))
+          PY
+          test "$(git hash-object sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/mapping/NodeMapperBenchmark.java)" = ecc5e1f0cb3e1b98cce42537aa9e68bbff53778d
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :sjf4j-testbench:jmhJar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jmh-${{ matrix.label }}
+          path: sjf4j-testbench/build/libs/*-jmh.jar
+          if-no-files-found: error
+  quick:
+    name: OneOf Quick ABC CBA
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: jmh-*
+          path: jars
+      - name: Run paired quick trials
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          selector='^org\.sjf4j\.testbench\.mapping\.(NodeMapperBenchmark\.nodeMapper_.*_read|NodeMapperConversionBenchmark\.nodeMapper_pojoToPojo)$'
+          for entry in base:1 before:1 after:1 after:2 before:2 base:2; do
+            label=${entry%:*}
+            round=${entry#*:}
+            jar=$(find "jars/jmh-$label" -name '*-jmh.jar' -print -quit)
+            test -n "$jar"
+            java -jar "$jar" "$selector" -t 1 -f 1 -wi 2 -i 2 -w 200ms -r 200ms -prof gc -foe true -rf json -rff "results/$label-$round.json"
+          done
+      - name: Compare latency ratios
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, math
+          from pathlib import Path
+          def load(label, round):
+              rows = json.loads(Path(f"results/{label}-{round}.json").read_text())
+              return {row["benchmark"]: (row["primaryMetric"]["score"], row["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]) for row in rows}
+          data = {(label, r): load(label, r) for label in ("base", "before", "after") for r in (1, 2)}
+          cases = sorted(data["base", 1])
+          assert len(cases) == 7, cases
+          assert all(set(rows) == set(cases) for rows in data.values())
+          print("| Case | Base / Before | Base / After | Before / After | Before / After R1 | Before / After R2 | Base / Before / After B/op |")
+          print("|---|---:|---:|---:|---:|---:|---:|")
+          for case in cases:
+              def ratio(a, b, r): return data[a,r][case][0] / data[b,r][case][0]
+              def gm(a,b): return math.sqrt(ratio(a,b,1)*ratio(a,b,2))
+              alloc = " / ".join(f"{sum(data[label,r][case][1] for r in (1,2))/2:.1f}" for label in ("base","before","after"))
+              print(f"| {case.split('.')[-1]} | {gm('base','before'):.3f}x | {gm('base','after'):.3f}x | {gm('before','after'):.3f}x | {ratio('before','after',1):.3f}x | {ratio('before','after',2):.3f}x | {alloc} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oneof-quick-results
+          path: results/
