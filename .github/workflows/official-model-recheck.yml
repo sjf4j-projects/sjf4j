@@ -1,0 +1,41 @@
+name: Official Model Recheck
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/official-model-recheck.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  official-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [testDraft7, testDraft2019_09, testDraft2020_12]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c42d1615934563a4d180308a548ed030fc8af60b
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Download official JSON Schema tests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./gradlew :sjf4j-testbench:downloadOfficialSchemaTests
+      - name: Check model equivalence
+        run: ./gradlew :sjf4j-testbench:officialModelTest --tests "*OfficialModelTest.${{ matrix.test }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-model-${{ matrix.test }}
+          path: |
+            sjf4j-testbench/build/reports/officialModel/
+            sjf4j-testbench/build/test-results/officialModelTest/
+          if-no-files-found: warn
