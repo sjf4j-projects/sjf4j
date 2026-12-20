@@ -85,8 +85,8 @@ class ModelPlannerTest {
         ModelPlan composite = plan("{\"type\":\"object\",\"additionalProperties\":false,"
                 + "\"properties\":{\"name\":{\"type\":\"string\"}},"
                 + "\"allOf\":[{\"required\":[\"name\"]}]}");
-        assertEquals(JOJO, composite.kind);
-        assertTrue(composite.properties.isEmpty());
+        assertEquals(POJO, composite.kind);
+        assertEquals(STRING, composite.properties.get("name").kind);
     }
 
     @Test
@@ -151,16 +151,72 @@ class ModelPlannerTest {
     }
 
     @Test
-    void keepsStaticReferenceSiblingsAndDynamicReferencesConservative() {
+    void mergesStaticReferenceSiblingsButKeepsDynamicReferencesConservative() {
         ModelPlan siblings = plan("{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
                 + "\"$defs\":{\"s\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}}}},"
                 + "\"$ref\":\"#/$defs/s\",\"type\":\"object\",\"properties\":{\"other\":{\"type\":\"string\"}}}");
         assertEquals(JOJO, siblings.kind);
-        assertTrue(siblings.properties.isEmpty());
+        assertEquals(STRING, siblings.properties.get("name").kind);
+        assertEquals(STRING, siblings.properties.get("other").kind);
         ModelPlan dynamic = plan("{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
                 + "\"$dynamicAnchor\":\"node\",\"type\":\"object\","
                 + "\"properties\":{\"next\":{\"$dynamicRef\":\"#node\"}}}");
         assertEquals(JOJO, dynamic.kind);
         assertTrue(dynamic.properties.isEmpty() || dynamic.properties.get("next").kind == ANY);
+    }
+
+    @Test
+    void infersTypesByIntersectionAndUnion() {
+        assertEquals(STRING, plan("{\"allOf\":[{\"type\":[\"string\",\"null\"]},{\"type\":\"string\"}]}").kind);
+        assertEquals(NUMBER, plan("{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"number\"}]}").kind);
+        assertEquals(STRING, plan("{\"oneOf\":[{\"const\":\"a\"},{\"enum\":[\"b\",\"c\"]}]}").kind);
+        assertEquals(ANY, plan("{\"anyOf\":[{\"type\":\"string\"},{\"minLength\":2}]}").kind);
+        assertEquals(ANY, plan("{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}").kind);
+        assertEquals(ANY, plan("{\"allOf\":[{\"type\":\"object\"},{\"type\":\"array\"}]}").kind);
+        assertEquals(NUMBER, plan("{\"allOf\":[{\"type\":\"array\",\"items\":{\"type\":\"number\"}},"
+                + "{\"items\":{\"type\":\"integer\"}}]}").item.kind);
+    }
+
+    @Test
+    void mergesConjunctiveObjectPropertiesAndRetainsNestedUnconditionalTypes() {
+        ModelPlan model = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{"
+                + "\"name\":{\"type\":\"string\"},\"child\":{\"type\":\"object\","
+                + "\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"integer\"}}}}},"
+                + "{\"properties\":{\"name\":{\"minLength\":1},\"active\":{\"type\":\"boolean\"}}}]}");
+        assertEquals(JOJO, model.kind);
+        assertEquals(STRING, model.properties.get("name").kind);
+        assertEquals(BOOLEAN, model.properties.get("active").kind);
+        ModelPlan child = model.properties.get("child");
+        assertEquals(POJO, child.kind);
+        assertEquals(NUMBER, child.properties.get("id").kind);
+    }
+
+    @Test
+    void mergesClosedAlternativesWithoutSelectingABranch() {
+        String left = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"name\":{\"type\":\"string\"}}}";
+        String right = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"count\":{\"type\":\"integer\"}}}";
+        for (String keyword : Arrays.asList("anyOf", "oneOf")) {
+            ModelPlan model = plan("{\"" + keyword + "\":[" + left + "," + right + "]}");
+            assertEquals(POJO, model.kind);
+            assertEquals(STRING, model.properties.get("name").kind);
+            assertEquals(NUMBER, model.properties.get("count").kind);
+        }
+        ModelPlan nullable = plan("{\"anyOf\":[" + left + ",{\"type\":\"object\"}]}");
+        assertEquals(JOJO, nullable.kind);
+        assertTrue(nullable.properties.isEmpty());
+    }
+
+    @Test
+    void conflictingOrOverlappingMemberShapesRemainRaw() {
+        ModelPlan different = plan("{\"oneOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}},"
+                + "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}]}");
+        assertEquals(ANY, different.properties.get("x").kind);
+        ModelPlan nested = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
+                + "\"properties\":{\"a\":{\"type\":\"string\"}}}}},{\"properties\":{\"x\":{\"required\":[\"a\"]}}}]}");
+        assertEquals(ANY, nested.properties.get("x").kind);
+        ModelPlan equality = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}},"
+                + "{\"const\":{}}]}");
+        assertEquals(JOJO, equality.kind);
+        assertTrue(equality.properties.isEmpty());
     }
 }

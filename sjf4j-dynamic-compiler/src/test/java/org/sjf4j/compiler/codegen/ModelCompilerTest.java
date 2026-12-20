@@ -204,4 +204,54 @@ class ModelCompilerTest {
         assertFalse(validator.isValid("{\"id\":\"root\",\"b\":{\"a\":{}}}"));
         assertFalse(validator.isValid("{\"id\":\"root\",\"b\":{\"a\":{\"id\":2}}}"));
     }
+
+    @Test
+    void validatesMergedAllOfAndStaticReferenceSiblingModels() {
+        String schema = "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"$defs\":{\"base\":{\"type\":\"object\",\"required\":[\"name\"],"
+                + "\"properties\":{\"name\":{\"type\":\"string\"}}}},"
+                + "\"$ref\":\"#/$defs/base\",\"allOf\":[{\"properties\":{\"name\":{\"minLength\":2},"
+                + "\"count\":{\"type\":\"integer\"}}},{\"required\":[\"count\"]}],"
+                + "\"unevaluatedProperties\":false}";
+        assertEquivalent(schema, "{\"name\":\"ok\",\"count\":2}", "{\"name\":\"ok\",\"count\":2.0}",
+                "{}", "{\"name\":\"x\",\"count\":2}", "{\"name\":\"ok\"}",
+                "{\"name\":\"ok\",\"count\":2.5}", "{\"name\":\"ok\",\"count\":null}",
+                "{\"name\":\"ok\",\"count\":2,\"extra\":true}");
+    }
+
+    @Test
+    void validatesClosedAnyOfAndOneOfWithoutDispatchingDuringBinding() {
+        String a = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{\"type\":\"string\"}}}";
+        String b = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"b\":{\"type\":\"integer\"}}}";
+        for (String keyword : new String[]{"anyOf", "oneOf"}) {
+            String schema = "{\"" + keyword + "\":[" + a + "," + b + "]}";
+            assertEquivalent(schema, "{}", "{\"a\":\"x\"}", "{\"b\":1}", "{\"a\":null}",
+                    "{\"b\":null}", "{\"a\":\"x\",\"b\":1}", "{\"other\":0}", "{\"a\":1}", "[]");
+        }
+        String open = "{\"oneOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}},"
+                + "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}]}";
+        assertEquivalent(open, "{}", "{\"x\":\"s\"}", "{\"x\":1}", "{\"x\":null}", "{\"x\":true}", "{\"extra\":null}");
+    }
+
+    @Test
+    void validatesAlternativeContainerScopesAndScalarTypeInference() {
+        String schema = "{\"type\":\"object\",\"allOf\":[{\"properties\":{\"x\":{\"type\":\"object\","
+                + "\"properties\":{\"a\":{\"type\":\"string\"}}}}},{\"properties\":{\"x\":{\"const\":{}}}}]}";
+        assertEquivalent(schema, "{}", "{\"x\":{}}", "{\"x\":{\"a\":\"v\"}}", "{\"x\":{\"a\":null}}", "{\"x\":null}");
+        assertEquivalent("{\"oneOf\":[{\"const\":\"a\"},{\"enum\":[\"b\",\"c\"]}]}",
+                "\"a\"", "\"b\"", "\"object\"", "null", "1");
+        assertEquivalent("{\"allOf\":[{\"type\":\"array\",\"items\":{\"type\":\"number\"}},"
+                + "{\"items\":{\"type\":\"integer\"}}]}", "[]", "[1,2.0]", "[1.5]", "[\"1\"]", "[null]");
+    }
+
+    private static void assertEquivalent(String schema, String... inputs) {
+        SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        DynamicStreamingValidator validator = ModelCompiler.compile(schema, binder);
+        for (String input : inputs) {
+            assertEquals(raw.isValid(binder.readNode(input, Object.class)), validator.isValid(input), input);
+            assertEquals(raw.isValid(binder.readNode(input, Object.class)),
+                    validator.isValid(input.getBytes(StandardCharsets.UTF_8)), input);
+        }
+    }
 }
