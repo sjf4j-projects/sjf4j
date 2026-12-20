@@ -85,7 +85,10 @@ class NativeReadOperationsTest {
             out.beginBlock("void read()");
             nativeReads.emitObjectStart(out, false, "return;");
             nativeReads.emitMatchedNameLoopStart(out, "logicalMatcher", "nativeMatcher",
-                    () -> out.line("unknown();"));
+                    () -> {
+                        out.line("unknown();");
+                        return true;
+                    });
             out.endBlock();
             out.endBlock();
             out.endBlock();

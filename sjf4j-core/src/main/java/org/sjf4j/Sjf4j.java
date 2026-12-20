@@ -56,7 +56,8 @@ public final class Sjf4j {
     }
 
     private Sjf4j(Builder builder) {
-        this.nodeConfig = new NodeConfig(builder.valueFormats, builder.includeNulls, builder.exactNumbers);
+        this.nodeConfig = new NodeConfig(builder.valueFormats, builder.includeNulls, builder.exactNumbers,
+                builder.allowUnknownProperties, builder.allowNullProperties);
 
         this.jsonProvider = builder.jsonProvider == null
                 ? BinderFactory.jsonProvider() : builder.jsonProvider;
@@ -488,6 +489,8 @@ public final class Sjf4j {
         private final Map<Class<?>, String> valueFormats = new LinkedHashMap<>();
         private boolean includeNulls = true;
         private boolean exactNumbers;
+        private boolean allowUnknownProperties = true;
+        private boolean allowNullProperties = true;
 
         /**
          * Creates a builder with framework-default binder providers and runtime settings.
@@ -508,6 +511,8 @@ public final class Sjf4j {
             sjf4j.nodeConfig.copyValueFormatsTo(this.valueFormats);
             this.includeNulls = sjf4j.nodeConfig.includeNulls;
             this.exactNumbers = sjf4j.nodeConfig.exactNumbers;
+            this.allowUnknownProperties = sjf4j.nodeConfig.allowUnknownProperties;
+            this.allowNullProperties = sjf4j.nodeConfig.allowNullProperties;
         }
 
         /**
@@ -591,6 +596,18 @@ public final class Sjf4j {
          */
         public Builder exactNumbers(boolean exactNumbers) {
             this.exactNumbers = exactNumbers;
+            return this;
+        }
+
+        /** Whether input may contain unmapped properties not retained as dynamic members. */
+        public Builder allowUnknownProperties(boolean allowUnknownProperties) {
+            this.allowUnknownProperties = allowUnknownProperties;
+            return this;
+        }
+
+        /** Whether an explicitly present declared input property may be null. */
+        public Builder allowNullProperties(boolean allowNullProperties) {
+            this.allowNullProperties = allowNullProperties;
             return this;
         }
 

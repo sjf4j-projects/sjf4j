@@ -26,6 +26,19 @@ class NodeConfigTest {
     }
 
     @Test
+    void propertyPoliciesDefaultToPermissiveAndSurviveBuilderCopies() {
+        assertTrue(NodeConfig.DEFAULT.allowUnknownProperties);
+        assertTrue(NodeConfig.DEFAULT.allowNullProperties);
+        assertTrue(NodeConfig.EXACT_NUMBERS.allowUnknownProperties);
+        assertTrue(NodeConfig.OMIT_NULLS.allowNullProperties);
+
+        Sjf4j strict = Sjf4j.builder().allowUnknownProperties(false).allowNullProperties(false).build();
+        Sjf4j copy = Sjf4j.builder(strict).build();
+        assertFalse(copy.nodeConfig().allowUnknownProperties);
+        assertFalse(copy.nodeConfig().allowNullProperties);
+    }
+
+    @Test
     void defaultConfigIncludesNulls() {
         assertTrue(NodeConfig.DEFAULT.includeNulls);
         assertFalse(NodeConfig.DEFAULT.exactNumbers);

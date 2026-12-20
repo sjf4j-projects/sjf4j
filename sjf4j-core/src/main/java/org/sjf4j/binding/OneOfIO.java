@@ -1,7 +1,6 @@
 package org.sjf4j.binding;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.exception.BindingException;
@@ -166,9 +165,9 @@ public final class OneOfIO {
          */
 
         for (int i = 0; i < pendingSize; i++) {
-            _acceptRawField(pendingNames[i], pendingValues[i], targetClazz, pi, state, config);
+            _acceptRawField(pendingNames[i], pendingValues[i], targetClazz, pi, state, config, false);
         }
-        _acceptRawField(discriminatorKey, discriminatorValue, targetClazz, pi, state, config);
+        _acceptRawField(discriminatorKey, discriminatorValue, targetClazz, pi, state, config, true);
 
         // Creator-bound types already have an index-aligned matcher. Let the
         // backend recognize field names directly, rather than allocating names
@@ -189,6 +188,8 @@ public final class OneOfIO {
                     expectedIndex = index + 1;
                     int argIdx = pi.creatorMatchArgs[index];
                     if (argIdx >= 0) {
+                        if (!config.allowNullProperties && parser.peek() == JsonType.NULL)
+                            throw new BindingException("null property '" + matcher.name(index) + "'");
                         ValueInfo codec = ci.argValueCodecs[argIdx];
                         Object value;
                         if (ci.argOneOfInfos[argIdx] != null) {
@@ -215,6 +216,8 @@ public final class OneOfIO {
 
                     PropertyInfo fi = pi.creatorMatchProperties[index];
                     if (fi != null && fi.parser != null) {
+                        if (!config.allowNullProperties && parser.peek() == JsonType.NULL)
+                            throw new BindingException("null property '" + matcher.name(index) + "'");
                         if (state.isCreated()) {
                             fi.parser.parse(parser, state.pojo(), targetClazz, targetClazz, config);
                         } else {
@@ -225,9 +228,12 @@ public final class OneOfIO {
                     }
                 }
 
-                if (pi.isJojo && pi.readDynamic) {
+                if (index >= 0 && !config.allowUnknownProperties) {
+                    parser.skip();
+                } else if (pi.isJojo && pi.readDynamic) {
                     state.acceptDynamic(parser.currentName(), parser.readRaw(config));
                 } else {
+                    if (!config.allowUnknownProperties) throw new BindingException("unknown property '" + parser.currentName() + "'");
                     parser.skip();
                 }
             }
@@ -248,6 +254,8 @@ public final class OneOfIO {
             }
 
             if (index >= 0) {
+                if (!config.allowNullProperties && parser.peek() == JsonType.NULL)
+                    throw new BindingException("null property '" + matcher.name(index) + "'");
                 pi.propertyParsers[index].parse(parser, state.pojo(), targetClazz, targetClazz, config);
                 expectedIndex = index + 1;
             } else if (pi.isJojo && pi.readDynamic) {
@@ -258,6 +266,8 @@ public final class OneOfIO {
                     state.acceptDynamic(key, parser.readRaw(config));
                 }
             } else {
+                if (!config.allowUnknownProperties && !pi.propertyLookup.containsKey(parser.currentName()))
+                    throw new BindingException("unknown property '" + parser.currentName() + "'");
                 parser.skip();
             }
         }
@@ -284,11 +294,13 @@ public final class OneOfIO {
 
 
     private static void _acceptRawField(String key, Object rawValue, Class<?> ownerClazz,
-                                        PojoInfo pi, CreatorState state, NodeConfig config) {
+                                        PojoInfo pi, CreatorState state, NodeConfig config, boolean discriminator) {
 
         CreatorInfo ci = pi.requireCreatorInfo();
         int argIdx = ci.getArgIndexOrAlias(key);
         if (argIdx >= 0) {
+            if (!config.allowNullProperties && rawValue == null)
+                throw new BindingException("null property '" + key + "'");
             Object value;
             if (ci.argOneOfInfos[argIdx] != null) {
                 value = convertRawOneOf(rawValue, ci.argOneOfInfos[argIdx], config);
@@ -320,6 +332,8 @@ public final class OneOfIO {
 
         PropertyInfo fi = pi.propertyLookup.get(key);
         if (fi != null && fi.settable) {
+            if (!config.allowNullProperties && rawValue == null)
+                throw new BindingException("null property '" + key + "'");
             Object value;
             if (fi.oneOfInfo != null) {
                 value = convertRawOneOf(rawValue, fi.oneOfInfo, config);
@@ -351,42 +365,18 @@ public final class OneOfIO {
             return;
         }
 
+        if (fi != null && !config.allowUnknownProperties) return;
         if (pi.isJojo && pi.readDynamic) {
             state.acceptDynamic(key, rawValue);
+        } else if (!discriminator && !config.allowUnknownProperties) {
+            throw new BindingException("unknown property '" + key + "'");
         }
     }
 
 
     /** Converts an already-buffered OneOf node using its explicit member metadata. */
     public static Object convertRawOneOf(Object raw, OneOfInfo info, NodeConfig config) {
-        if (raw == null) return null;
-
-        LazyTypeInfo target;
-        JsonType shape = JsonType.of(raw);
-        if (!info.hasDiscriminator) {
-            target = info.lazyTypeInfoByJsonType(shape);
-        } else {
-            if (info.scope != OneOf.Scope.CURRENT) {
-                throw new BindingException("oneOf discriminator scope must be CURRENT here, but was " + info.scope);
-            }
-            if (shape != JsonType.OBJECT) {
-                if (info.fallbackNull) return null;
-                throw new BindingException("node must be an object, when OneOf has a CURRENT discriminator");
-            }
-            Object discriminator = info.keyDiscriminator
-                    ? Nodes.getInObject(raw, info.discriminatorKey)
-                    : info.compiledPath.getNode(raw);
-            if (discriminator == null) {
-                if (info.fallbackNull) return null;
-                throw new BindingException("not found value for discriminator "
-                        + (info.keyDiscriminator ? "key '" + info.discriminatorKey + "'" : "path '" + info.discriminatorPath + "'"));
-            }
-            target = info.lazyTypeInfoByWhen(discriminator);
-        }
-
-        if (target != null) return NodeMapper.convert(raw, target.clazz, false, config);
-        if (info.fallbackNull) return null;
-        throw new BindingException("oneOf mapping has no matching target for type '" + info.clazz.getName() + "'");
+        return NodeMapper.convertOneOf(raw, info, config);
     }
 
 }
