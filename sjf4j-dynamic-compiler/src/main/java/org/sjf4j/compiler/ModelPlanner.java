@@ -55,9 +55,9 @@ final class ModelPlanner {
         Map<String, ModelPlan> declared = new LinkedHashMap<>();
         SchemaNullability.Projection projection = SchemaNullability.projection(schema);
         for (Map.Entry<String, SchemaPlan> entry : properties.properties().entrySet()) {
-            if (!projection.test(entry.getKey())) {
-                // Without Optional fields, retain nullable or uncertain members in
-                // the JOJO's dynamic storage to preserve absence versus explicit null.
+            if (entry.getKey().isEmpty() || !projection.test(entry.getKey())) {
+                // An empty @NodeProperty name means implicit naming. Nullable or
+                // uncertain members also need dynamic storage to preserve absence.
                 dynamic = true;
                 continue;
             }
