@@ -1,6 +1,5 @@
 package org.sjf4j.processor.schema;
 
-import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
 import org.sjf4j.annotation.node.OneOf;
@@ -10,6 +9,7 @@ import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
 
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
@@ -135,12 +135,12 @@ final class OneOfCompiler {
                 for (int i = 0; i < count; i++) {
                     if (!expected.equals(schemaValues[i])) continue;
                     Property property = context.properties.resolve(subtype).get(discriminator);
-                    if (property != null && property.read() != null && !property.explicitCodec()) {
+                    if (property != null && property.gettable() && !property.explicitCodec()) {
                         PropertyAccess access = property.read();
                         Element member = access.member();
                         if (member.getModifiers().contains(Modifier.PUBLIC)
                                 && !member.getModifiers().contains(Modifier.STATIC)
-                                && member.getAnnotation(NodeIgnore.class) == null
+                                && (!access.isMethod() || ((ExecutableElement) member).getThrownTypes().isEmpty())
                                 && "java.lang.String".equals(access.type().toString())) {
                             guardAccess = access;
                             guardValue = expected;
@@ -167,7 +167,7 @@ final class OneOfCompiler {
             if (!enclosing.getModifiers().contains(Modifier.PUBLIC)) return null;
         }
         Property property = context.properties.resolve(subtype).get(name);
-        if (property == null || property.read() == null || property.explicitCodec()) return null;
+        if (property == null || !property.gettable() || property.explicitCodec()) return null;
         PropertyAccess access = property.read();
         if (!(access.member() instanceof VariableElement)
                 || !access.member().getModifiers().contains(Modifier.PUBLIC)

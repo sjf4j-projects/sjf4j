@@ -110,7 +110,7 @@ final class FilterCompiler {
             if (scalar && prefix.length > 0 && prefix.length == names.size()) {
                 NodeAccess last = prefix[prefix.length - 1];
                 if (last.kind() == NodeAccess.Kind.PROPERTY) {
-                    Property property = context.properties.resolveForBinding(
+                    Property property = context.properties.resolve(
                             context.access.readOwnerType(last.ownerType())).get(names.get(names.size() - 1));
                     if (property != null && property.explicitCodec()) propertyCodec = property;
                 }
@@ -175,16 +175,6 @@ final class FilterCompiler {
                 continue;
             }
             if (access.kind() != NodeAccess.Kind.PROPERTY) break;
-
-            // Navigation's general resolver does not apply every runtime
-            // POJO rule (@NodeIgnore, transient, field/bean precedence,
-            // renamed members). Only specialize the exact accessor that
-            // runtime structural access would select.
-            Property runtime = context.properties.resolveForBinding(owner).get(member);
-            if (runtime == null || runtime.read() == null ||
-                    !runtime.read().member().equals(access.property().read().member())) {
-                break;
-            }
 
             resolved.add(access);
             owner = access.readType();

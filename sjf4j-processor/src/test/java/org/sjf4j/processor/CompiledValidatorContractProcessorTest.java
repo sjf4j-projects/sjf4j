@@ -80,6 +80,102 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
+    void annotatedPojoAndJojoUseRuntimePropertyStrategyDirectly() throws Exception {
+        String schema = "{\"type\":\"object\",\"required\":[\"first_name\"],"
+                + "\"properties\":{\"first_name\":{\"const\":\"ok\"}},\"additionalProperties\":false}";
+        for (String strategy : new String[]{"FIELD_ONLY", "FIELD_BEAN", "BEAN_ONLY", "BEAN_FIELD"}) {
+            for (boolean jojo : new boolean[]{false, true}) {
+                boolean fieldFirst = strategy.startsWith("FIELD");
+                String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                        + "import org.sjf4j.annotation.node.*; "
+                        + "@CompiledValidator(fallback=false) public interface Check { "
+                        + "@NodeObject(propertyStrategy=PropertyStrategy." + strategy
+                        + ", naming=NamingStrategy.SNAKE_CASE) public final class Model "
+                        + (jojo ? "extends org.sjf4j.JsonObject " : "")
+                        + "{ public String firstName = \"ok\"; "
+                        + "public String getFirstName() { return \"bad\"; } "
+                        + "@NodeIgnore public String ignored = \"ignored\"; "
+                        + "@NodeIgnore public String getIgnored() { return \"ignored\"; } } "
+                        + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema)
+                        + ") boolean valid(Model value); }";
+                NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                        Map.of("fixture/Check.java", source), CodegenProcessor.class);
+                assertTrue(result.success, result.diagnostics());
+                String generated = result.generatedSource("fixture/Check_Impl.java");
+                assertTrue(generated.contains(fieldFirst ? ".firstName" : ".getFirstName()"), generated);
+                assertFalse(generated.contains("missingDeclaredProperties("), generated);
+                assertFalse(generated.contains("NodeWalker.accessForValueRawInObject(value, \"first_name\""), generated);
+                try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                    Class<?> model = loader.loadClass("fixture.Check$Model");
+                    Class<?> impl = loader.loadClass("fixture.Check_Impl");
+                    Object check = impl.getConstructor().newInstance();
+                    Object value = model.getConstructor().newInstance();
+                    var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+                    var valid = impl.getMethod("valid", model);
+                    assertEquals(fieldFirst, plan.isValid(value), strategy);
+                    assertEquals(plan.isValid(value), valid.invoke(check, value), strategy);
+                    if (jojo) {
+                        ((org.sjf4j.JsonObject) value).put("extra", true);
+                        assertFalse(plan.isValid(value));
+                        assertEquals(false, valid.invoke(check, value), generated);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void inaccessibleSelectedFieldKeepsDynamicValidation() throws Exception {
+        String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"const\":\"ok\"}}}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "import org.sjf4j.annotation.node.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@NodeObject(propertyStrategy=PropertyStrategy.FIELD_ONLY) public final class Model { "
+                + "private String name = \"ok\"; public String getName() { return \"bad\"; } } "
+                + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema)
+                + ") boolean valid(Model value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(generated.contains(".getName()"), generated);
+        assertTrue(generated.contains("NodeWalker.accessForValueRawInObject("), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> model = loader.loadClass("fixture.Check$Model");
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object value = model.getConstructor().newInstance();
+            assertTrue(org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(value));
+            assertEquals(true, impl.getMethod("valid", model).invoke(impl.getConstructor().newInstance(), value));
+        }
+    }
+
+    @Test
+    void ignoredOverrideDoesNotExposeParentGetter() throws Exception {
+        String schema = "{\"type\":\"object\",\"additionalProperties\":false}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "import org.sjf4j.annotation.node.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "public class Base { public String getName() { return \"base\"; } } "
+                + "public final class Model extends Base { @Override @NodeIgnore "
+                + "public String getName() { return \"ignored\"; } } "
+                + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema)
+                + ") boolean valid(Model value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String generated = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(generated.contains("missingDeclaredProperties("), generated);
+        assertFalse(generated.contains(".getName()"), generated);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> model = loader.loadClass("fixture.Check$Model");
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object value = model.getConstructor().newInstance();
+            assertTrue(org.sjf4j.schema.JsonSchema.fromJson(schema).formulate().isValid(value));
+            assertEquals(true, impl.getMethod("valid", model).invoke(impl.getConstructor().newInstance(), value));
+        }
+    }
+
+    @Test
     void finalJojoUsesDeclaredMembersAndKeepsDynamicKeys() throws Exception {
         String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":2},"
                 + "\"when\":{\"type\":\"integer\",\"minimum\":1000},\"extra\":{\"type\":\"string\"}}}";

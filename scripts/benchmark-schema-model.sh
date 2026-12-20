@@ -67,7 +67,7 @@ for row in rows:
         alloc = row["secondaryMetrics"]["gc.alloc.rate.norm"]
         assert alloc["scoreUnit"] == "B/op" and math.isfinite(alloc["score"]) and alloc["score"] >= 0
 print(f"## Schema model / {dataset} / {profile}: {len(rows)} cases")
-models = sorted(set(re.findall(r"MODEL dataset=[^\\r\\n]+", (out / "benchmark.log").read_text())))
+models = sorted(set(re.findall(r"MODEL dataset=[^\r\n]+", (out / "benchmark.log").read_text())))
 assert len(models) == 1, models
 print()
 print(models[0])

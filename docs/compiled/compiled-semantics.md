@@ -392,10 +392,14 @@ operation eligibility and allocation sizing remain separate. Checked creator
 exceptions must fit the emitted invocation boundary: declared throws for direct
 Mapper construction, SQLException for JDBC row construction, IOException for
 Binder read helpers, and no checked exceptions for Navigator ensure or shared
-mapping conversion helpers. Both property discovery policies exclude ignored member
-sources and ignored property types. The ordinary public structural view is
-not a promise of complete Runtime property strategy or alias-lookup parity;
-Binder retains its distinct Runtime-oriented discovery policy.
+mapping conversion helpers. All compiled operations share the Runtime-oriented
+property family resolver, including naming, property strategy, ignored sources
+and inherited declarations. The selected read/write members are retained even
+when inaccessible. Binder diagnoses inaccessible selected members; structural
+access uses only directly accessible members; Validator specializes a final
+POJO/JOJO's declared projection only when every selected read is direct and
+cannot throw checked exceptions. Binding aliases remain input metadata, not
+additional structural property names.
 
 No Runtime registry is consulted by these queries.
 

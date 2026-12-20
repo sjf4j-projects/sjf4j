@@ -269,7 +269,14 @@ public final class JdbcCompiler {
             String name = entry.getKey();
             Property property = entry.getValue();
 
-            if (!property.settable()) continue;
+            if (!property.settable()) {
+                JdbcPlan.Rule inaccessible = rules.get(name);
+                if (inaccessible != null && !inaccessible.ignore() && !constructorTargets.contains(name)) {
+                    error(plan.method(), generated, "JDBC target property is not writable: " + name);
+                    return null;
+                }
+                continue;
+            }
 
             /*
              * Constructor owns this value.

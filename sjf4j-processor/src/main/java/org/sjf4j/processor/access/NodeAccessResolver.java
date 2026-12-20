@@ -200,8 +200,8 @@ public final class NodeAccessResolver {
         return new NodeAccess(
                 NodeAccess.Kind.PROPERTY,
                 owner,
-                read == null ? null : read.type(),
-                write == null ? null : write.type(),
+                property.gettable() ? read.type() : null,
+                property.settable() ? write.type() : null,
                 property, null);
     }
 
