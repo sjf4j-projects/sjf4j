@@ -83,19 +83,21 @@ final class ModelCompiler {
         appendRaw(facade, "java.io.InputStream");
         facade.append("}\n");
         sources.put(packageName + ".ModelValidation", facade.toString());
-        return new Compilation(packageName, sources, resources, plan, modelClasses);
+        return new Compilation(packageName, root, sources, resources, plan, modelClasses);
     }
 
     static final class Compilation {
         final String packageName;
+        final String rootType;
         final Map<String, String> sources;
         final Map<String, String> resources;
         final SchemaPlan plan;
         final int modelClasses;
 
-        Compilation(String packageName, Map<String, String> sources, Map<String, String> resources,
+        Compilation(String packageName, String rootType, Map<String, String> sources, Map<String, String> resources,
                     SchemaPlan plan, int modelClasses) {
             this.packageName = packageName;
+            this.rootType = rootType;
             this.sources = sources;
             this.resources = resources;
             this.plan = plan;
