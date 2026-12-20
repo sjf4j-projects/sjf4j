@@ -97,7 +97,7 @@ final class ObjectCompiler {
                 && !((BooleanSchema) additional.schema()).booleanValue();
         if (coverage != null && !coverage.guardedNames.isEmpty()
                 && (!dynamic || owner.externalAdapter != null || type != null)) return null;
-        if (!dynamic && (!coveredPatterns.isEmpty() || propertyNames != null
+        if (!dynamic && (propertyNames != null
                 || dependent != null || legacy != null
                 || (additional != null && !(additional.schema() instanceof BooleanSchema)))) return null;
 
@@ -127,6 +127,16 @@ final class ObjectCompiler {
                 && hasStaticProjection(type);
         Map<String, Property> javaProperties = dynamic && !staticJojo ? Collections.emptyMap()
                 : context.properties.resolve(type);
+
+        // A pattern whose value predicate is always true cannot observe a
+        // statically declared field. If closure is already proved by explicit
+        // names, no runtime pattern scan is needed for a finite POJO.
+        if (!dynamic && !patternChecks.isEmpty()) {
+            for (SchemaCheck.PatternProperty pattern : patternChecks)
+                if (pattern.check.kind != SchemaCheck.Kind.PASS) return null;
+            if (rejectAdditional && !coveredNames.containsAll(javaProperties.keySet())) return null;
+            patternChecks.clear();
+        }
 
         Map<String, PropertyAccess> projected = new java.util.LinkedHashMap<>();
         boolean staticProjection = !dynamic || staticJojo;

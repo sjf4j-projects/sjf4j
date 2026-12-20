@@ -110,8 +110,19 @@ final class ModelPlanner {
         ModelPlan dictionary = dictionary(key, nullable);
         if (dictionary != null) return dictionary;
 
-        boolean skipUnobserved = !shape.closed && shape.canSkipUnobserved();
-        boolean dynamic = !shape.closed && !skipUnobserved;
+        ModelExtensions extensions = ModelExtensions.inspect(key.model);
+        if (extensions != null && extensions.value != null) {
+            SchemaNullability.Scope projection = key.projection.dynamicMember(extensions.owner, extensions.value, false);
+            if (!projection.isUnknown()) {
+                ModelPlan member = resolve(new Key(ModelScope.of(extensions.value), projection));
+                if (member.kind != ModelPlan.Kind.ANY)
+                    return ModelPlan.map(member, nullable, extensions.prefixes);
+            }
+            extensions = null;
+        }
+        boolean closed = shape.closed || extensions != null;
+        boolean skipUnobserved = !closed && shape.canSkipUnobserved();
+        boolean dynamic = !closed && !skipUnobserved;
         Set<String> selected = new LinkedHashSet<>();
         Set<String> named = new LinkedHashSet<>();
         Set<String> forbidden = new LinkedHashSet<>();
@@ -184,7 +195,8 @@ final class ModelPlanner {
                 }
             }
         }
-        ModelPlan model = ModelPlan.object(dynamic, nullable, declared, skipUnobserved, retained, forbidden, replay);
+        ModelPlan model = ModelPlan.object(dynamic, nullable, declared, skipUnobserved, retained, forbidden, replay,
+                extensions == null ? Collections.emptySet() : extensions.prefixes);
         // All equivalent recursive scopes reuse the model allocated above.
         if (!structured.isEmpty()) pendingObjects.addLast(() ->
                 structured.forEach((name, member) -> declared.put(name, resolve(member))));

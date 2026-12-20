@@ -39,6 +39,7 @@ final class ModelPlan {
     final Set<String> dynamicMembers;
     final Set<String> forbiddenMembers;
     final Set<String> replayMembers;
+    final Set<String> ignoredPrefixes;
 
     private ModelPlan(Kind kind) {
         this(kind, false);
@@ -49,12 +50,12 @@ final class ModelPlan {
     }
 
     private ModelPlan(Kind kind, boolean nullable, ModelPlan item, Map<String, ModelPlan> properties) {
-        this(kind, nullable, item, properties, false, Collections.emptySet(), Collections.emptySet(), Collections.emptySet());
+        this(kind, nullable, item, properties, false, Collections.emptySet(), Collections.emptySet(), Collections.emptySet(), Collections.emptySet());
     }
 
     private ModelPlan(Kind kind, boolean nullable, ModelPlan item, Map<String, ModelPlan> properties,
                       boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers,
-                      Set<String> replayMembers) {
+                      Set<String> replayMembers, Set<String> ignoredPrefixes) {
         this.kind = kind;
         this.nullable = nullable;
         this.item = item;
@@ -63,6 +64,7 @@ final class ModelPlan {
         this.dynamicMembers = immutableNames(dynamicMembers);
         this.forbiddenMembers = immutableNames(forbiddenMembers);
         this.replayMembers = immutableNames(replayMembers);
+        this.ignoredPrefixes = immutableNames(ignoredPrefixes);
     }
 
     private static Set<String> immutableNames(Set<String> names) {
@@ -77,6 +79,11 @@ final class ModelPlan {
         return new ModelPlan(Kind.MAP, nullable, Objects.requireNonNull(value), Collections.emptyMap());
     }
 
+    static ModelPlan map(ModelPlan value, boolean nullable, Set<String> ignoredPrefixes) {
+        return new ModelPlan(Kind.MAP, nullable, Objects.requireNonNull(value), Collections.emptyMap(),
+                false, Collections.emptySet(), Collections.emptySet(), Collections.emptySet(), ignoredPrefixes);
+    }
+
     // Adopts a planner-owned map so recursive object edges can be bound after
     // allocating the enclosing plan. The planner completes it before publication.
     static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties) {
@@ -86,8 +93,15 @@ final class ModelPlan {
     static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties,
                             boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers,
                             Set<String> replayMembers) {
+        return object(dynamic, nullable, properties, skipUnobserved, dynamicMembers, forbiddenMembers,
+                replayMembers, Collections.emptySet());
+    }
+
+    static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties,
+                            boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers,
+                            Set<String> replayMembers, Set<String> ignoredPrefixes) {
         return new ModelPlan(dynamic ? Kind.JOJO : Kind.POJO, nullable, null,
                 Collections.unmodifiableMap(Objects.requireNonNull(properties)),
-                skipUnobserved, dynamicMembers, forbiddenMembers, replayMembers);
+                skipUnobserved, dynamicMembers, forbiddenMembers, replayMembers, ignoredPrefixes);
     }
 }

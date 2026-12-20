@@ -468,4 +468,34 @@ class ModelPlannerTest {
         assertEquals(JOJO, plan("{\"type\":\"object\",\"patternProperties\":"
                 + "{\"^x\":{\"type\":\"string\"},\"^y\":true},\"additionalProperties\":false}").kind);
     }
+
+    @Test
+    void closedExtensionObjectsAndDictionariesUseOrdinaryShapes() {
+        String extension = "\"$defs\":{\"ext\":{\"patternProperties\":{\"^x-\":true}}},"
+                + "\"$ref\":\"#/$defs/ext\",\"unevaluatedProperties\":false";
+        ModelPlan object = plan("{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},"
+                + extension + "}");
+        assertEquals(POJO, object.kind);
+        assertEquals(java.util.Collections.singleton("x-"), object.ignoredPrefixes);
+        String base = "{\"type\":\"object\",\"patternProperties\":{\"^/\":{\"type\":\"object\","
+                + "\"properties\":{\"id\":{\"type\":\"string\"}}}},";
+        ModelPlan map = plan(base + extension + "}");
+        assertEquals(MAP, map.kind);
+        assertEquals(POJO, map.item.kind);
+        assertEquals(java.util.Collections.singleton("x-"), map.ignoredPrefixes);
+        // Any extra observer, overlapping pattern or explicit extension name
+        // disables the elision proof.
+        for (String observer : Arrays.asList("\"minProperties\":1", "\"required\":[\"x-a\"]",
+                "\"propertyNames\":{\"minLength\":2}", "\"additionalProperties\":true",
+                "\"not\":{\"required\":[\"x-a\"]}")) {
+            ModelPlan guarded = plan(base + extension + "," + observer + "}");
+            assertTrue(guarded.ignoredPrefixes.isEmpty(), observer);
+        }
+        assertTrue(plan((base + extension + "}").replace("^x-", "^/x")).ignoredPrefixes.isEmpty());
+        assertTrue(plan("{\"type\":\"object\",\"properties\":{\"x-a\":{\"type\":\"string\"}},"
+                + extension + "}").ignoredPrefixes.isEmpty());
+        assertTrue(plan((base + extension + "}").replace("^x-", "^x.*")).ignoredPrefixes.isEmpty());
+        assertTrue(plan((base + extension + "}").replace("\"unevaluatedProperties\":false",
+                "\"unevaluatedProperties\":true")).ignoredPrefixes.isEmpty());
+    }
 }

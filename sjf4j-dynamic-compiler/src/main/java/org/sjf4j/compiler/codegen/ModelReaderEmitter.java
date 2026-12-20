@@ -98,9 +98,14 @@ final class ModelReaderEmitter {
                 }
                 out.append("    ").append(type).append(" value = new LinkedHashMap<>();\n")
                         .append("    String name;\n")
-                        .append("    while ((name = parser.nextName()) != null) value.put(name, ")
-                        .append(reader(plan.item)).append("(parser));\n")
-                        .append("    return value;\n");
+                        .append("    while ((name = parser.nextName()) != null) {\n");
+                if (!plan.ignoredPrefixes.isEmpty()) {
+                    out.append("      if (");
+                    appendIgnoredPrefix(out, plan);
+                    out.append(") { parser.skip(); continue; }\n");
+                }
+                out.append("      value.put(name, ").append(reader(plan.item)).append("(parser));\n")
+                        .append("    }\n    return value;\n");
                 break;
             case POJO:
             case JOJO:
@@ -169,12 +174,28 @@ final class ModelReaderEmitter {
                     .append("          break;\n");
         } else {
             out.append("        default:\n");
+            if (!plan.ignoredPrefixes.isEmpty()) {
+                out.append("          if (");
+                appendIgnoredPrefix(out, plan);
+                out.append(") { parser.skip(); break; }\n");
+            }
             if (dynamic) emitDynamic(out);
             else out.append("          throw new BindingException(\"unknown projected property '\" + name + \"'\");\n");
         }
         out.append("      }\n    }\n");
         if (dynamic) out.append("    if (dynamic != null) InternalAccess.dynamicMembers(value, dynamic);\n");
         out.append("    return value;\n");
+    }
+
+    private static void appendIgnoredPrefix(StringBuilder out, ModelPlan plan) {
+        boolean first = true;
+        for (String prefix : plan.ignoredPrefixes) {
+            if (!first) out.append(" || ");
+            out.append("name.startsWith(");
+            ModelEmitter.appendLiteral(out, prefix);
+            out.append(')');
+            first = false;
+        }
     }
 
     private static void emitDynamic(StringBuilder out) {

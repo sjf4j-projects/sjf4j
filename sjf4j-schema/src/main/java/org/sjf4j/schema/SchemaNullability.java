@@ -406,14 +406,29 @@ public final class SchemaNullability {
             Evaluator.PropertiesEvaluator p = (Evaluator.PropertiesEvaluator) e;
             if (p == owner) {
                 // An additional match excludes all named and pattern matches
-                // in its own evaluator. A single pattern with no matching
-                // explicit names is likewise unambiguous.
+                // in its own evaluator. A pattern is unambiguous when
+                // overlapping assertions cannot alter its projection scope.
                 if (additional && p.additionalPropertiesPlan == selected) return Scope.of(selected);
-                if (!additional && p.patternPlans != null && p.patternPlans.length == 1
-                        && p.patternPlans[0] == selected) {
-                    for (String name : p.properties().keySet())
-                        if (p.patterns[0].find(name)) return Scope.UNKNOWN;
-                    return Scope.of(selected);
+                if (!additional && p.patternPlans != null) {
+                    Scope chosen = Scope.of(selected);
+                    boolean found = false;
+                    for (SchemaPlan pattern : p.patternPlans) {
+                        if (pattern == selected) found = true;
+                        else {
+                            Scope sibling = Scope.of(pattern);
+                            if (sibling != NONE && !sibling.equals(chosen)) return Scope.UNKNOWN;
+                        }
+                    }
+                    if (found) {
+                        for (Map.Entry<String, SchemaPlan> entry : p.properties().entrySet()) {
+                            Scope named = Scope.of(entry.getValue());
+                            if (named == NONE || named.equals(chosen)) continue;
+                            for (int i = 0; i < p.patternPlans.length; i++)
+                                if (p.patternPlans[i] == selected && p.patterns[i].find(entry.getKey()))
+                                    return Scope.UNKNOWN;
+                        }
+                        return chosen;
+                    }
                 }
             }
             // In a different evaluator only a name-independent selection is

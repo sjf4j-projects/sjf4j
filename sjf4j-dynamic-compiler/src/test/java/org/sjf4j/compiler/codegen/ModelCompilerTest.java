@@ -638,4 +638,51 @@ class ModelCompilerTest {
                         + "\"items\":{\"type\":\"integer\",\"minimum\":2}}}",
                 "{}", "{\"first\":[2,3]}", "{\"first\":[1]}", "{\"first\":[2.5]}");
     }
+
+    @Test
+    void closedExtensionDictionaryReadsTypedEntriesAndElidesOnlyExtensions() throws Exception {
+        String schema = "{\"type\":\"object\",\"patternProperties\":{\"^/\":{\"$ref\":\"#/$defs/entry\"}},"
+                + "\"$ref\":\"#/$defs/extensions\",\"unevaluatedProperties\":false,\"$defs\":{"
+                + "\"extensions\":{\"patternProperties\":{\"^x-\":true}},"
+                + "\"entry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2}},"
+                + "\"required\":[\"id\"],\"$ref\":\"#/$defs/extensions\",\"unevaluatedProperties\":false}}}";
+        String json = "{\"/a\":{\"id\":\"ok\",\"x-nested\":[1,2]},\"x-root\":{\"anything\":null}}";
+        String pkg = "org.sjf4j.compiler.model.extensions";
+        Map<String, String> sources = new LinkedHashMap<>();
+        ModelEmitter emitter = new ModelEmitter(pkg, sources);
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                emitter, pkg, sources);
+        assertTrue(root.startsWith("java.util.Map<java.lang.String,"));
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser(json)) {
+            parser.beginDocument();
+            Map<?, ?> value = (Map<?, ?>) read.invoke(null, parser);
+            parser.endDocument();
+            assertEquals(Collections.singleton("/a"), value.keySet());
+            Object entry = value.get("/a");
+            assertFalse(entry instanceof JsonObject);
+            assertEquals("ok", entry.getClass().getField("p0").get(entry));
+        }
+        assertEquivalent(schema, json, "{}", "{\"x-free\":null}", "{\"/a\":{\"id\":\"ok\"}}",
+                "{\"/a\":{\"id\":\"x\"}}", "{\"/a\":{}}", "{\"/a\":{\"id\":\"ok\",\"bad\":true}}",
+                "{\"bad\":{\"id\":\"ok\"}}", "{\"/a\":null}", "{\"/a\":{\"id\":null}}");
+        // Cardinality, explicit extension names and dependencies must remain observable.
+        assertEquivalent(schema.replace("\"$defs\":", "\"minProperties\":1,\"$defs\":"),
+                "{}", "{\"x-only\":1}", "{\"/a\":{\"id\":\"ok\"}}");
+        assertEquivalent(schema.replace("\"$defs\":", "\"required\":[\"x-required\"],\"$defs\":"),
+                "{}", "{\"x-required\":null}", "{\"x-other\":null}");
+    }
+
+    @Test
+    void closedNamedExtensionObjectsRetainAllSchemaAssertions() {
+        String schema = "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2},"
+                + "\"enabled\":{\"type\":\"boolean\"}},\"anyOf\":[{\"required\":[\"id\"]},"
+                + "{\"required\":[\"enabled\"]}],\"$ref\":\"#/$defs/ext\",\"unevaluatedProperties\":false,"
+                + "\"$defs\":{\"ext\":{\"patternProperties\":{\"^x-\":true}}}}";
+        assertEquivalent(schema, "{}", "{\"x-a\":true}", "{\"id\":\"ok\",\"x-a\":null}",
+                "{\"id\":\"x\",\"x-a\":1}", "{\"enabled\":false}", "{\"id\":\"ok\",\"unlisted\":true}");
+    }
 }
