@@ -100,9 +100,20 @@ class CompiledValidatorOneOfProcessorTest {
         assertTrue(result.success, result.diagnostics());
         String generated = result.generatedSource("fixture/Validator_Impl.java");
         assertTrue(generated.contains("getClass() =="), generated);
-        assertFalse(generated.contains("\"a\".equals("), generated);
-        assertFalse(generated.contains("\"b\".equals("), generated);
+        // Plain String literal predicates may also use equals, but an
+        // overlapping branch must not emit a positive discriminator guard.
+        assertFalse(generated.contains("if (\"a\".equals("), generated);
+        assertFalse(generated.contains("if (\"b\".equals("), generated);
+        assertTrue(generated.contains("\"a\".equals("), generated);
         assertTrue(generated.contains("matchCount"), generated);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Validator_Impl");
+            Object validator = impl.getConstructor().newInstance();
+            Class<?> model = loader.loadClass("fixture.Model");
+            Object value = model.getConstructor().newInstance();
+            // The fixture includes a B with kind=b, which matches neither branch.
+            assertEquals(false, impl.getMethod("valid", model).invoke(validator, value));
+        }
     }
 
     @Test

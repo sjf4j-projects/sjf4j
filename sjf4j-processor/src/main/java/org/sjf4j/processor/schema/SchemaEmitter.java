@@ -53,6 +53,9 @@ final class SchemaEmitter {
 
     private final Map<SchemaCheck, SharedPredicate> sharedPredicates = new IdentityHashMap<>();
     private final Map<SchemaCheck, SharedPredicate> rawSharedPredicates = new IdentityHashMap<>();
+    // Exact emitted boolean bodies can share a selected discriminator predicate even
+    // when they originated in different schema resources.
+    private final Map<List<String>, SharedPredicate> selectedPredicates = new LinkedHashMap<>();
 
     private static final class SharedPredicate {
         final String method;
@@ -416,19 +419,27 @@ final class SchemaEmitter {
                 // A larger cardinality is exactly an additional member.
                 statements.add("if (" + count + " > " + check.allowedNames.size() + ") "
                         + fail(onFailure, check.additionalPropertiesDiagnostic));
+            } else if (check.dynamicOnlyAdditional) {
+                // This closed scope covers every declared key. Read internal
+                // storage once; an unallocated map has no additional members.
+                String dynamic = locals.newName("dynamic");
+                String key = locals.newName("key");
+                statements.add("java.util.Map<String, Object> " + dynamic
+                        + " = org.sjf4j.InternalAccess.dynamicMembers(" + variable + ");");
+                statements.add("if (" + dynamic + " != null) {");
+                statements.add("    for (String " + key + " : " + dynamic + ".keySet()) {");
+                statements.add("        if (!(" + allowedNamePredicate(check, key) + ")) "
+                        + fail(onFailure, check.additionalPropertiesDiagnostic));
+                statements.add("    }");
+                statements.add("}");
             } else if (check.additionalPropertiesFalse || check.additionalPropertiesCheck != null
                     || !check.patternProperties.isEmpty()) {
                 String key = locals.newName("key");
                 String covered = locals.newName("covered");
                 statements.add("for (String " + key + " : " + keySet + ") {");
                 skipProjectedKeys(statements, presence, missing, key);
-                StringBuilder named = new StringBuilder();
-                for (String allowed : check.allowedNames) {
-                    if (named.length() != 0) named.append(" || ");
-                    named.append(key).append(".equals(").append(literal(allowed)).append(")");
-                }
                 statements.add("    boolean " + covered + " = "
-                        + (named.length() == 0 ? "false" : named.toString()) + ";");
+                        + allowedNamePredicate(check, key) + ";");
                 int patternIndex = 0;
                 for (SchemaCheck.PatternProperty pattern : check.patternProperties) {
                     String regex = propertyPattern(pattern.expression);
@@ -533,6 +544,13 @@ final class SchemaEmitter {
             if (conditional) statements.add("}");
         }
         return statements;
+    }
+
+    private static String allowedNamePredicate(SchemaCheck.ObjectCheck check, String key) {
+        List<String> names = new ArrayList<>();
+        for (String name : check.allowedNames)
+            names.add(key + ".equals(" + literal(name) + ")");
+        return names.isEmpty() ? "false" : String.join(" || ", names);
     }
 
     private static void skipProjectedKeys(List<String> statements, Map<String, String> presence, String missing, String key) {
@@ -1012,7 +1030,7 @@ final class SchemaEmitter {
             if ("OBJECT".equals(guard.jsonType)) discriminatorProperties(guard.child, result, depth + 1, staticPojo);
         } else if (check.kind == SchemaCheck.Kind.OBJECT) {
             SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
-            if (staticPojo && object.dynamic) return;
+            // A final JOJO may also expose a proven direct String member.
             for (SchemaCheck.PropertyCheck property : object.properties) {
                 if (!discriminatorProperty(property, staticPojo)) continue;
                 String literal = discriminatorLiteral(property.check, 0);
@@ -1045,7 +1063,7 @@ final class SchemaEmitter {
                 return discriminatorRead(guard.child, key, expression, depth + 1);
         } else if (check.kind == SchemaCheck.Kind.OBJECT) {
             SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) check;
-            if (!object.dynamic) for (SchemaCheck.PropertyCheck property : object.properties) {
+            for (SchemaCheck.PropertyCheck property : object.properties) {
                 if (property.name.equals(key) && discriminatorProperty(property, true)
                         && discriminatorLiteral(property.check, 0) != null)
                     return NodeReadEmitter.property(property.staticAccess, expression);
@@ -1135,6 +1153,7 @@ final class SchemaEmitter {
                         object.propertyNamesDiagnostic);
                 copy.nullablePresence.putAll(object.nullablePresence);
                 copy.dynamicProjection = object.dynamicProjection;
+                copy.dynamicOnlyAdditional = object.dynamicOnlyAdditional;
                 copy.declaredNames.addAll(object.declaredNames);
                 return copy;
             }
@@ -1195,7 +1214,7 @@ final class SchemaEmitter {
         for (int i = 0; i < active.size(); i++) {
             SchemaCheck branch = selectedDiscriminatorBranch(active.get(i), key, tags.get(i), 0, staticPojo);
             selected.add(branch == active.get(i) ? predicates.get(i)
-                    : branchPredicate(branch, value, expression, strictFormat));
+                    : branchPredicate(branch, value, expression, strictFormat, true));
         }
         String tag = locals.newName("discriminator");
         String raw = locals.newName("discriminatorValue");
@@ -1213,10 +1232,15 @@ final class SchemaEmitter {
         lines.add("        String " + tag + " = (String) " + raw + ";");
         lines.add("        " + dispatched + " = true;");
         lines.add("        switch (" + tag + ") {");
-        for (int i = 0; i < tags.size(); i++) {
-            lines.add("        case " + literal(tags.get(i)) + ":");
-            if (!"true".equals(selected.get(i)))
-                lines.add("            if (!(" + selected.get(i) + ")) " + fail(onFailure, diagnostic));
+        // Distinct tags are mutually exclusive here. Group only identical
+        // selected predicates; the generic path below retains every branch.
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        for (int i = 0; i < tags.size(); i++)
+            groups.computeIfAbsent(selected.get(i), ignored -> new ArrayList<>()).add(tags.get(i));
+        for (Map.Entry<String, List<String>> group : groups.entrySet()) {
+            for (String member : group.getValue()) lines.add("        case " + literal(member) + ":");
+            if (!"true".equals(group.getKey()))
+                lines.add("            if (!(" + group.getKey() + ")) " + fail(onFailure, diagnostic));
             lines.add("            break;");
         }
         lines.add("        default: " + fail(onFailure, diagnostic));
@@ -1325,6 +1349,12 @@ final class SchemaEmitter {
     /** Reusable, statically dispatched boolean predicate for nested applicators. */
     private String branchPredicate(SchemaCheck branch,
                                    SchemaValue value, String expression, String strictFormat) {
+        return branchPredicate(branch, value, expression, strictFormat, false);
+    }
+
+    private String branchPredicate(SchemaCheck branch,
+                                   SchemaValue value, String expression, String strictFormat,
+                                   boolean shareSelected) {
         if (branch.kind == SchemaCheck.Kind.PASS) return "true";
         if (branch.kind == SchemaCheck.Kind.REJECT) return "false";
         String rawKind = rawKinds.get(expression);
@@ -1361,6 +1391,22 @@ final class SchemaEmitter {
         // The generated local node and kind snapshots survive nested probes.
         boolean alwaysRejects = "return false;".equals(body.get(body.size() - 1));
         String parameterType = value.type == null ? "Object" : value.type.toString();
+        List<String> bodyKey = null;
+        if (shareSelected) {
+            // Compare the complete body and signature. This includes all
+            // guards, calls and referenced constants; no schema equivalence
+            // inference or diagnostic-bearing method deduplication is needed.
+            bodyKey = new ArrayList<>(body.size() + 3);
+            bodyKey.add(parameterType);
+            bodyKey.add(rawKind == null ? "" : "valueKind");
+            bodyKey.add(helperAccess == null ? "" : helperAccess);
+            bodyKey.addAll(body);
+            SharedPredicate equivalent = selectedPredicates.get(bodyKey);
+            if (equivalent != null) {
+                if (shared) cache.put(branch, equivalent);
+                return predicateCall(equivalent, expression, rawKind, strictFormat);
+            }
+        }
         generated.addHelper(helper, out -> {
             out.beginBlock("private static boolean " + helper + "("
                     + parameterType + " value"
@@ -1373,6 +1419,7 @@ final class SchemaEmitter {
         });
         SharedPredicate predicate = new SharedPredicate(helper, helperAccess != null);
         if (shared) cache.put(branch, predicate);
+        if (bodyKey != null) selectedPredicates.put(bodyKey, predicate);
         return predicateCall(predicate, expression, rawKind, strictFormat);
     }
 
@@ -1453,6 +1500,48 @@ final class SchemaEmitter {
         if (check.values.isEmpty()) {
             lines.add(fail(onFailure, check.diagnostic));
             return;
+        }
+        // Exact java.lang.String values do not need generic JSON equality.
+        // Do not specialize dynamic/codec/Optional/other logical string representations.
+        if (value.externalAdapter == null && value.shape == SchemaValue.Shape.STRING
+                && value.type != null && "java.lang.String".equals(value.type.toString())
+                && !rawKinds.containsKey(expression)) {
+            java.util.Set<String> strings = new java.util.LinkedHashSet<>();
+            boolean allStrings = true;
+            for (Object literal : check.values) {
+                if (!(literal instanceof String)) {
+                    allStrings = false;
+                    break;
+                }
+                strings.add((String) literal);
+            }
+            if (allStrings) {
+                // Keep short sets as direct equality tests; use the JVM's string
+                // switch lowering for wider sets. Long literals need runtime
+                // construction and cannot be Java case constants.
+                boolean canSwitch = strings.size() >= 8 && strings.size() <= 128;
+                if (canSwitch) for (String s : strings) {
+                    if (s.length() > STRING_LITERAL_CHUNK) {
+                        canSwitch = false;
+                        break;
+                    }
+                }
+                if (canSwitch) {
+                    lines.add("if (" + expression + " == null) " + fail(onFailure, check.diagnostic));
+                    lines.add("switch (" + expression + ") {");
+                    for (String s : strings) lines.add("case " + literal(s) + ":");
+                    lines.add("    break;");
+                    lines.add("default: " + fail(onFailure, check.diagnostic));
+                    lines.add("}");
+                } else {
+                    List<String> matches = new ArrayList<>();
+                    for (String s : strings)
+                        matches.add(literal(s) + ".equals(" + expression + ")");
+                    lines.add("if (!(" + String.join(" || ", matches) + ")) "
+                            + fail(onFailure, check.diagnostic));
+                }
+                return;
+            }
         }
         if (value.externalAdapter != null) {
             // Only scalar literals reach this emitter for local adapters. Extract

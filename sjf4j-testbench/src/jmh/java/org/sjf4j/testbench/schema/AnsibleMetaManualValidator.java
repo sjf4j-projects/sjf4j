@@ -17,6 +17,47 @@ final class AnsibleMetaManualValidator {
         if (m.dependencies != null) for (int i=0; i<m.dependencies.size(); i++) if (!dependency(m.dependencies.get(i))) return false;
         return m.galaxy_info == null || galaxy(m.galaxy_info);
     }
+
+    /** Manual reference on exactly the same projected JOJO as TypedChecks. */
+    static boolean isValidTyped(AnsibleMetaTypedModel.Meta m) {
+        if (m == null) return true;
+        if (m.containsKey("additionalProperties")) return false;
+        if (m.collections != null) for (int i = 0, n = m.collections.size(); i < n; i++) {
+            String s = m.collections.get(i);
+            if (s == null || !COLLECTION.matcher(s).find()) return false;
+        }
+        if (m.dependencies != null) for (int i = 0, n = m.dependencies.size(); i < n; i++) {
+            AnsibleMetaTypedModel.Dependency d = m.dependencies.get(i);
+            if (d == null || d.role == null && d.src == null && d.name == null) return false;
+            if (d.scm != null && !"hg".equals(d.scm) && !"git".equals(d.scm)) return false;
+            if (d.tags != null && !(d.tags instanceof String) && !strings(d.tags)) return false;
+            if (d.when != null && !(d.when instanceof Boolean) && !(d.when instanceof String)
+                    && !strings(d.when)) return false;
+        }
+        return m.galaxy_info == null || galaxyTyped(m.galaxy_info);
+    }
+
+    private static boolean galaxyTyped(AnsibleMetaTypedModel.Galaxy g) {
+        var extra = g.dynamicMembers();
+        boolean cloudPresent = extra.containsKey("cloud_platforms");
+        if (extra.size() != (cloudPresent ? 1 : 0)) return false;
+        if (!Boolean.FALSE.equals(g.standalone)
+                && (g.author == null || g.description == null || g.license == null
+                    || g.min_ansible_version == null)) return false;
+        if (!Boolean.TRUE.equals(g.standalone)
+                && (g.description == null || (cloudPresent && g.galaxy_tags != null
+                    && g.min_ansible_version != null && g.namespace != null && g.platforms != null
+                    && g.role_name != null && g.video_links != null))) return false;
+        if (g.namespace != null && !NAME.matcher(g.namespace).find()
+                || g.role_name != null && !NAME.matcher(g.role_name).find()) return false;
+        if (g.galaxy_tags != null && !strings(g.galaxy_tags)) return false;
+        if (g.platforms != null) for (int i = 0, n = g.platforms.size(); i < n; i++) {
+            AnsibleMetaTypedModel.Platform p = g.platforms.get(i);
+            if (p == null || !platform(p.name, p.versions)) return false;
+        }
+        return true;
+    }
+
     private static boolean dependency(Dependency d) {
         if (d == null || d.role == null && d.src == null && d.name == null) return false;
         if (d.scm != null && !"hg".equals(d.scm) && !"git".equals(d.scm)) return false;
@@ -39,11 +80,14 @@ final class AnsibleMetaManualValidator {
     }
     private static boolean platform(Platform p) {
         if (p == null) return false;
-        if (p.name != null) return versions(p.name, p.versions);
-        if (p.versions == null) return true;
+        return platform(p.name, p.versions);
+    }
+    private static boolean platform(String name, List<String> versions) {
+        if (name != null) return versions(name, versions);
+        if (versions == null) return true;
         // Missing name: a single branch must accept every version.
-        for (String name : PLATFORM_NAMES) {
-            if (versions(name, p.versions)) return true;
+        for (String candidate : PLATFORM_NAMES) {
+            if (versions(candidate, versions)) return true;
         }
         return false;
     }
