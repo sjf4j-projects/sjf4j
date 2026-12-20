@@ -30,6 +30,7 @@ final class ModelShape {
     boolean rawValue;
     boolean rawMembers;
     boolean rawItems;
+    private boolean localCoverage;
 
     // Observer scopes do not establish an unconditional shape or closure.
     private final Set<Evaluator.PropertiesEvaluator> observedProperties = new LinkedHashSet<>();
@@ -40,6 +41,11 @@ final class ModelShape {
     static ModelShape inspect(ModelScope scope) {
         ModelShape result = new ModelShape();
         result.closed = result.collectScope(scope);
+        // A local unevaluated* predicate may delegate its own subplan to
+        // Runtime. That subplan cannot see the absence rules contributed by
+        // another child scope. Preserve physical membership at this boundary.
+        if (result.localCoverage && (scope.op == ModelScope.Op.ALL
+                || scope.op == ModelScope.Op.ALTERNATIVES)) result.rawValue = true;
         return result;
     }
 
@@ -98,6 +104,8 @@ final class ModelShape {
                 Evaluator.UnevaluatedEvaluator unevaluated = (Evaluator.UnevaluatedEvaluator) evaluator;
                 // Schema-valued coverage checks observe children, not the
                 // enclosing representation. Scalar fields remain lossless.
+                localCoverage |= unevaluated.unevaluatedPropertiesPlan() != null
+                        || unevaluated.unevaluatedItemsPlan() != null;
                 rawMembers |= !booleanOrAbsent(unevaluated.unevaluatedPropertiesPlan());
                 rawItems |= !booleanOrAbsent(unevaluated.unevaluatedItemsPlan());
             } else if (evaluator instanceof Evaluator.NotEvaluator) {

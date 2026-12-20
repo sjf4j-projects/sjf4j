@@ -1065,7 +1065,9 @@ validation experiment, not a public schema-to-Java or customizable binding API.
   item: allOf intersects representation possibilities, anyOf/oneOf unions them.
   Compatible branches share ordinary POJO/JOJO models rather than dispatching
   or introducing union wrappers. Heterogeneous types, unanalysed structured
-  patterns and positional arrays retain their local raw boundary.
+  patterns and positional arrays retain their local raw boundary. Merged
+  child scopes containing unevaluated* retain physical membership because a
+  delegated local subplan cannot use another scope's absence projection.
 - Unknown root/item types, whole-value equality and unresolved dynamic
   reference scopes retain raw OBNT.
   Static references reuse model graph nodes; anonymous generic array cycles

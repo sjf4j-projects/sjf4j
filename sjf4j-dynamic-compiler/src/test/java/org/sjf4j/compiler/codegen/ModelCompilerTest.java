@@ -456,6 +456,19 @@ class ModelCompilerTest {
         }
     }
 
+    @Test
+    void validatesLocalUnevaluatedPropertiesInMergedChildScopes() {
+        for (String dialect : new String[]{"2019-09", "2020-12"}) {
+            String schema = "{\"$schema\":\"https://json-schema.org/draft/" + dialect + "/schema\","
+                    + "\"type\":\"object\",\"properties\":{\"foo\":{\"type\":\"object\","
+                    + "\"properties\":{\"bar\":{\"type\":\"string\"}},\"unevaluatedProperties\":false}},"
+                    + "\"anyOf\":[{\"properties\":{\"foo\":{\"properties\":{\"faz\":{\"type\":\"string\"}}}}}]}";
+            assertEquivalent(schema, "{}", "{\"foo\":{}}", "{\"foo\":{\"bar\":\"test\"}}",
+                    "{\"foo\":{\"bar\":\"test\",\"faz\":\"test\"}}", "{\"foo\":{\"faz\":null}}",
+                    "{\"foo\":{\"bar\":null}}", "{\"foo\":{\"other\":true}}");
+        }
+    }
+
     private static void assertEquivalent(String schema, String... inputs) {
         SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
         Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);

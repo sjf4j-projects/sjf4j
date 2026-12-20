@@ -351,4 +351,16 @@ class ModelPlannerTest {
         assertEquals(JOJO, model.kind);
         assertFalse(model.properties.containsKey("x"));
     }
+
+    @Test
+    void mergedChildCoverageRetainsPhysicalMembership() {
+        ModelPlan model = plan("{\"type\":\"object\",\"properties\":{\"foo\":{\"type\":\"object\","
+                + "\"properties\":{\"bar\":{\"type\":\"string\"}},\"unevaluatedProperties\":false},"
+                + "\"name\":{\"type\":\"string\"}},\"anyOf\":[{\"properties\":{\"foo\":{"
+                + "\"properties\":{\"faz\":{\"type\":\"string\"}}}}}]}");
+        assertEquals(STRING, model.properties.get("name").kind);
+        ModelPlan foo = model.properties.get("foo");
+        assertEquals(JOJO, foo.kind);
+        assertTrue(foo.properties.isEmpty());
+    }
 }
