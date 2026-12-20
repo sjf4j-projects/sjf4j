@@ -3,9 +3,6 @@ package org.sjf4j.processor.schema;
 import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
-import org.sjf4j.annotation.node.NodeIgnore;
-import org.sjf4j.annotation.node.NodeObject;
-import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.processor.CompilationContext;
 import org.sjf4j.processor.property.Property;
 import org.sjf4j.processor.property.PropertyAccess;
@@ -100,7 +97,6 @@ final class ObjectCompiler {
                 && !((BooleanSchema) additional.schema()).booleanValue();
         if (coverage != null && !coverage.guardedNames.isEmpty()
                 && (!dynamic || owner.externalAdapter != null || type != null)) return null;
-        if (!dynamic && hasHiddenNodeMembers(type)) return null;
         if (!dynamic && (!coveredPatterns.isEmpty() || propertyNames != null
                 || dependent != null || legacy != null
                 || (additional != null && !(additional.schema() instanceof BooleanSchema)))) return null;
@@ -138,18 +134,7 @@ final class ObjectCompiler {
             for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
                 if (!projection.test(entry.getKey())) continue;
                 PropertyAccess read = entry.getValue().read();
-                if (read == null || !read.member().getModifiers().contains(Modifier.PUBLIC)
-                        || (read.isMethod() && !((ExecutableElement) read.member()).getThrownTypes().isEmpty())) {
-                    // Do not mix a partial static projection with the full dynamic
-                    // missing set (which also counts these static members).
-                    if (staticJojo) {
-                        staticProjection = false;
-                        projected.clear();
-                        break;
-                    }
-                } else if (!read.type().getKind().isPrimitive()) {
-                    projected.put(entry.getKey(), read);
-                }
+                if (!read.type().getKind().isPrimitive()) projected.put(entry.getKey(), read);
             }
         }
         Integer minProperties = size == null || size.minProperties() < 0 ? null : size.minProperties();
@@ -186,14 +171,6 @@ final class ObjectCompiler {
         if (additionalCheck != null && additionalCheck.kind == SchemaCheck.Kind.PASS) additionalCheck = null;
         if (!rejectAdditional && additionalCheck == null)
             patternChecks.removeIf(pattern -> pattern.check.kind == SchemaCheck.Kind.PASS);
-        if (!dynamic) {
-            for (Property property : javaProperties.values()) {
-                if (property.read() == null ||
-                        !property.read().member().getModifiers().contains(Modifier.PUBLIC) ||
-                        (property.read().isMethod() &&
-                                !((ExecutableElement) property.read().member()).getThrownTypes().isEmpty())) return null;
-            }
-        }
 
         List<SchemaCheck.Required> requiredChecks = new ArrayList<>();
         for (String name : required) {
@@ -214,13 +191,6 @@ final class ObjectCompiler {
                 + (minProperties != null || maxProperties != null ? 1 : 0);
         for (String name : propertyMap.keySet()) {
             Property property = javaProperties.get(name);
-            if (dynamic && property != null
-                    && (property.read() == null
-                        || !property.read().member().getModifiers().contains(Modifier.PUBLIC)
-                        || (property.read().isMethod()
-                            && !((ExecutableElement) property.read().member()).getThrownTypes().isEmpty()))) {
-                property = null;
-            }
             if (!dynamic && property == null) continue;
             TypeMirror declared = property == null ? childType : property.read().type();
             PropertyAccess access = property == null ? null : property.read();
@@ -425,10 +395,21 @@ final class ObjectCompiler {
 
     private boolean hasStaticProjection(TypeMirror type) {
         TypeElement owner = context.types.typeElement(type);
-        return owner != null && owner.getModifiers().contains(Modifier.PUBLIC)
-                && owner.getModifiers().contains(Modifier.FINAL)
-                && owner.getAnnotation(NodeObject.class) == null
-                && !hasHiddenNodeMembers(type);
+        // The declared model is already usable in the generated method's
+        // signature. A public nested model in a package-private enclosing
+        // type is accessible to that package's generated validator.
+        if (owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
+                || !owner.getModifiers().contains(Modifier.FINAL)) return false;
+        // The complete Runtime property namespace is now resolved once. A
+        // static projection is safe only when every selected property can be
+        // read directly; no annotation or property discovery strategy alone
+        // implies dynamic access.
+        for (Property property : context.properties.resolve(type).values()) {
+            if (!property.gettable()) return false;
+            PropertyAccess read = property.read();
+            if (read.isMethod() && !((ExecutableElement) read.member()).getThrownTypes().isEmpty()) return false;
+        }
+        return true;
     }
 
     /** Only the standard JsonObject key view admits the dynamic-members shortcut. */
@@ -446,44 +427,4 @@ final class ObjectCompiler {
         return false;
     }
 
-    private boolean hasHiddenNodeMembers(TypeMirror type) {
-        TypeElement owner = context.types.typeElement(type);
-        for (TypeElement current = owner; current != null; ) {
-            for (Element member : current.getEnclosedElements()) {
-                if (member.getModifiers().contains(Modifier.STATIC)) continue;
-                if (member.getAnnotation(NodeProperty.class) != null
-                        && !member.getModifiers().contains(Modifier.PUBLIC)
-                        && !accessibleGetterForAnnotatedField(type, member)) return true;
-                if (member.getAnnotation(NodeIgnore.class) != null) return true;
-            }
-            TypeMirror parent = current.getSuperclass();
-            current = parent.getKind() == TypeKind.NONE
-                    ? null : context.types.typeElement(parent);
-        }
-        return false;
-    }
-
-    /**
-     * An annotated private backing field is visible through its public bean
-     * getter when both belong to the same runtime property family.
-     * The generated code uses the getter, never the private field.
-     */
-    private boolean accessibleGetterForAnnotatedField(TypeMirror owner,
-            Element field) {
-        String javaName = field.getSimpleName().toString();
-        String mappedName = context.annotations.explicitPropertyName(field);
-        Property property = context.properties.resolve(owner)
-                .get(mappedName == null ? javaName : mappedName);
-        if (property == null || property.read() == null || !property.read().isMethod()) return false;
-        // An ignored accessor cannot provide the runtime-visible property.
-        Element getter = property.read().member();
-        if (getter.getAnnotation(NodeIgnore.class) != null) return false;
-        String accessor = property.read().memberName();
-        if (accessor.equals(javaName)) return true; // record component
-        String suffix = javaName.isEmpty() ? javaName
-                : Character.toUpperCase(javaName.charAt(0)) + javaName.substring(1);
-        return accessor.equals("get" + suffix) || accessor.equals("is" + suffix);
-    }
-
 }
-

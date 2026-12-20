@@ -117,7 +117,8 @@ tasks.named<JavaCompile>("compileJmhJava") {
 tasks.test {
     useJUnitPlatform()
     exclude("**/OfficialRuntimeTest.class",
-            "**/OfficialCompiledTest.class", "**/OfficialStreamingTest.class", "**/OfficialAnnotationTest.class")
+            "**/OfficialCompiledTest.class", "**/OfficialStreamingTest.class", "**/OfficialAnnotationTest.class",
+            "**/OfficialModelTest.class")
     // Print the Patch RFC suite summary in CI without enabling all test stdout.
     addTestOutputListener(org.gradle.api.tasks.testing.TestOutputListener { descriptor, event ->
         if (descriptor.className == "org.sjf4j.testbench.patch.PatchRfcTest") {
@@ -362,6 +363,31 @@ val officialStreamingTest = tasks.register<Test>("officialStreamingTest") {
     dependsOn(generateOfficialCompiledCases)
     onlyIf("unified official suite exists locally") { cachedOfficialSuiteExists() }
     shouldRunAfter(tasks.test)
+}
+
+// Experimental schema-to-model equivalence suite, intentionally separate from normal check.
+val officialModelTest = tasks.register<Test>("officialModelTest") {
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    description = "Runs the official validation suite through generated model projection and typed validation."
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    include("**/OfficialModelTest.class")
+    testLogging {
+        showStandardStreams = true
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+    systemProperty("sjf4j.schema.officialTestRoot", officialSchemaSuiteDir.get().asFile.absolutePath)
+    systemProperty("sjf4j.schema.officialModelReportRoot", layout.buildDirectory.dir("reports/officialModel").get().asFile.absolutePath)
+    maxHeapSize = "2g"
+    jvmArgs("-Xshare:off")
+    inputs.dir(officialSchemaSuiteDir)
+    outputs.upToDateWhen { false }
+    mustRunAfter(downloadOfficialSchemaTests)
+    doFirst {
+        check(cachedOfficialSuiteExists()) { "Official suite missing; run downloadOfficialSchemaTests first" }
+    }
 }
 
 // Normal build/check: use the suite already cached on disk, never access GitHub.

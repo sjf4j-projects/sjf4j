@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AnnotationPropertyIntegrationTest {
 
     @Test
-    void annotatedArbitraryGetterAndInheritedGenericPropertyUseExplicitAliases() throws Exception {
+    void annotatedBeanGetterAndInheritedGenericPropertyUseExplicitNames() throws Exception {
         NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(Map.of(
                 "testcase/Models.java",
                 "package testcase;\n"
@@ -20,7 +20,7 @@ class AnnotationPropertyIntegrationTest {
                         + "public class Models {\n"
                         + "  public static class Protocol {\n"
                         + "    private String value = \"old-protocol\";\n"
-                        + "    @NodeProperty(\"wire-value\") public String readFromProtocol() { return value; }\n"
+                        + "    @NodeProperty(\"wire-value\") public String getProtocolValue() { return value; }\n"
                         + "    @NodeProperty(\"wire-value\") public void setProtocolValue(String next) { value = next; }\n"
                         + "  }\n"
                         + "  public static class Parent<T> { public T inherited = null; }\n"
@@ -46,10 +46,14 @@ class AnnotationPropertyIntegrationTest {
             Object protocol = protocolClass.getConstructor().newInstance();
             Object child = childClass.getConstructor().newInstance();
 
-            assertEquals("old-protocol", pathsClass.getMethod("protocol", protocolClass).invoke(paths, protocol));
+            assertEquals("old-protocol", org.sjf4j.Nodes.getInObject(protocol, "wire-value"));
+            assertEquals(org.sjf4j.Nodes.getInObject(protocol, "wire-value"),
+                    pathsClass.getMethod("protocol", protocolClass).invoke(paths, protocol));
             assertEquals("old-protocol", pathsClass.getMethod("protocol", protocolClass, String.class)
                     .invoke(paths, protocol, "new-protocol"));
-            assertEquals("new-protocol", pathsClass.getMethod("protocol", protocolClass).invoke(paths, protocol));
+            assertEquals("new-protocol", org.sjf4j.Nodes.getInObject(protocol, "wire-value"));
+            assertEquals(org.sjf4j.Nodes.getInObject(protocol, "wire-value"),
+                    pathsClass.getMethod("protocol", protocolClass).invoke(paths, protocol));
 
             assertNull(pathsClass.getMethod("inherited", childClass).invoke(paths, child));
             assertNull(pathsClass.getMethod("inherited", childClass, String.class)

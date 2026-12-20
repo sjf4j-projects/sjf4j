@@ -4,7 +4,8 @@ import org.sjf4j.util.Asserts;
 
 /**
  * A resolved node-facing property of a Java object type. Gettable and settable
- * indicate available getter/field and setter/field access, respectively.
+ * indicate direct public getter/field and setter/field access, respectively.
+ * The selected members themselves are retained even when non-public.
  */
 public final class Property {
 
@@ -56,10 +57,10 @@ public final class Property {
     }
 
     public boolean gettable() {
-        return read != null;
+        return read != null && read.isDirect();
     }
 
     public boolean settable() {
-        return write != null;
+        return write != null && write.isDirect();
     }
 }

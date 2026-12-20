@@ -1,0 +1,380 @@
+package org.sjf4j.compiler.codegen;
+
+import org.junit.jupiter.api.Test;
+import org.sjf4j.JsonObject;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.binding.Binder;
+import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
+import org.sjf4j.compiler.JavaSourceCompiler;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
+import org.sjf4j.exception.BindingException;
+import org.sjf4j.schema.JsonSchema;
+import org.sjf4j.schema.SchemaDialect;
+import org.sjf4j.schema.SchemaPlan;
+
+import java.io.ByteArrayInputStream;
+import java.io.StringReader;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ModelCompilerTest {
+    private static final String SCHEMA = "{\"type\":\"object\",\"additionalProperties\":false,"
+            + "\"required\":[\"name\",\"count\",\"items\",\"open\"],\"properties\":{"
+            + "\"name\":{\"type\":\"string\",\"format\":\"email\"},"
+            + "\"count\":{\"type\":\"integer\",\"minimum\":9007199254740993},"
+            + "\"optional\":{\"type\":\"string\"},"
+            + "\"items\":{\"type\":\"array\",\"items\":{\"type\":\"boolean\"}},"
+            + "\"open\":{\"type\":\"object\",\"required\":[\"nullable\"],\"properties\":{"
+            + "\"label\":{\"type\":\"string\"},\"nullable\":{\"type\":[\"string\",\"null\"]}}}}}";
+
+    private static final String VALID = "{\"name\":\"a@example.com\",\"count\":9007199254740993.0,"
+            + "\"items\":[true,false],\"open\":{\"label\":\"ok\",\"nullable\":null,\"extra\":42}}";
+
+    @Test
+    void rejectsInexactBindersDuringPreparationAndInstantiation() {
+        Binder<?, ?> inexact = new SimpleJsonBinder(NodeConfig.DEFAULT);
+        Binder<?, ?> exact = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        assertThrows(IllegalArgumentException.class, () -> ModelCompiler.compile(SCHEMA, inexact));
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(SCHEMA, "",
+                SchemaDialect.DRAFT_2020_12, exact, "org.sjf4j.compiler.model.generated");
+        ClassLoader loader = JavaSourceCompiler.compile(unit.sources, unit.resources);
+        assertThrows(IllegalArgumentException.class, () -> unit.instantiate(loader, inexact));
+    }
+
+    @Test
+    void projectedReaderCreatesTheModelWithoutCoercion() throws Exception {
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        ModelEmitter emitter = new ModelEmitter(pkg, sources);
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(SCHEMA).formulate()),
+                emitter, pkg, sources);
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser(VALID)) {
+            parser.beginDocument();
+            Object value = read.invoke(null, parser);
+            parser.endDocument();
+            Class<?> type = loader.loadClass(root);
+            assertEquals(type, value.getClass());
+            assertFalse(value instanceof JsonObject);
+            assertEquals("a@example.com", type.getField("p0").get(value));
+            assertNull(type.getField("p2").get(value));
+            assertEquals(java.util.Arrays.asList(true, false), type.getField("p3").get(value));
+            JsonObject open = (JsonObject) type.getField("p4").get(value);
+            assertEquals("ok", open.getClass().getField("p0").get(open));
+            assertTrue(open.containsKey("nullable"));
+            assertNull(open.getNode("nullable"));
+            assertTrue(open.containsKey("extra"));
+        }
+    }
+
+    @Test
+    void matchesRawValidationAcrossTypesPresencePrecisionAndDuplicateKeys() {
+        SchemaPlan raw = JsonSchema.fromJson(SCHEMA).formulate();
+        String[] examples = {
+                VALID,
+                VALID.replace("\"name\":\"a@example.com\"", "\"name\":123"),
+                VALID.replace("\"name\":\"a@example.com\"", "\"name\":null"),
+                VALID.replace("\"name\":\"a@example.com\",", ""),
+                VALID.replace("\"name\":\"a@example.com\"", "\"name\":\"bad\""),
+                VALID.replace("9007199254740993.0", "\"9007199254740993.0\""),
+                VALID.replace("9007199254740993.0", "9007199254740992.999"),
+                VALID.replace("9007199254740993.0", "9007199254740993.1"),
+                VALID.replace("[true,false]", "[\"true\"]"),
+                VALID.replace("[true,false]", "[null]"),
+                VALID.replace("[true,false]", "false"),
+                VALID.replace("\"nullable\":null,", ""),
+                VALID.replace("\"nullable\":null", "\"nullable\":2"),
+                VALID.replace("\"nullable\":null", "\"nullable\":\"ok\""),
+                VALID.replace("\"label\":\"ok\"", "\"label\":null"),
+                VALID.replace("\"label\":\"ok\"", "\"label\":123"),
+                VALID.replace("\"name\":", "\"unknown\":1,\"name\":"),
+                VALID.replace("\"name\":", "\"optional\":null,\"name\":"),
+                VALID.replace("\"name\":", "\"name\":123,\"name\":"),
+                VALID.replace("\"name\":", "\"name\":null,\"name\":"),
+                VALID.replace("\"name\":\"a@example.com\"", "\"name\":\"a@example.com\",\"name\":123"),
+                "null", "[]", "true"
+        };
+        for (Binder<?, ?> binder : new Binder<?, ?>[]{new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS),
+                new Jackson2Binder(NodeConfig.EXACT_NUMBERS)}) {
+            DynamicStreamingValidator validator = ModelCompiler.compile(SCHEMA, binder);
+            for (String json : examples) {
+                Object node = binder.readNode(json, Object.class);
+                for (boolean strict : new boolean[]{false, true}) {
+                    boolean expected = raw.isValid(node, strict);
+                    assertEquals(expected, validator.isValid(json, strict), json);
+                    assertEquals(expected, validator.isValid(json.getBytes(StandardCharsets.UTF_8), strict), json);
+                }
+            }
+            assertTrue(validator.isValid(new StringReader(VALID)));
+            assertTrue(validator.isValid(new ByteArrayInputStream(VALID.getBytes(StandardCharsets.UTF_8))));
+            assertThrows(BindingException.class, () -> validator.isValid(VALID + " false"));
+        }
+    }
+
+    @Test
+    void projectsNullableObjectRootsWithoutConflatingNullAndMissing() throws Exception {
+        String schema = "{\"type\":[\"object\",\"null\"],\"required\":[\"name\"],"
+                + "\"properties\":{\"name\":{\"type\":\"string\"},\"nullable\":{\"type\":[\"string\",\"null\"]}}}";
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser("null")) {
+            parser.beginDocument();
+            assertNull(read.invoke(null, parser));
+            parser.endDocument();
+        }
+        try (StreamingParser parser = binder.createParser("{\"name\":\"ok\",\"nullable\":null,\"extra\":null}")) {
+            parser.beginDocument();
+            JsonObject value = (JsonObject) read.invoke(null, parser);
+            parser.endDocument();
+            assertEquals("ok", value.getClass().getField("p0").get(value));
+            assertTrue(value.containsKey("nullable"));
+            assertTrue(value.containsKey("extra"));
+            assertNull(value.getNode("extra"));
+        }
+        assertTrue(JsonObject.class.isAssignableFrom(loader.loadClass(root)));
+        for (String inputSchema : new String[]{schema,
+                schema.substring(0, schema.length() - 1) + ",\"additionalProperties\":false}",
+                schema.substring(0, schema.length() - 1) + ",\"not\":{\"type\":\"null\"}}"}) {
+            assertEquivalent(inputSchema, "null", "{}", "{\"name\":\"ok\"}", "{\"name\":null}",
+                    "{\"name\":\"ok\",\"nullable\":null,\"extra\":null}", "[]", "true");
+        }
+        assertEquivalent("{\"type\":[\"object\",\"null\"],\"additionalProperties\":false,"
+                        + "\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"}}}",
+                "null", "{}", "{\"name\":\"ok\"}", "{\"name\":null}", "{\"name\":\"ok\",\"extra\":1}");
+        assertEquivalent("{\"type\":[\"object\",\"null\"],\"required\":[\"name\"],\"properties\":{"
+                        + "\"name\":{\"type\":\"string\"},\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}",
+                "null", "{\"name\":\"root\",\"children\":[null,{\"name\":\"child\"}]}",
+                "{\"name\":\"root\",\"children\":[{}]}");
+    }
+
+    @Test
+    void projectsNullableScalarsAndListsAtEveryDepth() {
+        assertEquivalent("{\"type\":[\"string\",\"null\"],\"minLength\":2}", "null", "\"ok\"", "\"x\"", "1");
+        assertEquivalent("{\"type\":[\"boolean\",\"null\"]}", "null", "true", "false", "\"true\"");
+        assertEquivalent("{\"type\":[\"integer\",\"null\"],\"minimum\":2}", "null", "2.0", "1", "2.5");
+        assertEquivalent("{\"type\":[\"array\",\"null\"],\"items\":{\"type\":[\"array\",\"null\"],"
+                        + "\"items\":{\"type\":[\"number\",\"null\"]}}}",
+                "null", "[]", "[null,[null,2.5]]", "[[\"2\"]]", "[true]");
+        assertEquivalent("{\"type\":[\"array\",\"null\"]}", "null", "[null,{},1]", "{}");
+        assertEquivalent("{\"type\":\"array\",\"uniqueItems\":true,\"items\":{\"type\":[\"string\",\"null\"]}}",
+                "[null,\"x\"]", "[null,null]", "[\"x\",\"x\"]", "[1]");
+    }
+
+    @Test
+    void readsNullableRecursiveItemsAsTheSameModelWithoutReplay() throws Exception {
+        String schema = "{\"type\":[\"object\",\"null\"],\"additionalProperties\":false,"
+                + "\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"},"
+                + "\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}";
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        assertEquals(2, sources.size());
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Class<?> model = loader.loadClass(root);
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        String valid = "{\"name\":\"root\",\"children\":[null,{\"name\":\"child\"}]}";
+        for (Binder<?, ?> binder : new Binder<?, ?>[]{new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS),
+                new Jackson2Binder(NodeConfig.EXACT_NUMBERS)}) {
+            try (StreamingParser parser = binder.createParser(valid)) {
+                parser.beginDocument();
+                Object parsed = read.invoke(null, parser);
+                parser.endDocument();
+                java.util.List<?> children = (java.util.List<?>) model.getField("p1").get(parsed);
+                assertNull(children.get(0));
+                assertSame(model, children.get(1).getClass());
+            }
+        }
+        assertEquivalent(schema, valid, "null", "{\"name\":\"root\",\"children\":[{}]}",
+                "{\"name\":\"root\",\"children\":null}", "{\"name\":null}");
+    }
+
+    @Test
+    void heterogeneousDeclaredMembersStayInTheJojoNamespace() throws Exception {
+        String schema = "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"mixed\"],"
+                + "\"properties\":{\"mixed\":{\"type\":[\"string\",\"integer\"]},\"known\":{\"type\":\"string\"}}}";
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        assertFalse(sources.get(root).contains("java.lang.Object"));
+        assertFalse(sources.get(root).contains("Optional"));
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser("{\"mixed\":null,\"known\":\"ok\"}")) {
+            parser.beginDocument();
+            JsonObject value = (JsonObject) read.invoke(null, parser);
+            parser.endDocument();
+            assertEquals("ok", value.getClass().getField("p0").get(value));
+            assertTrue(value.containsKey("mixed"));
+            assertNull(value.getNode("mixed"));
+        }
+        assertEquivalent(schema, "{}", "{\"mixed\":null}", "{\"mixed\":\"x\"}", "{\"mixed\":1}",
+                "{\"mixed\":1.5}", "{\"mixed\":true}", "{\"mixed\":1,\"extra\":1}");
+    }
+
+    @Test
+    void supportsScalarAndListRootsWithoutCoercingValues() {
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        DynamicStreamingValidator scalar = ModelCompiler.compile("{\"type\":\"string\"}", binder);
+        assertTrue(scalar.isValid("\"123\""));
+        assertFalse(scalar.isValid("123"));
+        DynamicStreamingValidator list = ModelCompiler.compile("{\"type\":\"array\","
+                + "\"items\":{\"type\":\"number\"}}", binder);
+        assertTrue(list.isValid("[1,2.5]"));
+        assertFalse(list.isValid("[1,\"2.5\"]"));
+        assertFalse(list.isValid("[null]"));
+    }
+
+    @Test
+    void keepsContainerEqualityAndCrossApplicatorInputsRaw() {
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        String object = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{\"type\":\"string\"}}}";
+        String equality = object.substring(0, object.length() - 1) + ",\"const\":{}}";
+        DynamicStreamingValidator constant = ModelCompiler.compile(equality, binder);
+        assertTrue(constant.isValid("{}"));
+        assertFalse(constant.isValid("{\"a\":\"x\"}"));
+        DynamicStreamingValidator unique = ModelCompiler.compile("{\"type\":\"array\",\"uniqueItems\":true,"
+                + "\"items\":" + object + "}", binder);
+        assertTrue(unique.isValid("[{}, {\"a\":\"x\"}]"));
+        assertFalse(unique.isValid("[{}, {}]"));
+        DynamicStreamingValidator contains = ModelCompiler.compile("{\"type\":\"array\",\"contains\":{\"const\":{}},"
+                + "\"items\":" + object + "}", binder);
+        assertTrue(contains.isValid("[{}]"));
+        assertFalse(contains.isValid("[{\"a\":\"x\"}]"));
+    }
+
+    @Test
+    void validatesRecursiveTreeWithExactTypedChildren() throws Exception {
+        String schema = "{\"$ref\":\"#/$defs/node\",\"$defs\":{\"node\":{\"type\":\"object\","
+                + "\"additionalProperties\":false,\"required\":[\"name\"],"
+                + "\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1},"
+                + "\"next\":{\"$ref\":\"#/$defs/node\"},"
+                + "\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/$defs/node\"}}}}}}";
+        String valid = "{\"name\":\"root\",\"next\":{\"name\":\"next\"},\"children\":[{\"name\":\"leaf\"}]}";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
+        DynamicStreamingValidator validator = ModelCompiler.compile(schema, binder);
+        for (String json : new String[]{valid, "{\"name\":\"root\"}", "{}",
+                "{\"name\":\"root\",\"next\":null}", "{\"name\":\"root\",\"next\":{}}",
+                "{\"name\":\"root\",\"children\":[{\"name\":\"\"}]}",
+                "{\"name\":\"root\",\"children\":[{\"name\":\"leaf\",\"extra\":true}]}"}) {
+            assertEquals(raw.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+        }
+
+        // Exercise the reader independently so successful validation cannot
+        // conceal an accidental projection fallback.
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(raw),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        assertEquals(2, sources.size()); // one recursive model and one reader
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Class<?> model = loader.loadClass(root);
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        try (StreamingParser parser = binder.createParser(valid)) {
+            parser.beginDocument();
+            Object parsed = read.invoke(null, parser);
+            parser.endDocument();
+            assertSame(model, model.getField("p1").get(parsed).getClass());
+            assertSame(model, ((java.util.List<?>) model.getField("p2").get(parsed)).get(0).getClass());
+        }
+    }
+
+    @Test
+    void validatesListObjectRecursionAndAnonymousArrayRecursion() {
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        String listSchema = "{\"type\":\"array\",\"items\":{\"type\":\"object\","
+                + "\"required\":[\"name\"],\"additionalProperties\":false,"
+                + "\"properties\":{\"name\":{\"type\":\"string\"},\"children\":{\"$ref\":\"#\"}}}}";
+        DynamicStreamingValidator list = ModelCompiler.compile(listSchema, binder);
+        assertTrue(list.isValid("[{\"name\":\"root\",\"children\":[{\"name\":\"leaf\"}]}]"));
+        assertFalse(list.isValid("[{\"name\":\"root\",\"children\":[{}]}]"));
+        DynamicStreamingValidator anonymous = ModelCompiler.compile("{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}", binder);
+        assertTrue(anonymous.isValid("[[],[[]]]"));
+        assertFalse(anonymous.isValid("[[1]]"));
+    }
+
+    @Test
+    void validatesMutuallyRecursivePojoAndJojo() {
+        String schema = "{\"$ref\":\"#/$defs/a\",\"$defs\":{"
+                + "\"a\":{\"type\":\"object\",\"required\":[\"id\"],\"additionalProperties\":false,"
+                + "\"properties\":{\"id\":{\"type\":\"string\"},\"b\":{\"$ref\":\"#/$defs/b\"}}},"
+                + "\"b\":{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        DynamicStreamingValidator validator = ModelCompiler.compile(schema, binder);
+        assertTrue(validator.isValid("{\"id\":\"root\",\"b\":{\"extra\":null,\"a\":{\"id\":\"child\"}}}"));
+        assertFalse(validator.isValid("{\"id\":\"root\",\"b\":{\"a\":{}}}"));
+        assertFalse(validator.isValid("{\"id\":\"root\",\"b\":{\"a\":{\"id\":2}}}"));
+    }
+
+    @Test
+    void validatesMergedAllOfAndStaticReferenceSiblingModels() {
+        String schema = "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"$defs\":{\"base\":{\"type\":\"object\",\"required\":[\"name\"],"
+                + "\"properties\":{\"name\":{\"type\":\"string\"}}}},"
+                + "\"$ref\":\"#/$defs/base\",\"allOf\":[{\"properties\":{\"name\":{\"minLength\":2},"
+                + "\"count\":{\"type\":\"integer\"}}},{\"required\":[\"count\"]}],"
+                + "\"unevaluatedProperties\":false}";
+        assertEquivalent(schema, "{\"name\":\"ok\",\"count\":2}", "{\"name\":\"ok\",\"count\":2.0}",
+                "{}", "{\"name\":\"x\",\"count\":2}", "{\"name\":\"ok\"}",
+                "{\"name\":\"ok\",\"count\":2.5}", "{\"name\":\"ok\",\"count\":null}",
+                "{\"name\":\"ok\",\"count\":2,\"extra\":true}");
+    }
+
+    @Test
+    void validatesClosedAnyOfAndOneOfWithoutDispatchingDuringBinding() {
+        String a = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{\"type\":\"string\"}}}";
+        String b = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"b\":{\"type\":\"integer\"}}}";
+        for (String keyword : new String[]{"anyOf", "oneOf"}) {
+            String schema = "{\"" + keyword + "\":[" + a + "," + b + "]}";
+            assertEquivalent(schema, "{}", "{\"a\":\"x\"}", "{\"b\":1}", "{\"a\":null}",
+                    "{\"b\":null}", "{\"a\":\"x\",\"b\":1}", "{\"other\":0}", "{\"a\":1}", "[]");
+        }
+        String open = "{\"oneOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}},"
+                + "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}]}";
+        assertEquivalent(open, "{}", "{\"x\":\"s\"}", "{\"x\":1}", "{\"x\":null}", "{\"x\":true}", "{\"extra\":null}");
+    }
+
+    @Test
+    void validatesAlternativeContainerScopesAndScalarTypeInference() {
+        String schema = "{\"type\":\"object\",\"allOf\":[{\"properties\":{\"x\":{\"type\":\"object\","
+                + "\"properties\":{\"a\":{\"type\":\"string\"}}}}},{\"properties\":{\"x\":{\"const\":{}}}}]}";
+        assertEquivalent(schema, "{}", "{\"x\":{}}", "{\"x\":{\"a\":\"v\"}}", "{\"x\":{\"a\":null}}", "{\"x\":null}");
+        assertEquivalent("{\"oneOf\":[{\"const\":\"a\"},{\"enum\":[\"b\",\"c\"]}]}",
+                "\"a\"", "\"b\"", "\"object\"", "null", "1");
+        assertEquivalent("{\"allOf\":[{\"type\":\"array\",\"items\":{\"type\":\"number\"}},"
+                + "{\"items\":{\"type\":\"integer\"}}]}", "[]", "[1,2.0]", "[1.5]", "[\"1\"]", "[null]");
+    }
+
+    private static void assertEquivalent(String schema, String... inputs) {
+        SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        DynamicStreamingValidator validator = ModelCompiler.compile(schema, binder);
+        for (String input : inputs) {
+            assertEquals(raw.isValid(binder.readNode(input, Object.class)), validator.isValid(input), input);
+            assertEquals(raw.isValid(binder.readNode(input, Object.class)),
+                    validator.isValid(input.getBytes(StandardCharsets.UTF_8)), input);
+        }
+    }
+}

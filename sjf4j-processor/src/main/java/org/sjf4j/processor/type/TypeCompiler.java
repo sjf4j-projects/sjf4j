@@ -281,7 +281,7 @@ public final class TypeCompiler {
                 && (nodeKind == CompiledNodeKind.OBJECT_POJO || nodeKind == CompiledNodeKind.OBJECT_JOJO)
                 && hasParentOneOf(type)) {
             // Validate declarations even when the containing POJO uses Runtime.
-            for (Property property : context.properties.resolveForBinding(type).values()) {
+            for (Property property : context.properties.resolve(type).values()) {
                 PropertyAccess access = property.read();
                 OneOf annotation = memberOneOf(access);
                 if (annotation == null) {
@@ -415,7 +415,7 @@ public final class TypeCompiler {
     }
 
     private boolean hasParentOneOf(TypeMirror type) {
-        for (Property property : context.properties.resolveForBinding(type).values()) {
+        for (Property property : context.properties.resolve(type).values()) {
             OneOf read = memberOneOf(property.read());
             OneOf write = memberOneOf(property.write());
             if ((read != null && read.scope() == OneOf.Scope.PARENT)
@@ -527,7 +527,7 @@ public final class TypeCompiler {
                         && !context.types.isSameErasure(creator.parameterTypes().get(i), stringType)) return false;
             }
         }
-        for (Property property : context.properties.resolveForBinding(subtype).values()) {
+        for (Property property : context.properties.resolve(subtype).values()) {
             PropertyAccess writable = property.write();
             if (writable == null) continue;
             if (key.equals(property.name())) return false;
@@ -635,10 +635,10 @@ public final class TypeCompiler {
             case OBJECT_POJO:
             case OBJECT_JOJO:
                 if (element == null || !hasCompatibleOneOfWriteMembers(element)) return false;
-                for (Property property : context.properties.resolveForBinding(type).values()) {
+                for (Property property : context.properties.resolve(type).values()) {
                     PropertyAccess access = property.read();
                     if (access == null) continue;
-                    if (!access.member().getModifiers().contains(Modifier.PUBLIC)) {
+                    if (!access.isDirect()) {
                         if (mappedSubtype && kind == CompiledNodeKind.OBJECT_POJO
                                 && canInlineOneOfConstant(property)) continue;
                         return false;
@@ -738,11 +738,12 @@ public final class TypeCompiler {
     private boolean checkBindingAccess(Property property, PropertyAccess access,
                                        TypeMirror owner, TypePlan.Direction direction,
                                        ExecutableElement method, GeneratedClass generated) {
-        if (access.member().getModifiers().contains(Modifier.PUBLIC)) return true;
-        PropertyStrategy strategy = context.properties.bindingStrategy(owner);
+        if (access.isDirect()) return true;
+        PropertyStrategy strategy = context.properties.propertyStrategy(owner);
         String operation = direction == TypePlan.Direction.READ_FROM
                 ? "JSON deserialization" : "JSON serialization";
-        error(method, generated, "@CompiledBinder cannot access non-public "
+        error(method, generated, "@CompiledBinder cannot access "
+                + (access.member().getModifiers().contains(Modifier.PUBLIC) ? "shadowed " : "non-public ")
                 + (access.isField() ? "field '" : "method '")
                 + owner + "." + access.member().getSimpleName()
                 + "' for " + operation + " (property '" + property.name()
@@ -774,7 +775,7 @@ public final class TypeCompiler {
             }
         }
 
-        Map<String, Property> properties = context.properties.resolveForBinding(value.type());
+        Map<String, Property> properties = context.properties.resolve(value.type());
         List<TypeProperty> compiled = new ArrayList<TypeProperty>(properties.size());
         List<TypeProperty> constants = new ArrayList<>();
 
@@ -914,7 +915,7 @@ public final class TypeCompiler {
     }
 
     private OneOf creatorMemberOneOf(TypeMirror ownerType, String name) {
-        Property property = context.properties.resolveForBinding(ownerType).get(name);
+        Property property = context.properties.resolve(ownerType).get(name);
         if (property != null) {
             OneOf declared = memberOneOf(property.read());
             if (declared == null) declared = memberOneOf(property.write());
@@ -973,7 +974,7 @@ public final class TypeCompiler {
     private boolean compileCreatorPojo(TypePlan value, CreatorPlan creator,
                                        ExecutableElement method, GeneratedClass generated) {
         List<? extends VariableElement> args = creator.executable().getParameters();
-        Map<String, Property> properties = context.properties.resolveForBinding(value.type());
+        Map<String, Property> properties = context.properties.resolve(value.type());
         List<TypeProperty> compiled = new ArrayList<>();
         Map<String, String> claimed = new LinkedHashMap<>();
         Map<String, Boolean> consumed = new LinkedHashMap<>();

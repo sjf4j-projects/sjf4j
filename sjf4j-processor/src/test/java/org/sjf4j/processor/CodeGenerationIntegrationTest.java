@@ -185,7 +185,7 @@ class CodeGenerationIntegrationTest {
                         + "  public fixture.right.Model.Value right = new fixture.right.Model.Value(\"right\");\n"
                         + "  public Map<String,String> labels = new LinkedHashMap<String,String>();\n"
                         + "  private String reserved = \"old\";\n"
-                        + "  @NodeProperty(\"class\") public String protocolValue() { return reserved; }\n"
+                        + "  @NodeProperty(\"class\") public String getProtocolValue() { return reserved; }\n"
                         + "  @NodeProperty(\"class\") public void setProtocolValue(String value) { reserved = value; }\n"
                         + "}\n",
                 "testcase/Paths.java",

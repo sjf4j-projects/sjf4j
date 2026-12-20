@@ -4,6 +4,7 @@ import org.sjf4j.annotation.node.NodeIgnore;
 import org.sjf4j.annotation.node.NodeObject;
 import org.sjf4j.annotation.node.PropertyStrategy;
 import org.sjf4j.annotation.node.NodeProperty;
+import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.processor.annotation.NodeAnnotations;
 import org.sjf4j.processor.type.CompiledNodeKind;
 import org.sjf4j.processor.type.TypeSystem;
@@ -63,94 +64,21 @@ public final class PropertyResolver {
     }
 
     /**
-     * Resolves all node-facing properties of a POJO or JOJO.
+     * Resolves the complete Runtime property families, retaining the selected
+     * members even when generated Java cannot access them directly.
+     * Individual compilers decide how to handle inaccessible members.
      */
     public Map<String, Property> resolve(TypeMirror owner) {
         owner = types.concrete(owner);
-
         if (!(owner instanceof DeclaredType)) return Collections.emptyMap();
-
         CompiledNodeKind kind = types.nodeKind(owner);
         if (kind != CompiledNodeKind.OBJECT_POJO && kind != CompiledNodeKind.OBJECT_JOJO) return Collections.emptyMap();
-
-        TypeElement type = types.typeElement(owner);
-        if (type == null) return Collections.emptyMap();
-
-        String cacheKey = owner.toString();
-        Map<String, Property> cached = cache.get(cacheKey);
-        if (cached != null) return cached;
-
-        DeclaredType declaredOwner = (DeclaredType) owner;
-        boolean jojo = kind == CompiledNodeKind.OBJECT_JOJO;
-
-        Map<String, Builder> builders = new LinkedHashMap<>();
-
-        // Runtime POJO metadata groups a field and its JavaBean getter into
-        // one property family. Carry the field's @NodeProperty metadata to
-        // its public getter, even when the backing field is private.
-        Map<String, VariableElement> annotatedFields = new LinkedHashMap<>();
-        for (Element member : elements.getAllMembers(type)) {
-            if (member.getKind() == ElementKind.FIELD
-                    && member.getAnnotation(NodeProperty.class) != null
-                    && !member.getModifiers().contains(Modifier.STATIC)
-                    && !member.getModifiers().contains(Modifier.TRANSIENT)
-                    && !ignored(member, member.asType())) {
-                annotatedFields.putIfAbsent(member.getSimpleName().toString(), (VariableElement) member);
-            }
-        }
-
-        for (Element member : elements.getAllMembers(type)) {
-            if (jojo && isJsonBaseMember(member)) continue;
-
-            Set<Modifier> modifiers = member.getModifiers();
-
-            if (!modifiers.contains(Modifier.PUBLIC)
-                    || modifiers.contains(Modifier.STATIC)) {
-                continue;
-            }
-
-            if (member.getKind() == ElementKind.FIELD) {
-                if (!modifiers.contains(Modifier.TRANSIENT) && !ignored(member, member.asType())) {
-                    addField(builders, type, declaredOwner, (VariableElement) member);
-                }
-            } else if (member.getKind() == ElementKind.METHOD) {
-                addMethod(builders, type, declaredOwner, (ExecutableElement) member, annotatedFields);
-            }
-        }
-
-        Map<String, Property> result = new LinkedHashMap<>(builders.size());
-
-        for (Map.Entry<String, Builder> entry : builders.entrySet()) {
-            Builder builder = entry.getValue();
-
-            result.put(entry.getKey(), new Property(entry.getKey(),
-                    builder.read == null ? null : builder.read.access,
-                    builder.write == null ? null : builder.write.access,
-                    builder.valueFormat, builder.valuePattern, builder.aliases.toArray(new String[0])));
-        }
-
-        Map<String, Property> resolved = Collections.unmodifiableMap(result);
-        cache.put(cacheKey, resolved);
-
-        return resolved;
-    }
-
-    /**
-     * Binder-specific resolution of the four Runtime POJO property strategies.
-     *
-     * Unlike navigation/mapping discovery, this deliberately retains non-public
-     * candidates. The Binder compiler must reject an inaccessible selected
-     * member, rather than silently emitting a different JSON representation.
-     */
-    public Map<String, Property> resolveForBinding(TypeMirror owner) {
-        owner = types.concrete(owner);
-        if (!(owner instanceof DeclaredType)) return Collections.emptyMap();
         TypeElement type = types.typeElement(owner);
         if (type == null) return Collections.emptyMap();
 
         NodeObject options = nodeObject(type);
-        PropertyStrategy strategy = bindingStrategy(owner);
-        String cacheKey = "binding:" + strategy + ":" + owner;
+        PropertyStrategy strategy = options == null ? PropertyStrategy.BEAN_FIELD : options.propertyStrategy();
+        String cacheKey = owner.toString();
         Map<String, Property> cached = cache.get(cacheKey);
         if (cached != null) return cached;
 
@@ -162,8 +90,8 @@ public final class PropertyResolver {
         int beanPriority = fieldFirst ? 1 : 2;
 
         DeclaredType declaredOwner = (DeclaredType) owner;
-        boolean jojo = types.nodeKind(owner) == CompiledNodeKind.OBJECT_JOJO;
-        Map<String, BindingFamily> families = new LinkedHashMap<>();
+        boolean jojo = kind == CompiledNodeKind.OBJECT_JOJO;
+        Map<String, Family> families = new LinkedHashMap<>();
         Set<String> beanFamilyNames = new HashSet<>();
         Set<String> seenFields = new HashSet<>();
         Set<String> transientFields = new HashSet<>();
@@ -178,6 +106,18 @@ public final class PropertyResolver {
             TypeMirror superclass = current.getSuperclass();
             current = superclass.getKind() == TypeKind.NONE
                     ? null : types.typeElement(superclass);
+        }
+
+        // An interface itself can be a declared navigation/mapping type.
+        // Include inherited interface contracts, but do not add interface-only
+        // default methods to concrete Runtime POJO discovery.
+        if (type.getKind().isInterface()) {
+            for (int i = 0; i < hierarchy.size(); i++) {
+                for (TypeMirror parent : hierarchy.get(i).getInterfaces()) {
+                    TypeElement inherited = types.typeElement(parent);
+                    if (inherited != null && !hierarchy.contains(inherited)) hierarchy.add(inherited);
+                }
+            }
         }
 
         // Runtime associates a field renamed with @NodeProperty("name") with
@@ -228,6 +168,8 @@ public final class PropertyResolver {
                 boolean explicit = member.getAnnotation(NodeProperty.class) != null
                         || annotations.explicitPropertyName(member) != null
                         || annotations.propertyAliases(member).length != 0;
+                explicit |= field.getAnnotation(OneOf.class) != null
+                        || annotations.valueFormat(field) != null || annotations.valuePattern(field) != null;
                 if (strategy == PropertyStrategy.BEAN_FIELD
                         && !modifiers.contains(Modifier.PUBLIC) && !explicit) continue;
 
@@ -235,11 +177,11 @@ public final class PropertyResolver {
                 String familyName = beans && fieldName != null
                         && !fieldName.equals(name) && beanFamilyNames.contains(fieldName)
                         ? fieldName : name;
-                BindingFamily family = families.computeIfAbsent(familyName,
-                        key -> new BindingFamily(new Builder(type, key)));
-                if (family.fieldExplicitName == null) {
-                    family.fieldExplicitName = annotations.explicitPropertyName(member);
-                }
+                Family family = families.computeIfAbsent(familyName,
+                        key -> new Family(new Builder(type, key)));
+                if (family.fieldSelected) continue;
+                family.fieldSelected = true;
+                family.fieldExplicitName = annotations.explicitPropertyName(member);
                 TypeMirror fieldTypeMirror;
                 try {
                     fieldTypeMirror = typeUtils.asMemberOf(declaredOwner, field);
@@ -250,7 +192,7 @@ public final class PropertyResolver {
                     if (modifiers.contains(Modifier.PUBLIC)) throw notInherited;
                     fieldTypeMirror = field.asType();
                 }
-                PropertyAccess access = new PropertyAccess(field, fieldTypeMirror);
+                PropertyAccess access = new PropertyAccess(field, fieldTypeMirror, unshadowedField(type, field));
                 family.builder.recordMetadata(field);
                 family.builder.offerRead(access, fieldPriority);
                 if (!modifiers.contains(Modifier.FINAL)) {
@@ -271,7 +213,6 @@ public final class PropertyResolver {
                             || annotations.propertyAliases(member).length != 0;
                     if (!modifiers.contains(Modifier.PUBLIC) && !explicit) continue;
 
-                    if (member.getAnnotation(NodeIgnore.class) != null) continue;
                     ExecutableElement method = (ExecutableElement) member;
                     ExecutableType resolved;
                     try {
@@ -289,32 +230,24 @@ public final class PropertyResolver {
                     String name = getter
                             ? getterPropertyName(type, method, resolved.getReturnType())
                             : setter ? setterPropertyName(method) : null;
-                    if (name == null || ignored(member, getter ? method.getReturnType()
-                            : method.getParameters().get(0).asType())) continue;
-                    BindingFamily family = families.computeIfAbsent(name,
-                            key -> new BindingFamily(new Builder(type, key)));
-                    String renamed = annotations.explicitPropertyName(method);
-                    if (renamed != null) {
-                        if (family.beanExplicitName != null && !family.beanExplicitName.equals(renamed)) {
-                            messager.printMessage(Diagnostic.Kind.ERROR,
-                                    "conflicting explicit names for property '" + name + "'", method);
-                        }
-                        family.beanExplicitName = renamed;
-                    }
-                    family.builder.recordMetadata(method);
+                    if (name == null) continue;
+                    Family family = families.computeIfAbsent(name,
+                            key -> new Family(new Builder(type, key)));
                     PropertyAccess access = new PropertyAccess(method,
                             getter ? resolved.getReturnType() : resolved.getParameterTypes().get(0));
-                    if (getter) family.builder.offerRead(access, beanPriority);
-                    else family.builder.offerWrite(access, beanPriority);
+                    if (getter) family.beanRead = family.builder.offer(family.beanRead, access, beanPriority, true);
+                    else family.beanWrite = family.builder.offer(family.beanWrite, access, beanPriority, false);
                 }
             }
         }
 
         Map<String, Property> result = new LinkedHashMap<>();
-        for (Map.Entry<String, BindingFamily> entry : families.entrySet()) {
+        for (Map.Entry<String, Family> entry : families.entrySet()) {
             if (transientFields.contains(entry.getKey())) continue;
-            BindingFamily family = entry.getValue();
+            Family family = entry.getValue();
             Builder builder = family.builder;
+            selectBean(family, family.beanRead, true);
+            selectBean(family, family.beanWrite, false);
             if (builder.read == null && builder.write == null) continue;
             if (family.beanExplicitName != null && family.fieldExplicitName != null
                     && !family.beanExplicitName.equals(family.fieldExplicitName)) {
@@ -342,8 +275,42 @@ public final class PropertyResolver {
         return resolved;
     }
 
+    // Java would resolve owner.field to the nearer declaration, even when
+    // Runtime excludes that declaration and selects an inherited field.
+    private boolean unshadowedField(TypeElement owner, VariableElement field) {
+        for (TypeElement current = owner; current != null; ) {
+            if (current.equals(field.getEnclosingElement())) return true;
+            for (Element member : current.getEnclosedElements()) {
+                if (member.getKind() == ElementKind.FIELD
+                        && member.getSimpleName().contentEquals(field.getSimpleName())) return false;
+            }
+            TypeMirror parent = current.getSuperclass();
+            current = parent.getKind() == TypeKind.NONE ? null : types.typeElement(parent);
+        }
+        return false;
+    }
+
+    private void selectBean(Family family, Candidate candidate, boolean getter) {
+        if (candidate == null) return;
+        PropertyAccess access = candidate.access;
+        ExecutableElement method = (ExecutableElement) access.member();
+        TypeMirror declaredType = getter ? method.getReturnType() : method.getParameters().get(0).asType();
+        if (ignored(method, declaredType)) return;
+        String renamed = annotations.explicitPropertyName(method);
+        if (renamed != null) {
+            if (family.beanExplicitName != null && !family.beanExplicitName.equals(renamed)) {
+                messager.printMessage(Diagnostic.Kind.ERROR,
+                        "conflicting explicit names for property '" + family.builder.name + "'", method);
+            }
+            family.beanExplicitName = renamed;
+        }
+        family.builder.recordMetadata(method);
+        if (getter) family.builder.offerRead(access, candidate.priority);
+        else family.builder.offerWrite(access, candidate.priority);
+    }
+
     /** Matches @NodeObject's inherited Runtime strategy selection. */
-    public PropertyStrategy bindingStrategy(TypeMirror owner) {
+    public PropertyStrategy propertyStrategy(TypeMirror owner) {
         TypeElement type = types.typeElement(owner);
         NodeObject options = type == null ? null : nodeObject(type);
         return options == null ? PropertyStrategy.BEAN_FIELD : options.propertyStrategy();
@@ -359,12 +326,15 @@ public final class PropertyResolver {
         return null;
     }
 
-    private static final class BindingFamily {
+    private static final class Family {
         final Builder builder;
+        Candidate beanRead;
+        Candidate beanWrite;
+        boolean fieldSelected;
         String beanExplicitName;
         String fieldExplicitName;
 
-        BindingFamily(Builder builder) {
+        Family(Builder builder) {
             this.builder = builder;
         }
     }
@@ -376,94 +346,6 @@ public final class PropertyResolver {
         if (name == null || name.isEmpty()) return null;
 
         return resolve(owner).get(name);
-    }
-
-    private void addField(
-            Map<String, Builder> builders,
-            TypeElement type,
-            DeclaredType owner,
-            VariableElement field) {
-
-        String javaName = field.getSimpleName().toString();
-        String explicitName = annotations.explicitPropertyName(field);
-        String propertyName = explicitName == null ? javaName : explicitName;
-        int priority = priority(explicitName != null, false);
-        TypeMirror fieldType = typeUtils.asMemberOf(owner, field);
-        PropertyAccess access = new PropertyAccess(field, fieldType);
-
-        Builder property = builder(builders, propertyName, type);
-        property.recordMetadata(field);
-        property.offerRead(access, priority);
-
-        if (!field.getModifiers().contains(Modifier.FINAL)) {
-            builder(builders, propertyName, type)
-                    .offerWrite(access, priority);
-        }
-    }
-
-    private void addMethod(
-            Map<String, Builder> builders,
-            TypeElement type,
-            DeclaredType owner,
-            ExecutableElement method,
-            Map<String, VariableElement> annotatedFields) {
-
-        if (method.getAnnotation(NodeIgnore.class) != null) return;
-        ExecutableType resolved = (ExecutableType) typeUtils.asMemberOf(owner, method);
-        String explicitName = annotations.explicitPropertyName(method);
-
-        /*
-         * Getter:
-         *
-         *   getX()
-         *   isX()
-         *   record x()
-         *   @NodeProperty arbitraryMethod()
-         */
-        if (method.getParameters().isEmpty()
-                && resolved.getReturnType().getKind()
-                != TypeKind.VOID && !ignored(method, method.getReturnType())) {
-
-            String baseName = getterPropertyName(type, method, resolved.getReturnType());
-
-            if (explicitName != null || baseName != null) {
-                VariableElement backing = baseName == null ? null : annotatedFields.get(baseName);
-                String fieldName = backing == null ? null : annotations.explicitPropertyName(backing);
-                String propertyName = explicitName != null ? explicitName
-                        : fieldName != null ? fieldName : baseName;
-                int priority = priority(explicitName != null || backing != null, true);
-
-                Builder property = builder(builders, propertyName, type);
-                if (backing != null) property.recordMetadata(backing);
-                property.recordMetadata(method);
-                property.offerRead(new PropertyAccess(method, resolved.getReturnType()), priority);
-            }
-        }
-
-        /*
-         * Setter:
-         *
-         *   setX(value)
-         *
-         * An annotation may rename a setter, but does not turn an arbitrary
-         * one-argument method into a setter.
-         */
-        if (method.getParameters().size() == 1
-                && resolved.getReturnType().getKind()
-                == TypeKind.VOID && !ignored(method, method.getParameters().get(0).asType())) {
-
-            String baseName = setterPropertyName(method);
-
-            if (baseName != null) {
-                String propertyName = explicitName == null ? baseName : explicitName;
-                int priority = priority(explicitName != null, true);
-
-                Builder property = builder(builders, propertyName, type);
-                property.recordMetadata(method);
-                property.offerWrite(new PropertyAccess(method, resolved.getParameterTypes().get(0)),
-                        priority);
-            }
-        }
     }
 
     /** Exclude a property source, not the other sources of its family. */
@@ -496,6 +378,9 @@ public final class PropertyResolver {
             return decap(name.substring(2));
         }
 
+        if ("RECORD".equals(type.getKind().name())
+                && (method.getAnnotation(NodeProperty.class) != null
+                    || annotations.explicitPropertyName(method) != null)) return name;
         return null;
     }
 
@@ -538,30 +423,6 @@ public final class PropertyResolver {
         return name.equals(JSON_OBJECT)
                 || name.equals(JSON_CONTAINER)
                 || name.equals(JAVA_OBJECT);
-    }
-
-    /**
-     * Resolution precedence:
-     *
-     * explicit method > explicit field > method > field
-     */
-    private int priority(boolean explicit, boolean method) {
-        return (explicit ? 2 : 0) + (method ? 1 : 0);
-    }
-
-    private Builder builder(
-            Map<String, Builder> builders,
-            String name,
-            TypeElement owner) {
-
-        Builder builder = builders.get(name);
-
-        if (builder == null) {
-            builder = new Builder(owner, name);
-            builders.put(name, builder);
-        }
-
-        return builder;
     }
 
     private String decap(String value) {

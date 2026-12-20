@@ -392,10 +392,14 @@ operation eligibility and allocation sizing remain separate. Checked creator
 exceptions must fit the emitted invocation boundary: declared throws for direct
 Mapper construction, SQLException for JDBC row construction, IOException for
 Binder read helpers, and no checked exceptions for Navigator ensure or shared
-mapping conversion helpers. Both property discovery policies exclude ignored member
-sources and ignored property types. The ordinary public structural view is
-not a promise of complete Runtime property strategy or alias-lookup parity;
-Binder retains its distinct Runtime-oriented discovery policy.
+mapping conversion helpers. All compiled operations share the Runtime-oriented
+property family resolver, including naming, property strategy, ignored sources
+and inherited declarations. The selected read/write members are retained even
+when inaccessible. Binder diagnoses inaccessible selected members; structural
+access uses only directly accessible members; Validator specializes a final
+POJO/JOJO's declared projection only when every selected read is direct and
+cannot throw checked exceptions. Binding aliases remain input metadata, not
+additional structural property names.
 
 No Runtime registry is consulted by these queries.
 
@@ -1039,6 +1043,32 @@ Invalid signature, schema resource, binding or schema-analysis errors
 remain E. The original schema resources must be available for F.
 See [CompiledValidator reference](compiled-validator.md) for exact keyword
 coverage and the tested official fallback allowlist.
+
+### Dynamic schema model projection (internal)
+
+The dynamic compiler's `codegen` package plans Java representations from the
+bound SchemaPlan, then emits a model, lossless reader and typed CompiledValidator
+in one compilation unit. The original schema is the only source of assertions;
+model planning never dispatches or accepts a schema branch. This is an internal
+validation experiment, not a public schema-to-Java or customizable binding API.
+
+- A declared property must have a proven non-null presence contract and a
+  safely inferred representation. Closed objects prefer POJO; open objects
+  use JOJO, storing nullable or unproved members dynamically. No generated Optional fields
+  or bare Object-typed declared fields. Null values at roots and list elements
+  use the same nullable typed plan; a dynamic member retains physical presence.
+- Unknown root/item types and representation-sensitive scopes retain raw OBNT.
+  Static references reuse model graph nodes; anonymous generic array cycles
+  retain a raw edge. Neither raw members nor typed validator-internal fallback
+  are counted as full document replay.
+- Reads must preserve JSON shape and exact numeric values without binding
+  coercion. String and byte-array entry points replay the original document
+  on projection failure. Reader and InputStream retain raw validation because
+  a consumed non-replayable input cannot be recovered. No validation assertion
+  is skipped, including for a null root.
+- The standalone official model suite checks raw equivalence and replay
+  accounting; real-schema benchmarks separately measure validation-only and
+  parse-plus-validation, with compilation and fixture setup outside timing.
 
 ## 5. Interaction matrix
 
