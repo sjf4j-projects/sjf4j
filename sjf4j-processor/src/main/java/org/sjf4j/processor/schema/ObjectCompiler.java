@@ -51,7 +51,7 @@ final class ObjectCompiler {
         String rootUri = plan.schemaUri().toString();
         boolean dynamic = useDynamicAccess(type);
         SchemaValue owner = schemaCompiler.schemaValue(type);
-        TypeMirror childType = owner.externalAdapter == null ? null : owner.childType;
+        TypeMirror childType = owner.childType;
         SchemaValue elementValue = schemaCompiler.schemaValue(childType);
         SchemaValue dependentValue = owner.externalAdapter == null ? schemaCompiler.schemaValue(null) : owner;
         Evaluator.ObjectEvaluator size = null;
@@ -246,6 +246,7 @@ final class ObjectCompiler {
                 && (type == null || context.types.nodeKind(type) != CompiledNodeKind.OBJECT_MAP)) {
             result.dynamicProjection = projection;
         }
+        result.typedMap = owner.externalAdapter == null && childType != null;
         result.nullablePresence.putAll(projected);
         result.declaredNames.addAll(javaProperties.keySet());
         // No declared key can violate this local closed-object assertion.

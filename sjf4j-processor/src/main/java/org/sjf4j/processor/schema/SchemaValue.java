@@ -116,6 +116,14 @@ final class SchemaValue {
                 break;
             }
             case OBJECT_MAP:
+                if ("java.util.Map".equals(context.typeUtils.erasure(type).toString())
+                        && context.types.isFullyConcrete(type)
+                        && "java.lang.String".equals(context.types.mapReadKeyType(type).toString())) {
+                    TypeMirror member = context.types.mapReadValueType(type);
+                    if (!context.types.isObject(member))
+                        return new SchemaValue(type, Shape.OBJECT, false, true, null, member, false);
+                }
+                return new SchemaValue(type, Shape.OBJECT, false);
             case OBJECT_JSON_OBJECT:
             case OBJECT_JOJO:
                 return new SchemaValue(type, Shape.OBJECT, false);

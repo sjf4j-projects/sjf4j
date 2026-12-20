@@ -89,6 +89,19 @@ final class ModelReaderEmitter {
                             .append("    return value;\n");
                 }
                 break;
+            case MAP:
+                if (plan.nullable) {
+                    out.append("    if (!parser.beginObject()) return null;\n");
+                } else {
+                    expect(out, "OBJECT");
+                    out.append("    parser.beginObject();\n");
+                }
+                out.append("    ").append(type).append(" value = new LinkedHashMap<>();\n")
+                        .append("    String name;\n")
+                        .append("    while ((name = parser.nextName()) != null) value.put(name, ")
+                        .append(reader(plan.item)).append("(parser));\n")
+                        .append("    return value;\n");
+                break;
             case POJO:
             case JOJO:
                 object(out, plan, type);

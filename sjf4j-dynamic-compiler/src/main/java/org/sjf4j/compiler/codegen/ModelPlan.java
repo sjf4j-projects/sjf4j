@@ -17,7 +17,7 @@ import java.util.Set;
  */
 final class ModelPlan {
     enum Kind {
-        ANY, STRING, BOOLEAN, NUMBER, LIST, POJO, JOJO
+        ANY, STRING, BOOLEAN, NUMBER, LIST, MAP, POJO, JOJO
     }
 
     static final ModelPlan ANY = new ModelPlan(Kind.ANY);
@@ -71,6 +71,10 @@ final class ModelPlan {
 
     static ModelPlan list(ModelPlan item, boolean nullable) {
         return new ModelPlan(Kind.LIST, nullable, Objects.requireNonNull(item), Collections.emptyMap());
+    }
+
+    static ModelPlan map(ModelPlan value, boolean nullable) {
+        return new ModelPlan(Kind.MAP, nullable, Objects.requireNonNull(value), Collections.emptyMap());
     }
 
     // Adopts a planner-owned map so recursive object edges can be bound after

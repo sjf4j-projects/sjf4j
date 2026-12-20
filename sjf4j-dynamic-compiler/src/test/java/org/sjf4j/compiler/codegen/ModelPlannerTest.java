@@ -447,4 +447,25 @@ class ModelPlannerTest {
         assertEquals(JOJO, coverage.kind);
         assertTrue(coverage.replayMembers.isEmpty());
     }
+
+    @Test
+    void homogeneousDictionaryValuesUseOrdinaryGenericMaps() {
+        ModelPlan map = plan("{\"type\":\"object\",\"additionalProperties\":{"
+                + "\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}}");
+        assertEquals(MAP, map.kind);
+        assertEquals(POJO, map.item.kind);
+        assertEquals(STRING, map.item.properties.get("id").kind);
+        ModelPlan nullable = plan("{\"type\":[\"object\",\"null\"],\"additionalProperties\":"
+                + "{\"type\":[\"string\",\"null\"]}}");
+        assertEquals(MAP, nullable.kind);
+        assertTrue(nullable.nullable);
+        assertTrue(nullable.item.nullable);
+        String pattern = "{\"type\":\"object\",\"patternProperties\":{\"^x\":{\"type\":\"string\"}}";
+        assertEquals(MAP, plan(pattern + ",\"additionalProperties\":false}").kind);
+        assertEquals(JOJO, plan(pattern + "}").kind);
+        assertEquals(JOJO, plan("{\"type\":\"object\",\"additionalProperties\":"
+                + "{\"type\":[\"string\",\"integer\"]}}").kind);
+        assertEquals(JOJO, plan("{\"type\":\"object\",\"patternProperties\":"
+                + "{\"^x\":{\"type\":\"string\"},\"^y\":true},\"additionalProperties\":false}").kind);
+    }
 }

@@ -1,5 +1,6 @@
 package org.sjf4j.compiler.codegen;
 
+import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaNullability;
 import org.sjf4j.schema.SchemaPlan;
@@ -46,7 +47,7 @@ final class ModelPlanner {
         if (cached != null) return cached;
 
         // Only anonymous container recursion can reach an unfinished shape.
-        // Java cannot spell an infinitely nested generic List<T>; use a raw
+        // Java cannot spell an infinitely nested generic container; use a raw
         // JSON representation at that edge instead.
         if (!active.add(key)) return ModelPlan.ANY;
         try {
@@ -105,6 +106,9 @@ final class ModelPlanner {
         ModelShape shape = ModelShape.inspect(key.model);
         if (shape.rawValue || key.projection.isUnknown())
             return ModelPlan.object(true, nullable, new LinkedHashMap<>());
+
+        ModelPlan dictionary = dictionary(key, nullable);
+        if (dictionary != null) return dictionary;
 
         boolean skipUnobserved = !shape.closed && shape.canSkipUnobserved();
         boolean dynamic = !shape.closed && !skipUnobserved;
@@ -185,6 +189,39 @@ final class ModelPlanner {
         if (!structured.isEmpty()) pendingObjects.addLast(() ->
                 structured.forEach((name, member) -> declared.put(name, resolve(member))));
         return model;
+    }
+
+    /**
+     * A homogeneous dictionary retains every physical key. A single closed
+     * pattern is also homogeneous on all valid inputs. Do not infer a value
+     * type from a pattern that leaves arbitrary unmatched keys admissible.
+     */
+    private ModelPlan dictionary(Key key, boolean nullable) {
+        if (key.model.op != ModelScope.Op.PLAN) return null;
+        Evaluator.PropertiesEvaluator owner = null;
+        for (Evaluator evaluator : key.model.plan.evaluators()) {
+            if (evaluator instanceof Evaluator.PropertiesEvaluator) {
+                if (owner != null) return null;
+                owner = (Evaluator.PropertiesEvaluator) evaluator;
+            } else if (!(evaluator instanceof Evaluator.TypeEvaluator)
+                    && !(evaluator instanceof Evaluator.ObjectEvaluator)
+                    && !(evaluator instanceof Evaluator.RequiredEvaluator)
+                    && !(evaluator instanceof Evaluator.PropertyNamesEvaluator)) return null;
+        }
+        if (owner == null || !owner.properties().isEmpty()) return null;
+        SchemaPlan value = owner.additionalPropertiesPlan();
+        boolean additional = owner.patternProperties().isEmpty();
+        if (!additional) {
+            if (owner.patternProperties().size() != 1 || value == null
+                    || !(value.schema() instanceof BooleanSchema)
+                    || ((BooleanSchema) value.schema()).booleanValue()) return null;
+            value = owner.patternProperties().values().iterator().next();
+        }
+        if (value == null || value.schema() instanceof BooleanSchema) return null;
+        SchemaNullability.Scope projection = key.projection.dynamicMember(owner, value, additional);
+        if (projection.isUnknown()) return null;
+        ModelPlan member = resolve(new Key(ModelScope.of(value), projection));
+        return member.kind == ModelPlan.Kind.ANY ? null : ModelPlan.map(member, nullable);
     }
 
     /** Presence semantics are shared with Runtime and CompiledValidator, not re-inferred. */

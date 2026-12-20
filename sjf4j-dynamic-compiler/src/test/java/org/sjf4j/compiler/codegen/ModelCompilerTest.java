@@ -599,4 +599,43 @@ class ModelCompilerTest {
                     validator.isValid(input.getBytes(StandardCharsets.UTF_8)), input);
         }
     }
+
+    @Test
+    void homogeneousMapsPreserveKeysNullsAndTypedMembers() throws Exception {
+        String schema = "{\"type\":\"object\",\"required\":[\"first\"],\"minProperties\":1,"
+                + "\"propertyNames\":{\"minLength\":2},\"additionalProperties\":"
+                + "{\"type\":[\"object\",\"null\"],\"required\":[\"id\"],"
+                + "\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2}}}}";
+        String json = "{\"first\":{\"id\":\"ok\"},\"second\":null}";
+        String pkg = "org.sjf4j.compiler.model.dictionary";
+        Map<String, String> sources = new LinkedHashMap<>();
+        ModelEmitter emitter = new ModelEmitter(pkg, sources);
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                emitter, pkg, sources);
+        assertTrue(root.startsWith("java.util.Map<java.lang.String,"));
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser(json)) {
+            parser.beginDocument();
+            Map<?, ?> value = (Map<?, ?>) read.invoke(null, parser);
+            parser.endDocument();
+            Object first = value.get("first");
+            assertFalse(first instanceof JsonObject);
+            assertEquals("ok", first.getClass().getField("p0").get(first));
+            assertTrue(value.containsKey("second"));
+            assertNull(value.get("second"));
+        }
+        assertEquivalent(schema, json, "{}", "{\"first\":null}", "{\"first\":{}}",
+                "{\"first\":{\"id\":\"x\"}}", "{\"first\":{\"id\":3}}",
+                "{\"first\":null,\"x\":null}", "{\"second\":null}", "null");
+        assertEquivalent("{\"type\":\"object\",\"patternProperties\":{\"^x\":"
+                        + "{\"type\":\"string\",\"minLength\":2}},\"additionalProperties\":false}",
+                "{}", "{\"xx\":\"ok\"}", "{\"xx\":\"x\"}", "{\"other\":\"ok\"}",
+                "{\"xx\":null}", "{\"xx\":7}");
+        assertEquivalent("{\"type\":\"object\",\"additionalProperties\":{\"type\":\"array\","
+                        + "\"items\":{\"type\":\"integer\",\"minimum\":2}}}",
+                "{}", "{\"first\":[2,3]}", "{\"first\":[1]}", "{\"first\":[2.5]}");
+    }
 }

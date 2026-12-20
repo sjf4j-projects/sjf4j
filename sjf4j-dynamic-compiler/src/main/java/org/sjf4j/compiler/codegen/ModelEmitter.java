@@ -38,6 +38,7 @@ final class ModelEmitter {
             case NUMBER: return "java.lang.Number";
             case ANY: return "java.lang.Object";
             case LIST: return "java.util.List<" + type(plan.item) + ">";
+            case MAP: return "java.util.Map<java.lang.String," + type(plan.item) + ">";
             case POJO:
             case JOJO:
                 return object(plan);

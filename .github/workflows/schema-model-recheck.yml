@@ -1,4 +1,4 @@
-name: Schema Model M3.2 Guarded Projection Recheck
+name: Schema Model M4 Homogeneous Map Recheck
 on:
   pull_request:
     branches: [main]
@@ -22,20 +22,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Run quick benchmark
         run: bash scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
-      - name: Checkout M3.1 control on the same runner
+      - name: Checkout M3.2 control on the same runner
         uses: actions/checkout@v4
         with:
-          ref: d1347a0864e3b07192c1d820ba7923c71650a3d8
-          path: m31-control
-      - name: Run M3.1 quick control
-        run: bash m31-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
+          ref: 3f069dfe4d55e1c36d67b4a2797f361c69dea75d
+          path: m32-control
+      - name: Run M3.2 quick control
+        run: bash m32-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schema-model-m32-${{ matrix.dataset }}
+          name: schema-model-m4-${{ matrix.dataset }}
           path: |
             build/performance/schema-model/
-            m31-control/build/performance/schema-model/
+            m32-control/build/performance/schema-model/
           if-no-files-found: warn
           retention-days: 30
   official:
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: official-model-m32-${{ matrix.test }}
+          name: official-model-m4-${{ matrix.test }}
           path: |
             sjf4j-testbench/build/reports/officialModel/
             sjf4j-testbench/build/test-results/officialModelTest/

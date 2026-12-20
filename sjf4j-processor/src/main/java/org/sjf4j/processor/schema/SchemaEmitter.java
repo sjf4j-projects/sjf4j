@@ -346,7 +346,7 @@ final class SchemaEmitter {
             // propertyNames is an independent assertion over each key string.
             // No property value is read, and no name is marked as covered.
             String keySet = adapter != null ? adapter + ".keySetInObject(" + variable + ")"
-                    : check.jsonObject ? variable + ".keySet()"
+                    : (check.jsonObject || check.typedMap) ? variable + ".keySet()"
                     : "org.sjf4j.Nodes.keySetInObject(" + variable + ")";
             if (check.propertyNamesCheck != null
                     && check.propertyNamesCheck.kind != SchemaCheck.Kind.PASS) {
@@ -388,7 +388,7 @@ final class SchemaEmitter {
                 for (SchemaCheck.DependentSchema dependency : check.dependentSchemas) {
                     List<String> nested = new ArrayList<String>();
                     emitValue(nested, dependency.check,
-                            (adapter == null ? check.elementValue : owner).nonNull(), variable,
+                            (adapter == null ? SchemaValue.dynamic() : owner).nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
                     branches.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, missing, literal(dependency.trigger))) + ") {");
@@ -447,10 +447,10 @@ final class SchemaEmitter {
                     statements.add("        " + covered + " = true;");
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
                         String element = locals.newName("element");
-                        if (adapter == null) {
+                        if (adapter == null && !check.typedMap) {
                             rawKinds.put(element, locals.newName(element + "Kind"));
                         }
-                        emitObjectRead(statements, "        ", adapter, owner, variable, key, element);
+                        emitObjectRead(statements, "        ", check, adapter, owner, variable, key, element);
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         List<String> children = new ArrayList<String>();
@@ -468,10 +468,10 @@ final class SchemaEmitter {
                         && check.additionalPropertiesCheck.kind != SchemaCheck.Kind.PASS) {
                     String element = locals.newName("additional");
                     statements.add("    if (!" + covered + ") {");
-                    if (adapter == null) {
+                    if (adapter == null && !check.typedMap) {
                         rawKinds.put(element, locals.newName(element + "Kind"));
                     }
-                    emitObjectRead(statements, "        ", adapter, owner, variable, key, element);
+                    emitObjectRead(statements, "        ", check, adapter, owner, variable, key, element);
                     InstancePath previousPath = instancePath;
                     instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                     List<String> children = new ArrayList<String>();
@@ -489,7 +489,7 @@ final class SchemaEmitter {
         for (SchemaCheck.PropertyCheck property : check.properties) {
             String cached = projectedValues.get(property.name);
             String local = cached == null ? locals.newName(property.name) : cached;
-            boolean rawRead = property.staticAccess == null && adapter == null;
+            boolean rawRead = property.staticAccess == null && adapter == null && !check.typedMap;
             if (rawRead) rawKinds.put(local, locals.newName(local + "Kind"));
             List<String> lines = new ArrayList<String>();
             InstancePath parentPath = instancePath;
@@ -515,7 +515,7 @@ final class SchemaEmitter {
             if (reads && rawRead) {
                 // ValueRaw already resolves physical presence. Snapshot the
                 // node and kind before nested assertions reuse the Access.
-                emitObjectRead(statements, "", adapter, owner, variable, key, local);
+                emitObjectRead(statements, "", check, adapter, owner, variable, key, local);
             }
             if (conditional) {
                 String present = presence.get(property.name);
@@ -531,9 +531,11 @@ final class SchemaEmitter {
                 String read = property.staticAccess != null
                         ? (projectedValues.containsKey(property.name) ? projectedValues.get(property.name)
                             : NodeReadEmitter.property(property.staticAccess, variable))
+                        : check.typedMap ? variable + ".get(" + key + ")"
                         : NodeReadEmitter.externalName(adapter, variable, key);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
+                        : check.typedMap ? check.elementValue.type.toString()
                         : adapter != null ? owner.childType.toString()
                         : property.value.localType();
                 statements.add((conditional ? "    " : "") + localType + " " + local + " = " + read + ";");
@@ -577,7 +579,7 @@ final class SchemaEmitter {
 
     private static String objectSize(SchemaCheck.ObjectCheck check, String adapter, String variable) {
         if (adapter != null) return adapter + ".sizeInObject(" + variable + ")";
-        if (check.jsonObject) return variable + ".size()";
+        if (check.jsonObject || check.typedMap) return variable + ".size()";
         return check.dynamic ? "org.sjf4j.node.NodeWalker.sizeInObject(" + variable + ")"
                 : Integer.toString(check.staticPropertyCount);
     }
@@ -609,12 +611,17 @@ final class SchemaEmitter {
     private static String objectContains(SchemaCheck.ObjectCheck check, String adapter,
                                          String variable, String key) {
         if (adapter != null) return adapter + ".containsInObject(" + variable + ", " + key + ")";
-        if (check.jsonObject) return variable + ".containsKey(" + key + ")";
+        if (check.jsonObject || check.typedMap) return variable + ".containsKey(" + key + ")";
         return "org.sjf4j.node.NodeWalker.containsInObject(" + variable + ", " + key + ")";
     }
 
-    private void emitObjectRead(List<String> lines, String indent, String adapter,
+    private void emitObjectRead(List<String> lines, String indent, SchemaCheck.ObjectCheck check, String adapter,
                                 SchemaValue owner, String variable, String key, String local) {
+        if (check.typedMap) {
+            lines.add(indent + check.elementValue.type + " " + local + " = "
+                    + variable + ".get(" + key + ");");
+            return;
+        }
         if (adapter != null) {
             lines.add(indent + owner.childType + " " + local + " = "
                     + NodeReadEmitter.externalName(adapter, variable, key) + ";");
@@ -1154,6 +1161,7 @@ final class SchemaEmitter {
                 copy.nullablePresence.putAll(object.nullablePresence);
                 copy.dynamicProjection = object.dynamicProjection;
                 copy.dynamicOnlyAdditional = object.dynamicOnlyAdditional;
+                copy.typedMap = object.typedMap;
                 copy.declaredNames.addAll(object.declaredNames);
                 return copy;
             }
