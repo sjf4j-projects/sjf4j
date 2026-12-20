@@ -173,7 +173,7 @@ class CompiledValidatorContractProcessorTest {
                 Map.of("fixture/Check.java", source), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String code = result.generatedSource("fixture/Check_Impl.java");
-        assertTrue(code.contains("org.sjf4j.InternalAccess.dynamicMembers("), code);
+        assertTrue(code.contains("InternalAccess.dynamicMembers("), code);
         assertFalse(code.contains("value.keySet()"), code);
         var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
@@ -226,7 +226,7 @@ class CompiledValidatorContractProcessorTest {
                     Map.of("fixture/Check.java", source), CodegenProcessor.class);
             assertTrue(result.success, result.diagnostics());
             String code = result.generatedSource("fixture/Check_Impl.java");
-            assertFalse(code.contains("org.sjf4j.InternalAccess.dynamicMembers("), code);
+            assertFalse(code.contains("InternalAccess.dynamicMembers("), code);
             assertTrue(code.contains(".keySet()"), code);
             var plan = org.sjf4j.schema.JsonSchema.fromJson(schemas[i]).formulate();
             try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
