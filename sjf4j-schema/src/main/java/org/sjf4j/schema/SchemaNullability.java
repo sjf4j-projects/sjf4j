@@ -416,13 +416,13 @@ public final class SchemaNullability {
                         if (pattern == selected) found = true;
                         else {
                             Scope sibling = Scope.of(pattern);
-                            if (sibling != NONE && !sibling.equals(chosen)) return Scope.UNKNOWN;
+                            if (sibling != Scope.NONE && !sibling.equals(chosen)) return Scope.UNKNOWN;
                         }
                     }
                     if (found) {
                         for (Map.Entry<String, SchemaPlan> entry : p.properties().entrySet()) {
                             Scope named = Scope.of(entry.getValue());
-                            if (named == NONE || named.equals(chosen)) continue;
+                            if (named == Scope.NONE || named.equals(chosen)) continue;
                             for (int i = 0; i < p.patternPlans.length; i++)
                                 if (p.patternPlans[i] == selected && p.patterns[i].find(entry.getKey()))
                                     return Scope.UNKNOWN;
