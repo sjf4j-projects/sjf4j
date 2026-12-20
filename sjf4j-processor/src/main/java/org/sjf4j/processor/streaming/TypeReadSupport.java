@@ -85,10 +85,10 @@ public final class TypeReadSupport {
         }
         out.line("default:");
         out.indent();
-        if (!allowUnknownProperties && (subtype.kind() != TypePlan.Kind.JOJO || !subtype.readDynamic())) {
-            emitUnknownPropertyCheck(out, subtype, "prefixNames[prefixIndex]");
+        if (allowUnknownProperties || (subtype.kind() == TypePlan.Kind.JOJO && subtype.readDynamic())
+                || emitUnknownPropertyCheck(out, subtype, "prefixNames[prefixIndex]")) {
+            out.line("break;");
         }
-        out.line("break;");
         out.dedent();
         out.endBlock();
         out.endBlock();
@@ -99,16 +99,17 @@ public final class TypeReadSupport {
                 + JavaWriter.stringLiteral("null property '" + property.name() + "'") + ");";
     }
 
-    /** Emits the check only for unmapped names; deliberately ignored declarations stay ignored. */
-    public static void emitUnknownPropertyCheck(JavaWriter out, TypePlan value, String name) {
+    /** Emits rejection for unmapped names, returning whether ignored names can fall through. */
+    public static boolean emitUnknownPropertyCheck(JavaWriter out, TypePlan value, String name) {
         StringBuilder condition = new StringBuilder();
         for (String ignored : value.ignoredNames()) {
             if (condition.length() != 0) condition.append(" && ");
             condition.append("!").append(JavaWriter.stringLiteral(ignored)).append(".equals(").append(name).append(")");
         }
         if (condition.length() != 0) out.beginBlock("if (" + condition + ")");
-        out.line("org.sjf4j.binding.StreamingIO.rejectUnknownProperty(" + name + ");");
+        out.line("throw new org.sjf4j.exception.BindingException(\"unknown property '\" + " + name + " + \"'\");");
         if (condition.length() != 0) out.endBlock();
+        return condition.length() != 0;
     }
 
     public void emitDuplicateOneOfCheck(JavaWriter out, String discriminator, String name) {

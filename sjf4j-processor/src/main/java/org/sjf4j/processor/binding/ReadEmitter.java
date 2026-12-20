@@ -555,7 +555,7 @@ final class ReadEmitter {
                     cursor.nativeOnly() ? nativeMatcherFieldName(value) : null,
                     () -> {
                         emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
-                        emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
+                        return emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
                     });
             emitMatchedPojoProperty(out, value, cursor, true, consumedDiscriminator);
         } else {
@@ -581,8 +581,7 @@ final class ReadEmitter {
             cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
             out.beginBlock("if (nameIndex < 0)");
             emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
-            emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
-            out.line("continue;");
+            if (emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor)) out.line("continue;");
             out.endBlock();
             emitMatchedPojoProperty(out, value, cursor, false, null);
         } else {
@@ -598,8 +597,7 @@ final class ReadEmitter {
                 + value.type() + " value) throws java.io.IOException");
         cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
         out.beginBlock("if (nameIndex < 0)");
-        emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
-        out.line("return;");
+        if (emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor)) out.line("return;");
         out.endBlock();
         emitMatchedPojoProperty(out, value, cursor, false, null);
         out.endBlock();
@@ -676,8 +674,7 @@ final class ReadEmitter {
             cursor.emitUnexpectedName(out);
         } else {
             emitDuplicateOneOfCheck(out, consumedDiscriminator, cursor.currentName("parser"));
-            emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor);
-            out.line("break;");
+            if (emitUnknownObjectProperty(out, value, cursor.currentName("parser"), cursor)) out.line("break;");
         }
         out.dedent();
 
@@ -710,8 +707,7 @@ final class ReadEmitter {
         out.line("default:");
         out.indent();
         emitDuplicateOneOfCheck(out, consumedDiscriminator, "name");
-        emitUnknownObjectProperty(out, value, "name", cursor);
-        out.line("break;");
+        if (emitUnknownObjectProperty(out, value, "name", cursor)) out.line("break;");
         out.dedent();
 
         out.endBlock();
@@ -722,12 +718,12 @@ final class ReadEmitter {
     }
 
     /** Only JOJO unknown members are dynamic; read-only declared names remain ignored. */
-    private void emitUnknownObjectProperty(JavaWriter out, TypePlan value, String nameExpression,
+    private boolean emitUnknownObjectProperty(JavaWriter out, TypePlan value, String nameExpression,
                                            NativeReadOperations cursor) {
         if (value.kind() != TypePlan.Kind.JOJO || !value.readDynamic()) {
-            if (!allowUnknownProperties) TypeReadSupport.emitUnknownPropertyCheck(out, value, nameExpression);
+            if (!allowUnknownProperties && !TypeReadSupport.emitUnknownPropertyCheck(out, value, nameExpression)) return false;
             cursor.emitSkip(out, "parser");
-            return;
+            return true;
         }
         out.line("String unknownName = " + nameExpression + ";");
         if (!value.ignoredNames().isEmpty()) {
@@ -750,6 +746,7 @@ final class ReadEmitter {
                 : cursor.readRaw("parser", readConfig());
         out.line("dynamic.put(unknownName, " + raw + ");");
         if (!value.ignoredNames().isEmpty()) out.endBlock();
+        return true;
     }
 
     void prepareHelperNames(TypePlan value) {
@@ -771,10 +768,7 @@ final class ReadEmitter {
     private void emitPropertyReadExpression(JavaWriter out, TypeProperty property,
                                     String owner, String expression, NativeReadOperations cursor) {
         if (!allowNullProperties) {
-            // Native Jackson declares a token local; isolate each property's probe.
-            out.beginBlock("");
-            cursor.emitNullCheck(out, TypeReadSupport.nullPropertyFailure(property));
-            out.endBlock();
+            cursor.emitPropertyNullCheck(out, TypeReadSupport.nullPropertyFailure(property));
         }
         support.emitPropertyReadExpression(out, property, owner, expression);
     }

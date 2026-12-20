@@ -12,6 +12,7 @@ import org.sjf4j.processor.code.JavaWriter;
 
 import java.util.List;
 import java.util.function.IntConsumer;
+import java.util.function.BooleanSupplier;
 
 /**
  * Binding-only Native code generation strategies, including optimized wrapper reads.
@@ -177,6 +178,11 @@ public abstract class NativeReadOperations {
         return parser + ".readIfNull()";
     }
 
+    /** Tests a selected object property for null before reading its value. */
+    protected void emitPropertyNullCheck(JavaWriter out, String onNull) {
+        emitNullCheck(out, onNull);
+    }
+
     /** Tests a pending value for null, emitting the consumer's null branch. */
     protected void emitNullCheck(JavaWriter out, String onNull) {
         out.beginBlock("if (" + readIfNull("parser") + ")");
@@ -221,7 +227,7 @@ public abstract class NativeReadOperations {
 
     /** Starts a matched object loop on the selected cursor. */
     protected void emitMatchedNameLoopStart(JavaWriter out, String matcher, String nativeMatcher,
-                                         Runnable unknownName) {
+                                         BooleanSupplier unknownName) {
         boolean expected = usesExpectedNameMatch();
         out.line("int nameIndex;");
         if (expected) out.line("int expectedNameIndex = 0;");

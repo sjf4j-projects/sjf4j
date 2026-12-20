@@ -189,7 +189,8 @@ public final class OneOfIO {
                     expectedIndex = index + 1;
                     int argIdx = pi.creatorMatchArgs[index];
                     if (argIdx >= 0) {
-                        if (!config.allowNullProperties) StreamingIO.checkPropertyNull(parser, matcher.name(index));
+                        if (!config.allowNullProperties && parser.peek() == JsonType.NULL)
+                            throw new BindingException("null property '" + matcher.name(index) + "'");
                         ValueInfo codec = ci.argValueCodecs[argIdx];
                         Object value;
                         if (ci.argOneOfInfos[argIdx] != null) {
@@ -216,7 +217,8 @@ public final class OneOfIO {
 
                     PropertyInfo fi = pi.creatorMatchProperties[index];
                     if (fi != null && fi.parser != null) {
-                        if (!config.allowNullProperties) StreamingIO.checkPropertyNull(parser, matcher.name(index));
+                        if (!config.allowNullProperties && parser.peek() == JsonType.NULL)
+                            throw new BindingException("null property '" + matcher.name(index) + "'");
                         if (state.isCreated()) {
                             fi.parser.parse(parser, state.pojo(), targetClazz, targetClazz, config);
                         } else {
@@ -232,7 +234,7 @@ public final class OneOfIO {
                 } else if (pi.isJojo && pi.readDynamic) {
                     state.acceptDynamic(parser.currentName(), parser.readRaw(config));
                 } else {
-                    if (!config.allowUnknownProperties) StreamingIO.rejectUnknownProperty(parser.currentName());
+                    if (!config.allowUnknownProperties) throw new BindingException("unknown property '" + parser.currentName() + "'");
                     parser.skip();
                 }
             }
@@ -253,7 +255,8 @@ public final class OneOfIO {
             }
 
             if (index >= 0) {
-                if (!config.allowNullProperties) StreamingIO.checkPropertyNull(parser, matcher.name(index));
+                if (!config.allowNullProperties && parser.peek() == JsonType.NULL)
+                    throw new BindingException("null property '" + matcher.name(index) + "'");
                 pi.propertyParsers[index].parse(parser, state.pojo(), targetClazz, targetClazz, config);
                 expectedIndex = index + 1;
             } else if (pi.isJojo && pi.readDynamic) {
@@ -265,7 +268,7 @@ public final class OneOfIO {
                 }
             } else {
                 if (!config.allowUnknownProperties && !pi.propertyLookup.containsKey(parser.currentName()))
-                    StreamingIO.rejectUnknownProperty(parser.currentName());
+                    throw new BindingException("unknown property '" + parser.currentName() + "'");
                 parser.skip();
             }
         }
@@ -367,7 +370,7 @@ public final class OneOfIO {
         if (pi.isJojo && pi.readDynamic) {
             state.acceptDynamic(key, rawValue);
         } else if (!discriminator && !config.allowUnknownProperties) {
-            StreamingIO.rejectUnknownProperty(key);
+            throw new BindingException("unknown property '" + key + "'");
         }
     }
 

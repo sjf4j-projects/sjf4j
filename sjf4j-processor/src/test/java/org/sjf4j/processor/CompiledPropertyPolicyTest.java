@@ -42,7 +42,7 @@ class CompiledPropertyPolicyTest {
             NavigatorTestCompiler.Result compiled = NavigatorTestCompiler.compile(sources, CodegenProcessor.class);
             assertTrue(compiled.success, backend + ": " + compiled.diagnostics());
             String ordinary = compiled.generatedSource("fixture/Permissive_Impl.java");
-            assertFalse(ordinary.contains("rejectUnknownProperty("), ordinary);
+            assertFalse(ordinary.contains("unknown property '"), ordinary);
             assertFalse(ordinary.contains("null property '"), ordinary);
             try (URLClassLoader loader = compiled.classLoader(getClass().getClassLoader())) {
                 for (String implementation : new String[]{"NATIVE_FIRST", "PORTABLE"}) {
