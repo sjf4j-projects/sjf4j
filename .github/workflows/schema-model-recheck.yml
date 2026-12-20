@@ -1,4 +1,4 @@
-name: Schema Model M4.2 Extension Projection Recheck
+name: Schema Model M4.3 Local Validator Fallback Recheck
 on:
   pull_request:
     branches: [main]
@@ -22,20 +22,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Run quick benchmark
         run: bash scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
-      - name: Checkout M4 control on the same runner
+      - name: Audit generated validator
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          path = pathlib.Path("build/performance/schema-model/${{ matrix.dataset }}/generated/org/sjf4j/compiler/model/generated/Check_Impl.java")
+          source = path.read_text()
+          print("Generated Check_Impl.java lines:", len(source.splitlines()))
+          print("Whole-root runtime fallback:", ".ROOT.isValid(" in source)
+          print("Direct generated model field accesses:", len(re.findall(r"\.p\d+\b", source)))
+          print("Local runtime subplan calls:", len(re.findall(r"SUBPLAN_\d+\.isValid\(|SchemaSupport\.isValid\(", source)))
+          for reason in sorted(set(line.strip() for line in source.splitlines() if "// Runtime " in line)):
+              print(reason)
+          PY
+      - name: Checkout M4.2 control on the same runner
         uses: actions/checkout@v4
         with:
-          ref: 35c428a502bd44f9df54330d5f8a33c1f7e91851
-          path: m4-control
-      - name: Run M4 quick control
-        run: bash m4-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
+          ref: 9bfea434cb53e2ba7a2e750efe4735031a587428
+          path: m42-control
+      - name: Run M4.2 quick control
+        run: bash m42-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schema-model-m42-${{ matrix.dataset }}
+          name: schema-model-m43-${{ matrix.dataset }}
           path: |
             build/performance/schema-model/
-            m4-control/build/performance/schema-model/
+            m42-control/build/performance/schema-model/
           if-no-files-found: warn
           retention-days: 30
   official:
@@ -61,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: official-model-m42-${{ matrix.test }}
+          name: official-model-m43-${{ matrix.test }}
           path: |
             sjf4j-testbench/build/reports/officialModel/
             sjf4j-testbench/build/test-results/officialModelTest/

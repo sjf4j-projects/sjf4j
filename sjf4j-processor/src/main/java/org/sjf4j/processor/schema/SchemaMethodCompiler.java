@@ -119,7 +119,7 @@ final class SchemaMethodCompiler {
             if (serializedInput && hasParserOverload && !isResult) {
                 return new MethodPlan(MethodPlan.Kind.ADAPTER, method, resultName, inputBackend, null, false,
                         null, value, strictParam, parameterDeclaration, isBoolean, isVoid, null, null,
-                        Collections.emptyList(), Collections.emptyList());
+                        Collections.emptyList(), Collections.emptyList(), null);
             }
             fail(generated, method, "missing @ValidJsonSchema on method, parameter or parameter type");
             return null;
@@ -217,7 +217,7 @@ final class SchemaMethodCompiler {
                 kind == MethodPlan.Kind.COMPILED && !input ? SchemaValue.of(context, parameterType) : null, value, strictParam,
                 parameterDeclaration, isBoolean, isVoid, booleanLiteral,
                 bound == null ? null : bound.snapshot.selectedUri.split("#", 2)[0],
-                plans, directBindings);
+                plans, directBindings, fallbackReason);
     }
 
     static final class MethodPlan {
@@ -239,12 +239,13 @@ final class SchemaMethodCompiler {
         final String falseSchemaUri;
         final List<SchemaFallbackEmitter.Plan> bindings;
         final List<SchemaCheck> checks;
+        final String fallbackReason;
 
         MethodPlan(Kind kind, ExecutableElement method, String resultName,
                    BackendDescriptor backend, InputSchemaPlan streaming, boolean streamingParser, SchemaValue subject,
                    String value, String strictParam, String parameterDeclaration, boolean isBoolean,
                    boolean isVoid, String literal, String falseSchemaUri,
-                   List<SchemaFallbackEmitter.Plan> bindings, List<SchemaCheck> checks) {
+                   List<SchemaFallbackEmitter.Plan> bindings, List<SchemaCheck> checks, String fallbackReason) {
             this.kind = kind;
             this.backend = backend;
             this.streaming = streaming;
@@ -261,6 +262,7 @@ final class SchemaMethodCompiler {
             this.falseSchemaUri = falseSchemaUri;
             this.bindings = Collections.unmodifiableList(new ArrayList<SchemaFallbackEmitter.Plan>(bindings));
             this.checks = Collections.unmodifiableList(new ArrayList<SchemaCheck>(checks));
+            this.fallbackReason = fallbackReason;
         }
     }
 

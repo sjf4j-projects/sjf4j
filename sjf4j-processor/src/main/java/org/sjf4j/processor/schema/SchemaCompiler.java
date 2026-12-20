@@ -155,11 +155,38 @@ final class SchemaCompiler {
 
     private SchemaCheck compileAt(SchemaPlan plan, SchemaValue value, int depth, SchemaNullability.Scope next) {
         SchemaNullability.Scope previous = projectionScope;
+        boolean previousUnsupported = projectionUnsupported;
+        String previousReason = fallbackReason;
+        int previousExternalFallbacks = externalFallbacks;
         projectionScope = next;
+        projectionUnsupported = false;
         try {
-            return compileValue(plan, value, depth);
+            SchemaCheck check = compileValue(plan, value, depth);
+            if ((projectionUnsupported || check == null || check.hasFallback())
+                    && !input && reuseReferences && localCoverageFallback
+                    && value.externalAdapter == null && externalFallbacks == previousExternalFallbacks
+                    && next != null && !next.isUnknown()
+                    && next.equals(SchemaNullability.Scope.of(plan))) {
+                // Re-enter the local schema with the same unconditional
+                // projection and dynamic resource scope as the enclosing
+                // validator. The entire child is evaluated by Runtime, not
+                // just the assertion whose projection could not be compiled.
+                String reason = fallbackReason;
+                String entered = enterScope(plan);
+                try {
+                    SchemaCheck local = runtimeSubtree(plan.schemaUri().toString(),
+                            schemaDiagnostic(plan.schemaUri().toString(), "subschema"), reason);
+                    projectionUnsupported = false;
+                    fallbackReason = previousReason;
+                    return local;
+                } finally {
+                    leaveScope(entered);
+                }
+            }
+            return check;
         } finally {
             projectionScope = previous;
+            projectionUnsupported |= previousUnsupported;
         }
     }
 
@@ -356,11 +383,8 @@ final class SchemaCompiler {
                 // coverage proof rejects any unproved same-instance coverage.
                 // Dynamic references require the original outer scope.
                 if (localCoverageFallback && depth != 0) {
-                    List<String> outerScope = new ArrayList<>();
-                    if (scope.size() > 1) {
-                        for (SchemaPlan scoped : scope.values()) outerScope.add(scoped.schemaUri().toString());
-                    }
-                    return new SchemaCheck.RuntimeCoverage(schemaUri, diagnostic(schemaUri, keyword), outerScope);
+                    return runtimeSubtree(schemaUri, diagnostic(schemaUri, keyword),
+                            "unproved evaluated-location coverage");
                 }
                 String parent = interfering == null ? enclosingKeyword(schemaUri) : interfering;
                 if (parent == null && activeReferences > 0) parent = "$ref";
@@ -441,6 +465,14 @@ final class SchemaCompiler {
         return checks.size() == 1 ? checks.get(0) : new SchemaCheck.AllCheck(checks);
     }
 
+    private SchemaCheck runtimeSubtree(String uri, SchemaCheck.Diagnostic diagnostic, String reason) {
+        List<String> outerScope = new ArrayList<>();
+        if (scope.size() > 1) {
+            for (SchemaPlan scoped : scope.values()) outerScope.add(scoped.schemaUri().toString());
+        }
+        return new SchemaCheck.RuntimeSubtree(uri, diagnostic, outerScope, reason);
+    }
+
     private SchemaCheck pruneObjectBranches(SchemaValue value, SchemaCheck siblings, SchemaCheck choice) {
         // Keep throwing diagnostics, custom regex evaluation and typed
         // projections on their original paths.
@@ -478,8 +510,11 @@ final class SchemaCompiler {
         if (reusable) {
             SchemaCheck completed = completedReferences.get(completedKey);
             if (completed != null) {
-                if (!completed.sharedReference && structuralReference(completed)) completed.sharedReference = true;
-                return completed;
+                if (!completed.hasFallback()) {
+                    if (!completed.sharedReference && structuralReference(completed)) completed.sharedReference = true;
+                    return completed;
+                }
+                completedReferences.remove(completedKey);
             }
         }
         if (!input && activeReferences >= MAX_SPECIALIZED_REFERENCES) {
@@ -503,7 +538,7 @@ final class SchemaCompiler {
             // Active recursion and completed boolean targets have separate lifetimes.
             boundReferences.remove(referenceKey);
         }
-        if (reference.target == null || reference.target.hasFallback()) return null;
+        if (projectionUnsupported || reference.target == null || reference.target.hasFallback()) return null;
         SchemaCheck result = reference.recursive ? reference : reference.target;
         if (reusable) completedReferences.put(completedKey, result);
         return result;

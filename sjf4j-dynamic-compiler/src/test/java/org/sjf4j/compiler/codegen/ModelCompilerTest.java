@@ -685,4 +685,38 @@ class ModelCompilerTest {
         assertEquivalent(schema, "{}", "{\"x-a\":true}", "{\"id\":\"ok\",\"x-a\":null}",
                 "{\"id\":\"x\",\"x-a\":1}", "{\"enabled\":false}", "{\"id\":\"ok\",\"unlisted\":true}");
     }
+
+    @Test
+    void ambiguousNestedProjectionRetainsCompiledSiblingFields(@org.junit.jupiter.api.io.TempDir java.nio.file.Path output)
+            throws Exception {
+        String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":2},"
+                + "\"child\":{\"type\":\"object\",\"properties\":{\"first\":{\"type\":\"object\","
+                + "\"properties\":{\"a\":{\"type\":\"string\"}}}},\"patternProperties\":{\"^first$\":"
+                + "{\"type\":\"object\",\"properties\":{\"b\":{\"type\":\"string\"}}}}}},"
+                + "\"required\":[\"name\",\"child\"],\"additionalProperties\":false}";
+        String pkg = "org.sjf4j.compiler.model.localfallback";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
+        String key = "sjf4j.compiler.sourceDir";
+        String previous = System.getProperty(key);
+        ClassLoader loader;
+        try {
+            System.setProperty(key, output.toString());
+            loader = JavaSourceCompiler.compile(unit.sources, unit.resources);
+        } finally {
+            if (previous == null) System.clearProperty(key);
+            else System.setProperty(key, previous);
+        }
+        String source = new String(java.nio.file.Files.readAllBytes(
+                output.resolve(pkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
+        assertFalse(source.contains(".ROOT.isValid("), source);
+        assertTrue(source.contains(".p0"), source);
+        assertTrue(source.contains("SUBPLAN_"), source);
+        DynamicStreamingValidator validator = unit.instantiate(loader, binder);
+        SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
+        for (String json : new String[]{"{\"name\":\"ok\",\"child\":{\"first\":{\"a\":\"a\",\"b\":\"b\"}}}",
+                "{\"name\":\"x\",\"child\":{}}", "{\"name\":\"ok\",\"child\":{\"first\":{\"a\":1}}}",
+                "{\"name\":\"ok\",\"child\":{\"first\":{\"b\":null}}}", "{\"name\":\"ok\",\"child\":{}}", "{}"})
+            assertEquals(raw.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+    }
 }

@@ -12,7 +12,7 @@ import java.util.Map;
  * fallback field names appear here. Source generation belongs to SchemaEmitter.
  */
 abstract class SchemaCheck {
-    enum Kind { ENCODED, UNWRAPPED, TYPE, SHAPE_GUARD, OBJECT, STRING, NUMBER, ARRAY, ONE_OF, GENERIC_ONE_OF, ALL_OF, ANY_OF, NOT, IF_THEN_ELSE, LITERAL, ALL, PASS, REJECT, REFERENCE, RUNTIME_COVERAGE, FALLBACK }
+    enum Kind { ENCODED, UNWRAPPED, TYPE, SHAPE_GUARD, OBJECT, STRING, NUMBER, ARRAY, ONE_OF, GENERIC_ONE_OF, ALL_OF, ANY_OF, NOT, IF_THEN_ELSE, LITERAL, ALL, PASS, REJECT, REFERENCE, RUNTIME_SUBTREE, FALLBACK }
 
     final Kind kind;
     final Diagnostic diagnostic;
@@ -284,16 +284,19 @@ abstract class SchemaCheck {
         Pass() { super(Kind.PASS); }
     }
 
-    /** Complete runtime coverage predicate at a materialized input boundary. */
-    static final class RuntimeCoverage extends SchemaCheck {
+    /** Complete runtime predicate at a materialized instance boundary. */
+    static final class RuntimeSubtree extends SchemaCheck {
         final String uri;
 
         final List<String> scope;
 
-        RuntimeCoverage(String uri, Diagnostic diagnostic, List<String> scope) {
-            super(Kind.RUNTIME_COVERAGE, diagnostic);
+        final String reason;
+
+        RuntimeSubtree(String uri, Diagnostic diagnostic, List<String> scope, String reason) {
+            super(Kind.RUNTIME_SUBTREE, diagnostic);
             this.uri = uri;
             this.scope = scope;
+            this.reason = reason;
         }
     }
 

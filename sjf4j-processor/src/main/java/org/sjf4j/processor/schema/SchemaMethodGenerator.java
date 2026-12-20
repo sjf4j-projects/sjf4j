@@ -144,6 +144,8 @@ final class SchemaMethodGenerator {
             out.line("@Override");
             out.beginBlock("public " + method.resultName + " " + method.method.getSimpleName()
                     + "(" + method.parameterDeclaration + ")");
+            if (method.kind == MethodPlan.Kind.RUNTIME && method.fallbackReason != null)
+                out.line("// Runtime fallback: " + SchemaEmitter.fallbackComment(method.fallbackReason));
             if (ownsParser) {
                 out.line("org.sjf4j.util.Asserts.notNull(_input, \"input\");");
                 out.beginBlock("try (org.sjf4j.binding.StreamingParser parser = this." + inputBinder + ".createParser(_input))");

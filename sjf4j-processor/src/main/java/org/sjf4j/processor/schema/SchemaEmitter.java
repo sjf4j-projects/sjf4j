@@ -732,6 +732,11 @@ final class SchemaEmitter {
         emitValueInline(lines, check, value, expression, planName, strictFormat, depth, onFailure);
     }
 
+    static String fallbackComment(String reason) {
+        // Avoid Unicode escapes and newlines in generated line comments.
+        return reason.replace('\\', '/').replace('\r', ' ').replace('\n', ' ');
+    }
+
     private static boolean sharedPredicateEligible(SchemaCheck check, SchemaValue value) {
         return check.sharedReference && value.shape == SchemaValue.Shape.DYNAMIC
                 && value.externalAdapter == null
@@ -824,8 +829,9 @@ final class SchemaEmitter {
                         + (rawKind == null ? "" : ", " + rawKind) + ", " + strictFormat
                         + ")) " + fail(onFailure, reference.diagnostic));
                 return;
-            case RUNTIME_COVERAGE: {
-                SchemaCheck.RuntimeCoverage local = (SchemaCheck.RuntimeCoverage) check;
+            case RUNTIME_SUBTREE: {
+                SchemaCheck.RuntimeSubtree local = (SchemaCheck.RuntimeSubtree) check;
+                if (local.reason != null) lines.add("// Runtime subtree: " + fallbackComment(local.reason));
                 String subplan = fallbackPlan.subplanReference(local.uri);
                 String scope = fallbackPlan.scopeReference(local.scope);
                 String suffix = scope == null ? "" : ", " + scope;
