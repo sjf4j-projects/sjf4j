@@ -1,4 +1,4 @@
-package org.sjf4j.compiler;
+package org.sjf4j.compiler.codegen;
 
 import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.Evaluator;
@@ -41,6 +41,12 @@ final class ModelPlanner {
     }
 
     private static ModelPlan array(SchemaPlan schema) {
+        Evaluator.ArrayEvaluator array = find(schema, Evaluator.ArrayEvaluator.class);
+        // Whole-value equality, uniqueness and additional item applicators
+        // may observe members that a typed descendant would project away.
+        if (hasWholeValueEquality(schema) || hasUnexpandedApplicators(schema)
+                || find(schema, Evaluator.ContainsEvaluator.class) != null
+                || (array != null && array.uniqueItems())) return ModelPlan.list(ModelPlan.ANY);
         Evaluator.ItemsEvaluator items = find(schema, Evaluator.ItemsEvaluator.class);
         if (items == null || items.itemsPlan() == null || items.prefixItemsPlans().length != 0)
             return ModelPlan.list(ModelPlan.ANY);
@@ -49,9 +55,12 @@ final class ModelPlanner {
 
     private static ModelPlan object(SchemaPlan schema) {
         Evaluator.PropertiesEvaluator properties = find(schema, Evaluator.PropertiesEvaluator.class);
-        if (properties == null) return ModelPlan.object(true, new LinkedHashMap<>());
-        boolean dynamic = !closed(properties.additionalPropertiesPlan())
-                || !properties.patternProperties().isEmpty() || hasUnexpandedApplicators(schema);
+        // Preserve the complete raw member set where independent evaluators
+        // can observe the whole object or descend under unexpanded constraints.
+        if (properties == null || hasWholeValueEquality(schema) || hasUnexpandedApplicators(schema))
+            return ModelPlan.object(true, new LinkedHashMap<>());
+        boolean patterned = !properties.patternProperties().isEmpty();
+        boolean dynamic = !closed(properties.additionalPropertiesPlan()) || patterned;
         Map<String, ModelPlan> declared = new LinkedHashMap<>();
         SchemaNullability.Projection projection = SchemaNullability.projection(schema);
         for (Map.Entry<String, SchemaPlan> entry : properties.properties().entrySet()) {
@@ -61,7 +70,12 @@ final class ModelPlanner {
                 dynamic = true;
                 continue;
             }
-            declared.put(entry.getKey(), plan(entry.getValue()));
+            ModelPlan member = plan(entry.getValue());
+            // A pattern can select the same named property under another schema.
+            // Until those scopes are merged, keep container values raw.
+            if (patterned && (member.kind == ModelPlan.Kind.POJO || member.kind == ModelPlan.Kind.JOJO
+                    || member.kind == ModelPlan.Kind.LIST)) member = ModelPlan.ANY;
+            declared.put(entry.getKey(), member);
         }
         return ModelPlan.object(dynamic, declared);
     }
@@ -71,6 +85,11 @@ final class ModelPlanner {
                 && !((BooleanSchema) additional.schema()).booleanValue();
     }
 
+    private static boolean hasWholeValueEquality(SchemaPlan schema) {
+        return find(schema, Evaluator.ConstEvaluator.class) != null
+                || find(schema, Evaluator.EnumEvaluator.class) != null;
+    }
+
     private static boolean hasUnexpandedApplicators(SchemaPlan schema) {
         for (Evaluator evaluator : schema.evaluators()) {
             if (evaluator instanceof Evaluator.RefEvaluator
@@ -78,6 +97,7 @@ final class ModelPlanner {
                     || evaluator instanceof Evaluator.AllOfEvaluator
                     || evaluator instanceof Evaluator.AnyOfEvaluator
                     || evaluator instanceof Evaluator.OneOfEvaluator
+                    || evaluator instanceof Evaluator.NotEvaluator
                     || evaluator instanceof Evaluator.IfThenElseEvaluator
                     || evaluator instanceof Evaluator.DependenciesEvaluator
                     || evaluator instanceof Evaluator.DependentSchemasEvaluator

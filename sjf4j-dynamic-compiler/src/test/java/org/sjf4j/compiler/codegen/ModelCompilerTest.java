@@ -1,0 +1,142 @@
+package org.sjf4j.compiler.codegen;
+
+import org.junit.jupiter.api.Test;
+import org.sjf4j.JsonObject;
+import org.sjf4j.NodeConfig;
+import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
+import org.sjf4j.binding.Binder;
+import org.sjf4j.binding.StreamingParser;
+import org.sjf4j.binding.simple.SimpleJsonBinder;
+import org.sjf4j.compiler.JavaSourceCompiler;
+import org.sjf4j.compiler.validator.DynamicStreamingValidator;
+import org.sjf4j.exception.BindingException;
+import org.sjf4j.schema.JsonSchema;
+import org.sjf4j.schema.SchemaPlan;
+
+import java.io.ByteArrayInputStream;
+import java.io.StringReader;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ModelCompilerTest {
+    private static final String SCHEMA = "{\"type\":\"object\",\"additionalProperties\":false,"
+            + "\"required\":[\"name\",\"count\",\"items\",\"open\"],\"properties\":{"
+            + "\"name\":{\"type\":\"string\",\"format\":\"email\"},"
+            + "\"count\":{\"type\":\"integer\",\"minimum\":9007199254740993},"
+            + "\"optional\":{\"type\":\"string\"},"
+            + "\"items\":{\"type\":\"array\",\"items\":{\"type\":\"boolean\"}},"
+            + "\"open\":{\"type\":\"object\",\"required\":[\"nullable\"],\"properties\":{"
+            + "\"label\":{\"type\":\"string\"},\"nullable\":{\"type\":[\"string\",\"null\"]}}}}}";
+
+    private static final String VALID = "{\"name\":\"a@example.com\",\"count\":9007199254740993.0,"
+            + "\"items\":[true,false],\"open\":{\"label\":\"ok\",\"nullable\":null,\"extra\":42}}";
+
+    @Test
+    void projectedReaderCreatesTheModelWithoutCoercion() throws Exception {
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        ModelEmitter emitter = new ModelEmitter(pkg, sources);
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(SCHEMA).formulate()),
+                emitter, pkg, sources);
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser(VALID)) {
+            parser.beginDocument();
+            Object value = read.invoke(null, parser);
+            parser.endDocument();
+            Class<?> type = loader.loadClass(root);
+            assertEquals(type, value.getClass());
+            assertFalse(value instanceof JsonObject);
+            assertEquals("a@example.com", type.getField("p0").get(value));
+            assertNull(type.getField("p2").get(value));
+            assertEquals(java.util.Arrays.asList(true, false), type.getField("p3").get(value));
+            JsonObject open = (JsonObject) type.getField("p4").get(value);
+            assertEquals("ok", open.getClass().getField("p0").get(open));
+            assertTrue(open.containsKey("nullable"));
+            assertNull(open.getNode("nullable"));
+            assertTrue(open.containsKey("extra"));
+        }
+    }
+
+    @Test
+    void matchesRawValidationAcrossTypesPresencePrecisionAndDuplicateKeys() {
+        SchemaPlan raw = JsonSchema.fromJson(SCHEMA).formulate();
+        String[] examples = {
+                VALID,
+                VALID.replace("\"name\":\"a@example.com\"", "\"name\":123"),
+                VALID.replace("\"name\":\"a@example.com\"", "\"name\":null"),
+                VALID.replace("\"name\":\"a@example.com\",", ""),
+                VALID.replace("\"name\":\"a@example.com\"", "\"name\":\"bad\""),
+                VALID.replace("9007199254740993.0", "\"9007199254740993.0\""),
+                VALID.replace("9007199254740993.0", "9007199254740992.999"),
+                VALID.replace("9007199254740993.0", "9007199254740993.1"),
+                VALID.replace("[true,false]", "[\"true\"]"),
+                VALID.replace("[true,false]", "[null]"),
+                VALID.replace("[true,false]", "false"),
+                VALID.replace("\"nullable\":null,", ""),
+                VALID.replace("\"nullable\":null", "\"nullable\":2"),
+                VALID.replace("\"nullable\":null", "\"nullable\":\"ok\""),
+                VALID.replace("\"label\":\"ok\"", "\"label\":null"),
+                VALID.replace("\"label\":\"ok\"", "\"label\":123"),
+                VALID.replace("\"name\":", "\"unknown\":1,\"name\":"),
+                VALID.replace("\"name\":", "\"optional\":null,\"name\":"),
+                VALID.replace("\"name\":", "\"name\":123,\"name\":"),
+                VALID.replace("\"name\":", "\"name\":null,\"name\":"),
+                VALID.replace("\"name\":\"a@example.com\"", "\"name\":\"a@example.com\",\"name\":123"),
+                "null", "[]", "true"
+        };
+        for (Binder<?, ?> binder : new Binder<?, ?>[]{new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS),
+                new Jackson2Binder(NodeConfig.EXACT_NUMBERS)}) {
+            DynamicStreamingValidator validator = ModelCompiler.compile(SCHEMA, binder);
+            for (String json : examples) {
+                Object node = binder.readNode(json, Object.class);
+                for (boolean strict : new boolean[]{false, true}) {
+                    boolean expected = raw.isValid(node, strict);
+                    assertEquals(expected, validator.isValid(json, strict), json);
+                    assertEquals(expected, validator.isValid(json.getBytes(StandardCharsets.UTF_8), strict), json);
+                }
+            }
+            assertTrue(validator.isValid(new StringReader(VALID)));
+            assertTrue(validator.isValid(new ByteArrayInputStream(VALID.getBytes(StandardCharsets.UTF_8))));
+            assertThrows(BindingException.class, () -> validator.isValid(VALID + " false"));
+        }
+    }
+
+    @Test
+    void supportsScalarAndListRootsWithoutCoercingValues() {
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        DynamicStreamingValidator scalar = ModelCompiler.compile("{\"type\":\"string\"}", binder);
+        assertTrue(scalar.isValid("\"123\""));
+        assertFalse(scalar.isValid("123"));
+        DynamicStreamingValidator list = ModelCompiler.compile("{\"type\":\"array\","
+                + "\"items\":{\"type\":\"number\"}}", binder);
+        assertTrue(list.isValid("[1,2.5]"));
+        assertFalse(list.isValid("[1,\"2.5\"]"));
+        assertFalse(list.isValid("[null]"));
+    }
+
+    @Test
+    void keepsContainerEqualityAndCrossApplicatorInputsRaw() {
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        String object = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{\"type\":\"string\"}}}";
+        String equality = object.substring(0, object.length() - 1) + ",\"const\":{}}";
+        DynamicStreamingValidator constant = ModelCompiler.compile(equality, binder);
+        assertTrue(constant.isValid("{}"));
+        assertFalse(constant.isValid("{\"a\":\"x\"}"));
+        DynamicStreamingValidator unique = ModelCompiler.compile("{\"type\":\"array\",\"uniqueItems\":true,"
+                + "\"items\":" + object + "}", binder);
+        assertTrue(unique.isValid("[{}, {\"a\":\"x\"}]"));
+        assertFalse(unique.isValid("[{}, {}]"));
+        DynamicStreamingValidator contains = ModelCompiler.compile("{\"type\":\"array\",\"contains\":{\"const\":{}},"
+                + "\"items\":" + object + "}", binder);
+        assertTrue(contains.isValid("[{}]"));
+        assertFalse(contains.isValid("[{\"a\":\"x\"}]"));
+    }
+}

@@ -1,4 +1,4 @@
-package org.sjf4j.compiler;
+package org.sjf4j.compiler.codegen;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;

@@ -1,5 +1,6 @@
-package org.sjf4j.compiler;
+package org.sjf4j.compiler.codegen;
 
+import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
@@ -10,9 +11,10 @@ import java.util.Map;
 final class ModelEmitter {
     private final String packageName;
     private final Map<String, String> sources;
+    private final Map<ModelPlan, String> types = new IdentityHashMap<>();
     private int nextId;
 
-    private ModelEmitter(String packageName, Map<String, String> sources) {
+    ModelEmitter(String packageName, Map<String, String> sources) {
         this.packageName = packageName;
         this.sources = sources;
     }
@@ -21,7 +23,15 @@ final class ModelEmitter {
         return new ModelEmitter(packageName, sources).type(plan);
     }
 
-    private String type(ModelPlan plan) {
+    String type(ModelPlan plan) {
+        String existing = types.get(plan);
+        if (existing != null) return existing;
+        String type = emitType(plan);
+        types.put(plan, type);
+        return type;
+    }
+
+    private String emitType(ModelPlan plan) {
         switch (plan.kind) {
             case STRING: return "java.lang.String";
             case BOOLEAN: return "java.lang.Boolean";
@@ -63,7 +73,7 @@ final class ModelEmitter {
     }
 
     // Property names are data, never Java identifiers or executable source.
-    private static void appendLiteral(StringBuilder source, String value) {
+    static void appendLiteral(StringBuilder source, String value) {
         source.append('"');
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);

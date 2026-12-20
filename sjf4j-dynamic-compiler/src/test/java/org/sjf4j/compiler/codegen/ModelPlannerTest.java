@@ -1,4 +1,4 @@
-package org.sjf4j.compiler;
+package org.sjf4j.compiler.codegen;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.schema.JsonSchema;
@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.sjf4j.compiler.ModelPlan.Kind.*;
+import static org.sjf4j.compiler.codegen.ModelPlan.Kind.*;
 
 class ModelPlannerTest {
     private static ModelPlan plan(String schema) {
@@ -86,5 +86,22 @@ class ModelPlannerTest {
                 + "\"properties\":{\"name\":{\"type\":\"string\"}},"
                 + "\"allOf\":[{\"required\":[\"name\"]}]}");
         assertEquals(JOJO, composite.kind);
+        assertTrue(composite.properties.isEmpty());
+    }
+
+    @Test
+    void leavesWholeValueEqualityAndUnexpandedContainerScopesRaw() {
+        String object = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{\"type\":\"string\"}}}";
+        String constant = object.substring(0, object.length() - 1) + ",\"const\":{}}";
+        ModelPlan equality = plan(constant);
+        assertEquals(JOJO, equality.kind);
+        assertTrue(equality.properties.isEmpty());
+        ModelPlan unique = plan("{\"type\":\"array\",\"uniqueItems\":true,\"items\":" + object + "}");
+        assertEquals(ANY, unique.item.kind);
+        ModelPlan contains = plan("{\"type\":\"array\",\"contains\":{\"const\":{}},\"items\":" + object + "}");
+        assertEquals(ANY, contains.item.kind);
+        ModelPlan pattern = plan("{\"type\":\"object\",\"properties\":{\"nested\":" + object + "},"
+                + "\"patternProperties\":{\"^nested$\":{\"const\":{}}}}");
+        assertEquals(ANY, pattern.properties.get("nested").kind);
     }
 }

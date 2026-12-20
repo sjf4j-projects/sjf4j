@@ -1,7 +1,8 @@
-package org.sjf4j.compiler;
+package org.sjf4j.compiler.codegen;
 
 import org.junit.jupiter.api.Test;
 import org.sjf4j.CompiledInstances;
+import org.sjf4j.compiler.JavaSourceCompiler;
 import org.sjf4j.JsonObject;
 import org.sjf4j.annotation.node.NodeProperty;
 import org.sjf4j.exception.BindingException;
