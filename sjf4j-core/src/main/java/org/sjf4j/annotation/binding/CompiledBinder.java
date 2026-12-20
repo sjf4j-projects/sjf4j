@@ -63,4 +63,10 @@ public @interface CompiledBinder {
     /** Preserve generic decimal and exponent literals as BigDecimal in all reads, including runtime fallback. */
     boolean exactNumbers() default false;
 
+    /** Allow unmapped input properties not retained as dynamic members. */
+    boolean allowUnknownProperties() default true;
+
+    /** Allow explicit null for declared input properties, independent of missing properties. */
+    boolean allowNullProperties() default true;
+
 }

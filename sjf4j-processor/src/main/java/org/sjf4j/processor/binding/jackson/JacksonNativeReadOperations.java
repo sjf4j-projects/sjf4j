@@ -8,6 +8,8 @@ import org.sjf4j.processor.type.Scalar;
 import org.sjf4j.JsonType;
 import org.sjf4j.processor.code.JavaWriter;
 
+import java.util.function.BooleanSupplier;
+
 /** Cursor operations for generated helpers that own a native Jackson parser. */
 public final class JacksonNativeReadOperations extends NativeReadOperations {
 
@@ -110,6 +112,13 @@ public final class JacksonNativeReadOperations extends NativeReadOperations {
         if (!insideArray) emitContainerStart(out, JsonType.ARRAY, onNull);
     }
 
+    @Override
+    protected void emitPropertyNullCheck(JavaWriter out, String onNull) {
+        out.beginBlock("if (parser.currentToken() == " + tokenType + ".VALUE_NULL)");
+        out.line(onNull);
+        out.endBlock();
+    }
+
     /** Establishes the current native value before the consumer's null branch. */
     @Override
     protected void emitNullCheck(JavaWriter out, String onNull) {
@@ -200,7 +209,7 @@ public final class JacksonNativeReadOperations extends NativeReadOperations {
     /** Begins a native name loop with a pending value, including alias resolution and unknown-name skip. */
     @Override
     protected void emitMatchedNameLoopStart(JavaWriter out, String logicalMatcher, String nativeMatcher,
-                                         Runnable unknownName) {
+                                         BooleanSupplier unknownName) {
         if (jackson2) {
             emitJackson2NameLoop(out, nativeMatcher, unknownName);
             return;
@@ -236,8 +245,7 @@ public final class JacksonNativeReadOperations extends NativeReadOperations {
         out.line("nameIndex = " + logicalMatcher + ".fallback(parser.currentName());");
         out.beginBlock("if (nameIndex < 0)");
         out.line("parser.nextToken();");
-        unknownName.run();
-        out.line("continue;");
+        if (unknownName.getAsBoolean()) out.line("continue;");
         out.endBlock();
         out.endBlock();
         // The pinned Jackson 3 API leaves the cursor on the property name.
@@ -291,7 +299,7 @@ public final class JacksonNativeReadOperations extends NativeReadOperations {
     }
 
     /** Uses Jackson 2's prepared expected name, with a fallback for all other names. */
-    private void emitJackson2NameLoop(JavaWriter out, String matcher, Runnable unknownName) {
+    private void emitJackson2NameLoop(JavaWriter out, String matcher, BooleanSupplier unknownName) {
         out.line("int expectedNameIndex = 0;");
         out.beginBlock("while (true)");
         out.line("int nameIndex;");
@@ -313,8 +321,7 @@ public final class JacksonNativeReadOperations extends NativeReadOperations {
         out.endBlock();
         out.line("parser.nextToken();");
         out.beginBlock("if (nameIndex < 0)");
-        unknownName.run();
-        out.line("continue;");
+        if (unknownName.getAsBoolean()) out.line("continue;");
         out.endBlock();
     }
 

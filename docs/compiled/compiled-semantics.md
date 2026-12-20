@@ -625,8 +625,16 @@ mapping strategy rather than inferring support from Binder's annotation model.
 
 ### CompiledBinder
 
-Compiled unit: value read/write. Backend/format, includeNulls and exactNumbers
-are selected by the annotation, not inferred from an injected backend binder.
+Compiled unit: value read/write. Backend/format, includeNulls, exactNumbers,
+allowUnknownProperties and allowNullProperties are selected by the annotation,
+not inferred from an injected backend binder.
+Both property read policies default to true. With allowUnknownProperties=false,
+unknown POJO members (or JOJO members with dynamic reads disabled) fail binding;
+known read-only members are ignored and enabled JOJO dynamic members are retained.
+With allowNullProperties=false, explicit JSON null for a declared writable member
+or Creator argument fails binding. Missing members, root null, array elements,
+Map entries and JOJO dynamic members are unaffected. The checks apply recursively
+in native, portable and runtime value reads; default generated reads omit them.
 Read and write use ordinary typed plans, not two general JSON engines.
 `TypeCompiler` constructs recursive `TypePlan` graphs for streaming reads and writes using the shared `TypeSystem`. `TypeNames` assigns helper names during compilation. Write capabilities are supplied as compile-time options; no backend operation object enters the type package. After recursive graphs are complete, `BindingCompiler` selects native read eligibility,
 codec guard members, write helper eligibility and the streaming-only whole-root

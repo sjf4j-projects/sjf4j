@@ -16,8 +16,10 @@ final class BindingEmitter {
     private boolean byteOrderFieldEmitted;
 
     BindingEmitter(CompilationContext context, BindingBackendPlan backend, TypeNames names,
-                   BindingCompiler compiler, boolean includeNulls, boolean exactNumbers) {
-        this.reads = new ReadEmitter(context, backend, names, compiler, exactNumbers);
+                   BindingCompiler compiler, boolean includeNulls, boolean exactNumbers,
+                   boolean allowUnknownProperties, boolean allowNullProperties, String readConfig) {
+        this.reads = new ReadEmitter(context, backend, names, compiler, exactNumbers,
+                allowUnknownProperties, allowNullProperties, readConfig);
         this.writes = new WriteEmitter(context, backend, names, compiler, includeNulls);
         this.helpers = new BindingHelperEmitter(context, reads, writes, names, compiler);
     }

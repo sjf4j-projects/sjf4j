@@ -786,8 +786,7 @@ public final class TypeCompiler {
                     ? property.write() : property.read();
 
             if (access == null) {
-                if (value.kind() == TypePlan.Kind.JOJO
-                        && value.direction() == TypePlan.Direction.READ_FROM) {
+                if (value.direction() == TypePlan.Direction.READ_FROM) {
                     ignored.add(property.name());
                     Collections.addAll(ignored, property.aliases());
                 }
@@ -1005,8 +1004,16 @@ public final class TypeCompiler {
         }
 
         int pending = 0;
+        List<String> ignored = new ArrayList<>();
         for (Property property : properties.values()) {
-            if (consumed.containsKey(property.name()) || property.write() == null) continue;
+            if (consumed.containsKey(property.name())) continue;
+            if (property.write() == null) {
+                if (!claimed.containsKey(property.name())) ignored.add(property.name());
+                for (String alias : property.aliases()) {
+                    if (!claimed.containsKey(alias)) ignored.add(alias);
+                }
+                continue;
+            }
             if (!checkBindingAccess(property, property.write(), value.type(),
                     value.direction(), method, generated)) return false;
             boolean memberOneOf = hasMemberOneOf(property.read()) || hasMemberOneOf(property.write());
@@ -1026,6 +1033,7 @@ public final class TypeCompiler {
 
         value.creator(creator);
         value.properties(compiled);
+        value.ignoredNames(ignored);
         return true;
     }
 

@@ -453,6 +453,8 @@ public final class StreamingIO {
         int index;
         while ((index = parser.nextNameMatch(matcher, expectedIndex)) != NameMatcher.OBJECT_END) {
             if (index >= 0) {
+                if (!config.allowNullProperties && parser.peek() == JsonType.NULL)
+                    throw new BindingException("null property '" + matcher.name(index) + "'");
                 propertyParsers[index].parse(parser, pojo, type, boxed, config);
                 expectedIndex = index + 1;
             } else if (retainDynamic) {
@@ -473,6 +475,8 @@ public final class StreamingIO {
                 }
                 dynamic.put(name, parser.readRaw(config));
             } else {
+                if (!config.allowUnknownProperties && !pojoInfo.propertyLookup.containsKey(parser.currentName()))
+                    throw new BindingException("unknown property '" + parser.currentName() + "'");
                 parser.skip();
             }
         }
@@ -512,6 +516,7 @@ public final class StreamingIO {
                         parentValue = value;
                     }
                 } else {
+                    if (!config.allowUnknownProperties) throw new BindingException("unknown property '" + parser.currentName() + "'");
                     parser.skip();
                 }
                 continue;
@@ -525,6 +530,8 @@ public final class StreamingIO {
              */
             int argIndex = pojoInfo.creatorMatchArgs[index];
             if (argIndex >= 0) {
+                if (!config.allowNullProperties && parser.peek() == JsonType.NULL)
+                    throw new BindingException("null property '" + name + "'");
                 Object value;
                 if (creator.argOneOfInfos[argIndex] != null) {
                     value = OneOfIO.readOneOf(parser, creator.argOneOfInfos[argIndex], config);
@@ -558,6 +565,8 @@ public final class StreamingIO {
             /*
              * Parent-scope OneOf property.
              */
+            if (!config.allowNullProperties && property.settable && parser.peek() == JsonType.NULL)
+                throw new BindingException("null property '" + name + "'");
             OneOfInfo oneOfInfo = property.oneOfInfo;
             if (oneOfInfo != null && oneOfInfo.scope == OneOf.Scope.PARENT) {
                 if (!oneOfInfo.discriminatorPath.isEmpty()) {

@@ -29,15 +29,27 @@ public final class PortableReadEmitter {
     private final CompilationContext context;
     private final TypeNames names;
     private final boolean exactNumbers;
+    private final boolean allowUnknownProperties;
+    private final boolean allowNullProperties;
+    private final String readConfig;
     private final TypeReadSupport support;
     private final StreamingMetadataEmitter metadata;
 
     public PortableReadEmitter(CompilationContext context, TypeNames names,
                                boolean exactNumbers) {
+        this(context, names, exactNumbers, true, true,
+                exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "org.sjf4j.NodeConfig.DEFAULT");
+    }
+
+    public PortableReadEmitter(CompilationContext context, TypeNames names, boolean exactNumbers,
+                               boolean allowUnknownProperties, boolean allowNullProperties, String readConfig) {
         this.context = context;
         this.names = names;
         this.exactNumbers = exactNumbers;
-        this.support = new TypeReadSupport(context, names, exactNumbers);
+        this.allowUnknownProperties = allowUnknownProperties;
+        this.allowNullProperties = allowNullProperties;
+        this.readConfig = readConfig;
+        this.support = new TypeReadSupport(context, names, allowUnknownProperties, allowNullProperties, readConfig);
         this.metadata = new StreamingMetadataEmitter(context, names);
     }
 
@@ -346,6 +358,11 @@ public final class PortableReadEmitter {
             out.line("case " + index++ + ":");
             out.indent();
             out.line("expectedNameIndex = " + index + ";");
+            if (!allowNullProperties) {
+                out.beginBlock("if (parser.readIfNull())");
+                out.line(TypeReadSupport.nullPropertyFailure(property));
+                out.endBlock();
+            }
             support.emitPropertyReadExpression(out, property, "value",
                     readExpression(property.value(), "parser"));
             out.line("break;");
@@ -354,17 +371,17 @@ public final class PortableReadEmitter {
         out.line("default:");
         out.indent();
         support.emitDuplicateOneOfCheck(out, consumedDiscriminator, "parser.currentName()");
-        emitUnknownObjectProperty(out, value, "parser.currentName()");
-        out.line("break;");
+        if (emitUnknownObjectProperty(out, value, "parser.currentName()")) out.line("break;");
         out.dedent();
         out.endBlock();
         out.endBlock();
     }
 
-    private void emitUnknownObjectProperty(JavaWriter out, TypePlan value, String nameExpression) {
+    private boolean emitUnknownObjectProperty(JavaWriter out, TypePlan value, String nameExpression) {
         if (value.kind() != TypePlan.Kind.JOJO || !value.readDynamic()) {
+            if (!allowUnknownProperties && !TypeReadSupport.emitUnknownPropertyCheck(out, value, nameExpression)) return false;
             out.line("parser.skip();");
-            return;
+            return true;
         }
         out.line("String unknownName = " + nameExpression + ";");
         if (!value.ignoredNames().isEmpty()) {
@@ -385,6 +402,7 @@ public final class PortableReadEmitter {
         out.endBlock();
         out.line("dynamic.put(unknownName, parser.readRaw(" + readConfig() + "));");
         if (!value.ignoredNames().isEmpty()) out.endBlock();
+        return true;
     }
 
     private void emitOptional(JavaWriter out, TypePlan value) {
@@ -540,6 +558,6 @@ public final class PortableReadEmitter {
     }
 
     private String readConfig() {
-        return exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "org.sjf4j.NodeConfig.DEFAULT";
+        return readConfig;
     }
 }
