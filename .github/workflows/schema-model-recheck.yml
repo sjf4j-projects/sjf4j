@@ -1,0 +1,38 @@
+name: Schema Model Quick (JDK 25)
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/schema-model-recheck.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [creek, ansible-meta-full, openapi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: de8323b2504018301669aef46dd4dcef99cde2a2
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Validate benchmark script
+        run: bash -n scripts/benchmark-schema-model.sh
+      - name: Run quick benchmark
+        run: bash scripts/benchmark-schema-model.sh quick "${{ matrix.dataset }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schema-model-quick-${{ matrix.dataset }}
+          path: build/performance/schema-model/
+          if-no-files-found: warn
+          retention-days: 30
