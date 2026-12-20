@@ -126,7 +126,8 @@ public class AnsibleMetaSchemaBenchmark {
                 JsonDocument document = JsonDocument.parse(bytes);
                 if (!runtime.isValid(map, false)
                         || !compiled.isValid(map) || !AnsibleMetaManualValidator.isValid(pojo)
-                        || !networknt.validate(tree, OutputFormat.BOOLEAN) || !corvus.isValid(document)) {
+                        || !networknt.validate(tree, OutputFormat.BOOLEAN) || !corvus.isValid(document)
+                        || !corvus.isValid(bytes)) {
                     throw new IllegalStateException("Invalid fixture #" + pojos.size());
                 }
                 AnsibleMetaTypedModel.Meta bound = binder.read(bytes);
@@ -258,6 +259,23 @@ public class AnsibleMetaSchemaBenchmark {
         boolean valid = true;
         for (AnsibleMetaTypedModel.Meta value : typedPojos)
             valid &= AnsibleMetaManualValidator.isValidTyped(value);
+        return valid;
+    }
+
+    /** Direct original-document validation, including Corvus parsing. */
+    @Benchmark
+    public boolean bytes_corvus() {
+        boolean valid = true;
+        for (byte[] bytes : bytesList) valid &= corvus.isValid(bytes);
+        return valid;
+    }
+
+    /** Parse a fresh Jackson tree and validate it with NetworkNT. */
+    @Benchmark
+    public boolean bytes_networknt() throws IOException {
+        boolean valid = true;
+        for (byte[] bytes : bytesList)
+            valid &= networknt.validate(JACKSON.readTree(bytes), OutputFormat.BOOLEAN);
         return valid;
     }
 

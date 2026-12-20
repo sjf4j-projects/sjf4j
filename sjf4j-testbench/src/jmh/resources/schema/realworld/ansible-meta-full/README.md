@@ -2,7 +2,7 @@
 
 Unmodified schema and corpus from [jsonschema-benchmark](https://github.com/sourcemeta-research/jsonschema-benchmark/tree/4e25ddef8a72527defc24eb939af0e2b5f362023/schemas/ansible-meta) (333 instances).
 
-`AnsibleMetaSchemaBenchmark` compares validation-only operations on prebuilt instances (manual POJO, manual and Compiled on the same typed JOJO, raw Map Compiled/Runtime, NetworkNT and Corvus) separately from the `bytes_*` operations, which include parsing/binding and validation. One operation processes the entire corpus.
+`AnsibleMetaSchemaBenchmark` compares validation-only operations on prebuilt instances (manual POJO, manual and Compiled on the same typed JOJO, raw Map Compiled/Runtime, NetworkNT and Corvus) separately from the `bytes_*` operations, which include parsing/binding and validation. `bytes_corvus` uses Corvus's direct byte validator and `bytes_networknt` parses a fresh Jackson tree for NetworkNT. These two paths validate original JSON; they do not construct a typed application model. One operation processes the entire corpus.
 
 The schema-derived `AnsibleMetaTypedModel` uses typed declared fields and JOJO dynamic members to retain open properties and unconstrained `cloud_platforms`. The typed validator is compiled with fallback disabled. Benchmark setup verifies every fixture against the original schema and checks JSON round-trip preservation. The manual model is the original Jackson-based projection, with explicit-null rejection on constrained fields.
 
