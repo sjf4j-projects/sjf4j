@@ -173,7 +173,7 @@ class CompiledValidatorContractProcessorTest {
                 Map.of("fixture/Check.java", source), CodegenProcessor.class);
         assertTrue(result.success, result.diagnostics());
         String code = result.generatedSource("fixture/Check_Impl.java");
-        assertTrue(code.contains(".dynamicMembers().keySet()"), code);
+        assertTrue(code.contains("org.sjf4j.InternalAccess.dynamicMembers("), code);
         assertFalse(code.contains("value.keySet()"), code);
         var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
         try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
@@ -184,12 +184,13 @@ class CompiledValidatorContractProcessorTest {
             var require = impl.getMethod("requireValid", model);
             for (String x : new String[]{null, "ok"}) {
                 for (String y : new String[]{null, "ok"}) {
-                    for (int extra = 0; extra < 3; extra++) {
+                    for (int extra = 0; extra < 4; extra++) {
                         org.sjf4j.JsonObject value = (org.sjf4j.JsonObject) model.getConstructor().newInstance();
                         model.getField("x").set(value, x);
                         model.getField("y").set(value, y);
-                        if (extra != 0) value.put("cloud", null);
+                        if (extra == 1 || extra == 2) value.put("cloud", null);
                         if (extra == 2) value.put("unexpected", null);
+                        if (extra == 3) org.sjf4j.InternalAccess.dynamicMembers(value, new java.util.LinkedHashMap<>());
                         boolean expected = extra != 2;
                         assertEquals(expected, plan.isValid(value));
                         assertEquals(expected, valid.invoke(check, value));
@@ -225,7 +226,7 @@ class CompiledValidatorContractProcessorTest {
                     Map.of("fixture/Check.java", source), CodegenProcessor.class);
             assertTrue(result.success, result.diagnostics());
             String code = result.generatedSource("fixture/Check_Impl.java");
-            assertFalse(code.contains(".dynamicMembers().keySet()"), code);
+            assertFalse(code.contains("org.sjf4j.InternalAccess.dynamicMembers("), code);
             assertTrue(code.contains(".keySet()"), code);
             var plan = org.sjf4j.schema.JsonSchema.fromJson(schemas[i]).formulate();
             try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {

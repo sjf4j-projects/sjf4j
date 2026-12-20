@@ -283,7 +283,7 @@ final class ObjectCompiler {
         result.dynamicOnlyAdditional = staticJojo && staticProjection && rejectAdditional
                 && patternChecks.isEmpty() && coveredNames.containsAll(javaProperties.keySet())
                 && javaProperties.values().stream().allMatch(property -> property.read() != null)
-                && inheritsJojoKeyViews(type);
+                && inheritsJojoKeySet(type);
         return result;
     }
 
@@ -431,15 +431,14 @@ final class ObjectCompiler {
                 && !hasHiddenNodeMembers(type);
     }
 
-    /** Only standard JsonObject key views admit the dynamic-members shortcut. */
-    private boolean inheritsJojoKeyViews(TypeMirror type) {
+    /** Only the standard JsonObject key view admits the dynamic-members shortcut. */
+    private boolean inheritsJojoKeySet(TypeMirror type) {
         for (TypeElement current = context.types.typeElement(type); current != null; ) {
             if (current.getQualifiedName().contentEquals("org.sjf4j.JsonObject")) return true;
             for (Element member : current.getEnclosedElements()) {
                 if (member instanceof ExecutableElement
                         && ((ExecutableElement) member).getParameters().isEmpty()
-                        && (member.getSimpleName().contentEquals("keySet")
-                            || member.getSimpleName().contentEquals("dynamicMembers"))) return false;
+                        && member.getSimpleName().contentEquals("keySet")) return false;
             }
             TypeMirror parent = current.getSuperclass();
             current = parent.getKind() == TypeKind.NONE ? null : context.types.typeElement(parent);

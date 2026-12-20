@@ -416,21 +416,27 @@ final class SchemaEmitter {
                 // A larger cardinality is exactly an additional member.
                 statements.add("if (" + count + " > " + check.allowedNames.size() + ") "
                         + fail(onFailure, check.additionalPropertiesDiagnostic));
+            } else if (check.dynamicOnlyAdditional) {
+                // This closed scope covers every declared key. Read internal
+                // storage once; an unallocated map has no additional members.
+                String dynamic = locals.newName("dynamic");
+                String key = locals.newName("key");
+                statements.add("java.util.Map<String, Object> " + dynamic
+                        + " = org.sjf4j.InternalAccess.dynamicMembers(" + variable + ");");
+                statements.add("if (" + dynamic + " != null) {");
+                statements.add("    for (String " + key + " : " + dynamic + ".keySet()) {");
+                statements.add("        if (!(" + allowedNamePredicate(check, key) + ")) "
+                        + fail(onFailure, check.additionalPropertiesDiagnostic));
+                statements.add("    }");
+                statements.add("}");
             } else if (check.additionalPropertiesFalse || check.additionalPropertiesCheck != null
                     || !check.patternProperties.isEmpty()) {
                 String key = locals.newName("key");
                 String covered = locals.newName("covered");
-                String additionalKeys = check.dynamicOnlyAdditional
-                        ? variable + ".dynamicMembers().keySet()" : keySet;
-                statements.add("for (String " + key + " : " + additionalKeys + ") {");
-                if (!check.dynamicOnlyAdditional) skipProjectedKeys(statements, presence, missing, key);
-                StringBuilder named = new StringBuilder();
-                for (String allowed : check.allowedNames) {
-                    if (named.length() != 0) named.append(" || ");
-                    named.append(key).append(".equals(").append(literal(allowed)).append(")");
-                }
+                statements.add("for (String " + key + " : " + keySet + ") {");
+                skipProjectedKeys(statements, presence, missing, key);
                 statements.add("    boolean " + covered + " = "
-                        + (named.length() == 0 ? "false" : named.toString()) + ";");
+                        + allowedNamePredicate(check, key) + ";");
                 int patternIndex = 0;
                 for (SchemaCheck.PatternProperty pattern : check.patternProperties) {
                     String regex = propertyPattern(pattern.expression);
@@ -535,6 +541,13 @@ final class SchemaEmitter {
             if (conditional) statements.add("}");
         }
         return statements;
+    }
+
+    private static String allowedNamePredicate(SchemaCheck.ObjectCheck check, String key) {
+        List<String> names = new ArrayList<>();
+        for (String name : check.allowedNames)
+            names.add(key + ".equals(" + literal(name) + ")");
+        return names.isEmpty() ? "false" : String.join(" || ", names);
     }
 
     private static void skipProjectedKeys(List<String> statements, Map<String, String> presence, String missing, String key) {
