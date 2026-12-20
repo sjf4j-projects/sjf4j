@@ -367,6 +367,50 @@ class ModelCompilerTest {
                 + "{\"items\":{\"type\":\"integer\"}}]}", "[]", "[1,2.0]", "[1.5]", "[\"1\"]", "[null]");
     }
 
+    @Test
+    void validatesConditionalPojoWithoutErasingFields() throws Exception {
+        String schema = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"enabled\":{\"type\":\"boolean\"},\"name\":{\"type\":\"string\"},"
+                + "\"child\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\"}}}},"
+                + "\"if\":{\"properties\":{\"enabled\":{\"const\":true}}},\"then\":{\"required\":[\"name\"]},"
+                + "\"else\":{\"not\":{\"required\":[\"name\"]}}}";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        String pkg = "org.sjf4j.compiler.model.generated";
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
+        assertEquals(2, unit.modelClasses);
+        ClassLoader loader = JavaSourceCompiler.compile(unit.sources, unit.resources);
+        Class<?> model = loader.loadClass(unit.rootType);
+        assertFalse(JsonObject.class.isAssignableFrom(model));
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        String valid = "{\"enabled\":true,\"name\":\"ok\",\"child\":{\"id\":\"x\"}}";
+        try (StreamingParser parser = binder.createParser(valid)) {
+            parser.beginDocument();
+            Object value = read.invoke(null, parser);
+            parser.endDocument();
+            assertEquals(Boolean.TRUE, model.getField("p0").get(value));
+            assertEquals("ok", model.getField("p1").get(value));
+            assertFalse(model.getField("p2").get(value) instanceof JsonObject);
+        }
+        assertEquivalent(schema, valid, "{}", "{\"enabled\":true}", "{\"enabled\":false}",
+                "{\"enabled\":false,\"name\":\"x\"}", "{\"name\":\"x\"}", "{\"name\":null}",
+                "{\"enabled\":null}", "{\"enabled\":true,\"name\":\"x\",\"child\":{\"id\":null}}");
+    }
+
+    @Test
+    void validatesObservedChildrenAndSchemaDependencies() {
+        String child = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\"}}}";
+        String base = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"a\":"
+                + child + ",\"b\":" + child + "}";
+        assertEquivalent(base + ",\"not\":{\"properties\":{\"a\":{\"const\":{}}},\"required\":[\"a\"]}}",
+                "{}", "{\"name\":\"x\"}", "{\"a\":{}}", "{\"a\":{\"id\":\"x\"}}",
+                "{\"a\":{\"id\":null}}", "{\"b\":{}}", "{\"extra\":null}");
+        assertEquivalent(base + ",\"dependentSchemas\":{\"name\":{\"required\":[\"a\"]}}}",
+                "{}", "{\"name\":\"x\"}", "{\"name\":\"x\",\"a\":{}}", "{\"a\":{}}", "{\"name\":null}");
+        assertEquivalent(base + ",\"unevaluatedProperties\":{\"type\":\"string\"}}",
+                "{}", "{\"name\":\"x\",\"a\":{}}", "{\"extra\":\"x\"}", "{\"extra\":null}");
+    }
+
     private static void assertEquivalent(String schema, String... inputs) {
         SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
         Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);

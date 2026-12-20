@@ -158,6 +158,49 @@ class ModelPlannerTest {
     }
 
     @Test
+    void conditionalAssertionsDoNotEraseUnconditionalShape() {
+        String child = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\"}}}";
+        String base = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"enabled\":{\"type\":\"boolean\"},\"name\":{\"type\":\"string\"},\"child\":" + child + "}";
+        for (String assertion : Arrays.asList(
+                "\"if\":{\"properties\":{\"enabled\":{\"const\":true}}},\"then\":{\"required\":[\"name\"]},\"else\":{\"not\":{\"required\":[\"name\"]}}",
+                "\"not\":{\"required\":[\"name\",\"enabled\"]}",
+                "\"dependentSchemas\":{\"enabled\":{\"required\":[\"name\"]}}",
+                "\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"dependencies\":{\"enabled\":{\"required\":[\"name\"]}}")) {
+            ModelPlan model = plan(base + "," + assertion + "}");
+            assertEquals(POJO, model.kind);
+            assertEquals(BOOLEAN, model.properties.get("enabled").kind);
+            assertEquals(STRING, model.properties.get("name").kind);
+            assertEquals(POJO, model.properties.get("child").kind);
+        }
+    }
+
+    @Test
+    void conditionalObservationRetainsOnlyAffectedStructuredChildRaw() {
+        String child = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\"}}}";
+        String base = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"a\":"
+                + child + ",\"b\":" + child + "}";
+        ModelPlan model = plan(base + ",\"not\":{\"properties\":{\"a\":{\"const\":{}}},\"required\":[\"a\"]}}");
+        assertEquals(JOJO, model.kind);
+        assertEquals(STRING, model.properties.get("name").kind);
+        assertFalse(model.properties.containsKey("a"));
+        assertEquals(POJO, model.properties.get("b").kind);
+        ModelPlan equality = plan(base + ",\"if\":{\"const\":{}},\"then\":false}");
+        assertTrue(equality.properties.isEmpty());
+        ModelPlan unevaluated = plan(base + ",\"unevaluatedProperties\":{\"type\":\"string\"}}");
+        assertEquals(STRING, unevaluated.properties.get("name").kind);
+        assertFalse(unevaluated.properties.containsKey("a"));
+    }
+
+    @Test
+    void conditionalClosureDoesNotCloseTheModel() {
+        ModelPlan model = plan("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
+                + "\"if\":{\"required\":[\"name\"]},\"then\":{\"additionalProperties\":false}}");
+        assertEquals(JOJO, model.kind);
+        assertEquals(STRING, model.properties.get("name").kind);
+    }
+
+    @Test
     void resolvesAliasChainsAndSharesReferencedModels() {
         ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,"
                 + "\"properties\":{\"left\":{\"$ref\":\"#/$defs/name\"},\"right\":{\"$ref\":\"#/$defs/alias\"},"

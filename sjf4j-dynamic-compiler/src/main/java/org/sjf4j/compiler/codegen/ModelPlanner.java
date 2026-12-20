@@ -96,7 +96,7 @@ final class ModelPlanner {
 
         // Multiple homogeneous item constraints can still prove a scalar
         // representation. Overlapping structured scopes remain raw.
-        if (shape.alternatives || shape.rawContainers) return ModelPlan.list(ModelPlan.ANY, nullable);
+        if (shape.alternatives || shape.rawValue) return ModelPlan.list(ModelPlan.ANY, nullable);
         int types = ModelShape.ANY;
         for (Evaluator.ItemsEvaluator items : shape.items) {
             if (items.prefixItemsPlans().length != 0) return ModelPlan.list(ModelPlan.ANY, nullable);
@@ -107,7 +107,7 @@ final class ModelPlanner {
 
     private ModelPlan object(SchemaPlan schema, boolean nullable) {
         ModelShape shape = ModelShape.inspect(schema);
-        if (shape.rawContainers) return ModelPlan.object(true, nullable, new LinkedHashMap<>());
+        if (shape.rawValue) return ModelPlan.object(true, nullable, new LinkedHashMap<>());
 
         boolean dynamic = !shape.closed;
         Set<String> selected = new LinkedHashSet<>();

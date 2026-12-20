@@ -1057,7 +1057,13 @@ validation experiment, not a public schema-to-Java or customizable binding API.
   use JOJO, storing nullable or unproved members dynamically. No generated Optional fields
   or bare Object-typed declared fields. Null values at roots and list elements
   use the same nullable typed plan; a dynamic member retains physical presence.
-- Unknown root/item types and representation-sensitive scopes retain raw OBNT.
+- Conditional, negative and schema-dependency assertions do not establish
+  unconditional shape or closure. Analyze them as observers: retain known
+  scalar fields and unaffected structured members; defer overlapping structured
+  child scopes to raw OBNT until their models can be merged. Schema-valued
+  unevaluated constraints likewise restrict child projection, not all fields.
+- Unknown root/item types, whole-value equality and unresolved dynamic
+  reference scopes retain raw OBNT.
   Static references reuse model graph nodes; anonymous generic array cycles
   retain a raw edge. Neither raw members nor typed validator-internal fallback
   are counted as full document replay.

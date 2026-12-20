@@ -29,80 +29,98 @@ final class ModelShape {
     final Set<Evaluator.ItemsEvaluator> items = new LinkedHashSet<>();
     boolean closed;
     boolean alternatives;
-    boolean rawContainers;
+    boolean rawValue;
+    boolean rawMembers;
     boolean rawItems;
 
+    // Observer scopes do not establish an unconditional shape or closure.
+    private final Set<Evaluator.PropertiesEvaluator> observedProperties = new LinkedHashSet<>();
+    private final Set<SchemaPlan> observed = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<SchemaPlan, Boolean> scanned = new IdentityHashMap<>();
     private final Set<SchemaPlan> active = Collections.newSetFromMap(new IdentityHashMap<>());
 
     static ModelShape inspect(SchemaPlan schema) {
         ModelShape result = new ModelShape();
-        result.closed = result.collect(schema);
+        result.closed = result.collect(schema, true);
         return result;
     }
 
-    private boolean collect(SchemaPlan schema) {
+    private boolean collect(SchemaPlan schema, boolean infer) {
         if (schema == null) return false;
-        if (schema.schema() instanceof BooleanSchema) return !((BooleanSchema) schema.schema()).booleanValue();
-        Boolean cached = scanned.get(schema);
-        if (cached != null) return cached;
+        if (schema.schema() instanceof BooleanSchema) return infer && !((BooleanSchema) schema.schema()).booleanValue();
+        if (infer) {
+            Boolean cached = scanned.get(schema);
+            if (cached != null) return cached;
+        } else if (observed.contains(schema)) return false;
         if (!active.add(schema)) {
-            rawContainers = true;
+            rawValue = true;
             return false;
         }
         boolean closed = false;
         for (Evaluator evaluator : schema.evaluators()) {
             if (evaluator instanceof Evaluator.RefEvaluator) {
-                closed |= collect(((Evaluator.RefEvaluator) evaluator).target());
+                closed |= collect(((Evaluator.RefEvaluator) evaluator).target(), infer);
             } else if (evaluator instanceof Evaluator.AllOfEvaluator) {
-                for (SchemaPlan member : ((Evaluator.AllOfEvaluator) evaluator).plans()) closed |= collect(member);
+                for (SchemaPlan member : ((Evaluator.AllOfEvaluator) evaluator).plans()) closed |= collect(member, infer);
             } else if (evaluator instanceof Evaluator.AnyOfEvaluator) {
-                closed |= collectAlternatives(((Evaluator.AnyOfEvaluator) evaluator).plans());
+                closed |= collectAlternatives(((Evaluator.AnyOfEvaluator) evaluator).plans(), infer);
             } else if (evaluator instanceof Evaluator.OneOfEvaluator) {
-                closed |= collectAlternatives(((Evaluator.OneOfEvaluator) evaluator).plans());
+                closed |= collectAlternatives(((Evaluator.OneOfEvaluator) evaluator).plans(), infer);
             } else if (evaluator instanceof Evaluator.PropertiesEvaluator) {
                 Evaluator.PropertiesEvaluator object = (Evaluator.PropertiesEvaluator) evaluator;
-                properties.add(object);
-                if (object.patternProperties().isEmpty() && types(object.additionalPropertiesPlan()) == 0)
-                    closed = true;
+                if (infer) {
+                    properties.add(object);
+                    if (object.patternProperties().isEmpty() && types(object.additionalPropertiesPlan()) == 0)
+                        closed = true;
+                } else observedProperties.add(object);
             } else if (evaluator instanceof Evaluator.ItemsEvaluator) {
-                items.add((Evaluator.ItemsEvaluator) evaluator);
+                if (infer) items.add((Evaluator.ItemsEvaluator) evaluator);
+                else rawItems = true;
             } else if (evaluator instanceof Evaluator.ContainsEvaluator
                     || evaluator instanceof Evaluator.ArrayEvaluator
                     && ((Evaluator.ArrayEvaluator) evaluator).uniqueItems()) {
                 rawItems = true;
             } else if (evaluator instanceof Evaluator.UnevaluatedEvaluator) {
                 Evaluator.UnevaluatedEvaluator unevaluated = (Evaluator.UnevaluatedEvaluator) evaluator;
-                // Boolean coverage checks do not inspect an unevaluated
-                // member's representation. Keep unknown members dynamic
-                // unless a separate closure proof already exists.
-                rawContainers |= !booleanOrAbsent(unevaluated.unevaluatedPropertiesPlan())
-                        || !booleanOrAbsent(unevaluated.unevaluatedItemsPlan());
+                // Schema-valued coverage checks observe children, not the
+                // enclosing representation. Scalar fields remain lossless.
+                rawMembers |= !booleanOrAbsent(unevaluated.unevaluatedPropertiesPlan());
+                rawItems |= !booleanOrAbsent(unevaluated.unevaluatedItemsPlan());
+            } else if (evaluator instanceof Evaluator.NotEvaluator) {
+                collect(((Evaluator.NotEvaluator) evaluator).plan(), false);
+            } else if (evaluator instanceof Evaluator.IfThenElseEvaluator) {
+                Evaluator.IfThenElseEvaluator conditional = (Evaluator.IfThenElseEvaluator) evaluator;
+                collect(conditional.ifPlan(), false);
+                collect(conditional.thenPlan(), false);
+                collect(conditional.elsePlan(), false);
+            } else if (evaluator instanceof Evaluator.DependenciesEvaluator) {
+                for (SchemaPlan dependent : ((Evaluator.DependenciesEvaluator) evaluator).dependentPlans().values())
+                    collect(dependent, false);
+            } else if (evaluator instanceof Evaluator.DependentSchemasEvaluator) {
+                for (SchemaPlan dependent : ((Evaluator.DependentSchemasEvaluator) evaluator).dependentPlans().values())
+                    collect(dependent, false);
             } else if (evaluator instanceof Evaluator.ConstEvaluator
                     || evaluator instanceof Evaluator.EnumEvaluator
-                    || evaluator instanceof Evaluator.DynamicRefEvaluator
-                    || evaluator instanceof Evaluator.NotEvaluator
-                    || evaluator instanceof Evaluator.IfThenElseEvaluator
-                    || evaluator instanceof Evaluator.DependenciesEvaluator
-                    || evaluator instanceof Evaluator.DependentSchemasEvaluator) {
-                // These can inspect raw equality, rebind the scope or apply
-                // additional constraints not represented by this analysis.
-                rawContainers = true;
+                    || evaluator instanceof Evaluator.DynamicRefEvaluator) {
+                // Whole-value equality and unresolved rebinding may observe
+                // the complete original representation.
+                rawValue = true;
             }
         }
         active.remove(schema);
-        scanned.put(schema, closed);
-        return closed;
+        if (infer) scanned.put(schema, closed);
+        else observed.add(schema);
+        return infer && closed;
     }
 
     private static boolean booleanOrAbsent(SchemaPlan plan) {
         return plan == null || plan.schema() instanceof BooleanSchema;
     }
 
-    private boolean collectAlternatives(SchemaPlan[] plans) {
-        alternatives = true;
+    private boolean collectAlternatives(SchemaPlan[] plans, boolean infer) {
+        if (infer) alternatives = true;
         boolean allClosed = plans.length != 0;
-        for (SchemaPlan branch : plans) allClosed &= collect(branch);
+        for (SchemaPlan branch : plans) allClosed &= collect(branch, infer);
         return allClosed;
     }
 
@@ -112,7 +130,14 @@ final class ModelShape {
      * alternative branches can observe members missing in that projection.
      */
     SchemaPlan soleMember(String name) {
-        if (alternatives) return null;
+        if (alternatives || rawMembers) return null;
+        for (Evaluator.PropertiesEvaluator observer : observedProperties) {
+            // An independently evaluated schema may observe the child's
+            // complete structure. Keep only that child raw until scopes merge.
+            if (!observer.patternProperties().isEmpty()) return null;
+            SchemaPlan member = observer.property(name);
+            if (!booleanOrAbsent(member != null ? member : observer.additionalPropertiesPlan())) return null;
+        }
         SchemaPlan result = null;
         for (Evaluator.PropertiesEvaluator object : properties) {
             if (!object.patternProperties().isEmpty()) return null;
@@ -133,7 +158,7 @@ final class ModelShape {
     }
 
     SchemaPlan soleItem() {
-        if (alternatives || rawItems || rawContainers) return null;
+        if (alternatives || rawItems || rawValue) return null;
         SchemaPlan result = null;
         for (Evaluator.ItemsEvaluator item : items) {
             if (item.prefixItemsPlans().length != 0) return null;
