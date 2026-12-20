@@ -35,13 +35,20 @@ class ModelPlannerTest {
     }
 
     @Test
-    void openOrPatternPropertiesUseJojo() {
+    void openObjectsWithUnobservedExtrasPreferPojo() {
         String prefix = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}}";
-        for (String suffix : Arrays.asList("}", ",\"additionalProperties\":true}",
-                ",\"additionalProperties\":{\"type\":\"integer\"}}",
-                ",\"additionalProperties\":false,\"patternProperties\":{\"^x\":{\"type\":\"boolean\"}}}")) {
+        for (String suffix : Arrays.asList("}", ",\"additionalProperties\":true}")) {
+            ModelPlan model = plan(prefix + suffix);
+            assertEquals(POJO, model.kind);
+            assertTrue(model.skipUnobserved);
+            assertEquals(STRING, model.properties.get("name").kind);
+        }
+        for (String suffix : Arrays.asList(",\"additionalProperties\":{\"type\":\"integer\"}}",
+                ",\"additionalProperties\":false,\"patternProperties\":{\"^x\":{\"type\":\"boolean\"}}}",
+                ",\"patternProperties\":{\"^x\":true}}")) {
             ModelPlan model = plan(prefix + suffix);
             assertEquals(JOJO, model.kind);
+            assertFalse(model.skipUnobserved);
             assertEquals(STRING, model.properties.get("name").kind);
         }
     }
@@ -66,7 +73,7 @@ class ModelPlannerTest {
         assertEquals(STRING, closed.properties.get("name").kind);
         assertFalse(closed.properties.get("name").nullable);
         ModelPlan open = plan(schema.replace("\"additionalProperties\":false,", ""));
-        assertEquals(JOJO, open.kind);
+        assertEquals(POJO, open.kind);
         assertTrue(open.nullable);
         assertEquals(STRING, open.properties.get("name").kind);
 
@@ -238,7 +245,7 @@ class ModelPlannerTest {
                 + "\"b\":{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}");
         assertEquals(POJO, first.kind);
         ModelPlan second = first.properties.get("b");
-        assertEquals(JOJO, second.kind);
+        assertEquals(POJO, second.kind);
         assertSame(first, second.properties.get("a"));
         ModelPlan array = plan("{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}");
         assertEquals(LIST, array.kind);
@@ -250,7 +257,7 @@ class ModelPlannerTest {
         ModelPlan siblings = plan("{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
                 + "\"$defs\":{\"s\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}}}},"
                 + "\"$ref\":\"#/$defs/s\",\"type\":\"object\",\"properties\":{\"other\":{\"type\":\"string\"}}}");
-        assertEquals(JOJO, siblings.kind);
+        assertEquals(POJO, siblings.kind);
         assertEquals(STRING, siblings.properties.get("name").kind);
         assertEquals(STRING, siblings.properties.get("other").kind);
         ModelPlan dynamic = plan("{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
@@ -278,7 +285,7 @@ class ModelPlannerTest {
                 + "\"name\":{\"type\":\"string\"},\"child\":{\"type\":\"object\","
                 + "\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"integer\"}}}}},"
                 + "{\"properties\":{\"name\":{\"minLength\":1},\"active\":{\"type\":\"boolean\"}}}]}");
-        assertEquals(JOJO, model.kind);
+        assertEquals(POJO, model.kind);
         assertEquals(STRING, model.properties.get("name").kind);
         assertEquals(BOOLEAN, model.properties.get("active").kind);
         ModelPlan child = model.properties.get("child");
@@ -309,8 +316,8 @@ class ModelPlannerTest {
         assertFalse(different.properties.containsKey("x"));
         ModelPlan nested = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
                 + "\"properties\":{\"a\":{\"type\":\"string\"}}}}},{\"properties\":{\"x\":{\"required\":[\"a\"]}}}]}");
-        assertEquals(JOJO, nested.kind);
-        assertEquals(JOJO, nested.properties.get("x").kind);
+        assertEquals(POJO, nested.kind);
+        assertEquals(POJO, nested.properties.get("x").kind);
         assertEquals(STRING, nested.properties.get("x").properties.get("a").kind);
         ModelPlan equality = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}},"
                 + "{\"const\":{}}]}");
@@ -339,7 +346,7 @@ class ModelPlannerTest {
         ModelPlan list = plan("{\"allOf\":[{\"type\":\"array\",\"items\":{\"type\":\"object\","
                 + "\"properties\":{\"a\":{\"type\":\"string\"}}}},{\"items\":{\"properties\":{\"b\":{\"type\":\"integer\"}}}}]}");
         assertEquals(LIST, list.kind);
-        assertEquals(JOJO, list.item.kind);
+        assertEquals(POJO, list.item.kind);
         assertEquals(STRING, list.item.properties.get("a").kind);
         assertEquals(NUMBER, list.item.properties.get("b").kind);
     }
@@ -362,5 +369,49 @@ class ModelPlannerTest {
         ModelPlan foo = model.properties.get("foo");
         assertEquals(JOJO, foo.kind);
         assertTrue(foo.properties.isEmpty());
+    }
+
+    @Test
+    void retainsNamedObservationsAndExcludesImpossibleMembers() {
+        ModelPlan meta = plan("{\"type\":\"object\",\"properties\":{\"additionalProperties\":false,"
+                + "\"name\":{\"type\":\"string\"}}}");
+        assertEquals(POJO, meta.kind);
+        assertTrue(meta.skipUnobserved);
+        assertTrue(meta.forbiddenMembers.contains("additionalProperties"));
+        assertFalse(meta.properties.containsKey("additionalProperties"));
+
+        ModelPlan dependency = plan("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},"
+                + "\"mixed\":{\"type\":[\"string\",\"array\"]}},\"if\":{\"required\":[\"trigger\"]},"
+                + "\"then\":{\"required\":[\"other\"]},\"dependentRequired\":{\"mixed\":[\"dep\"]}}");
+        assertEquals(JOJO, dependency.kind);
+        assertTrue(dependency.skipUnobserved);
+        assertEquals(new java.util.HashSet<>(Arrays.asList("mixed", "trigger", "other", "dep")),
+                dependency.dynamicMembers);
+    }
+
+    @Test
+    void observingArbitraryNamesPreventsElisionAcrossApplicators() {
+        String base = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},";
+        for (String assertion : Arrays.asList("\"minProperties\":2", "\"maxProperties\":2",
+                "\"propertyNames\":{\"minLength\":2}", "\"patternProperties\":{\"^x\":false}",
+                "\"additionalProperties\":{\"type\":\"string\"}", "\"unevaluatedProperties\":false",
+                "\"not\":{\"additionalProperties\":false}", "\"if\":{\"maxProperties\":1},\"then\":false",
+                "\"anyOf\":[{\"additionalProperties\":false},{\"required\":[\"x\"]}]",
+                "\"dependentSchemas\":{\"name\":{\"minProperties\":2}}")) {
+            ModelPlan model = plan(base + assertion + "}");
+            assertFalse(model.skipUnobserved, assertion);
+        }
+    }
+
+    @Test
+    void openPlatformAlternativesSharePojoWithoutBranchDispatch() {
+        String left = "{\"type\":\"object\",\"properties\":{\"name\":{\"const\":\"a\"},"
+                + "\"versions\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}";
+        String right = left.replace("\"a\"", "\"b\"");
+        ModelPlan model = plan("{\"anyOf\":[" + left + "," + right + "]}");
+        assertEquals(POJO, model.kind);
+        assertTrue(model.skipUnobserved);
+        assertEquals(STRING, model.properties.get("name").kind);
+        assertEquals(STRING, model.properties.get("versions").item.kind);
     }
 }

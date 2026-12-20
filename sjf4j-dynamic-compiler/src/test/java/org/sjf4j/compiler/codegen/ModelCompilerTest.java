@@ -73,7 +73,7 @@ class ModelCompilerTest {
             assertEquals("ok", open.getClass().getField("p0").get(open));
             assertTrue(open.containsKey("nullable"));
             assertNull(open.getNode("nullable"));
-            assertTrue(open.containsKey("extra"));
+            assertFalse(open.containsKey("extra"));
         }
     }
 
@@ -144,8 +144,7 @@ class ModelCompilerTest {
             parser.endDocument();
             assertEquals("ok", value.getClass().getField("p0").get(value));
             assertTrue(value.containsKey("nullable"));
-            assertTrue(value.containsKey("extra"));
-            assertNull(value.getNode("extra"));
+            assertFalse(value.containsKey("extra"));
         }
         assertTrue(JsonObject.class.isAssignableFrom(loader.loadClass(root)));
         for (String inputSchema : new String[]{schema,
@@ -466,6 +465,87 @@ class ModelCompilerTest {
             assertEquivalent(schema, "{}", "{\"foo\":{}}", "{\"foo\":{\"bar\":\"test\"}}",
                     "{\"foo\":{\"bar\":\"test\",\"faz\":\"test\"}}", "{\"foo\":{\"faz\":null}}",
                     "{\"foo\":{\"bar\":null}}", "{\"foo\":{\"other\":true}}");
+        }
+    }
+
+    @Test
+    void skipsUnobservedPropertiesInOrdinaryPojoAndPreservesForbiddenNames() throws Exception {
+        String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},"
+                + "\"additionalProperties\":false},\"required\":[\"name\"]}";
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        for (Binder<?, ?> binder : new Binder<?, ?>[]{new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS),
+                new Jackson2Binder(NodeConfig.EXACT_NUMBERS)}) {
+            try (StreamingParser parser = binder.createParser("{\"extra\":{\"nested\":[1,null,{}]},\"name\":\"x\",\"other\":null}")) {
+                parser.beginDocument();
+                Object value = read.invoke(null, parser);
+                parser.endDocument();
+                assertFalse(value instanceof JsonObject);
+                assertEquals("x", loader.loadClass(root).getField("p0").get(value));
+                assertEquals(1, value.getClass().getFields().length);
+            }
+        }
+        assertEquivalent(schema, "{\"name\":\"x\",\"extra\":null}", "{\"name\":\"x\",\"extra\":{\"a\":[1,2]}}",
+                "{\"name\":\"x\",\"additionalProperties\":true}", "{\"name\":\"x\",\"additionalProperties\":null}",
+                "{\"name\":null}", "{}", "{\"extra\":\"x\"}");
+    }
+
+    @Test
+    void retainsObservedNamesInOpenObjectsButSkipsUnrelatedProperties() throws Exception {
+        String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
+                + "\"if\":{\"required\":[\"trigger\"]},\"then\":{\"required\":[\"other\"]},"
+                + "\"dependentRequired\":{\"name\":[\"dep\"]}}";
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser("{\"name\":\"x\",\"trigger\":null,\"other\":null,\"dep\":null,\"extra\":1}")) {
+            parser.beginDocument();
+            JsonObject value = (JsonObject) read.invoke(null, parser);
+            parser.endDocument();
+            assertTrue(value.containsKey("trigger"));
+            assertTrue(value.containsKey("other"));
+            assertTrue(value.containsKey("dep"));
+            assertFalse(value.containsKey("extra"));
+        }
+        assertEquivalent(schema, "{}", "{\"name\":\"x\"}", "{\"name\":\"x\",\"dep\":null}",
+                "{\"trigger\":null}", "{\"trigger\":null,\"other\":null}", "{\"extra\":1}");
+    }
+
+    @Test
+    void preservesOpenObjectAssertionsThatObserveUnlistedNames() {
+        String base = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},";
+        for (String assertion : new String[]{"\"minProperties\":2", "\"maxProperties\":1",
+                "\"propertyNames\":{\"minLength\":2}", "\"patternProperties\":{\"^x\":{\"type\":\"integer\"}}",
+                "\"additionalProperties\":{\"type\":\"string\"}", "\"unevaluatedProperties\":false",
+                "\"not\":{\"additionalProperties\":false}", "\"if\":{\"maxProperties\":1},\"then\":false",
+                "\"anyOf\":[{\"additionalProperties\":false},{\"required\":[\"x\"]}]",
+                "\"dependentSchemas\":{\"name\":{\"minProperties\":2}}"}) {
+            assertEquivalent(base + assertion + "}", "{}", "{\"name\":\"x\"}", "{\"name\":\"x\",\"x\":1}",
+                    "{\"name\":\"x\",\"x\":null}", "{\"name\":\"x\",\"x\":\"other\"}", "{\"x\":true}");
+        }
+    }
+
+    @Test
+    void validatesOpenPlatformAlternativesWithIgnoredExtras() {
+        String a = "{\"type\":\"object\",\"properties\":{\"name\":{\"const\":\"a\"},"
+                + "\"versions\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"1\"]}}}}";
+        String b = a.replace("\"a\"", "\"b\"").replace("\"1\"", "\"2\"");
+        for (String keyword : new String[]{"anyOf", "oneOf"}) {
+            String schema = "{\"type\":\"array\",\"items\":{\"" + keyword + "\":[" + a + "," + b + "]}}";
+            assertEquivalent(schema, "[{\"name\":\"a\",\"versions\":[\"1\"],\"extra\":{\"a\":true}}]",
+                    "[{\"name\":\"b\",\"versions\":[\"2\"],\"version\":null}]",
+                    "[{\"name\":\"a\",\"versions\":[\"2\"],\"extra\":1}]", "[{\"name\":\"c\"}]",
+                    "[{\"name\":null}]", "[{}]", "[]");
         }
     }
 

@@ -1,8 +1,10 @@
 package org.sjf4j.compiler.codegen;
 
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Internal Java representation plan for dynamic schema validation.
@@ -32,6 +34,10 @@ final class ModelPlan {
     final boolean nullable;
     final ModelPlan item;
     final Map<String, ModelPlan> properties;
+    // Reader-only metadata: not fields of the generated model.
+    final boolean skipUnobserved;
+    final Set<String> dynamicMembers;
+    final Set<String> forbiddenMembers;
 
     private ModelPlan(Kind kind) {
         this(kind, false);
@@ -42,10 +48,22 @@ final class ModelPlan {
     }
 
     private ModelPlan(Kind kind, boolean nullable, ModelPlan item, Map<String, ModelPlan> properties) {
+        this(kind, nullable, item, properties, false, Collections.emptySet(), Collections.emptySet());
+    }
+
+    private ModelPlan(Kind kind, boolean nullable, ModelPlan item, Map<String, ModelPlan> properties,
+                      boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers) {
         this.kind = kind;
         this.nullable = nullable;
         this.item = item;
         this.properties = properties;
+        this.skipUnobserved = skipUnobserved;
+        this.dynamicMembers = immutableNames(dynamicMembers);
+        this.forbiddenMembers = immutableNames(forbiddenMembers);
+    }
+
+    private static Set<String> immutableNames(Set<String> names) {
+        return names.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(new LinkedHashSet<>(names));
     }
 
     static ModelPlan list(ModelPlan item, boolean nullable) {
@@ -55,7 +73,13 @@ final class ModelPlan {
     // Adopts a planner-owned map so recursive object edges can be bound after
     // allocating the enclosing plan. The planner completes it before publication.
     static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties) {
+        return object(dynamic, nullable, properties, false, Collections.emptySet(), Collections.emptySet());
+    }
+
+    static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties,
+                            boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers) {
         return new ModelPlan(dynamic ? Kind.JOJO : Kind.POJO, nullable, null,
-                Collections.unmodifiableMap(Objects.requireNonNull(properties)));
+                Collections.unmodifiableMap(Objects.requireNonNull(properties)),
+                skipUnobserved, dynamicMembers, forbiddenMembers);
     }
 }

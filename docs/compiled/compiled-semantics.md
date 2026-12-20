@@ -1047,14 +1047,15 @@ coverage and the tested official fallback allowlist.
 ### Dynamic schema model projection (internal)
 
 The dynamic compiler's `codegen` package plans Java representations from the
-bound SchemaPlan, then emits a model, lossless reader and typed CompiledValidator
+bound SchemaPlan, then emits a model, validation-preserving reader and typed CompiledValidator
 in one compilation unit. The original schema is the only source of assertions;
 model planning never dispatches or accepts a schema branch. This is an internal
 validation experiment, not a public schema-to-Java or customizable binding API.
 
 - A declared property must have a proven non-null presence contract and a
-  safely inferred representation. Closed objects prefer POJO; open objects
-  use JOJO, storing nullable or unproved members dynamically. No generated Optional fields
+  safely inferred representation. Prefer POJO when all observed names are
+  represented by declared fields; otherwise use JOJO, storing nullable or
+  unproved members dynamically. No generated Optional fields
   or bare Object-typed declared fields. Null values at roots and list elements
   use the same nullable typed plan; a dynamic member retains physical presence.
 - Conditional, negative and schema-dependency assertions do not establish
@@ -1073,7 +1074,14 @@ validation experiment, not a public schema-to-Java or customizable binding API.
   Static references reuse model graph nodes; anonymous generic array cycles
   retain a raw edge. Neither raw members nor typed validator-internal fallback
   are counted as full document replay.
-- Reads must preserve JSON shape and exact numeric values without binding
+- An open object may omit unobserved keys if every same-instance assertion,
+  including alternatives, negation, conditions, dependencies and references,
+  is insensitive to those keys. Retain named observations; cardinality,
+  pattern/name checks, nontrivial additionalProperties, unevaluatedProperties
+  and whole-value assertions prevent elision. A provably impossible named
+  member triggers replay if present. Elision is reader-only metadata, not
+  generated model state.
+- Reads must preserve observed JSON shape and exact numeric values without binding
   coercion. String and byte-array entry points replay the original document
   on projection failure. Reader and InputStream retain raw validation because
   a consumed non-replayable input cannot be recovered. No validation assertion

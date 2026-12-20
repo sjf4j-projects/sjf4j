@@ -123,17 +123,37 @@ final class ModelReaderEmitter {
                     .append(reader(property.getValue())).append("(parser);\n")
                     .append("          break;\n");
         }
-        out.append("        default:\n");
-        if (dynamic) {
-            out.append("          if (dynamic == null) dynamic = new LinkedHashMap<>();\n")
-                    .append("          dynamic.put(name, parser.readRaw(NodeConfig.EXACT_NUMBERS));\n")
+        for (String name : plan.forbiddenMembers) {
+            out.append("        case ");
+            ModelEmitter.appendLiteral(out, name);
+            out.append(":\n");
+        }
+        if (!plan.forbiddenMembers.isEmpty())
+            out.append("          throw new BindingException(\"forbidden projected property '\" + name + \"'\");\n");
+        if (plan.skipUnobserved) {
+            for (String name : plan.dynamicMembers) {
+                out.append("        case ");
+                ModelEmitter.appendLiteral(out, name);
+                out.append(":\n");
+            }
+            if (!plan.dynamicMembers.isEmpty()) emitDynamic(out);
+            out.append("        default:\n")
+                    .append("          parser.skip();\n")
                     .append("          break;\n");
         } else {
-            out.append("          throw new BindingException(\"unknown projected property '\" + name + \"'\");\n");
+            out.append("        default:\n");
+            if (dynamic) emitDynamic(out);
+            else out.append("          throw new BindingException(\"unknown projected property '\" + name + \"'\");\n");
         }
         out.append("      }\n    }\n");
         if (dynamic) out.append("    if (dynamic != null) InternalAccess.dynamicMembers(value, dynamic);\n");
         out.append("    return value;\n");
+    }
+
+    private static void emitDynamic(StringBuilder out) {
+        out.append("          if (dynamic == null) dynamic = new LinkedHashMap<>();\n")
+                .append("          dynamic.put(name, parser.readRaw(NodeConfig.EXACT_NUMBERS));\n")
+                .append("          break;\n");
     }
 
     private static void expect(StringBuilder out, String type) {

@@ -143,7 +143,7 @@ class ModelEmitterTest {
     }
 
     @Test
-    void emitsMutuallyRecursivePojoAndJojoTypes() throws Exception {
+    void emitsMutuallyRecursivePojoTypes() throws Exception {
         String schema = "{\"$ref\":\"#/$defs/a\",\"$defs\":{"
                 + "\"a\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"b\":{\"$ref\":\"#/$defs/b\"}}},"
                 + "\"b\":{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}";
@@ -154,7 +154,7 @@ class ModelEmitterTest {
         Class<?> a = loader.loadClass(root);
         Class<?> b = property(a, "b").getType();
         assertFalse(JsonObject.class.isAssignableFrom(a));
-        assertTrue(JsonObject.class.isAssignableFrom(b));
+        assertFalse(JsonObject.class.isAssignableFrom(b));
         assertSame(a, property(b, "a").getType());
     }
 }

@@ -106,11 +106,18 @@ final class ModelPlanner {
         if (shape.rawValue || key.projection.isUnknown())
             return ModelPlan.object(true, nullable, new LinkedHashMap<>());
 
-        boolean dynamic = !shape.closed;
+        boolean skipUnobserved = !shape.closed && shape.canSkipUnobserved();
+        boolean dynamic = !shape.closed && !skipUnobserved;
         Set<String> selected = new LinkedHashSet<>();
+        Set<String> forbidden = new LinkedHashSet<>();
         SchemaNullability.Projection projection = key.projection.projection();
         for (Evaluator.PropertiesEvaluator object : shape.properties) {
             for (String name : object.properties().keySet()) {
+                if (skipUnobserved && key.model.member(name).types() == 0) {
+                    // No valid document can contain this member; replay if it is read.
+                    forbidden.add(name);
+                    continue;
+                }
                 if (name.isEmpty() || !projection.test(name)) {
                     // Missing and nullable members retain the existing node contract.
                     dynamic = true;
@@ -142,7 +149,21 @@ final class ModelPlanner {
                 declared.put(name, field);
             }
         }
-        ModelPlan model = ModelPlan.object(dynamic, nullable, declared);
+        Set<String> retained = new LinkedHashSet<>();
+        if (skipUnobserved) {
+            retained.addAll(shape.observedNames);
+            retained.removeAll(declared.keySet());
+            retained.removeAll(forbidden);
+            dynamic |= !retained.isEmpty();
+            if (declared.isEmpty()) {
+                // No useful declared representation to promote or accelerate.
+                skipUnobserved = false;
+                dynamic = true;
+                retained.clear();
+                forbidden.clear();
+            }
+        }
+        ModelPlan model = ModelPlan.object(dynamic, nullable, declared, skipUnobserved, retained, forbidden);
         // All equivalent recursive scopes reuse the model allocated above.
         if (!structured.isEmpty()) pendingObjects.addLast(() ->
                 structured.forEach((name, member) -> declared.put(name, resolve(member))));

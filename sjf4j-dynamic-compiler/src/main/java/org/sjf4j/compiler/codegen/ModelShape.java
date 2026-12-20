@@ -30,6 +30,9 @@ final class ModelShape {
     boolean rawValue;
     boolean rawMembers;
     boolean rawItems;
+    // Names whose presence or value can influence a same-instance assertion.
+    final Set<String> observedNames = new LinkedHashSet<>();
+    private boolean observesUnknownNames;
     private boolean localCoverage;
 
     // Observer scopes do not establish an unconditional shape or closure.
@@ -51,7 +54,10 @@ final class ModelShape {
 
     private boolean collectScope(ModelScope scope) {
         switch (scope.op) {
-            case ANY: case UNKNOWN: return false;
+            case ANY: return false;
+            case UNKNOWN:
+                observesUnknownNames = true;
+                return false;
             case NEVER: return true;
             case PLAN: return collect(scope.plan, true);
             case ALL: case ALTERNATIVES:
@@ -89,11 +95,24 @@ final class ModelShape {
                 closed |= collectAlternatives(((Evaluator.OneOfEvaluator) evaluator).plans(), infer);
             } else if (evaluator instanceof Evaluator.PropertiesEvaluator) {
                 Evaluator.PropertiesEvaluator object = (Evaluator.PropertiesEvaluator) evaluator;
+                observedNames.addAll(object.properties().keySet());
+                observesUnknownNames |= !trueOrAbsent(object.additionalPropertiesPlan());
+                // Pattern matching itself may invoke a configured regex engine.
+                observesUnknownNames |= !object.patternProperties().isEmpty();
                 if (infer) {
                     properties.add(object);
                     if (object.patternProperties().isEmpty() && types(object.additionalPropertiesPlan()) == 0)
                         closed = true;
                 } else observedProperties.add(object);
+            } else if (evaluator instanceof Evaluator.RequiredEvaluator) {
+                Evaluator.RequiredEvaluator required = (Evaluator.RequiredEvaluator) evaluator;
+                Collections.addAll(observedNames, required.required());
+                observeDependencies(required.dependentRequired());
+            } else if (evaluator instanceof Evaluator.ObjectEvaluator) {
+                Evaluator.ObjectEvaluator object = (Evaluator.ObjectEvaluator) evaluator;
+                observesUnknownNames |= object.minProperties() > 0 || object.maxProperties() >= 0;
+            } else if (evaluator instanceof Evaluator.PropertyNamesEvaluator) {
+                observesUnknownNames = true;
             } else if (evaluator instanceof Evaluator.ItemsEvaluator) {
                 if (!infer || ((Evaluator.ItemsEvaluator) evaluator).prefixItemsPlans().length != 0) rawItems = true;
             } else if (evaluator instanceof Evaluator.ContainsEvaluator
@@ -106,6 +125,7 @@ final class ModelShape {
                 // enclosing representation. Scalar fields remain lossless.
                 localCoverage |= unevaluated.unevaluatedPropertiesPlan() != null
                         || unevaluated.unevaluatedItemsPlan() != null;
+                observesUnknownNames |= unevaluated.unevaluatedPropertiesPlan() != null;
                 rawMembers |= !booleanOrAbsent(unevaluated.unevaluatedPropertiesPlan());
                 rawItems |= !booleanOrAbsent(unevaluated.unevaluatedItemsPlan());
             } else if (evaluator instanceof Evaluator.NotEvaluator) {
@@ -116,23 +136,54 @@ final class ModelShape {
                 collect(conditional.thenPlan(), false);
                 collect(conditional.elsePlan(), false);
             } else if (evaluator instanceof Evaluator.DependenciesEvaluator) {
-                for (SchemaPlan dependent : ((Evaluator.DependenciesEvaluator) evaluator).dependentPlans().values())
+                Evaluator.DependenciesEvaluator dependencies = (Evaluator.DependenciesEvaluator) evaluator;
+                observeDependencies(dependencies.dependentRequired());
+                observedNames.addAll(dependencies.dependentPlans().keySet());
+                for (SchemaPlan dependent : dependencies.dependentPlans().values())
                     collect(dependent, false);
             } else if (evaluator instanceof Evaluator.DependentSchemasEvaluator) {
-                for (SchemaPlan dependent : ((Evaluator.DependentSchemasEvaluator) evaluator).dependentPlans().values())
-                    collect(dependent, false);
+                Map<String, SchemaPlan> dependencies = ((Evaluator.DependentSchemasEvaluator) evaluator).dependentPlans();
+                observedNames.addAll(dependencies.keySet());
+                for (SchemaPlan dependent : dependencies.values()) collect(dependent, false);
             } else if (evaluator instanceof Evaluator.ConstEvaluator
                     || evaluator instanceof Evaluator.EnumEvaluator
                     || evaluator instanceof Evaluator.DynamicRefEvaluator) {
                 // Whole-value equality and unresolved rebinding may observe
                 // the complete original representation.
                 rawValue = true;
+            } else if (!(evaluator instanceof Evaluator.TypeEvaluator
+                    || evaluator instanceof Evaluator.NumberEvaluator
+                    || evaluator instanceof Evaluator.MultipleOfEvaluator
+                    || evaluator instanceof Evaluator.StringEvaluator
+                    || evaluator instanceof Evaluator.PatternEvaluator
+                    || evaluator instanceof Evaluator.FormatEvaluator
+                    || evaluator instanceof Evaluator.ContentEvaluator
+                    || evaluator instanceof Evaluator.ArrayEvaluator)) {
+                // Unknown evaluators do not establish an elision proof.
+                observesUnknownNames = true;
             }
         }
         active.remove(schema);
         if (infer) scanned.put(schema, closed);
         else observed.add(schema);
         return infer && closed;
+    }
+
+    private void observeDependencies(Map<String, String[]> dependencies) {
+        dependencies.forEach((name, required) -> {
+            observedNames.add(name);
+            Collections.addAll(observedNames, required);
+        });
+    }
+
+    /** Only assertions that cannot observe any unlisted name admit elision. */
+    boolean canSkipUnobserved() {
+        return !rawValue && !observesUnknownNames;
+    }
+
+    private static boolean trueOrAbsent(SchemaPlan plan) {
+        return plan == null || plan.schema() instanceof BooleanSchema
+                && ((BooleanSchema) plan.schema()).booleanValue();
     }
 
     private static boolean booleanOrAbsent(SchemaPlan plan) {
