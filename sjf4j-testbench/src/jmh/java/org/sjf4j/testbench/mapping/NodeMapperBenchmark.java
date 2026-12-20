@@ -284,7 +284,7 @@ public class NodeMapperBenchmark {
                         JsonObject.of("id", 2000L + index, "since", 1_600_000_000_000L + index,
                                 "name", "Friend " + index, "close", true),
                         JsonObject.of("id", 3000L + index, "since", 1_610_000_000_000L + index,
-                                "name", "Colleague " + index, "close", false, NodeConfig.DEFAULT)));
+                                "name", "Colleague " + index, "close", false)));
     }
 
     private static long updatedAt(int index) {
