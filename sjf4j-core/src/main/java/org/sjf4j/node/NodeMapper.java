@@ -1605,17 +1605,18 @@ public final class NodeMapper {
                 discriminatorValue = null;
             }
 
-            // Normalize discriminator values before matching OneOf cases.
-            while (discriminatorValue != null) {
+            // Strings already have the canonical discriminator representation.
+            while (discriminatorValue != null && !(discriminatorValue instanceof String)) {
                 NodeKind optionalKind = Optionals.kindOf(discriminatorValue.getClass());
-                if (optionalKind == null) break;
-                discriminatorValue = Optionals.unwrap(discriminatorValue, optionalKind);
-            }
-            if (discriminatorValue != null) {
+                if (optionalKind != null) {
+                    discriminatorValue = Optionals.unwrap(discriminatorValue, optionalKind);
+                    continue;
+                }
                 TypeInfo discriminatorTi = TypeRegistry.registerTypeInfo(discriminatorValue.getClass());
                 if (discriminatorTi.externalNode != null) {
                     discriminatorValue = _convertToRaw(discriminatorValue, ps, config);
                 }
+                break;
             }
 
             if (discriminatorValue == null) {
@@ -1649,7 +1650,8 @@ public final class NodeMapper {
 
         // A virtual key is exempt only from the selected object's unknown-property check.
         // Declared properties and dynamic JOJO members still follow their ordinary binding path.
-        String consumedDiscriminator = oneOfInfo.keyDiscriminator ? oneOfInfo.discriminatorKey : null;
+        String consumedDiscriminator = !config.allowUnknownProperties && oneOfInfo.keyDiscriminator
+                ? oneOfInfo.discriminatorKey : null;
         return _convert(node, target.clazz, Types.rawBox(target.clazz), target.get(), deepCopy, ps, config,
                 consumedDiscriminator);
     }
