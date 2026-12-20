@@ -411,6 +411,15 @@ class ModelCompilerTest {
                 "{}", "{\"name\":\"x\",\"a\":{}}", "{\"extra\":\"x\"}", "{\"extra\":null}");
     }
 
+    @Test
+    void validatesDependentCoverageWithMissingDeclaredTrigger() {
+        String schema = "{\"type\":\"object\",\"properties\":{\"foo\":{\"type\":\"string\"}},"
+                + "\"dependentSchemas\":{\"foo\":{\"properties\":{\"bar\":{\"const\":\"bar\"}},"
+                + "\"required\":[\"bar\"]}},\"unevaluatedProperties\":false}";
+        assertEquivalent(schema, "{}", "{\"bar\":\"bar\"}", "{\"foo\":\"foo\",\"bar\":\"bar\"}",
+                "{\"foo\":\"foo\"}", "{\"foo\":null,\"bar\":\"bar\"}", "{\"foo\":\"foo\",\"bar\":\"wrong\"}");
+    }
+
     private static void assertEquivalent(String schema, String... inputs) {
         SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
         Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);

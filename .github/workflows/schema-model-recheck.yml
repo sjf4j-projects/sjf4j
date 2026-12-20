@@ -1,4 +1,4 @@
-name: Schema Model M1 Recheck
+name: Schema Model M1 Coverage Recheck
 on:
   pull_request:
     branches: [main]

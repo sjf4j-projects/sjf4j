@@ -117,8 +117,9 @@ final class ObjectCompiler {
                 dependentValue, depth, dependentSchemaChecks)) return null;
         if (legacy != null && !compileDependentSchemas(legacy.dependentPlans(),
                 dependentValue, depth, dependentSchemaChecks)) return null;
+        org.sjf4j.schema.SchemaNullability.Projection projection = schemaCompiler.propertyProjection(plan);
         if (coverage != null && !coverage.guardedNames.isEmpty()
-                && !compileGuardedCoverage(coverage, rootUri, depth, dependentSchemaChecks)) return null;
+                && !compileGuardedCoverage(coverage, rootUri, depth, projection, dependentSchemaChecks)) return null;
         // JOJO is open even when its Java class is final. Only its proven
         // declared members can use the ordinary static property projection.
         boolean staticJojo = dynamic && type != null
@@ -128,7 +129,6 @@ final class ObjectCompiler {
                 : context.properties.resolve(type);
 
         Map<String, PropertyAccess> projected = new java.util.LinkedHashMap<>();
-        org.sjf4j.schema.SchemaNullability.Projection projection = schemaCompiler.propertyProjection(plan);
         boolean staticProjection = !dynamic || staticJojo;
         if (staticProjection && projection != null) {
             for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
@@ -260,6 +260,7 @@ final class ObjectCompiler {
     /** A conditionally covered name is admissible only when at least one
      * of its coverage paths is active. Reuse dependent-schema lowering. */
     private boolean compileGuardedCoverage(StaticCoverage coverage, String uri, int depth,
+                                           org.sjf4j.schema.SchemaNullability.Projection projection,
                                            List<SchemaCheck.DependentSchema> checks) {
         Map<StaticCoverage.Guard, SchemaCheck> guards = new IdentityHashMap<>();
         SchemaCheck.Diagnostic diagnostic = SchemaCompiler.diagnostic(uri, "unevaluatedProperties");
@@ -270,7 +271,7 @@ final class ObjectCompiler {
                 for (StaticCoverage.Guard guard : path) {
                     SchemaCheck check = guards.get(guard);
                     if (check == null) {
-                        check = guard.condition == null ? requiredGuard(guard.trigger, diagnostic)
+                        check = guard.condition == null ? requiredGuard(guard.trigger, diagnostic, projection)
                                 : schemaCompiler.compileValue(guard.condition, SchemaValue.dynamic(), depth + 1);
                         if (check == null || check.hasFallback()) return false;
                         if (guard.negated) check = new SchemaCheck.ApplicatorCheck(SchemaCheck.Kind.NOT,
@@ -288,13 +289,17 @@ final class ObjectCompiler {
         return true;
     }
 
-    private static SchemaCheck requiredGuard(String name, SchemaCheck.Diagnostic diagnostic) {
+    private static SchemaCheck requiredGuard(String name, SchemaCheck.Diagnostic diagnostic,
+                                             org.sjf4j.schema.SchemaNullability.Projection projection) {
         SchemaValue value = SchemaValue.dynamic();
         SchemaCheck.ObjectCheck object = new SchemaCheck.ObjectCheck(true, false, false,
                 false, null, Collections.emptyList(), null, Collections.emptyList(),
                 value, null, null, -1, Collections.emptyList(),
                 Collections.singletonList(new SchemaCheck.Required(name)), Collections.emptyList(),
                 Collections.emptyList(), null, null, null, diagnostic, null, null);
+        // Synthetic guards observe the same instance as the original dependency.
+        // A declared null projected as missing must not activate its coverage.
+        if (projection != null && projection.test(name)) object.dynamicProjection = projection;
         return new SchemaCheck.ShapeGuard("OBJECT", value, object);
     }
 

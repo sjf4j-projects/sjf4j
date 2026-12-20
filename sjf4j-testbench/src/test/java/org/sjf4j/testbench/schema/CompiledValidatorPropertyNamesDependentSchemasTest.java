@@ -17,6 +17,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** Independent object keyword semantics without runtime SchemaPlan fallback. */
 public class CompiledValidatorPropertyNamesDependentSchemasTest {
+    private static final String GUARDED_COVERAGE = "{\"type\":\"object\","
+            + "\"properties\":{\"foo\":{\"type\":\"string\"}},\"dependentSchemas\":{\"foo\":{"
+            + "\"properties\":{\"bar\":{\"const\":\"bar\"}},\"required\":[\"bar\"]}},"
+            + "\"unevaluatedProperties\":false}";
+
+    public static final class CoverageBean extends JsonObject {
+        public String foo;
+    }
+
     @CompiledValidator(fallback = false)
     public interface Checks {
         @ValidJsonSchema("{\"propertyNames\":{\"pattern\":\"^a+$\"}}")
@@ -52,6 +61,12 @@ public class CompiledValidatorPropertyNamesDependentSchemasTest {
 
         @ValidJsonSchema("{\"propertyNames\":false}")
         void requireNoNames(Object value);
+
+        @ValidJsonSchema(GUARDED_COVERAGE)
+        boolean guardedCoverage(CoverageBean value);
+
+        @ValidJsonSchema(GUARDED_COVERAGE)
+        boolean guardedCoverageRaw(Object value);
     }
 
     public static final class Bean {
@@ -142,6 +157,25 @@ public class CompiledValidatorPropertyNamesDependentSchemasTest {
                 failure.getResult().getLastError().getInstancePs().rootedPointerExpr());
         assertEquals("/propertyNames",
                 failure.getResult().getLastError().getKeywordPs().rootedPointerExpr());
+    }
+
+    @Test
+    void guardedCoverageUsesProjectedTriggerPresence() {
+        Checks v = CompiledInstances.create(Checks.class);
+        CoverageBean value = new CoverageBean();
+        assertTrue(v.guardedCoverage(value));
+        assertTrue(v.guardedCoverageRaw(value));
+        value.put("bar", "bar");
+        assertFalse(v.guardedCoverage(value));
+        assertFalse(v.guardedCoverageRaw(value));
+        assertFalse(v.guardedCoverageRaw(Map.of("bar", "bar")));
+        value.foo = "foo";
+        assertTrue(v.guardedCoverage(value));
+        assertTrue(v.guardedCoverageRaw(value));
+        assertTrue(v.guardedCoverageRaw(Map.of("foo", "foo", "bar", "bar")));
+        value.put("bar", "wrong");
+        assertFalse(v.guardedCoverage(value));
+        assertFalse(v.guardedCoverageRaw(value));
     }
 
     @Test
