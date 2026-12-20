@@ -5,24 +5,70 @@ import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaNullability;
 import org.sjf4j.schema.SchemaPlan;
 
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Infers a conservative Java representation from the bound schema graph.
  * Schema evaluation remains the responsibility of the existing validators.
  *
- * <p>This initial planner specializes local, explicitly typed shapes only.
- * References and composition are not expanded yet. A type hint never replaces
- * a schema assertion, and a projected POJO is not an original JSON document:
- * binding must separately account for rejected input and lost members.</p>
+ * <p>Pure static references reuse their resolved target's model. Named
+ * object plans are allocated before their member edges are expanded, so
+ * recursive references do not duplicate types. Dynamic references and
+ * reference siblings remain conservative until composition is supported.</p>
  */
 final class ModelPlanner {
+    private final Map<SchemaPlan, ModelPlan> plans = new IdentityHashMap<>();
+    private final Set<SchemaPlan> active = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Deque<Runnable> pendingObjects = new ArrayDeque<>();
+
     private ModelPlanner() {}
 
     static ModelPlan plan(SchemaPlan schema) {
-        Objects.requireNonNull(schema, "schema");
+        ModelPlanner planner = new ModelPlanner();
+        ModelPlan root = planner.resolve(Objects.requireNonNull(schema, "schema"));
+        while (!planner.pendingObjects.isEmpty()) planner.pendingObjects.removeFirst().run();
+        return root;
+    }
+
+    private ModelPlan resolve(SchemaPlan schema) {
+        schema = staticTarget(schema);
+        if (schema == null) return ModelPlan.ANY;
+        ModelPlan cached = plans.get(schema);
+        if (cached != null) return cached;
+
+        // Only anonymous container recursion can reach an unfinished shape.
+        // Java cannot spell an infinitely nested generic List<T>; use a raw
+        // JSON representation at that edge instead.
+        if (!active.add(schema)) return ModelPlan.ANY;
+        try {
+            ModelPlan plan = shape(schema);
+            plans.put(schema, plan);
+            return plan;
+        } finally {
+            active.remove(schema);
+        }
+    }
+
+    private static SchemaPlan staticTarget(SchemaPlan schema) {
+        Set<SchemaPlan> seen = null;
+        while (schema != null) {
+            Evaluator[] evaluators = schema.evaluators();
+            if (evaluators.length != 1 || !(evaluators[0] instanceof Evaluator.RefEvaluator)) return schema;
+            if (seen == null) seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            if (!seen.add(schema)) return null;
+            schema = ((Evaluator.RefEvaluator) evaluators[0]).target();
+        }
+        return null;
+    }
+
+    private ModelPlan shape(SchemaPlan schema) {
         Evaluator.TypeEvaluator type = find(schema, Evaluator.TypeEvaluator.class);
         if (type == null) return ModelPlan.ANY;
         String[] types = type.types();
@@ -40,7 +86,7 @@ final class ModelPlanner {
         }
     }
 
-    private static ModelPlan array(SchemaPlan schema) {
+    private ModelPlan array(SchemaPlan schema) {
         Evaluator.ArrayEvaluator array = find(schema, Evaluator.ArrayEvaluator.class);
         // Whole-value equality, uniqueness and additional item applicators
         // may observe members that a typed descendant would project away.
@@ -50,10 +96,10 @@ final class ModelPlanner {
         Evaluator.ItemsEvaluator items = find(schema, Evaluator.ItemsEvaluator.class);
         if (items == null || items.itemsPlan() == null || items.prefixItemsPlans().length != 0)
             return ModelPlan.list(ModelPlan.ANY);
-        return ModelPlan.list(plan(items.itemsPlan()));
+        return ModelPlan.list(resolve(items.itemsPlan()));
     }
 
-    private static ModelPlan object(SchemaPlan schema) {
+    private ModelPlan object(SchemaPlan schema) {
         Evaluator.PropertiesEvaluator properties = find(schema, Evaluator.PropertiesEvaluator.class);
         // Preserve the complete raw member set where independent evaluators
         // can observe the whole object or descend under unexpanded constraints.
@@ -61,7 +107,7 @@ final class ModelPlanner {
             return ModelPlan.object(true, new LinkedHashMap<>());
         boolean patterned = !properties.patternProperties().isEmpty();
         boolean dynamic = !closed(properties.additionalPropertiesPlan()) || patterned;
-        Map<String, ModelPlan> declared = new LinkedHashMap<>();
+        Map<String, SchemaPlan> selected = new LinkedHashMap<>();
         SchemaNullability.Projection projection = SchemaNullability.projection(schema);
         for (Map.Entry<String, SchemaPlan> entry : properties.properties().entrySet()) {
             if (entry.getKey().isEmpty() || !projection.test(entry.getKey())) {
@@ -70,17 +116,28 @@ final class ModelPlanner {
                 dynamic = true;
                 continue;
             }
-            ModelPlan member = plan(entry.getValue());
-            // A pattern can select the same named property under another schema.
-            // Until those scopes are merged, keep container values raw.
-            if (patterned && (member.kind == ModelPlan.Kind.POJO || member.kind == ModelPlan.Kind.JOJO
-                    || member.kind == ModelPlan.Kind.LIST)) member = ModelPlan.ANY;
-            declared.put(entry.getKey(), member);
+            selected.put(entry.getKey(), entry.getValue());
         }
-        return ModelPlan.object(dynamic, declared);
+
+        Map<String, ModelPlan> declared = new LinkedHashMap<>();
+        ModelPlan model = ModelPlan.object(dynamic, declared);
+        // Resolve member edges only after the model itself (and enclosing list
+        // shapes) are cached. This also handles List<Node> -> Node -> List<Node>.
+        if (!selected.isEmpty()) pendingObjects.addLast(() -> {
+            for (Map.Entry<String, SchemaPlan> entry : selected.entrySet()) {
+                ModelPlan member = resolve(entry.getValue());
+                // A pattern can select the same named property under another
+                // schema. Until those scopes are merged, keep containers raw.
+                if (patterned && (member.kind == ModelPlan.Kind.POJO || member.kind == ModelPlan.Kind.JOJO
+                        || member.kind == ModelPlan.Kind.LIST)) member = ModelPlan.ANY;
+                declared.put(entry.getKey(), member);
+            }
+        });
+        return model;
     }
 
     private static boolean closed(SchemaPlan additional) {
+        additional = staticTarget(additional);
         return additional != null && additional.schema() instanceof BooleanSchema
                 && !((BooleanSchema) additional.schema()).booleanValue();
     }

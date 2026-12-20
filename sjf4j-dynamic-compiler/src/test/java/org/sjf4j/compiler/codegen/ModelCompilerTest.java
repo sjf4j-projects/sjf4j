@@ -139,4 +139,69 @@ class ModelCompilerTest {
         assertTrue(contains.isValid("[{}]"));
         assertFalse(contains.isValid("[{\"a\":\"x\"}]"));
     }
+
+    @Test
+    void validatesRecursiveTreeWithExactTypedChildren() throws Exception {
+        String schema = "{\"$ref\":\"#/$defs/node\",\"$defs\":{\"node\":{\"type\":\"object\","
+                + "\"additionalProperties\":false,\"required\":[\"name\"],"
+                + "\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1},"
+                + "\"next\":{\"$ref\":\"#/$defs/node\"},"
+                + "\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/$defs/node\"}}}}}}";
+        String valid = "{\"name\":\"root\",\"next\":{\"name\":\"next\"},\"children\":[{\"name\":\"leaf\"}]}";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
+        DynamicStreamingValidator validator = ModelCompiler.compile(schema, binder);
+        for (String json : new String[]{valid, "{\"name\":\"root\"}", "{}",
+                "{\"name\":\"root\",\"next\":null}", "{\"name\":\"root\",\"next\":{}}",
+                "{\"name\":\"root\",\"children\":[{\"name\":\"\"}]}",
+                "{\"name\":\"root\",\"children\":[{\"name\":\"leaf\",\"extra\":true}]}"}) {
+            assertEquals(raw.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+        }
+
+        // Exercise the reader independently so successful validation cannot
+        // conceal an accidental projection fallback.
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(raw),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        assertEquals(2, sources.size()); // one recursive model and one reader
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Class<?> model = loader.loadClass(root);
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        try (StreamingParser parser = binder.createParser(valid)) {
+            parser.beginDocument();
+            Object parsed = read.invoke(null, parser);
+            parser.endDocument();
+            assertSame(model, model.getField("p1").get(parsed).getClass());
+            assertSame(model, ((java.util.List<?>) model.getField("p2").get(parsed)).get(0).getClass());
+        }
+    }
+
+    @Test
+    void validatesListObjectRecursionAndAnonymousArrayRecursion() {
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        String listSchema = "{\"type\":\"array\",\"items\":{\"type\":\"object\","
+                + "\"required\":[\"name\"],\"additionalProperties\":false,"
+                + "\"properties\":{\"name\":{\"type\":\"string\"},\"children\":{\"$ref\":\"#\"}}}}";
+        DynamicStreamingValidator list = ModelCompiler.compile(listSchema, binder);
+        assertTrue(list.isValid("[{\"name\":\"root\",\"children\":[{\"name\":\"leaf\"}]}]"));
+        assertFalse(list.isValid("[{\"name\":\"root\",\"children\":[{}]}]"));
+        DynamicStreamingValidator anonymous = ModelCompiler.compile("{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}", binder);
+        assertTrue(anonymous.isValid("[[],[[]]]"));
+        assertFalse(anonymous.isValid("[[1]]"));
+    }
+
+    @Test
+    void validatesMutuallyRecursivePojoAndJojo() {
+        String schema = "{\"$ref\":\"#/$defs/a\",\"$defs\":{"
+                + "\"a\":{\"type\":\"object\",\"required\":[\"id\"],\"additionalProperties\":false,"
+                + "\"properties\":{\"id\":{\"type\":\"string\"},\"b\":{\"$ref\":\"#/$defs/b\"}}},"
+                + "\"b\":{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        DynamicStreamingValidator validator = ModelCompiler.compile(schema, binder);
+        assertTrue(validator.isValid("{\"id\":\"root\",\"b\":{\"extra\":null,\"a\":{\"id\":\"child\"}}}"));
+        assertFalse(validator.isValid("{\"id\":\"root\",\"b\":{\"a\":{}}}"));
+        assertFalse(validator.isValid("{\"id\":\"root\",\"b\":{\"a\":{\"id\":2}}}"));
+    }
 }

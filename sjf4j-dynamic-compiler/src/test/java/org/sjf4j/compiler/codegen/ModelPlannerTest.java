@@ -76,7 +76,7 @@ class ModelPlannerTest {
         assertEquals(ANY, plan("false").kind);
         assertEquals(ANY, plan("{\"properties\":{\"name\":{\"type\":\"string\"}}}").kind);
         assertEquals(ANY, plan("{\"type\":[\"string\",\"integer\"]}").kind);
-        assertEquals(ANY, plan("{\"$defs\":{\"s\":{\"type\":\"string\"}},\"$ref\":\"#/$defs/s\"}").kind);
+        assertEquals(STRING, plan("{\"$defs\":{\"s\":{\"type\":\"string\"}},\"$ref\":\"#/$defs/s\"}").kind);
         ModelPlan tuple = plan("{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}],"
                 + "\"items\":{\"type\":\"integer\"}}");
         assertEquals(LIST, tuple.kind);
@@ -103,5 +103,64 @@ class ModelPlannerTest {
         ModelPlan pattern = plan("{\"type\":\"object\",\"properties\":{\"nested\":" + object + "},"
                 + "\"patternProperties\":{\"^nested$\":{\"const\":{}}}}");
         assertEquals(ANY, pattern.properties.get("nested").kind);
+    }
+
+    @Test
+    void resolvesAliasChainsAndSharesReferencedModels() {
+        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"left\":{\"$ref\":\"#/$defs/name\"},\"right\":{\"$ref\":\"#/$defs/alias\"},"
+                + "\"nullable\":{\"$ref\":\"#/$defs/nullable\"}},\"$defs\":{"
+                + "\"alias\":{\"$ref\":\"#/$defs/name\"},"
+                + "\"name\":{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"id\":{\"type\":\"string\"}}},"
+                + "\"nullable\":{\"type\":[\"string\",\"null\"]}}}");
+        assertEquals(JOJO, model.kind);
+        assertEquals(2, model.properties.size());
+        ModelPlan left = model.properties.get("left");
+        assertEquals(POJO, left.kind);
+        assertSame(left, model.properties.get("right"));
+        assertEquals(STRING, left.properties.get("id").kind);
+    }
+
+    @Test
+    void bindsRecursiveObjectEdgesWithoutExpandingModels() {
+        ModelPlan node = plan("{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"next\":{\"$ref\":\"#\"},\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}");
+        assertEquals(POJO, node.kind);
+        assertSame(node, node.properties.get("next"));
+        assertSame(node, node.properties.get("children").item);
+        ModelPlan rootList = plan("{\"type\":\"array\",\"items\":{\"type\":\"object\","
+                + "\"additionalProperties\":false,\"properties\":{\"children\":{\"$ref\":\"#\"}}}}");
+        assertEquals(LIST, rootList.kind);
+        assertEquals(POJO, rootList.item.kind);
+        assertSame(rootList, rootList.item.properties.get("children"));
+    }
+
+    @Test
+    void bindsMutuallyRecursiveModelsAndCutsAnonymousArrayCycles() {
+        ModelPlan first = plan("{\"$ref\":\"#/$defs/a\",\"$defs\":{"
+                + "\"a\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"b\":{\"$ref\":\"#/$defs/b\"}}},"
+                + "\"b\":{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}");
+        assertEquals(POJO, first.kind);
+        ModelPlan second = first.properties.get("b");
+        assertEquals(JOJO, second.kind);
+        assertSame(first, second.properties.get("a"));
+        ModelPlan array = plan("{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}");
+        assertEquals(LIST, array.kind);
+        assertEquals(ANY, array.item.kind);
+    }
+
+    @Test
+    void keepsStaticReferenceSiblingsAndDynamicReferencesConservative() {
+        ModelPlan siblings = plan("{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"$defs\":{\"s\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}}}},"
+                + "\"$ref\":\"#/$defs/s\",\"type\":\"object\",\"properties\":{\"other\":{\"type\":\"string\"}}}");
+        assertEquals(JOJO, siblings.kind);
+        assertTrue(siblings.properties.isEmpty());
+        ModelPlan dynamic = plan("{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"$dynamicAnchor\":\"node\",\"type\":\"object\","
+                + "\"properties\":{\"next\":{\"$dynamicRef\":\"#node\"}}}");
+        assertEquals(JOJO, dynamic.kind);
+        assertTrue(dynamic.properties.isEmpty() || dynamic.properties.get("next").kind == ANY);
     }
 }

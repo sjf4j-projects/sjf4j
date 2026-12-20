@@ -123,4 +123,38 @@ class ModelEmitterTest {
         }
         throw new AssertionError("missing property '" + name + "' on " + type.getName());
     }
+
+    @Test
+    void reusesGeneratedTypesForRecursiveReferences() throws Exception {
+        String schema = "{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"left\":{\"$ref\":\"#/$defs/node\"},\"right\":{\"$ref\":\"#/$defs/node\"}},"
+                + "\"$defs\":{\"node\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"next\":{\"$ref\":\"#/$defs/node\"},\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/$defs/node\"}}}}}}";
+        ModelPlan plan = ModelPlanner.plan(JsonSchema.fromJson(schema).formulate());
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelEmitter.emit(plan, PACKAGE, sources);
+        assertEquals(2, sources.size());
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Class<?> model = loader.loadClass(root);
+        Class<?> node = property(model, "left").getType();
+        assertSame(node, property(model, "right").getType());
+        assertSame(node, property(node, "next").getType());
+        assertSame(node, ((ParameterizedType) property(node, "children").getGenericType()).getActualTypeArguments()[0]);
+    }
+
+    @Test
+    void emitsMutuallyRecursivePojoAndJojoTypes() throws Exception {
+        String schema = "{\"$ref\":\"#/$defs/a\",\"$defs\":{"
+                + "\"a\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"b\":{\"$ref\":\"#/$defs/b\"}}},"
+                + "\"b\":{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()), PACKAGE, sources);
+        assertEquals(2, sources.size());
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Class<?> a = loader.loadClass(root);
+        Class<?> b = property(a, "b").getType();
+        assertFalse(JsonObject.class.isAssignableFrom(a));
+        assertTrue(JsonObject.class.isAssignableFrom(b));
+        assertSame(a, property(b, "a").getType());
+    }
 }

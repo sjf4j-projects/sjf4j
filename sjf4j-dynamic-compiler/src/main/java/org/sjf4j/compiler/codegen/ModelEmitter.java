@@ -52,6 +52,8 @@ final class ModelEmitter {
 
         String simpleName = "Model_" + nextId++;
         String className = packageName + "." + simpleName;
+        // Reserve the binary name before following member edges.
+        types.put(plan, className);
         StringBuilder source = new StringBuilder()
                 .append("package ").append(packageName).append(";\n")
                 .append("@org.sjf4j.annotation.node.NodeObject(propertyStrategy=")

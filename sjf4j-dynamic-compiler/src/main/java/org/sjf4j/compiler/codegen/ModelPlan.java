@@ -1,7 +1,6 @@
 package org.sjf4j.compiler.codegen;
 
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -10,7 +9,9 @@ import java.util.Objects;
  *
  * <p>Object members retain their original JSON names. The source emitter will
  * assign Java identifiers and annotations independently of type inference.
- * No validation constraints are copied into this representation.</p>
+ * No validation constraints are copied into this representation. Object plans
+ * are graph nodes: their owned member maps are populated during planning and
+ * exposed only through read-only views.</p>
  */
 final class ModelPlan {
     enum Kind {
@@ -40,8 +41,10 @@ final class ModelPlan {
         return new ModelPlan(Kind.LIST, Objects.requireNonNull(item), Collections.emptyMap());
     }
 
+    // Adopts a planner-owned map so recursive object edges can be bound after
+    // allocating the enclosing plan. The planner completes it before publication.
     static ModelPlan object(boolean dynamic, Map<String, ModelPlan> properties) {
         return new ModelPlan(dynamic ? Kind.JOJO : Kind.POJO, null,
-                Collections.unmodifiableMap(new LinkedHashMap<>(properties)));
+                Collections.unmodifiableMap(Objects.requireNonNull(properties)));
     }
 }
