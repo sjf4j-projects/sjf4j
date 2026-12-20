@@ -2044,30 +2044,6 @@ final class SchemaEmitter {
                 lines.add("for (" + itemJavaType + " " + itemVar + " : " + subject + ") {");
             }
         } else if (knownCollection && prefixCount == 0) {
-            // Duplicate only bounded boolean item bodies. RandomAccess lists
-            // can avoid iterator allocation and dispatch; retain sequential
-            // iteration for other Lists and all diagnostic/positional paths.
-            if ("return false;".equals(onFailure) && value.isList()
-                    && !suffix.isEmpty() && suffix.size() <= 32) {
-                lines.add("if (" + subject + " instanceof java.util.RandomAccess) {");
-                String limit = size;
-                if (!hasSize) {
-                    limit = locals.newName("size");
-                    lines.add("    int " + limit + " = " + size + ";");
-                }
-                lines.add("    for (int " + indexVar + " = 0; " + indexVar + " < "
-                        + limit + "; " + indexVar + "++) {");
-                lines.add("        " + itemJavaType + " " + itemVar + " = "
-                        + subject + ".get(" + indexVar + ");");
-                for (String statement : suffix) lines.add("        " + statement);
-                lines.add("    }");
-                lines.add("} else {");
-                lines.add("    for (" + itemJavaType + " " + itemVar + " : " + subject + ") {");
-                for (String statement : suffix) lines.add("        " + statement);
-                lines.add("    }");
-                lines.add("}");
-                return;
-            }
             // Homogeneous collection validation needs an index only for errors.
             if (diagnostic) lines.add("int " + indexVar + " = 0;");
             lines.add("for (" + itemJavaType + " " + itemVar + " : " + subject + ") {");

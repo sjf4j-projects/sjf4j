@@ -77,8 +77,8 @@ class CompiledValidatorRemainingKeywordsProcessorTest {
     }
 
     @Test
-    void homogeneousBooleanItemsWithoutListFastPathDoNotMaintainAnIndex() throws Exception {
-        for (String type : new String[]{"Object", "int[]", "java.util.Set<Integer>"}) {
+    void homogeneousBooleanItemsDoNotMaintainAnIndex() throws Exception {
+        for (String type : new String[]{"Object", "int[]", "java.util.List<Integer>"}) {
             NavigatorTestCompiler.Result result = compile(
                     "{\"items\":{\"minimum\":1}}", type);
             assertTrue(result.success, result.diagnostics());

@@ -9,7 +9,6 @@ import org.sjf4j.value.ValueCodec;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 
 /**
@@ -184,12 +183,6 @@ final class SchemaValue {
 
     boolean isArrayLike() {
         return shape == Shape.COLLECTION || shape == Shape.ARRAY;
-    }
-
-    boolean isList() {
-        return shape == Shape.COLLECTION && type instanceof DeclaredType
-                && ((DeclaredType) type).asElement() instanceof TypeElement
-                && ((TypeElement) ((DeclaredType) type).asElement()).getQualifiedName().contentEquals("java.util.List");
     }
 
     TypeMirror itemType() {

@@ -18,64 +18,6 @@ class CompiledValidatorTypeSystemProcessorTest {
     }
 
 
-
-    @Test
-    void homogeneousListUsesIndexedAccessOnlyForRandomAccess() throws Exception {
-        String schema = "{\"type\":\"array\",\"items\":{\"type\":\"string\",\"minLength\":2}}";
-        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
-                + "@CompiledValidator(fallback=false) public interface Check { "
-                + method("valid", "java.util.List<String>", schema)
-                + method("set", "java.util.Set<String>", schema)
-                + "@ValidJsonSchema(" + JavaWriter.stringLiteral(schema) + ") "
-                + "void requireValid(java.util.List<String> value); }";
-        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
-                Map.of("fixture/Check.java", source), CodegenProcessor.class);
-        assertTrue(result.success, result.diagnostics());
-        String code = result.generatedSource("fixture/Check_Impl.java");
-        assertTrue(code.contains("instanceof RandomAccess") || code.contains("instanceof java.util.RandomAccess"), code);
-        assertTrue(code.contains("value.get("), code);
-        assertEquals(1, code.split("instanceof (?:java\\.util\\.)?RandomAccess", -1).length - 1, code);
-        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
-            Class<?> impl = loader.loadClass("fixture.Check_Impl");
-            Object check = impl.getConstructor().newInstance();
-            var valid = impl.getMethod("valid", List.class);
-            var require = impl.getMethod("requireValid", List.class);
-            var set = impl.getMethod("set", Set.class);
-            var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
-            for (List<String> values : List.of(List.<String>of(), List.of("ok", "yes"),
-                    List.of("ok", "x"), java.util.Arrays.asList("ok", null))) {
-                for (List<String> input : List.of(new java.util.ArrayList<>(values),
-                        new java.util.LinkedList<>(values), values)) {
-                    assertEquals(plan.isValid(input), valid.invoke(check, input));
-                }
-            }
-            // Probe which access path is executed, not just the generated text.
-            int[] indexed = {0};
-            int[] sequential = {0};
-            List<String> random = new java.util.ArrayList<String>(List.of("ok", "yes")) {
-                @Override public String get(int index) { indexed[0]++; return super.get(index); }
-            };
-            List<String> linked = new java.util.LinkedList<String>(List.of("ok", "yes")) {
-                @Override public String get(int index) { fail("Sequential list must not use indexed access"); return super.get(index); }
-                @Override public java.util.Iterator<String> iterator() { sequential[0]++; return super.iterator(); }
-            };
-            assertEquals(true, valid.invoke(check, random));
-            assertEquals(2, indexed[0]);
-            assertEquals(true, valid.invoke(check, linked));
-            assertEquals(1, sequential[0]);
-            assertEquals(false, valid.invoke(check, new Object[]{null}));
-            assertEquals(true, set.invoke(check, Set.of("ok", "yes")));
-            assertEquals(false, set.invoke(check, Set.of("ok", "x")));
-            for (List<String> input : List.of(new java.util.ArrayList<>(List.of("ok", "x")),
-                    new java.util.LinkedList<>(List.of("ok", "x")))) {
-                var ex = assertThrows(java.lang.reflect.InvocationTargetException.class,
-                        () -> require.invoke(check, input));
-                var failure = assertInstanceOf(org.sjf4j.schema.ValidationException.class, ex.getCause());
-                assertEquals("/1", failure.getResult().getLastError().getInstancePs().rootedPointerExpr());
-            }
-        }
-    }
-
     @Test
     void typedStringEnumUsesDirectEqualityAndSwitch() throws Exception {
         // Aa and BB share a Java hash code; a correct switch must still check equality.

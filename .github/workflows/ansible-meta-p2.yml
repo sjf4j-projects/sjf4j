@@ -41,7 +41,7 @@ jobs:
               shutil.copyfile(p, Path("results") / p.name)
               name = p.name
               print(f"\n=== {name}: {len(s.splitlines())} lines ===")
-              for token in ("missingDeclaredProperties(", "containsProjectedProperty(", ".keySet()", "InternalAccess.dynamicMembers(", "keySetInObject(", "accessForValueRawInObject(", ".name", ".versions", "switch (", "RandomAccess", "matchesReference"):
+              for token in ("missingDeclaredProperties(", "containsProjectedProperty(", ".keySet()", "InternalAccess.dynamicMembers(", "keySetInObject(", "accessForValueRawInObject(", ".name", ".versions", "switch (", "matchesReference"):
                   print(token, s.count(token))
               if "TypedChecks" in name:
                   shown = 0
@@ -51,33 +51,48 @@ jobs:
                           shown += 1
                           if shown >= 45: break
           PY
-      - name: Build same-model baseline
+      - name: Build P2 baseline
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/ansible-base" 56d7a995626056a702433c4a8c285c73dc87f93b
+          git worktree add --detach "$RUNNER_TEMP/ansible-base" 8dff79aa7960fee4a18ac7ac8c512a307350367c
           (cd "$RUNNER_TEMP/ansible-base" && ./gradlew :sjf4j-testbench:jmhJar)
           cp "$RUNNER_TEMP"/ansible-base/sjf4j-testbench/build/libs/*-jmh.jar results/base.jar
           cp sjf4j-testbench/build/libs/*-jmh.jar results/head.jar
-      - name: Compare P5 baseline and full P6 corpus
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, difflib, os
+          def generated(root):
+              paths = list(root.rglob("AnsibleMetaSchemaBenchmark$StreamingChecks_Impl.java"))
+              assert len(paths) == 1, paths
+              return paths[0].read_text()
+          base = generated(Path(os.environ["RUNNER_TEMP"]) / "ansible-base/sjf4j-testbench/build/generated")
+          head = generated(Path("sjf4j-testbench/build/generated"))
+          for name, source in (("P2", base), ("P5", head)):
+              print(f"{name} streaming generated source: {len(source.splitlines())} lines, SHA256 {hashlib.sha256(source.encode()).hexdigest()}")
+          print("Streaming source identical:", base == head)
+          Path("results/base-streaming.java").write_text(base)
+          Path("results/streaming-source.diff").write_text("".join(difflib.unified_diff(base.splitlines(keepends=True), head.splitlines(keepends=True), fromfile="P2", tofile="P5")))
+          PY
+      - name: Compare P2 baseline and final P5 corpus
         shell: bash
         run: |
           set -euo pipefail
-          java -jar results/base.jar 'AnsibleMetaSchemaBenchmark\.(jojo_isValid_manual|pojo_isValid_compiled|map_isValid_compiled|bytes_pojo_compiled)$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/base.json | tee results/base.log
+          java -jar results/base.jar 'AnsibleMetaSchemaBenchmark\.(bytes_streaming|bytes_raw_compiled|jsonDocument_isValid_corvus|pojo_isValid_manual|pojo_isValid_compiled)$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/base.json | tee results/base.log
           java -jar results/head.jar 'AnsibleMetaSchemaBenchmark\..*$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/head.json | tee results/head.log
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, statistics
           def scores(version):
               return {r["benchmark"].split(".")[-1]: (statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2]), r["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]) for r in json.load(open(f"results/{version}.json"))}
           base, head = scores("base"), scores("head")
-          assert base.keys() <= head.keys() and len(base) == 4 and len(head) == 13, (len(base), len(head))
-          print("| Benchmark | P5 (us/op) | P6 (us/op) | P5 / P6 | P5 B/op | P6 B/op |")
+          assert base.keys() <= head.keys() and len(base) == 5 and len(head) == 13, (len(base), len(head))
+          print("| Benchmark | P2 (us/op) | P5 (us/op) | P2 / P5 | P2 B/op | P5 B/op |")
           print("|---|---:|---:|---:|---:|---:|")
           for name in base:
               b, ba = base[name]
               h, ha = head[name]
               print(f"| {name} | {b:.3f} | {h:.3f} | {b/h:.3f}x | {ba:.1f} | {ha:.1f} |")
-          print(f"\nP6 compiled / same-model manual: {head['pojo_isValid_compiled'][0]/head['jojo_isValid_manual'][0]:.3f}x")
+          print(f"\nP5 compiled / same-model manual: {head['pojo_isValid_compiled'][0]/head['jojo_isValid_manual'][0]:.3f}x")
           for title, prefix in (("Prebuilt input validation", False), ("Bytes to verdict", True)):
               print(f"\n### {title}\n")
               print("| Benchmark | Best 2 mean (us/op) | B/op |")
@@ -94,4 +109,5 @@ jobs:
             results/*.json
             results/*.log
             results/*.java
+            results/*.diff
 
