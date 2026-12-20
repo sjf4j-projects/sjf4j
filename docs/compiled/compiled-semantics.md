@@ -1059,9 +1059,13 @@ validation experiment, not a public schema-to-Java or customizable binding API.
   use the same nullable typed plan; a dynamic member retains physical presence.
 - Conditional, negative and schema-dependency assertions do not establish
   unconditional shape or closure. Analyze them as observers: retain known
-  scalar fields and unaffected structured members; defer overlapping structured
-  child scopes to raw OBNT until their models can be merged. Schema-valued
-  unevaluated constraints likewise restrict child projection, not all fields.
+  scalar fields and unaffected structured members. Schema-valued unevaluated
+  constraints and independently observed structured children retain raw OBNT.
+- Unconditional same-instance constraints merge at each named member and array
+  item: allOf intersects representation possibilities, anyOf/oneOf unions them.
+  Compatible branches share ordinary POJO/JOJO models rather than dispatching
+  or introducing union wrappers. Heterogeneous types, unanalysed structured
+  patterns and positional arrays retain their local raw boundary.
 - Unknown root/item types, whole-value equality and unresolved dynamic
   reference scopes retain raw OBNT.
   Static references reuse model graph nodes; anonymous generic array cycles

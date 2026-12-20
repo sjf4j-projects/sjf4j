@@ -1,4 +1,4 @@
-name: Schema Model M1 Coverage Recheck
+name: Schema Model M2 Coverage Recheck
 on:
   pull_request:
     branches: [main]
@@ -22,20 +22,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Run quick benchmark
         run: bash scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
-      - name: Checkout main control on the same runner
+      - name: Checkout M1 control on the same runner
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: main-control
-      - name: Run main quick control
-        run: bash main-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
+          ref: 7c08dbc8b2ad18a2837fb9bd19c2f8e337bdcfbe
+          path: m1-control
+      - name: Run M1 quick control
+        run: bash m1-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schema-model-m1-${{ matrix.dataset }}
+          name: schema-model-m2-${{ matrix.dataset }}
           path: |
             build/performance/schema-model/
-            main-control/build/performance/schema-model/
+            m1-control/build/performance/schema-model/
           if-no-files-found: warn
           retention-days: 30
   official:
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: official-model-m1-${{ matrix.test }}
+          name: official-model-m2-${{ matrix.test }}
           path: |
             sjf4j-testbench/build/reports/officialModel/
             sjf4j-testbench/build/test-results/officialModelTest/

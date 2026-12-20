@@ -420,6 +420,42 @@ class ModelCompilerTest {
                 "{\"foo\":\"foo\"}", "{\"foo\":null,\"bar\":\"bar\"}", "{\"foo\":\"foo\",\"bar\":\"wrong\"}");
     }
 
+    @Test
+    void validatesMergedStructuredAlternativesWithDirectModelReading() throws Exception {
+        String a = "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"name\",\"versions\"],\"properties\":{"
+                + "\"name\":{\"const\":\"a\"},\"versions\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"v1\"]}}}}";
+        String b = a.replace("\"a\"", "\"b\"").replace("\"v1\"", "\"v2\"");
+        String valid = "[{\"name\":\"a\",\"versions\":[\"v1\"]},{\"name\":\"b\",\"versions\":[\"v2\"]}]";
+        for (String keyword : new String[]{"anyOf", "oneOf"}) {
+            String schema = "{\"type\":\"array\",\"items\":{\"" + keyword + "\":[" + a + "," + b + "]}}";
+            SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
+            ModelPlan model = ModelPlanner.plan(raw);
+            assertEquals(ModelPlan.Kind.POJO, model.item.kind);
+            assertEquals(ModelPlan.Kind.LIST, model.item.properties.get("versions").kind);
+            assertEquals(ModelPlan.Kind.STRING, model.item.properties.get("versions").item.kind);
+            Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+            String pkg = "org.sjf4j.compiler.model.generated";
+            Map<String, String> sources = new LinkedHashMap<>();
+            ModelReaderEmitter.emit(model, new ModelEmitter(pkg, sources), pkg, sources);
+            ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+            Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+            read.setAccessible(true);
+            try (StreamingParser parser = binder.createParser(valid)) {
+                parser.beginDocument();
+                java.util.List<?> parsed = (java.util.List<?>) read.invoke(null, parser);
+                parser.endDocument();
+                Object first = parsed.get(0);
+                assertFalse(first instanceof JsonObject);
+                assertEquals("a", first.getClass().getField("p0").get(first));
+                assertEquals(java.util.Arrays.asList("v1"), first.getClass().getField("p1").get(first));
+                assertSame(first.getClass(), parsed.get(1).getClass());
+            }
+            assertEquivalent(schema, valid, "[]", "[{}]", "[{\"name\":\"a\",\"versions\":[\"v2\"]}]",
+                    "[{\"name\":\"a\",\"versions\":[null]}]", "[{\"name\":\"a\",\"versions\":null}]",
+                    "[{\"name\":\"b\",\"versions\":[],\"other\":1}]", "[null]");
+        }
+    }
+
     private static void assertEquivalent(String schema, String... inputs) {
         SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
         Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);

@@ -8,6 +8,8 @@ import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.IdentityHashMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -24,35 +26,35 @@ import java.util.Set;
  * contributes to representation hints without replacing schema assertions.</p>
  */
 final class ModelPlanner {
-    private final Map<SchemaPlan, ModelPlan> plans = new IdentityHashMap<>();
-    private final Set<SchemaPlan> active = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<Key, ModelPlan> plans = new HashMap<>();
+    private final Set<Key> active = new HashSet<>();
     private final Deque<Runnable> pendingObjects = new ArrayDeque<>();
 
     private ModelPlanner() {}
 
     static ModelPlan plan(SchemaPlan schema) {
         ModelPlanner planner = new ModelPlanner();
-        ModelPlan root = planner.resolve(Objects.requireNonNull(schema, "schema"));
+        Objects.requireNonNull(schema, "schema");
+        ModelPlan root = planner.resolve(new Key(ModelScope.of(schema), SchemaNullability.Scope.of(schema)));
         while (!planner.pendingObjects.isEmpty()) planner.pendingObjects.removeFirst().run();
         return root;
     }
 
-    private ModelPlan resolve(SchemaPlan schema) {
-        schema = staticTarget(schema);
-        if (schema == null) return ModelPlan.ANY;
-        ModelPlan cached = plans.get(schema);
+    private ModelPlan resolve(Key key) {
+        if (key.model == ModelScope.UNKNOWN) return ModelPlan.ANY;
+        ModelPlan cached = plans.get(key);
         if (cached != null) return cached;
 
         // Only anonymous container recursion can reach an unfinished shape.
         // Java cannot spell an infinitely nested generic List<T>; use a raw
         // JSON representation at that edge instead.
-        if (!active.add(schema)) return ModelPlan.ANY;
+        if (!active.add(key)) return ModelPlan.ANY;
         try {
-            ModelPlan plan = shape(schema);
-            plans.put(schema, plan);
+            ModelPlan plan = shape(key);
+            plans.put(key, plan);
             return plan;
         } finally {
-            active.remove(schema);
+            active.remove(key);
         }
     }
 
@@ -68,12 +70,12 @@ final class ModelPlanner {
         return null;
     }
 
-    private ModelPlan shape(SchemaPlan schema) {
-        int types = ModelShape.types(schema);
+    private ModelPlan shape(Key key) {
+        int types = key.model.types();
         boolean nullable = (types & ModelShape.NULL) != 0;
         switch (types & ~ModelShape.NULL) {
-            case ModelShape.OBJECT: return object(schema, nullable);
-            case ModelShape.ARRAY: return array(schema, nullable);
+            case ModelShape.OBJECT: return object(key, nullable);
+            case ModelShape.ARRAY: return array(key, nullable);
             default: return scalar(types);
         }
     }
@@ -89,34 +91,28 @@ final class ModelPlanner {
         }
     }
 
-    private ModelPlan array(SchemaPlan schema, boolean nullable) {
-        ModelShape shape = ModelShape.inspect(schema);
-        SchemaPlan item = shape.soleItem();
-        if (item != null) return ModelPlan.list(resolve(item), nullable);
-
-        // Multiple homogeneous item constraints can still prove a scalar
-        // representation. Overlapping structured scopes remain raw.
-        if (shape.alternatives || shape.rawValue) return ModelPlan.list(ModelPlan.ANY, nullable);
-        int types = ModelShape.ANY;
-        for (Evaluator.ItemsEvaluator items : shape.items) {
-            if (items.prefixItemsPlans().length != 0) return ModelPlan.list(ModelPlan.ANY, nullable);
-            types &= ModelShape.types(items.itemsPlan());
-        }
-        return ModelPlan.list(scalar(types), nullable);
+    private ModelPlan array(Key key, boolean nullable) {
+        ModelShape shape = ModelShape.inspect(key.model);
+        if (shape.rawValue) return ModelPlan.list(ModelPlan.ANY, nullable);
+        ModelScope item = key.model.item();
+        if (shape.rawItems) return ModelPlan.list(scalar(item.types()), nullable);
+        SchemaNullability.Scope projection = key.projection.itemsFrom(0);
+        if (projection.isUnknown()) return ModelPlan.list(scalar(item.types()), nullable);
+        return ModelPlan.list(resolve(new Key(item, projection)), nullable);
     }
 
-    private ModelPlan object(SchemaPlan schema, boolean nullable) {
-        ModelShape shape = ModelShape.inspect(schema);
-        if (shape.rawValue) return ModelPlan.object(true, nullable, new LinkedHashMap<>());
+    private ModelPlan object(Key key, boolean nullable) {
+        ModelShape shape = ModelShape.inspect(key.model);
+        if (shape.rawValue || key.projection.isUnknown())
+            return ModelPlan.object(true, nullable, new LinkedHashMap<>());
 
         boolean dynamic = !shape.closed;
         Set<String> selected = new LinkedHashSet<>();
-        SchemaNullability.Projection projection = SchemaNullability.projection(schema);
+        SchemaNullability.Projection projection = key.projection.projection();
         for (Evaluator.PropertiesEvaluator object : shape.properties) {
             for (String name : object.properties().keySet()) {
                 if (name.isEmpty() || !projection.test(name)) {
-                    // Empty names and nullable or uncertain members retain
-                    // their exact presence in dynamic storage.
+                    // Missing and nullable members retain the existing node contract.
                     dynamic = true;
                 } else {
                     selected.add(name);
@@ -125,30 +121,53 @@ final class ModelPlanner {
         }
 
         Map<String, ModelPlan> declared = new LinkedHashMap<>();
-        Map<String, SchemaPlan> structured = new LinkedHashMap<>();
+        Map<String, Key> structured = new LinkedHashMap<>();
         for (String name : selected) {
-            int types = ModelShape.memberTypes(schema, name) & ~ModelShape.NULL;
-            SchemaPlan member = shape.soleMember(name);
-            if (member != null && (types == ModelShape.OBJECT || types == ModelShape.ARRAY)
-                    && (ModelShape.types(member) & ~ModelShape.NULL) == types) {
-                // Preserve declaration order while deferring recursive edges.
-                declared.put(name, null);
-                structured.put(name, member);
-            } else {
-                ModelPlan field = scalar(types);
-                if (field == ModelPlan.ANY) {
-                    // Unknown or overlapping structured shapes belong to the
-                    // JOJO namespace, not an Object-typed declared field.
-                    dynamic = true;
-                } else {
-                    declared.put(name, field);
+            ModelScope member = key.model.member(name);
+            int types = member.types() & ~ModelShape.NULL;
+            if ((types == ModelShape.OBJECT || types == ModelShape.ARRAY) && shape.canProjectMember(name)) {
+                SchemaNullability.Scope childProjection = key.projection.member(name);
+                if (!childProjection.isUnknown()) {
+                    // Preserve declaration order while deferring recursive edges.
+                    declared.put(name, null);
+                    structured.put(name, new Key(member, childProjection));
+                    continue;
                 }
+            }
+            ModelPlan field = scalar(types);
+            if (field == ModelPlan.ANY) {
+                // Genuinely heterogeneous or independently observed structured members stay dynamic.
+                dynamic = true;
+            } else {
+                declared.put(name, field);
             }
         }
         ModelPlan model = ModelPlan.object(dynamic, nullable, declared);
-        // Resolve member edges only after the enclosing shape is cached.
+        // All equivalent recursive scopes reuse the model allocated above.
         if (!structured.isEmpty()) pendingObjects.addLast(() ->
                 structured.forEach((name, member) -> declared.put(name, resolve(member))));
         return model;
+    }
+
+    /** Presence semantics are shared with Runtime and CompiledValidator, not re-inferred. */
+    private static final class Key {
+        final ModelScope model;
+        final SchemaNullability.Scope projection;
+
+        Key(ModelScope model, SchemaNullability.Scope projection) {
+            this.model = model;
+            this.projection = projection;
+        }
+
+        @Override public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof Key)) return false;
+            Key key = (Key) other;
+            return model.equals(key.model) && projection.equals(key.projection);
+        }
+
+        @Override public int hashCode() {
+            return 31 * model.hashCode() + projection.hashCode();
+        }
     }
 }

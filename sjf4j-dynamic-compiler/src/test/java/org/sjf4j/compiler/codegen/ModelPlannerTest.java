@@ -302,7 +302,7 @@ class ModelPlannerTest {
     }
 
     @Test
-    void conflictingOrOverlappingMemberShapesRemainRaw() {
+    void mergesOverlappingMembersButRetainsConflictingAndEqualityShapes() {
         ModelPlan different = plan("{\"oneOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}},"
                 + "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}]}");
         assertEquals(JOJO, different.kind);
@@ -310,10 +310,45 @@ class ModelPlannerTest {
         ModelPlan nested = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
                 + "\"properties\":{\"a\":{\"type\":\"string\"}}}}},{\"properties\":{\"x\":{\"required\":[\"a\"]}}}]}");
         assertEquals(JOJO, nested.kind);
-        assertFalse(nested.properties.containsKey("x"));
+        assertEquals(JOJO, nested.properties.get("x").kind);
+        assertEquals(STRING, nested.properties.get("x").properties.get("a").kind);
         ModelPlan equality = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}},"
                 + "{\"const\":{}}]}");
         assertEquals(JOJO, equality.kind);
         assertTrue(equality.properties.isEmpty());
+    }
+
+    @Test
+    void mergesStructuredAlternativesAtEveryDepth() {
+        String a = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"name\":{\"const\":\"a\"},\"versions\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"v1\"]}}}}";
+        String b = a.replace("\"a\"", "\"b\"").replace("\"v1\"", "\"v2\"");
+        for (String keyword : Arrays.asList("anyOf", "oneOf")) {
+            ModelPlan list = plan("{\"type\":\"array\",\"items\":{\"" + keyword + "\":[" + a + "," + b + "]}}");
+            assertEquals(LIST, list.kind);
+            assertEquals(POJO, list.item.kind);
+            assertEquals(STRING, list.item.properties.get("name").kind);
+            ModelPlan versions = list.item.properties.get("versions");
+            assertEquals(LIST, versions.kind);
+            assertEquals(STRING, versions.item.kind);
+        }
+    }
+
+    @Test
+    void mergesConjunctiveArrayItemShapes() {
+        ModelPlan list = plan("{\"allOf\":[{\"type\":\"array\",\"items\":{\"type\":\"object\","
+                + "\"properties\":{\"a\":{\"type\":\"string\"}}}},{\"items\":{\"properties\":{\"b\":{\"type\":\"integer\"}}}}]}");
+        assertEquals(LIST, list.kind);
+        assertEquals(JOJO, list.item.kind);
+        assertEquals(STRING, list.item.properties.get("a").kind);
+        assertEquals(NUMBER, list.item.properties.get("b").kind);
+    }
+
+    @Test
+    void retainsDynamicStructuredMembersWhenAlternativeIsUnconstrained() {
+        ModelPlan model = plan("{\"anyOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
+                + "\"properties\":{\"a\":{\"type\":\"string\"}}}}},{\"type\":\"object\"}]}");
+        assertEquals(JOJO, model.kind);
+        assertFalse(model.properties.containsKey("x"));
     }
 }

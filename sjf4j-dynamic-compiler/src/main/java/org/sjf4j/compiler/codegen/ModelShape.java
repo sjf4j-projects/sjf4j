@@ -26,9 +26,7 @@ final class ModelShape {
     static final int ANY = STRING | BOOLEAN | NUMBER | ARRAY | OBJECT | NULL;
 
     final Set<Evaluator.PropertiesEvaluator> properties = new LinkedHashSet<>();
-    final Set<Evaluator.ItemsEvaluator> items = new LinkedHashSet<>();
     boolean closed;
-    boolean alternatives;
     boolean rawValue;
     boolean rawMembers;
     boolean rawItems;
@@ -39,10 +37,27 @@ final class ModelShape {
     private final Map<SchemaPlan, Boolean> scanned = new IdentityHashMap<>();
     private final Set<SchemaPlan> active = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    static ModelShape inspect(SchemaPlan schema) {
+    static ModelShape inspect(ModelScope scope) {
         ModelShape result = new ModelShape();
-        result.closed = result.collect(schema, true);
+        result.closed = result.collectScope(scope);
         return result;
+    }
+
+    private boolean collectScope(ModelScope scope) {
+        switch (scope.op) {
+            case ANY: case UNKNOWN: return false;
+            case NEVER: return true;
+            case PLAN: return collect(scope.plan, true);
+            case ALL: case ALTERNATIVES:
+                boolean closed = scope.op == ModelScope.Op.ALTERNATIVES;
+                for (ModelScope child : scope.children) {
+                    boolean childClosed = collectScope(child);
+                    if (scope.op == ModelScope.Op.ALL) closed |= childClosed;
+                    else closed &= childClosed;
+                }
+                return closed;
+            default: throw new AssertionError(scope.op);
+        }
     }
 
     private boolean collect(SchemaPlan schema, boolean infer) {
@@ -74,8 +89,7 @@ final class ModelShape {
                         closed = true;
                 } else observedProperties.add(object);
             } else if (evaluator instanceof Evaluator.ItemsEvaluator) {
-                if (infer) items.add((Evaluator.ItemsEvaluator) evaluator);
-                else rawItems = true;
+                if (!infer || ((Evaluator.ItemsEvaluator) evaluator).prefixItemsPlans().length != 0) rawItems = true;
             } else if (evaluator instanceof Evaluator.ContainsEvaluator
                     || evaluator instanceof Evaluator.ArrayEvaluator
                     && ((Evaluator.ArrayEvaluator) evaluator).uniqueItems()) {
@@ -118,65 +132,36 @@ final class ModelShape {
     }
 
     private boolean collectAlternatives(SchemaPlan[] plans, boolean infer) {
-        if (infer) alternatives = true;
         boolean allClosed = plans.length != 0;
         for (SchemaPlan branch : plans) allClosed &= collect(branch, infer);
         return allClosed;
     }
 
     /**
-     * A child can itself be projected only if one unconditional schema
-     * determines its scope. Multiple independent child constraints or
-     * alternative branches can observe members missing in that projection.
+     * Overlapping unconditional named scopes can be merged by ModelScope.
+     * Independently observed structured children and unanalysed patterns
+     * still need the original representation.
      */
-    SchemaPlan soleMember(String name) {
-        if (alternatives || rawMembers) return null;
+    boolean canProjectMember(String name) {
+        if (rawMembers) return false;
         for (Evaluator.PropertiesEvaluator observer : observedProperties) {
-            // An independently evaluated schema may observe the child's
-            // complete structure. Keep only that child raw until scopes merge.
-            if (!observer.patternProperties().isEmpty()) return null;
+            if (hasStructuredPattern(observer)) return false;
             SchemaPlan member = observer.property(name);
-            if (!booleanOrAbsent(member != null ? member : observer.additionalPropertiesPlan())) return null;
+            if (!booleanOrAbsent(member != null ? member : observer.additionalPropertiesPlan())) return false;
         }
-        SchemaPlan result = null;
-        for (Evaluator.PropertiesEvaluator object : properties) {
-            if (!object.patternProperties().isEmpty()) return null;
-            SchemaPlan member = object.property(name);
-            if (member == null) {
-                member = object.additionalPropertiesPlan();
-                if (member == null || member.schema() instanceof BooleanSchema
-                        && ((BooleanSchema) member.schema()).booleanValue()) continue;
-                // An additionalProperties constraint may observe the entire
-                // value differently from another named-property schema.
-                return null;
-            }
-            member = ModelPlanner.staticTarget(member);
-            if (member == null || result != null && result != member) return null;
-            result = member;
-        }
-        return result;
+        for (Evaluator.PropertiesEvaluator object : properties)
+            if (hasStructuredPattern(object)) return false;
+        return true;
     }
 
-    SchemaPlan soleItem() {
-        if (alternatives || rawItems || rawValue) return null;
-        SchemaPlan result = null;
-        for (Evaluator.ItemsEvaluator item : items) {
-            if (item.prefixItemsPlans().length != 0) return null;
-            SchemaPlan member = item.itemsPlan();
-            if (member == null) continue;
-            member = ModelPlanner.staticTarget(member);
-            if (member == null || result != null && result != member) return null;
-            result = member;
-        }
-        return result;
+    private static boolean hasStructuredPattern(Evaluator.PropertiesEvaluator object) {
+        for (SchemaPlan pattern : object.patternProperties().values())
+            if (!booleanOrAbsent(pattern)) return true;
+        return false;
     }
 
     static int types(SchemaPlan schema) {
-        return new TypeQuery(null).visit(schema);
-    }
-
-    static int memberTypes(SchemaPlan schema, String name) {
-        return new TypeQuery(name).visit(schema);
+        return new TypeQuery().visit(schema);
     }
 
     /**
@@ -185,13 +170,8 @@ final class ModelShape {
      * even for schemas containing object- or array-only keywords.
      */
     private static final class TypeQuery {
-        private final String name;
         private final Map<SchemaPlan, Integer> cached = new IdentityHashMap<>();
         private final Set<SchemaPlan> active = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        TypeQuery(String name) {
-            this.name = name;
-        }
 
         int visit(SchemaPlan schema) {
             if (schema == null) return ANY;
@@ -209,18 +189,13 @@ final class ModelShape {
                     result &= union(((Evaluator.AnyOfEvaluator) evaluator).plans());
                 } else if (evaluator instanceof Evaluator.OneOfEvaluator) {
                     result &= union(((Evaluator.OneOfEvaluator) evaluator).plans());
-                } else if (name != null && evaluator instanceof Evaluator.PropertiesEvaluator) {
-                    Evaluator.PropertiesEvaluator object = (Evaluator.PropertiesEvaluator) evaluator;
-                    SchemaPlan member = object.property(name);
-                    if (member != null) result &= types(member);
-                    else if (object.patternProperties().isEmpty()) result &= types(object.additionalPropertiesPlan());
-                } else if (name == null && evaluator instanceof Evaluator.TypeEvaluator) {
+                } else if (evaluator instanceof Evaluator.TypeEvaluator) {
                     int mask = 0;
                     for (String type : ((Evaluator.TypeEvaluator) evaluator).types()) mask |= mask(type);
                     result &= mask;
-                } else if (name == null && evaluator instanceof Evaluator.ConstEvaluator) {
+                } else if (evaluator instanceof Evaluator.ConstEvaluator) {
                     result &= mask(((Evaluator.ConstEvaluator) evaluator).constValue());
-                } else if (name == null && evaluator instanceof Evaluator.EnumEvaluator) {
+                } else if (evaluator instanceof Evaluator.EnumEvaluator) {
                     int mask = 0;
                     for (Object value : ((Evaluator.EnumEvaluator) evaluator).enumValues()) mask |= mask(value);
                     result &= mask;
