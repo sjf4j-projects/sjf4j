@@ -11,6 +11,7 @@ import org.sjf4j.compiler.JavaSourceCompiler;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.exception.BindingException;
 import org.sjf4j.schema.JsonSchema;
+import org.sjf4j.schema.SchemaDialect;
 import org.sjf4j.schema.SchemaPlan;
 
 import java.io.ByteArrayInputStream;
@@ -35,6 +36,17 @@ class ModelCompilerTest {
 
     private static final String VALID = "{\"name\":\"a@example.com\",\"count\":9007199254740993.0,"
             + "\"items\":[true,false],\"open\":{\"label\":\"ok\",\"nullable\":null,\"extra\":42}}";
+
+    @Test
+    void rejectsInexactBindersDuringPreparationAndInstantiation() {
+        Binder<?, ?> inexact = new SimpleJsonBinder(NodeConfig.DEFAULT);
+        Binder<?, ?> exact = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        assertThrows(IllegalArgumentException.class, () -> ModelCompiler.compile(SCHEMA, inexact));
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(SCHEMA, "",
+                SchemaDialect.DRAFT_2020_12, exact, "org.sjf4j.compiler.model.generated");
+        ClassLoader loader = JavaSourceCompiler.compile(unit.sources, unit.resources);
+        assertThrows(IllegalArgumentException.class, () -> unit.instantiate(loader, inexact));
+    }
 
     @Test
     void projectedReaderCreatesTheModelWithoutCoercion() throws Exception {

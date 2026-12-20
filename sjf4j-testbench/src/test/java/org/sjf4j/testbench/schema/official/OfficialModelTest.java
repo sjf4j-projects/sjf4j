@@ -160,6 +160,12 @@ public final class OfficialModelTest {
         assertTrue(required.cases > 0, "No required model cases for " + dialect);
         assertEquals(required.cases, required.passed + required.failed + required.errors);
         assertEquals(required.cases, required.passed, dialect + ": required model validation failed; " + report);
+        // Optional assertion failures may match the Runtime baseline, but
+        // projection must not introduce any new semantic or execution errors.
+        assertEquals(0, required.rawMismatches + optional.rawMismatches, dialect + ": model/raw disagreement; " + report);
+        assertEquals(0, optional.errors, dialect + ": optional model execution error; " + report);
+        assertEquals(0, required.validReplayCases + optional.validReplayCases, dialect + ": valid document replay; " + report);
+        assertTrue(required.modelGroups > 0, dialect + ": no specialized model was exercised; " + report);
     }
 
     @AfterAll

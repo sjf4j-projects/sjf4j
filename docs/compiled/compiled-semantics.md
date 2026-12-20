@@ -1044,6 +1044,32 @@ remain E. The original schema resources must be available for F.
 See [CompiledValidator reference](compiled-validator.md) for exact keyword
 coverage and the tested official fallback allowlist.
 
+### Dynamic schema model projection (internal)
+
+The dynamic compiler's `codegen` package plans Java representations from the
+bound SchemaPlan, then emits a model, lossless reader and typed CompiledValidator
+in one compilation unit. The original schema is the only source of assertions;
+model planning never dispatches or accepts a schema branch. This is an internal
+validation experiment, not a public schema-to-Java or customizable binding API.
+
+- A declared property must have a proven non-null presence contract and a
+  safely inferred representation. Closed objects prefer POJO; open objects
+  use JOJO, storing nullable or unproved members dynamically. No generated Optional fields
+  or bare Object-typed declared fields. Null values at roots and list elements
+  use the same nullable typed plan; a dynamic member retains physical presence.
+- Unknown root/item types and representation-sensitive scopes retain raw OBNT.
+  Static references reuse model graph nodes; anonymous generic array cycles
+  retain a raw edge. Neither raw members nor typed validator-internal fallback
+  are counted as full document replay.
+- Reads must preserve JSON shape and exact numeric values without binding
+  coercion. String and byte-array entry points replay the original document
+  on projection failure. Reader and InputStream retain raw validation because
+  a consumed non-replayable input cannot be recovered. No validation assertion
+  is skipped, including for a null root.
+- The standalone official model suite checks raw equivalence and replay
+  accounting; real-schema benchmarks separately measure validation-only and
+  parse-plus-validation, with compilation and fixture setup outside timing.
+
 ## 5. Interaction matrix
 
 The rows below override ordinary composition. They identify the specific

@@ -105,6 +105,9 @@ final class ModelCompiler {
         }
 
         DynamicStreamingValidator instantiate(ClassLoader loader, Binder<?, ?> binder) {
+            if (!binder.config().exactNumbers) {
+                throw new IllegalArgumentException("model validation requires exact numeric reads");
+            }
             try {
                 return DynamicStreamingValidator.class.cast(loader.loadClass(packageName + ".ModelValidation")
                         .getConstructor(Binder.class, SchemaPlan.class).newInstance(binder, plan));
