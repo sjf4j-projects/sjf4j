@@ -1120,6 +1120,12 @@ public final class NodeMapper {
         }
     }
 
+    /** Converts a buffered node using explicit member-level OneOf metadata. */
+    public static Object convertOneOf(Object node, OneOfInfo info, NodeConfig config) {
+        if (node == null) return null;
+        return _convertOneOf(node, info.clazz, info, false, PathSegment.Root.INSTANCE, config);
+    }
+
     /**
      * Encodes a single codec-backed value using the selected configuration format.
      * Optional wrappers are transparent; empty wrappers become Java null.
@@ -1210,9 +1216,15 @@ public final class NodeMapper {
     /**
      * Internal conversion with path support.
      */
-    @SuppressWarnings("unchecked")
     private static Object _convert(Object node, Type toType, Class<?> toBoxed,
                                    TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config) {
+        return _convert(node, toType, toBoxed, ti, deepCopy, ps, config, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object _convert(Object node, Type toType, Class<?> toBoxed,
+                                   TypeInfo ti, boolean deepCopy, PathSegment ps, NodeConfig config,
+                                   String consumedDiscriminator) {
         try {
             if (node == null) {
                 // Avoid a registry lookup on the null fast path.
@@ -1289,7 +1301,7 @@ public final class NodeMapper {
             if (node instanceof Map) {
                 return _convertFromObjectEntries(
                         ((Map<String, Object>) node).entrySet(), ((Map<?, ?>) node).size(),
-                        false, "Map", toBoxed, toType, deepCopy, ps, config);
+                        false, "Map", toBoxed, toType, deepCopy, ps, config, consumedDiscriminator);
             }
 
             if (node instanceof List) {
@@ -1300,7 +1312,7 @@ public final class NodeMapper {
             if (node instanceof JsonObject) {
                 JsonObject jo = (JsonObject) node;
                 return _convertFromObjectEntries(jo.entrySet(), jo.size(),
-                        false, "JsonObject", toBoxed, toType, deepCopy, ps, config);
+                        false, "JsonObject", toBoxed, toType, deepCopy, ps, config, consumedDiscriminator);
             }
 
             if (node instanceof JsonArray) {
@@ -1321,18 +1333,18 @@ public final class NodeMapper {
             TypeInfo sourceTi = TypeRegistry.registerTypeInfo(node.getClass());
             if (sourceTi.externalNode != null) {
                 return _convertFromExternal(node, sourceTi.externalNode,
-                        toBoxed, toType, deepCopy, ps, config);
+                        toBoxed, toType, deepCopy, ps, config, consumedDiscriminator);
             }
 
             PojoInfo sourceInfo = sourceTi.pojoInfo;
             if (sourceInfo != null) {
                 return _convertFromPojo(node, sourceInfo,
-                        toBoxed, toType, deepCopy, ps, config);
+                        toBoxed, toType, deepCopy, ps, config, consumedDiscriminator);
             }
 
             if (sourceTi.optionalKind != null) {
                 return _convert(Optionals.unwrap(node, sourceTi.optionalKind), toType, toBoxed,
-                        ti, deepCopy, ps, config);
+                        ti, deepCopy, ps, config, consumedDiscriminator);
             }
             throw new BindingException("cannot convert node from '" +
                     Types.name(node) + "' to '" + toType + "'", ps);
@@ -1426,7 +1438,7 @@ public final class NodeMapper {
 
     private static Object _convertFromExternal(Object node, ExternalNode<Object, Object> external,
                                                Class<?> toBoxed, Type type, boolean deepCopy,
-                                               PathSegment ps, NodeConfig config) {
+                                               PathSegment ps, NodeConfig config, String consumedDiscriminator) {
         switch (external.jsonType(node)) {
             case NULL:
                 return _convert(null, type, toBoxed, null, deepCopy, ps, config);
@@ -1439,7 +1451,7 @@ public final class NodeMapper {
             case OBJECT:
                 return _convertFromObjectEntries(external.entrySetInObject(node),
                         external.sizeInObject(node), true,
-                        "External object", toBoxed, type, deepCopy, ps, config);
+                        "External object", toBoxed, type, deepCopy, ps, config, consumedDiscriminator);
             case ARRAY:
                 return _convertFromIndexedSource(node, external, "External array",
                         toBoxed, type, deepCopy, ps, config);
@@ -1635,22 +1647,11 @@ public final class NodeMapper {
             }
         }
 
-        return _convert(oneOfInput(node, target, oneOfInfo, config), target.clazz,
-                Types.rawBox(target.clazz), target.get(), deepCopy, ps, config);
-    }
-
-    /** Excludes a virtual discriminator from closed-object binding when it is not a declared member. */
-    public static Object oneOfInput(Object node, LazyTypeInfo target, OneOfInfo info, NodeConfig config) {
-        if (config.allowUnknownProperties || !info.keyDiscriminator) return node;
-        PojoInfo pi = target.get().pojoInfo;
-        if (pi == null || (pi.isJojo && pi.readDynamic)
-                || pi.propertyLookup.containsKey(info.discriminatorKey)
-                || pi.requireCreatorInfo().getArgIndexOrAlias(info.discriminatorKey) >= 0) return node;
-        Map<String, Object> members = new LinkedHashMap<>();
-        NodeWalker.forEachObject(node, (name, value) -> {
-            if (!info.discriminatorKey.equals(name)) members.put(name, value);
-        });
-        return members;
+        // A virtual key is exempt only from the selected object's unknown-property check.
+        // Declared properties and dynamic JOJO members still follow their ordinary binding path.
+        String consumedDiscriminator = oneOfInfo.keyDiscriminator ? oneOfInfo.discriminatorKey : null;
+        return _convert(node, target.clazz, Types.rawBox(target.clazz), target.get(), deepCopy, ps, config,
+                consumedDiscriminator);
     }
 
     /**
@@ -1923,7 +1924,7 @@ public final class NodeMapper {
                                                    Type type,
                                                    boolean deepCopy,
                                                    PathSegment ps,
-                                                   NodeConfig config) {
+                                                   NodeConfig config, String consumedDiscriminator) {
         if (Map.class.isAssignableFrom(toBoxed)) {
             Map<String, Object> map =
                     TypeRegistry.newMapContainer(toBoxed, sourceSize, false);
@@ -1955,7 +1956,7 @@ public final class NodeMapper {
         PojoInfo pi = TypeRegistry.registerTypeInfo(toBoxed).pojoInfo;
         if (pi != null && !pi.isJajo) {
             return _convertPojoFromEntries(
-                    entries, type, toBoxed, pi, deepCopy, ps, config, externalSource);
+                    entries, type, toBoxed, pi, deepCopy, ps, config, externalSource, consumedDiscriminator);
         }
 
         throw new BindingException(
@@ -1969,7 +1970,7 @@ public final class NodeMapper {
      */
     private static Object _convertPojoFromEntries(Iterable<Map.Entry<String, Object>> entries, Type type, Class<?> toBoxed,
                                                   PojoInfo pi, boolean deepCopy, PathSegment ps,
-                                                  NodeConfig config, boolean externalSource) {
+                                                  NodeConfig config, boolean externalSource, String consumedDiscriminator) {
         CreatorInfo ci = pi.requireCreatorInfo();
         Object direct = ci.hasNoArgsCreator() ? ci.newPojoNoArgs() : null;
         CreatorState state = direct == null ? new CreatorState(ci) : null;
@@ -2001,7 +2002,7 @@ public final class NodeMapper {
                 } else {
                     state.acceptDynamic(key, value);
                 }
-            } else if (!config.allowUnknownProperties) {
+            } else if (!config.allowUnknownProperties && !key.equals(consumedDiscriminator)) {
                 throw new BindingException("unknown property '" + key + "'", new PathSegment.Name(ps, key));
             }
         }
@@ -2281,7 +2282,7 @@ public final class NodeMapper {
                                            Type type,
                                            boolean deepCopy,
                                            PathSegment ps,
-                                           NodeConfig config) {
+                                           NodeConfig config, String consumedDiscriminator) {
         if (Map.class.isAssignableFrom(toBoxed)) {
             Map<String, Object> map = TypeRegistry.newMapContainer(
                     toBoxed, sourceInfo.gettableProperties.length, false);
@@ -2311,7 +2312,8 @@ public final class NodeMapper {
 
         PojoInfo targetInfo = TypeRegistry.registerTypeInfo(toBoxed).pojoInfo;
         if (targetInfo != null && !targetInfo.isJajo) {
-            return _convertPojoFromProperties(node, sourceInfo, type, toBoxed, targetInfo, deepCopy, ps, config);
+            return _convertPojoFromProperties(node, sourceInfo, type, toBoxed, targetInfo, deepCopy, ps, config,
+                    consumedDiscriminator);
         }
 
         throw new BindingException("cannot convert POJO to '" + toBoxed.getName() + "'", ps);
@@ -2324,7 +2326,7 @@ public final class NodeMapper {
                                                      PojoInfo targetInfo,
                                                      boolean deepCopy,
                                                      PathSegment ps,
-                                                     NodeConfig config) {
+                                                     NodeConfig config, String consumedDiscriminator) {
         CreatorInfo ci = targetInfo.requireCreatorInfo();
         Object direct = ci.hasNoArgsCreator() ? ci.newPojoNoArgs() : null;
         CreatorState state = direct == null ? new CreatorState(ci) : null;
@@ -2335,7 +2337,7 @@ public final class NodeMapper {
             int argIdx = ci.getArgIndexOrAlias(name);
             PropertyInfo targetProperty = argIdx < 0 ? targetInfo.getPropertyNoAlias(name) : null;
             if (argIdx < 0 && !(targetProperty != null ? targetProperty.settable : includeDynamic)) {
-                if (targetProperty == null && !config.allowUnknownProperties)
+                if (targetProperty == null && !config.allowUnknownProperties && !name.equals(consumedDiscriminator))
                     throw new BindingException("unknown property '" + name + "'", new PathSegment.Name(ps, name));
                 continue;
             }

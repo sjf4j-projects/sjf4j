@@ -1,7 +1,6 @@
 package org.sjf4j.binding;
 
 import org.sjf4j.JsonType;
-import org.sjf4j.Nodes;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.annotation.node.OneOf;
 import org.sjf4j.exception.BindingException;
@@ -377,35 +376,7 @@ public final class OneOfIO {
 
     /** Converts an already-buffered OneOf node using its explicit member metadata. */
     public static Object convertRawOneOf(Object raw, OneOfInfo info, NodeConfig config) {
-        if (raw == null) return null;
-
-        LazyTypeInfo target;
-        JsonType shape = JsonType.of(raw);
-        if (!info.hasDiscriminator) {
-            target = info.lazyTypeInfoByJsonType(shape);
-        } else {
-            if (info.scope != OneOf.Scope.CURRENT) {
-                throw new BindingException("oneOf discriminator scope must be CURRENT here, but was " + info.scope);
-            }
-            if (shape != JsonType.OBJECT) {
-                if (info.fallbackNull) return null;
-                throw new BindingException("node must be an object, when OneOf has a CURRENT discriminator");
-            }
-            Object discriminator = info.keyDiscriminator
-                    ? Nodes.getInObject(raw, info.discriminatorKey)
-                    : info.compiledPath.getNode(raw);
-            if (discriminator == null) {
-                if (info.fallbackNull) return null;
-                throw new BindingException("not found value for discriminator "
-                        + (info.keyDiscriminator ? "key '" + info.discriminatorKey + "'" : "path '" + info.discriminatorPath + "'"));
-            }
-            target = info.lazyTypeInfoByWhen(discriminator);
-        }
-
-        if (target != null) return NodeMapper.convert(NodeMapper.oneOfInput(raw, target, info, config),
-                target.clazz, false, config);
-        if (info.fallbackNull) return null;
-        throw new BindingException("oneOf mapping has no matching target for type '" + info.clazz.getName() + "'");
+        return NodeMapper.convertOneOf(raw, info, config);
     }
 
 }

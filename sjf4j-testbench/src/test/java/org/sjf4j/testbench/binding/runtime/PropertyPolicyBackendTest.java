@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.sjf4j.JsonObject;
 import org.sjf4j.NodeConfig;
 import org.sjf4j.binding.Binder;
+import org.sjf4j.annotation.node.OneOf;
+import org.sjf4j.annotation.node.OneOfCase;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.backend.jackson2.binding.Jackson2Binder;
 import org.sjf4j.backend.jackson3.binding.Jackson3Binder;
@@ -33,6 +35,31 @@ class PropertyPolicyBackendTest {
     }
 
     public record Created(String name) {}
+
+    @OneOf(discriminatorKey = "type", cases = {
+            @OneOfCase(type = Dog.class, when = "dog"),
+            @OneOfCase(type = Cat.class, when = "cat"),
+            @OneOfCase(type = OpenAnimal.class, when = "open")
+    })
+    public interface Animal {}
+
+    public static class Dog implements Animal {
+        public String name;
+        public Model child;
+    }
+
+    public static class Cat implements Animal {
+        public String type;
+    }
+
+    public static class OpenAnimal extends JsonObject implements Animal {
+        public String name;
+    }
+
+    public static class AnimalSource {
+        public String type = "dog";
+        public String name = "Lucky";
+    }
 
     private static Binder<?, ?>[] backends(NodeConfig config) {
         return new Binder<?, ?>[]{
@@ -65,6 +92,34 @@ class PropertyPolicyBackendTest {
         }
         for (Binder<?, ?> binder : backends(NodeConfig.DEFAULT)) {
             assertNotNull(binder.readNode("{\"name\":null,\"other\":1}", Model.class));
+        }
+    }
+
+    @Test
+    void consumedDiscriminatorIsLocalToTheSelectedObject() {
+        NodeConfig strict = new NodeConfig(true, false, false, false);
+        Map<String, Object> dog = Map.of("type", "dog", "name", "Lucky");
+        assertEquals("Lucky", ((Dog) NodeMapper.convert(dog, Animal.class, false, strict)).name);
+        assertEquals("dog", dog.get("type"));
+        JsonObject object = new JsonObject();
+        object.put("type", "dog");
+        object.put("name", "Lucky");
+        assertEquals("Lucky", ((Dog) NodeMapper.convert(object, Animal.class, false, strict)).name);
+        assertEquals("Lucky", ((Dog) NodeMapper.convert(new AnimalSource(), Animal.class, false, strict)).name);
+        assertEquals("cat", ((Cat) NodeMapper.convert(Map.of("type", "cat"), Animal.class, false, strict)).type);
+        assertEquals("open", ((OpenAnimal) NodeMapper.convert(Map.of("type", "open"), Animal.class, false, strict))
+                .getNode("type"));
+
+        assertThrows(BindingException.class, () -> NodeMapper.convert(
+                Map.of("type", "dog", "extra", 1), Animal.class, false, strict));
+        assertThrows(BindingException.class, () -> NodeMapper.convert(
+                Map.of("type", "dog", "child", Map.of("type", "dog")), Animal.class, false, strict));
+
+        for (Binder<?, ?> binder : backends(strict)) {
+            assertEquals("Lucky", ((Dog) binder.readNode("{\"name\":\"Lucky\",\"type\":\"dog\"}", Animal.class)).name);
+            assertEquals("cat", ((Cat) binder.readNode("{\"type\":\"cat\"}", Animal.class)).type);
+            assertThrows(BindingException.class, () ->
+                    binder.readNode("{\"extra\":1,\"type\":\"dog\"}", Animal.class));
         }
     }
 
