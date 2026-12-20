@@ -1,0 +1,136 @@
+name: Property Policies Quick A/B (temporary)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/property-policies-quick-ab.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build JMH / ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: base
+            ref: 3c74cc1ae4f93ddc3588bac5f81415135fccde9b
+          - variant: candidate
+            ref: 0de626000d43e00a0314fe1df5ff6d5ffcfb5ab5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :sjf4j-testbench:jmhJar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: property-policies-jmh-${{ matrix.variant }}
+          path: sjf4j-testbench/build/libs/*-jmh.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  quick:
+    name: Quick A/B / ${{ matrix.suite }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        suite: [jackson2, jackson3, fastjson2, gson, jsonp, simple, snake, oneof, nodemapper]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v8
+        with:
+          name: property-policies-jmh-base
+          path: jars/base
+      - uses: actions/download-artifact@v8
+        with:
+          name: property-policies-jmh-candidate
+          path: jars/candidate
+      - name: Run both revisions on the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          lscpu > results/hardware.txt
+          java -version 2>> results/hardware.txt
+          case "$SUITE" in
+            oneof)
+              selector='^org\.sjf4j\.testbench\.binding\.compiled\.OneOfEligibleReadBenchmark\.read$'
+              params=(-p backend=jackson2,jackson3,fastjson2 -p implementation=runtime,compiled,portable -p workload=keyRoot,keyEnvelope -p input=bytes -p order=first,last)
+              ;;
+            nodemapper)
+              selector='^org\.sjf4j\.testbench\.mapping\.(NodeMapperBenchmark\.nodeMapper_.*_read|NodeMapperConversionBenchmark\.nodeMapper_pojoToPojo)$'
+              params=()
+              ;;
+            *)
+              selector='^org\.sjf4j\.testbench\.binding\.fabien\.FabienReadBenchmark\.read$'
+              params=(-p "backend=$SUITE" -p implementation=runtime,compiled -p model=users -p shape=pojo,map -p sizeKb=10,100 -p seed=12345,324)
+              ;;
+          esac
+          for variant in base candidate; do
+            jar=$(find "jars/$variant" -name '*-jmh.jar' -type f -print -quit)
+            test -n "$jar"
+            java -jar "$jar" "$selector" -t 1 -f 1 -wi 2 -i 2 -w 200ms -r 200ms -prof gc -foe true \
+              "${params[@]}" -rf json -rff "results/$variant.json" 2>&1 | tee "results/$variant.log"
+          done
+      - name: Compare identical cases
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee results/comparison.md
+          import json, math
+          from pathlib import Path
+          from statistics import geometric_mean
+
+          def index(variant):
+              rows = json.loads(Path(f"results/{variant}.json").read_text())
+              result = {(r["benchmark"], tuple(sorted(r.get("params", {}).items()))): r for r in rows}
+              assert result and len(result) == len(rows)
+              return result
+
+          a, b = index("base"), index("candidate")
+          assert a.keys() == b.keys(), (a.keys() - b.keys(), b.keys() - a.keys())
+          print(f"## Quick A/B — {len(a)} cases")
+          print("Ratio = base / candidate (higher is faster). One fork, 2 × 200 ms warmup and measurement; diagnostic only.")
+          print()
+          print("| Case | Params | Base | Candidate | Speed ratio | B/op base → candidate |")
+          print("|---|---|---:|---:|---:|---:|")
+          ratios = {}
+          for key in sorted(a):
+              x, y = a[key], b[key]
+              u, v = x["primaryMetric"], y["primaryMetric"]
+              assert u["scoreUnit"] == v["scoreUnit"] and u["score"] > 0 and v["score"] > 0
+              ratio = u["score"] / v["score"] if u["scoreUnit"].endswith("/op") else v["score"] / u["score"]
+              impl = dict(key[1]).get("implementation", "NodeMapper")
+              ratios.setdefault(impl, []).append(ratio)
+              alloc = lambda row: row.get("secondaryMetrics", {}).get("gc.alloc.rate.norm", {}).get("score", math.nan)
+              params = ", ".join(f"{k}={v}" for k,v in key[1])
+              print(f'| {key[0].split(".")[-1]} | {params} | {u["score"]:.3f} {u["scoreUnit"]} | {v["score"]:.3f} {v["scoreUnit"]} | {ratio:.3f}× | {alloc(x):.1f} → {alloc(y):.1f} |')
+          print()
+          for impl, values in sorted(ratios.items()):
+              print(f"- **{impl}**: geometric mean {geometric_mean(values):.3f}×; range {min(values):.3f}–{max(values):.3f}×")
+          PY
+          cat results/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: property-policies-quick-${{ matrix.suite }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
