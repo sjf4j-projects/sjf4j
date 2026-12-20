@@ -53,6 +53,9 @@ final class SchemaEmitter {
 
     private final Map<SchemaCheck, SharedPredicate> sharedPredicates = new IdentityHashMap<>();
     private final Map<SchemaCheck, SharedPredicate> rawSharedPredicates = new IdentityHashMap<>();
+    // Exact emitted boolean bodies can share a selected discriminator predicate even
+    // when they originated in different schema resources.
+    private final Map<List<String>, SharedPredicate> selectedPredicates = new LinkedHashMap<>();
 
     private static final class SharedPredicate {
         final String method;
@@ -1211,7 +1214,7 @@ final class SchemaEmitter {
         for (int i = 0; i < active.size(); i++) {
             SchemaCheck branch = selectedDiscriminatorBranch(active.get(i), key, tags.get(i), 0, staticPojo);
             selected.add(branch == active.get(i) ? predicates.get(i)
-                    : branchPredicate(branch, value, expression, strictFormat));
+                    : branchPredicate(branch, value, expression, strictFormat, true));
         }
         String tag = locals.newName("discriminator");
         String raw = locals.newName("discriminatorValue");
@@ -1229,10 +1232,15 @@ final class SchemaEmitter {
         lines.add("        String " + tag + " = (String) " + raw + ";");
         lines.add("        " + dispatched + " = true;");
         lines.add("        switch (" + tag + ") {");
-        for (int i = 0; i < tags.size(); i++) {
-            lines.add("        case " + literal(tags.get(i)) + ":");
-            if (!"true".equals(selected.get(i)))
-                lines.add("            if (!(" + selected.get(i) + ")) " + fail(onFailure, diagnostic));
+        // Distinct tags are mutually exclusive here. Group only identical
+        // selected predicates; the generic path below retains every branch.
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        for (int i = 0; i < tags.size(); i++)
+            groups.computeIfAbsent(selected.get(i), ignored -> new ArrayList<>()).add(tags.get(i));
+        for (Map.Entry<String, List<String>> group : groups.entrySet()) {
+            for (String member : group.getValue()) lines.add("        case " + literal(member) + ":");
+            if (!"true".equals(group.getKey()))
+                lines.add("            if (!(" + group.getKey() + ")) " + fail(onFailure, diagnostic));
             lines.add("            break;");
         }
         lines.add("        default: " + fail(onFailure, diagnostic));
@@ -1341,6 +1349,12 @@ final class SchemaEmitter {
     /** Reusable, statically dispatched boolean predicate for nested applicators. */
     private String branchPredicate(SchemaCheck branch,
                                    SchemaValue value, String expression, String strictFormat) {
+        return branchPredicate(branch, value, expression, strictFormat, false);
+    }
+
+    private String branchPredicate(SchemaCheck branch,
+                                   SchemaValue value, String expression, String strictFormat,
+                                   boolean shareSelected) {
         if (branch.kind == SchemaCheck.Kind.PASS) return "true";
         if (branch.kind == SchemaCheck.Kind.REJECT) return "false";
         String rawKind = rawKinds.get(expression);
@@ -1377,6 +1391,22 @@ final class SchemaEmitter {
         // The generated local node and kind snapshots survive nested probes.
         boolean alwaysRejects = "return false;".equals(body.get(body.size() - 1));
         String parameterType = value.type == null ? "Object" : value.type.toString();
+        List<String> bodyKey = null;
+        if (shareSelected) {
+            // Compare the complete body and signature. This includes all
+            // guards, calls and referenced constants; no schema equivalence
+            // inference or diagnostic-bearing method deduplication is needed.
+            bodyKey = new ArrayList<>(body.size() + 3);
+            bodyKey.add(parameterType);
+            bodyKey.add(rawKind == null ? "" : "valueKind");
+            bodyKey.add(helperAccess == null ? "" : helperAccess);
+            bodyKey.addAll(body);
+            SharedPredicate equivalent = selectedPredicates.get(bodyKey);
+            if (equivalent != null) {
+                if (shared) cache.put(branch, equivalent);
+                return predicateCall(equivalent, expression, rawKind, strictFormat);
+            }
+        }
         generated.addHelper(helper, out -> {
             out.beginBlock("private static boolean " + helper + "("
                     + parameterType + " value"
@@ -1389,6 +1419,7 @@ final class SchemaEmitter {
         });
         SharedPredicate predicate = new SharedPredicate(helper, helperAccess != null);
         if (shared) cache.put(branch, predicate);
+        if (bodyKey != null) selectedPredicates.put(bodyKey, predicate);
         return predicateCall(predicate, expression, rawKind, strictFormat);
     }
 

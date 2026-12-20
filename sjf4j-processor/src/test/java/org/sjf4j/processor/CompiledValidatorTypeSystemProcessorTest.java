@@ -134,6 +134,47 @@ class CompiledValidatorTypeSystemProcessorTest {
     }
 
 
+
+    @Test
+    void equivalentSelectedBranchesSharePredicateWithoutCollapsingMissingTagMatches() throws Exception {
+        String branches = java.util.stream.IntStream.range(0, 3)
+                .mapToObj(i -> "{\"type\":\"object\",\"properties\":{\"tag\":{\"type\":\"string\",\"const\":\"t" + i
+                        + "\"},\"versions\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\""
+                        + (i == 2 ? "different" : "same") + "\"]}}}}")
+                .collect(java.util.stream.Collectors.joining(","));
+        String any = "{\"anyOf\":[" + branches + "]}";
+        String one = "{\"oneOf\":[" + branches + "]}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "public final class Model extends org.sjf4j.JsonObject { public String tag; public java.util.List<String> versions; } "
+                + method("any", "Model", any) + method("one", "Model", one) + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(java.util.regex.Pattern.compile("case \"t0\":\\s+case \"t1\":").matcher(code).find(), code);
+        var anyPlan = org.sjf4j.schema.JsonSchema.fromJson(any).formulate();
+        var onePlan = org.sjf4j.schema.JsonSchema.fromJson(one).formulate();
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            Class<?> model = loader.loadClass("fixture.Check$Model");
+            var a = impl.getMethod("any", model);
+            var o = impl.getMethod("one", model);
+            for (String tag : new String[]{null, "t0", "t1", "t2", "unknown"}) {
+                for (java.util.List<String> versions : java.util.Arrays.<java.util.List<String>>asList(null,
+                        java.util.List.of(), java.util.List.of("same"), java.util.List.of("different"),
+                        java.util.List.of("unknown"), java.util.Arrays.asList((String) null))) {
+                    org.sjf4j.JsonObject value = (org.sjf4j.JsonObject) model.getConstructor().newInstance();
+                    model.getField("tag").set(value, tag);
+                    model.getField("versions").set(value, versions);
+                    assertEquals(anyPlan.isValid(value), a.invoke(check, value));
+                    assertEquals(onePlan.isValid(value), o.invoke(check, value));
+                }
+            }
+        }
+    }
+
     @Test
     void jojoDiscriminatorPreservesMissingAndDynamicKeys() throws Exception {
         String branches = java.util.stream.IntStream.range(0, 3)
