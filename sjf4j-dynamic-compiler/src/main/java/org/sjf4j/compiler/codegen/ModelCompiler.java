@@ -1,40 +1,66 @@
 package org.sjf4j.compiler.codegen;
 
+import org.sjf4j.Nodes;
 import org.sjf4j.binding.Binder;
 import org.sjf4j.compiler.CompilationException;
 import org.sjf4j.compiler.JavaSourceCompiler;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
 import org.sjf4j.schema.JsonSchema;
 import org.sjf4j.schema.SchemaPlan;
+import org.sjf4j.schema.SchemaDialect;
+import org.sjf4j.schema.SchemaRegistry;
 
-import java.util.Collections;
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Internal model-projected validation pipeline; not a public compiler API yet. */
 final class ModelCompiler {
     private static final String PACKAGE = "org.sjf4j.compiler.model.generated";
-    private static final String SCHEMA = "org/sjf4j/compiler/model/generated/schema.json";
 
     private ModelCompiler() {}
 
     static DynamicStreamingValidator compile(String schema, Binder<?, ?> binder) {
+        Compilation compilation = prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, PACKAGE);
+        return compilation.instantiate(JavaSourceCompiler.compile(compilation.sources, compilation.resources), binder);
+    }
+
+    /** Prepare one independent compilation unit for a single or batched javac task. */
+    static Compilation prepare(String schema, String externalSchemas, SchemaDialect dialect,
+                               Binder<?, ?> binder, String packageName) {
         if (!binder.config().exactNumbers) {
             throw new IllegalArgumentException("model validation requires exact numeric reads");
         }
-        SchemaPlan plan = JsonSchema.fromJson(schema).formulate();
+        SchemaRegistry registry = new SchemaRegistry(dialect);
+        Map<String, String> resources = new LinkedHashMap<>();
+        String resourceRoot = packageName.replace('.', '/');
+        String schemaPath = resourceRoot + "/schema.json";
+        resources.put(schemaPath, schema);
+        String externalAttribute = "";
+        if (!externalSchemas.isEmpty()) {
+            Object external = binder.readNode(externalSchemas, Object.class);
+            Nodes.forEachObject(external, (uri, document) ->
+                    registry.index(URI.create(uri), JsonSchema.fromNode(document)));
+            String externalPath = resourceRoot + "/external.json";
+            resources.put(externalPath, externalSchemas);
+            externalAttribute = ", externalSchemasRef=\"classpath:/" + externalPath + "\"";
+        }
+        SchemaPlan plan = JsonSchema.fromJson(schema).formulate(registry);
         ModelPlan model = ModelPlanner.plan(plan);
         Map<String, String> sources = new LinkedHashMap<>();
-        ModelEmitter models = new ModelEmitter(PACKAGE, sources);
-        String root = ModelReaderEmitter.emit(model, models, PACKAGE, sources);
+        ModelEmitter models = new ModelEmitter(packageName, sources);
+        String root = ModelReaderEmitter.emit(model, models, packageName, sources);
+        int modelClasses = sources.size() - 1; // excluding ModelReader
 
-        sources.put(PACKAGE + ".Check", "package " + PACKAGE + ";\n"
-                + "@org.sjf4j.annotation.schema.CompiledValidator(fallback=true)\n"
+        sources.put(packageName + ".Check", "package " + packageName + ";\n"
+                + "@org.sjf4j.annotation.schema.CompiledValidator(fallback=true, defaultDialect="
+                + "org.sjf4j.schema.SchemaDialect." + dialect.name() + ")\n"
                 + "public interface Check {\n"
-                + "  @org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/" + SCHEMA + "\")\n"
+                + "  @org.sjf4j.annotation.schema.ValidJsonSchema(ref=\"classpath:/" + schemaPath + "\""
+                + externalAttribute + ")\n"
                 + "  boolean isValid(" + root + " value, boolean strictFormat);\n}\n");
 
-        StringBuilder facade = new StringBuilder("package ").append(PACKAGE).append(";\n")
+        StringBuilder facade = new StringBuilder("package ").append(packageName).append(";\n")
                 .append("import org.sjf4j.CompiledInstances;\n")
                 .append("import org.sjf4j.binding.Binder;\n")
                 .append("import org.sjf4j.binding.StreamingParser;\n")
@@ -56,14 +82,33 @@ final class ModelCompiler {
         appendRaw(facade, "java.io.Reader");
         appendRaw(facade, "java.io.InputStream");
         facade.append("}\n");
-        sources.put(PACKAGE + ".ModelValidation", facade.toString());
+        sources.put(packageName + ".ModelValidation", facade.toString());
+        return new Compilation(packageName, sources, resources, plan, modelClasses);
+    }
 
-        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.singletonMap(SCHEMA, schema));
-        try {
-            return DynamicStreamingValidator.class.cast(loader.loadClass(PACKAGE + ".ModelValidation")
-                    .getConstructor(Binder.class, SchemaPlan.class).newInstance(binder, plan));
-        } catch (ReflectiveOperationException | LinkageError e) {
-            throw new CompilationException("cannot instantiate model validator", e);
+    static final class Compilation {
+        final String packageName;
+        final Map<String, String> sources;
+        final Map<String, String> resources;
+        final SchemaPlan plan;
+        final int modelClasses;
+
+        Compilation(String packageName, Map<String, String> sources, Map<String, String> resources,
+                    SchemaPlan plan, int modelClasses) {
+            this.packageName = packageName;
+            this.sources = sources;
+            this.resources = resources;
+            this.plan = plan;
+            this.modelClasses = modelClasses;
+        }
+
+        DynamicStreamingValidator instantiate(ClassLoader loader, Binder<?, ?> binder) {
+            try {
+                return DynamicStreamingValidator.class.cast(loader.loadClass(packageName + ".ModelValidation")
+                        .getConstructor(Binder.class, SchemaPlan.class).newInstance(binder, plan));
+            } catch (ReflectiveOperationException | LinkageError e) {
+                throw new CompilationException("cannot instantiate model validator", e);
+            }
         }
     }
 
