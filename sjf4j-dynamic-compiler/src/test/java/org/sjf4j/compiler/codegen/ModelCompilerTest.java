@@ -719,4 +719,37 @@ class ModelCompilerTest {
                 "{\"name\":\"ok\",\"child\":{\"first\":{\"b\":null}}}", "{\"name\":\"ok\",\"child\":{}}", "{}"})
             assertEquals(raw.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
     }
+
+    @Test
+    void exhaustiveConditionalProjectionPreservesRawSemantics() {
+        String schema = "{\"type\":\"array\",\"items\":{\"if\":{\"required\":[\"id\"]},"
+                + "\"then\":{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2}}},"
+                + "\"else\":{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"count\":{\"type\":\"integer\",\"minimum\":1}}}}}";
+        assertEquivalent(schema, "[]", "[{\"id\":\"ok\"},{\"count\":2}]", "[{}]",
+                "[{\"id\":\"x\"}]", "[{\"id\":null}]", "[{\"count\":null}]",
+                "[{\"id\":\"ok\",\"count\":2}]", "[{\"count\":0}]", "[null]", "[1]");
+        // A missing else is unconstrained; an open reference-like arm can
+        // contain values of any type under another arm's field names.
+        assertEquivalent("{\"if\":{\"required\":[\"ref\"]},\"then\":{\"type\":\"object\"},"
+                        + "\"else\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}}",
+                "{\"ref\":null,\"id\":42}", "{\"id\":\"ok\"}", "{\"id\":42}", "{}", "null");
+    }
+
+    @Test
+    void namedDictionaryWithPatternNameAssertionsPreservesRawSemantics() {
+        String dictionary = "{\"type\":\"object\",\"additionalProperties\":"
+                + "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2}}}}";
+        String schema = "{\"type\":\"object\",\"properties\":{\"first\":" + dictionary
+                + ",\"second\":" + dictionary + "},\"patternProperties\":{"
+                + "\"^(first|second)$\":{\"propertyNames\":{\"minLength\":2}}}}";
+        assertEquivalent(schema, "{}", "{\"first\":{\"ok\":{\"id\":\"ok\"}}}",
+                "{\"second\":{\"x\":{\"id\":\"ok\"}}}", "{\"first\":{\"ok\":{\"id\":\"x\"}}}",
+                "{\"first\":{\"ok\":null}}", "{\"first\":null}", "{\"third\":null}");
+        assertEquivalent("{\"allOf\":[" + dictionary + ",{\"propertyNames\":{\"minLength\":2}}]}",
+                "{}", "{\"ok\":{\"id\":\"ok\"}}", "{\"x\":{}}",
+                "{\"ok\":{\"id\":\"x\"}}", "{\"ok\":null}");
+    }
+
 }

@@ -117,6 +117,31 @@ final class ModelExtensions {
 
     // With the internal compiler's default regex engine, these expressions
     // are exactly String.startsWith; no regex algebra or schema-name special cases.
+    // Only the unambiguous literal subset of the default regex engine.
+    // Unknown is distinct from a definite non-match.
+    static Boolean literalMatch(String expression, String name) {
+        String prefix = literalPrefix(expression);
+        if (prefix != null) return name.startsWith(prefix);
+        if (!expression.startsWith("^") || !expression.endsWith("$")) return null;
+        String body = expression.substring(1, expression.length() - 1);
+        boolean alternatives = body.startsWith("(") && body.endsWith(")");
+        if (alternatives) body = body.substring(1, body.length() - 1);
+        String[] names = alternatives ? body.split("\\|", -1) : new String[]{body};
+        boolean matches = false;
+        for (String candidate : names) {
+            if (literalPrefix("^" + candidate) == null) return null;
+            // ECMAScript $ can also precede a final line terminator. The
+            // name must be considered a match in that case too.
+            if (name.equals(candidate)) matches = true;
+            else if (name.startsWith(candidate)) {
+                String suffix = name.substring(candidate.length());
+                if ("\n".equals(suffix) || "\r".equals(suffix) || "\r\n".equals(suffix)
+                        || "\u2028".equals(suffix) || "\u2029".equals(suffix)) return null;
+            }
+        }
+        return matches;
+    }
+
     private static String literalPrefix(String expression) {
         if (expression.length() < 2 || expression.charAt(0) != '^') return null;
         for (int i = 1; i < expression.length(); i++) {

@@ -131,11 +131,25 @@ final class ModelScope {
                     next = branches(Op.ALTERNATIVES, ((Evaluator.AnyOfEvaluator) e).plans());
                 } else if (e instanceof Evaluator.OneOfEvaluator) {
                     next = branches(Op.ALTERNATIVES, ((Evaluator.OneOfEvaluator) e).plans());
+                } else if (e instanceof Evaluator.IfThenElseEvaluator) {
+                    Evaluator.IfThenElseEvaluator conditional = (Evaluator.IfThenElseEvaluator) e;
+                    if (conditional.thenPlan() != null && conditional.elsePlan() != null)
+                        next = merge(Op.ALTERNATIVES, visit(conditional.thenPlan()), visit(conditional.elsePlan()));
                 } else if (name != null && e instanceof Evaluator.PropertiesEvaluator) {
                     Evaluator.PropertiesEvaluator properties = (Evaluator.PropertiesEvaluator) e;
                     SchemaPlan member = properties.property(name);
-                    if (member != null) next = of(member);
-                    else if (properties.patternProperties().isEmpty()) next = of(properties.additionalPropertiesPlan());
+                    boolean matched = member != null;
+                    boolean unknownPattern = false;
+                    next = of(member);
+                    for (Map.Entry<String, SchemaPlan> pattern : properties.patternProperties().entrySet()) {
+                        Boolean matches = ModelExtensions.literalMatch(pattern.getKey(), name);
+                        if (matches == null) unknownPattern = true;
+                        else if (matches) {
+                            matched = true;
+                            next = merge(Op.ALL, next, of(pattern.getValue()));
+                        }
+                    }
+                    if (!matched && !unknownPattern) next = of(properties.additionalPropertiesPlan());
                 } else if (name == null && e instanceof Evaluator.ItemsEvaluator) {
                     Evaluator.ItemsEvaluator items = (Evaluator.ItemsEvaluator) e;
                     if (items.prefixItemsPlans().length != 0) next = UNKNOWN;

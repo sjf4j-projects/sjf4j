@@ -209,18 +209,11 @@ final class ModelPlanner {
      * type from a pattern that leaves arbitrary unmatched keys admissible.
      */
     private ModelPlan dictionary(Key key, boolean nullable) {
-        if (key.model.op != ModelScope.Op.PLAN) return null;
-        Evaluator.PropertiesEvaluator owner = null;
-        for (Evaluator evaluator : key.model.plan.evaluators()) {
-            if (evaluator instanceof Evaluator.PropertiesEvaluator) {
-                if (owner != null) return null;
-                owner = (Evaluator.PropertiesEvaluator) evaluator;
-            } else if (!(evaluator instanceof Evaluator.TypeEvaluator)
-                    && !(evaluator instanceof Evaluator.ObjectEvaluator)
-                    && !(evaluator instanceof Evaluator.RequiredEvaluator)
-                    && !(evaluator instanceof Evaluator.PropertyNamesEvaluator)) return null;
-        }
-        if (owner == null || !owner.properties().isEmpty()) return null;
+        Set<Evaluator.PropertiesEvaluator> owners = new LinkedHashSet<>();
+        if (!dictionaryOwners(key.model, owners, Collections.newSetFromMap(new IdentityHashMap<>()))
+                || owners.size() != 1) return null;
+        Evaluator.PropertiesEvaluator owner = owners.iterator().next();
+        if (!owner.properties().isEmpty()) return null;
         SchemaPlan value = owner.additionalPropertiesPlan();
         boolean additional = owner.patternProperties().isEmpty();
         if (!additional) {
@@ -234,6 +227,42 @@ final class ModelPlanner {
         if (projection.isUnknown()) return null;
         ModelPlan member = resolve(new Key(ModelScope.of(value), projection));
         return member.kind == ModelPlan.Kind.ANY ? null : ModelPlan.map(member, nullable);
+    }
+
+    /** A conjunction may add name/cardinality assertions to a dictionary
+     * without changing the representation of its values. */
+    private static boolean dictionaryOwners(ModelScope scope, Set<Evaluator.PropertiesEvaluator> owners,
+                                            Set<SchemaPlan> active) {
+        switch (scope.op) {
+            case ALL:
+                for (ModelScope child : scope.children)
+                    if (!dictionaryOwners(child, owners, active)) return false;
+                return true;
+            case ANY: return true;
+            case PLAN:
+                SchemaPlan plan = scope.plan;
+                if (!active.add(plan)) return false;
+                try {
+                    for (Evaluator evaluator : plan.evaluators()) {
+                        if (evaluator instanceof Evaluator.PropertiesEvaluator) {
+                            owners.add((Evaluator.PropertiesEvaluator) evaluator);
+                        } else if (evaluator instanceof Evaluator.RefEvaluator) {
+                            if (!dictionaryOwners(ModelScope.of(((Evaluator.RefEvaluator) evaluator).target()),
+                                    owners, active)) return false;
+                        } else if (evaluator instanceof Evaluator.AllOfEvaluator) {
+                            for (SchemaPlan child : ((Evaluator.AllOfEvaluator) evaluator).plans())
+                                if (!dictionaryOwners(ModelScope.of(child), owners, active)) return false;
+                        } else if (!(evaluator instanceof Evaluator.TypeEvaluator)
+                                && !(evaluator instanceof Evaluator.ObjectEvaluator)
+                                && !(evaluator instanceof Evaluator.RequiredEvaluator)
+                                && !(evaluator instanceof Evaluator.PropertyNamesEvaluator)) return false;
+                    }
+                    return true;
+                } finally {
+                    active.remove(plan);
+                }
+            default: return false;
+        }
     }
 
     /** Presence semantics are shared with Runtime and CompiledValidator, not re-inferred. */

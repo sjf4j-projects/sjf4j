@@ -498,4 +498,44 @@ class ModelPlannerTest {
         assertTrue(plan((base + extension + "}").replace("\"unevaluatedProperties\":false",
                 "\"unevaluatedProperties\":true")).ignoredPrefixes.isEmpty());
     }
+
+    @Test
+    void exhaustiveConditionalArmsReuseOrdinaryObjectShapes() {
+        String left = "{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"id\":{\"type\":\"string\"}}}";
+        String right = "{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"count\":{\"type\":\"integer\"}}}";
+        String conditional = "{\"if\":{\"required\":[\"id\"]},\"then\":" + left + ",\"else\":" + right + "}";
+        ModelPlan list = plan("{\"type\":\"array\",\"items\":" + conditional + "}");
+        assertEquals(POJO, list.item.kind);
+        assertEquals(STRING, list.item.properties.get("id").kind);
+        assertEquals(NUMBER, list.item.properties.get("count").kind);
+        assertEquals(ANY, plan("{\"if\":{\"required\":[\"id\"]},\"then\":" + left + "}").kind);
+        assertEquals(ANY, plan("{\"if\":true,\"then\":" + left + ",\"else\":{\"type\":\"string\"}}").kind);
+
+        // An open alternative must not impose the other arm's member type.
+        ModelPlan open = plan(conditional.replace(right, "{\"type\":\"object\"}"));
+        assertEquals(JOJO, open.kind);
+        assertFalse(open.properties.containsKey("id"));
+    }
+
+    @Test
+    void nameOnlyPatternsComposeWithNamedDictionaryShapes() {
+        String dictionary = "{\"type\":\"object\",\"additionalProperties\":"
+                + "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}}";
+        ModelPlan model = plan("{\"type\":\"object\",\"properties\":{\"first\":" + dictionary
+                + ",\"second\":" + dictionary + "},\"patternProperties\":{"
+                + "\"^(first|second)$\":{\"propertyNames\":{\"minLength\":2}}}}");
+        for (String name : Arrays.asList("first", "second")) {
+            ModelPlan member = model.properties.get(name);
+            assertEquals(MAP, member.kind);
+            assertEquals(POJO, member.item.kind);
+            assertEquals(STRING, member.item.properties.get("id").kind);
+        }
+        assertEquals(MAP, plan("{\"allOf\":[" + dictionary
+                + ",{\"propertyNames\":{\"minLength\":2}}]}").kind);
+        assertNull(ModelExtensions.literalMatch("^first.*$", "first"));
+        assertEquals(Boolean.FALSE, ModelExtensions.literalMatch("^(first|second)$", "third"));
+    }
+
 }

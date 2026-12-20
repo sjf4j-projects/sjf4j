@@ -135,8 +135,15 @@ final class ModelShape {
             } else if (evaluator instanceof Evaluator.IfThenElseEvaluator) {
                 Evaluator.IfThenElseEvaluator conditional = (Evaluator.IfThenElseEvaluator) evaluator;
                 collect(conditional.ifPlan(), false);
-                collect(conditional.thenPlan(), false);
-                collect(conditional.elsePlan(), false);
+                // The condition observes the original value. Only exhaustive
+                // arms contribute a representation, as ordinary alternatives.
+                if (infer && conditional.thenPlan() != null && conditional.elsePlan() != null) {
+                    closed |= collectAlternatives(
+                            new SchemaPlan[]{conditional.thenPlan(), conditional.elsePlan()}, true);
+                } else {
+                    collect(conditional.thenPlan(), false);
+                    collect(conditional.elsePlan(), false);
+                }
             } else if (evaluator instanceof Evaluator.DependenciesEvaluator) {
                 Evaluator.DependenciesEvaluator dependencies = (Evaluator.DependenciesEvaluator) evaluator;
                 observeDependencies(dependencies.dependentRequired(), infer);
@@ -212,19 +219,37 @@ final class ModelShape {
     boolean canProjectMember(String name) {
         if (rawMembers) return false;
         for (Evaluator.PropertiesEvaluator observer : observedProperties) {
-            if (hasStructuredPattern(observer)) return false;
+            if (hasStructuredPattern(observer, name, false)) return false;
             SchemaPlan member = observer.property(name);
             if (!booleanOrAbsent(member != null ? member : observer.additionalPropertiesPlan())) return false;
         }
         for (Evaluator.PropertiesEvaluator object : properties)
-            if (hasStructuredPattern(object)) return false;
+            if (hasStructuredPattern(object, name, true)) return false;
         return true;
     }
 
-    private static boolean hasStructuredPattern(Evaluator.PropertiesEvaluator object) {
-        for (SchemaPlan pattern : object.patternProperties().values())
-            if (!booleanOrAbsent(pattern)) return true;
+    private static boolean hasStructuredPattern(Evaluator.PropertiesEvaluator object,
+                                                String name, boolean infer) {
+        for (Map.Entry<String, SchemaPlan> pattern : object.patternProperties().entrySet()) {
+            if (booleanOrAbsent(pattern.getValue())) continue;
+            Boolean matches = ModelExtensions.literalMatch(pattern.getKey(), name);
+            if (Boolean.FALSE.equals(matches)) continue;
+            // A known, same-instance pattern that only observes the child's
+            // names can be combined with its explicit value schema. Arbitrary
+            // regexes and independent structural observers retain raw storage.
+            if (infer && Boolean.TRUE.equals(matches) && nameOnly(pattern.getValue())) continue;
+            return true;
+        }
         return false;
+    }
+
+    private static boolean nameOnly(SchemaPlan plan) {
+        for (Evaluator evaluator : plan.evaluators())
+            if (!(evaluator instanceof Evaluator.PropertyNamesEvaluator)
+                    && !(evaluator instanceof Evaluator.TypeEvaluator)
+                    && !(evaluator instanceof Evaluator.RequiredEvaluator)
+                    && !(evaluator instanceof Evaluator.ObjectEvaluator)) return false;
+        return true;
     }
 
     static int types(SchemaPlan schema) {
@@ -256,6 +281,9 @@ final class ModelShape {
                     result &= union(((Evaluator.AnyOfEvaluator) evaluator).plans());
                 } else if (evaluator instanceof Evaluator.OneOfEvaluator) {
                     result &= union(((Evaluator.OneOfEvaluator) evaluator).plans());
+                } else if (evaluator instanceof Evaluator.IfThenElseEvaluator) {
+                    Evaluator.IfThenElseEvaluator conditional = (Evaluator.IfThenElseEvaluator) evaluator;
+                    result &= visit(conditional.thenPlan()) | visit(conditional.elsePlan());
                 } else if (evaluator instanceof Evaluator.TypeEvaluator) {
                     int mask = 0;
                     for (String type : ((Evaluator.TypeEvaluator) evaluator).types()) mask |= mask(type);
