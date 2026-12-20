@@ -1454,6 +1454,48 @@ final class SchemaEmitter {
             lines.add(fail(onFailure, check.diagnostic));
             return;
         }
+        // Exact java.lang.String values do not need generic JSON equality.
+        // Do not specialize dynamic/codec/Optional/other logical string representations.
+        if (value.externalAdapter == null && value.shape == SchemaValue.Shape.STRING
+                && value.type != null && "java.lang.String".equals(value.type.toString())
+                && !rawKinds.containsKey(expression)) {
+            java.util.Set<String> strings = new java.util.LinkedHashSet<>();
+            boolean allStrings = true;
+            for (Object literal : check.values) {
+                if (!(literal instanceof String)) {
+                    allStrings = false;
+                    break;
+                }
+                strings.add((String) literal);
+            }
+            if (allStrings) {
+                // Keep short sets as direct equality tests; use the JVM's string
+                // switch lowering for wider sets. Long literals need runtime
+                // construction and cannot be Java case constants.
+                boolean canSwitch = strings.size() >= 8 && strings.size() <= 128;
+                if (canSwitch) for (String s : strings) {
+                    if (s.length() > STRING_LITERAL_CHUNK) {
+                        canSwitch = false;
+                        break;
+                    }
+                }
+                if (canSwitch) {
+                    lines.add("if (" + expression + " == null) " + fail(onFailure, check.diagnostic));
+                    lines.add("switch (" + expression + ") {");
+                    for (String s : strings) lines.add("case " + literal(s) + ":");
+                    lines.add("    break;");
+                    lines.add("default: " + fail(onFailure, check.diagnostic));
+                    lines.add("}");
+                } else {
+                    List<String> matches = new ArrayList<>();
+                    for (String s : strings)
+                        matches.add(literal(s) + ".equals(" + expression + ")");
+                    lines.add("if (!(" + String.join(" || ", matches) + ")) "
+                            + fail(onFailure, check.diagnostic));
+                }
+                return;
+            }
+        }
         if (value.externalAdapter != null) {
             // Only scalar literals reach this emitter for local adapters. Extract
             // the actual scalar once; do not call a conversion for another shape.

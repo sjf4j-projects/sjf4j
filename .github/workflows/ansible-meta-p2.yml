@@ -1,10 +1,11 @@
-name: Ansible Meta P2 (JDK 25)
+name: Ansible Meta P3 (JDK 25)
 
 on:
   pull_request:
     paths:
       - ".github/workflows/ansible-meta-p2.yml"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/AnsibleMeta*.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaEmitter.java"
 
 permissions:
   contents: read
@@ -49,24 +50,62 @@ jobs:
                           shown += 1
                           if shown >= 45: break
           PY
-      - name: Final full corpus comparison
+      - name: Build same-model baseline
         shell: bash
         run: |
           set -euo pipefail
-          java -jar sjf4j-testbench/build/libs/*-jmh.jar 'AnsibleMetaSchemaBenchmark\..*$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff results/results.json | tee results/jmh.log
+          git worktree add --detach "$RUNNER_TEMP/ansible-base" 035fb6a89bbd891d2f4766ead1f6a6218603af26
+          (cd "$RUNNER_TEMP/ansible-base" && ./gradlew :sjf4j-testbench:jmhJar)
+          cp "$RUNNER_TEMP"/ansible-base/sjf4j-testbench/build/libs/*-jmh.jar results/base.jar
+          cp sjf4j-testbench/build/libs/*-jmh.jar results/head.jar
+      - name: Compare P2 and P3 against identical-model manual validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in base head; do
+            java -jar "results/$version.jar" 'AnsibleMetaSchemaBenchmark\.(jojo_isValid_manual|pojo_isValid_compiled|map_isValid_compiled|bytes_pojo_compiled)$' -f 3 -wi 5 -i 5 -w 1s -r 1s -t 1 -foe true -prof gc -rf json -rff "results/$version.json" | tee "results/$version.log"
+          done
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, statistics
-          rows = json.load(open("results/results.json"))
-          assert len(rows) == 10, len(rows)
-          print("| Benchmark | Best two fork mean (us/op) | Allocation (B/op) |")
-          print("|---|---:|---:|")
-          for r in rows:
-              score = statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2])
-              alloc = r["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]
-              print(f"| {r['benchmark'].split('.')[-1]} | {score:.3f} | {alloc:.1f} |")
+          def scores(version):
+              return {r["benchmark"].split(".")[-1]: (statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2]), r["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]) for r in json.load(open(f"results/{version}.json"))}
+          base, head = scores("base"), scores("head")
+          assert base.keys() == head.keys() and len(base) == 4
+          print("| Benchmark | P2 (us/op) | P3 (us/op) | P2 / P3 | P2 B/op | P3 B/op |")
+          print("|---|---:|---:|---:|---:|---:|")
+          for name in base:
+              b, ba = base[name]
+              h, ha = head[name]
+              print(f"| {name} | {b:.3f} | {h:.3f} | {b/h:.3f}x | {ba:.1f} | {ha:.1f} |")
+          print(f"\nP3 compiled / same-model manual: {head['pojo_isValid_compiled'][0]/head['jojo_isValid_manual'][0]:.3f}x")
+          PY
+      - name: Profile compiled and manual JOJO
+        shell: bash
+        run: |
+          set -euo pipefail
+          for method in pojo_isValid_compiled jojo_isValid_manual; do
+            java -jar results/head.jar "AnsibleMetaSchemaBenchmark\.${method}$" -f 1 -wi 3 -i 3 -w 1s -r 2s -t 1 -foe true -jvmArgsAppend "-XX:StartFlightRecording=filename=$PWD/results/$method.jfr,settings=profile,dumponexit=true" | tee "results/$method-profile.log"
+            jfr print --events jdk.ExecutionSample,jdk.ObjectAllocationSample --stack-depth 12 "results/$method.jfr" > "results/$method-jfr.txt"
+          done
+          python3 - <<'PY'
+          from collections import Counter
+          from pathlib import Path
+          import re
+          for p in Path("results").glob("*-jfr.txt"):
+              counts = Counter()
+              for event in p.read_text().split("\n\n"):
+                  match = re.search(r"stackTrace = \[\s*([^\n]+)", event)
+                  if match:
+                      counts[match.group(1).strip()] += 1
+              print(p.name, counts.most_common(25))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ansible-meta-final
-          path: results/
+          name: ansible-meta-p3
+          path: |
+            results/*.json
+            results/*.log
+            results/*.java
+            results/*.jfr
+            results/*-jfr.txt

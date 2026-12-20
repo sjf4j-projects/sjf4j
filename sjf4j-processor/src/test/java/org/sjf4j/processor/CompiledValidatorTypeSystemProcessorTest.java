@@ -17,6 +17,49 @@ class CompiledValidatorTypeSystemProcessorTest {
                 + "boolean " + name + "(" + type + " value); ";
     }
 
+
+    @Test
+    void typedStringEnumUsesDirectEqualityAndSwitch() throws Exception {
+        // Aa and BB share a Java hash code; a correct switch must still check equality.
+        String wide = "{\"type\":\"string\",\"enum\":[\"Aa\",\"BB\",\"a\",\"b\",\"c\",\"d\",\"e\",\"f\"]}";
+        String small = "{\"enum\":[\"yes\",\"no\"]}";
+        String array = "{\"type\":\"array\",\"items\":" + wide + "}";
+        String mixed = "{\"enum\":[\"Aa\",null,1]}";
+        String source = "package fixture; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + method("wide", "String", wide) + method("small", "String", small)
+                + method("items", "java.util.List<String>", array)
+                + method("raw", "Object", wide) + method("mixed", "String", mixed) + "}";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertTrue(code.contains("case \"Aa\":"), code);
+        assertTrue(code.contains("\"yes\".equals("), code);
+        try (java.net.URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            var w = impl.getMethod("wide", String.class);
+            var s = impl.getMethod("small", String.class);
+            var r = impl.getMethod("raw", Object.class);
+            var m = impl.getMethod("mixed", String.class);
+            var items = impl.getMethod("items", List.class);
+            var plan = org.sjf4j.schema.JsonSchema.fromJson(wide).formulate();
+            for (String value : new String[]{null, "Aa", "BB", "a", "f", "not-member", ""}) {
+                assertEquals(plan.isValid(value), w.invoke(check, value));
+                assertEquals(plan.isValid(value), r.invoke(check, value));
+            }
+            assertEquals(false, r.invoke(check, 1));
+            assertEquals(true, s.invoke(check, "yes"));
+            assertEquals(false, s.invoke(check, new Object[]{null}));
+            assertEquals(true, m.invoke(check, new Object[]{null}));
+            assertEquals(false, m.invoke(check, "1"));
+            assertEquals(true, items.invoke(check, List.of("Aa", "BB", "f")));
+            assertEquals(false, items.invoke(check, List.of("Aa", "unknown")));
+            assertEquals(false, items.invoke(check, java.util.Arrays.asList("Aa", null)));
+        }
+    }
+
     @Test
     void stringDiscriminatorPreservesMissingAndOverlappingBranches() throws Exception {
         String branches = java.util.stream.IntStream.range(0, 3)
