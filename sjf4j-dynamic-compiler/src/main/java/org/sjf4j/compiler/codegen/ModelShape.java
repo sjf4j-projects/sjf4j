@@ -32,6 +32,7 @@ final class ModelShape {
     boolean rawItems;
     // Names whose presence or value can influence a same-instance assertion.
     final Set<String> observedNames = new LinkedHashSet<>();
+    private final Set<String> requiredNames = new LinkedHashSet<>();
     private boolean observesUnknownNames;
     private boolean localCoverage;
 
@@ -107,7 +108,8 @@ final class ModelShape {
             } else if (evaluator instanceof Evaluator.RequiredEvaluator) {
                 Evaluator.RequiredEvaluator required = (Evaluator.RequiredEvaluator) evaluator;
                 Collections.addAll(observedNames, required.required());
-                observeDependencies(required.dependentRequired());
+                if (infer) Collections.addAll(requiredNames, required.required());
+                observeDependencies(required.dependentRequired(), infer);
             } else if (evaluator instanceof Evaluator.ObjectEvaluator) {
                 Evaluator.ObjectEvaluator object = (Evaluator.ObjectEvaluator) evaluator;
                 observesUnknownNames |= object.minProperties() > 0 || object.maxProperties() >= 0;
@@ -137,7 +139,7 @@ final class ModelShape {
                 collect(conditional.elsePlan(), false);
             } else if (evaluator instanceof Evaluator.DependenciesEvaluator) {
                 Evaluator.DependenciesEvaluator dependencies = (Evaluator.DependenciesEvaluator) evaluator;
-                observeDependencies(dependencies.dependentRequired());
+                observeDependencies(dependencies.dependentRequired(), infer);
                 observedNames.addAll(dependencies.dependentPlans().keySet());
                 for (SchemaPlan dependent : dependencies.dependentPlans().values())
                     collect(dependent, false);
@@ -169,16 +171,22 @@ final class ModelShape {
         return infer && closed;
     }
 
-    private void observeDependencies(Map<String, String[]> dependencies) {
+    private void observeDependencies(Map<String, String[]> dependencies, boolean infer) {
         dependencies.forEach((name, required) -> {
             observedNames.add(name);
             Collections.addAll(observedNames, required);
+            if (infer) Collections.addAll(requiredNames, required);
         });
     }
 
     /** Only assertions that cannot observe any unlisted name admit elision. */
     boolean canSkipUnobserved() {
         return !rawValue && !observesUnknownNames;
+    }
+
+    /** Guard a sparse optional member only at a finite, coverage-independent object boundary. */
+    boolean canGuardUnprojected(String name) {
+        return closed && !rawValue && !localCoverage && !requiredNames.contains(name);
     }
 
     private static boolean trueOrAbsent(SchemaPlan plan) {

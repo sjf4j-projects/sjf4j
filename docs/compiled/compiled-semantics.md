@@ -1081,6 +1081,14 @@ validation experiment, not a public schema-to-Java or customizable binding API.
   and whole-value assertions prevent elision. A provably impossible named
   member triggers replay if present. Elision is reader-only metadata, not
   generated model state.
+- A closed object with multiple declared members and just one optional,
+  unconstrained named member may retain a POJO and replay the original
+  document if that member occurs. Explicit heterogeneous or nullable types
+  and required members retain dynamic representation. This sparse-object
+  heuristic does not prove that replay is rare; benchmarks require direct
+  reads for every valid fixture. Generated readers distinguish the planned
+  guard from ordinary binding failures, and the official suite reports
+  planned and unexpected valid replays separately.
 - Reads must preserve observed JSON shape and exact numeric values without binding
   coercion. String and byte-array entry points replay the original document
   on projection failure. Reader and InputStream retain raw validation because

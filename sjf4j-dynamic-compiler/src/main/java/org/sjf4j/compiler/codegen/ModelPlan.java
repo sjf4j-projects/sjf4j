@@ -38,6 +38,7 @@ final class ModelPlan {
     final boolean skipUnobserved;
     final Set<String> dynamicMembers;
     final Set<String> forbiddenMembers;
+    final Set<String> replayMembers;
 
     private ModelPlan(Kind kind) {
         this(kind, false);
@@ -48,11 +49,12 @@ final class ModelPlan {
     }
 
     private ModelPlan(Kind kind, boolean nullable, ModelPlan item, Map<String, ModelPlan> properties) {
-        this(kind, nullable, item, properties, false, Collections.emptySet(), Collections.emptySet());
+        this(kind, nullable, item, properties, false, Collections.emptySet(), Collections.emptySet(), Collections.emptySet());
     }
 
     private ModelPlan(Kind kind, boolean nullable, ModelPlan item, Map<String, ModelPlan> properties,
-                      boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers) {
+                      boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers,
+                      Set<String> replayMembers) {
         this.kind = kind;
         this.nullable = nullable;
         this.item = item;
@@ -60,6 +62,7 @@ final class ModelPlan {
         this.skipUnobserved = skipUnobserved;
         this.dynamicMembers = immutableNames(dynamicMembers);
         this.forbiddenMembers = immutableNames(forbiddenMembers);
+        this.replayMembers = immutableNames(replayMembers);
     }
 
     private static Set<String> immutableNames(Set<String> names) {
@@ -73,13 +76,14 @@ final class ModelPlan {
     // Adopts a planner-owned map so recursive object edges can be bound after
     // allocating the enclosing plan. The planner completes it before publication.
     static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties) {
-        return object(dynamic, nullable, properties, false, Collections.emptySet(), Collections.emptySet());
+        return object(dynamic, nullable, properties, false, Collections.emptySet(), Collections.emptySet(), Collections.emptySet());
     }
 
     static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties,
-                            boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers) {
+                            boolean skipUnobserved, Set<String> dynamicMembers, Set<String> forbiddenMembers,
+                            Set<String> replayMembers) {
         return new ModelPlan(dynamic ? Kind.JOJO : Kind.POJO, nullable, null,
                 Collections.unmodifiableMap(Objects.requireNonNull(properties)),
-                skipUnobserved, dynamicMembers, forbiddenMembers);
+                skipUnobserved, dynamicMembers, forbiddenMembers, replayMembers);
     }
 }

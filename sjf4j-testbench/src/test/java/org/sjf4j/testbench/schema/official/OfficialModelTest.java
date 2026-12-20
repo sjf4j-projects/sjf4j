@@ -110,10 +110,15 @@ public final class OfficialModelTest {
                             detail.put("raw", result.raw());
                             detail.put("actual", result.actual());
                             detail.put("replayed", result.replayed());
+                            detail.put("plannedReplay", result.plannedReplay());
                             if (result.replayed()) {
                                 stats.replayGroups.add(spec.key());
                                 stats.replayCases++;
-                                if (expected) stats.validReplayCases++;
+                                if (result.plannedReplay()) stats.plannedReplayCases++;
+                                if (expected) {
+                                    stats.validReplayCases++;
+                                    if (result.plannedReplay()) stats.plannedValidReplayCases++;
+                                }
                             } else if (models != 0) {
                                 stats.modelGroupCasesWithoutReplay++;
                             }
@@ -164,7 +169,8 @@ public final class OfficialModelTest {
         // projection must not introduce any new semantic or execution errors.
         assertEquals(0, required.rawMismatches + optional.rawMismatches, dialect + ": model/raw disagreement; " + report);
         assertEquals(0, optional.errors, dialect + ": optional model execution error; " + report);
-        assertEquals(0, required.validReplayCases + optional.validReplayCases, dialect + ": valid document replay; " + report);
+        assertEquals(0, required.unexpectedValidReplayCases() + optional.unexpectedValidReplayCases(),
+                dialect + ": unexpected valid document replay; " + report);
         assertTrue(required.modelGroups > 0, dialect + ": no specialized model was exercised; " + report);
     }
 
@@ -182,12 +188,15 @@ public final class OfficialModelTest {
         final String suite;
         final Set<String> replayGroups = new LinkedHashSet<>();
         int files, groups, cases, passed, failed, errors, modelGroups, modelClasses;
-        int replayCases, validReplayCases, modelGroupCasesWithoutReplay, rawMismatches;
+        int replayCases, validReplayCases, plannedReplayCases, plannedValidReplayCases;
+        int modelGroupCasesWithoutReplay, rawMismatches;
 
         Stats(SchemaDialect dialect, String suite) {
             this.dialect = dialect;
             this.suite = suite;
         }
+
+        int unexpectedValidReplayCases() { return validReplayCases - plannedValidReplayCases; }
 
         Map<String, Object> asMap() {
             Map<String, Object> result = new LinkedHashMap<>();
@@ -202,6 +211,9 @@ public final class OfficialModelTest {
             result.put("replayGroups", replayGroups.size());
             result.put("replayCases", replayCases);
             result.put("validReplayCases", validReplayCases);
+            result.put("plannedReplayCases", plannedReplayCases);
+            result.put("plannedValidReplayCases", plannedValidReplayCases);
+            result.put("unexpectedValidReplayCases", unexpectedValidReplayCases());
             result.put("modelGroupCasesWithoutReplay", modelGroupCasesWithoutReplay);
             result.put("rawMismatches", rawMismatches);
             return result;

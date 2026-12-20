@@ -414,4 +414,37 @@ class ModelPlannerTest {
         assertEquals(STRING, model.properties.get("name").kind);
         assertEquals(STRING, model.properties.get("versions").item.kind);
     }
+
+    @Test
+    void guardsASingleOptionalUnconstrainedMemberInAClosedPojo() {
+        String base = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"name\":{\"type\":\"string\"},\"enabled\":{\"type\":\"boolean\"},"
+                + "\"extra\":{\"description\":\"optional data\"}}";
+        ModelPlan guarded = plan(base + ",\"if\":{\"properties\":{\"enabled\":{\"const\":false}}},"
+                + "\"then\":{\"not\":{\"required\":[\"extra\"]}}}");
+        assertEquals(POJO, guarded.kind);
+        assertEquals(2, guarded.properties.size());
+        assertEquals(java.util.Collections.singleton("extra"), guarded.replayMembers);
+        assertFalse(guarded.skipUnobserved);
+
+        ModelPlan required = plan(base + ",\"required\":[\"extra\"]}");
+        assertEquals(JOJO, required.kind);
+        assertTrue(required.replayMembers.isEmpty());
+
+        ModelPlan union = plan(base.replace("{\"description\":\"optional data\"}", "{\"type\":[\"string\",\"array\"]}") + "}");
+        assertEquals(JOJO, union.kind);
+        assertTrue(union.replayMembers.isEmpty());
+
+        ModelPlan nullable = plan(base.replace("{\"description\":\"optional data\"}", "{\"type\":[\"string\",\"null\"]}") + "}");
+        assertEquals(JOJO, nullable.kind);
+        assertTrue(nullable.replayMembers.isEmpty());
+
+        ModelPlan sparse = plan(base.replace("\"enabled\":{\"type\":\"boolean\"},", "") + "}");
+        assertEquals(JOJO, sparse.kind);
+        assertTrue(sparse.replayMembers.isEmpty());
+
+        ModelPlan coverage = plan(base + ",\"unevaluatedProperties\":false}");
+        assertEquals(JOJO, coverage.kind);
+        assertTrue(coverage.replayMembers.isEmpty());
+    }
 }

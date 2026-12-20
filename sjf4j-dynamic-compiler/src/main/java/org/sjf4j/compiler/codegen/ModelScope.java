@@ -47,6 +47,11 @@ final class ModelScope {
         return new ModelScope(Op.PLAN, target, Collections.emptySet());
     }
 
+    /** No unconditional value assertions (including annotation-only schemas). */
+    boolean isUnconstrained() {
+        return op == Op.ANY || op == Op.PLAN && plan.evaluators().length == 0;
+    }
+
     int types() {
         switch (op) {
             case ANY: case UNKNOWN: return ModelShape.ANY;

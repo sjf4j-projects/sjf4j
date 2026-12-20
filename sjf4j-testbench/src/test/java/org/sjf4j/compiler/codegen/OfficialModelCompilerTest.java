@@ -22,13 +22,30 @@ class OfficialModelCompilerTest {
         OfficialModelCompiler.Outcome number = results.get("number");
         assertNull(string.error(), string.error());
         assertNull(number.error(), number.error());
-        assertEquals(new OfficialModelCompiler.Result(true, true, false),
+        assertEquals(new OfficialModelCompiler.Result(true, true, false, false),
                 string.validate("abc", "\"abc\"", false));
-        assertEquals(new OfficialModelCompiler.Result(false, false, true),
+        assertEquals(new OfficialModelCompiler.Result(false, false, true, false),
                 string.validate(1, "1", false));
-        assertEquals(new OfficialModelCompiler.Result(true, true, false),
+        assertEquals(new OfficialModelCompiler.Result(true, true, false, false),
                 number.validate(1, "1", false));
-        assertEquals(new OfficialModelCompiler.Result(false, false, true),
+        assertEquals(new OfficialModelCompiler.Result(false, false, true, false),
                 number.validate("abc", "\"abc\"", false));
+    }
+
+    @Test
+    void distinguishesPlannedMemberReplayFromAnUnexpectedProjectionFailure() {
+        String schema = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"name\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\"},\"extra\":{}}}";
+        OfficialModelCompiler.Outcome outcome = OfficialModelCompiler.compile(List.of(
+                new OfficialModelCompiler.Spec("guarded", schema, "", SchemaDialect.DRAFT_2020_12))).get("guarded");
+        assertNull(outcome.error(), outcome.error());
+        assertEquals(new OfficialModelCompiler.Result(true, true, false, false),
+                outcome.validate(Map.of("name", "x", "count", 1), "{\"name\":\"x\",\"count\":1}", false));
+        assertEquals(new OfficialModelCompiler.Result(true, true, true, true),
+                outcome.validate(Map.of("name", "x", "extra", true), "{\"name\":\"x\",\"extra\":true}", false));
+        assertEquals(new OfficialModelCompiler.Result(false, false, true, false),
+                outcome.validate(Map.of("name", 1), "{\"name\":1}", false));
+        assertEquals(new OfficialModelCompiler.Result(false, false, true, false),
+                outcome.validate(Map.of("unknown", true), "{\"unknown\":true}", false));
     }
 }

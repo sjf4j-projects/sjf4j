@@ -109,10 +109,12 @@ final class ModelPlanner {
         boolean skipUnobserved = !shape.closed && shape.canSkipUnobserved();
         boolean dynamic = !shape.closed && !skipUnobserved;
         Set<String> selected = new LinkedHashSet<>();
+        Set<String> named = new LinkedHashSet<>();
         Set<String> forbidden = new LinkedHashSet<>();
         SchemaNullability.Projection projection = key.projection.projection();
         for (Evaluator.PropertiesEvaluator object : shape.properties) {
             for (String name : object.properties().keySet()) {
+                named.add(name);
                 if (skipUnobserved && key.model.member(name).types() == 0) {
                     // No valid document can contain this member; replay if it is read.
                     forbidden.add(name);
@@ -163,7 +165,22 @@ final class ModelPlanner {
                 forbidden.clear();
             }
         }
-        ModelPlan model = ModelPlan.object(dynamic, nullable, declared, skipUnobserved, retained, forbidden);
+        Set<String> replay = Collections.emptySet();
+        if (dynamic && shape.closed && declared.size() > 1) {
+            named.removeAll(declared.keySet());
+            // A single optional, unconstrained name is a narrow escape from an
+            // otherwise useful POJO. Do not speculate about explicit unions or
+            // nullable typed members, or make a normally required value replay.
+            if (named.size() == 1) {
+                String name = named.iterator().next();
+                if (!name.isEmpty() && shape.canGuardUnprojected(name)
+                        && key.model.member(name).isUnconstrained()) {
+                    replay = Collections.singleton(name);
+                    dynamic = false;
+                }
+            }
+        }
+        ModelPlan model = ModelPlan.object(dynamic, nullable, declared, skipUnobserved, retained, forbidden, replay);
         // All equivalent recursive scopes reuse the model allocated above.
         if (!structured.isEmpty()) pendingObjects.addLast(() ->
                 structured.forEach((name, member) -> declared.put(name, resolve(member))));

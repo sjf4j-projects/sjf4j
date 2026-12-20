@@ -4,14 +4,15 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
- * Emits a JSON-shape-preserving reader for a generated model. Binding
- * coercions are deliberately not used: failure means the document cannot
- * be projected losslessly and must be validated in its original form.
+ * Emits a validation-preserving reader for a generated model. Binding
+ * coercions are deliberately not used; unprojectable observed values require
+ * the original document to be validated.
  */
 final class ModelReaderEmitter {
     private final ModelEmitter models;
     private final Map<ModelPlan, String> readers = new IdentityHashMap<>();
     private final StringBuilder methods = new StringBuilder();
+    private boolean guardedReplay;
 
     private ModelReaderEmitter(ModelEmitter models) {
         this.models = models;
@@ -33,7 +34,11 @@ final class ModelReaderEmitter {
                 + "final class ModelReader {\n"
                 + "  static " + rootType + " read(StreamingParser parser) throws IOException {\n"
                 + "    return " + rootReader + "(parser);\n  }\n"
-                + emitter.methods + "}\n");
+                + emitter.methods
+                + (emitter.guardedReplay ? "  static final class UnprojectedMember extends BindingException {\n"
+                        + "    UnprojectedMember(String name) { super(\"unprojected property '\" + name + \"'\"); }\n"
+                        + "  }\n" : "")
+                + "}\n");
         return rootType;
     }
 
@@ -130,6 +135,15 @@ final class ModelReaderEmitter {
         }
         if (!plan.forbiddenMembers.isEmpty())
             out.append("          throw new BindingException(\"forbidden projected property '\" + name + \"'\");\n");
+        for (String name : plan.replayMembers) {
+            out.append("        case ");
+            ModelEmitter.appendLiteral(out, name);
+            out.append(":\n");
+        }
+        if (!plan.replayMembers.isEmpty()) {
+            guardedReplay = true;
+            out.append("          throw new UnprojectedMember(name);\n");
+        }
         if (plan.skipUnobserved) {
             for (String name : plan.dynamicMembers) {
                 out.append("        case ");

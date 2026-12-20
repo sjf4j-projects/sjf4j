@@ -7,12 +7,15 @@ import org.sjf4j.binding.StreamingParser;
 import org.sjf4j.binding.simple.SimpleJsonBinder;
 import org.sjf4j.compiler.JavaSourceCompiler;
 import org.sjf4j.compiler.validator.DynamicStreamingValidator;
+import org.sjf4j.exception.BindingException;
 import org.sjf4j.schema.SchemaDialect;
 
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
 import java.lang.reflect.Type;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,7 +26,7 @@ public final class OfficialModelCompiler {
     private OfficialModelCompiler() {}
 
     public record Spec(String key, String schema, String externalSchemas, SchemaDialect dialect) {}
-    public record Result(boolean raw, boolean actual, boolean replayed) {}
+    public record Result(boolean raw, boolean actual, boolean replayed, boolean plannedReplay) {}
 
     public static final class Outcome {
         private final ModelCompiler.Compilation compilation;
@@ -51,7 +54,36 @@ public final class OfficialModelCompiler {
             boolean raw = compilation.plan.isValid(data, strictFormat);
             int before = binder.replays;
             boolean actual = validator.isValid(json, strictFormat);
-            return new Result(raw, actual, binder.replays != before);
+            boolean replayed = binder.replays != before;
+            return new Result(raw, actual, replayed, replayed && plannedReplay(json));
+        }
+
+        // Only the actual reader's explicit replay guard is allowed to explain
+        // a valid replay. Re-run the reader on replayed test fixtures only;
+        // the production facade and benchmark need no reporting state.
+        private boolean plannedReplay(String json) {
+            String readerName = compilation.packageName + ".ModelReader";
+            ClassLoader loader = validator.getClass().getClassLoader();
+            Class<?> guard;
+            try {
+                guard = Class.forName(readerName + "$UnprojectedMember", false, loader);
+            } catch (ClassNotFoundException e) {
+                return false;
+            }
+            try (StreamingParser parser = binder.createParser(json)) {
+                Method read = Class.forName(readerName, false, loader).getDeclaredMethod("read", StreamingParser.class);
+                read.setAccessible(true);
+                parser.beginDocument();
+                read.invoke(null, parser);
+                parser.endDocument();
+                return false;
+            } catch (InvocationTargetException e) {
+                return guard.isInstance(e.getCause());
+            } catch (IOException | BindingException e) {
+                return false;
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("cannot inspect planned model replay", e);
+            }
         }
     }
 

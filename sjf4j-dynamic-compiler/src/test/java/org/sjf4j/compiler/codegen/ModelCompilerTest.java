@@ -549,6 +549,46 @@ class ModelCompilerTest {
         }
     }
 
+    @Test
+    void guardedPojoReplaysOnlyWhenUnprojectedMemberIsPresent() throws Exception {
+        String child = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"name\":{\"type\":\"string\"},\"enabled\":{\"type\":\"boolean\"},"
+                + "\"extra\":{\"description\":\"optional data\"}},\"required\":[\"name\"],"
+                + "\"if\":{\"required\":[\"enabled\"],\"properties\":{\"enabled\":{\"const\":false}}},"
+                + "\"then\":{\"not\":{\"required\":[\"extra\"]}}}";
+        String schema = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"child\":" + child + "}}";
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser("{\"child\":{\"name\":\"x\",\"enabled\":false}}")) {
+            parser.beginDocument();
+            Object parsed = read.invoke(null, parser);
+            parser.endDocument();
+            Object inner = loader.loadClass(root).getField("p0").get(parsed);
+            assertFalse(inner instanceof JsonObject);
+            assertEquals(2, inner.getClass().getFields().length);
+            assertEquals("x", inner.getClass().getField("p0").get(inner));
+        }
+        try (StreamingParser parser = binder.createParser("{\"child\":{\"name\":\"x\",\"extra\":null}}")) {
+            parser.beginDocument();
+            java.lang.reflect.InvocationTargetException failure =
+                    assertThrows(java.lang.reflect.InvocationTargetException.class, () -> read.invoke(null, parser));
+            assertInstanceOf(BindingException.class, failure.getCause());
+            assertEquals("UnprojectedMember", failure.getCause().getClass().getSimpleName());
+        }
+        assertEquivalent(schema, "{}", "{\"child\":{\"name\":\"x\",\"enabled\":false}}",
+                "{\"child\":{\"name\":\"x\",\"extra\":null}}",
+                "{\"child\":{\"name\":\"x\",\"enabled\":true,\"extra\":[1,2]}}",
+                "{\"child\":{\"name\":\"x\",\"enabled\":false,\"extra\":null}}",
+                "{\"child\":{\"name\":\"x\",\"enabled\":false,\"extra\":{}}}",
+                "{\"child\":{\"name\":\"x\",\"unknown\":1}}", "{\"child\":{}}", "{\"child\":null}");
+    }
+
     private static void assertEquivalent(String schema, String... inputs) {
         SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
         Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
