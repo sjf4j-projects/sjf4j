@@ -752,4 +752,62 @@ class ModelCompilerTest {
                 "{\"ok\":{\"id\":\"x\"}}", "{\"ok\":null}");
     }
 
+    @Test
+    void guardedCoverageKeepsKnownJojoFields(@org.junit.jupiter.api.io.TempDir java.nio.file.Path output)
+            throws Exception {
+        String schema = "{\"type\":\"object\",\"properties\":{\"foo\":{\"type\":\"string\"}},"
+                + "\"dependentSchemas\":{\"foo\":{\"properties\":{\"bar\":{\"const\":\"bar\"}},"
+                + "\"required\":[\"bar\"]}},\"unevaluatedProperties\":false}";
+        String pkg = "org.sjf4j.compiler.model.typedcoverage";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
+        ClassLoader loader = compileExported(unit, output);
+        String source = new String(java.nio.file.Files.readAllBytes(
+                output.resolve(pkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
+        assertFalse(source.contains(".ROOT.isValid("), source);
+        assertFalse(source.contains("missingDeclaredProperties("), source);
+        assertTrue(source.contains(".p0"), source);
+        DynamicStreamingValidator validator = unit.instantiate(loader, binder);
+        SchemaPlan raw = JsonSchema.fromJson(schema).formulate();
+        for (String json : new String[]{"{}", "{\"bar\":\"bar\"}", "{\"foo\":\"foo\",\"bar\":\"bar\"}",
+                "{\"foo\":\"foo\"}", "{\"foo\":null,\"bar\":\"bar\"}", "{\"foo\":\"foo\",\"bar\":\"wrong\"}",
+                "{\"foo\":\"foo\",\"bar\":null}", "{\"extra\":true}"})
+            assertEquals(raw.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+    }
+
+    @Test
+    void identicalConditionalPredicatesShareGeneratedMethods(@org.junit.jupiter.api.io.TempDir java.nio.file.Path output)
+            throws Exception {
+        String conditional = "{\"if\":{\"required\":[\"name\"]},"
+                + "\"then\":{\"properties\":{\"name\":{\"minLength\":2}}}}";
+        String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
+                + "\"additionalProperties\":false,\"allOf\":[" + conditional + "," + conditional + "]}";
+        String pkg = "org.sjf4j.compiler.model.sharedconditions";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
+        ClassLoader loader = compileExported(unit, output);
+        String source = new String(java.nio.file.Files.readAllBytes(
+                output.resolve(pkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
+        assertFalse(source.contains(".ROOT.isValid("), source);
+        long helpers = java.util.Arrays.stream(source.split("\\R"))
+                .filter(line -> line.contains("private static boolean _matchesSchema")).count();
+        assertTrue(helpers > 0 && helpers <= 2, source);
+        DynamicStreamingValidator validator = unit.instantiate(loader, binder);
+        for (String json : new String[]{"{}", "{\"name\":\"ok\"}", "{\"name\":\"x\"}", "{\"name\":null}", "{\"other\":0}"})
+            assertEquals(unit.plan.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+    }
+
+    private static ClassLoader compileExported(ModelCompiler.Compilation unit, java.nio.file.Path output)
+            throws Exception {
+        String key = "sjf4j.compiler.sourceDir";
+        String previous = System.getProperty(key);
+        try {
+            System.setProperty(key, output.toString());
+            return JavaSourceCompiler.compile(unit.sources, unit.resources);
+        } finally {
+            if (previous == null) System.clearProperty(key);
+            else System.setProperty(key, previous);
+        }
+    }
+
 }

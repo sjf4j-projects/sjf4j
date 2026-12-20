@@ -318,6 +318,7 @@ abstract class SchemaCheck {
         final List<PatternProperty> patternProperties;
         final SchemaCheck propertyNamesCheck;
         final List<DependentSchema> dependentSchemas;
+        SchemaValue dependentValue = SchemaValue.dynamic();
         final SchemaValue elementValue;
         final Integer minProperties;
         final Integer maxProperties;

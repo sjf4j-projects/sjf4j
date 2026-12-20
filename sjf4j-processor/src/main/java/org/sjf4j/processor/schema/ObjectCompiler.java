@@ -53,7 +53,14 @@ final class ObjectCompiler {
         SchemaValue owner = schemaCompiler.schemaValue(type);
         TypeMirror childType = owner.childType;
         SchemaValue elementValue = schemaCompiler.schemaValue(childType);
-        SchemaValue dependentValue = owner.externalAdapter == null ? schemaCompiler.schemaValue(null) : owner;
+        // A final JOJO's declared namespace remains known in same-instance
+        // dependencies and coverage guards. Dictionaries keep their key view.
+        boolean staticJojo = dynamic && type != null
+                && context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO
+                && hasStaticProjection(type);
+        boolean typedMap = owner.externalAdapter == null && childType != null;
+        SchemaValue dependentValue = owner.externalAdapter != null || staticJojo || typedMap
+                ? owner : schemaCompiler.schemaValue(null);
         Evaluator.ObjectEvaluator size = null;
         Evaluator.RequiredEvaluator requiredEvaluator = null;
         Evaluator.PropertiesEvaluator propertyEvaluator = null;
@@ -96,7 +103,8 @@ final class ObjectCompiler {
         boolean rejectAdditional = additional != null && additional.schema() instanceof BooleanSchema
                 && !((BooleanSchema) additional.schema()).booleanValue();
         if (coverage != null && !coverage.guardedNames.isEmpty()
-                && (!dynamic || owner.externalAdapter != null || type != null)) return null;
+                && (!dynamic || owner.externalAdapter != null
+                        || type != null && !staticJojo && !typedMap)) return null;
         if (!dynamic && (propertyNames != null
                 || dependent != null || legacy != null
                 || (additional != null && !(additional.schema() instanceof BooleanSchema)))) return null;
@@ -112,19 +120,9 @@ final class ObjectCompiler {
         SchemaCheck propertyNamesCheck = propertyNames == null ? null
                 : schemaCompiler.compileValue(propertyNames, schemaCompiler.schemaValue(null), depth + 1);
         if (propertyNames != null && (propertyNamesCheck == null || propertyNamesCheck.hasFallback())) return null;
-        List<SchemaCheck.DependentSchema> dependentSchemaChecks = new ArrayList<>();
-        if (dependent != null && !compileDependentSchemas(dependent.dependentPlans(),
-                dependentValue, depth, dependentSchemaChecks)) return null;
-        if (legacy != null && !compileDependentSchemas(legacy.dependentPlans(),
-                dependentValue, depth, dependentSchemaChecks)) return null;
         org.sjf4j.schema.SchemaNullability.Projection projection = schemaCompiler.propertyProjection(plan);
-        if (coverage != null && !coverage.guardedNames.isEmpty()
-                && !compileGuardedCoverage(coverage, rootUri, depth, projection, dependentSchemaChecks)) return null;
         // JOJO is open even when its Java class is final. Only its proven
         // declared members can use the ordinary static property projection.
-        boolean staticJojo = dynamic && type != null
-                && context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO
-                && hasStaticProjection(type);
         Map<String, Property> javaProperties = dynamic && !staticJojo ? Collections.emptyMap()
                 : context.properties.resolve(type);
 
@@ -147,6 +145,14 @@ final class ObjectCompiler {
                 if (!read.type().getKind().isPrimitive()) projected.put(entry.getKey(), read);
             }
         }
+        List<SchemaCheck.DependentSchema> dependentSchemaChecks = new ArrayList<>();
+        if (dependent != null && !compileDependentSchemas(dependent.dependentPlans(),
+                dependentValue, depth, dependentSchemaChecks)) return null;
+        if (legacy != null && !compileDependentSchemas(legacy.dependentPlans(),
+                dependentValue, depth, dependentSchemaChecks)) return null;
+        if (coverage != null && !coverage.guardedNames.isEmpty()
+                && !compileGuardedCoverage(coverage, rootUri, depth, projection, dependentValue,
+                        staticJojo, typedMap, projected, dependentSchemaChecks)) return null;
         Integer minProperties = size == null || size.minProperties() < 0 ? null : size.minProperties();
         Integer maxProperties = size == null || size.maxProperties() < 0 ? null : size.maxProperties();
         String[] required = requiredEvaluator == null ? new String[0] : requiredEvaluator.required();
@@ -256,7 +262,23 @@ final class ObjectCompiler {
                 && (type == null || context.types.nodeKind(type) != CompiledNodeKind.OBJECT_MAP)) {
             result.dynamicProjection = projection;
         }
-        result.typedMap = owner.externalAdapter == null && childType != null;
+        result.typedMap = typedMap;
+        result.dependentValue = dependentValue;
+        // Presence-only siblings need not eagerly read every declared field.
+        // Wide name scans, cardinality and closed-object checks still observe
+        // the complete projected membership.
+        if (minProperties == null && maxProperties == null && !rejectAdditional
+                && additionalCheck == null && patternChecks.isEmpty()
+                && (propertyNamesCheck == null || propertyNamesCheck.kind == SchemaCheck.Kind.PASS)) {
+            Set<String> observed = new LinkedHashSet<>(Arrays.asList(required));
+            for (SchemaCheck.DependentRequired dependency : dependencies) {
+                observed.add(dependency.trigger);
+                observed.addAll(dependency.dependencies);
+            }
+            for (SchemaCheck.DependentSchema dependency : dependentSchemaChecks) observed.add(dependency.trigger);
+            for (SchemaCheck.PropertyCheck property : properties) observed.add(property.name);
+            projected.keySet().retainAll(observed);
+        }
         result.nullablePresence.putAll(projected);
         result.declaredNames.addAll(javaProperties.keySet());
         // No declared key can violate this local closed-object assertion.
@@ -272,6 +294,8 @@ final class ObjectCompiler {
      * of its coverage paths is active. Reuse dependent-schema lowering. */
     private boolean compileGuardedCoverage(StaticCoverage coverage, String uri, int depth,
                                            org.sjf4j.schema.SchemaNullability.Projection projection,
+                                           SchemaValue value, boolean staticJojo, boolean typedMap,
+                                           Map<String, PropertyAccess> projected,
                                            List<SchemaCheck.DependentSchema> checks) {
         Map<StaticCoverage.Guard, SchemaCheck> guards = new IdentityHashMap<>();
         SchemaCheck.Diagnostic diagnostic = SchemaCompiler.diagnostic(uri, "unevaluatedProperties");
@@ -282,8 +306,10 @@ final class ObjectCompiler {
                 for (StaticCoverage.Guard guard : path) {
                     SchemaCheck check = guards.get(guard);
                     if (check == null) {
-                        check = guard.condition == null ? requiredGuard(guard.trigger, diagnostic, projection)
-                                : schemaCompiler.compileValue(guard.condition, SchemaValue.dynamic(), depth + 1);
+                        check = guard.condition == null
+                                ? requiredGuard(guard.trigger, diagnostic, projection, value,
+                                        staticJojo, typedMap, projected)
+                                : schemaCompiler.compileValue(guard.condition, value, depth + 1);
                         if (check == null || check.hasFallback()) return false;
                         if (guard.negated) check = new SchemaCheck.ApplicatorCheck(SchemaCheck.Kind.NOT,
                                 diagnostic, Collections.singletonList(check));
@@ -301,16 +327,23 @@ final class ObjectCompiler {
     }
 
     private static SchemaCheck requiredGuard(String name, SchemaCheck.Diagnostic diagnostic,
-                                             org.sjf4j.schema.SchemaNullability.Projection projection) {
-        SchemaValue value = SchemaValue.dynamic();
-        SchemaCheck.ObjectCheck object = new SchemaCheck.ObjectCheck(true, false, false,
+                                             org.sjf4j.schema.SchemaNullability.Projection projection,
+                                             SchemaValue value, boolean staticJojo, boolean typedMap,
+                                             Map<String, PropertyAccess> projected) {
+        SchemaCheck.ObjectCheck object = new SchemaCheck.ObjectCheck(true, staticJojo, false,
                 false, null, Collections.emptyList(), null, Collections.emptyList(),
                 value, null, null, -1, Collections.emptyList(),
                 Collections.singletonList(new SchemaCheck.Required(name)), Collections.emptyList(),
                 Collections.emptyList(), null, null, null, diagnostic, null, null);
         // Synthetic guards observe the same instance as the original dependency.
         // A declared null projected as missing must not activate its coverage.
-        if (projection != null && projection.test(name)) object.dynamicProjection = projection;
+        object.typedMap = typedMap;
+        if (staticJojo) {
+            PropertyAccess read = projected.get(name);
+            if (read != null) object.nullablePresence.put(name, read);
+        } else if (!typedMap && projection != null && projection.test(name)) {
+            object.dynamicProjection = projection;
+        }
         return new SchemaCheck.ShapeGuard("OBJECT", value, object);
     }
 

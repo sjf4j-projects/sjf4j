@@ -67,6 +67,9 @@ public class CompiledValidatorPropertyNamesDependentSchemasTest {
 
         @ValidJsonSchema(GUARDED_COVERAGE)
         boolean guardedCoverageRaw(Object value);
+
+        @ValidJsonSchema(GUARDED_COVERAGE)
+        boolean guardedCoverageMap(Map<String, String> value);
     }
 
     public static final class Bean {
@@ -176,6 +179,23 @@ public class CompiledValidatorPropertyNamesDependentSchemasTest {
         value.put("bar", "wrong");
         assertFalse(v.guardedCoverage(value));
         assertFalse(v.guardedCoverageRaw(value));
+    }
+
+    @Test
+    void guardedCoverageKeepsTypedMapPresence() {
+        Checks v = CompiledInstances.create(Checks.class);
+        Map<String, String> value = new LinkedHashMap<>();
+        assertTrue(v.guardedCoverageMap(value));
+        value.put("bar", "bar");
+        assertFalse(v.guardedCoverageMap(value));
+        value.put("foo", "foo");
+        assertTrue(v.guardedCoverageMap(value));
+        value.put("bar", null);
+        assertFalse(v.guardedCoverageMap(value));
+        value.put("bar", "bar");
+        value.put("foo", null);
+        assertFalse(v.guardedCoverageMap(value));
+        assertEquals(v.guardedCoverageRaw(value), v.guardedCoverageMap(value));
     }
 
     @Test
