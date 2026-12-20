@@ -110,6 +110,48 @@ class ModelCompilerTest {
     }
 
     @Test
+    void projectsNullableObjectRootsWithoutConflatingNullAndMissing() throws Exception {
+        String schema = "{\"type\":[\"object\",\"null\"],\"required\":[\"name\"],"
+                + "\"properties\":{\"name\":{\"type\":\"string\"},\"nullable\":{\"type\":[\"string\",\"null\"]}}}";
+        String pkg = "org.sjf4j.compiler.model.generated";
+        Map<String, String> sources = new LinkedHashMap<>();
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                new ModelEmitter(pkg, sources), pkg, sources);
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser("null")) {
+            parser.beginDocument();
+            assertNull(read.invoke(null, parser));
+            parser.endDocument();
+        }
+        try (StreamingParser parser = binder.createParser("{\"name\":\"ok\",\"nullable\":null,\"extra\":null}")) {
+            parser.beginDocument();
+            JsonObject value = (JsonObject) read.invoke(null, parser);
+            parser.endDocument();
+            assertEquals("ok", value.getClass().getField("p0").get(value));
+            assertTrue(value.containsKey("nullable"));
+            assertTrue(value.containsKey("extra"));
+            assertNull(value.getNode("extra"));
+        }
+        assertTrue(JsonObject.class.isAssignableFrom(loader.loadClass(root)));
+        for (String inputSchema : new String[]{schema,
+                schema.substring(0, schema.length() - 1) + ",\"additionalProperties\":false}",
+                schema.substring(0, schema.length() - 1) + ",\"not\":{\"type\":\"null\"}}"}) {
+            assertEquivalent(inputSchema, "null", "{}", "{\"name\":\"ok\"}", "{\"name\":null}",
+                    "{\"name\":\"ok\",\"nullable\":null,\"extra\":null}", "[]", "true");
+        }
+        assertEquivalent("{\"type\":[\"object\",\"null\"],\"additionalProperties\":false,"
+                        + "\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"}}}",
+                "null", "{}", "{\"name\":\"ok\"}", "{\"name\":null}", "{\"name\":\"ok\",\"extra\":1}");
+        assertEquivalent("{\"type\":[\"object\",\"null\"],\"required\":[\"name\"],\"properties\":{"
+                        + "\"name\":{\"type\":\"string\"},\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}",
+                "null", "{\"name\":\"root\",\"children\":[null,{\"name\":\"child\"}]}",
+                "{\"name\":\"root\",\"children\":[{}]}");
+    }
+
+    @Test
     void supportsScalarAndListRootsWithoutCoercingValues() {
         Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
         DynamicStreamingValidator scalar = ModelCompiler.compile("{\"type\":\"string\"}", binder);

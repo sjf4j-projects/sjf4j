@@ -92,7 +92,7 @@ class ModelEmitterTest {
         Map<String, ModelPlan> properties = new LinkedHashMap<>();
         String[] names = {"class", "p0", "a-b", "a_b", "\"\\\n\r\t", "汉字", "\\u000a", "\u0000"};
         for (String name : names) properties.put(name, ModelPlan.STRING);
-        ModelPlan plan = ModelPlan.object(false, properties);
+        ModelPlan plan = ModelPlan.object(false, false, properties);
         Map<String, String> sources = new LinkedHashMap<>();
         String root = ModelEmitter.emit(plan, PACKAGE, sources);
         Map<String, String> repeated = new LinkedHashMap<>();

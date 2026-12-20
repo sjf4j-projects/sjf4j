@@ -57,6 +57,28 @@ class ModelPlannerTest {
     }
 
     @Test
+    void nullableObjectRootsRetainTheirShape() {
+        String schema = "{\"type\":[\"object\",\"null\"],\"additionalProperties\":false,"
+                + "\"properties\":{\"name\":{\"type\":\"string\"}}}";
+        ModelPlan closed = plan(schema);
+        assertEquals(POJO, closed.kind);
+        assertTrue(closed.nullable);
+        assertEquals(STRING, closed.properties.get("name").kind);
+        assertFalse(closed.properties.get("name").nullable);
+        ModelPlan open = plan(schema.replace("\"additionalProperties\":false,", ""));
+        assertEquals(JOJO, open.kind);
+        assertTrue(open.nullable);
+        assertEquals(STRING, open.properties.get("name").kind);
+
+        ModelPlan recursive = plan("{\"type\":[\"object\",\"null\"],\"properties\":{"
+                + "\"next\":{\"$ref\":\"#\"},\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}");
+        assertEquals(JOJO, recursive.kind);
+        assertTrue(recursive.nullable);
+        assertFalse(recursive.properties.containsKey("next"));
+        assertEquals(ANY, recursive.properties.get("children").item.kind);
+    }
+
+    @Test
     void nestedObjectsChooseRepresentationIndependently() {
         ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
                 + "\"open\":{\"type\":\"object\"},"

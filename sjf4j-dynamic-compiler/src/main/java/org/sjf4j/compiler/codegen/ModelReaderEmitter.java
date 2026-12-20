@@ -86,10 +86,14 @@ final class ModelReaderEmitter {
     }
 
     private void object(StringBuilder out, ModelPlan plan, String type) {
-        expect(out, "OBJECT");
+        if (plan.nullable) {
+            out.append("    if (!parser.beginObject()) return null;\n");
+        } else {
+            expect(out, "OBJECT");
+            out.append("    parser.beginObject();\n");
+        }
         boolean dynamic = plan.kind == ModelPlan.Kind.JOJO;
-        out.append("    parser.beginObject();\n")
-                .append("    ").append(type).append(" value = new ").append(type).append("();\n");
+        out.append("    ").append(type).append(" value = new ").append(type).append("();\n");
         if (dynamic) out.append("    LinkedHashMap<String, Object> dynamic = null;\n");
         out.append("    String name;\n")
                 .append("    while ((name = parser.nextName()) != null) {\n")

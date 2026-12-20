@@ -32,7 +32,12 @@ final class ModelPlanner {
 
     static ModelPlan plan(SchemaPlan schema) {
         ModelPlanner planner = new ModelPlanner();
-        ModelPlan root = planner.resolve(Objects.requireNonNull(schema, "schema"));
+        SchemaPlan target = staticTarget(Objects.requireNonNull(schema, "schema"));
+        // A root null has no missing-member ambiguity. Keep this projection
+        // separate from the cache: nullable nested values still use raw storage.
+        ModelPlan root = target != null && ModelShape.types(target) == (ModelShape.OBJECT | ModelShape.NULL)
+                ? planner.object(target, true)
+                : planner.resolve(target);
         while (!planner.pendingObjects.isEmpty()) planner.pendingObjects.removeFirst().run();
         return root;
     }
@@ -70,7 +75,7 @@ final class ModelPlanner {
 
     private ModelPlan shape(SchemaPlan schema) {
         int types = ModelShape.types(schema);
-        if (types == ModelShape.OBJECT) return object(schema);
+        if (types == ModelShape.OBJECT) return object(schema, false);
         if (types == ModelShape.ARRAY) return array(schema);
         return scalar(types);
     }
@@ -101,9 +106,9 @@ final class ModelPlanner {
         return ModelPlan.list(scalar(types));
     }
 
-    private ModelPlan object(SchemaPlan schema) {
+    private ModelPlan object(SchemaPlan schema, boolean nullable) {
         ModelShape shape = ModelShape.inspect(schema);
-        if (shape.rawContainers) return ModelPlan.object(true, new LinkedHashMap<>());
+        if (shape.rawContainers) return ModelPlan.object(true, nullable, new LinkedHashMap<>());
 
         boolean dynamic = !shape.closed;
         Set<String> selected = new LinkedHashSet<>();
@@ -121,7 +126,7 @@ final class ModelPlanner {
         }
 
         Map<String, ModelPlan> declared = new LinkedHashMap<>();
-        ModelPlan model = ModelPlan.object(dynamic, declared);
+        ModelPlan model = ModelPlan.object(dynamic, nullable, declared);
         // Resolve member edges only after the enclosing shape is cached.
         if (!selected.isEmpty()) pendingObjects.addLast(() -> {
             for (String name : selected) {

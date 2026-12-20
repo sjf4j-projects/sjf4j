@@ -24,27 +24,29 @@ final class ModelPlan {
     static final ModelPlan NUMBER = new ModelPlan(Kind.NUMBER);
 
     final Kind kind;
+    final boolean nullable;
     final ModelPlan item;
     final Map<String, ModelPlan> properties;
 
     private ModelPlan(Kind kind) {
-        this(kind, null, Collections.emptyMap());
+        this(kind, false, null, Collections.emptyMap());
     }
 
-    private ModelPlan(Kind kind, ModelPlan item, Map<String, ModelPlan> properties) {
+    private ModelPlan(Kind kind, boolean nullable, ModelPlan item, Map<String, ModelPlan> properties) {
         this.kind = kind;
+        this.nullable = nullable;
         this.item = item;
         this.properties = properties;
     }
 
     static ModelPlan list(ModelPlan item) {
-        return new ModelPlan(Kind.LIST, Objects.requireNonNull(item), Collections.emptyMap());
+        return new ModelPlan(Kind.LIST, false, Objects.requireNonNull(item), Collections.emptyMap());
     }
 
     // Adopts a planner-owned map so recursive object edges can be bound after
     // allocating the enclosing plan. The planner completes it before publication.
-    static ModelPlan object(boolean dynamic, Map<String, ModelPlan> properties) {
-        return new ModelPlan(dynamic ? Kind.JOJO : Kind.POJO, null,
+    static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties) {
+        return new ModelPlan(dynamic ? Kind.JOJO : Kind.POJO, nullable, null,
                 Collections.unmodifiableMap(Objects.requireNonNull(properties)));
     }
 }
