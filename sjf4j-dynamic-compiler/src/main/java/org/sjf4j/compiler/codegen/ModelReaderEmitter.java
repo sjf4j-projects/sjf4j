@@ -46,6 +46,10 @@ final class ModelReaderEmitter {
         StringBuilder out = new StringBuilder()
                 .append("  private static ").append(type).append(' ').append(method)
                 .append("(StreamingParser parser) throws IOException {\n");
+        if (plan.nullable && (plan.kind == ModelPlan.Kind.STRING
+                || plan.kind == ModelPlan.Kind.BOOLEAN || plan.kind == ModelPlan.Kind.NUMBER)) {
+            out.append("    if (parser.readIfNull()) return null;\n");
+        }
         switch (plan.kind) {
             case ANY:
                 out.append("    return parser.readRaw(NodeConfig.EXACT_NUMBERS);\n");
@@ -63,12 +67,18 @@ final class ModelReaderEmitter {
                 out.append("    return parser.readNumberExact();\n");
                 break;
             case LIST:
-                expect(out, "ARRAY");
                 if (plan.item.kind == ModelPlan.Kind.ANY) {
+                    if (plan.nullable) out.append("    if (parser.readIfNull()) return null;\n");
+                    expect(out, "ARRAY");
                     out.append("    return parser.readRawArray(NodeConfig.EXACT_NUMBERS);\n");
                 } else {
-                    out.append("    parser.beginArray();\n")
-                            .append("    ").append(type).append(" value = new ArrayList<>();\n")
+                    if (plan.nullable) {
+                        out.append("    if (!parser.beginArray()) return null;\n");
+                    } else {
+                        expect(out, "ARRAY");
+                        out.append("    parser.beginArray();\n");
+                    }
+                    out.append("    ").append(type).append(" value = new ArrayList<>();\n")
                             .append("    while (parser.nextElement()) value.add(")
                             .append(reader(plan.item)).append("(parser));\n")
                             .append("    return value;\n");
@@ -103,9 +113,9 @@ final class ModelReaderEmitter {
             out.append("        case ");
             ModelEmitter.appendLiteral(out, property.getKey());
             out.append(":\n");
-            if (property.getValue().kind == ModelPlan.Kind.ANY) {
-                // An unconstrained representation can still have a non-null
-                // property contract inferred from the surrounding schema.
+            if (property.getValue().nullable) {
+                // A declared member may never consume explicit null as missing,
+                // even if a resolved value plan independently accepts null.
                 out.append("          if (parser.peek() == JsonType.NULL)"
                         + " throw new BindingException(\"null projected property\");\n");
             }

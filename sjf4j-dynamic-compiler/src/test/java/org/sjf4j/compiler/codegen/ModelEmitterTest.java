@@ -111,7 +111,7 @@ class ModelEmitterTest {
         Map<String, String> sources = new LinkedHashMap<>();
         assertEquals("org.sjf4j.JsonObject", ModelEmitter.emit(plan, PACKAGE, sources));
         assertEquals("java.util.List<java.lang.Number>",
-                ModelEmitter.emit(ModelPlan.list(ModelPlan.NUMBER), PACKAGE, sources));
+                ModelEmitter.emit(ModelPlan.list(ModelPlan.NUMBER, false), PACKAGE, sources));
         assertEquals("java.lang.Object", ModelEmitter.emit(ModelPlan.ANY, PACKAGE, sources));
         assertTrue(sources.isEmpty());
     }

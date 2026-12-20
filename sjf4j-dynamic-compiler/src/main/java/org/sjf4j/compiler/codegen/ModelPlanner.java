@@ -32,12 +32,7 @@ final class ModelPlanner {
 
     static ModelPlan plan(SchemaPlan schema) {
         ModelPlanner planner = new ModelPlanner();
-        SchemaPlan target = staticTarget(Objects.requireNonNull(schema, "schema"));
-        // A root null has no missing-member ambiguity. Keep this projection
-        // separate from the cache: nullable nested values still use raw storage.
-        ModelPlan root = target != null && ModelShape.types(target) == (ModelShape.OBJECT | ModelShape.NULL)
-                ? planner.object(target, true)
-                : planner.resolve(target);
+        ModelPlan root = planner.resolve(Objects.requireNonNull(schema, "schema"));
         while (!planner.pendingObjects.isEmpty()) planner.pendingObjects.removeFirst().run();
         return root;
     }
@@ -75,35 +70,39 @@ final class ModelPlanner {
 
     private ModelPlan shape(SchemaPlan schema) {
         int types = ModelShape.types(schema);
-        if (types == ModelShape.OBJECT) return object(schema, false);
-        if (types == ModelShape.ARRAY) return array(schema);
-        return scalar(types);
+        boolean nullable = (types & ModelShape.NULL) != 0;
+        switch (types & ~ModelShape.NULL) {
+            case ModelShape.OBJECT: return object(schema, nullable);
+            case ModelShape.ARRAY: return array(schema, nullable);
+            default: return scalar(types);
+        }
     }
 
     private static ModelPlan scalar(int types) {
-        switch (types) {
-            case ModelShape.STRING: return ModelPlan.STRING;
-            case ModelShape.BOOLEAN: return ModelPlan.BOOLEAN;
+        boolean nullable = (types & ModelShape.NULL) != 0;
+        switch (types & ~ModelShape.NULL) {
+            case ModelShape.STRING: return nullable ? ModelPlan.NULLABLE_STRING : ModelPlan.STRING;
+            case ModelShape.BOOLEAN: return nullable ? ModelPlan.NULLABLE_BOOLEAN : ModelPlan.BOOLEAN;
             // Preserve integer-valued decimals and exact JSON numbers.
-            case ModelShape.NUMBER: return ModelPlan.NUMBER;
+            case ModelShape.NUMBER: return nullable ? ModelPlan.NULLABLE_NUMBER : ModelPlan.NUMBER;
             default: return ModelPlan.ANY;
         }
     }
 
-    private ModelPlan array(SchemaPlan schema) {
+    private ModelPlan array(SchemaPlan schema, boolean nullable) {
         ModelShape shape = ModelShape.inspect(schema);
         SchemaPlan item = shape.soleItem();
-        if (item != null) return ModelPlan.list(resolve(item));
+        if (item != null) return ModelPlan.list(resolve(item), nullable);
 
         // Multiple homogeneous item constraints can still prove a scalar
         // representation. Overlapping structured scopes remain raw.
-        if (shape.alternatives || shape.rawContainers || shape.rawItems) return ModelPlan.list(ModelPlan.ANY);
+        if (shape.alternatives || shape.rawContainers) return ModelPlan.list(ModelPlan.ANY, nullable);
         int types = ModelShape.ANY;
         for (Evaluator.ItemsEvaluator items : shape.items) {
-            if (items.prefixItemsPlans().length != 0) return ModelPlan.list(ModelPlan.ANY);
+            if (items.prefixItemsPlans().length != 0) return ModelPlan.list(ModelPlan.ANY, nullable);
             types &= ModelShape.types(items.itemsPlan());
         }
-        return ModelPlan.list(scalar(types));
+        return ModelPlan.list(scalar(types), nullable);
     }
 
     private ModelPlan object(SchemaPlan schema, boolean nullable) {
@@ -126,23 +125,30 @@ final class ModelPlanner {
         }
 
         Map<String, ModelPlan> declared = new LinkedHashMap<>();
+        Map<String, SchemaPlan> structured = new LinkedHashMap<>();
+        for (String name : selected) {
+            int types = ModelShape.memberTypes(schema, name) & ~ModelShape.NULL;
+            SchemaPlan member = shape.soleMember(name);
+            if (member != null && (types == ModelShape.OBJECT || types == ModelShape.ARRAY)
+                    && (ModelShape.types(member) & ~ModelShape.NULL) == types) {
+                // Preserve declaration order while deferring recursive edges.
+                declared.put(name, null);
+                structured.put(name, member);
+            } else {
+                ModelPlan field = scalar(types);
+                if (field == ModelPlan.ANY) {
+                    // Unknown or overlapping structured shapes belong to the
+                    // JOJO namespace, not an Object-typed declared field.
+                    dynamic = true;
+                } else {
+                    declared.put(name, field);
+                }
+            }
+        }
         ModelPlan model = ModelPlan.object(dynamic, nullable, declared);
         // Resolve member edges only after the enclosing shape is cached.
-        if (!selected.isEmpty()) pendingObjects.addLast(() -> {
-            for (String name : selected) {
-                int types = ModelShape.memberTypes(schema, name) & ~ModelShape.NULL;
-                SchemaPlan member = shape.soleMember(name);
-                ModelPlan field;
-                if (member != null && (types == ModelShape.OBJECT || types == ModelShape.ARRAY)) {
-                    field = resolve(member);
-                } else {
-                    // Scalars can be shared across overlapping scopes because
-                    // their representation preserves every JSON value.
-                    field = scalar(types);
-                }
-                declared.put(name, field);
-            }
-        });
+        if (!structured.isEmpty()) pendingObjects.addLast(() ->
+                structured.forEach((name, member) -> declared.put(name, resolve(member))));
         return model;
     }
 }

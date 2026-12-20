@@ -23,13 +23,22 @@ final class ModelPlan {
     static final ModelPlan BOOLEAN = new ModelPlan(Kind.BOOLEAN);
     static final ModelPlan NUMBER = new ModelPlan(Kind.NUMBER);
 
+    static final ModelPlan NULLABLE_STRING = new ModelPlan(Kind.STRING, true);
+    static final ModelPlan NULLABLE_BOOLEAN = new ModelPlan(Kind.BOOLEAN, true);
+    static final ModelPlan NULLABLE_NUMBER = new ModelPlan(Kind.NUMBER, true);
+
     final Kind kind;
+    // Nullability of a typed value, independently of object-member presence.
     final boolean nullable;
     final ModelPlan item;
     final Map<String, ModelPlan> properties;
 
     private ModelPlan(Kind kind) {
-        this(kind, false, null, Collections.emptyMap());
+        this(kind, false);
+    }
+
+    private ModelPlan(Kind kind, boolean nullable) {
+        this(kind, nullable, null, Collections.emptyMap());
     }
 
     private ModelPlan(Kind kind, boolean nullable, ModelPlan item, Map<String, ModelPlan> properties) {
@@ -39,8 +48,8 @@ final class ModelPlan {
         this.properties = properties;
     }
 
-    static ModelPlan list(ModelPlan item) {
-        return new ModelPlan(Kind.LIST, false, Objects.requireNonNull(item), Collections.emptyMap());
+    static ModelPlan list(ModelPlan item, boolean nullable) {
+        return new ModelPlan(Kind.LIST, nullable, Objects.requireNonNull(item), Collections.emptyMap());
     }
 
     // Adopts a planner-owned map so recursive object edges can be bound after

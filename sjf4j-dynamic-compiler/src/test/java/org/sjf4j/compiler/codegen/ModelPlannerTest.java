@@ -75,7 +75,36 @@ class ModelPlannerTest {
         assertEquals(JOJO, recursive.kind);
         assertTrue(recursive.nullable);
         assertFalse(recursive.properties.containsKey("next"));
-        assertEquals(ANY, recursive.properties.get("children").item.kind);
+        assertSame(recursive, recursive.properties.get("children").item);
+    }
+
+    @Test
+    void nullableValuesUseOnePlanAtEveryDepth() {
+        assertSame(ModelPlan.NULLABLE_STRING, plan("{\"type\":[\"string\",\"null\"]}"));
+        assertSame(ModelPlan.NULLABLE_BOOLEAN, plan("{\"type\":[\"boolean\",\"null\"]}"));
+        assertSame(ModelPlan.NULLABLE_NUMBER, plan("{\"type\":[\"integer\",\"null\"]}"));
+        ModelPlan list = plan("{\"type\":[\"array\",\"null\"],\"items\":{\"type\":[\"array\",\"null\"],"
+                + "\"items\":{\"type\":[\"number\",\"null\"]}}}");
+        assertEquals(LIST, list.kind);
+        assertTrue(list.nullable);
+        assertTrue(list.item.nullable);
+        assertSame(ModelPlan.NULLABLE_NUMBER, list.item.item);
+        ModelPlan objects = plan("{\"type\":\"array\",\"items\":{\"type\":[\"object\",\"null\"],"
+                + "\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\"}}}}");
+        assertEquals(POJO, objects.item.kind);
+        assertTrue(objects.item.nullable);
+        assertEquals(STRING, objects.item.properties.get("id").kind);
+        ModelPlan unique = plan("{\"type\":\"array\",\"uniqueItems\":true,\"items\":{\"type\":[\"string\",\"null\"]}}");
+        assertSame(ModelPlan.NULLABLE_STRING, unique.item);
+    }
+
+    @Test
+    void heterogeneousMembersUseDynamicStorageInsteadOfObjectFields() {
+        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"mixed\":{\"type\":[\"string\",\"integer\"]},\"known\":{\"type\":\"string\"}}}");
+        assertEquals(JOJO, model.kind);
+        assertFalse(model.properties.containsKey("mixed"));
+        assertEquals(STRING, model.properties.get("known").kind);
     }
 
     @Test
@@ -124,7 +153,8 @@ class ModelPlannerTest {
         assertEquals(ANY, contains.item.kind);
         ModelPlan pattern = plan("{\"type\":\"object\",\"properties\":{\"nested\":" + object + "},"
                 + "\"patternProperties\":{\"^nested$\":{\"const\":{}}}}");
-        assertEquals(ANY, pattern.properties.get("nested").kind);
+        assertEquals(JOJO, pattern.kind);
+        assertFalse(pattern.properties.containsKey("nested"));
     }
 
     @Test
@@ -184,7 +214,7 @@ class ModelPlannerTest {
                 + "\"$dynamicAnchor\":\"node\",\"type\":\"object\","
                 + "\"properties\":{\"next\":{\"$dynamicRef\":\"#node\"}}}");
         assertEquals(JOJO, dynamic.kind);
-        assertTrue(dynamic.properties.isEmpty() || dynamic.properties.get("next").kind == ANY);
+        assertTrue(dynamic.properties.isEmpty());
     }
 
     @Test
@@ -193,7 +223,7 @@ class ModelPlannerTest {
         assertEquals(NUMBER, plan("{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"number\"}]}").kind);
         assertEquals(STRING, plan("{\"oneOf\":[{\"const\":\"a\"},{\"enum\":[\"b\",\"c\"]}]}").kind);
         assertEquals(ANY, plan("{\"anyOf\":[{\"type\":\"string\"},{\"minLength\":2}]}").kind);
-        assertEquals(ANY, plan("{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}").kind);
+        assertSame(ModelPlan.NULLABLE_STRING, plan("{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}"));
         assertEquals(ANY, plan("{\"allOf\":[{\"type\":\"object\"},{\"type\":\"array\"}]}").kind);
         assertEquals(NUMBER, plan("{\"allOf\":[{\"type\":\"array\",\"items\":{\"type\":\"number\"}},"
                 + "{\"items\":{\"type\":\"integer\"}}]}").item.kind);
@@ -232,10 +262,12 @@ class ModelPlannerTest {
     void conflictingOrOverlappingMemberShapesRemainRaw() {
         ModelPlan different = plan("{\"oneOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}},"
                 + "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}]}");
-        assertEquals(ANY, different.properties.get("x").kind);
+        assertEquals(JOJO, different.kind);
+        assertFalse(different.properties.containsKey("x"));
         ModelPlan nested = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
                 + "\"properties\":{\"a\":{\"type\":\"string\"}}}}},{\"properties\":{\"x\":{\"required\":[\"a\"]}}}]}");
-        assertEquals(ANY, nested.properties.get("x").kind);
+        assertEquals(JOJO, nested.kind);
+        assertFalse(nested.properties.containsKey("x"));
         ModelPlan equality = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}},"
                 + "{\"const\":{}}]}");
         assertEquals(JOJO, equality.kind);
