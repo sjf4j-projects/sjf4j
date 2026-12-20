@@ -166,9 +166,9 @@ public final class OneOfIO {
          */
 
         for (int i = 0; i < pendingSize; i++) {
-            _acceptRawField(pendingNames[i], pendingValues[i], targetClazz, pi, state, config);
+            _acceptRawField(pendingNames[i], pendingValues[i], targetClazz, pi, state, config, false);
         }
-        _acceptRawField(discriminatorKey, discriminatorValue, targetClazz, pi, state, config);
+        _acceptRawField(discriminatorKey, discriminatorValue, targetClazz, pi, state, config, true);
 
         // Creator-bound types already have an index-aligned matcher. Let the
         // backend recognize field names directly, rather than allocating names
@@ -189,6 +189,7 @@ public final class OneOfIO {
                     expectedIndex = index + 1;
                     int argIdx = pi.creatorMatchArgs[index];
                     if (argIdx >= 0) {
+                        if (!config.allowNullProperties) StreamingIO.checkPropertyNull(parser, matcher.name(index));
                         ValueInfo codec = ci.argValueCodecs[argIdx];
                         Object value;
                         if (ci.argOneOfInfos[argIdx] != null) {
@@ -215,6 +216,7 @@ public final class OneOfIO {
 
                     PropertyInfo fi = pi.creatorMatchProperties[index];
                     if (fi != null && fi.parser != null) {
+                        if (!config.allowNullProperties) StreamingIO.checkPropertyNull(parser, matcher.name(index));
                         if (state.isCreated()) {
                             fi.parser.parse(parser, state.pojo(), targetClazz, targetClazz, config);
                         } else {
@@ -225,9 +227,12 @@ public final class OneOfIO {
                     }
                 }
 
-                if (pi.isJojo && pi.readDynamic) {
+                if (index >= 0 && !config.allowUnknownProperties) {
+                    parser.skip();
+                } else if (pi.isJojo && pi.readDynamic) {
                     state.acceptDynamic(parser.currentName(), parser.readRaw(config));
                 } else {
+                    if (!config.allowUnknownProperties) StreamingIO.rejectUnknownProperty(parser.currentName());
                     parser.skip();
                 }
             }
@@ -248,6 +253,7 @@ public final class OneOfIO {
             }
 
             if (index >= 0) {
+                if (!config.allowNullProperties) StreamingIO.checkPropertyNull(parser, matcher.name(index));
                 pi.propertyParsers[index].parse(parser, state.pojo(), targetClazz, targetClazz, config);
                 expectedIndex = index + 1;
             } else if (pi.isJojo && pi.readDynamic) {
@@ -258,6 +264,8 @@ public final class OneOfIO {
                     state.acceptDynamic(key, parser.readRaw(config));
                 }
             } else {
+                if (!config.allowUnknownProperties && !pi.propertyLookup.containsKey(parser.currentName()))
+                    StreamingIO.rejectUnknownProperty(parser.currentName());
                 parser.skip();
             }
         }
@@ -284,11 +292,13 @@ public final class OneOfIO {
 
 
     private static void _acceptRawField(String key, Object rawValue, Class<?> ownerClazz,
-                                        PojoInfo pi, CreatorState state, NodeConfig config) {
+                                        PojoInfo pi, CreatorState state, NodeConfig config, boolean discriminator) {
 
         CreatorInfo ci = pi.requireCreatorInfo();
         int argIdx = ci.getArgIndexOrAlias(key);
         if (argIdx >= 0) {
+            if (!config.allowNullProperties && rawValue == null)
+                throw new BindingException("null property '" + key + "'");
             Object value;
             if (ci.argOneOfInfos[argIdx] != null) {
                 value = convertRawOneOf(rawValue, ci.argOneOfInfos[argIdx], config);
@@ -320,6 +330,8 @@ public final class OneOfIO {
 
         PropertyInfo fi = pi.propertyLookup.get(key);
         if (fi != null && fi.settable) {
+            if (!config.allowNullProperties && rawValue == null)
+                throw new BindingException("null property '" + key + "'");
             Object value;
             if (fi.oneOfInfo != null) {
                 value = convertRawOneOf(rawValue, fi.oneOfInfo, config);
@@ -351,8 +363,11 @@ public final class OneOfIO {
             return;
         }
 
+        if (fi != null && !config.allowUnknownProperties) return;
         if (pi.isJojo && pi.readDynamic) {
             state.acceptDynamic(key, rawValue);
+        } else if (!discriminator && !config.allowUnknownProperties) {
+            StreamingIO.rejectUnknownProperty(key);
         }
     }
 
@@ -384,7 +399,8 @@ public final class OneOfIO {
             target = info.lazyTypeInfoByWhen(discriminator);
         }
 
-        if (target != null) return NodeMapper.convert(raw, target.clazz, false, config);
+        if (target != null) return NodeMapper.convert(NodeMapper.oneOfInput(raw, target, info, config),
+                target.clazz, false, config);
         if (info.fallbackNull) return null;
         throw new BindingException("oneOf mapping has no matching target for type '" + info.clazz.getName() + "'");
     }

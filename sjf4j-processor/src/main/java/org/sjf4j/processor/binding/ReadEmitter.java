@@ -35,6 +35,9 @@ final class ReadEmitter {
     private final TypeNames names;
     private final BindingCompiler compiler;
     private final boolean exactNumbers;
+    private final boolean allowUnknownProperties;
+    private final boolean allowNullProperties;
+    private final String readConfig;
     private final NativeReadOperations nativeOperations;
     private final NativeReadOperations nativeCharacterOperations;
     private final EnumReadEmitter enums;
@@ -43,16 +46,21 @@ final class ReadEmitter {
     private final TypeReadSupport support;
 
     ReadEmitter(CompilationContext context, BindingBackendPlan backend, TypeNames names,
-                BindingCompiler compiler, boolean exactNumbers) {
+                BindingCompiler compiler, boolean exactNumbers,
+                boolean allowUnknownProperties, boolean allowNullProperties, String readConfig) {
         this.context = context;
         this.parserType = backend.parserType();
         this.names = names;
         this.compiler = compiler;
         this.exactNumbers = exactNumbers;
+        this.allowUnknownProperties = allowUnknownProperties;
+        this.allowNullProperties = allowNullProperties;
+        this.readConfig = readConfig;
         this.operations = backend.readOperations();
         this.nativeOperations = operations == null ? null : operations.nativeOperations();
-        this.portable = new PortableReadEmitter(context, names, exactNumbers);
-        this.support = new TypeReadSupport(context, names, exactNumbers);
+        this.portable = new PortableReadEmitter(context, names, exactNumbers,
+                allowUnknownProperties, allowNullProperties, readConfig);
+        this.support = new TypeReadSupport(context, names, allowUnknownProperties, allowNullProperties, readConfig);
         this.nativeCharacterOperations = nativeOperations != null
                 && backend.backend() == org.sjf4j.annotation.Backend.JACKSON3
                 ? new JacksonNativeReadOperations(false, true) : null;
@@ -567,7 +575,7 @@ final class ReadEmitter {
         cursor.emitPackedNameDispatch(out, propertyNames, packedNameGuardField(), index -> {
             TypeProperty property = value.properties().get(index);
             emitPropertyReadExpression(out, property, "value",
-                    readExpression(property.value(), "parser", cursor));
+                    readExpression(property.value(), "parser", cursor), cursor);
         });
         if (creator || consumedDiscriminator != null) {
             cursor.emitPackedFallbackMatch(out, matcherFieldName(value));
@@ -609,9 +617,10 @@ final class ReadEmitter {
         for (TypeProperty property : value.properties()) propertyNames.add(property.name());
         operations.emitPackedNameDispatch(out, propertyNames, packedNameGuardField(), index -> {
             TypeProperty property = value.properties().get(index);
-            String nativeRead = operations.nativeScalarRead(property.value().scalar(), property.value().primitive());
+            String nativeRead = allowNullProperties
+                    ? operations.nativeScalarRead(property.value().scalar(), property.value().primitive()) : null;
             if (nativeRead != null) {
-                emitPropertyReadExpression(out, property, "value", nativeRead);
+                emitPropertyReadExpression(out, property, "value", nativeRead, operations);
             } else {
                 emitPropertyRead(out, property, "value", "parser");
             }
@@ -656,7 +665,7 @@ final class ReadEmitter {
             if (updateExpected && cursor.usesExpectedNameMatch()) {
                 out.line("expectedNameIndex = " + (propertyIndex + 1) + ";");
             }
-            emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor));
+            emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor), cursor);
             out.line("break;");
             out.dedent();
         }
@@ -684,7 +693,7 @@ final class ReadEmitter {
 
             out.indent();
 
-            emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor));
+            emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor), cursor);
 
             out.line("break;");
             out.dedent();
@@ -692,7 +701,7 @@ final class ReadEmitter {
             for (String alias : property.aliases()) {
                 out.line("case " + JavaWriter.stringLiteral(alias) + ":");
                 out.indent();
-                emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor));
+                emitPropertyReadExpression(out, property, "value", readExpression(property.value(), "parser", cursor), cursor);
                 out.line("break;");
                 out.dedent();
             }
@@ -716,6 +725,7 @@ final class ReadEmitter {
     private void emitUnknownObjectProperty(JavaWriter out, TypePlan value, String nameExpression,
                                            NativeReadOperations cursor) {
         if (value.kind() != TypePlan.Kind.JOJO || !value.readDynamic()) {
+            if (!allowUnknownProperties) TypeReadSupport.emitUnknownPropertyCheck(out, value, nameExpression);
             cursor.emitSkip(out, "parser");
             return;
         }
@@ -754,12 +764,18 @@ final class ReadEmitter {
     }
 
     private void emitPropertyRead(JavaWriter out, TypeProperty property, String owner, String parser) {
-        emitPropertyReadExpression(out, property, owner, readExpression(property.value(), parser));
+        emitPropertyReadExpression(out, property, owner, readExpression(property.value(), parser), operations);
     }
 
     /** Reuses the normal POJO assignment semantics for backend-native reads. */
     private void emitPropertyReadExpression(JavaWriter out, TypeProperty property,
-                                    String owner, String expression) {
+                                    String owner, String expression, NativeReadOperations cursor) {
+        if (!allowNullProperties) {
+            // Native Jackson declares a token local; isolate each property's probe.
+            out.beginBlock("");
+            cursor.emitNullCheck(out, TypeReadSupport.nullPropertyFailure(property));
+            out.endBlock();
+        }
         support.emitPropertyReadExpression(out, property, owner, expression);
     }
 
@@ -930,7 +946,7 @@ final class ReadEmitter {
     }
 
     private String readConfig() {
-        return exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "org.sjf4j.NodeConfig.DEFAULT";
+        return readConfig;
     }
 
     /**

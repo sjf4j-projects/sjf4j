@@ -14,6 +14,10 @@ public final class NodeConfig {
     public final boolean includeNulls;
     /** Preserve decimal/exponent literals as BigDecimal for generic numeric reads. */
     public final boolean exactNumbers;
+    /** Allow unmapped input properties when they cannot be retained dynamically. */
+    public final boolean allowUnknownProperties;
+    /** Allow explicit null values for declared input properties. */
+    public final boolean allowNullProperties;
     private final Class<?>[] valueFormatTypes;
     private final String[] valueFormats;
 
@@ -45,10 +49,17 @@ public final class NodeConfig {
      * @param exactNumbers whether generic numeric reads preserve decimal precision
      */
     public NodeConfig(boolean includeNulls, boolean exactNumbers) {
+        this(includeNulls, exactNumbers, true, true);
+    }
+
+    public NodeConfig(boolean includeNulls, boolean exactNumbers,
+                      boolean allowUnknownProperties, boolean allowNullProperties) {
         this.valueFormatTypes = EMPTY_VALUE_TYPES;
         this.valueFormats = EMPTY_VALUE_FORMATS;
         this.includeNulls = includeNulls;
         this.exactNumbers = exactNumbers;
+        this.allowUnknownProperties = allowUnknownProperties;
+        this.allowNullProperties = allowNullProperties;
     }
 
     /**
@@ -76,6 +87,11 @@ public final class NodeConfig {
      * @param exactNumbers whether generic numeric reads preserve decimal precision
      */
     public NodeConfig(Map<Class<?>, String> valueFormats, boolean includeNulls, boolean exactNumbers) {
+        this(valueFormats, includeNulls, exactNumbers, true, true);
+    }
+
+    public NodeConfig(Map<Class<?>, String> valueFormats, boolean includeNulls, boolean exactNumbers,
+                      boolean allowUnknownProperties, boolean allowNullProperties) {
         Asserts.notNull(valueFormats, "valueFormats");
         if (valueFormats.isEmpty()) {
             this.valueFormatTypes = EMPTY_VALUE_TYPES;
@@ -97,6 +113,8 @@ public final class NodeConfig {
         }
         this.includeNulls = includeNulls;
         this.exactNumbers = exactNumbers;
+        this.allowUnknownProperties = allowUnknownProperties;
+        this.allowNullProperties = allowNullProperties;
     }
 
     /**

@@ -60,6 +60,15 @@ public final class BindingGenerator {
                 descriptor, annotation.implementation());
         boolean includeNulls = annotation.includeNulls();
         boolean exactNumbers = annotation.exactNumbers();
+        boolean allowUnknownProperties = annotation.allowUnknownProperties();
+        boolean allowNullProperties = annotation.allowNullProperties();
+        String readConfig = exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "org.sjf4j.NodeConfig.DEFAULT";
+        if (!allowUnknownProperties || !allowNullProperties) {
+            readConfig = "BINDING_READ_CONFIG";
+            generated.addField(out -> out.line("private static final org.sjf4j.NodeConfig BINDING_READ_CONFIG = "
+                    + "new org.sjf4j.NodeConfig(true, " + exactNumbers + ", " + allowUnknownProperties
+                    + ", " + allowNullProperties + ");"));
+        }
 
         List<ResolvedMethod> resolvedMethods = context.methods.abstractMethods(type);
         List<BindingPlan> plans = new ArrayList<BindingPlan>(resolvedMethods.size());
@@ -94,7 +103,8 @@ public final class BindingGenerator {
 
         compiler.planExecution(compiled, includeNulls);
 
-        BindingEmitter emitter = new BindingEmitter(context, backend, bindingNames, compiler, includeNulls, exactNumbers);
+        BindingEmitter emitter = new BindingEmitter(context, backend, bindingNames, compiler, includeNulls, exactNumbers,
+                allowUnknownProperties, allowNullProperties, readConfig);
 
         for (BindingCompiler.CompiledMethod method : compiled) {
             emitter.emitMethod(method, generated);

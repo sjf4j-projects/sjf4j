@@ -1635,7 +1635,22 @@ public final class NodeMapper {
             }
         }
 
-        return _convert(node, target.clazz, Types.rawBox(target.clazz), target.get(), deepCopy, ps, config);
+        return _convert(oneOfInput(node, target, oneOfInfo, config), target.clazz,
+                Types.rawBox(target.clazz), target.get(), deepCopy, ps, config);
+    }
+
+    /** Excludes a virtual discriminator from closed-object binding when it is not a declared member. */
+    public static Object oneOfInput(Object node, LazyTypeInfo target, OneOfInfo info, NodeConfig config) {
+        if (config.allowUnknownProperties || !info.keyDiscriminator) return node;
+        PojoInfo pi = target.get().pojoInfo;
+        if (pi == null || (pi.isJojo && pi.readDynamic)
+                || pi.propertyLookup.containsKey(info.discriminatorKey)
+                || pi.requireCreatorInfo().getArgIndexOrAlias(info.discriminatorKey) >= 0) return node;
+        Map<String, Object> members = new LinkedHashMap<>();
+        NodeWalker.forEachObject(node, (name, value) -> {
+            if (!info.discriminatorKey.equals(name)) members.put(name, value);
+        });
+        return members;
     }
 
     /**
@@ -1986,6 +2001,8 @@ public final class NodeMapper {
                 } else {
                     state.acceptDynamic(key, value);
                 }
+            } else if (!config.allowUnknownProperties) {
+                throw new BindingException("unknown property '" + key + "'", new PathSegment.Name(ps, key));
             }
         }
 
@@ -2001,6 +2018,8 @@ public final class NodeMapper {
                                                Type targetType, Class<?> targetClass,
                                                boolean deepCopy, PathSegment ps,
                                                NodeConfig config, boolean externalSource) {
+        if (!config.allowNullProperties && (rawValue == null || JsonType.of(rawValue) == JsonType.NULL))
+            throw new BindingException("null property", ps);
         Type argType = Types.resolveMemberType(targetType, targetClass, creator.argTypes[argIdx]);
         Class<?> argRaw = Types.rawBox(argType);
         TypeInfo ti = TypeRegistry.registerTypeInfo(argRaw);
@@ -2022,6 +2041,8 @@ public final class NodeMapper {
                                             Object rawValue, Type targetType, Class<?> targetClass,
                                             boolean deepCopy, PathSegment ps,
                                             NodeConfig config, boolean externalSource) {
+        if (!config.allowNullProperties && (rawValue == null || JsonType.of(rawValue) == JsonType.NULL))
+            throw new BindingException("null property", ps);
         Type fieldType = property.genericDependent
                 ? Types.resolveMemberType(targetType, targetClass, property.type)
                 : property.type;
@@ -2313,7 +2334,11 @@ public final class NodeMapper {
             String name = sourceProperty.name;
             int argIdx = ci.getArgIndexOrAlias(name);
             PropertyInfo targetProperty = argIdx < 0 ? targetInfo.getPropertyNoAlias(name) : null;
-            if (argIdx < 0 && !(targetProperty != null ? targetProperty.settable : includeDynamic)) continue;
+            if (argIdx < 0 && !(targetProperty != null ? targetProperty.settable : includeDynamic)) {
+                if (targetProperty == null && !config.allowUnknownProperties)
+                    throw new BindingException("unknown property '" + name + "'", new PathSegment.Name(ps, name));
+                continue;
+            }
 
             Object rawValue = sourceProperty.invokeGetter(source);
             PathSegment cps = new PathSegment.Name(ps, name);

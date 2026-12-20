@@ -18,12 +18,21 @@ public final class TypeReadSupport {
 
     private final CompilationContext context;
     private final TypeNames names;
-    private final boolean exactNumbers;
+    private final String readConfig;
+    private final boolean allowUnknownProperties;
+    private final boolean allowNullProperties;
 
     public TypeReadSupport(CompilationContext context, TypeNames names, boolean exactNumbers) {
+        this(context, names, true, true, exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "org.sjf4j.NodeConfig.DEFAULT");
+    }
+
+    public TypeReadSupport(CompilationContext context, TypeNames names,
+                           boolean allowUnknownProperties, boolean allowNullProperties, String readConfig) {
         this.context = context;
         this.names = names;
-        this.exactNumbers = exactNumbers;
+        this.allowUnknownProperties = allowUnknownProperties;
+        this.allowNullProperties = allowNullProperties;
+        this.readConfig = readConfig;
     }
 
     /** Shared property assignment used by both Portable and Native POJO readers. */
@@ -63,6 +72,11 @@ public final class TypeReadSupport {
             }
             out.indent();
             out.beginBlock("");
+            if (!allowNullProperties) {
+                out.beginBlock("if (prefixRaw == null)");
+                out.line(nullPropertyFailure(property));
+                out.endBlock();
+            }
             emitPropertyReadExpression(out, property, "value",
                     readRawValue(out, property.value(), "prefixRaw"));
             out.endBlock();
@@ -71,10 +85,30 @@ public final class TypeReadSupport {
         }
         out.line("default:");
         out.indent();
+        if (!allowUnknownProperties && (subtype.kind() != TypePlan.Kind.JOJO || !subtype.readDynamic())) {
+            emitUnknownPropertyCheck(out, subtype, "prefixNames[prefixIndex]");
+        }
         out.line("break;");
         out.dedent();
         out.endBlock();
         out.endBlock();
+    }
+
+    public static String nullPropertyFailure(TypeProperty property) {
+        return "throw new org.sjf4j.exception.BindingException("
+                + JavaWriter.stringLiteral("null property '" + property.name() + "'") + ");";
+    }
+
+    /** Emits the check only for unmapped names; deliberately ignored declarations stay ignored. */
+    public static void emitUnknownPropertyCheck(JavaWriter out, TypePlan value, String name) {
+        StringBuilder condition = new StringBuilder();
+        for (String ignored : value.ignoredNames()) {
+            if (condition.length() != 0) condition.append(" && ");
+            condition.append("!").append(JavaWriter.stringLiteral(ignored)).append(".equals(").append(name).append(")");
+        }
+        if (condition.length() != 0) out.beginBlock("if (" + condition + ")");
+        out.line("org.sjf4j.binding.StreamingIO.rejectUnknownProperty(" + name + ");");
+        if (condition.length() != 0) out.endBlock();
     }
 
     public void emitDuplicateOneOfCheck(JavaWriter out, String discriminator, String name) {
@@ -226,6 +260,6 @@ public final class TypeReadSupport {
     }
 
     private String readConfig() {
-        return exactNumbers ? "org.sjf4j.NodeConfig.EXACT_NUMBERS" : "org.sjf4j.NodeConfig.DEFAULT";
+        return readConfig;
     }
 }
