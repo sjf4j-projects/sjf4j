@@ -1,4 +1,4 @@
-name: Ansible Meta P3 (JDK 25)
+name: Ansible Meta P4 (JDK 25)
 
 on:
   pull_request:
@@ -6,6 +6,7 @@ on:
       - ".github/workflows/ansible-meta-p2.yml"
       - "sjf4j-testbench/src/jmh/java/org/sjf4j/testbench/schema/AnsibleMeta*.java"
       - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/SchemaEmitter.java"
+      - "sjf4j-processor/src/main/java/org/sjf4j/processor/schema/ObjectCompiler.java"
 
 permissions:
   contents: read
@@ -40,7 +41,7 @@ jobs:
               shutil.copyfile(p, Path("results") / p.name)
               name = p.name
               print(f"\n=== {name}: {len(s.splitlines())} lines ===")
-              for token in ("missingDeclaredProperties(", "containsProjectedProperty(", ".keySet()", "keySetInObject(", "accessForValueRawInObject(", ".name", ".versions", "switch (", "matchesReference"):
+              for token in ("missingDeclaredProperties(", "containsProjectedProperty(", ".keySet()", ".dynamicMembers().keySet()", "keySetInObject(", "accessForValueRawInObject(", ".name", ".versions", "switch (", "matchesReference"):
                   print(token, s.count(token))
               if "TypedChecks" in name:
                   shown = 0
@@ -54,11 +55,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/ansible-base" 035fb6a89bbd891d2f4766ead1f6a6218603af26
+          git worktree add --detach "$RUNNER_TEMP/ansible-base" 5ab59b4c6234a7233248674ea17e2b4d690a274e
           (cd "$RUNNER_TEMP/ansible-base" && ./gradlew :sjf4j-testbench:jmhJar)
           cp "$RUNNER_TEMP"/ansible-base/sjf4j-testbench/build/libs/*-jmh.jar results/base.jar
           cp sjf4j-testbench/build/libs/*-jmh.jar results/head.jar
-      - name: Compare P2 and P3 against identical-model manual validator
+      - name: Compare P3 and P4 against identical-model manual validator
         shell: bash
         run: |
           set -euo pipefail
@@ -71,13 +72,13 @@ jobs:
               return {r["benchmark"].split(".")[-1]: (statistics.mean(sorted(map(statistics.mean, r["primaryMetric"]["rawData"]))[:2]), r["secondaryMetrics"]["gc.alloc.rate.norm"]["score"]) for r in json.load(open(f"results/{version}.json"))}
           base, head = scores("base"), scores("head")
           assert base.keys() == head.keys() and len(base) == 4
-          print("| Benchmark | P2 (us/op) | P3 (us/op) | P2 / P3 | P2 B/op | P3 B/op |")
+          print("| Benchmark | P3 (us/op) | P4 (us/op) | P3 / P4 | P3 B/op | P4 B/op |")
           print("|---|---:|---:|---:|---:|---:|")
           for name in base:
               b, ba = base[name]
               h, ha = head[name]
               print(f"| {name} | {b:.3f} | {h:.3f} | {b/h:.3f}x | {ba:.1f} | {ha:.1f} |")
-          print(f"\nP3 compiled / same-model manual: {head['pojo_isValid_compiled'][0]/head['jojo_isValid_manual'][0]:.3f}x")
+          print(f"\nP4 compiled / same-model manual: {head['pojo_isValid_compiled'][0]/head['jojo_isValid_manual'][0]:.3f}x")
           PY
       - name: Profile compiled and manual JOJO
         shell: bash
@@ -102,7 +103,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ansible-meta-p3
+          name: ansible-meta-p4
           path: |
             results/*.json
             results/*.log

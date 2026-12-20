@@ -278,6 +278,12 @@ final class ObjectCompiler {
         }
         result.nullablePresence.putAll(projected);
         result.declaredNames.addAll(javaProperties.keySet());
+        // No declared key can violate this local closed-object assertion.
+        // Pattern/property-name checks still use the full object view.
+        result.dynamicOnlyAdditional = staticJojo && staticProjection && rejectAdditional
+                && patternChecks.isEmpty() && coveredNames.containsAll(javaProperties.keySet())
+                && javaProperties.values().stream().allMatch(property -> property.read() != null)
+                && inheritsJojoKeyViews(type);
         return result;
     }
 
@@ -423,6 +429,22 @@ final class ObjectCompiler {
                 && owner.getModifiers().contains(Modifier.FINAL)
                 && owner.getAnnotation(NodeObject.class) == null
                 && !hasHiddenNodeMembers(type);
+    }
+
+    /** Only standard JsonObject key views admit the dynamic-members shortcut. */
+    private boolean inheritsJojoKeyViews(TypeMirror type) {
+        for (TypeElement current = context.types.typeElement(type); current != null; ) {
+            if (current.getQualifiedName().contentEquals("org.sjf4j.JsonObject")) return true;
+            for (Element member : current.getEnclosedElements()) {
+                if (member instanceof ExecutableElement
+                        && ((ExecutableElement) member).getParameters().isEmpty()
+                        && (member.getSimpleName().contentEquals("keySet")
+                            || member.getSimpleName().contentEquals("dynamicMembers"))) return false;
+            }
+            TypeMirror parent = current.getSuperclass();
+            current = parent.getKind() == TypeKind.NONE ? null : context.types.typeElement(parent);
+        }
+        return false;
     }
 
     private boolean hasHiddenNodeMembers(TypeMirror type) {

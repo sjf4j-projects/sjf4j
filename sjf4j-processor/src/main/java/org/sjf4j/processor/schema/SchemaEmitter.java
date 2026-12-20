@@ -420,8 +420,10 @@ final class SchemaEmitter {
                     || !check.patternProperties.isEmpty()) {
                 String key = locals.newName("key");
                 String covered = locals.newName("covered");
-                statements.add("for (String " + key + " : " + keySet + ") {");
-                skipProjectedKeys(statements, presence, missing, key);
+                String additionalKeys = check.dynamicOnlyAdditional
+                        ? variable + ".dynamicMembers().keySet()" : keySet;
+                statements.add("for (String " + key + " : " + additionalKeys + ") {");
+                if (!check.dynamicOnlyAdditional) skipProjectedKeys(statements, presence, missing, key);
                 StringBuilder named = new StringBuilder();
                 for (String allowed : check.allowedNames) {
                     if (named.length() != 0) named.append(" || ");
@@ -1135,6 +1137,7 @@ final class SchemaEmitter {
                         object.propertyNamesDiagnostic);
                 copy.nullablePresence.putAll(object.nullablePresence);
                 copy.dynamicProjection = object.dynamicProjection;
+                copy.dynamicOnlyAdditional = object.dynamicOnlyAdditional;
                 copy.declaredNames.addAll(object.declaredNames);
                 return copy;
             }
