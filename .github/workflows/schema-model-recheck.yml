@@ -1,0 +1,72 @@
+name: Schema Model S4.3 Recheck
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/schema-model-recheck.yml']
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [creek, ansible-meta-full, openapi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5070fb5ede88817ac4ebb7b6abe70f224a5c2ae3
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Run quick benchmark
+        run: bash scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
+      - name: Inspect generated model fields and Check signatures
+        if: always()
+        run: |
+          dir=build/performance/schema-model/${{ matrix.dataset }}/generated
+          if [ -d "$dir" ]; then
+            find "$dir" -type f -name '*Model_*.java' -print
+            find "$dir" -type f -name '*Model_*.java' -print0 | xargs -0 -r grep -nE 'public .* (p[0-9]+);' || true
+            find "$dir" -type f -name '*Check.java' -print0 | xargs -0 -r grep -n 'boolean isValid(' || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schema-model-s43-${{ matrix.dataset }}
+          path: build/performance/schema-model/
+          if-no-files-found: warn
+          retention-days: 30
+  official:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [testDraft7, testDraft2019_09, testDraft2020_12]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5070fb5ede88817ac4ebb7b6abe70f224a5c2ae3
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Download official suite
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./gradlew :sjf4j-testbench:downloadOfficialSchemaTests
+      - name: Verify generated models
+        run: ./gradlew :sjf4j-testbench:officialModelTest --tests "*OfficialModelTest.${{ matrix.test }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-model-s43-${{ matrix.test }}
+          path: |
+            sjf4j-testbench/build/reports/officialModel/
+            sjf4j-testbench/build/test-results/officialModelTest/
+          if-no-files-found: warn
