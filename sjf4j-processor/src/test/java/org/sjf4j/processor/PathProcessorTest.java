@@ -728,7 +728,7 @@ public class PathProcessorTest {
     }
 
     @Test
-    public void compiledPathJojoExplicitPropertyNamesWinBeforeRawNames() throws Exception {
+    public void rejectsConflictingJojoPropertyNames() throws Exception {
         Path dir = Files.createTempDirectory("sjf4j-processor-path-jojo-explicit-name-test");
         Path src = dir.resolve("src/testcase");
         Path out = dir.resolve("classes");
@@ -758,14 +758,13 @@ public class PathProcessorTest {
                 "-processor", TestNavigatorProcessor.class.getName()
         ), null, files.getJavaFileObjectsFromFiles(Arrays.asList(src.resolve("ExplicitJojoPaths.java").toFile()))).call();
 
-        assertTrue(ok, diagnosticsToString(diagnostics));
-        String source = new String(Files.readAllBytes(generated.resolve("testcase/ExplicitJojoPaths_Impl.java")), StandardCharsets.UTF_8);
-        assertTrue(source.contains("root.internal"), source);
-        assertTrue(!source.contains("root.external"), source);
+        assertFalse(ok, diagnosticsToString(diagnostics));
+        String messages = diagnosticsToString(diagnostics);
+        assertTrue(messages.contains("duplicate compiled property name 'external'"), messages);
     }
 
     @Test
-    public void compiledPathJojoExplicitFieldWinsBeforeRawAccessorNames() throws Exception {
+    public void compiledPathJojoRenamedFieldUsesBeanFamilyPriority() throws Exception {
         Path dir = Files.createTempDirectory("sjf4j-processor-path-jojo-explicit-accessor-test");
         Path src = dir.resolve("src/testcase");
         Path out = dir.resolve("classes");
@@ -801,9 +800,11 @@ public class PathProcessorTest {
 
         assertTrue(ok, diagnosticsToString(diagnostics));
         String source = new String(Files.readAllBytes(generated.resolve("testcase/ExplicitAccessorJojoPaths_Impl.java")), StandardCharsets.UTF_8);
-        assertTrue(source.contains("root.internal"), source);
-        assertTrue(!source.contains("root.getExternal()"), source);
-        assertTrue(!source.contains("root.setExternal(value)"), source);
+        // Runtime merges the renamed field into the matching Bean family;
+        // BEAN_FIELD selects the getter/setter before the field.
+        assertTrue(!source.contains("root.internal"), source);
+        assertTrue(source.contains("root.getExternal()"), source);
+        assertTrue(source.contains("root.setExternal(value)"), source);
     }
 
     @Test

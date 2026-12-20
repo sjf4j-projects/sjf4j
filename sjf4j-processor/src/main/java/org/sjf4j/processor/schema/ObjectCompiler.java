@@ -395,10 +395,11 @@ final class ObjectCompiler {
 
     private boolean hasStaticProjection(TypeMirror type) {
         TypeElement owner = context.types.typeElement(type);
-        if (owner == null || !owner.getModifiers().contains(Modifier.FINAL)) return false;
-        for (Element enclosing = owner; enclosing instanceof TypeElement; enclosing = enclosing.getEnclosingElement()) {
-            if (!enclosing.getModifiers().contains(Modifier.PUBLIC)) return false;
-        }
+        // The declared model is already usable in the generated method's
+        // signature. A public nested model in a package-private enclosing
+        // type is accessible to that package's generated validator.
+        if (owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
+                || !owner.getModifiers().contains(Modifier.FINAL)) return false;
         // The complete Runtime property namespace is now resolved once. A
         // static projection is safe only when every selected property can be
         // read directly; no annotation or property discovery strategy alone
