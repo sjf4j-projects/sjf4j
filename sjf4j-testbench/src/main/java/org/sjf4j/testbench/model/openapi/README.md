@@ -23,7 +23,9 @@ Creek's TestModel / PolyBase is the design reference, not a generator dependency
 `Object` is intentional at scalar/union boundaries: the reader preserves invalid JSON types
 and explicit null, while a local `Missing.VALUE` sentinel preserves absence. Child object
 schemas are materialized as concrete Java classes and validated with `instanceof`.
-No NodeWalker, reflection, or generic node traversal is used in the handwritten path.
+`ExtensibleObject` shares the common extension-property layout only; validators still dispatch on the
+concrete `Info`, `Contact` and `License` types. No NodeWalker, reflection, or generic node
+traversal is used in the handwritten path.
 
 P0/P1 tests derive an oracle from the pinned OpenAPI schema, retaining the complete Info,
 Contact and License definitions while simplifying only unrelated root children. The
