@@ -36,6 +36,7 @@ final class SchemaEmitter {
     // each selected kind before nested reads can overwrite the holder.
     // Recursive reference predicates retain their independent scratch scope.
     private String access;
+    private String dynamicMemberReader;
     private Map<String, String> rawKinds = new LinkedHashMap<String, String>();
     private static final String DEFAULT_CONFIG = "org.sjf4j.NodeConfig.DEFAULT";
     private static final int STRING_LITERAL_CHUNK = 6000;
@@ -277,6 +278,7 @@ final class SchemaEmitter {
                               String prefix, String onFailure) {
         List<String> statements = new ArrayList<String>();
         String adapter = owner == null ? null : owner.externalAdapter;
+        DynamicMembers dynamicMembers = check.directDynamicMembers ? new DynamicMembers() : null;
         String count = objectSize(check, adapter, variable);
         Map<String, String> presence = new LinkedHashMap<>();
         Map<String, String> projectedValues = new LinkedHashMap<>();
@@ -391,14 +393,14 @@ final class SchemaEmitter {
                             check.dependentValue.nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
-                    branches.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, missing, literal(dependency.trigger))) + ") {");
+                    branches.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, missing, dynamicMembers, dependency.trigger)) + ") {");
                     for (String statement : nested) branches.add("    " + statement);
                     branches.add("}");
                 }
                 statements.addAll(branches);
             }
             for (SchemaCheck.Required required : check.required) {
-                String contains = presence.getOrDefault(required.name, objectContains(check, adapter, variable, missing, literal(required.name)));
+                String contains = presence.getOrDefault(required.name, objectContains(check, adapter, variable, missing, dynamicMembers, required.name));
                 statements.add("if (!" + contains + ") " + fail(onFailure, check.requiredDiagnostic));
             }
             if (!check.dependentRequired.isEmpty()) {
@@ -406,9 +408,9 @@ final class SchemaEmitter {
                     StringBuilder absent = new StringBuilder();
                     for (String name : dependency.dependencies) {
                         if (absent.length() != 0) absent.append(" || ");
-                        absent.append("!").append(presence.getOrDefault(name, objectContains(check, adapter, variable, missing, literal(name))));
+                        absent.append("!").append(presence.getOrDefault(name, objectContains(check, adapter, variable, missing, dynamicMembers, name)));
                     }
-                    statements.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, missing, literal(dependency.trigger)))
+                    statements.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, missing, dynamicMembers, dependency.trigger))
                             + " && (" + absent + ")) " + fail(onFailure, dependency.diagnostic));
                 }
             }
@@ -522,7 +524,11 @@ final class SchemaEmitter {
             if (reads && rawRead) {
                 // ValueRaw already resolves physical presence. Snapshot the
                 // node and kind before nested assertions reuse the Access.
-                emitObjectRead(statements, "", check, adapter, owner, variable, key, local);
+                if (dynamicMembers != null && !check.declaredNames.contains(property.name)) {
+                    emitDynamicMemberRead(statements, dynamicMembers.read(), key, local);
+                } else {
+                    emitObjectRead(statements, "", check, adapter, owner, variable, key, local);
+                }
             }
             if (conditional) {
                 String present = presence.get(property.name);
@@ -530,7 +536,7 @@ final class SchemaEmitter {
                     if (reads && rawRead) present = access + ".present" + (missing == null ? ""
                             : " && (!" + hasMissing + " || !" + missing + ".contains(" + key + "))");
                     else if (property.staticAccess != null && missing != null) present = "!" + missing + ".contains(" + key + ")";
-                    else present = objectContains(check, adapter, variable, missing, key);
+                    else present = objectContains(check, adapter, variable, missing, dynamicMembers, property.name);
                 }
                 statements.add("if (" + present + ") {");
             }
@@ -552,7 +558,23 @@ final class SchemaEmitter {
             }
             if (conditional) statements.add("}");
         }
+        // Do not materialize the backing-map view when all observations folded
+        // to constants or direct declared fields.
+        if (dynamicMembers != null && dynamicMembers.name != null) {
+            statements.add(0, "java.util.Map<String, Object> " + dynamicMembers.name
+                    + " = org.sjf4j.InternalAccess.dynamicMembers(" + variable + ");");
+        }
         return statements;
+    }
+
+    /** Lazily bind the backing map only if a selected assertion observes it. */
+    private final class DynamicMembers {
+        String name;
+
+        String read() {
+            if (name == null) name = locals.newName("dynamicMembers");
+            return name;
+        }
     }
 
     private static String allowedNamePredicate(SchemaCheck.ObjectCheck check, String key) {
@@ -592,8 +614,18 @@ final class SchemaEmitter {
     }
 
     private static String objectContains(SchemaCheck.ObjectCheck check, String adapter,
-                                         String variable, String missing, String key) {
-        String test = objectContains(check, adapter, variable, key);
+                                         String variable, String missing, DynamicMembers dynamicMembers, String name) {
+        String key = literal(name);
+        String test;
+        if (dynamicMembers != null) {
+            if (check.declaredNames.contains(name)) test = "true";
+            else {
+                String members = dynamicMembers.read();
+                test = "(" + members + " != null && " + members + ".containsKey(" + key + "))";
+            }
+        } else {
+            test = objectContains(check, adapter, variable, key);
+        }
         return missing == null ? test : "(!" + missing + ".contains(" + key + ") && " + test + ")";
     }
 
@@ -639,6 +671,34 @@ final class SchemaEmitter {
                 + variable + ", " + key + ", " + access + ", " + DEFAULT_CONFIG + ");");
         lines.add(indent + "Object " + local + " = " + access + ".node;");
         lines.add(indent + "org.sjf4j.NodeKind " + rawKinds.get(local) + " = " + access + ".kind;");
+    }
+
+    /**
+     * Known dynamic JOJO names need neither owner classification nor property
+     * discovery. Keep the existing ValueRaw conversion and presence contract,
+     * including explicit null, Optional, codecs and the MISSING sentinel.
+     */
+    private void emitDynamicMemberRead(List<String> lines, String members, String key, String local) {
+        if (access == null) access = locals.newName("access");
+        if (dynamicMemberReader == null) {
+            String method = generated.names().helperMethod("readDynamicMember");
+            generated.addHelper(method, out -> {
+                out.beginBlock("private static void " + method
+                        + "(java.util.Map<String, Object> members, String key, org.sjf4j.node.NodeWalker.Access access)");
+                out.line("Object raw = members == null ? null : members.get(key);");
+                out.beginBlock("if (raw == null && (members == null || !members.containsKey(key)))");
+                out.line("access.missingValueRaw();");
+                out.line("return;");
+                out.endBlock();
+                out.line("access.present = true;");
+                out.line("org.sjf4j.node.NodeMapper.toValueRaw(raw, null, access, " + DEFAULT_CONFIG + ");");
+                out.endBlock();
+            });
+            dynamicMemberReader = method;
+        }
+        lines.add(dynamicMemberReader + "(" + members + ", " + key + ", " + access + ");");
+        lines.add("Object " + local + " = " + access + ".node;");
+        lines.add("org.sjf4j.NodeKind " + rawKinds.get(local) + " = " + access + ".kind;");
     }
 
     private void declareAccess(List<String> lines) {
@@ -1174,6 +1234,7 @@ final class SchemaEmitter {
                 copy.nullablePresence.putAll(object.nullablePresence);
                 copy.dynamicProjection = object.dynamicProjection;
                 copy.dynamicOnlyAdditional = object.dynamicOnlyAdditional;
+                copy.directDynamicMembers = object.directDynamicMembers;
                 copy.typedMap = object.typedMap;
                 copy.dependentValue = object.dependentValue;
                 copy.declaredNames.addAll(object.declaredNames);

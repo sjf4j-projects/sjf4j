@@ -302,6 +302,10 @@ final class ObjectCompiler {
             result.dynamicProjection = projection;
         }
         result.typedMap = typedMap;
+        // The final JOJO's declared namespace is complete. Known non-declared
+        // names can use its ordinary backing map without a metadata lookup.
+        result.directDynamicMembers = staticJojo && owner.externalAdapter == null
+                && inheritsJojoMethod(type, "getNode", 1) && inheritsJojoMethod(type, "containsKey", 1);
         result.dependentValue = dependentValue;
         // Presence-only siblings need not eagerly read every declared field.
         // Wide name scans, cardinality and closed-object checks still observe
@@ -325,7 +329,7 @@ final class ObjectCompiler {
         result.dynamicOnlyAdditional = staticJojo && staticProjection && rejectAdditional
                 && patternChecks.isEmpty() && coveredNames.containsAll(javaProperties.keySet())
                 && javaProperties.values().stream().allMatch(property -> property.read() != null)
-                && inheritsJojoKeySet(type);
+                && inheritsJojoMethod(type, "keySet", 0);
         return result;
     }
 
@@ -545,14 +549,14 @@ final class ObjectCompiler {
         return true;
     }
 
-    /** Only the standard JsonObject key view admits the dynamic-members shortcut. */
-    private boolean inheritsJojoKeySet(TypeMirror type) {
+    /** A user override may change the object view; leave it on the generic path. */
+    private boolean inheritsJojoMethod(TypeMirror type, String name, int parameters) {
         for (TypeElement current = context.types.typeElement(type); current != null; ) {
             if (current.getQualifiedName().contentEquals("org.sjf4j.JsonObject")) return true;
             for (Element member : current.getEnclosedElements()) {
                 if (member instanceof ExecutableElement
-                        && ((ExecutableElement) member).getParameters().isEmpty()
-                        && member.getSimpleName().contentEquals("keySet")) return false;
+                        && ((ExecutableElement) member).getParameters().size() == parameters
+                        && member.getSimpleName().contentEquals(name)) return false;
             }
             TypeMirror parent = current.getSuperclass();
             current = parent.getKind() == TypeKind.NONE ? null : context.types.typeElement(parent);

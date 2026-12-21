@@ -837,6 +837,32 @@ class ModelCompilerTest {
             assertEquals(unit.plan.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
     }
 
+    @Test
+    void knownJojoDynamicMembersBypassOwnerMetadata(@org.junit.jupiter.api.io.TempDir java.nio.file.Path output)
+            throws Exception {
+        // A genuinely heterogeneous value remains in the ordinary JOJO map.
+        // Its owner is known even though the selected value's type is not.
+        String schema = "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2},"
+                + "\"data\":{\"type\":[\"string\",\"null\"],\"minLength\":2}},"
+                + "\"required\":[\"id\",\"data\"],\"minProperties\":1}";
+        String pkg = "org.sjf4j.compiler.model.dynamicmembers";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
+        ClassLoader loader = compileExported(unit, output);
+        String source = new String(java.nio.file.Files.readAllBytes(
+                output.resolve(pkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
+        assertFalse(source.contains(".ROOT.isValid("), source);
+        assertFalse(source.contains("NodeWalker.accessForValueRawInObject("), source);
+        assertTrue(source.contains("readDynamicMember"), source);
+        assertTrue(source.contains(".p0"), source);
+        DynamicStreamingValidator validator = unit.instantiate(loader, binder);
+        for (String json : new String[]{"{}", "{\"id\":\"ok\"}", "{\"id\":\"ok\",\"data\":null}",
+                "{\"id\":\"ok\",\"data\":\"ok\"}", "{\"id\":\"ok\",\"data\":\"x\"}",
+                "{\"id\":\"ok\",\"data\":42}", "{\"id\":null,\"data\":null}",
+                "{\"id\":\"ok\",\"data\":null,\"extra\":true}"})
+            assertEquals(unit.plan.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+    }
+
     private static long booleanHelpers(String source) {
         return java.util.Arrays.stream(source.split("\\R"))
                 .filter(line -> line.contains("private static boolean _matchesSchema")).count();
