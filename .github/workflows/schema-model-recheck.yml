@@ -1,4 +1,4 @@
-name: Schema Model M4.7 Direct Dynamic Member Recheck
+name: Schema Model M4.8 Guarded Type Propagation Recheck
 on:
   pull_request:
     branches: [main]
@@ -22,19 +22,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Run quick benchmark
         run: bash scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
-      - name: Checkout M4.6 control on the same runner
+      - name: Checkout M4.7 control on the same runner
         uses: actions/checkout@v4
         with:
-          ref: 0a525589012f3edc06d40ed32295090915100450
-          path: m46-control
-      - name: Run M4.6 quick control
-        run: bash m46-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
+          ref: 53cfb45b8d9b4e918628ca99adfe7608d0f1f68e
+          path: m47-control
+      - name: Run M4.7 quick control
+        run: bash m47-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
       - name: Audit generated validator
         run: |
           python3 - <<'PY'
           import pathlib, re
           relative = pathlib.Path("build/performance/schema-model/${{ matrix.dataset }}/generated/org/sjf4j/compiler/model/generated/Check_Impl.java")
-          for label, path in (("M4.6", pathlib.Path("m46-control") / relative), ("M4.7", relative)):
+          for label, path in (("M4.7", pathlib.Path("m47-control") / relative), ("M4.8", relative)):
               print(label)
               source = path.read_text()
               print("Generated Check_Impl.java lines:", len(source.splitlines()))
@@ -52,10 +52,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schema-model-m47-${{ matrix.dataset }}
+          name: schema-model-m48-${{ matrix.dataset }}
           path: |
             build/performance/schema-model/
-            m46-control/build/performance/schema-model/
+            m47-control/build/performance/schema-model/
           if-no-files-found: warn
           retention-days: 30
   official:
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: official-model-m47-${{ matrix.test }}
+          name: official-model-m48-${{ matrix.test }}
           path: |
             sjf4j-testbench/build/reports/officialModel/
             sjf4j-testbench/build/test-results/officialModelTest/

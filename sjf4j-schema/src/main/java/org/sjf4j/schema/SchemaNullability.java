@@ -305,6 +305,29 @@ public final class SchemaNullability {
     }
 
     /**
+     * Returns the sole member whose presence makes an if condition true on
+     * object instances, or null for a condition with any other assertion.
+     * The false arm cannot observe a present member with this name.
+     */
+    public static String requiredTrigger(SchemaPlan condition) {
+        if (condition == null || condition.booleanSchema) return null;
+        String name = null;
+        for (Evaluator e : condition.evaluators) {
+            if (e instanceof Evaluator.TypeEvaluator) {
+                boolean object = false;
+                for (String type : ((Evaluator.TypeEvaluator) e).types()) object |= "object".equals(type);
+                if (!object) return null;
+            } else if (e instanceof Evaluator.RequiredEvaluator) {
+                Evaluator.RequiredEvaluator required = (Evaluator.RequiredEvaluator) e;
+                String[] names = required.required();
+                if (name != null || names.length != 1 || !required.dependentRequired().isEmpty()) return null;
+                name = names[0];
+            } else return null;
+        }
+        return name;
+    }
+
+    /**
      * Shared traversal of bound same-instance assertions. The only difference
      * between asking for absence rules and descending to a child scope is how
      * a local evaluator contributes to the result.
@@ -317,6 +340,9 @@ public final class SchemaNullability {
         abstract T any(T a, T b);
         abstract T local(Evaluator evaluator);
         T cycle() { return none(); }
+        T conditional(Evaluator.IfThenElseEvaluator c) {
+            return any(visit(c.thenPlan), visit(c.elsePlan));
+        }
 
         T visit(SchemaPlan plan) {
             if (plan == null || plan.booleanSchema) return none();
@@ -347,10 +373,8 @@ public final class SchemaNullability {
             if (e instanceof Evaluator.AllOfEvaluator) return combine(((Evaluator.AllOfEvaluator) e).allOfPlans, true);
             if (e instanceof Evaluator.AnyOfEvaluator) return combine(((Evaluator.AnyOfEvaluator) e).anyOfPlans, false);
             if (e instanceof Evaluator.OneOfEvaluator) return combine(((Evaluator.OneOfEvaluator) e).oneOfPlans, false);
-            if (e instanceof Evaluator.IfThenElseEvaluator) {
-                Evaluator.IfThenElseEvaluator c = (Evaluator.IfThenElseEvaluator) e;
-                return any(visit(c.thenPlan), visit(c.elsePlan));
-            }
+            if (e instanceof Evaluator.IfThenElseEvaluator)
+                return conditional((Evaluator.IfThenElseEvaluator) e);
             return local(e);
         }
     }
@@ -363,6 +387,13 @@ public final class SchemaNullability {
         @Override Scope none() { return Scope.NONE; }
         @Override Scope all(Scope a, Scope b) { return Scope.merge(Scope.Op.ALL, a, b); }
         @Override Scope any(Scope a, Scope b) { return Scope.merge(Scope.Op.ANY, a, b); }
+
+        @Override Scope conditional(Evaluator.IfThenElseEvaluator c) {
+            // When this exact member exists, a required-only condition
+            // necessarily selects the true arm. Other names still see both.
+            return name != null && name.equals(requiredTrigger(c.ifPlan))
+                    ? visit(c.thenPlan) : super.conditional(c);
+        }
 
         @Override Scope local(Evaluator e) {
             if (name == null) {
@@ -485,6 +516,16 @@ public final class SchemaNullability {
         @Override Projection none() { return Projection.NONE; }
         @Override Projection all(Projection a, Projection b) { return a.or(b); }
         @Override Projection any(Projection a, Projection b) { return a.and(b); }
+
+        @Override Projection conditional(Evaluator.IfThenElseEvaluator c) {
+            Projection yes = visit(c.thenPlan);
+            Projection no = visit(c.elsePlan);
+            String trigger = requiredTrigger(c.ifPlan);
+            // The false arm admits absence, not a present null, for this
+            // one member. Do not intersect its value nullability with that arm.
+            if (trigger != null) no = no.or(Projection.names(Collections.singleton(trigger)));
+            return yes.and(no);
+        }
 
         @Override Projection local(Evaluator e) {
             if (!(e instanceof Evaluator.PropertiesEvaluator)) return Projection.NONE;

@@ -48,6 +48,22 @@ class SchemaNullabilityTest {
     }
 
     @Test
+    void requiredOnlyConditionExcludesPresentTriggerFromFalseArm() {
+        String then = "{\"properties\":{\"x\":{\"type\":\"string\"},\"y\":{\"type\":\"string\"}}}";
+        String base = "{\"if\":{\"type\":\"object\",\"required\":[\"x\"]},\"then\":" + then + ",\"else\":{}}";
+        SchemaPlan p = plan(base);
+        assertFalse(SchemaNullability.isPropertyNullable(p, "x"));
+        assertTrue(SchemaNullability.isPropertyNullable(p, "y"));
+        assertTrue(p.isValid(java.util.Collections.emptyMap()));
+        assertFalse(p.isValid(java.util.Collections.singletonMap("x", null)));
+        assertTrue(p.isValid(java.util.Collections.singletonMap("y", null)));
+        assertTrue(SchemaNullability.isPropertyNullable(plan(base.replace("[\"x\"]", "[\"x\",\"y\"]")), "x"));
+        assertTrue(SchemaNullability.isPropertyNullable(plan(base.replace("\"required\":[\"x\"]",
+                "\"required\":[\"x\"],\"minProperties\":2")), "x"));
+        assertTrue(SchemaNullability.isPropertyNullable(plan(base.replace("\"object\"", "\"array\"")), "x"));
+    }
+
+    @Test
     void referencesAndCycles() {
         assertFalse(SchemaNullability.isNullable(plan("{\"definitions\":{\"s\":{\"type\":\"string\"}},\"$ref\":\"#/definitions/s\"}")));
         assertTrue(SchemaNullability.isNullable(plan("{\"$ref\":\"#\"}")));

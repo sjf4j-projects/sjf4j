@@ -513,10 +513,46 @@ class ModelPlannerTest {
         assertEquals(ANY, plan("{\"if\":{\"required\":[\"id\"]},\"then\":" + left + "}").kind);
         assertEquals(ANY, plan("{\"if\":true,\"then\":" + left + ",\"else\":{\"type\":\"string\"}}").kind);
 
-        // An open alternative must not impose the other arm's member type.
+        // The false arm cannot contain the exact required trigger. It may
+        // still contain arbitrary values for any other name.
         ModelPlan open = plan(conditional.replace(right, "{\"type\":\"object\"}"));
         assertEquals(JOJO, open.kind);
-        assertFalse(open.properties.containsKey("id"));
+        assertEquals(STRING, open.properties.get("id").kind);
+        ModelPlan ambiguous = plan(conditional.replace(right, "{\"type\":\"object\"}")
+                .replace("\"required\":[\"id\"]", "\"required\":[\"id\",\"other\"]"));
+        assertEquals(JOJO, ambiguous.kind);
+        assertFalse(ambiguous.properties.containsKey("id"));
+    }
+
+    @Test
+    void presenceGuardProjectsStructuredTriggerOnly() {
+        String schema = "{\"type\":\"object\",\"if\":{\"type\":\"object\",\"required\":[\"ref\"]},"
+                + "\"then\":{\"properties\":{\"ref\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}},"
+                + "\"extra\":{\"type\":\"string\"}}},\"else\":{\"properties\":{\"count\":{\"type\":\"integer\"}}}}";
+        ModelPlan model = plan(schema);
+        assertEquals(JOJO, model.kind);
+        assertEquals(POJO, model.properties.get("ref").kind);
+        assertEquals(STRING, model.properties.get("ref").properties.get("id").kind);
+        assertFalse(model.properties.containsKey("extra"));
+        assertFalse(model.properties.containsKey("count"));
+        ModelPlan ambiguous = plan(schema.replace("\"required\":[\"ref\"]", "\"required\":[\"ref\",\"other\"]"));
+        assertFalse(ambiguous.properties.containsKey("ref"));
+    }
+
+    @Test
+    void homogeneousNamedAndPatternMembersShareTypedMap() {
+        String ref = "{\"$ref\":\"#/$defs/item\"}";
+        String base = "{\"type\":\"object\",\"$defs\":{\"item\":{\"type\":\"object\","
+                + "\"properties\":{\"id\":{\"type\":\"string\"}}}},\"properties\":{\"default\":" + ref
+                + "},\"patternProperties\":{\"^a\":" + ref + ",\"^b\":" + ref + "},";
+        ModelPlan closed = plan(base + "\"additionalProperties\":false}");
+        assertEquals(MAP, closed.kind);
+        assertEquals(POJO, closed.item.kind);
+        assertEquals(STRING, closed.item.properties.get("id").kind);
+        assertEquals(MAP, plan(base + "\"additionalProperties\":" + ref + "}").kind);
+        assertEquals(JOJO, plan(base + "\"additionalProperties\":true}").kind);
+        assertEquals(JOJO, plan((base + "\"additionalProperties\":false}")
+                .replace("\"^b\":" + ref, "\"^b\":{\"type\":\"integer\"}")).kind);
     }
 
     @Test

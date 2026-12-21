@@ -863,6 +863,41 @@ class ModelCompilerTest {
             assertEquals(unit.plan.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
     }
 
+    @Test
+    void requiredGuardCarriesNestedMemberType(@org.junit.jupiter.api.io.TempDir java.nio.file.Path output)
+            throws Exception {
+        String schema = "{\"type\":\"object\",\"if\":{\"type\":\"object\",\"required\":[\"ref\"]},"
+                + "\"then\":{\"properties\":{\"ref\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2}},"
+                + "\"required\":[\"id\"]},\"extra\":{\"type\":\"string\"}}},"
+                + "\"else\":{\"properties\":{\"count\":{\"type\":\"integer\"}}}}";
+        String pkg = "org.sjf4j.compiler.model.presenceguard";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
+        ClassLoader loader = compileExported(unit, output);
+        String generated = new String(java.nio.file.Files.readAllBytes(
+                output.resolve(pkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
+        assertFalse(generated.contains(".ROOT.isValid("), generated);
+        assertTrue(generated.contains(".p0"), generated);
+        DynamicStreamingValidator validator = unit.instantiate(loader, binder);
+        for (String json : new String[]{"{}", "{\"ref\":{\"id\":\"ok\"}}", "{\"ref\":{\"id\":\"x\"}}",
+                "{\"ref\":null}", "{\"ref\":{}}", "{\"ref\":7}", "{\"count\":2}", "{\"count\":null}",
+                "{\"extra\":42}", "{\"ref\":{\"id\":\"ok\"},\"count\":null}",
+                "{\"ref\":{\"id\":\"ok\"},\"extra\":42}"})
+            assertEquals(unit.plan.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+    }
+
+    @Test
+    void homogeneousNamedAndPatternMapMatchesRaw() {
+        String ref = "{\"$ref\":\"#/$defs/item\"}";
+        String base = "{\"type\":\"object\",\"$defs\":{\"item\":{\"type\":\"object\","
+                + "\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2}},\"required\":[\"id\"]}},"
+                + "\"properties\":{\"default\":" + ref + "},\"patternProperties\":{\"^a\":" + ref + ",\"^b\":" + ref + "},";
+        for (String additional : new String[]{"false", ref})
+            assertEquivalent(base + "\"additionalProperties\":" + additional + "}",
+                    "{}", "{\"default\":{\"id\":\"ok\"}}", "{\"a\":{\"id\":\"ok\"}}", "{\"b\":{\"id\":\"x\"}}",
+                    "{\"default\":null}", "{\"a\":{}}", "{\"other\":{\"id\":\"ok\"}}", "{\"other\":null}");
+    }
+
     private static long booleanHelpers(String source) {
         return java.util.Arrays.stream(source.split("\\R"))
                 .filter(line -> line.contains("private static boolean _matchesSchema")).count();

@@ -198,7 +198,9 @@ class CompiledValidatorContractProcessorTest {
         assertFalse(generated.contains(".containsKey(\"extra\")"), generated);
         assertTrue(generated.contains(".present)"), generated);
         assertFalse(generated.contains("missingDeclaredProperties("), generated);
-        assertTrue(generated.contains("NodeWalker.accessForValueRawInObject(value, \"extra\","), generated);
+        assertFalse(generated.contains("NodeWalker.accessForValueRawInObject(value, \"extra\","), generated);
+        assertTrue(generated.contains("readDynamicMember"), generated);
+        assertTrue(generated.contains("InternalAccess.dynamicMembers(value)"), generated);
         assertFalse(generated.contains(".isValid("), generated);
     }
 

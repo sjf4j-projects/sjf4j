@@ -3,6 +3,7 @@ package org.sjf4j.compiler.codegen;
 import org.sjf4j.schema.BooleanSchema;
 import org.sjf4j.schema.Evaluator;
 import org.sjf4j.schema.SchemaPlan;
+import org.sjf4j.schema.SchemaNullability;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -133,7 +134,9 @@ final class ModelScope {
                     next = branches(Op.ALTERNATIVES, ((Evaluator.OneOfEvaluator) e).plans());
                 } else if (e instanceof Evaluator.IfThenElseEvaluator) {
                     Evaluator.IfThenElseEvaluator conditional = (Evaluator.IfThenElseEvaluator) e;
-                    if (conditional.thenPlan() != null && conditional.elsePlan() != null)
+                    if (name != null && name.equals(SchemaNullability.requiredTrigger(conditional.ifPlan())))
+                        next = visit(conditional.thenPlan());
+                    else if (conditional.thenPlan() != null && conditional.elsePlan() != null)
                         next = merge(Op.ALTERNATIVES, visit(conditional.thenPlan()), visit(conditional.elsePlan()));
                 } else if (name != null && e instanceof Evaluator.PropertiesEvaluator) {
                     Evaluator.PropertiesEvaluator properties = (Evaluator.PropertiesEvaluator) e;

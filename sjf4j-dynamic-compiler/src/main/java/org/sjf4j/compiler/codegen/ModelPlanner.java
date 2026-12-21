@@ -213,18 +213,29 @@ final class ModelPlanner {
         if (!dictionaryOwners(key.model, owners, Collections.newSetFromMap(new IdentityHashMap<>()))
                 || owners.size() != 1) return null;
         Evaluator.PropertiesEvaluator owner = owners.iterator().next();
-        if (!owner.properties().isEmpty()) return null;
-        SchemaPlan value = owner.additionalPropertiesPlan();
-        boolean additional = owner.patternProperties().isEmpty();
-        if (!additional) {
-            if (owner.patternProperties().size() != 1 || value == null
-                    || !(value.schema() instanceof BooleanSchema)
-                    || ((BooleanSchema) value.schema()).booleanValue()) return null;
-            value = owner.patternProperties().values().iterator().next();
-        }
-        if (value == null || value.schema() instanceof BooleanSchema) return null;
+        SchemaPlan additionalPlan = owner.additionalPropertiesPlan();
+        boolean additional = additionalPlan != null && !(additionalPlan.schema() instanceof BooleanSchema);
+        // A finite object with only explicit members still prefers a POJO.
+        // A dictionary requires a typed additional or pattern value source.
+        if (!additional && (owner.patternProperties().isEmpty() || additionalPlan == null
+                || !(additionalPlan.schema() instanceof BooleanSchema)
+                || ((BooleanSchema) additionalPlan.schema()).booleanValue())) return null;
+        SchemaPlan value = additional ? additionalPlan : owner.patternProperties().values().iterator().next();
+        SchemaPlan target = staticTarget(value);
+        if (target == null || target.schema() instanceof BooleanSchema) return null;
+        // Every admissible key must have the same bound value plan. A named
+        // key or overlapping pattern is safe only if it adds no different
+        // representation constraints. Preserve unknown/open values as JOJO.
+        for (SchemaPlan named : owner.properties().values())
+            if (staticTarget(named) != target) return null;
+        for (SchemaPlan pattern : owner.patternProperties().values())
+            if (staticTarget(pattern) != target) return null;
         SchemaNullability.Scope projection = key.projection.dynamicMember(owner, value, additional);
         if (projection.isUnknown()) return null;
+        for (String name : owner.properties().keySet())
+            if (!projection.equals(key.projection.member(name))) return null;
+        for (SchemaPlan pattern : owner.patternProperties().values())
+            if (!projection.equals(key.projection.dynamicMember(owner, pattern, false))) return null;
         ModelPlan member = resolve(new Key(ModelScope.of(value), projection));
         return member.kind == ModelPlan.Kind.ANY ? null : ModelPlan.map(member, nullable);
     }
