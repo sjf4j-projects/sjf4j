@@ -15,7 +15,6 @@ final class ObjectPredicate {
     final List<SchemaCheck.PropertyCheck> values = new ArrayList<>();
     final List<SchemaCheck.ObjectCheck> closed = new ArrayList<>();
     final List<SchemaCheck.ObjectCheck> scopes = new ArrayList<>();
-    org.sjf4j.schema.SchemaNullability.Projection projection;
     private final boolean streaming;
     private String trigger;
 
@@ -60,14 +59,10 @@ final class ObjectPredicate {
                 SchemaCheck.ShapeGuard guard = (SchemaCheck.ShapeGuard) part;
                 if (guard.child.kind != SchemaCheck.Kind.OBJECT || guard.value.externalAdapter != null) return false;
                 SchemaCheck.ObjectCheck object = (SchemaCheck.ObjectCheck) guard.child;
-                if (!object.dynamic || object.typeRequired || !object.nullablePresence.isEmpty()
+                if (!object.dynamic || object.typeRequired
                         || (!streaming && object.additionalPropertiesFalse)
                         || (!streaming && object.additionalPropertiesCheck != null) || object.propertyNamesCheck != null
                         || object.minProperties != null || object.maxProperties != null) return false;
-                if (object.dynamicProjection != null) {
-                    if (projection != null && projection != object.dynamicProjection) return false;
-                    projection = object.dynamicProjection;
-                }
                 scopes.add(object);
                 if (object.additionalPropertiesFalse) closed.add(object);
                 for (SchemaCheck.Required name : object.required) names.add(name.name);

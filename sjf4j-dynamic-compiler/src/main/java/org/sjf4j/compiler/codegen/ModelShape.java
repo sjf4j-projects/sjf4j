@@ -187,15 +187,8 @@ final class ModelShape {
                 } else if (name != null && evaluator instanceof Evaluator.PropertiesEvaluator) {
                     Evaluator.PropertiesEvaluator object = (Evaluator.PropertiesEvaluator) evaluator;
                     SchemaPlan member = object.property(name);
-                    boolean matched = member != null;
                     if (member != null) result &= types(member);
-                    for (Map.Entry<String, SchemaPlan> pattern : object.patternProperties().entrySet()) {
-                        if (org.sjf4j.regex.Regex.compile(pattern.getKey()).find(name)) {
-                            matched = true;
-                            result &= types(pattern.getValue());
-                        }
-                    }
-                    if (!matched) result &= types(object.additionalPropertiesPlan());
+                    else if (object.patternProperties().isEmpty()) result &= types(object.additionalPropertiesPlan());
                 } else if (name == null && evaluator instanceof Evaluator.TypeEvaluator) {
                     int mask = 0;
                     for (String type : ((Evaluator.TypeEvaluator) evaluator).types()) mask |= mask(type);

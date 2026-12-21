@@ -42,7 +42,6 @@ final class SchemaEmitter {
     private final Map<String, String> decimalConstants = new LinkedHashMap<String, String>();
     private final Map<String, String> formatConstants = new LinkedHashMap<>();
     private final Map<String, String> propertyPatterns = new LinkedHashMap<>();
-    private final Map<java.util.Set<String>, String> projectionNameHelpers = new LinkedHashMap<>();
     private int helperCount;
     private final Map<TypeKind, String> uniqueArrayHelpers = new LinkedHashMap<TypeKind, String>();
     private final Map<String, String> failureHelpers = new LinkedHashMap<String, String>();
@@ -277,62 +276,7 @@ final class SchemaEmitter {
                               String prefix, String onFailure) {
         List<String> statements = new ArrayList<String>();
         String adapter = owner == null ? null : owner.externalAdapter;
-        String count = objectSize(check, adapter, variable);
-        Map<String, String> presence = new LinkedHashMap<>();
-        Map<String, String> projectedValues = new LinkedHashMap<>();
-        for (Map.Entry<String, org.sjf4j.processor.property.PropertyAccess> entry : check.nullablePresence.entrySet()) {
-            String present = locals.newName("present");
-            String value = locals.newName(entry.getKey());
-            statements.add(entry.getValue().type() + " " + value + " = "
-                    + NodeReadEmitter.property(entry.getValue(), variable) + ";");
-            projectedValues.put(entry.getKey(), value);
-            statements.add("boolean " + present + " = " + value + " != null;");
-            presence.put(entry.getKey(), present);
-            count += " - (" + present + " ? 0 : 1)";
-        }
-        String missing = null;
-        String hasMissing = null;
-        if (check.dynamicProjection != null) {
-            missing = locals.newName("projectedMissing");
-            String name = locals.newName("projectedName");
-            String predicate = check.dynamicProjection.expression(
-                    names -> projectionNamesExpression(names, name),
-                    pattern -> propertyPattern(pattern) + ".find(" + name + ")");
-            statements.add("java.util.Set<String> " + missing
-                    + " = org.sjf4j.schema.SchemaNullability.missingDeclaredProperties("
-                    + variable + ", " + name + " -> " + predicate + ");");
-            // Most object instances have no projected missing members. Keep
-            // that common case out of the per-property set lookup path.
-            hasMissing = locals.newName("hasProjectedMissing");
-            statements.add("boolean " + hasMissing + " = !" + missing + ".isEmpty();");
-            count += " - " + missing + ".size()";
-        }
-        count = "(" + count + ")";
-        if (!check.dynamic) {
-            for (SchemaCheck.Required member : check.required) {
-                String present = presence.get(member.name);
-                if (present != null) statements.add("if (!" + present + ") "
-                        + fail(onFailure, check.requiredDiagnostic));
-            }
-        }
-        if (!check.dynamic) {
-            for (SchemaCheck.DependentRequired dependency : check.dependentRequired) {
-                String trigger = presence.getOrDefault(dependency.trigger, "true");
-                for (String name : dependency.dependencies) {
-                    String present = presence.getOrDefault(name, check.declaredNames.contains(name) ? "true" : "false");
-                    if (!"true".equals(present))
-                        statements.add("if (" + trigger + " && !" + present + ") "
-                                + fail(onFailure, dependency.diagnostic));
-                }
-            }
-            if (check.additionalPropertiesFalse) {
-                for (Map.Entry<String, String> entry : presence.entrySet()) {
-                    if (!check.allowedNames.contains(entry.getKey()))
-                        statements.add("if (" + entry.getValue() + ") "
-                                + fail(onFailure, check.additionalPropertiesDiagnostic));
-                }
-            }
-        }
+        String count = "(" + objectSize(check, adapter, variable) + ")";
         if ((check.minProperties != null && check.minProperties > 0)
                 || check.maxProperties != null) {
             if (check.minProperties != null && check.minProperties > 0) {
@@ -350,7 +294,7 @@ final class SchemaEmitter {
                     : "org.sjf4j.Nodes.keySetInObject(" + variable + ")";
             if (check.propertyNamesCheck != null
                     && check.propertyNamesCheck.kind != SchemaCheck.Kind.PASS) {
-                if (check.propertyNamesCheck.kind == SchemaCheck.Kind.REJECT && presence.isEmpty() && missing == null) {
+                if (check.propertyNamesCheck.kind == SchemaCheck.Kind.REJECT) {
                     // Only the diagnostic path needs the first failing name.
                     if (DIAGNOSTIC_FAILURE.equals(onFailure)) {
                         String keys = locals.newName("propertyNames");
@@ -370,7 +314,6 @@ final class SchemaEmitter {
                             SchemaValue.dynamic(), key, strictFormat);
                     if (!"true".equals(validName)) {
                         statements.add("for (String " + key + " : " + keySet + ") {");
-                        skipProjectedKeys(statements, presence, missing, key);
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         statements.add("    if (!(" + validName + ")) "
@@ -391,14 +334,14 @@ final class SchemaEmitter {
                             (adapter == null ? check.elementValue : owner).nonNull(), variable,
                             prefix + "DEPENDENT_SCHEMA_" + branch++, strictFormat, 0, onFailure);
                     if (nested.isEmpty()) continue;
-                    branches.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, missing, literal(dependency.trigger))) + ") {");
+                    branches.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger)) + ") {");
                     for (String statement : nested) branches.add("    " + statement);
                     branches.add("}");
                 }
                 statements.addAll(branches);
             }
             for (SchemaCheck.Required required : check.required) {
-                String contains = presence.getOrDefault(required.name, objectContains(check, adapter, variable, missing, literal(required.name)));
+                String contains = objectContains(check, adapter, variable, literal(required.name));
                 statements.add("if (!" + contains + ") " + fail(onFailure, check.requiredDiagnostic));
             }
             if (!check.dependentRequired.isEmpty()) {
@@ -406,9 +349,9 @@ final class SchemaEmitter {
                     StringBuilder absent = new StringBuilder();
                     for (String name : dependency.dependencies) {
                         if (absent.length() != 0) absent.append(" || ");
-                        absent.append("!").append(presence.getOrDefault(name, objectContains(check, adapter, variable, missing, literal(name))));
+                        absent.append("!").append(objectContains(check, adapter, variable, literal(name)));
                     }
-                    statements.add("if (" + presence.getOrDefault(dependency.trigger, objectContains(check, adapter, variable, missing, literal(dependency.trigger)))
+                    statements.add("if (" + objectContains(check, adapter, variable, literal(dependency.trigger))
                             + " && (" + absent + ")) " + fail(onFailure, dependency.diagnostic));
                 }
             }
@@ -437,7 +380,6 @@ final class SchemaEmitter {
                 String key = locals.newName("key");
                 String covered = locals.newName("covered");
                 statements.add("for (String " + key + " : " + keySet + ") {");
-                skipProjectedKeys(statements, presence, missing, key);
                 statements.add("    boolean " + covered + " = "
                         + allowedNamePredicate(check, key) + ";");
                 int patternIndex = 0;
@@ -487,8 +429,7 @@ final class SchemaEmitter {
 
         int index = 0;
         for (SchemaCheck.PropertyCheck property : check.properties) {
-            String cached = projectedValues.get(property.name);
-            String local = cached == null ? locals.newName(property.name) : cached;
+            String local = locals.newName(property.name);
             boolean rawRead = property.staticAccess == null && adapter == null;
             if (rawRead) rawKinds.put(local, locals.newName(local + "Kind"));
             List<String> lines = new ArrayList<String>();
@@ -509,8 +450,7 @@ final class SchemaEmitter {
                 }
             }
             boolean reads = property.check.kind != SchemaCheck.Kind.REJECT;
-            boolean conditional = (check.dynamic && property.staticAccess == null && !required)
-                    || presence.containsKey(property.name) || (missing != null && !required);
+            boolean conditional = check.dynamic && property.staticAccess == null && !required;
             String key = literal(property.name);
             if (reads && rawRead) {
                 // ValueRaw already resolves physical presence. Snapshot the
@@ -518,19 +458,13 @@ final class SchemaEmitter {
                 emitObjectRead(statements, "", adapter, owner, variable, key, local);
             }
             if (conditional) {
-                String present = presence.get(property.name);
-                if (present == null) {
-                    if (reads && rawRead) present = access + ".present" + (missing == null ? ""
-                            : " && (!" + hasMissing + " || !" + missing + ".contains(" + key + "))");
-                    else if (property.staticAccess != null && missing != null) present = "!" + missing + ".contains(" + key + ")";
-                    else present = objectContains(check, adapter, variable, missing, key);
-                }
+                String present = reads && rawRead ? access + ".present"
+                        : objectContains(check, adapter, variable, key);
                 statements.add("if (" + present + ") {");
             }
-            if (reads && !rawRead && cached == null) {
+            if (reads && !rawRead) {
                 String read = property.staticAccess != null
-                        ? (projectedValues.containsKey(property.name) ? projectedValues.get(property.name)
-                            : NodeReadEmitter.property(property.staticAccess, variable))
+                        ? NodeReadEmitter.property(property.staticAccess, variable)
                         : NodeReadEmitter.externalName(adapter, variable, key);
                 String localType = property.check.kind == SchemaCheck.Kind.ENCODED
                         ? ((SchemaCheck.Encoded) property.check).codec.domain.toString()
@@ -551,12 +485,6 @@ final class SchemaEmitter {
         for (String name : check.allowedNames)
             names.add(key + ".equals(" + literal(name) + ")");
         return names.isEmpty() ? "false" : String.join(" || ", names);
-    }
-
-    private static void skipProjectedKeys(List<String> statements, Map<String, String> presence, String missing, String key) {
-        if (missing != null) statements.add("    if (" + missing + ".contains(" + key + ")) continue;");
-        for (Map.Entry<String, String> entry : presence.entrySet())
-            statements.add("    if (!" + entry.getValue() + " && " + key + ".equals(" + literal(entry.getKey()) + ")) continue;");
     }
 
     /** Only a closed, pattern-free scope with every allowed name required admits a size proof. */
@@ -580,30 +508,6 @@ final class SchemaEmitter {
         if (check.jsonObject) return variable + ".size()";
         return check.dynamic ? "org.sjf4j.node.NodeWalker.sizeInObject(" + variable + ")"
                 : Integer.toString(check.staticPropertyCount);
-    }
-
-    private static String objectContains(SchemaCheck.ObjectCheck check, String adapter,
-                                         String variable, String missing, String key) {
-        String test = objectContains(check, adapter, variable, key);
-        return missing == null ? test : "(!" + missing + ".contains(" + key + ") && " + test + ")";
-    }
-
-    private String projectionNamesExpression(java.util.Set<String> names, String name) {
-        if (names.size() == 1) return name + ".equals(" + literal(names.iterator().next()) + ")";
-        String helper = projectionNameHelpers.computeIfAbsent(names, members -> {
-            String method = generated.names().helperMethod("projectedName");
-            generated.addHelper(method, out -> {
-                out.beginBlock("private static boolean " + method + "(String name)");
-                out.beginBlock("switch (name)");
-                for (String member : members) out.line("case " + literal(member) + ":");
-                out.line("    return true;");
-                out.line("default: return false;");
-                out.endBlock();
-                out.endBlock();
-            });
-            return method;
-        });
-        return helper + "(" + name + ")";
     }
 
     private static String objectContains(SchemaCheck.ObjectCheck check, String adapter,
@@ -741,8 +645,8 @@ final class SchemaEmitter {
             // A Node already supports direct key scans; keep those compiled
             // checks rather than introducing eager regex scans into short-circuit predicates.
             if (predicate != null && predicate.patterns.isEmpty()) {
-                java.util.function.Function<List<String>, String> all = names -> presenceTest(names, expression, true, predicate.projection);
-                java.util.function.Function<List<String>, String> any = names -> presenceTest(names, expression, false, predicate.projection);
+                java.util.function.Function<List<String>, String> all = names -> presenceTest(names, expression, true);
+                java.util.function.Function<List<String>, String> any = names -> presenceTest(names, expression, false);
                 String object = predicate.test(true, all, any, pattern -> "false", member -> "true", closed -> "true", null);
                 String other = predicate.test(false, all, any, pattern -> "false", member -> "true", closed -> "true", null);
                 if (object.equals(other)) {
@@ -947,13 +851,10 @@ final class SchemaEmitter {
         }
     }
 
-    private static String presenceTest(List<String> names, String expression, boolean all,
-                                       org.sjf4j.schema.SchemaNullability.Projection projection) {
+    private static String presenceTest(List<String> names, String expression, boolean all) {
         List<String> terms = new ArrayList<>();
         for (String name : new java.util.LinkedHashSet<>(names))
-            terms.add((projection != null && projection.test(name)
-                    ? "org.sjf4j.schema.SchemaNullability.containsProjectedProperty("
-                    : "org.sjf4j.node.NodeWalker.containsInObject(")
+            terms.add("org.sjf4j.node.NodeWalker.containsInObject("
                     + expression + ", " + literal(name) + ")");
         return terms.isEmpty() ? Boolean.toString(all)
                 : "(" + String.join(all ? " && " : " || ", terms) + ")";
@@ -1151,10 +1052,7 @@ final class SchemaEmitter {
                         object.minPropertiesDiagnostic, object.maxPropertiesDiagnostic,
                         object.requiredDiagnostic, object.additionalPropertiesDiagnostic,
                         object.propertyNamesDiagnostic);
-                copy.nullablePresence.putAll(object.nullablePresence);
-                copy.dynamicProjection = object.dynamicProjection;
                 copy.dynamicOnlyAdditional = object.dynamicOnlyAdditional;
-                copy.declaredNames.addAll(object.declaredNames);
                 return copy;
             }
         }
