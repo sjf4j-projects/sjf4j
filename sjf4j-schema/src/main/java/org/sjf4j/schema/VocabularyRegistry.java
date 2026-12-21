@@ -106,6 +106,29 @@ public class VocabularyRegistry {
     public static final String EXTENSION_VOCAB_SJF4J =
             "https://sjf4j.org/json-schema/vocab/sjf4j";
 
+    /** Whether the implementation provides the semantics of this vocabulary. */
+    static boolean isSupportedVocabulary(String uri) {
+        switch (uri) {
+            case DRAFT_2019_09_VOCAB_CORE:
+            case DRAFT_2019_09_VOCAB_METADATA:
+            case DRAFT_2019_09_VOCAB_VALIDATION:
+            case DRAFT_2019_09_VOCAB_APPLICATOR:
+            case DRAFT_2019_09_VOCAB_FORMAT:
+            case DRAFT_2019_09_VOCAB_CONTENT:
+            case DRAFT_2020_12_VOCAB_CORE:
+            case DRAFT_2020_12_VOCAB_METADATA:
+            case DRAFT_2020_12_VOCAB_VALIDATION:
+            case DRAFT_2020_12_VOCAB_APPLICATOR:
+            case DRAFT_2020_12_VOCAB_UNEVALUATED:
+            case DRAFT_2020_12_VOCAB_FORMAT:
+            case DRAFT_2020_12_VOCAB_FORMAT_ASSERTION:
+            case DRAFT_2020_12_VOCAB_CONTENT:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     static {
         // URI_DRAFT_2020_12_VOCAB_CORE
         registerKeyword("$schema", DRAFT_2020_12_VOCAB_CORE, DRAFT_2019_09_VOCAB_CORE);

@@ -50,7 +50,10 @@ public final class OfficialCompiledTest {
         if ("draft7".equals(draft)) return groups;
         fallback(groups, "not.json", "collect annotations inside a 'not', even if collection is disabled");
         fallback(groups, "ref.json", "ref creates new scope when adjacent to keywords");
-        fallback(groups, "unevaluatedItems.json", "unevaluatedItems with nested items");
+        fallback(groups, "unevaluatedItems.json",
+                "unevaluatedItems with nested items",
+                "unevaluatedItems with nested unevaluatedItems in then",
+                "unevaluatedItems with nested unevaluatedItems in else");
         fallback(groups, "unevaluatedProperties.json",
                 "unevaluatedProperties with nested unevaluatedProperties",
                 "unevaluatedProperties with anyOf",

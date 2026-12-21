@@ -108,6 +108,61 @@ class SchemaPlanningResourceLoaderTest {
     }
 
     @Test
+    void ignoresVocabularyOnOrdinarySchema() {
+        SchemaRegistry registry = new SchemaRegistry();
+        registry.index(ROOT, JsonSchema.fromJson(
+                "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"$vocabulary\":{\"https://example.test/unknown\":true},"
+                + "\"type\":\"string\"}"));
+        SchemaPlan plan = registry.resolve(ROOT);
+        assertTrue(plan.isValid("value"));
+        assertFalse(plan.isValid(1));
+    }
+
+    @Test
+    void embeddedResourceDialectResetsInheritedVocabulary() {
+        SchemaRegistry registry = new SchemaRegistry();
+        URI meta = URI.create("classpath:/schemas/meta.json");
+        registry.index(ROOT, JsonSchema.fromJson(
+                "{\"$schema\":\"" + meta + "\","
+                + "\"properties\":{\"child\":{"
+                + "\"$id\":\"child.json\","
+                + "\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"type\":\"integer\"}}}"));
+        registry.index(meta, JsonSchema.fromJson(
+                "{\"$vocabulary\":{"
+                + "\"https://json-schema.org/draft/2020-12/vocab/core\":true,"
+                + "\"https://json-schema.org/draft/2020-12/vocab/applicator\":true}}"));
+        SchemaPlan plan = registry.resolve(ROOT);
+        assertTrue(plan.isValid(Map.of("child", 1)));
+        assertFalse(plan.isValid(Map.of("child", "x")));
+    }
+
+    @Test
+    void ignoresSchemaKeywordOutsideResourceRoot() {
+        SchemaRegistry registry = new SchemaRegistry();
+        registry.index(ROOT, JsonSchema.fromJson(
+                "{\"$defs\":{\"nested\":{"
+                + "\"$schema\":\"https://example.test/unknown-meta-schema\","
+                + "\"type\":\"string\"}}}"));
+        SchemaPlan plan = registry.resolve(ROOT);
+        assertTrue(plan.isValid("value"));
+    }
+
+    @Test
+    void rejectsUnknownRequiredVocabulary() {
+        SchemaRegistry registry = new SchemaRegistry();
+        URI meta = URI.create("classpath:/schemas/meta.json");
+        registry.index(ROOT, JsonSchema.fromJson("{\"$schema\":\"" + meta + "\"}"));
+        registry.index(meta, JsonSchema.fromJson(
+                "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"$vocabulary\":{\"https://example.test/required\":true}}"));
+        SchemaException error = assertThrows(SchemaException.class, () -> registry.resolve(ROOT));
+        assertTrue(error.getMessage().contains("unsupported required vocabulary"));
+        assertTrue(error.getMessage().contains("https://example.test/required"));
+    }
+
+    @Test
     void loadsBooleanRootOnceAndReusesCachedPlan() {
         SchemaRegistry registry = new SchemaRegistry();
         List<URI> loads = new ArrayList<>();
