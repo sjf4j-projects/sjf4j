@@ -155,10 +155,10 @@ public class SchemaModelBenchmark {
             Fixtures f = Fixtures.load(dataset, modelState);
             bytes = f.bytes;
             model = new Handwritten() {
-                public Object read(byte[] input) throws IOException {
+                @Override public Object read(byte[] input) throws IOException {
                     return CreekSchemaBenchmark.CreekBinder.INSTANCE.readTestModel(input);
                 }
-                public boolean isValid(Object input) {
+                @Override public boolean isValid(Object input) {
                     return CreekSchemaBenchmark.CreekValidator.INSTANCE.isValid((TestModel) input);
                 }
             };
