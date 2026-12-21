@@ -139,13 +139,14 @@ class SchemaPlanningResourceLoaderTest {
     }
 
     @Test
-    void rejectsSchemaKeywordOutsideResourceRoot() {
+    void ignoresSchemaKeywordOutsideResourceRoot() {
         SchemaRegistry registry = new SchemaRegistry();
         registry.index(ROOT, JsonSchema.fromJson(
                 "{\"$defs\":{\"nested\":{"
-                + "\"$schema\":\"https://json-schema.org/draft/2020-12/schema\"}}}"));
-        SchemaException error = assertThrows(SchemaException.class, () -> registry.resolve(ROOT));
-        assertTrue(error.getMessage().contains("$schema is only allowed at the root"));
+                + "\"$schema\":\"https://example.test/unknown-meta-schema\","
+                + "\"type\":\"string\"}}}"));
+        SchemaPlan plan = registry.resolve(ROOT);
+        assertTrue(plan.isValid("value"));
     }
 
     @Test
