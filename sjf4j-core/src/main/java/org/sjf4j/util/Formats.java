@@ -58,8 +58,9 @@ public final class Formats {
             if (start >= len) return false;
             int end = start;
             int number = 0;
+            char ch = 0;
             while (end < len) {
-                char ch = value.charAt(end);
+                ch = value.charAt(end);
                 if (ch < '0' || ch > '9') break;
                 if (end - start == 3) return false;
                 number = number * 10 + ch - '0';
@@ -69,7 +70,7 @@ public final class Formats {
             if (end - start > 1 && value.charAt(start) == '0') return false;
             if (bytes != null) bytes[offset + octet] = (byte) number;
             if (octet == 3) return end == len;
-            if (end >= len || value.charAt(end) != '.') return false;
+            if (end >= len || ch != '.') return false;
             start = end + 1;
         }
     }
@@ -89,15 +90,17 @@ public final class Formats {
             if (groups == 8) return false;
             int start = i;
             int number = 0;
+            char ch = 0;
             while (i < len) {
-                int digit = hexDigit(value.charAt(i));
+                ch = value.charAt(i);
+                int digit = hexDigit(ch);
                 if (digit < 0) break;
                 if (i - start == 4) return false;
                 number = (number << 4) | digit;
                 i++;
             }
             if (i == start) return false;
-            if (i < len && value.charAt(i) == '.') {
+            if (i < len && ch == '.') {
                 // A dotted tail is legal only after a colon and occupies two groups.
                 if (start == 0 || groups > 6 || !scanIpv4(value, start, bytes, groups * 2)) {
                     return false;
