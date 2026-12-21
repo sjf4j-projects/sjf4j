@@ -1053,11 +1053,13 @@ in one compilation unit. The original schema is the only source of assertions;
 model planning never dispatches or accepts a schema branch. This is an internal
 validation experiment, not a public schema-to-Java or customizable binding API.
 
-- A declared property must have a proven non-null presence contract and a
-  safely inferred representation. Closed objects prefer POJO; open objects
-  use JOJO, storing nullable or unproved members dynamically. No generated Optional fields
-  or bare Object-typed declared fields. Null values at roots and list elements
-  use the same nullable typed plan; a dynamic member retains physical presence.
+- A POJO is emitted only for a closed object whose every declared member
+  is required, provably non-nullable and safely typed. If any member is optional,
+  nullable or uncertain, the whole object stays in dynamic JsonObject storage;
+  this preserves the distinction between an absent key and an explicit null
+  without changing Runtime or Compiled Validator semantics. Nested shapes are
+  planned independently. No generated Optional fields or bare Object-typed
+  declared fields. Null values at roots and list elements use nullable plans.
 - Unknown root/item types and representation-sensitive scopes retain raw OBNT.
   Static references reuse model graph nodes; anonymous generic array cycles
   retain a raw edge. Neither raw members nor typed validator-internal fallback
