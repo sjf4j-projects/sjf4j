@@ -67,7 +67,7 @@ class ModelEmitterTest {
                 + "\"open\":{\"id\":\"x\",\"nullable\":null,\"extra\":42}}");
         assertEquals(Boolean.TRUE, isValid.invoke(validator, value));
         JsonObject open = (JsonObject) property(model, "open").get(value);
-        assertEquals("x", property(open.getClass(), "id").get(open));
+        assertEquals("x", open.getNode("id"));
         assertTrue(open.containsKey("nullable"));
         assertNull(open.getNode("nullable"));
         assertTrue(open.containsKey("extra"));
