@@ -102,6 +102,13 @@ tasks.withType<JavaCompile>().configureEach {
     ))
 }
 
+// Reuse the pinned OpenAPI benchmark corpus in handwritten differential tests.
+tasks.named<ProcessResources>("processTestResources") {
+    from("src/jmh/resources") {
+        include("schema/realworld/openapi/**")
+    }
+}
+
 // Annotation processing reads schemas from the same classpath as the compiled tests.
 tasks.named<JavaCompile>("compileTestJava") {
     dependsOn(tasks.named("processTestResources"))
