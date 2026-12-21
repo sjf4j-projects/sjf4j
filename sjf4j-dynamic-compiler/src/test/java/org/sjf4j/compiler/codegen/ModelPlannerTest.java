@@ -203,8 +203,11 @@ class ModelPlannerTest {
     void conditionalClosureDoesNotCloseTheModel() {
         ModelPlan model = plan("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
                 + "\"if\":{\"required\":[\"name\"]},\"then\":{\"additionalProperties\":false}}");
+        // Present name necessarily selects an arm rejecting every member.
+        // It cannot occur in a valid object; unrelated names remain open.
         assertEquals(JOJO, model.kind);
-        assertEquals(STRING, model.properties.get("name").kind);
+        assertFalse(model.properties.containsKey("name"));
+        assertFalse(model.skipUnobserved);
     }
 
     @Test

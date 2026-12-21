@@ -486,6 +486,13 @@ public final class SchemaNullability {
         @Override Boolean all(Boolean a, Boolean b) { return a || b; }
         @Override Boolean any(Boolean a, Boolean b) { return a && b; }
 
+        @Override Boolean conditional(Evaluator.IfThenElseEvaluator c) {
+            // The exact trigger can retain a projection from the true arm
+            // alone. This is only a relevance prefilter: PropertyAnalysis and
+            // Descend still prove the actual name and member scope.
+            return visit(c.thenPlan) && (requiredTrigger(c.ifPlan) != null || visit(c.elsePlan));
+        }
+
         @Override Boolean visit(SchemaPlan plan) {
             if (plan != null && plan.projectionRelevant != null) return plan.projectionRelevant;
             return super.visit(plan);

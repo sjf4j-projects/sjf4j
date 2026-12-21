@@ -1,4 +1,4 @@
-name: Schema Model M4.8 Guarded Type Propagation Recheck
+name: Schema Model M4.8 Guarded Type Propagation Regression Recheck
 on:
   pull_request:
     branches: [main]

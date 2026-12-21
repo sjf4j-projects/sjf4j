@@ -864,6 +864,15 @@ class ModelCompilerTest {
     }
 
     @Test
+    void impossibleConditionalTriggerKeepsOtherNamesOpen() {
+        String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
+                + "\"if\":{\"required\":[\"name\"]},\"then\":{\"additionalProperties\":false}}";
+        assertEquivalent(schema, "{}", "{\"other\":\"ok\"}", "{\"other\":null}",
+                "{\"name\":\"ok\"}", "{\"name\":null}", "{\"name\":7}",
+                "{\"name\":\"ok\",\"other\":true}");
+    }
+
+    @Test
     void requiredGuardCarriesNestedMemberType(@org.junit.jupiter.api.io.TempDir java.nio.file.Path output)
             throws Exception {
         String schema = "{\"type\":\"object\",\"if\":{\"type\":\"object\",\"required\":[\"ref\"]},"

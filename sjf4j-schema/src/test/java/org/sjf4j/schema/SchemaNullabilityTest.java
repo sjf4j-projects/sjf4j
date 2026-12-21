@@ -64,6 +64,25 @@ class SchemaNullabilityTest {
     }
 
     @Test
+    void conditionalTriggerKeepsDescendantProjectionRelevant() {
+        // No root-level projection and no projection in the false arm.
+        // The true arm still establishes a precise nested value scope.
+        String schema = "{\"if\":{\"required\":[\"x\"]},\"then\":{\"properties\":{\"x\":"
+                + "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}}},\"else\":{}}";
+        SchemaNullability.Scope scope = SchemaNullability.Scope.of(plan(schema));
+        assertTrue(scope.projection().test("x"));
+        assertTrue(scope.member("x").projection().test("id"));
+        assertFalse(scope.member("y").projection().test("id"));
+
+        // A condition with two required names does not imply absence of x
+        // in the false arm and must retain the conservative projection.
+        SchemaNullability.Scope ambiguous = SchemaNullability.Scope.of(
+                plan(schema.replace("[\"x\"]", "[\"x\",\"y\"]")));
+        assertFalse(ambiguous.projection().test("x"));
+        assertFalse(ambiguous.member("x").projection().test("id"));
+    }
+
+    @Test
     void referencesAndCycles() {
         assertFalse(SchemaNullability.isNullable(plan("{\"definitions\":{\"s\":{\"type\":\"string\"}},\"$ref\":\"#/definitions/s\"}")));
         assertTrue(SchemaNullability.isNullable(plan("{\"$ref\":\"#\"}")));
