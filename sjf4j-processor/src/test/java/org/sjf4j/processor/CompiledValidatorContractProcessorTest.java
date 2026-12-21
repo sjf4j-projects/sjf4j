@@ -204,7 +204,7 @@ class CompiledValidatorContractProcessorTest {
 
 
     @Test
-    void finalJojoProjectsDeclaredNullsWithoutMissingSet() throws Exception {
+    void finalJojoTreatsDeclaredNullAsPresent() throws Exception {
         String[] schemas = {
                 "{\"properties\":{\"x\":{\"type\":\"string\"},\"y\":{\"type\":[\"string\",\"null\"]}},\"maxProperties\":1}",
                 "{\"properties\":{\"x\":{\"type\":\"string\"}},\"required\":[\"x\"]}",
