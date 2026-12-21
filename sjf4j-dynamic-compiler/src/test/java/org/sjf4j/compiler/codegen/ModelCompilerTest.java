@@ -49,7 +49,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void readsRequiredFieldsAndRetainsOptionalMembersDynamically() throws Exception {
+    void readsOpenObjectsAsJsonObjectsWithoutLosingPresence() throws Exception {
         String pkg = "org.sjf4j.compiler.model.generated";
         Map<String, String> sources = new LinkedHashMap<>();
         ModelEmitter emitter = new ModelEmitter(pkg, sources);
@@ -318,7 +318,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void validatesMutuallyRecursivePojoAndJojo() {
+    void validatesMutuallyRecursiveDynamicObjects() {
         String schema = "{\"$ref\":\"#/$defs/a\",\"$defs\":{"
                 + "\"a\":{\"type\":\"object\",\"required\":[\"id\"],\"additionalProperties\":false,"
                 + "\"properties\":{\"id\":{\"type\":\"string\"},\"b\":{\"$ref\":\"#/$defs/b\"}}},"
@@ -331,7 +331,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void validatesMergedAllOfAndStaticReferenceSiblingModels() {
+    void validatesMergedAllOfAndReferenceSiblingModels() {
         String schema = "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
                 + "\"$defs\":{\"base\":{\"type\":\"object\",\"required\":[\"name\"],"
                 + "\"properties\":{\"name\":{\"type\":\"string\"}}}},"
