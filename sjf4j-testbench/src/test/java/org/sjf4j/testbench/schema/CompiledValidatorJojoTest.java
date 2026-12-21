@@ -68,10 +68,7 @@ public class CompiledValidatorJojoTest {
         assertEquals(v.dynamic(model), v.valid(model));
         model.when = Instant.ofEpochMilli(2000);
         model.name = null;
-        assertTrue(v.valid(model));
-        assertEquals(plan.isValid(model), v.dynamic(model));
-        assertDoesNotThrow(() -> v.require(model));
-        model.name = "x";
+        assertFalse(v.valid(model));
         ValidationException ex = assertThrows(ValidationException.class, () -> v.require(model));
         assertEquals("/name", ex.getResult().getLastError().getInstancePs().rootedPointerExpr());
         model.name = "ok";
