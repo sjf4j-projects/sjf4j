@@ -307,14 +307,19 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
-    void closedJojoRetainsFullKeyScanWhenProofDoesNotHold() throws Exception {
+    void closedJojoSplitsCoverageOnlyClosureButRetainsValueAndCustomScans() throws Exception {
         String covered = "{\"properties\":{\"x\":{},\"y\":{}},\"additionalProperties\":false}";
         String uncovered = "{\"properties\":{\"x\":{}},\"additionalProperties\":false}";
+        String coverageOnly = "{\"properties\":{\"x\":{}},"
+                + "\"patternProperties\":{\"^y\":true},\"additionalProperties\":false}";
+        // A variable selector with a value assertion cannot be reduced to
+        // named field checks, unlike a finite exact-name pattern.
         String pattern = "{\"properties\":{\"x\":{},\"y\":{}},"
-                + "\"patternProperties\":{\"^x$\":{\"minLength\":2}},\"additionalProperties\":false}";
-        String[] schemas = {uncovered, pattern, covered};
+                + "\"patternProperties\":{\"^x\":{\"minLength\":2}},\"additionalProperties\":false}";
+        String[] schemas = {uncovered, coverageOnly, pattern, covered};
         for (int i = 0; i < schemas.length; i++) {
-            String override = i == 2 ? "public java.util.Set<String> keySet() { return super.keySet(); } " : "";
+            boolean split = i < 2;
+            String override = i == 3 ? "public java.util.Set<String> keySet() { return super.keySet(); } " : "";
             String source = "package fixture; import org.sjf4j.annotation.schema.*; "
                     + "@CompiledValidator(fallback=false) public interface Check { "
                     + "public final class Model extends org.sjf4j.JsonObject { public String x; public String y; "
@@ -324,20 +329,28 @@ class CompiledValidatorContractProcessorTest {
                     Map.of("fixture/Check.java", source), CodegenProcessor.class);
             assertTrue(result.success, result.diagnostics());
             String code = result.generatedSource("fixture/Check_Impl.java");
-            assertFalse(code.contains("InternalAccess.dynamicMembers("), code);
-            assertTrue(code.contains(".keySet()"), code);
+            assertEquals(split, code.contains("InternalAccess.dynamicMembers("), code);
+            assertEquals(!split, code.contains("value.keySet()"), code);
             var plan = org.sjf4j.schema.JsonSchema.fromJson(schemas[i]).formulate();
             try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
                 Class<?> impl = loader.loadClass("fixture.Check_Impl");
                 Object check = impl.getConstructor().newInstance();
                 Class<?> model = loader.loadClass("fixture.Check$Model");
                 var valid = impl.getMethod("valid", model);
-                org.sjf4j.JsonObject value = (org.sjf4j.JsonObject) model.getConstructor().newInstance();
-                model.getField("x").set(value, "x");
-                model.getField("y").set(value, "ok");
-                assertEquals(plan.isValid(value), valid.invoke(check, value));
-                value.put("extra", null);
-                assertEquals(false, valid.invoke(check, value));
+                for (String x : new String[]{null, "x", "ok"}) {
+                    for (String y : new String[]{null, "ok"}) {
+                        org.sjf4j.JsonObject value = (org.sjf4j.JsonObject) model.getConstructor().newInstance();
+                        model.getField("x").set(value, x);
+                        model.getField("y").set(value, y);
+                        assertEquals(plan.isValid(value), valid.invoke(check, value));
+                        // Verify a matching, null-valued dynamic member as
+                        // well as an unknown one; physical null is a key.
+                        value.put("y-extra", null);
+                        assertEquals(plan.isValid(value), valid.invoke(check, value));
+                        value.put("extra", null);
+                        assertEquals(false, valid.invoke(check, value));
+                    }
+                }
             }
         }
     }
