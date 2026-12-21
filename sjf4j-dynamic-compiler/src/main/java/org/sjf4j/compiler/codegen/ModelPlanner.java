@@ -113,7 +113,10 @@ final class ModelPlanner {
         ModelExtensions extensions = ModelExtensions.inspect(key.model);
         if (extensions != null && extensions.value != null) {
             SchemaNullability.Scope projection = key.projection.dynamicMember(extensions.owner, extensions.value, false);
-            if (!projection.isUnknown()) {
+            boolean homogeneous = !projection.isUnknown();
+            for (String name : extensions.named.keySet())
+                homogeneous &= projection.equals(key.projection.member(name));
+            if (homogeneous) {
                 ModelPlan member = resolve(new Key(ModelScope.of(extensions.value), projection));
                 if (member.kind != ModelPlan.Kind.ANY)
                     return ModelPlan.map(member, nullable, extensions.prefixes);

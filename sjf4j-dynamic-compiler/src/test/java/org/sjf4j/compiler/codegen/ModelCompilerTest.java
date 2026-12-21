@@ -677,6 +677,43 @@ class ModelCompilerTest {
     }
 
     @Test
+    void guardedHomogeneousDictionaryRetainsDefaultAndPatternEntries() throws Exception {
+        String pattern = "^[1-5](?:[0-9]{2}|XX)$";
+        String schema = "{\"type\":\"object\",\"properties\":{\"default\":{\"$ref\":\"#/$defs/entry\"}},"
+                + "\"patternProperties\":{\"" + pattern + "\":{\"$ref\":\"#/$defs/entry\"}},"
+                + "\"$ref\":\"#/$defs/ext\",\"unevaluatedProperties\":false,\"minProperties\":1,"
+                + "\"if\":{\"patternProperties\":{\"" + pattern + "\":false}},"
+                + "\"then\":{\"required\":[\"default\"]},\"$defs\":{"
+                + "\"ext\":{\"patternProperties\":{\"^x-\":true}},"
+                + "\"entry\":{\"type\":\"object\",\"required\":[\"id\"],"
+                + "\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2}}}}}";
+        String json = "{\"200\":{\"id\":\"ok\"},\"default\":{\"id\":\"yes\"},\"x-free\":{\"a\":null}}";
+        String pkg = "org.sjf4j.compiler.model.guardedmap";
+        Map<String, String> sources = new LinkedHashMap<>();
+        ModelEmitter emitter = new ModelEmitter(pkg, sources);
+        String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
+                emitter, pkg, sources);
+        assertTrue(root.startsWith("java.util.Map<java.lang.String,"), root);
+        ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
+        Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
+        read.setAccessible(true);
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        try (StreamingParser parser = binder.createParser(json)) {
+            parser.beginDocument();
+            Map<?, ?> value = (Map<?, ?>) read.invoke(null, parser);
+            parser.endDocument();
+            assertEquals(2, value.size());
+            assertEquals("ok", value.get("200").getClass().getField("p0").get(value.get("200")));
+            assertEquals("yes", value.get("default").getClass().getField("p0").get(value.get("default")));
+        }
+        assertEquivalent(schema, json, "{\"200\":{\"id\":\"ok\"},\"x-free\":null}",
+                "{\"default\":{\"id\":\"ok\"},\"x-free\":42}", "{\"2XX\":{\"id\":\"ok\"}}",
+                "{}", "{\"x-free\":1}", "{\"600\":{\"id\":\"ok\"}}",
+                "{\"200\":{\"id\":\"x\"}}", "{\"default\":null}", "{\"200\":{}}",
+                "{\"default\":{\"id\":\"ok\"},\"200\":false}", "{\"default\":{\"id\":\"ok\"},\"bad\":1}");
+    }
+
+    @Test
     void closedNamedExtensionObjectsRetainAllSchemaAssertions() {
         String schema = "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\",\"minLength\":2},"
                 + "\"enabled\":{\"type\":\"boolean\"}},\"anyOf\":[{\"required\":[\"id\"]},"

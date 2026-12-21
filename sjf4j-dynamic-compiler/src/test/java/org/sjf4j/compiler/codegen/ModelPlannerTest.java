@@ -503,6 +503,42 @@ class ModelPlannerTest {
     }
 
     @Test
+    void guardedHomogeneousDictionaryElidesOnlyUnobservableExtensions() {
+        String pattern = "^[1-5](?:[0-9]{2}|XX)$";
+        String base = "{\"type\":\"object\",\"properties\":{\"default\":{\"$ref\":\"#/$defs/entry\"}},"
+                + "\"patternProperties\":{\"" + pattern + "\":{\"$ref\":\"#/$defs/entry\"}},"
+                + "\"$ref\":\"#/$defs/ext\",\"unevaluatedProperties\":false,"
+                + "\"$defs\":{\"ext\":{\"patternProperties\":{\"^x-\":true}},"
+                + "\"entry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}}";
+        String guard = ",\"if\":{\"patternProperties\":{\"" + pattern + "\":false}},"
+                + "\"then\":{\"required\":[\"default\"]}";
+        String schema = base + guard + ",\"minProperties\":1}";
+        ModelPlan model = plan(schema);
+        assertEquals(MAP, model.kind);
+        assertEquals(POJO, model.item.kind);
+        assertEquals(java.util.Collections.singleton("x-"), model.ignoredPrefixes);
+        for (String rejected : Arrays.asList(base + ",\"minProperties\":1}",
+                schema.replace("\"minProperties\":1", "\"minProperties\":2"),
+                schema.replace("\"minProperties\":1", "\"maxProperties\":10"),
+                schema.replace("^x-", "^2"),
+                schema.replace(guard, guard.replace(pattern, "^x-")),
+                schema.replace("\"default\":{\"$ref\":\"#/$defs/entry\"}", "\"default\":{\"type\":\"string\"}"),
+                schema.replace("\"required\":[\"default\"]", "\"required\":[\"x-required\"]"),
+                schema.replace("\"then\":", "\"else\":{},\"then\":"),
+                schema.replace(":false}},\"then\"", ":false},\"required\":[\"default\"]},\"then\""))) {
+            assertTrue(plan(rejected).ignoredPrefixes.isEmpty(), rejected);
+        }
+
+        assertTrue(ModelExtensions.disjoint("^[1-5](?:[0-9]{2}|XX)$", "x-"));
+        assertFalse(ModelExtensions.disjoint("^[1-5](?:[0-9]{2}|XX)$", "2"));
+        assertFalse(ModelExtensions.disjoint("^[1-5]|x-", "x-"));
+        assertFalse(ModelExtensions.disjoint("^[1-5]?x-", "x-"));
+        assertFalse(ModelExtensions.disjoint("^[1-5]{0,2}x-", "x-"));
+        assertFalse(ModelExtensions.disjoint("^[^1-5]x-", "x-"));
+        assertFalse(ModelExtensions.disjoint("^[1-5](?i)x-", "x-"));
+    }
+
+    @Test
     void exhaustiveConditionalArmsReuseOrdinaryObjectShapes() {
         String left = "{\"type\":\"object\",\"additionalProperties\":false,"
                 + "\"properties\":{\"id\":{\"type\":\"string\"}}}";
