@@ -302,6 +302,7 @@ final class ObjectCompiler {
             result.dynamicProjection = projection;
         }
         result.typedMap = typedMap;
+        result.shortCircuitCoverage = schemaCompiler.finitePatternNamesEnabled() && owner.externalAdapter == null;
         // The final JOJO's declared namespace is complete. Known non-declared
         // names can use its ordinary backing map without a metadata lookup.
         result.directDynamicMembers = staticJojo && owner.externalAdapter == null

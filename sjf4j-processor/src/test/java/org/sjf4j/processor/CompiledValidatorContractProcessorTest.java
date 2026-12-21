@@ -356,6 +356,79 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
+    void pureCoveragePatternsShortCircuitWithoutSkippingValueChecks() throws Exception {
+        String pure = "{\"type\":\"object\",\"properties\":{\"name\":true},"
+                + "\"patternProperties\":{\"^n\":true,\"^x-\":true},\"additionalProperties\":false}";
+        String mixed = pure.replace("\"^x-\":true", "\"^x\":{\"type\":\"string\",\"minLength\":2}");
+        String overlap = "{\"type\":\"object\",\"properties\":{\"name\":true},"
+                + "\"patternProperties\":{\"^n\":true,\"name\":{\"type\":\"string\",\"minLength\":2}},"
+                + "\"additionalProperties\":false}";
+        for (String schema : new String[]{pure, mixed, overlap}) {
+            String source = "package fixture; import java.util.*; import org.sjf4j.annotation.schema.*; "
+                    + "@CompiledValidator(fallback=false) public interface Check { "
+                    + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema)
+                    + ") boolean valid(Map<String,Object> value); }";
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                    Map.of("fixture/Check.java", source), CodegenProcessor.class);
+            assertTrue(result.success, result.diagnostics());
+            String code = result.generatedSource("fixture/Check_Impl.java");
+            if (schema == pure) {
+                assertTrue(code.lines().anyMatch(line -> line.contains("boolean covered") && line.contains(".find(")
+                        && line.contains(" || ")), code);
+            } else {
+                assertTrue(code.lines().anyMatch(line -> line.contains("if (!covered") && line.contains(".find(")), code);
+                assertTrue(code.lines().anyMatch(line -> line.contains("if (PROPERTY_PATTERN") && line.contains(".find(")), code);
+            }
+            var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+            try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                Class<?> impl = loader.loadClass("fixture.Check_Impl");
+                Object check = impl.getConstructor().newInstance();
+                var valid = impl.getMethod("valid", Map.class);
+                for (String name : new String[]{"name", "n-extra", "x-extra", "unknown"}) {
+                    for (Object value : new Object[]{null, "x", "ok", 12}) {
+                        Map<String, Object> input = new java.util.LinkedHashMap<>();
+                        input.put(name, value);
+                        assertEquals(plan.isValid(input), valid.invoke(check, input), schema + " " + input);
+                    }
+                }
+                assertEquals(true, valid.invoke(check, Map.of()));
+            }
+        }
+    }
+
+    @Test
+    void customRegexEngineStillEvaluatesCoveredNames() throws Exception {
+        String schema = "{\"type\":\"object\",\"properties\":{\"name\":true},"
+                + "\"patternProperties\":{\"^n\":true},\"additionalProperties\":false}";
+        String source = "package fixture; import java.util.*; import org.sjf4j.annotation.schema.*; "
+                + "import org.sjf4j.regex.*; import org.sjf4j.schema.Ecma262RegexEngine; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "java.util.concurrent.atomic.AtomicInteger CALLS = new java.util.concurrent.atomic.AtomicInteger(); "
+                + "RegexEngine ENGINE = (expression, flags) -> { "
+                + "Regex r = Ecma262RegexEngine.DEFAULT.create(expression, flags); "
+                + "return new Regex() { public String expression() { return r.expression(); } "
+                + "public boolean matches(String s) { return r.matches(s); } "
+                + "public boolean find(String s) { CALLS.incrementAndGet(); return r.find(s); } }; }; "
+                + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema)
+                + ") boolean valid(Map<String,Object> value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(code.lines().anyMatch(line -> line.contains("boolean covered") && line.contains(".find(")), code);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Class<?> api = loader.loadClass("fixture.Check");
+            Object check = impl.getConstructor().newInstance();
+            var valid = impl.getMethod("valid", Map.class);
+            var calls = (java.util.concurrent.atomic.AtomicInteger) api.getField("CALLS").get(null);
+            calls.set(0);
+            assertEquals(true, valid.invoke(check, Map.of("name", "ok")));
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
     void dependentRequiredCompilesWithoutSchemaPlan() throws Exception {
         String schema = "{\"type\":\"object\",\"dependentRequired\":{\"a\":[\"b\",\"c\"]}}";
         String source = "package fixture; import java.util.*; import org.sjf4j.annotation.schema.*; "

@@ -447,11 +447,19 @@ final class SchemaEmitter {
                 String covered = locals.newName("covered");
                 statements.add("for (String " + key + " : " + keySet + ") {");
                 skipProjectedKeys(statements, presence, missing, key);
+                // Pure coverage predicates are a union of names. Once a key
+                // is covered, another PASS pattern cannot affect validation.
+                boolean coverageOnly = check.shortCircuitCoverage && check.patternProperties.stream()
+                        .allMatch(pattern -> pattern.check.kind == SchemaCheck.Kind.PASS);
                 statements.add("    boolean " + covered + " = "
-                        + allowedNamePredicate(check, key) + ";");
+                        + (coverageOnly ? coverageOnlyPredicate(check, key) : allowedNamePredicate(check, key)) + ";");
                 int patternIndex = 0;
-                for (SchemaCheck.PatternProperty pattern : check.patternProperties) {
+                List<SchemaCheck.PatternProperty> patterns = coverageOnly
+                        ? java.util.Collections.emptyList() : check.patternProperties;
+                for (SchemaCheck.PatternProperty pattern : patterns) {
                     String match = patternMatch(pattern, key);
+                    if (check.shortCircuitCoverage && pattern.check.kind == SchemaCheck.Kind.PASS)
+                        match = "!" + covered + " && " + match;
                     statements.add("    if (" + match + ") {");
                     statements.add("        " + covered + " = true;");
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
@@ -1251,6 +1259,7 @@ final class SchemaEmitter {
                 copy.nullablePresence.putAll(object.nullablePresence);
                 copy.dynamicProjection = object.dynamicProjection;
                 copy.dynamicOnlyAdditional = object.dynamicOnlyAdditional;
+                copy.shortCircuitCoverage = object.shortCircuitCoverage;
                 copy.directDynamicMembers = object.directDynamicMembers;
                 copy.typedMap = object.typedMap;
                 copy.dependentValue = object.dependentValue;

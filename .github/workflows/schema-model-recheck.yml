@@ -1,4 +1,4 @@
-name: Schema Model M5.2 JOJO Coverage Only Regression Recheck
+name: Schema Model M5.3 Short-circuit Coverage Regression Recheck
 on:
   pull_request:
     branches: [main]
@@ -22,21 +22,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Run quick benchmark
         run: bash scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
-      - name: Checkout M5.1 control on the same runner
+      - name: Checkout M5.2 control on the same runner
         uses: actions/checkout@v4
         with:
-          ref: 0ce44e296be74b61c466fd864fa5efcd40107a48
-          path: m51-control
-      - name: Run M5.1 quick control
+          ref: 790f2164c87bf3d1c7435c549db183744a7e0c9a
+          path: m52-control
+      - name: Run M5.2 quick control
         run: |
-          cp scripts/benchmark-schema-model.sh m51-control/scripts/benchmark-schema-model.sh
-          bash m51-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
+          cp scripts/benchmark-schema-model.sh m52-control/scripts/benchmark-schema-model.sh
+          bash m52-control/scripts/benchmark-schema-model.sh quick ${{ matrix.dataset }}
       - name: Audit generated validator
         run: |
           python3 - <<'PY'
           import pathlib, re
           relative = pathlib.Path("build/performance/schema-model/${{ matrix.dataset }}/generated/org/sjf4j/compiler/model/generated/Check_Impl.java")
-          for label, path in (("M5.1", pathlib.Path("m51-control") / relative), ("M5.2", relative)):
+          for label, path in (("M5.2", pathlib.Path("m52-control") / relative), ("M5.3", relative)):
               print(label)
               source = path.read_text()
               print("Generated Check_Impl.java lines:", len(source.splitlines()))
@@ -44,6 +44,8 @@ jobs:
               print("Direct generated model field accesses:", len(re.findall(r"\.p\d+\b", source)))
               print("Boolean helper methods:", len(re.findall(r"^    private static boolean ", source, re.M)))
               print("Full object key-set scans:", len(re.findall(r"\bvalue\.keySet\(\)|Nodes\.keySetInObject\(", source)))
+              print("Property pattern match call sites:", len(re.findall(r"\bPROPERTY_PATTERN\d*\.find\(", source)))
+              print("Coverage short-circuit checks:", sum(1 for line in source.splitlines() if "PROPERTY_PATTERN" in line and ("||" in line or re.search(r"!covered\d* &&", line))))
               print("Generic property reads:", source.count("NodeWalker.accessForValueRawInObject("))
               print("Generic presence checks:", source.count("NodeWalker.containsInObject("))
               print("Dynamic missing-member scans:", source.count("missingDeclaredProperties("))
@@ -52,13 +54,45 @@ jobs:
               for reason in sorted(set(line.strip() for line in source.splitlines() if "// Runtime " in line)):
                   print(reason)
           PY
+      - name: Sample OpenAPI validator allocations (separate from timing)
+        if: matrix.dataset == 'openapi'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          out="$PWD/build/performance/schema-model/openapi"
+          jar="$(find sjf4j-testbench/build/libs -maxdepth 1 -name '*-jmh.jar' -print -quit)"
+          test -f "$jar"
+          java -jar "$jar" '^org\.sjf4j\.testbench\.schema\.SchemaModelBenchmark\.validate_generated$' \
+            -p dataset=openapi -t 1 -f 1 -wi 3 -i 3 -w 1s -r 1s -foe true \
+            -jvmArgsAppend "-XX:StartFlightRecording=filename=$out/allocations.jfr,settings=profile,dumponexit=true -XX:FlightRecorderOptions=stackdepth=128" \
+            > "$out/allocation-profile.log" 2>&1
+          jfr print --json --events jdk.ObjectAllocationSample "$out/allocations.jfr" > "$out/allocation-samples.json"
+          python3 - "$out" <<'PY' | tee "$out/allocation-summary.txt"
+          import collections, json, pathlib, sys
+          events = json.loads((pathlib.Path(sys.argv[1]) / "allocation-samples.json").read_text())["recording"]["events"]
+          sites = collections.Counter()
+          for event in events:
+              v = event["values"]
+              frames = (v.get("stackTrace") or {}).get("frames", [])
+              methods = [(f["method"]["type"]["name"].replace("/", "."), f["method"]["name"]) for f in frames]
+              if not any(t.endswith(".SchemaModelBenchmark") and n == "validate_generated" for t, n in methods):
+                  continue
+              cls = (v.get("objectClass") or {}).get("name", "?").replace("/", ".")
+              site = next((t + "." + n for t, n in methods if t.startswith("org.sjf4j.")), "unknown")
+              sites[(cls, site)] += v.get("weight", 0)
+          print("Sampled allocation weights during validate_generated (not exact allocation totals):")
+          for (cls, site), weight in sites.most_common(20):
+              print(f"{weight:>12,d} bytes  {cls}  {site}")
+          if not sites:
+              print("No matching allocation samples; inspect the recording rather than infer zero allocations.")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: schema-model-m52-${{ matrix.dataset }}
+          name: schema-model-m53-${{ matrix.dataset }}
           path: |
             build/performance/schema-model/
-            m51-control/build/performance/schema-model/
+            m52-control/build/performance/schema-model/
           if-no-files-found: warn
           retention-days: 30
   official:
@@ -84,7 +118,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: official-model-m52-${{ matrix.test }}
+          name: official-model-m53-${{ matrix.test }}
           path: |
             sjf4j-testbench/build/reports/officialModel/
             sjf4j-testbench/build/test-results/officialModelTest/
