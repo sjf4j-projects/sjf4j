@@ -264,7 +264,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void validatesRecursiveTreeWithTypedRequiredAndDynamicOptionalMembers() throws Exception {
+    void validatesRecursiveTreeWithDynamicOptionalMembers() throws Exception {
         String schema = "{\"$ref\":\"#/$defs/node\",\"$defs\":{\"node\":{\"type\":\"object\","
                 + "\"additionalProperties\":false,\"required\":[\"name\"],"
                 + "\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1},"
@@ -287,9 +287,9 @@ class ModelCompilerTest {
         Map<String, String> sources = new LinkedHashMap<>();
         String root = ModelReaderEmitter.emit(ModelPlanner.plan(raw),
                 new ModelEmitter(pkg, sources), pkg, sources);
-        assertEquals(2, sources.size()); // one recursive model and one reader
+        assertEquals(1, sources.size()); // JsonObject reader only; optional edges remain dynamic
+        assertEquals(JsonObject.class.getName(), root);
         ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
-        Class<?> model = loader.loadClass(root);
         Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
         read.setAccessible(true);
         try (StreamingParser parser = binder.createParser(valid)) {
