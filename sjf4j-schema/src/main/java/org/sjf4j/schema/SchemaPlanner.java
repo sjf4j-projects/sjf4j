@@ -35,9 +35,7 @@ public final class SchemaPlanner {
             return SchemaPlan.of(resource.canonicalUri, PathSegment.Root.INSTANCE, (BooleanSchema) resource.schema);
         }
         PlanningContext context = new PlanningContext(registry == null ? new SchemaRegistry() : registry);
-        SchemaPlan plan = _buildPlan(resource, context);
-        context.prepareProjections();
-        return plan;
+        return _buildPlan(resource, context);
     }
 
     private static SchemaPlan _buildPlan(SchemaResource resource, PlanningContext context) {
