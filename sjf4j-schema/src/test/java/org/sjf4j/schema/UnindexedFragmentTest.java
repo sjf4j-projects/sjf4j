@@ -114,13 +114,13 @@ class UnindexedFragmentTest {
     }
 
     @Test
-    void inheritsDialectFromRecognizedAncestorInSameResource() {
+    void ignoresNestedDialectDeclarationInSameResource() {
         SchemaPlan plan = JsonSchema.fromJson(
                 "{\"$ref\":\"#/$defs/part/unknown\",\"$defs\":{"
                         + "\"int\":{\"type\":\"integer\"},\"part\":{"
                         + "\"$schema\":\"http://json-schema.org/draft-07/schema#\","
                         + "\"unknown\":{\"$ref\":\"#/$defs/int\",\"type\":\"boolean\"}}}}").formulate();
-        assertTrue(plan.isValid(1));
+        assertFalse(plan.isValid(1));
         assertFalse(plan.isValid(true));
     }
 
