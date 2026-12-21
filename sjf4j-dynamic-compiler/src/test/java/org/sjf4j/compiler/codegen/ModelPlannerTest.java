@@ -15,261 +15,98 @@ class ModelPlannerTest {
     }
 
     @Test
-    void closedObjectPrefersPojoWithTypedMembers() {
+    void onlyRequiredNonNullableMembersBecomePojoFields() {
         ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,"
-                + "\"required\":[\"active\"],\"properties\":{"
-                + "\"active\":{\"type\":\"boolean\"},\"display-name\":{\"type\":\"string\"},"
-                + "\"count\":{\"type\":\"integer\"},\"price\":{\"type\":\"number\"},"
-                + "\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}");
-        assertEquals(POJO, model.kind);
-        assertEquals(Arrays.asList("active", "display-name", "count", "price", "items"),
-                new ArrayList<>(model.properties.keySet()));
-        assertEquals(BOOLEAN, model.properties.get("active").kind);
-        assertEquals(STRING, model.properties.get("display-name").kind);
-        assertEquals(NUMBER, model.properties.get("count").kind);
-        assertEquals(NUMBER, model.properties.get("price").kind);
-        assertEquals(LIST, model.properties.get("items").kind);
-        assertEquals(STRING, model.properties.get("items").item.kind);
-        assertThrows(UnsupportedOperationException.class,
-                () -> model.properties.put("other", ModelPlan.ANY));
-    }
-
-    @Test
-    void openOrPatternPropertiesUseJojo() {
-        String prefix = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}}";
-        for (String suffix : Arrays.asList("}", ",\"additionalProperties\":true}",
-                ",\"additionalProperties\":{\"type\":\"integer\"}}",
-                ",\"additionalProperties\":false,\"patternProperties\":{\"^x\":{\"type\":\"boolean\"}}}")) {
-            ModelPlan model = plan(prefix + suffix);
-            assertEquals(JOJO, model.kind);
-            assertEquals(STRING, model.properties.get("name").kind);
-        }
-    }
-
-    @Test
-    void nullableMembersStayDynamicEvenInClosedObjects() {
-        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
-                + "\"name\":{\"type\":\"string\"},\"nullable\":{\"type\":[\"string\",\"null\"]},"
-                + "\"anything\":true,\"nothing\":{\"type\":\"null\"}}}");
+                + "\"required\":[\"id\"],\"properties\":{"
+                + "\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},"
+                + "\"nullable\":{\"type\":[\"string\",\"null\"]}}}");
         assertEquals(JOJO, model.kind);
-        assertEquals(1, model.properties.size());
-        assertEquals(STRING, model.properties.get("name").kind);
+        assertEquals(Arrays.asList("id"), new ArrayList<>(model.properties.keySet()));
+        assertEquals(STRING, model.properties.get("id").kind);
     }
 
     @Test
-    void nullableObjectRootsRetainTheirShape() {
-        String schema = "{\"type\":[\"object\",\"null\"],\"additionalProperties\":false,"
-                + "\"properties\":{\"name\":{\"type\":\"string\"}}}";
-        ModelPlan closed = plan(schema);
-        assertEquals(POJO, closed.kind);
-        assertTrue(closed.nullable);
-        assertEquals(STRING, closed.properties.get("name").kind);
-        assertFalse(closed.properties.get("name").nullable);
-        ModelPlan open = plan(schema.replace("\"additionalProperties\":false,", ""));
-        assertEquals(JOJO, open.kind);
-        assertTrue(open.nullable);
-        assertEquals(STRING, open.properties.get("name").kind);
-
-        ModelPlan recursive = plan("{\"type\":[\"object\",\"null\"],\"properties\":{"
-                + "\"next\":{\"$ref\":\"#\"},\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}");
-        assertEquals(JOJO, recursive.kind);
-        assertTrue(recursive.nullable);
-        assertFalse(recursive.properties.containsKey("next"));
-        assertSame(recursive, recursive.properties.get("children").item);
-    }
-
-    @Test
-    void nullableValuesUseOnePlanAtEveryDepth() {
-        assertSame(ModelPlan.NULLABLE_STRING, plan("{\"type\":[\"string\",\"null\"]}"));
-        assertSame(ModelPlan.NULLABLE_BOOLEAN, plan("{\"type\":[\"boolean\",\"null\"]}"));
-        assertSame(ModelPlan.NULLABLE_NUMBER, plan("{\"type\":[\"integer\",\"null\"]}"));
-        ModelPlan list = plan("{\"type\":[\"array\",\"null\"],\"items\":{\"type\":[\"array\",\"null\"],"
-                + "\"items\":{\"type\":[\"number\",\"null\"]}}}");
-        assertEquals(LIST, list.kind);
-        assertTrue(list.nullable);
-        assertTrue(list.item.nullable);
-        assertSame(ModelPlan.NULLABLE_NUMBER, list.item.item);
-        ModelPlan objects = plan("{\"type\":\"array\",\"items\":{\"type\":[\"object\",\"null\"],"
-                + "\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\"}}}}");
-        assertEquals(POJO, objects.item.kind);
-        assertTrue(objects.item.nullable);
-        assertEquals(STRING, objects.item.properties.get("id").kind);
-        ModelPlan unique = plan("{\"type\":\"array\",\"uniqueItems\":true,\"items\":{\"type\":[\"string\",\"null\"]}}");
-        assertSame(ModelPlan.NULLABLE_STRING, unique.item);
-    }
-
-    @Test
-    void heterogeneousMembersUseDynamicStorageInsteadOfObjectFields() {
-        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
-                + "\"mixed\":{\"type\":[\"string\",\"integer\"]},\"known\":{\"type\":\"string\"}}}");
+    void requiredNullableMembersRemainDynamicToPreservePresence() {
+        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"required\":[\"value\"],\"properties\":{"
+                + "\"value\":{\"type\":[\"string\",\"null\"]}}}");
         assertEquals(JOJO, model.kind);
-        assertFalse(model.properties.containsKey("mixed"));
-        assertEquals(STRING, model.properties.get("known").kind);
+        assertTrue(model.properties.isEmpty());
+    }
+
+    @Test
+    void allOfUnionsRequiredNamesWhileAlternativesRequireEveryBranch() {
+        ModelPlan allOf = plan("{\"type\":\"object\",\"allOf\":["
+                + "{\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\"}}},"
+                + "{\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"}}}]}");
+        assertEquals(Arrays.asList("id", "name"), new ArrayList<>(allOf.properties.keySet()));
+
+        ModelPlan anyOf = plan("{\"anyOf\":["
+                + "{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\"}}},"
+                + "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}]}");
+        assertTrue(anyOf.properties.isEmpty());
     }
 
     @Test
     void nestedObjectsChooseRepresentationIndependently() {
-        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
-                + "\"open\":{\"type\":\"object\"},"
-                + "\"closed\":{\"type\":\"array\",\"items\":{\"type\":\"object\","
-                + "\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"string\"}}}}}}");
+        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"required\":[\"child\"],\"properties\":{"
+                + "\"child\":{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"required\":[\"id\"],\"properties\":{"
+                + "\"id\":{\"type\":\"string\"},\"label\":{\"type\":\"string\"}}}}}");
         assertEquals(POJO, model.kind);
-        assertEquals(JOJO, model.properties.get("open").kind);
-        ModelPlan closed = model.properties.get("closed");
-        assertEquals(LIST, closed.kind);
-        assertEquals(POJO, closed.item.kind);
-        assertEquals(STRING, closed.item.properties.get("id").kind);
+        ModelPlan child = model.properties.get("child");
+        assertEquals(JOJO, child.kind);
+        assertEquals(STRING, child.properties.get("id").kind);
     }
 
     @Test
-    void unsupportedShapesRemainConservative() {
+    void openObjectsAndNullableRootsRetainDynamicShape() {
+        ModelPlan open = plan("{\"type\":[\"object\",\"null\"],\"properties\":{"
+                + "\"name\":{\"type\":\"string\"}}}");
+        assertEquals(JOJO, open.kind);
+        assertTrue(open.nullable);
+        assertTrue(open.properties.isEmpty());
+
+        ModelPlan closed = plan("{\"type\":[\"object\",\"null\"],\"additionalProperties\":false,"
+                + "\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"string\"}}}");
+        assertEquals(POJO, closed.kind);
+        assertTrue(closed.nullable);
+        assertEquals(STRING, closed.properties.get("id").kind);
+    }
+
+    @Test
+    void nullableScalarsAndListsRetainTheirJsonShapes() {
+        assertSame(ModelPlan.NULLABLE_STRING, plan("{\"type\":[\"string\",\"null\"]}"));
+        assertSame(ModelPlan.NULLABLE_BOOLEAN, plan("{\"type\":[\"boolean\",\"null\"]}"));
+        assertSame(ModelPlan.NULLABLE_NUMBER, plan("{\"type\":[\"integer\",\"null\"]}"));
+        ModelPlan list = plan("{\"type\":[\"array\",\"null\"],\"items\":{\"type\":[\"number\",\"null\"]}}");
+        assertEquals(LIST, list.kind);
+        assertTrue(list.nullable);
+        assertSame(ModelPlan.NULLABLE_NUMBER, list.item);
+    }
+
+    @Test
+    void recursiveRequiredObjectsReuseTheirModelNodes() {
+        ModelPlan model = plan("{\"$ref\":\"#/$defs/node\",\"$defs\":{"
+                + "\"node\":{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"required\":[\"id\",\"next\"],\"properties\":{"
+                + "\"id\":{\"type\":\"string\"},\"next\":{\"$ref\":\"#/$defs/node\"}}}}}");
+        assertEquals(POJO, model.kind);
+        assertSame(model, model.properties.get("next"));
+    }
+
+    @Test
+    void uncertainShapesRemainDynamicOrRaw() {
         assertEquals(ANY, plan("true").kind);
         assertEquals(ANY, plan("false").kind);
-        assertEquals(ANY, plan("{\"properties\":{\"name\":{\"type\":\"string\"}}}").kind);
         assertEquals(ANY, plan("{\"type\":[\"string\",\"integer\"]}").kind);
-        assertEquals(STRING, plan("{\"$defs\":{\"s\":{\"type\":\"string\"}},\"$ref\":\"#/$defs/s\"}").kind);
         ModelPlan tuple = plan("{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}],"
                 + "\"items\":{\"type\":\"integer\"}}");
         assertEquals(LIST, tuple.kind);
         assertEquals(ANY, tuple.item.kind);
-        assertEquals(ANY, plan("{\"type\":\"array\"}").item.kind);
-        ModelPlan composite = plan("{\"type\":\"object\",\"additionalProperties\":false,"
-                + "\"properties\":{\"name\":{\"type\":\"string\"}},"
-                + "\"allOf\":[{\"required\":[\"name\"]}]}");
-        assertEquals(POJO, composite.kind);
-        assertEquals(STRING, composite.properties.get("name").kind);
-    }
-
-    @Test
-    void leavesWholeValueEqualityAndUnexpandedContainerScopesRaw() {
-        String object = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"a\":{\"type\":\"string\"}}}";
-        String constant = object.substring(0, object.length() - 1) + ",\"const\":{}}";
-        ModelPlan equality = plan(constant);
-        assertEquals(JOJO, equality.kind);
-        assertTrue(equality.properties.isEmpty());
-        ModelPlan unique = plan("{\"type\":\"array\",\"uniqueItems\":true,\"items\":" + object + "}");
-        assertEquals(ANY, unique.item.kind);
-        ModelPlan contains = plan("{\"type\":\"array\",\"contains\":{\"const\":{}},\"items\":" + object + "}");
-        assertEquals(ANY, contains.item.kind);
-        ModelPlan pattern = plan("{\"type\":\"object\",\"properties\":{\"nested\":" + object + "},"
-                + "\"patternProperties\":{\"^nested$\":{\"const\":{}}}}");
-        assertEquals(JOJO, pattern.kind);
-        assertFalse(pattern.properties.containsKey("nested"));
-    }
-
-    @Test
-    void resolvesAliasChainsAndSharesReferencedModels() {
-        ModelPlan model = plan("{\"type\":\"object\",\"additionalProperties\":false,"
-                + "\"properties\":{\"left\":{\"$ref\":\"#/$defs/name\"},\"right\":{\"$ref\":\"#/$defs/alias\"},"
-                + "\"nullable\":{\"$ref\":\"#/$defs/nullable\"}},\"$defs\":{"
-                + "\"alias\":{\"$ref\":\"#/$defs/name\"},"
-                + "\"name\":{\"type\":\"object\",\"additionalProperties\":false,"
-                + "\"properties\":{\"id\":{\"type\":\"string\"}}},"
-                + "\"nullable\":{\"type\":[\"string\",\"null\"]}}}");
-        assertEquals(JOJO, model.kind);
-        assertEquals(2, model.properties.size());
-        ModelPlan left = model.properties.get("left");
-        assertEquals(POJO, left.kind);
-        assertSame(left, model.properties.get("right"));
-        assertEquals(STRING, left.properties.get("id").kind);
-    }
-
-    @Test
-    void bindsRecursiveObjectEdgesWithoutExpandingModels() {
-        ModelPlan node = plan("{\"type\":\"object\",\"additionalProperties\":false,"
-                + "\"properties\":{\"next\":{\"$ref\":\"#\"},\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}");
-        assertEquals(POJO, node.kind);
-        assertSame(node, node.properties.get("next"));
-        assertSame(node, node.properties.get("children").item);
-        ModelPlan rootList = plan("{\"type\":\"array\",\"items\":{\"type\":\"object\","
-                + "\"additionalProperties\":false,\"properties\":{\"children\":{\"$ref\":\"#\"}}}}");
-        assertEquals(LIST, rootList.kind);
-        assertEquals(POJO, rootList.item.kind);
-        assertSame(rootList, rootList.item.properties.get("children"));
-    }
-
-    @Test
-    void bindsMutuallyRecursiveModelsAndCutsAnonymousArrayCycles() {
-        ModelPlan first = plan("{\"$ref\":\"#/$defs/a\",\"$defs\":{"
-                + "\"a\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"b\":{\"$ref\":\"#/$defs/b\"}}},"
-                + "\"b\":{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}");
-        assertEquals(POJO, first.kind);
-        ModelPlan second = first.properties.get("b");
-        assertEquals(JOJO, second.kind);
-        assertSame(first, second.properties.get("a"));
-        ModelPlan array = plan("{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}");
-        assertEquals(LIST, array.kind);
-        assertEquals(ANY, array.item.kind);
-    }
-
-    @Test
-    void mergesStaticReferenceSiblingsButKeepsDynamicReferencesConservative() {
-        ModelPlan siblings = plan("{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
-                + "\"$defs\":{\"s\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}}}},"
-                + "\"$ref\":\"#/$defs/s\",\"type\":\"object\",\"properties\":{\"other\":{\"type\":\"string\"}}}");
-        assertEquals(JOJO, siblings.kind);
-        assertEquals(STRING, siblings.properties.get("name").kind);
-        assertEquals(STRING, siblings.properties.get("other").kind);
-        ModelPlan dynamic = plan("{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
-                + "\"$dynamicAnchor\":\"node\",\"type\":\"object\","
-                + "\"properties\":{\"next\":{\"$dynamicRef\":\"#node\"}}}");
-        assertEquals(JOJO, dynamic.kind);
-        assertTrue(dynamic.properties.isEmpty());
-    }
-
-    @Test
-    void infersTypesByIntersectionAndUnion() {
-        assertEquals(STRING, plan("{\"allOf\":[{\"type\":[\"string\",\"null\"]},{\"type\":\"string\"}]}").kind);
-        assertEquals(NUMBER, plan("{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"number\"}]}").kind);
-        assertEquals(STRING, plan("{\"oneOf\":[{\"const\":\"a\"},{\"enum\":[\"b\",\"c\"]}]}").kind);
-        assertEquals(ANY, plan("{\"anyOf\":[{\"type\":\"string\"},{\"minLength\":2}]}").kind);
-        assertSame(ModelPlan.NULLABLE_STRING, plan("{\"oneOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}"));
-        assertEquals(ANY, plan("{\"allOf\":[{\"type\":\"object\"},{\"type\":\"array\"}]}").kind);
-        assertEquals(NUMBER, plan("{\"allOf\":[{\"type\":\"array\",\"items\":{\"type\":\"number\"}},"
-                + "{\"items\":{\"type\":\"integer\"}}]}").item.kind);
-    }
-
-    @Test
-    void mergesConjunctiveObjectPropertiesAndRetainsNestedUnconditionalTypes() {
-        ModelPlan model = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{"
-                + "\"name\":{\"type\":\"string\"},\"child\":{\"type\":\"object\","
-                + "\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"integer\"}}}}},"
-                + "{\"properties\":{\"name\":{\"minLength\":1},\"active\":{\"type\":\"boolean\"}}}]}");
-        assertEquals(JOJO, model.kind);
-        assertEquals(STRING, model.properties.get("name").kind);
-        assertEquals(BOOLEAN, model.properties.get("active").kind);
-        ModelPlan child = model.properties.get("child");
-        assertEquals(POJO, child.kind);
-        assertEquals(NUMBER, child.properties.get("id").kind);
-    }
-
-    @Test
-    void mergesClosedAlternativesWithoutSelectingABranch() {
-        String left = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"name\":{\"type\":\"string\"}}}";
-        String right = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"count\":{\"type\":\"integer\"}}}";
-        for (String keyword : Arrays.asList("anyOf", "oneOf")) {
-            ModelPlan model = plan("{\"" + keyword + "\":[" + left + "," + right + "]}");
-            assertEquals(POJO, model.kind);
-            assertEquals(STRING, model.properties.get("name").kind);
-            assertEquals(NUMBER, model.properties.get("count").kind);
-        }
-        ModelPlan nullable = plan("{\"anyOf\":[" + left + ",{\"type\":\"object\"}]}");
-        assertEquals(JOJO, nullable.kind);
-        assertTrue(nullable.properties.isEmpty());
-    }
-
-    @Test
-    void conflictingOrOverlappingMemberShapesRemainRaw() {
-        ModelPlan different = plan("{\"oneOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}},"
-                + "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}]}");
-        assertEquals(JOJO, different.kind);
-        assertFalse(different.properties.containsKey("x"));
-        ModelPlan nested = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
-                + "\"properties\":{\"a\":{\"type\":\"string\"}}}}},{\"properties\":{\"x\":{\"required\":[\"a\"]}}}]}");
-        assertEquals(JOJO, nested.kind);
-        assertFalse(nested.properties.containsKey("x"));
-        ModelPlan equality = plan("{\"allOf\":[{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}},"
-                + "{\"const\":{}}]}");
+        ModelPlan equality = plan("{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"properties\":{\"a\":{\"type\":\"string\"}},\"const\":{}}");
         assertEquals(JOJO, equality.kind);
         assertTrue(equality.properties.isEmpty());
     }

@@ -110,11 +110,13 @@ final class ModelPlanner {
 
         boolean dynamic = !shape.closed;
         Set<String> selected = new LinkedHashSet<>();
+        Set<String> required = ModelShape.requiredProperties(schema);
         for (Evaluator.PropertiesEvaluator object : shape.properties) {
             for (String name : object.properties().keySet()) {
-                if (name.isEmpty() || (ModelShape.memberTypes(schema, name) & ModelShape.NULL) != 0) {
-                    // Empty names and nullable or uncertain members retain
-                    // their exact presence in dynamic storage.
+                if (name.isEmpty() || !required.contains(name)
+                        || (ModelShape.memberTypes(schema, name) & ModelShape.NULL) != 0) {
+                    // Only required, provably non-nullable members can use a
+                    // Java field without losing missing-versus-null presence.
                     dynamic = true;
                 } else {
                     selected.add(name);
