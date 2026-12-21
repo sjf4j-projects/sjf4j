@@ -216,8 +216,8 @@ class ModelCompilerTest {
         Map<String, String> sources = new LinkedHashMap<>();
         String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
                 new ModelEmitter(pkg, sources), pkg, sources);
-        assertFalse(sources.get(root).contains("java.lang.Object"));
-        assertFalse(sources.get(root).contains("Optional"));
+        assertEquals(JsonObject.class.getName(), root);
+        assertEquals(Collections.singleton(pkg + ".ModelReader"), sources.keySet());
         ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
         Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
         read.setAccessible(true);

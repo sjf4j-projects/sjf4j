@@ -26,11 +26,11 @@ class ModelEmitterTest {
     @Test
     void emitsAndCompilesTypedModelBinderAndValidatorTogether() throws Exception {
         String schema = "{\"type\":\"object\",\"additionalProperties\":false,"
-                + "\"required\":[\"name\",\"items\"],\"properties\":{"
+                + "\"required\":[\"name\",\"count\",\"items\",\"open\"],\"properties\":{"
                 + "\"name\":{\"type\":\"string\",\"minLength\":2},"
                 + "\"count\":{\"type\":\"integer\",\"minimum\":1},"
                 + "\"items\":{\"type\":\"array\",\"items\":{\"type\":\"object\","
-                + "\"additionalProperties\":false,\"properties\":{\"active\":{\"type\":\"boolean\"}}}},"
+                + "\"additionalProperties\":false,\"required\":[\"active\"],\"properties\":{\"active\":{\"type\":\"boolean\"}}}},"
                 + "\"open\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},"
                 + "\"nullable\":{\"type\":[\"string\",\"null\"]}}}}}";
         Map<String, String> sources = new LinkedHashMap<>();
@@ -127,8 +127,9 @@ class ModelEmitterTest {
     @Test
     void reusesGeneratedTypesForRecursiveReferences() throws Exception {
         String schema = "{\"type\":\"object\",\"additionalProperties\":false,"
-                + "\"properties\":{\"left\":{\"$ref\":\"#/$defs/node\"},\"right\":{\"$ref\":\"#/$defs/node\"}},"
-                + "\"$defs\":{\"node\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                + "\"required\":[\"left\",\"right\"],\"properties\":{\"left\":{\"$ref\":\"#/$defs/node\"},\"right\":{\"$ref\":\"#/$defs/node\"}},"
+                + "\"$defs\":{\"node\":{\"type\":\"object\",\"additionalProperties\":false,"
+                + "\"required\":[\"next\",\"children\"],\"properties\":{"
                 + "\"next\":{\"$ref\":\"#/$defs/node\"},\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/$defs/node\"}}}}}}";
         ModelPlan plan = ModelPlanner.plan(JsonSchema.fromJson(schema).formulate());
         Map<String, String> sources = new LinkedHashMap<>();
@@ -143,10 +144,12 @@ class ModelEmitterTest {
     }
 
     @Test
-    void emitsMutuallyRecursivePojoAndJojoTypes() throws Exception {
+    void emitsMutuallyRecursivePojoTypes() throws Exception {
         String schema = "{\"$ref\":\"#/$defs/a\",\"$defs\":{"
-                + "\"a\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"b\":{\"$ref\":\"#/$defs/b\"}}},"
-                + "\"b\":{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}";
+                + "\"a\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"b\"],"
+                + "\"properties\":{\"b\":{\"$ref\":\"#/$defs/b\"}}},"
+                + "\"b\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"a\"],"
+                + "\"properties\":{\"a\":{\"$ref\":\"#/$defs/a\"}}}}}";
         Map<String, String> sources = new LinkedHashMap<>();
         String root = ModelEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()), PACKAGE, sources);
         assertEquals(2, sources.size());
@@ -154,7 +157,7 @@ class ModelEmitterTest {
         Class<?> a = loader.loadClass(root);
         Class<?> b = property(a, "b").getType();
         assertFalse(JsonObject.class.isAssignableFrom(a));
-        assertTrue(JsonObject.class.isAssignableFrom(b));
+        assertFalse(JsonObject.class.isAssignableFrom(b));
         assertSame(a, property(b, "a").getType());
     }
 }
