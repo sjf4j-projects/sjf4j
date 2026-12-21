@@ -88,13 +88,14 @@ class ModelPlannerTest {
     }
 
     @Test
-    void recursiveOptionalEdgesRemainDynamic() {
+    void recursiveRequiredEdgesReuseThePojoModel() {
         ModelPlan model = plan("{\"$ref\":\"#/$defs/node\",\"$defs\":{"
                 + "\"node\":{\"type\":\"object\",\"additionalProperties\":false,"
                 + "\"required\":[\"id\",\"next\"],\"properties\":{"
                 + "\"id\":{\"type\":\"string\"},\"next\":{\"$ref\":\"#/$defs/node\"}}}}}");
-        assertEquals(JOJO, model.kind);
-        assertTrue(model.properties.isEmpty());
+        assertEquals(POJO, model.kind);
+        assertEquals(STRING, model.properties.get("id").kind);
+        assertSame(model, model.properties.get("next"));
     }
 
     @Test
