@@ -397,6 +397,73 @@ class CompiledValidatorContractProcessorTest {
     }
 
     @Test
+    void dictionaryNameAndValueChecksShareOneTraversal() throws Exception {
+        String schema = "{\"type\":\"object\",\"propertyNames\":{\"minLength\":2},"
+                + "\"properties\":{\"fixed\":{\"minLength\":1}},"
+                + "\"patternProperties\":{\"^x\":{\"minLength\":2}},"
+                + "\"additionalProperties\":{\"maxLength\":4}}";
+        for (String type : new String[]{"Map<String,String>", "Map<String,Object>"}) {
+            String annotation = "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema) + ") ";
+            String source = "package fixture; import java.util.*; import org.sjf4j.annotation.schema.*; "
+                    + "@CompiledValidator(fallback=false) public interface Check { "
+                    + annotation + "boolean valid(" + type + " value); }";
+            NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                    Map.of("fixture/Check.java", source), CodegenProcessor.class);
+            assertTrue(result.success, result.diagnostics());
+            String code = result.generatedSource("fixture/Check_Impl.java");
+            long scans = code.lines().filter(line -> line.contains("for (")
+                    && (line.contains(".keySet()") || line.contains("keySetInObject(") || line.contains(".entrySet()"))).count();
+            assertEquals(1, scans, code);
+            if (type.equals("Map<String,String>")) {
+                assertTrue(code.contains(".entrySet()"), code);
+                assertTrue(code.contains(".getValue()"), code);
+            }
+            var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();
+            try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+                Class<?> impl = loader.loadClass("fixture.Check_Impl");
+                Object check = impl.getConstructor().newInstance();
+                var valid = impl.getMethod("valid", Map.class);
+                for (String name : new String[]{"fixed", "xx", "x", "p", "other"}) {
+                    for (String value : new String[]{null, "", "a", "ok", "longer"}) {
+                        Map<String, Object> input = new java.util.LinkedHashMap<>();
+                        input.put("fixed", "ok");
+                        input.put(name, value);
+                        assertEquals(plan.isValid(input), valid.invoke(check, input), type + " " + input);
+                    }
+                }
+                assertEquals(true, valid.invoke(check, Map.of()));
+            }
+        }
+    }
+
+    @Test
+    void diagnosticDictionaryKeepsPropertyNamesFirst() throws Exception {
+        String schema = "{\"type\":\"object\",\"propertyNames\":{\"minLength\":2},"
+                + "\"additionalProperties\":{\"type\":\"string\",\"minLength\":2}}";
+        String source = "package fixture; import java.util.*; import org.sjf4j.annotation.schema.*; "
+                + "@CompiledValidator(fallback=false) public interface Check { "
+                + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema)
+                + ") void requireValid(Map<String,String> value); }";
+        NavigatorTestCompiler.Result result = NavigatorTestCompiler.compile(
+                Map.of("fixture/Check.java", source), CodegenProcessor.class);
+        assertTrue(result.success, result.diagnostics());
+        String code = result.generatedSource("fixture/Check_Impl.java");
+        assertFalse(code.contains(".entrySet()"), code);
+        try (URLClassLoader loader = result.classLoader(getClass().getClassLoader())) {
+            Class<?> impl = loader.loadClass("fixture.Check_Impl");
+            Object check = impl.getConstructor().newInstance();
+            var require = impl.getMethod("requireValid", Map.class);
+            Map<String, String> input = new java.util.LinkedHashMap<>();
+            input.put("valid-name", "x");
+            input.put("a", "ok");
+            var ex = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> require.invoke(check, input));
+            var failure = assertInstanceOf(org.sjf4j.schema.ValidationException.class, ex.getCause());
+            assertEquals("propertyNames", failure.getResult().getErrors().get(0).getKeyword());
+        }
+    }
+
+    @Test
     void customRegexEngineStillEvaluatesCoveredNames() throws Exception {
         String schema = "{\"type\":\"object\",\"properties\":{\"name\":true},"
                 + "\"patternProperties\":{\"^n\":true},\"additionalProperties\":false}";

@@ -350,7 +350,16 @@ final class SchemaEmitter {
             String keySet = adapter != null ? adapter + ".keySetInObject(" + variable + ")"
                     : (check.jsonObject || check.typedMap) ? variable + ".keySet()"
                     : "org.sjf4j.Nodes.keySetInObject(" + variable + ")";
-            if (check.propertyNamesCheck != null
+            boolean scanCoverage = check.additionalPropertiesFalse || check.additionalPropertiesCheck != null
+                    || !check.patternProperties.isEmpty();
+            // The boolean/default-engine path can conjoin name and value
+            // tests in a single traversal. Preserve diagnostic ordering,
+            // custom engine behavior and same-instance dependency execution.
+            boolean fuseNames = check.pureBooleanPredicates && check.dependentSchemas.isEmpty()
+                    && scanCoverage && !closedRequiredObject(check) && !check.dynamicOnlyAdditional
+                    && check.propertyNamesCheck != null && check.propertyNamesCheck.kind != SchemaCheck.Kind.PASS
+                    && !(check.propertyNamesCheck.kind == SchemaCheck.Kind.REJECT && presence.isEmpty() && missing == null);
+            if (!fuseNames && check.propertyNamesCheck != null
                     && check.propertyNamesCheck.kind != SchemaCheck.Kind.PASS) {
                 if (check.propertyNamesCheck.kind == SchemaCheck.Kind.REJECT && presence.isEmpty() && missing == null) {
                     // Only the diagnostic path needs the first failing name.
@@ -368,16 +377,12 @@ final class SchemaEmitter {
                     }
                 } else {
                     String key = locals.newName("propertyName");
-                    String validName = branchPredicate(check.propertyNamesCheck,
-                            SchemaValue.dynamic(), key, strictFormat);
-                    if (!"true".equals(validName)) {
+                    List<String> nameChecks = new ArrayList<>();
+                    emitPropertyNameCheck(nameChecks, check, key, strictFormat, onFailure);
+                    if (!nameChecks.isEmpty()) {
                         statements.add("for (String " + key + " : " + keySet + ") {");
                         skipProjectedKeys(statements, presence, missing, key);
-                        InstancePath previousPath = instancePath;
-                        instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
-                        statements.add("    if (!(" + validName + ")) "
-                                + fail(onFailure, check.propertyNamesDiagnostic));
-                        instancePath = previousPath;
+                        statements.addAll(nameChecks);
                         statements.add("}");
                     }
                 }
@@ -441,15 +446,27 @@ final class SchemaEmitter {
                         + fail(onFailure, check.additionalPropertiesDiagnostic));
                 statements.add("    }");
                 statements.add("}");
-            } else if (check.additionalPropertiesFalse || check.additionalPropertiesCheck != null
-                    || !check.patternProperties.isEmpty()) {
+            } else if (scanCoverage) {
                 String key = locals.newName("key");
                 String covered = locals.newName("covered");
-                statements.add("for (String " + key + " : " + keySet + ") {");
+                // Concrete string-keyed maps already expose the selected
+                // value through the entry. Avoid another hash lookup.
+                boolean readsValues = check.patternProperties.stream().anyMatch(pattern -> pattern.check.kind != SchemaCheck.Kind.PASS)
+                        || check.additionalPropertiesCheck != null && check.additionalPropertiesCheck.kind != SchemaCheck.Kind.PASS;
+                String entry = check.typedMap && check.pureBooleanPredicates && readsValues
+                        ? locals.newName("entry") : null;
+                if (entry == null) {
+                    statements.add("for (String " + key + " : " + keySet + ") {");
+                } else {
+                    statements.add("for (java.util.Map.Entry<String, " + check.elementValue.type + "> "
+                            + entry + " : " + variable + ".entrySet()) {");
+                    statements.add("    String " + key + " = " + entry + ".getKey();");
+                }
                 skipProjectedKeys(statements, presence, missing, key);
+                if (fuseNames) emitPropertyNameCheck(statements, check, key, strictFormat, onFailure);
                 // Pure coverage predicates are a union of names. Once a key
                 // is covered, another PASS pattern cannot affect validation.
-                boolean coverageOnly = check.shortCircuitCoverage && check.patternProperties.stream()
+                boolean coverageOnly = check.pureBooleanPredicates && check.patternProperties.stream()
                         .allMatch(pattern -> pattern.check.kind == SchemaCheck.Kind.PASS);
                 statements.add("    boolean " + covered + " = "
                         + (coverageOnly ? coverageOnlyPredicate(check, key) : allowedNamePredicate(check, key)) + ";");
@@ -458,7 +475,7 @@ final class SchemaEmitter {
                         ? java.util.Collections.emptyList() : check.patternProperties;
                 for (SchemaCheck.PatternProperty pattern : patterns) {
                     String match = patternMatch(pattern, key);
-                    if (check.shortCircuitCoverage && pattern.check.kind == SchemaCheck.Kind.PASS)
+                    if (check.pureBooleanPredicates && pattern.check.kind == SchemaCheck.Kind.PASS)
                         match = "!" + covered + " && " + match;
                     statements.add("    if (" + match + ") {");
                     statements.add("        " + covered + " = true;");
@@ -467,7 +484,8 @@ final class SchemaEmitter {
                         if (adapter == null && !check.typedMap) {
                             rawKinds.put(element, locals.newName(element + "Kind"));
                         }
-                        emitObjectRead(statements, "        ", check, adapter, owner, variable, key, element);
+                        if (entry == null) emitObjectRead(statements, "        ", check, adapter, owner, variable, key, element);
+                        else statements.add("        " + check.elementValue.type + " " + element + " = " + entry + ".getValue();");
                         InstancePath previousPath = instancePath;
                         instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                         List<String> children = new ArrayList<String>();
@@ -488,7 +506,8 @@ final class SchemaEmitter {
                     if (adapter == null && !check.typedMap) {
                         rawKinds.put(element, locals.newName(element + "Kind"));
                     }
-                    emitObjectRead(statements, "        ", check, adapter, owner, variable, key, element);
+                    if (entry == null) emitObjectRead(statements, "        ", check, adapter, owner, variable, key, element);
+                    else statements.add("        " + check.elementValue.type + " " + element + " = " + entry + ".getValue();");
                     InstancePath previousPath = instancePath;
                     instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
                     List<String> children = new ArrayList<String>();
@@ -583,6 +602,16 @@ final class SchemaEmitter {
             if (name == null) name = locals.newName("dynamicMembers");
             return name;
         }
+    }
+
+    private void emitPropertyNameCheck(List<String> statements, SchemaCheck.ObjectCheck check,
+                                       String key, String strictFormat, String onFailure) {
+        String validName = branchPredicate(check.propertyNamesCheck, SchemaValue.dynamic(), key, strictFormat);
+        if ("true".equals(validName)) return;
+        InstancePath previousPath = instancePath;
+        instancePath = namePath(key, null, DIAGNOSTIC_FAILURE.equals(onFailure));
+        statements.add("    if (!(" + validName + ")) " + fail(onFailure, check.propertyNamesDiagnostic));
+        instancePath = previousPath;
     }
 
     private String coverageOnlyPredicate(SchemaCheck.ObjectCheck check, String key) {
@@ -1259,7 +1288,7 @@ final class SchemaEmitter {
                 copy.nullablePresence.putAll(object.nullablePresence);
                 copy.dynamicProjection = object.dynamicProjection;
                 copy.dynamicOnlyAdditional = object.dynamicOnlyAdditional;
-                copy.shortCircuitCoverage = object.shortCircuitCoverage;
+                copy.pureBooleanPredicates = object.pureBooleanPredicates;
                 copy.directDynamicMembers = object.directDynamicMembers;
                 copy.typedMap = object.typedMap;
                 copy.dependentValue = object.dependentValue;
