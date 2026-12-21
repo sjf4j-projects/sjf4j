@@ -11,6 +11,8 @@ import org.sjf4j.exception.NodeException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -697,9 +699,41 @@ public final class SchemaPlanner {
             Map<String, Boolean> declaredVocabulary = os.getVocabulary();
             SchemaDialect declaredDialect = SchemaDialect.detect(metaSchema);
             SchemaDialect dialect = declaredDialect == null ? inheritedDialect : declaredDialect;
-            boolean customMetaSchema = metaSchema != null && declaredDialect == null;
-            Map<String, Boolean> vocabulary = _resolveVocabulary(metaSchema, customMetaSchema, declaredVocabulary,
-                    inheritedVocabulary, context, resourceUri, ps);
+            ObjectSchema meta = metaSchema == null ? null :
+                    _resolveMetaSchema(metaSchema, declaredDialect == null, context, resourceUri, ps);
+            if (metaSchema != null && declaredDialect == null && meta != null) {
+                Set<String> visited = new HashSet<>();
+                visited.add(SchemaUtil.normalizeUriKey(metaSchema));
+                ObjectSchema current = meta;
+                while (current != null) {
+                    String parent = current.getString("$schema");
+                    if (parent == null) break;
+                    SchemaDialect base = SchemaDialect.detect(parent);
+                    if (base != null) {
+                        dialect = base;
+                        break;
+                    }
+                    if (!visited.add(SchemaUtil.normalizeUriKey(parent))) {
+                        throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
+                                "cyclic custom metaschema dialect: " + parent,
+                                new PathSegment.Name(ps, "$schema"), resourceUri));
+                    }
+                    current = _resolveMetaSchema(parent, true, context, resourceUri, ps);
+                }
+            }
+            Map<String, Boolean> vocabulary = declaredVocabulary;
+            if (vocabulary == null && meta != null) vocabulary = meta.getVocabulary();
+            if (vocabulary != null) {
+                for (Map.Entry<String, Boolean> entry : vocabulary.entrySet()) {
+                    if (Boolean.TRUE.equals(entry.getValue()) && !VocabularyRegistry.isSupportedVocabulary(entry.getKey())) {
+                        throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
+                                "unsupported required vocabulary '" + entry.getKey() + "'",
+                                new PathSegment.Name(ps, declaredVocabulary != null ? "$vocabulary" : "$schema"), resourceUri));
+                    }
+                }
+            } else {
+                vocabulary = inheritedVocabulary;
+            }
 
             // A resource root already has its resolved canonical URI.
             String id = ps == PathSegment.Root.INSTANCE ? null : SchemaUtil.stripFragment(os.getId());
@@ -826,46 +860,32 @@ public final class SchemaPlanner {
         return _buildAndBind(node, root.resource, pointer.tail(), ancestor, key, context);
     }
 
-    private static Map<String, Boolean> _resolveVocabulary(String schemaUri, boolean customMetaSchema,
-                                                            Map<String, Boolean> vocabulary,
-                                                            Map<String, Boolean> inheritedVocabulary,
-                                                            PlanningContext context,
-                                                            URI resourceUri,
-                                                            PathSegment ps) {
-        if (vocabulary != null) return vocabulary;
-
-        if (schemaUri != null) {
-            SchemaRegistry registry = context.registry;
-            String id = SchemaUtil.normalizeUriKey(URI.create(schemaUri));
-            SchemaResource resource = registry.findResource(id);
-            if (resource == null && registry.findPlan(id) == null) {
-                if (context.loader != null) {
-                    URI uri = URI.create(id);
-                    JsonSchema schema = context.loader.supports(uri) ? context.loader.load(uri) : null;
-                    if (schema != null) {
-                        registry.index(uri, schema);
-                        resource = registry.findResource(id);
-                    }
+    private static ObjectSchema _resolveMetaSchema(String schemaUri, boolean customMetaSchema,
+                                                   PlanningContext context, URI resourceUri, PathSegment ps) {
+        SchemaRegistry registry = context.registry;
+        String id = SchemaUtil.normalizeUriKey(URI.create(schemaUri));
+        SchemaResource resource = registry.findResource(id);
+        if (resource == null && registry.findPlan(id) == null) {
+            if (context.loader != null) {
+                URI uri = URI.create(id);
+                JsonSchema schema = context.loader.supports(uri) ? context.loader.load(uri) : null;
+                if (schema != null) {
+                    registry.index(uri, schema);
+                    resource = registry.findResource(id);
                 }
-                if (resource == null && registry.findPlan(id) == null)
-                    resource = GlobalSchemas.REGISTRY.findResource(id);
             }
-            ObjectSchema metaSchema = resource != null && resource.schema instanceof ObjectSchema
-                    ? (ObjectSchema) resource.schema : null;
-            if (metaSchema != null) {
-                Map<String, Boolean> metaVocabulary = metaSchema.getVocabulary();
-                if (metaVocabulary != null) return metaVocabulary;
-            } else if (customMetaSchema) {
-                // A custom metaschema controls vocabulary activation. If it is
-                // unavailable, silently falling back to the inherited dialect can
-                // compile the wrong keyword set, so fail at schema compile time.
-                throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
-                        "cannot resolve $schema '" + schemaUri
-                                + "' to determine dialect/vocabulary; preload or register the metaschema",
-                        new PathSegment.Name(ps, "$schema"), resourceUri));
-            }
+            if (resource == null && registry.findPlan(id) == null)
+                resource = GlobalSchemas.REGISTRY.findResource(id);
         }
-        return inheritedVocabulary;
+        ObjectSchema metaSchema = resource != null && resource.schema instanceof ObjectSchema
+                ? (ObjectSchema) resource.schema : null;
+        if (metaSchema == null && customMetaSchema) {
+            throw new SchemaException(SchemaUtil.formatSchemaLine(SchemaUtil.Code.SCHEMA_RESOLVE,
+                    "cannot resolve $schema '" + schemaUri
+                            + "' to determine dialect/vocabulary; preload or register the metaschema",
+                    new PathSegment.Name(ps, "$schema"), resourceUri));
+        }
+        return metaSchema;
     }
 
     /**
