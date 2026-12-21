@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import static org.sjf4j.testbench.schema.AnsibleMetaModel.*;
 
-/** Static validation of the full upstream schema on the typed projection. */
+/** Static reference validation of the upstream Ansible Meta schema on the hand-written POJO. */
 final class AnsibleMetaManualValidator {
     private static final Pattern COLLECTION = Pattern.compile("^[a-z_]+\\.[a-z_]+$");
     private static final Pattern NAME = Pattern.compile("^[a-z][a-z0-9_]+$");
@@ -16,46 +16,6 @@ final class AnsibleMetaManualValidator {
         }
         if (m.dependencies != null) for (int i=0; i<m.dependencies.size(); i++) if (!dependency(m.dependencies.get(i))) return false;
         return m.galaxy_info == null || galaxy(m.galaxy_info);
-    }
-
-    /** Manual reference on exactly the same projected JOJO as TypedChecks. */
-    static boolean isValidTyped(AnsibleMetaTypedModel.Meta m) {
-        if (m == null) return true;
-        if (m.containsKey("additionalProperties")) return false;
-        if (m.collections != null) for (int i = 0, n = m.collections.size(); i < n; i++) {
-            String s = m.collections.get(i);
-            if (s == null || !COLLECTION.matcher(s).find()) return false;
-        }
-        if (m.dependencies != null) for (int i = 0, n = m.dependencies.size(); i < n; i++) {
-            AnsibleMetaTypedModel.Dependency d = m.dependencies.get(i);
-            if (d == null || d.role == null && d.src == null && d.name == null) return false;
-            if (d.scm != null && !"hg".equals(d.scm) && !"git".equals(d.scm)) return false;
-            if (d.tags != null && !(d.tags instanceof String) && !strings(d.tags)) return false;
-            if (d.when != null && !(d.when instanceof Boolean) && !(d.when instanceof String)
-                    && !strings(d.when)) return false;
-        }
-        return m.galaxy_info == null || galaxyTyped(m.galaxy_info);
-    }
-
-    private static boolean galaxyTyped(AnsibleMetaTypedModel.Galaxy g) {
-        var extra = g.dynamicMembers();
-        boolean cloudPresent = extra.containsKey("cloud_platforms");
-        if (extra.size() != (cloudPresent ? 1 : 0)) return false;
-        if (!Boolean.FALSE.equals(g.standalone)
-                && (g.author == null || g.description == null || g.license == null
-                    || g.min_ansible_version == null)) return false;
-        if (!Boolean.TRUE.equals(g.standalone)
-                && (g.description == null || (cloudPresent && g.galaxy_tags != null
-                    && g.min_ansible_version != null && g.namespace != null && g.platforms != null
-                    && g.role_name != null && g.video_links != null))) return false;
-        if (g.namespace != null && !NAME.matcher(g.namespace).find()
-                || g.role_name != null && !NAME.matcher(g.role_name).find()) return false;
-        if (g.galaxy_tags != null && !strings(g.galaxy_tags)) return false;
-        if (g.platforms != null) for (int i = 0, n = g.platforms.size(); i < n; i++) {
-            AnsibleMetaTypedModel.Platform p = g.platforms.get(i);
-            if (p == null || !platform(p.name, p.versions)) return false;
-        }
-        return true;
     }
 
     private static boolean dependency(Dependency d) {

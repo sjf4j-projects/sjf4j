@@ -88,7 +88,7 @@ class CompiledValidatorRegistryCodecTest {
         assertTrue(compiled.items(List.of(new Tag("abc"))));
         assertFalse(compiled.items(List.of(new Tag("ab"))));
         assertFalse(compiled.root(null));
-        assertTrue(compiled.valid(new Bean(null)));
+        assertFalse(compiled.valid(new Bean(null)));
         assertNull(ValueRegistry.resolve(Tag.class));
 
         // Register separately only for this Runtime parity check.
@@ -107,7 +107,7 @@ class CompiledValidatorRegistryCodecTest {
         }
         assertTrue(compiled.valid(new Bean(new Tag("abc"))));
         assertFalse(compiled.valid(new Bean(new Tag("a"))));
-        assertTrue(compiled.valid(new Bean(null)));
+        assertFalse(compiled.valid(new Bean(null)));
         Fallback fallback = CompiledInstances.create(Fallback.class);
         assertEquals(runtime.isValid(new Bean(new Tag("ab"))), fallback.validate(new Bean(new Tag("ab"))).isValid());
 

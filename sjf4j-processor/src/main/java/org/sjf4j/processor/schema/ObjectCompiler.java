@@ -105,7 +105,7 @@ final class ObjectCompiler {
         for (String expression : coveredPatterns) {
             SchemaPlan child = patternMap.get(expression);
             SchemaCheck check = child == null ? new SchemaCheck.Pass()
-                    : schemaCompiler.compileDynamicMember(propertyEvaluator, child, elementValue, depth + 1, false);
+                    : schemaCompiler.compileValue(child, elementValue, depth + 1);
             if (check == null || check.hasFallback()) return null;
             patternChecks.add(new SchemaCheck.PatternProperty(expression, check));
         }
@@ -120,23 +120,13 @@ final class ObjectCompiler {
         if (coverage != null && !coverage.guardedNames.isEmpty()
                 && !compileGuardedCoverage(coverage, rootUri, depth, dependentSchemaChecks)) return null;
         // JOJO is open even when its Java class is final. Only its proven
-        // declared members can use the ordinary static property projection.
+        // declared members can use ordinary static property access.
         boolean staticJojo = dynamic && type != null
                 && context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO
-                && hasStaticProjection(type);
+                && hasDirectStaticAccess(type);
         Map<String, Property> javaProperties = dynamic && !staticJojo ? Collections.emptyMap()
                 : context.properties.resolve(type);
 
-        Map<String, PropertyAccess> projected = new java.util.LinkedHashMap<>();
-        org.sjf4j.schema.SchemaNullability.Projection projection = schemaCompiler.propertyProjection(plan);
-        boolean staticProjection = !dynamic || staticJojo;
-        if (staticProjection && projection != null) {
-            for (Map.Entry<String, Property> entry : javaProperties.entrySet()) {
-                if (!projection.test(entry.getKey())) continue;
-                PropertyAccess read = entry.getValue().read();
-                if (!read.type().getKind().isPrimitive()) projected.put(entry.getKey(), read);
-            }
-        }
         Integer minProperties = size == null || size.minProperties() < 0 ? null : size.minProperties();
         Integer maxProperties = size == null || size.maxProperties() < 0 ? null : size.maxProperties();
         String[] required = requiredEvaluator == null ? new String[0] : requiredEvaluator.required();
@@ -147,21 +137,21 @@ final class ObjectCompiler {
         }
         List<SchemaCheck.DependentRequired> dependencies = new ArrayList<>();
         if (requiredEvaluator != null && !compileDependentRequired(requiredEvaluator.dependentRequired(),
-                dynamic, javaProperties, projected, rootUri, "dependentRequired", dependencies))
+                dynamic, javaProperties, rootUri, "dependentRequired", dependencies))
             return missingObjectConstraint(rootUri, "dependentRequired");
         if (legacy != null && !compileDependentRequired(legacy.dependentRequired(),
-                dynamic, javaProperties, projected, rootUri, "dependencies", dependencies))
+                dynamic, javaProperties, rootUri, "dependencies", dependencies))
             return missingObjectConstraint(rootUri, "dependencies");
         SchemaCheck additionalCheck = null;
         if (additional != null) {
             if (additional.schema() instanceof BooleanSchema) {
                 if (!dynamic && rejectAdditional) {
                     for (String name : javaProperties.keySet())
-                        if (!coveredNames.contains(name) && !projected.containsKey(name))
+                        if (!coveredNames.contains(name))
                             return missingObjectConstraint(rootUri, additionalKeyword);
                 }
             } else {
-                additionalCheck = schemaCompiler.compileDynamicMember(propertyEvaluator, additional, elementValue, depth + 1, true);
+                additionalCheck = schemaCompiler.compileValue(additional, elementValue, depth + 1);
                 if (additionalCheck == null || additionalCheck.hasFallback()) return null;
             }
         }
@@ -214,7 +204,7 @@ final class ObjectCompiler {
             SchemaCheck check = explicitCodec
                     ? schemaCompiler.compilePropertyCodec(propertySchema, declared,
                             property.valueFormat(), property.valuePattern(), depth + 1)
-                    : schemaCompiler.compileMember(name, propertySchema, value, depth + 1);
+                    : schemaCompiler.compileValue(propertySchema, value, depth + 1);
             // A fallback on just the child value loses @NodeProperty codec selection.
             if (explicitCodec && (check == null || check.hasFallback())) return null;
             if (check == null) check = new SchemaCheck.Fallback(uri);
@@ -242,15 +232,9 @@ final class ObjectCompiler {
                 rejectAdditional
                         ? SchemaCompiler.diagnostic(rootUri, additionalKeyword) : null,
                 propertyNamesCheck == null ? null : SchemaCompiler.diagnostic(rootUri, "propertyNames"));
-        if (dynamic && !staticProjection && owner.externalAdapter == null
-                && (type == null || context.types.nodeKind(type) != CompiledNodeKind.OBJECT_MAP)) {
-            result.dynamicProjection = projection;
-        }
-        result.nullablePresence.putAll(projected);
-        result.declaredNames.addAll(javaProperties.keySet());
         // No declared key can violate this local closed-object assertion.
         // Pattern/property-name checks still use the full object view.
-        result.dynamicOnlyAdditional = staticJojo && staticProjection && rejectAdditional
+        result.dynamicOnlyAdditional = staticJojo && rejectAdditional
                 && patternChecks.isEmpty() && coveredNames.containsAll(javaProperties.keySet())
                 && javaProperties.values().stream().allMatch(property -> property.read() != null)
                 && inheritsJojoKeySet(type);
@@ -310,7 +294,7 @@ final class ObjectCompiler {
     }
 
     private static boolean compileDependentRequired(Map<String, String[]> plans, boolean dynamic,
-                                                   Map<String, Property> javaProperties, Map<String, PropertyAccess> projected, String uri,
+                                                   Map<String, Property> javaProperties, String uri,
                                                    String keyword, List<SchemaCheck.DependentRequired> checks) {
         for (Map.Entry<String, String[]> entry : plans.entrySet()) {
             if (dynamic) {
@@ -319,7 +303,7 @@ final class ObjectCompiler {
                             SchemaCompiler.diagnostic(uri, keyword)));
             } else if (javaProperties.containsKey(entry.getKey())) {
                 for (String name : entry.getValue()) {
-                    if (!javaProperties.containsKey(name) && !projected.containsKey(entry.getKey())) return false;
+                    if (!javaProperties.containsKey(name)) return false;
                 }
                 checks.add(new SchemaCheck.DependentRequired(entry.getKey(), Arrays.asList(entry.getValue()),
                         SchemaCompiler.diagnostic(uri, keyword)));
@@ -329,8 +313,8 @@ final class ObjectCompiler {
     }
 
     private static SchemaCheck missingObjectConstraint(String uri, String keyword) {
-        // The object shape guard excludes non-objects. A complete POJO
-        // projection with a missing required key cannot satisfy the assertion.
+        // The object shape guard excludes non-objects. A Java type with no
+        // member for a required key cannot satisfy the assertion.
         return new SchemaCheck.TypeCheck(Collections.singletonList("null"),
                 SchemaCompiler.diagnostic(uri, keyword));
     }
@@ -376,7 +360,7 @@ final class ObjectCompiler {
     }
 
     /**
-     * Only a public final POJO with an unambiguous public projection can use
+     * Only a public final POJO with unambiguous public member access can use
      * static property access. Everything else uses Nodes, including interfaces,
      * extensible classes, maps and Object-typed values. Dynamic access is not
      * a SchemaPlan fallback.
@@ -390,19 +374,19 @@ final class ObjectCompiler {
         // Scalar and array expressions may be primitive values.
         if (kind.isValue() || kind.isArray()) return false;
         if (kind != CompiledNodeKind.OBJECT_POJO) return true;
-        return !hasStaticProjection(type);
+        return !hasDirectStaticAccess(type);
     }
 
-    private boolean hasStaticProjection(TypeMirror type) {
+    private boolean hasDirectStaticAccess(TypeMirror type) {
         TypeElement owner = context.types.typeElement(type);
         // The declared model is already usable in the generated method's
         // signature. A public nested model in a package-private enclosing
         // type is accessible to that package's generated validator.
         if (owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
                 || !owner.getModifiers().contains(Modifier.FINAL)) return false;
-        // The complete Runtime property namespace is now resolved once. A
-        // static projection is safe only when every selected property can be
-        // read directly; no annotation or property discovery strategy alone
+        // The complete Runtime property namespace is resolved once. Direct
+        // access is safe only when every selected property can be read directly;
+        // no annotation or property discovery strategy alone
         // implies dynamic access.
         for (Property property : context.properties.resolve(type).values()) {
             if (!property.gettable()) return false;

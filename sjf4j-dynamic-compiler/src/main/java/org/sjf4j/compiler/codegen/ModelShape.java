@@ -146,6 +146,57 @@ final class ModelShape {
         return result;
     }
 
+    static Set<String> requiredProperties(SchemaPlan schema) {
+        return new RequiredQuery().visit(schema);
+    }
+
+    private static final class RequiredQuery {
+        private final Map<SchemaPlan, Set<String>> cached = new IdentityHashMap<>();
+        private final Set<SchemaPlan> active = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        Set<String> visit(SchemaPlan schema) {
+            if (schema == null || schema.schema() instanceof BooleanSchema) return Collections.emptySet();
+            Set<String> prior = cached.get(schema);
+            if (prior != null) return prior;
+            if (!active.add(schema)) return Collections.emptySet();
+            Set<String> result = new LinkedHashSet<>();
+            for (Evaluator evaluator : schema.evaluators()) {
+                if (evaluator instanceof Evaluator.RequiredEvaluator) {
+                    result.addAll(java.util.Arrays.asList(((Evaluator.RequiredEvaluator) evaluator).required()));
+                } else if (evaluator instanceof Evaluator.RefEvaluator) {
+                    result.addAll(visit(((Evaluator.RefEvaluator) evaluator).target()));
+                } else if (evaluator instanceof Evaluator.AllOfEvaluator) {
+                    for (SchemaPlan member : ((Evaluator.AllOfEvaluator) evaluator).plans())
+                        result.addAll(visit(member));
+                } else if (evaluator instanceof Evaluator.AnyOfEvaluator) {
+                    result.addAll(intersection(((Evaluator.AnyOfEvaluator) evaluator).plans()));
+                } else if (evaluator instanceof Evaluator.OneOfEvaluator) {
+                    result.addAll(intersection(((Evaluator.OneOfEvaluator) evaluator).plans()));
+                } else if (evaluator instanceof Evaluator.IfThenElseEvaluator) {
+                    Evaluator.IfThenElseEvaluator conditional = (Evaluator.IfThenElseEvaluator) evaluator;
+                    result.addAll(intersection(conditional.thenPlan(), conditional.elsePlan()));
+                }
+            }
+            active.remove(schema);
+            Set<String> immutable = Collections.unmodifiableSet(result);
+            cached.put(schema, immutable);
+            return immutable;
+        }
+
+        private Set<String> intersection(SchemaPlan[] plans) {
+            if (plans.length == 0) return Collections.emptySet();
+            Set<String> common = new LinkedHashSet<>(visit(plans[0]));
+            for (int i = 1; i < plans.length; i++) common.retainAll(visit(plans[i]));
+            return common;
+        }
+
+        private Set<String> intersection(SchemaPlan first, SchemaPlan second) {
+            Set<String> common = new LinkedHashSet<>(visit(first));
+            common.retainAll(visit(second));
+            return common;
+        }
+    }
+
     static int types(SchemaPlan schema) {
         return new TypeQuery(null).visit(schema);
     }

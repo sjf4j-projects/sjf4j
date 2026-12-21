@@ -27,7 +27,8 @@ final class ModelPlan {
     static final ModelPlan NULLABLE_BOOLEAN = new ModelPlan(Kind.BOOLEAN, true);
     static final ModelPlan NULLABLE_NUMBER = new ModelPlan(Kind.NUMBER, true);
 
-    final Kind kind;
+    Kind kind;
+    private final Map<String, ModelPlan> mutableProperties;
     // Nullability of a typed value, independently of object-member presence.
     final boolean nullable;
     final ModelPlan item;
@@ -45,7 +46,8 @@ final class ModelPlan {
         this.kind = kind;
         this.nullable = nullable;
         this.item = item;
-        this.properties = properties;
+        this.mutableProperties = properties;
+        this.properties = Collections.unmodifiableMap(properties);
     }
 
     static ModelPlan list(ModelPlan item, boolean nullable) {
@@ -56,6 +58,12 @@ final class ModelPlan {
     // allocating the enclosing plan. The planner completes it before publication.
     static ModelPlan object(boolean dynamic, boolean nullable, Map<String, ModelPlan> properties) {
         return new ModelPlan(dynamic ? Kind.JOJO : Kind.POJO, nullable, null,
-                Collections.unmodifiableMap(Objects.requireNonNull(properties)));
+                Objects.requireNonNull(properties));
+    }
+
+    /** Discards the static shape when a deferred member cannot be represented safely. */
+    void retainDynamicMembers() {
+        kind = Kind.JOJO;
+        mutableProperties.clear();
     }
 }

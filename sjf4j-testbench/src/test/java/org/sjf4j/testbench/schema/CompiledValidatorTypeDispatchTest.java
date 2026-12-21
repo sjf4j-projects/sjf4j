@@ -97,11 +97,11 @@ class CompiledValidatorTypeDispatchTest {
     void staticallyTypedPropertiesUseDirectTypeSemantics() {
         Validator v = CompiledInstances.create(Validator.class);
         assertTrue(v.text(new Typed()));
-        assertTrue(v.text(new Typed(null, Kind.FIRST, BigDecimal.ONE, List.of("aa"))));
+        assertFalse(v.text(new Typed(null, Kind.FIRST, BigDecimal.ONE, List.of("aa"))));
         assertFalse(v.text(new Typed("abcdef", Kind.FIRST, BigDecimal.ONE, List.of("aa"))));
         assertTrue(v.enumeration(new Typed()));
         assertTrue(v.enumeration(new Typed("ok", Kind.SECOND, BigDecimal.ONE, List.of("aa"))));
-        assertTrue(v.enumeration(new Typed("ok", null, BigDecimal.ONE, List.of("aa"))));
+        assertFalse(v.enumeration(new Typed("ok", null, BigDecimal.ONE, List.of("aa"))));
         assertTrue(v.number(new Typed()));
         assertFalse(v.number(new Typed("ok", Kind.FIRST, BigDecimal.ONE, List.of("aa"))));
         assertTrue(v.list(new Typed()));
@@ -114,7 +114,7 @@ class CompiledValidatorTypeDispatchTest {
         Validator v = CompiledInstances.create(Validator.class);
         assertTrue(v.objectString(new Erased("hello")));
         assertFalse(v.objectString(new Erased(123)));
-        assertTrue(v.objectString(new Erased(null)));
+        assertFalse(v.objectString(new Erased(null)));
 
         // UUID is represented as a JSON string by SJF4J's built-in value codec.
         assertTrue(v.objectString(new Erased(UUID.randomUUID())));

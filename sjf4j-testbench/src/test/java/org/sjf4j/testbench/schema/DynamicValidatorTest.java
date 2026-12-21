@@ -54,7 +54,7 @@ final class DynamicValidatorTest {
     }
 
     @Test
-    void projectedPresenceAgreesWithRuntime() {
+    void declaredNullPresenceAgreesWithRuntime() {
         String[] schemas = {
                 "{\"properties\":{\"x\":{\"type\":\"string\"}},\"maxProperties\":0}",
                 "{\"patternProperties\":{\"^x$\":{\"type\":\"string\"}},\"maxProperties\":0}",
@@ -85,7 +85,7 @@ final class DynamicValidatorTest {
     }
 
     @Test
-    void projectedPropertyReadsWithEmptyAndNonEmptyMissingSets() {
+    void declaredNullPropertyReadsUseStandardPresence() {
         String schema = "{\"properties\":{\"x\":{\"type\":\"string\"},"
                 + "\"y\":{\"type\":\"string\"}}}";
         var plan = org.sjf4j.schema.JsonSchema.fromJson(schema).formulate();

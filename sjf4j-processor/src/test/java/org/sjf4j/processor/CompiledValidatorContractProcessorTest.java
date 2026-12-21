@@ -204,7 +204,7 @@ class CompiledValidatorContractProcessorTest {
 
 
     @Test
-    void finalJojoProjectsDeclaredNullsWithoutMissingSet() throws Exception {
+    void finalJojoTreatsDeclaredNullAsPresent() throws Exception {
         String[] schemas = {
                 "{\"properties\":{\"x\":{\"type\":\"string\"},\"y\":{\"type\":[\"string\",\"null\"]}},\"maxProperties\":1}",
                 "{\"properties\":{\"x\":{\"type\":\"string\"}},\"required\":[\"x\"]}",
@@ -287,7 +287,7 @@ class CompiledValidatorContractProcessorTest {
                         if (extra == 1 || extra == 2) value.put("cloud", null);
                         if (extra == 2) value.put("unexpected", null);
                         if (extra == 3) org.sjf4j.InternalAccess.dynamicMembers(value, new java.util.LinkedHashMap<>());
-                        boolean expected = extra != 2;
+                        boolean expected = x != null && extra != 2;
                         assertEquals(expected, plan.isValid(value));
                         assertEquals(expected, valid.invoke(check, value));
                         if (expected) {
@@ -296,7 +296,8 @@ class CompiledValidatorContractProcessorTest {
                             var ex = assertThrows(java.lang.reflect.InvocationTargetException.class,
                                     () -> require.invoke(check, value));
                             var failure = assertInstanceOf(org.sjf4j.schema.ValidationException.class, ex.getCause());
-                            assertEquals("additionalProperties", failure.getResult().getErrors().get(0).getKeyword());
+                            assertEquals(extra == 2 ? "additionalProperties" : "type",
+                                    failure.getResult().getErrors().get(0).getKeyword());
                         }
                     }
                 }

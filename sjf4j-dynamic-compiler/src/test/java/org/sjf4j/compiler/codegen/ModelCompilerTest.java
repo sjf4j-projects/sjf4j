@@ -49,7 +49,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void projectedReaderCreatesTheModelWithoutCoercion() throws Exception {
+    void readsOpenObjectsAsJsonObjectsWithoutLosingPresence() throws Exception {
         String pkg = "org.sjf4j.compiler.model.generated";
         Map<String, String> sources = new LinkedHashMap<>();
         ModelEmitter emitter = new ModelEmitter(pkg, sources);
@@ -65,15 +65,17 @@ class ModelCompilerTest {
             parser.endDocument();
             Class<?> type = loader.loadClass(root);
             assertEquals(type, value.getClass());
-            assertFalse(value instanceof JsonObject);
-            assertEquals("a@example.com", type.getField("p0").get(value));
-            assertNull(type.getField("p2").get(value));
-            assertEquals(java.util.Arrays.asList(true, false), type.getField("p3").get(value));
-            JsonObject open = (JsonObject) type.getField("p4").get(value);
-            assertEquals("ok", open.getClass().getField("p0").get(open));
+            assertTrue(value instanceof JsonObject);
+            JsonObject object = (JsonObject) value;
+            assertEquals("a@example.com", object.getNode("name"));
+            assertEquals("9007199254740993.0", object.getNode("count").toString());
+            assertEquals(java.util.Arrays.asList(true, false), object.getNode("items"));
+            Map<?, ?> open = (Map<?, ?>) object.getNode("open");
+            assertEquals("ok", open.get("label"));
             assertTrue(open.containsKey("nullable"));
-            assertNull(open.getNode("nullable"));
+            assertNull(open.get("nullable"));
             assertTrue(open.containsKey("extra"));
+            assertFalse(object.containsKey("optional"));
         }
     }
 
@@ -142,7 +144,7 @@ class ModelCompilerTest {
             parser.beginDocument();
             JsonObject value = (JsonObject) read.invoke(null, parser);
             parser.endDocument();
-            assertEquals("ok", value.getClass().getField("p0").get(value));
+            assertEquals("ok", value.getNode("name"));
             assertTrue(value.containsKey("nullable"));
             assertTrue(value.containsKey("extra"));
             assertNull(value.getNode("extra"));
@@ -179,7 +181,7 @@ class ModelCompilerTest {
     @Test
     void readsNullableRecursiveItemsAsTheSameModelWithoutReplay() throws Exception {
         String schema = "{\"type\":[\"object\",\"null\"],\"additionalProperties\":false,"
-                + "\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"},"
+                + "\"required\":[\"name\",\"children\"],\"properties\":{\"name\":{\"type\":\"string\"},"
                 + "\"children\":{\"type\":\"array\",\"items\":{\"$ref\":\"#\"}}}}";
         String pkg = "org.sjf4j.compiler.model.generated";
         Map<String, String> sources = new LinkedHashMap<>();
@@ -190,7 +192,7 @@ class ModelCompilerTest {
         Class<?> model = loader.loadClass(root);
         Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
         read.setAccessible(true);
-        String valid = "{\"name\":\"root\",\"children\":[null,{\"name\":\"child\"}]}";
+        String valid = "{\"name\":\"root\",\"children\":[null,{\"name\":\"child\",\"children\":[]}]}";
         for (Binder<?, ?> binder : new Binder<?, ?>[]{new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS),
                 new Jackson2Binder(NodeConfig.EXACT_NUMBERS)}) {
             try (StreamingParser parser = binder.createParser(valid)) {
@@ -214,8 +216,8 @@ class ModelCompilerTest {
         Map<String, String> sources = new LinkedHashMap<>();
         String root = ModelReaderEmitter.emit(ModelPlanner.plan(JsonSchema.fromJson(schema).formulate()),
                 new ModelEmitter(pkg, sources), pkg, sources);
-        assertFalse(sources.get(root).contains("java.lang.Object"));
-        assertFalse(sources.get(root).contains("Optional"));
+        assertEquals(JsonObject.class.getName(), root);
+        assertEquals(Collections.singleton(pkg + ".ModelReader"), sources.keySet());
         ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
         Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
         read.setAccessible(true);
@@ -224,9 +226,9 @@ class ModelCompilerTest {
             parser.beginDocument();
             JsonObject value = (JsonObject) read.invoke(null, parser);
             parser.endDocument();
-            assertEquals("ok", value.getClass().getField("p0").get(value));
             assertTrue(value.containsKey("mixed"));
             assertNull(value.getNode("mixed"));
+            assertEquals("ok", value.getNode("known"));
         }
         assertEquivalent(schema, "{}", "{\"mixed\":null}", "{\"mixed\":\"x\"}", "{\"mixed\":1}",
                 "{\"mixed\":1.5}", "{\"mixed\":true}", "{\"mixed\":1,\"extra\":1}");
@@ -264,7 +266,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void validatesRecursiveTreeWithExactTypedChildren() throws Exception {
+    void validatesRecursiveTreeWithDynamicOptionalMembers() throws Exception {
         String schema = "{\"$ref\":\"#/$defs/node\",\"$defs\":{\"node\":{\"type\":\"object\","
                 + "\"additionalProperties\":false,\"required\":[\"name\"],"
                 + "\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1},"
@@ -282,22 +284,24 @@ class ModelCompilerTest {
         }
 
         // Exercise the reader independently so successful validation cannot
-        // conceal an accidental projection fallback.
+        // conceal an accidental raw replay.
         String pkg = "org.sjf4j.compiler.model.generated";
         Map<String, String> sources = new LinkedHashMap<>();
         String root = ModelReaderEmitter.emit(ModelPlanner.plan(raw),
                 new ModelEmitter(pkg, sources), pkg, sources);
-        assertEquals(2, sources.size()); // one recursive model and one reader
+        assertEquals(1, sources.size()); // JsonObject reader only; optional edges remain dynamic
+        assertEquals(JsonObject.class.getName(), root);
         ClassLoader loader = JavaSourceCompiler.compile(sources, Collections.emptyMap());
-        Class<?> model = loader.loadClass(root);
         Method read = loader.loadClass(pkg + ".ModelReader").getDeclaredMethod("read", StreamingParser.class);
         read.setAccessible(true);
         try (StreamingParser parser = binder.createParser(valid)) {
             parser.beginDocument();
             Object parsed = read.invoke(null, parser);
             parser.endDocument();
-            assertSame(model, model.getField("p1").get(parsed).getClass());
-            assertSame(model, ((java.util.List<?>) model.getField("p2").get(parsed)).get(0).getClass());
+            JsonObject jojo = (JsonObject) parsed;
+            assertEquals("root", jojo.getNode("name"));
+            assertTrue(jojo.getNode("next") instanceof Map);
+            assertTrue(((java.util.List<?>) jojo.getNode("children")).get(0) instanceof Map);
         }
     }
 
@@ -316,7 +320,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void validatesMutuallyRecursivePojoAndJojo() {
+    void validatesMutuallyRecursiveDynamicObjects() {
         String schema = "{\"$ref\":\"#/$defs/a\",\"$defs\":{"
                 + "\"a\":{\"type\":\"object\",\"required\":[\"id\"],\"additionalProperties\":false,"
                 + "\"properties\":{\"id\":{\"type\":\"string\"},\"b\":{\"$ref\":\"#/$defs/b\"}}},"
@@ -329,7 +333,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void validatesMergedAllOfAndStaticReferenceSiblingModels() {
+    void validatesMergedAllOfAndReferenceSiblingModels() {
         String schema = "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
                 + "\"$defs\":{\"base\":{\"type\":\"object\",\"required\":[\"name\"],"
                 + "\"properties\":{\"name\":{\"type\":\"string\"}}}},"

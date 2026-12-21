@@ -397,8 +397,9 @@ property family resolver, including naming, property strategy, ignored sources
 and inherited declarations. The selected read/write members are retained even
 when inaccessible. Binder diagnoses inaccessible selected members; structural
 access uses only directly accessible members; Validator specializes a final
-POJO/JOJO's declared projection only when every selected read is direct and
-cannot throw checked exceptions. Binding aliases remain input metadata, not
+POJO/JOJO with direct reads that cannot throw checked exceptions. Declared
+members retain ordinary JSON presence semantics: a null getter result is JSON
+null, not a missing property. Binding aliases remain input metadata, not
 additional structural property names.
 
 No Runtime registry is consulted by these queries.
@@ -1052,11 +1053,13 @@ in one compilation unit. The original schema is the only source of assertions;
 model planning never dispatches or accepts a schema branch. This is an internal
 validation experiment, not a public schema-to-Java or customizable binding API.
 
-- A declared property must have a proven non-null presence contract and a
-  safely inferred representation. Closed objects prefer POJO; open objects
-  use JOJO, storing nullable or unproved members dynamically. No generated Optional fields
-  or bare Object-typed declared fields. Null values at roots and list elements
-  use the same nullable typed plan; a dynamic member retains physical presence.
+- A POJO is emitted only for a closed object whose every declared member
+  is required, provably non-nullable and safely typed. If any member is optional,
+  nullable or uncertain, the whole object stays in dynamic JsonObject storage;
+  this preserves the distinction between an absent key and an explicit null
+  without changing Runtime or Compiled Validator semantics. Nested shapes are
+  planned independently. No generated Optional fields or bare Object-typed
+  declared fields. Null values at roots and list elements use nullable plans.
 - Unknown root/item types and representation-sensitive scopes retain raw OBNT.
   Static references reuse model graph nodes; anonymous generic array cycles
   retain a raw edge. Neither raw members nor typed validator-internal fallback
@@ -1141,7 +1144,7 @@ cached Runtime writer.
 | X15 | Supported parent + recursive typed child (POJO, containers, Optional, Creator, CURRENT OneOf) | Compose ordinary child plan; no special compiler per permutation. Optional changes the representation, not child selection or Creator/codec eligibility. Explicit B/X boundaries override this rule. |
 | X16 | Local codecs with multiple raw shapes + Navigator/Validator projection | Navigator supported scalar predicate uses selected default codec (D); Validator projects selected default raw shape (D/Y). Neither selects an input format by JSON token. |
 | X17 | Explicit property codec + Navigator/Mapper property access | Navigator get returns stored value; predicates honor explicit property codec (D/Y), while ordinary Mapper conversion still uses the default codec. Validator supports explicit property format. |
-| X18 | Runtime-only registered concrete class not statically recognized as an extension | Typed Binder/Mapper/Navigator continue ordinary declared POJO plans (D); Object/runtime boundaries see registered codec (Y/F). JDBC custom typed column uses driver (Y). Validator dynamic projection uses Runtime metadata (Y); typed static projection follows compile-time facts. A service-discovered Runtime-only ExternalNode follows the same visibility rule; the typed plan does not consult the Runtime registry. |
+| X18 | Runtime-only registered concrete class not statically recognized as an extension | Typed Binder/Mapper/Navigator continue ordinary declared POJO plans (D); Object/runtime boundaries see registered codec (Y/F). JDBC custom typed column uses driver (Y). Validator static specialization follows compile-time facts; Runtime fallback uses ordinary runtime node access without schema-derived missing-member projection. A service-discovered Runtime-only ExternalNode follows the same visibility rule; the typed plan does not consult the Runtime registry. |
 
 For X13, `@CompiledValidator.defaultDialect` defaults to Draft 2020-12
 and is used for resource discovery, planning and generated runtime fallback.
