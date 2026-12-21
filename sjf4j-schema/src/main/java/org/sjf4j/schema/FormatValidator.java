@@ -242,8 +242,12 @@ public interface FormatValidator {
                 i++;
             } else if (i < len && value.charAt(i) == ':') {
                 int digits = ++i;
-                if (i >= len || value.charAt(i) < '1' || value.charAt(i) > '9') return -1;
-                while (i < len && value.charAt(i) >= '0' && value.charAt(i) <= '9') {
+                if (i >= len) return -1;
+                ch = value.charAt(i);
+                if (ch < '1' || ch > '9') return -1;
+                while (i < len) {
+                    ch = value.charAt(i);
+                    if (ch < '0' || ch > '9') break;
                     if (++i - digits > 4) return -1;
                 }
             }
@@ -463,7 +467,7 @@ public interface FormatValidator {
     }
 
     static boolean _validateDuration(String value) {
-        if (value == null || value.length() <= 1 || !_isAsciiDigitsOnly(value)) return false;
+        if (value == null || value.length() <= 1) return false;
         int len = value.length();
         if (!_matchesIgnoreCase(value.charAt(0), 'P')) return false;
         int idx = 1;
