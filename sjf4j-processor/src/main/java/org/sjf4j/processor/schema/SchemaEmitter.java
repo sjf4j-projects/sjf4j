@@ -453,8 +453,8 @@ final class SchemaEmitter {
             boolean conditional = check.dynamic && property.staticAccess == null && !required;
             String key = literal(property.name);
             if (reads && rawRead) {
-                // ValueRaw already resolves physical presence. Snapshot the
-                // node and kind before nested assertions reuse the Access.
+                // The read already resolves key presence. Snapshot the node
+                // and kind before nested assertions reuse the Access.
                 emitObjectRead(statements, "", adapter, owner, variable, key, local);
             }
             if (conditional) {

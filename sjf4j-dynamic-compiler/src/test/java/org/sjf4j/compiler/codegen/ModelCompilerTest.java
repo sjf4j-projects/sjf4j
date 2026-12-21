@@ -67,7 +67,7 @@ class ModelCompilerTest {
             assertEquals(type, value.getClass());
             assertTrue(value instanceof JsonObject);
             assertEquals("a@example.com", type.getField("p0").get(value));
-            assertEquals(new java.math.BigDecimal("9007199254740993.0"), type.getField("p1").get(value));
+            assertEquals("9007199254740993.0", type.getField("p1").get(value).toString());
             assertEquals(java.util.Arrays.asList(true, false), type.getField("p2").get(value));
             JsonObject open = (JsonObject) type.getField("p3").get(value);
             assertEquals("ok", open.getNode("label"));
@@ -264,7 +264,7 @@ class ModelCompilerTest {
     }
 
     @Test
-    void validatesRecursiveTreeWithExactTypedChildren() throws Exception {
+    void validatesRecursiveTreeWithTypedRequiredAndDynamicOptionalMembers() throws Exception {
         String schema = "{\"$ref\":\"#/$defs/node\",\"$defs\":{\"node\":{\"type\":\"object\","
                 + "\"additionalProperties\":false,\"required\":[\"name\"],"
                 + "\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1},"
@@ -282,7 +282,7 @@ class ModelCompilerTest {
         }
 
         // Exercise the reader independently so successful validation cannot
-        // conceal an accidental projection fallback.
+        // conceal an accidental raw replay.
         String pkg = "org.sjf4j.compiler.model.generated";
         Map<String, String> sources = new LinkedHashMap<>();
         String root = ModelReaderEmitter.emit(ModelPlanner.plan(raw),

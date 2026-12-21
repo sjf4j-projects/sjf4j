@@ -87,7 +87,7 @@ class ModelPlannerTest {
     }
 
     @Test
-    void recursiveRequiredObjectsReuseTheirModelNodes() {
+    void recursiveOptionalEdgesRemainDynamic() {
         ModelPlan model = plan("{\"$ref\":\"#/$defs/node\",\"$defs\":{"
                 + "\"node\":{\"type\":\"object\",\"additionalProperties\":false,"
                 + "\"required\":[\"id\",\"next\"],\"properties\":{"

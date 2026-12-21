@@ -120,7 +120,7 @@ final class ObjectCompiler {
         if (coverage != null && !coverage.guardedNames.isEmpty()
                 && !compileGuardedCoverage(coverage, rootUri, depth, dependentSchemaChecks)) return null;
         // JOJO is open even when its Java class is final. Only its proven
-        // declared members can use the ordinary static property projection.
+        // declared members can use ordinary static property access.
         boolean staticJojo = dynamic && type != null
                 && context.types.nodeKind(type) == CompiledNodeKind.OBJECT_JOJO
                 && hasStaticProjection(type);
@@ -313,8 +313,8 @@ final class ObjectCompiler {
     }
 
     private static SchemaCheck missingObjectConstraint(String uri, String keyword) {
-        // The object shape guard excludes non-objects. A complete POJO
-        // projection with a missing required key cannot satisfy the assertion.
+        // The object shape guard excludes non-objects. A Java type with no
+        // member for a required key cannot satisfy the assertion.
         return new SchemaCheck.TypeCheck(Collections.singletonList("null"),
                 SchemaCompiler.diagnostic(uri, keyword));
     }
@@ -360,7 +360,7 @@ final class ObjectCompiler {
     }
 
     /**
-     * Only a public final POJO with an unambiguous public projection can use
+     * Only a public final POJO with unambiguous public member access can use
      * static property access. Everything else uses Nodes, including interfaces,
      * extensible classes, maps and Object-typed values. Dynamic access is not
      * a SchemaPlan fallback.
@@ -384,9 +384,9 @@ final class ObjectCompiler {
         // type is accessible to that package's generated validator.
         if (owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
                 || !owner.getModifiers().contains(Modifier.FINAL)) return false;
-        // The complete Runtime property namespace is now resolved once. A
-        // static projection is safe only when every selected property can be
-        // read directly; no annotation or property discovery strategy alone
+        // The complete Runtime property namespace is resolved once. Direct
+        // access is safe only when every selected property can be read directly;
+        // no annotation or property discovery strategy alone
         // implies dynamic access.
         for (Property property : context.properties.resolve(type).values()) {
             if (!property.gettable()) return false;
