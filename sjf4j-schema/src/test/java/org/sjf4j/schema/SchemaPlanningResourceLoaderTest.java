@@ -108,21 +108,25 @@ class SchemaPlanningResourceLoaderTest {
     }
 
     @Test
-    void customDialectOverridesConfiguredDraft() {
-        SchemaRegistry registry = new SchemaRegistry(SchemaDialect.DRAFT_07);
-        URI meta = URI.create("classpath:/schemas/meta.json");
+    void ignoresVocabularyOnOrdinarySchema() {
+        SchemaRegistry registry = new SchemaRegistry();
         registry.index(ROOT, JsonSchema.fromJson(
-                "{\"$schema\":\"" + meta + "\",\"prefixItems\":[{\"type\":\"integer\"}]}"));
-        registry.index(meta, JsonSchema.fromJson(
                 "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
-                + "\"$vocabulary\":{\"https://json-schema.org/draft/2020-12/vocab/core\":true,"
-                + "\"https://json-schema.org/draft/2020-12/vocab/applicator\":true,"
-                + "\"https://json-schema.org/draft/2020-12/vocab/validation\":true,"
-                + "\"https://example.test/optional\":false}}"));
+                + "\"$vocabulary\":{\"https://example.test/unknown\":true},"
+                + "\"type\":\"string\"}"));
         SchemaPlan plan = registry.resolve(ROOT);
-        assertEquals(SchemaDialect.DRAFT_2020_12, plan.dialect());
-        assertTrue(plan.isValid(List.of(1)));
-        assertFalse(plan.isValid(List.of("x")));
+        assertTrue(plan.isValid("value"));
+        assertFalse(plan.isValid(1));
+    }
+
+    @Test
+    void rejectsSchemaKeywordOutsideResourceRoot() {
+        SchemaRegistry registry = new SchemaRegistry();
+        registry.index(ROOT, JsonSchema.fromJson(
+                "{\"$defs\":{\"nested\":{"
+                + "\"$schema\":\"https://json-schema.org/draft/2020-12/schema\"}}}"));
+        SchemaException error = assertThrows(SchemaException.class, () -> registry.resolve(ROOT));
+        assertTrue(error.getMessage().contains("$schema is only allowed at the root"));
     }
 
     @Test
