@@ -41,10 +41,9 @@ class SchemaPresenceTest {
         assertFalse(empty.isValid(new Pojo()));
         assertTrue(nonEmpty.isValid(new Pojo()));
 
-        // A JOJO's declared Java fields are validated by properties, but its
-        // object presence/count is defined by its dynamic JsonObject members.
-        assertTrue(empty.isValid(new Jojo()));
-        assertFalse(nonEmpty.isValid(new Jojo()));
+        // A JOJO's object view combines gettable declared fields and dynamic members.
+        assertFalse(empty.isValid(new Jojo()));
+        assertTrue(nonEmpty.isValid(new Jojo()));
     }
 
     @Test
@@ -52,7 +51,7 @@ class SchemaPresenceTest {
         SchemaPlan plan = JsonSchema.fromJson(
                 "{\"required\":[\"x\"]}").formulate();
         assertTrue(plan.isValid(new Pojo()));
-        assertFalse(plan.isValid(new Jojo()));
+        assertTrue(plan.isValid(new Jojo()));
         assertFalse(plan.isValid(Collections.emptyMap()));
         assertTrue(plan.isValid(Collections.singletonMap("x", null)));
     }
