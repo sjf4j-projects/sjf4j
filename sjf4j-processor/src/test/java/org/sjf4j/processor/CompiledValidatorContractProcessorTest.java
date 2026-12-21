@@ -387,9 +387,9 @@ class CompiledValidatorContractProcessorTest {
 
     @Test
     void nestedDraft2019UsesItsOwnDialect() throws Exception {
-        String schema = "{\"$defs\":{\"nested\":{\"$schema\":"
-                + "\"https://json-schema.org/draft/2019-09/schema\",\"type\":\"string\"}},"
-                + "\"$ref\":\"#/$defs/nested\"}";
+        String schema = "{\"$defs\":{\"nested\":{\"$id\":\"https://example.test/nested\","
+                + "\"$schema\":\"https://json-schema.org/draft/2019-09/schema\",\"type\":\"string\"}},"
+                + "\"$ref\":\"https://example.test/nested\"}";
         NavigatorTestCompiler.Result result = compile(
                 "@CompiledValidator(fallback=false) public interface Check { "
                         + "@ValidJsonSchema(" + org.sjf4j.processor.code.JavaWriter.stringLiteral(schema) + ") "
