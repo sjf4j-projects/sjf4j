@@ -92,8 +92,9 @@ class ModelPlannerTest {
                 + "\"node\":{\"type\":\"object\",\"additionalProperties\":false,"
                 + "\"required\":[\"id\",\"next\"],\"properties\":{"
                 + "\"id\":{\"type\":\"string\"},\"next\":{\"$ref\":\"#/$defs/node\"}}}}}");
-        assertEquals(POJO, model.kind);
-        assertSame(model, model.properties.get("next"));
+        assertEquals(JOJO, model.kind);
+        assertEquals(STRING, model.properties.get("id").kind);
+        assertFalse(model.properties.containsKey("next"));
     }
 
     @Test
