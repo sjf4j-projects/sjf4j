@@ -1,7 +1,6 @@
 package org.sjf4j.compiler.codegen;
 
 import org.sjf4j.schema.Evaluator;
-import org.sjf4j.schema.SchemaNullability;
 import org.sjf4j.schema.SchemaPlan;
 
 import java.util.ArrayDeque;
@@ -111,10 +110,9 @@ final class ModelPlanner {
 
         boolean dynamic = !shape.closed;
         Set<String> selected = new LinkedHashSet<>();
-        SchemaNullability.Projection projection = SchemaNullability.projection(schema);
         for (Evaluator.PropertiesEvaluator object : shape.properties) {
             for (String name : object.properties().keySet()) {
-                if (name.isEmpty() || !projection.test(name)) {
+                if (name.isEmpty() || (ModelShape.memberTypes(schema, name) & ModelShape.NULL) != 0) {
                     // Empty names and nullable or uncertain members retain
                     // their exact presence in dynamic storage.
                     dynamic = true;
