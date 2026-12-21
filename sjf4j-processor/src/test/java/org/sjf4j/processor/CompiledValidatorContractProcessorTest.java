@@ -296,7 +296,8 @@ class CompiledValidatorContractProcessorTest {
                             var ex = assertThrows(java.lang.reflect.InvocationTargetException.class,
                                     () -> require.invoke(check, value));
                             var failure = assertInstanceOf(org.sjf4j.schema.ValidationException.class, ex.getCause());
-                            assertEquals("additionalProperties", failure.getResult().getErrors().get(0).getKeyword());
+                            assertEquals(x == null ? "type" : "additionalProperties",
+                                    failure.getResult().getErrors().get(0).getKeyword());
                         }
                     }
                 }
