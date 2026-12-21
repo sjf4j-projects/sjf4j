@@ -120,8 +120,20 @@ final class SchemaCompiler {
             return null;
         }
         dynamicScopeEnabled = snapshot.hasDynamicRef;
-        SchemaCheck compiled = compileValue(selected, schemaValue(type), 0);
-        return compiled;
+        return compileValue(selected, schemaValue(type), 0);
+    }
+
+    SchemaCheck compileItem(SchemaPlan plan, SchemaValue value, int depth, int index, boolean suffix) {
+        return compileValue(plan, value, depth);
+    }
+
+    SchemaCheck compileMember(String name, SchemaPlan plan, SchemaValue value, int depth) {
+        return compileValue(plan, value, depth);
+    }
+
+    SchemaCheck compileDynamicMember(Evaluator.PropertiesEvaluator owner, SchemaPlan plan, SchemaValue value,
+                                     int depth, boolean additional) {
+        return compileValue(plan, value, depth);
     }
 
     SchemaCheck compileValue(SchemaPlan plan, SchemaValue value, int depth) {
@@ -405,24 +417,32 @@ final class SchemaCompiler {
         String referenceKey = targetUri + "\\u0000"
                 + (value.type == null ? "Object" : value.type.toString())
                 + "\\u0000" + value.shape
-                + (dynamicScopeEnabled ? "\\u0000" + scopeKey() : "");
+                + (dynamicScopeEnabled ? "\\u0000" + scopeKey() : "")
         SchemaCheck.ReferenceCheck reference = boundReferences.get(referenceKey);
         if (reference != null) {
             if (reference.binding) reference.recursive = true;
             return reference;
         }
         // Only share representation-neutral boolean predicates. Diagnostic
-        // methods keep reference-site paths; typed projections keep their
-        // caller-specific representation and nullability specialization.
+        // methods keep reference-site paths; typed values retain their
+        // caller-specific Java representation.
         boolean reusable = reuseReferences && value.shape == SchemaValue.Shape.DYNAMIC
                 && value.externalAdapter == null && value.nullable
                 && (value.type == null || context.types.isObject(value.type));
+        // Active recursive and completed predicates share the same key.
+        // An identical schema reached through different enclosing constraints
+        // is a different projection specialization.
+        String completedKey = referenceKey;
         if (reusable) {
-            SchemaCheck completed = completedReferences.get(referenceKey);
+            SchemaCheck completed = completedReferences.get(completedKey);
             if (completed != null) {
                 if (!completed.sharedReference && structuralReference(completed)) completed.sharedReference = true;
                 return completed;
             }
+        }
+        if (!input && activeReferences >= MAX_SPECIALIZED_REFERENCES) {
+            unsupported("recursive projection specialization exceeds " + MAX_SPECIALIZED_REFERENCES + " active references");
+            return null;
         }
         if (dynamicScopeEnabled && specializedReferences.add(referenceKey)
                 && specializedReferences.size() > MAX_SPECIALIZED_REFERENCES) {
@@ -443,7 +463,7 @@ final class SchemaCompiler {
         }
         if (reference.target == null || reference.target.hasFallback()) return null;
         SchemaCheck result = reference.recursive ? reference : reference.target;
-        if (reusable) completedReferences.put(referenceKey, result);
+        if (reusable) completedReferences.put(completedKey, result);
         return result;
     }
 
@@ -718,3 +738,4 @@ final class SchemaCompiler {
     }
 
 }
+
