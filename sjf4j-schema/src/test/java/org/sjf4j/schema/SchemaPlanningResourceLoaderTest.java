@@ -108,6 +108,37 @@ class SchemaPlanningResourceLoaderTest {
     }
 
     @Test
+    void customDialectOverridesConfiguredDraft() {
+        SchemaRegistry registry = new SchemaRegistry(SchemaDialect.DRAFT_07);
+        URI meta = URI.create("classpath:/schemas/meta.json");
+        registry.index(ROOT, JsonSchema.fromJson(
+                "{\"$schema\":\"" + meta + "\",\"prefixItems\":[{\"type\":\"integer\"}]}"));
+        registry.index(meta, JsonSchema.fromJson(
+                "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"$vocabulary\":{\"https://json-schema.org/draft/2020-12/vocab/core\":true,"
+                + "\"https://json-schema.org/draft/2020-12/vocab/applicator\":true,"
+                + "\"https://json-schema.org/draft/2020-12/vocab/validation\":true,"
+                + "\"https://example.test/optional\":false}}"));
+        SchemaPlan plan = registry.resolve(ROOT);
+        assertEquals(SchemaDialect.DRAFT_2020_12, plan.dialect());
+        assertTrue(plan.isValid(List.of(1)));
+        assertFalse(plan.isValid(List.of("x")));
+    }
+
+    @Test
+    void rejectsUnknownRequiredVocabulary() {
+        SchemaRegistry registry = new SchemaRegistry();
+        URI meta = URI.create("classpath:/schemas/meta.json");
+        registry.index(ROOT, JsonSchema.fromJson("{\"$schema\":\"" + meta + "\"}"));
+        registry.index(meta, JsonSchema.fromJson(
+                "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\","
+                + "\"$vocabulary\":{\"https://example.test/required\":true}}"));
+        SchemaException error = assertThrows(SchemaException.class, () -> registry.resolve(ROOT));
+        assertTrue(error.getMessage().contains("unsupported required vocabulary"));
+        assertTrue(error.getMessage().contains("https://example.test/required"));
+    }
+
+    @Test
     void loadsBooleanRootOnceAndReusesCachedPlan() {
         SchemaRegistry registry = new SchemaRegistry();
         List<URI> loads = new ArrayList<>();
