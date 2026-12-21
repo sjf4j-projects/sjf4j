@@ -123,19 +123,6 @@ final class SchemaCompiler {
         return compileValue(selected, schemaValue(type), 0);
     }
 
-    SchemaCheck compileItem(SchemaPlan plan, SchemaValue value, int depth, int index, boolean suffix) {
-        return compileValue(plan, value, depth);
-    }
-
-    SchemaCheck compileMember(String name, SchemaPlan plan, SchemaValue value, int depth) {
-        return compileValue(plan, value, depth);
-    }
-
-    SchemaCheck compileDynamicMember(Evaluator.PropertiesEvaluator owner, SchemaPlan plan, SchemaValue value,
-                                     int depth, boolean additional) {
-        return compileValue(plan, value, depth);
-    }
-
     SchemaCheck compileValue(SchemaPlan plan, SchemaValue value, int depth) {
         String uri = plan.schemaUri().toString();
         if (plan.schema() instanceof BooleanSchema) return booleanCheck(plan.schema(), uri);

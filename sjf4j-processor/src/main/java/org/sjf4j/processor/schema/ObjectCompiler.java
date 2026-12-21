@@ -105,7 +105,7 @@ final class ObjectCompiler {
         for (String expression : coveredPatterns) {
             SchemaPlan child = patternMap.get(expression);
             SchemaCheck check = child == null ? new SchemaCheck.Pass()
-                    : schemaCompiler.compileDynamicMember(propertyEvaluator, child, elementValue, depth + 1, false);
+                    : schemaCompiler.compileValue(child, elementValue, depth + 1);
             if (check == null || check.hasFallback()) return null;
             patternChecks.add(new SchemaCheck.PatternProperty(expression, check));
         }
@@ -151,7 +151,7 @@ final class ObjectCompiler {
                             return missingObjectConstraint(rootUri, additionalKeyword);
                 }
             } else {
-                additionalCheck = schemaCompiler.compileDynamicMember(propertyEvaluator, additional, elementValue, depth + 1, true);
+                additionalCheck = schemaCompiler.compileValue(additional, elementValue, depth + 1);
                 if (additionalCheck == null || additionalCheck.hasFallback()) return null;
             }
         }
@@ -204,7 +204,7 @@ final class ObjectCompiler {
             SchemaCheck check = explicitCodec
                     ? schemaCompiler.compilePropertyCodec(propertySchema, declared,
                             property.valueFormat(), property.valuePattern(), depth + 1)
-                    : schemaCompiler.compileMember(name, propertySchema, value, depth + 1);
+                    : schemaCompiler.compileValue(propertySchema, value, depth + 1);
             // A fallback on just the child value loses @NodeProperty codec selection.
             if (explicitCodec && (check == null || check.hasFallback())) return null;
             if (check == null) check = new SchemaCheck.Fallback(uri);
