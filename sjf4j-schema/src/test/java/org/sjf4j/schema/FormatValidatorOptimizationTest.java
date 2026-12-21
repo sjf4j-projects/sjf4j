@@ -196,6 +196,8 @@ class FormatValidatorOptimizationTest {
         assertFalse(FormatValidator._validateDuration("PT0.5S"));
         assertFalse(FormatValidator._validateDuration("P1WT1H"));
         assertFalse(FormatValidator._validateDuration("Ｐ1D"));
+        assertFalse(FormatValidator._validateDuration("P1Dé"));
+        assertFalse(FormatValidator._validateDuration("P١D"));
     }
 
     @Test
