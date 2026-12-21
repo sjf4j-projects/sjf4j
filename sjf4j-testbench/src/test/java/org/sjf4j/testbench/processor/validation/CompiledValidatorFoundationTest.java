@@ -191,11 +191,11 @@ class CompiledValidatorFoundationTest {
     // The generated _Impl.java should use the property name for its local: name = input.getName();
     // followed by a direct codePointCount/minLength/maxLength check.
     @Test
-    void directStringValidationMatchesRuntime() {
+    void directStringValidationTreatsDeclaredNullAsJsonNull() {
         DirectValidator validator = CompiledInstances.create(DirectValidator.class);
         assertTrue(validator.valid(new DirectBean("Alice")));
         assertFalse(validator.valid(new DirectBean("x")));
-        assertTrue(validator.valid(new DirectBean(null)));
+        assertFalse(validator.valid(new DirectBean(null)));
         assertFalse(validator.valid(null));
     }
 
