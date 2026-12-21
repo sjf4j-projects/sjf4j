@@ -17,26 +17,22 @@ class SchemaPresenceTest {
     }
 
     @Test
-    void declaredNullIsPresentAndValidatedAsJsonNull() {
+    void nullDeclaredMembersAreValidatedAsJsonNull() {
         SchemaPlan string = JsonSchema.fromJson(
                 "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}").formulate();
         SchemaPlan nullable = JsonSchema.fromJson(
-                "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":[\"string\",\"null\"]}},\"required\":[\"x\"],\"minProperties\":1}").formulate();
+                "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":[\"string\",\"null\"]}}}").formulate();
 
-        Pojo pojo = new Pojo();
-        assertFalse(string.isValid(pojo));
-        assertTrue(nullable.isValid(pojo));
-
-        Jojo jojo = new Jojo();
-        assertFalse(string.isValid(jojo));
-        assertTrue(nullable.isValid(jojo));
-
+        assertFalse(string.isValid(new Pojo()));
+        assertTrue(nullable.isValid(new Pojo()));
+        assertFalse(string.isValid(new Jojo()));
+        assertTrue(nullable.isValid(new Jojo()));
         assertFalse(string.isValid(Collections.singletonMap("x", null)));
         assertTrue(nullable.isValid(Collections.singletonMap("x", null)));
     }
 
     @Test
-    void declaredNullCountsAsAProperty() {
+    void objectPresenceKeepsTheOriginalPojoAndJojoBoundaries() {
         SchemaPlan empty = JsonSchema.fromJson(
                 "{\"type\":\"object\",\"maxProperties\":0}").formulate();
         SchemaPlan nonEmpty = JsonSchema.fromJson(
@@ -44,16 +40,20 @@ class SchemaPresenceTest {
 
         assertFalse(empty.isValid(new Pojo()));
         assertTrue(nonEmpty.isValid(new Pojo()));
-        assertFalse(empty.isValid(new Jojo()));
-        assertTrue(nonEmpty.isValid(new Jojo()));
+
+        // A JOJO's declared Java fields are validated by properties, but its
+        // object presence/count is defined by its dynamic JsonObject members.
+        assertTrue(empty.isValid(new Jojo()));
+        assertFalse(nonEmpty.isValid(new Jojo()));
     }
 
     @Test
-    void requiredChecksPresenceNotNonNullValue() {
+    void requiredUsesTheOriginalRepresentationPresence() {
         SchemaPlan plan = JsonSchema.fromJson(
                 "{\"required\":[\"x\"]}").formulate();
         assertTrue(plan.isValid(new Pojo()));
-        assertTrue(plan.isValid(new Jojo()));
+        assertFalse(plan.isValid(new Jojo()));
         assertFalse(plan.isValid(Collections.emptyMap()));
+        assertTrue(plan.isValid(Collections.singletonMap("x", null)));
     }
 }
