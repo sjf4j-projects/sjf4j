@@ -780,21 +780,66 @@ class ModelCompilerTest {
             throws Exception {
         String conditional = "{\"if\":{\"required\":[\"name\"]},"
                 + "\"then\":{\"properties\":{\"name\":{\"minLength\":2}}}}";
-        String schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
-                + "\"additionalProperties\":false,\"allOf\":[" + conditional + "," + conditional + "]}";
+        String other = "{\"if\":{\"required\":[\"name\"]},"
+                + "\"then\":{\"properties\":{\"name\":{\"maxLength\":10}}}}";
+        String prefix = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},"
+                + "\"additionalProperties\":false,\"allOf\":[";
+        String schema = prefix + conditional + "," + other + "," + conditional + "]}";
         String pkg = "org.sjf4j.compiler.model.sharedconditions";
+        Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
+        String baselinePkg = pkg + ".baseline";
+        ModelCompiler.Compilation baseline = ModelCompiler.prepare(prefix + conditional + "," + other + "]}",
+                "", SchemaDialect.DRAFT_2020_12, binder, baselinePkg);
+        java.nio.file.Path baselineOutput = java.nio.file.Files.createDirectories(output.resolve("baseline"));
+        compileExported(baseline, baselineOutput);
+        String baselineSource = new String(java.nio.file.Files.readAllBytes(
+                baselineOutput.resolve(baselinePkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
+        ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
+        ClassLoader loader = compileExported(unit, output);
+        String source = new String(java.nio.file.Files.readAllBytes(
+                output.resolve(pkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
+        assertFalse(source.contains(".ROOT.isValid("), source);
+        // A compound conditional may need its own wrapper helper as well
+        // as condition and branch helpers. Compare equivalent generated work
+        // instead of placing an absolute bound on internal lowering choices.
+        assertTrue(booleanHelpers(baselineSource) > 0, baselineSource);
+        assertEquals(booleanHelpers(baselineSource), booleanHelpers(source), source);
+        DynamicStreamingValidator validator = unit.instantiate(loader, binder);
+        for (String json : new String[]{"{}", "{\"name\":\"ok\"}", "{\"name\":\"x\"}", "{\"name\":null}", "{\"other\":0}"})
+            assertEquals(unit.plan.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+    }
+
+    @Test
+    void finiteNamePatternsUseExactMemberProjection(@org.junit.jupiter.api.io.TempDir java.nio.file.Path output)
+            throws Exception {
+        String dictionary = "{\"type\":\"object\",\"additionalProperties\":"
+                + "{\"type\":\"string\",\"minLength\":2}}";
+        String schema = "{\"type\":\"object\",\"properties\":{\"first\":" + dictionary
+                + ",\"second\":" + dictionary + "},\"patternProperties\":{"
+                + "\"^(first|second)$\":{\"propertyNames\":{\"minLength\":2}}},"
+                + "\"unevaluatedProperties\":false}";
+        String pkg = "org.sjf4j.compiler.model.finitepatterns";
         Binder<?, ?> binder = new SimpleJsonBinder(NodeConfig.EXACT_NUMBERS);
         ModelCompiler.Compilation unit = ModelCompiler.prepare(schema, "", SchemaDialect.DRAFT_2020_12, binder, pkg);
         ClassLoader loader = compileExported(unit, output);
         String source = new String(java.nio.file.Files.readAllBytes(
                 output.resolve(pkg.replace('.', '/') + "/Check_Impl.java")), StandardCharsets.UTF_8);
         assertFalse(source.contains(".ROOT.isValid("), source);
-        long helpers = java.util.Arrays.stream(source.split("\\R"))
-                .filter(line -> line.contains("private static boolean _matchesSchema")).count();
-        assertTrue(helpers > 0 && helpers <= 2, source);
+        assertFalse(source.contains("SUBPLAN_"), source);
+        assertTrue(source.contains(".p0"), source);
         DynamicStreamingValidator validator = unit.instantiate(loader, binder);
-        for (String json : new String[]{"{}", "{\"name\":\"ok\"}", "{\"name\":\"x\"}", "{\"name\":null}", "{\"other\":0}"})
+        for (String json : new String[]{"{}", "{\"first\":{\"ok\":\"yes\"}}",
+                "{\"second\":{\"x\":\"yes\"}}", "{\"first\":{\"ok\":\"x\"}}",
+                "{\"first\":null}", "{\"other\":null}",
+                "{\"first\\n\":{\"ok\":null}}", "{\"first\\n\":{\"x\":null}}",
+                "{\"first\\r\\n\":{\"ok\":1}}", "{\"first\\u0085\":null}",
+                "{\"second\\u2028\":{\"x\":1}}", "{\"second\\u2029\":{\"ok\":1}}"})
             assertEquals(unit.plan.isValid(binder.readNode(json, Object.class)), validator.isValid(json), json);
+    }
+
+    private static long booleanHelpers(String source) {
+        return java.util.Arrays.stream(source.split("\\R"))
+                .filter(line -> line.contains("private static boolean _matchesSchema")).count();
     }
 
     private static ClassLoader compileExported(ModelCompiler.Compilation unit, java.nio.file.Path output)

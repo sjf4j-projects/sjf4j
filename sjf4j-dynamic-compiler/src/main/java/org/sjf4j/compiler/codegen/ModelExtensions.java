@@ -136,7 +136,7 @@ final class ModelExtensions {
             else if (name.startsWith(candidate)) {
                 String suffix = name.substring(candidate.length());
                 if ("\n".equals(suffix) || "\r".equals(suffix) || "\r\n".equals(suffix)
-                        || "\u2028".equals(suffix) || "\u2029".equals(suffix)) return null;
+                        || "\u0085".equals(suffix) || "\u2028".equals(suffix) || "\u2029".equals(suffix)) return null;
             }
         }
         return matches;

@@ -407,10 +407,17 @@ abstract class SchemaCheck {
     static final class PatternProperty {
         final String expression;
         final SchemaCheck check;
+        // Explicit properties already receiving this pattern's assertion.
+        final List<String> excludedNames;
 
         PatternProperty(String expression, SchemaCheck check) {
+            this(expression, check, Collections.emptyList());
+        }
+
+        PatternProperty(String expression, SchemaCheck check, List<String> excludedNames) {
             this.expression = expression;
             this.check = check;
+            this.excludedNames = Collections.unmodifiableList(new ArrayList<>(excludedNames));
         }
     }
 

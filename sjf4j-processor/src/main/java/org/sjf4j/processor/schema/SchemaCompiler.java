@@ -199,6 +199,21 @@ final class SchemaCompiler {
         return compileAt(plan, value, depth, input || projectionScope == null ? null : projectionScope.member(name));
     }
 
+    /** Finite name splitting is limited to boolean Node predicates using
+     * the default regex engine, whose literal anchor semantics are known. */
+    boolean finitePatternNamesEnabled() {
+        return !input && guardedCoverage;
+    }
+
+    boolean sameMemberProjection(List<String> names) {
+        if (projectionScope == null || names.isEmpty()) return true;
+        SchemaNullability.Scope first = projectionScope.member(names.get(0));
+        if (first.isUnknown()) return false;
+        for (int i = 1; i < names.size(); i++)
+            if (!first.equals(projectionScope.member(names.get(i)))) return false;
+        return true;
+    }
+
     SchemaCheck compileDynamicMember(Evaluator.PropertiesEvaluator owner, SchemaPlan plan, SchemaValue value, int depth, boolean additional) {
         return compileAt(plan, value, depth, input || projectionScope == null ? null
                 : projectionScope.dynamicMember(owner, plan, additional));

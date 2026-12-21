@@ -109,9 +109,33 @@ final class ObjectCompiler {
                 || dependent != null || legacy != null
                 || (additional != null && !(additional.schema() instanceof BooleanSchema)))) return null;
 
+        Map<String, List<SchemaPlan>> namedPatterns = new java.util.LinkedHashMap<>();
         List<SchemaCheck.PatternProperty> patternChecks = new ArrayList<>();
         for (String expression : coveredPatterns) {
             SchemaPlan child = patternMap.get(expression);
+            if (child != null && owner.externalAdapter == null && schemaCompiler.finitePatternNamesEnabled()
+                    && nameConstraintsOnly(child) && !propertyMap.isEmpty()) {
+                Set<String> candidates = finitePatternNames(expression);
+                if (candidates != null) {
+                    List<String> named = new ArrayList<>();
+                    List<String> remaining = new ArrayList<>();
+                    for (String name : candidates) {
+                        if (propertyMap.containsKey(name)) named.add(name);
+                        else remaining.add(name);
+                    }
+                    if (!named.isEmpty() && schemaCompiler.sameMemberProjection(remaining)) {
+                        // Retain the original regex for residual matches and
+                        // coverage. The explicit names have exact member scopes.
+                        SchemaCheck remainder = remaining.isEmpty() ? new SchemaCheck.Pass()
+                                : schemaCompiler.compileMember(remaining.get(0), child, elementValue, depth + 1);
+                        if (remainder == null || remainder.hasFallback()) return null;
+                        for (String name : named)
+                            namedPatterns.computeIfAbsent(name, ignored -> new ArrayList<>()).add(child);
+                        patternChecks.add(new SchemaCheck.PatternProperty(expression, remainder, named));
+                        continue;
+                    }
+                }
+            }
             SchemaCheck check = child == null ? new SchemaCheck.Pass()
                     : schemaCompiler.compileDynamicMember(propertyEvaluator, child, elementValue, depth + 1, false);
             if (check == null || check.hasFallback()) return null;
@@ -235,6 +259,21 @@ final class ObjectCompiler {
             if (explicitCodec && (check == null || check.hasFallback())) return null;
             if (check == null) check = new SchemaCheck.Fallback(uri);
             else directCount++;
+            List<SchemaPlan> namedAssertions = namedPatterns.get(name);
+            if (namedAssertions != null) {
+                // A pattern's name-only constraints concern the selected
+                // structural value, not a property-specific encoded value.
+                if (explicitCodec) return null;
+                List<SchemaCheck> conjunction = new ArrayList<>();
+                if (check.kind != SchemaCheck.Kind.PASS) conjunction.add(check);
+                for (SchemaPlan assertion : namedAssertions) {
+                    SchemaCheck constraint = schemaCompiler.compileMember(name, assertion, value, depth + 1);
+                    if (constraint == null || constraint.hasFallback()) return null;
+                    if (constraint.kind != SchemaCheck.Kind.PASS) conjunction.add(constraint);
+                }
+                check = conjunction.isEmpty() ? new SchemaCheck.Pass() : conjunction.size() == 1
+                        ? conjunction.get(0) : new SchemaCheck.AllCheck(conjunction);
+            }
             // A trivially valid subschema has no assertions to emit or property to read.
             if (check.kind == SchemaCheck.Kind.PASS) continue;
             properties.add(new SchemaCheck.PropertyCheck(name, access, value, check));
@@ -288,6 +327,51 @@ final class ObjectCompiler {
                 && javaProperties.values().stream().allMatch(property -> property.read() != null)
                 && inheritsJojoKeySet(type);
         return result;
+    }
+
+    /** Name/cardinality assertions can be lifted onto an exact member
+     * without introducing an independently observed value representation. */
+    private static boolean nameConstraintsOnly(SchemaPlan plan) {
+        if (plan.schema() instanceof BooleanSchema) return false;
+        for (Evaluator evaluator : plan.evaluators()) {
+            if (!(evaluator instanceof Evaluator.PropertyNamesEvaluator
+                    || evaluator instanceof Evaluator.TypeEvaluator
+                    || evaluator instanceof Evaluator.RequiredEvaluator
+                    || evaluator instanceof Evaluator.ObjectEvaluator)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Enumerate the exact finite language of a restricted anchored literal
+     * alternation in the default JDK-backed regex engine. A dollar anchor can
+     * also match immediately before a final line separator, including NEL.
+     * Arbitrary regex syntax remains on the dynamic path.
+     */
+    private static Set<String> finitePatternNames(String expression) {
+        if (!expression.startsWith("^") || !expression.endsWith("$")) return null;
+        String body = expression.substring(1, expression.length() - 1);
+        boolean alternatives = body.startsWith("(") && body.endsWith(")");
+        if (alternatives) body = body.substring(body.startsWith("(?:") ? 3 : 1, body.length() - 1);
+        String[] literals = alternatives ? body.split("\\|", -1) : new String[]{body};
+        if (literals.length > 64) return null;
+        for (String literal : literals) {
+            if (literal.isEmpty()) return null;
+            for (int i = 0; i < literal.length(); i++) {
+                char c = literal.charAt(i);
+                if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+                        || c >= '0' && c <= '9' || c == '/' || c == '-' || c == '_')) return null;
+            }
+        }
+        java.util.regex.Pattern regex = java.util.regex.Pattern.compile(expression);
+        Set<String> names = new LinkedHashSet<>();
+        for (String literal : literals) {
+            for (String suffix : Arrays.asList("", "\n", "\r", "\r\n", "\u0085", "\u2028", "\u2029")) {
+                String candidate = literal + suffix;
+                if (regex.matcher(candidate).find()) names.add(candidate);
+            }
+        }
+        return names;
     }
 
     /** A conditionally covered name is admissible only when at least one

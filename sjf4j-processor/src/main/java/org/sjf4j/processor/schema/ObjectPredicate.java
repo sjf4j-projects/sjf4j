@@ -79,6 +79,7 @@ final class ObjectPredicate {
                     }
                 }
                 for (SchemaCheck.PatternProperty pattern : object.patternProperties) {
+                    if (!pattern.excludedNames.isEmpty()) return false;
                     if (pattern.check.kind == SchemaCheck.Kind.PASS) continue;
                     if (pattern.check.kind != SchemaCheck.Kind.REJECT) {
                         if (!streaming) return false;

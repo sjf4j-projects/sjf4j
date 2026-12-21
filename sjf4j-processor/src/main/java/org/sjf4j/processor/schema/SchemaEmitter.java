@@ -53,8 +53,8 @@ final class SchemaEmitter {
 
     private final Map<SchemaCheck, SharedPredicate> sharedPredicates = new IdentityHashMap<>();
     private final Map<SchemaCheck, SharedPredicate> rawSharedPredicates = new IdentityHashMap<>();
-    // Exact emitted boolean bodies can share a selected discriminator predicate even
-    // when they originated in different schema resources.
+    // Exact emitted boolean bodies can share a predicate even when they
+    // originated in different schema resources.
     private final Map<List<String>, SharedPredicate> equivalentPredicates = new LinkedHashMap<>();
 
     private static final class SharedPredicate {
@@ -443,7 +443,14 @@ final class SchemaEmitter {
                 int patternIndex = 0;
                 for (SchemaCheck.PatternProperty pattern : check.patternProperties) {
                     String regex = propertyPattern(pattern.expression);
-                    statements.add("    if (" + regex + ".find(" + key + ")) {");
+                    String match = regex + ".find(" + key + ")";
+                    if (!pattern.excludedNames.isEmpty()) {
+                        List<String> excluded = new ArrayList<>();
+                        for (String name : pattern.excludedNames)
+                            excluded.add("!" + key + ".equals(" + literal(name) + ")");
+                        match = String.join(" && ", excluded) + " && " + match;
+                    }
+                    statements.add("    if (" + match + ") {");
                     statements.add("        " + covered + " = true;");
                     if (pattern.check.kind != SchemaCheck.Kind.PASS) {
                         String element = locals.newName("element");
@@ -1168,6 +1175,7 @@ final class SchemaEmitter {
                 copy.dynamicProjection = object.dynamicProjection;
                 copy.dynamicOnlyAdditional = object.dynamicOnlyAdditional;
                 copy.typedMap = object.typedMap;
+                copy.dependentValue = object.dependentValue;
                 copy.declaredNames.addAll(object.declaredNames);
                 return copy;
             }
